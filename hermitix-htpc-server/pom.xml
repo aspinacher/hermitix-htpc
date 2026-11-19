@@ -28,6 +28,7 @@
     <module>plugins/data</module>
     <module>plugins/auth</module>
     <module>plugins/media</module>
+    <module>plugins/lobby</module>
   </modules>
 
   <properties>

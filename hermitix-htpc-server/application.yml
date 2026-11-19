@@ -23,6 +23,11 @@ plugins:
     transcode.workers: 2
     transcode.ffmpeg: ffmpeg
     tmdb.api-key: ""
+  # lobby-plugin（P1-05~08）：同步域/游戏目录/管理端
+  lobby-plugin:
+    sync.limit: 200
+    catalog.cover.dir: ""
+    catalog.cover.base_url: ""
   # data-plugin（CP-3）：jdbc-url 必填，容器内经 env PLUGINS_DATA_PLUGIN_JDBC_URL 覆盖
   data-plugin:
     jdbc-url: jdbc:mysql://mysql:3306/hermitix_server?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&sslMode=PREFERRED&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
