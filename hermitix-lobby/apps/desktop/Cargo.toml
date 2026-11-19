@@ -1,0 +1,33 @@
+[package]
+name = "hermitix-lobby-desktop"
+version = "0.1.0"
+edition = "2021"
+
+# 独立 crate（不在 workspace members 中）：编译需 GTK4 工具链（E4 接入）。
+[dependencies]
+gtk = { version = "0.9", package = "gtk4" }
+libadwaita = { version = "0.7", features = ["v1_5"] }
+hermit-client = { path = "../../crates/hermit-client" }
+hermit-platform = { path = "../../crates/hermit-platform" }
+hermit-core = { path = "../../crates/hermit-core" }
+hermit-db = { path = "../../crates/hermit-db" }
+hermit-sync = { path = "../../crates/hermit-sync" }
+hermit-scanner = { path = "../../crates/hermit-scanner" }
+hermit-emulator = { path = "../../crates/hermit-emulator" }
+hermit-steam = { path = "../../crates/hermit-steam" }
+uuid = "1"
+glib = "0.20"
+gio = "0.20"
+tokio = { version = "1", features = ["rt"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+urlencoding = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# 发行优化：strip 去符号（debug exe 225MB → 预计 <30MB）、thin LTO、O2（GTK 应用足够且编译快）
+[profile.release]
+strip = true
+lto = "thin"
+opt-level = 2

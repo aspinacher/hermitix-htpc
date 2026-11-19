@@ -1,0 +1,12 @@
+[package]
+name = "poc-android-jni"
+version.workspace = true
+edition.workspace = true
+
+# PoC-A 进阶：真实 hermit-core 函数（redact_secrets）经 JNI 上 Android。
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = { version = "0.21", default-features = false }
+hermit-core = { path = "../../crates/hermit-core" }

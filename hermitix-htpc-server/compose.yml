@@ -1,0 +1,72 @@
+# 容器编排（P0-08，01 §9）：mysql8.4 + redis7 + server；铁律：资源限制必填
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-hermitix}
+      MYSQL_USER: ${MYSQL_USER:-hermitix}
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-hermitix}
+      MYSQL_DATABASE: hermitix_server
+    volumes:
+      - ./deploy/mysql-init:/docker-entrypoint-initdb.d:ro
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-hermitix}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+  # 对象存储（media-plugin 的 S3 兼容后端；启动不可用仅告警，不阻塞宿主）
+  rustfs:
+    image: rustfs/rustfs:latest
+    command: server /data
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+    ports:
+      - "19000:9000"
+      - "19001:9001"
+    volumes:
+      - rustfs_data:/data
+  server:
+    build: .
+    image: hermitix-htpc-server:0.1.0
+    ports:
+      - "18080:8080"
+    environment:
+      HERMIT_PORT: "8080"
+      HERMIT_PLUGINS_DIR: /app/plugins
+      # 插件配置经 config-plugin 的 env 覆盖（点/横线 → 下划线大写，全名优先）
+      PLUGINS_DATA_PLUGIN_JDBC_URL: jdbc:mysql://mysql:3306/hermitix_server
+      # media-plugin 存储（compose 内服务名直连 rustfs）
+      PLUGINS_MEDIA_PLUGIN_S3_ENDPOINT: http://rustfs:9000
+      PLUGINS_MEDIA_PLUGIN_S3_BUCKET: hermitix-media
+      PLUGINS_MEDIA_PLUGIN_S3_ACCESS_KEY: minioadmin
+      PLUGINS_MEDIA_PLUGIN_S3_SECRET_KEY: minioadmin?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&sslMode=PREFERRED&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+      PLUGINS_DATA_PLUGIN_JDBC_USERNAME: ${MYSQL_USER:-hermitix}
+      PLUGINS_DATA_PLUGIN_JDBC_PASSWORD: ${MYSQL_ROOT_PASSWORD:-hermitix}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 1g
+    cpus: 2.0
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\n\\r\\n\" >&3 && grep -q 200 <&3'"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+volumes:
+  mysql_data: {}
+  rustfs_data: {}

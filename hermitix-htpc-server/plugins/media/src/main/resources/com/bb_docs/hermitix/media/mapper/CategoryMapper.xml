@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.CategoryMapper">
+
+    <resultMap id="CategoryResult" type="com.bb_docs.hermitix.media.model.Category">
+        <id property="id" column="id"/>
+        <result property="parentId" column="parent_id"/>
+        <result property="name" column="name"/>
+        <result property="icon" column="icon"/>
+        <result property="sort" column="sort"/>
+    </resultMap>
+
+    <select id="findAll" resultMap="CategoryResult">
+        SELECT * FROM category ORDER BY sort ASC, id ASC
+    </select>
+
+    <select id="findById" resultMap="CategoryResult">
+        SELECT * FROM category WHERE id = #{id}
+    </select>
+
+    <select id="findChildren" resultMap="CategoryResult">
+        SELECT * FROM category WHERE parent_id = #{parentId} ORDER BY sort ASC
+    </select>
+
+    <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.Category">
+        INSERT INTO category (id, parent_id, name, icon, sort)
+        VALUES (#{id}, #{parentId}, #{name}, #{icon}, #{sort})
+    </insert>
+
+    <delete id="deleteById">
+        DELETE FROM category WHERE id = #{id}
+    </delete>
+</mapper>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.MediaMetadataMapper">
+
+    <resultMap id="MediaMetadataResult" type="com.bb_docs.hermitix.media.model.MediaMetadata">
+        <id property="itemId" column="item_id"/>
+        <result property="tmdbId" column="tmdb_id"/>
+        <result property="doubanId" column="douban_id"/>
+        <result property="titleCn" column="title_cn"/>
+        <result property="titleEn" column="title_en"/>
+        <result property="overview" column="overview"/>
+        <result property="posterUrl" column="poster_url"/>
+        <result property="backdropUrl" column="backdrop_url"/>
+        <result property="releaseDate" column="release_date"/>
+        <result property="rating" column="rating"/>
+        <result property="genres" column="genres"/>
+        <result property="castNames" column="cast_names"/>
+        <result property="director" column="director"/>
+        <result property="country" column="country"/>
+        <result property="runtime" column="runtime"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findByItemId" resultMap="MediaMetadataResult">
+        SELECT * FROM media_metadata WHERE item_id = #{itemId}
+    </select>
+
+    <select id="findByTmdbId" resultMap="MediaMetadataResult">
+        SELECT * FROM media_metadata WHERE tmdb_id = #{tmdbId} LIMIT 1
+    </select>
+
+    <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.MediaMetadata">
+        INSERT INTO media_metadata (item_id, tmdb_id, douban_id, title_cn, title_en, overview,
+            poster_url, backdrop_url, release_date, rating, genres, cast_names, director, country,
+            runtime, updated_at)
+        VALUES (#{itemId}, #{tmdbId}, #{doubanId}, #{titleCn}, #{titleEn}, #{overview},
+            #{posterUrl}, #{backdropUrl}, #{releaseDate}, #{rating}, #{genres}, #{castNames},
+            #{director}, #{country}, #{runtime}, #{updatedAt})
+    </insert>
+
+    <update id="update" parameterType="com.bb_docs.hermitix.media.model.MediaMetadata">
+        UPDATE media_metadata SET tmdb_id = #{tmdbId}, douban_id = #{doubanId}, title_cn = #{titleCn},
+            title_en = #{titleEn}, overview = #{overview}, poster_url = #{posterUrl},
+            backdrop_url = #{backdropUrl}, release_date = #{releaseDate}, rating = #{rating},
+            genres = #{genres}, cast_names = #{castNames}, director = #{director}, country = #{country},
+            runtime = #{runtime}, updated_at = #{updatedAt} WHERE item_id = #{itemId}
+    </update>
+</mapper>

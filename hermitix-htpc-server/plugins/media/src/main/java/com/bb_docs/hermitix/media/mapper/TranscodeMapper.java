@@ -1,0 +1,35 @@
+package com.bb_docs.hermitix.media.mapper;
+
+import com.bb_docs.hermitix.media.model.TranscodeTask;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+
+/** 转码任务；SQL 见同包 TranscodeMapper.xml（U-3：mapper XML 为主）。 */
+public interface TranscodeMapper {
+
+    TranscodeTask findById(@Param("id") String id);
+
+    List<TranscodeTask> findByItem(@Param("itemId") String itemId);
+
+    List<TranscodeTask> findPending();
+
+    /** 待处理任务中最早的一个 id（供原子认领） */
+    String firstPendingId();
+
+    /**
+     * 原子认领：仅当任务仍为 pending 时置为 running。
+     * 返回受影响行数；多 worker 并发时只有一方能抢到（=1），避免同一任务被双份处理。
+     */
+    int claim(@Param("id") String id);
+
+    long countActive();
+
+    int insert(TranscodeTask t);
+
+    int updateResult(TranscodeTask t);
+
+    int updateProgress(@Param("id") String id,
+                       @Param("status") String status,
+                       @Param("progress") int progress);
+}

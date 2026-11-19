@@ -1,0 +1,562 @@
+package com.bb_docs.hermitix.media;
+
+import com.bb_docs.hermitix.media.mapper.CategoryMapper;
+import com.bb_docs.hermitix.media.mapper.MediaItemMapper;
+import com.bb_docs.hermitix.media.mapper.MediaLibraryMapper;
+import com.bb_docs.hermitix.media.mapper.MediaMetadataMapper;
+import com.bb_docs.hermitix.media.mapper.PlaybackMapper;
+import com.bb_docs.hermitix.media.mapper.TranscodeMapper;
+import com.bb_docs.hermitix.media.mapper.TranscodeProfileMapper;
+import com.bb_docs.hermitix.media.model.Category;
+import com.bb_docs.hermitix.media.model.MediaItem;
+import com.bb_docs.hermitix.media.model.MediaLibrary;
+import com.bb_docs.hermitix.media.model.PlaybackRecord;
+import com.bb_docs.hermitix.media.model.TranscodeProfile;
+import com.bb_docs.hermitix.media.model.TranscodeTask;
+import com.bb_docs.hermitix.media.net.MediaReply;
+import com.bb_docs.hermitix.media.net.RangeSpec;
+import com.bb_docs.hermitix.media.service.AuthFlow;
+import com.bb_docs.hermitix.media.service.MediaHealthCheck;
+import com.bb_docs.hermitix.media.service.MediaPluginConfig;
+import com.bb_docs.hermitix.media.service.MediaScanService;
+import com.bb_docs.hermitix.media.service.MediaStorage;
+import com.bb_docs.hermitix.media.service.MediaTranscodeService;
+import com.bb_docs.hermitix.media.service.MetadataService;
+import com.bb_docs.hermitix.media.service.PlaybackService;
+import com.bb_docs.hermitix.media.service.TranscodeProfileService;
+import com.bb_docs.hermitix.server.api.http.ApiException;
+import com.bb_docs.hermitix.server.api.http.HttpExchange;
+import com.bb_docs.hermitix.server.api.http.Middleware;
+import com.bb_docs.hermitix.server.api.http.Router;
+import com.bb_docs.hermitix.server.api.spi.AuthService;
+import com.bb_docs.hermitix.server.api.spi.DataAccess;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * media 端点装配（04 §2.1 契约冻结：实体平铺 JSON、错误 {code,message}）。
+ * <p>响应一律经 {@link MediaReply} 直出（绕过宿主规范信封，与旧 media 服务端逐字节一致）；
+ * 鉴权统一 {@link AuthFlow#guard}（Bearer 或 ?token=），不注册 /api/auth/*（auth-plugin 已实现）。
+ */
+final class MediaEndpoints {
+
+    private static final Logger LOG = LoggerFactory.getLogger(MediaEndpoints.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    /** 路由装配上下文（入口构建一次）。 */
+    record Ctx(DataAccess data, MediaPluginConfig cfg, MediaStorage storage, TranscodeProfileService profiles,
+               MediaScanService scan, PlaybackService playback, MetadataService metadata,
+               MediaTranscodeService transcode, AuthService auth) {
+    }
+
+    static void register(Router router, Ctx c) {
+        // 公开（无需鉴权）：内置页 + 静态资源 + 服务发现 + 健康（04 §2.1 auth.required=false）
+        router.get("/", e -> index(e));
+        router.get("/index.html", e -> index(e));
+        router.get("/static/hls.min.js", e -> hls(e));
+        router.get("/api/discover", e -> discover(e, c));
+        router.get("/api/health", e -> health(e, c));
+        router.get("/favicon.svg", e -> MediaReply.notFound(e.response(), "favicon"));
+
+        Middleware guard = AuthFlow.guard(c.auth());
+
+        // 媒体库/扫描
+        router.get("/api/libraries", guard, e -> libraries(e, c));
+        router.post("/api/libraries", guard, e -> createLibrary(e, c));
+        router.post("/api/libraries/{id}/scan", guard, e -> scanLibrary(e, c));
+        // 条目
+        router.get("/api/media", guard, e -> listMedia(e, c));
+        router.post("/api/media", guard, e -> createMedia(e, c));
+        router.get("/api/media/{id}", guard, e -> getMedia(e, c));
+        router.put("/api/media/{id}", guard, e -> updateMedia(e, c));
+        router.delete("/api/media/{id}", guard, e -> deleteMedia(e, c));
+        router.post("/api/media/{id}/play", guard, e -> play(e, c));
+        router.get("/api/media/{id}/stream", guard, e -> stream(e, c));
+        router.get("/api/media/{id}/metadata", guard, e -> metadata(e, c));
+        router.post("/api/media/{id}/metadata/refresh", guard, e -> refreshMetadata(e, c));
+        // 分类
+        router.get("/api/categories", guard, e -> categories(e, c));
+        router.post("/api/categories", guard, e -> createCategory(e, c));
+        router.delete("/api/categories/{id}", guard, e -> deleteCategory(e, c));
+        // 转码
+        router.get("/api/transcode/profiles", guard, e -> profiles(e, c));
+        router.post("/api/transcode/profiles", guard, e -> createProfile(e, c));
+        router.put("/api/transcode/profiles/{id}", guard, e -> updateProfile(e, c));
+        router.delete("/api/transcode/profiles/{id}", guard, e -> deleteProfile(e, c));
+        router.post("/api/transcode", guard, e -> submitTranscode(e, c));
+        router.get("/api/transcode/{taskId}", guard, e -> transcodeStatus(e, c));
+        // 元数据/续播/反馈
+        router.get("/api/metadata/search", guard, e -> searchMetadata(e, c));
+        router.post("/api/playback/record", guard, e -> recordPlayback(e, c));
+        router.get("/api/playback/history", guard, e -> playbackHistory(e, c));
+        router.post("/api/feedback", guard, e -> feedback(e, c));
+    }
+
+    // ---------------------------------------------------------------- 内置页 / 公开端点
+
+    private static void index(HttpExchange e) {
+        byte[] body = com.bb_docs.hermitix.media.service.WebResources.index();
+        MediaReply.raw(e.response(), body == null || body.length == 0 ? 404 : 200, "text/html; charset=utf-8",
+                body == null ? new byte[0] : body, new LinkedHashMap<>());
+    }
+
+    private static void hls(HttpExchange e) {
+        byte[] body = com.bb_docs.hermitix.media.service.WebResources.hls();
+        MediaReply.raw(e.response(), body == null || body.length == 0 ? 404 : 200, "application/javascript",
+                body == null ? new byte[0] : body, new LinkedHashMap<>());
+    }
+
+    private static void discover(HttpExchange e, Ctx c) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("service", "hermitix-media");
+        out.put("version", "0.1.0");
+        out.put("api", "/api");
+        Map<String, Object> storage = new LinkedHashMap<>();
+        storage.put("endpoint", c.storage().endpoint());
+        storage.put("bucket", c.storage().bucket());
+        out.put("storage", storage);
+        MediaReply.json(e.response(), out);
+    }
+
+    private static void health(HttpExchange e, Ctx c) {
+        MediaHealthCheck check = new MediaHealthCheck(c.data(), c.cfg());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "ok");
+        out.put("service", "hermitix-media");
+        out.put("storage", c.storage().endpoint());
+        MediaReply.json(e.response(), out);
+    }
+
+    // ---------------------------------------------------------------- 媒体库 / 扫描
+
+    private static void libraries(HttpExchange e, Ctx c) {
+        MediaReply.json(e.response(), c.data().mapper(MediaLibraryMapper.class).findAll());
+    }
+
+    private static void createLibrary(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        MediaLibrary lib = new MediaLibrary();
+        lib.setId(UUID.randomUUID().toString());
+        lib.setUserId(userId(e, c));
+        lib.setName(text(body.get("name")));
+        lib.setType(text(body.get("type")));
+        lib.setStoragePath(text(body.get("storage_path")));
+        c.data().mapper(MediaLibraryMapper.class).insert(lib);
+        MediaReply.json(e.response(), 201, lib);
+    }
+
+    private static void scanLibrary(HttpExchange e, Ctx c) {
+        String libraryId = e.request().pathVar("id");
+        Map<String, Object> body = readJson(e);
+        String prefix = text(body.get("prefix"));
+        MediaScanService.Result result = c.scan().scan(libraryId, prefix, c.cfg().scanLimit(), userId(e, c));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("prefix", result.prefix());
+        out.put("scanned", result.scanned());
+        out.put("added", result.added());
+        out.put("refreshed", result.refreshed());
+        out.put("skipped", result.skipped());
+        MediaReply.json(e.response(), out);
+    }
+
+    // ---------------------------------------------------------------- 条目
+
+    private static void listMedia(HttpExchange e, Ctx c) {
+        int limit = num(e, "size", 50);
+        int page = Math.max(1, num(e, "page", 1));
+        int offset = (page - 1) * limit;
+        String library = e.request().queryParams().get("library_id");
+        String category = e.request().queryParams().get("category_id");
+        List<MediaItem> items;
+        long total;
+        if (library != null && !library.isBlank()) {
+            items = c.data().mapper(MediaItemMapper.class).listByLibrary(library, limit, offset);
+            total = c.data().mapper(MediaItemMapper.class).countByLibrary(library);
+        } else if (category != null && !category.isBlank()) {
+            items = c.data().mapper(MediaItemMapper.class).listByCategory(category, limit, offset);
+            total = c.data().mapper(MediaItemMapper.class).countByCategory(category);
+        } else {
+            items = c.data().mapper(MediaItemMapper.class).listRecent(limit, offset);
+            total = c.data().mapper(MediaItemMapper.class).count();
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("page", page);
+        out.put("size", limit);
+        out.put("total", total);
+        out.put("items", items);
+        MediaReply.json(e.response(), out);
+    }
+
+    private static void createMedia(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        String objectKey = text(body.get("object_key"));
+        if (objectKey == null || objectKey.isBlank()) {
+            MediaReply.badRequest(e.response(), "object_key 必填");
+            return;
+        }
+        if (c.data().mapper(MediaItemMapper.class).findByObjectKey(objectKey) != null) {
+            MediaReply.conflict(e.response(), "对象已存在: " + objectKey);
+            return;
+        }
+        MediaItem item = new MediaItem();
+        item.setId(UUID.randomUUID().toString());
+        item.setUserId(userId(e, c));
+        item.setLibraryId(text(body.get("library_id")));
+        item.setObjectKey(objectKey);
+        item.setFilePath(text(body.get("file_path")));
+        item.setTitleRaw(text(body.get("title")));
+        if (body.get("file_size") instanceof Number n) {
+            item.setFileSize(n.longValue());
+        }
+        c.data().mapper(MediaItemMapper.class).insert(item);
+        MediaReply.json(e.response(), 201, item);
+    }
+
+    private static void getMedia(HttpExchange e, Ctx c) {
+        MediaItem item = c.data().mapper(MediaItemMapper.class).findById(e.request().pathVar("id"));
+        if (item == null) {
+            MediaReply.notFound(e.response(), "媒体不存在");
+            return;
+        }
+        MediaReply.json(e.response(), item);
+    }
+
+    private static void updateMedia(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        MediaItem item = c.data().mapper(MediaItemMapper.class).findById(id);
+        if (item == null) {
+            MediaReply.notFound(e.response(), "媒体不存在");
+            return;
+        }
+        Map<String, Object> body = readJson(e);
+        String title = body.get("title") != null ? text(body.get("title")) : item.getTitleRaw();
+        String category = body.get("category_id") != null ? text(body.get("category_id")) : item.getCategoryId();
+        c.data().mapper(MediaItemMapper.class).updateMeta(id, title, category);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "updated");
+        out.put("media_id", id);
+        MediaReply.json(e.response(), out);
+    }
+
+    private static void deleteMedia(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        MediaItem item = c.data().mapper(MediaItemMapper.class).findById(id);
+        if (item == null) {
+            MediaReply.notFound(e.response(), "媒体不存在");
+            return;
+        }
+        if ("true".equalsIgnoreCase(e.request().queryParams().getOrDefault("purge_object", "false"))) {
+            c.storage().delete(item.getObjectKey());
+        }
+        c.data().mapper(MediaItemMapper.class).deleteById(id);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "deleted");
+        out.put("media_id", id);
+        out.put("purged", "true".equalsIgnoreCase(e.request().queryParams().getOrDefault("purge_object", "false")));
+        MediaReply.json(e.response(), out);
+    }
+
+    private static void play(HttpExchange e, Ctx c) {
+        MediaItem item = c.data().mapper(MediaItemMapper.class).findById(e.request().pathVar("id"));
+        if (item == null) {
+            MediaReply.notFound(e.response(), "媒体不存在");
+            return;
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("media_id", item.getId());
+        out.put("object_key", item.getObjectKey());
+        out.put("url", c.storage().presignGet(item.getObjectKey(), c.cfg().s3PresignTtl()));
+        out.put("proxy_url", "/api/media/" + item.getId() + "/stream");
+        out.put("expires_at", Instant.now().plusSeconds(c.cfg().s3PresignTtl()).toString());
+        MediaReply.json(e.response(), out);
+    }
+
+    private static void stream(HttpExchange e, Ctx c) throws java.io.IOException {
+        MediaItem item = c.data().mapper(MediaItemMapper.class).findById(e.request().pathVar("id"));
+        if (item == null) {
+            MediaReply.notFound(e.response(), "媒体不存在");
+            return;
+        }
+        long size = c.storage().size(item.getObjectKey());
+        String rangeHeader = e.request().header("Range");
+        RangeSpec range = RangeSpec.parse(rangeHeader, size);
+        byte[] body;
+        int status;
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Accept-Ranges", "bytes");
+        headers.put("Content-Type", guessContentType(item.getObjectKey()));
+        if (range == null) {
+            body = c.storage().readRange(item.getObjectKey(), null);
+            status = 200;
+            headers.put("Content-Length", String.valueOf(body.length));
+        } else {
+            body = c.storage().readRange(item.getObjectKey(), rangeHeader);
+            status = 206;
+            headers.put("Content-Range", "bytes " + range.start() + "-" + range.end() + "/" + size);
+            headers.put("Content-Length", String.valueOf(body.length));
+        }
+        MediaReply.raw(e.response(), status, guessContentType(item.getObjectKey()), body, headers);
+    }
+
+    // ---------------------------------------------------------------- 元数据 / 分类 / 转码 / 续播
+
+    private static void metadata(HttpExchange e, Ctx c) {
+        var meta = c.data().mapper(MediaMetadataMapper.class).findByItemId(e.request().pathVar("id"));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("found", meta != null);
+        out.put("metadata", meta);
+        MediaReply.json(e.response(), out);
+    }
+
+    private static void refreshMetadata(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        MediaItem item = c.data().mapper(MediaItemMapper.class).findById(id);
+        if (item == null) {
+            MediaReply.notFound(e.response(), "媒体不存在");
+            return;
+        }
+        Map<String, Object> body = readJson(e);
+        String query = body.get("q") != null ? text(body.get("q")) : item.getTitleRaw();
+        Optional<com.bb_docs.hermitix.media.model.MediaMetadata> found = c.metadata().search(query, null);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("media_id", id);
+        out.put("configured", c.metadata().configured());
+        out.put("found", found.isPresent());
+        out.put("metadata", found.orElse(null));
+        MediaReply.json(e.response(), out);
+    }
+
+    private static void categories(HttpExchange e, Ctx c) {
+        MediaReply.json(e.response(), c.data().mapper(CategoryMapper.class).findAll());
+    }
+
+    private static void createCategory(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        Category category = new Category();
+        category.setId(UUID.randomUUID().toString());
+        category.setName(text(body.get("name")));
+        category.setParentId(text(body.get("parent_id")));
+        c.data().mapper(CategoryMapper.class).insert(category);
+        MediaReply.json(e.response(), 201, category);
+    }
+
+    private static void deleteCategory(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        if (c.data().mapper(CategoryMapper.class).findById(id) == null) {
+            MediaReply.notFound(e.response(), "分类不存在");
+            return;
+        }
+        c.data().mapper(MediaItemMapper.class).clearCategory(id);
+        c.data().mapper(CategoryMapper.class).deleteById(id);
+        MediaReply.noContent(e.response());
+    }
+
+    private static void profiles(HttpExchange e, Ctx c) {
+        MediaReply.json(e.response(), c.profiles().list());
+    }
+
+    private static void createProfile(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        TranscodeProfile created = c.profiles().create(text(body.get("name")), text(body.get("type")),
+                text(body.get("args")), text(body.get("container_args")), text(body.get("output_path")));
+        if (created == null) {
+            MediaReply.conflict(e.response(), "profile 重名或类型无效");
+            return;
+        }
+        MediaReply.json(e.response(), 201, created);
+    }
+
+    private static void updateProfile(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        if (c.profiles().resolve(id) == null) {
+            MediaReply.notFound(e.response(), "profile 不存在");
+            return;
+        }
+        Map<String, Object> body = readJson(e);
+        boolean ok = c.profiles().update(id, text(body.get("args")), text(body.get("container_args")),
+                text(body.get("output_path")));
+        if (!ok) {
+            MediaReply.badRequest(e.response(), "profile 更新失败");
+            return;
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "updated");
+        out.put("id", id);
+        MediaReply.json(e.response(), out);
+    }
+
+    private static void deleteProfile(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        TranscodeProfile profile = c.profiles().resolve(id);
+        if (profile == null) {
+            MediaReply.notFound(e.response(), "profile 不存在");
+            return;
+        }
+        if (profile.isBuiltin()) {
+            MediaReply.badRequest(e.response(), "内置 profile 不可删除（可调参）");
+            return;
+        }
+        c.profiles().delete(profile.getId());
+        MediaReply.noContent(e.response());
+    }
+
+    private static void submitTranscode(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        String itemId = text(body.get("item_id"));
+        if (itemId == null || c.data().mapper(MediaItemMapper.class).findById(itemId) == null) {
+            MediaReply.notFound(e.response(), "媒体不存在");
+            return;
+        }
+        String profile = text(body.get("profile"));
+        if (profile == null || profile.isBlank()) {
+            profile = "universal-mp4";
+        }
+        if (c.profiles().resolve(profile) == null) {
+            MediaReply.notFound(e.response(), "profile 不存在: " + profile);
+            return;
+        }
+        TranscodeTask task = c.transcode().submit(userId(e, c), itemId, profile);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("task_id", task.getId());
+        out.put("profile", task.getProfile());
+        out.put("status", task.getStatus());
+        MediaReply.json(e.response(), 201, out);
+    }
+
+    private static void transcodeStatus(HttpExchange e, Ctx c) {
+        TranscodeTask task = c.data().mapper(TranscodeMapper.class).findById(e.request().pathVar("taskId"));
+        if (task == null) {
+            MediaReply.notFound(e.response(), "任务不存在");
+            return;
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("task_id", task.getId());
+        out.put("item_id", task.getItemId());
+        out.put("profile", task.getProfile());
+        out.put("status", task.getStatus());
+        out.put("progress", task.getProgress());
+        out.put("output_key", task.getOutputKey());
+        out.put("error_msg", task.getErrorMsg());
+        MediaReply.json(e.response(), out);
+    }
+
+    private static void searchMetadata(HttpExchange e, Ctx c) {
+        String q = e.request().queryParams().get("q");
+        if (q == null || q.isBlank()) {
+            MediaReply.badRequest(e.response(), "q 必填");
+            return;
+        }
+        Optional<com.bb_docs.hermitix.media.model.MediaMetadata> found = c.metadata().search(q, null);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("configured", c.metadata().configured());
+        out.put("found", found.isPresent());
+        out.put("result", found.orElse(null));
+        MediaReply.json(e.response(), out);
+    }
+
+    private static void recordPlayback(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        String itemId = text(body.get("media_id"));
+        if (itemId == null) {
+            itemId = text(body.get("item_id"));
+        }
+        if (itemId == null || itemId.isBlank()) {
+            MediaReply.badRequest(e.response(), "media_id 必填");
+            return;
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "ok");
+        out.put("media_id", itemId);
+        MediaReply.json(e.response(), out);
+    }
+
+    private static void playbackHistory(HttpExchange e, Ctx c) {
+        int limit = num(e, "limit", 50);
+        MediaReply.json(e.response(), c.playback().history(userId(e, c), limit));
+    }
+
+    private static void feedback(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        LOG.info("feedback userId={} item={} msg={}", userId(e, c), text(body.get("media_id")),
+                text(body.get("message")));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "received");
+        MediaReply.json(e.response(), out);
+    }
+
+    // ---------------------------------------------------------------- 内部助手
+
+    private static String userId(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJsonQuiet(e);
+        Object fallback = body == null ? null : body.get("user_id");
+        return AuthFlow.userIdOf(e, c.auth(), fallback == null ? null : String.valueOf(fallback));
+    }
+
+    private static Map<String, Object> readJsonQuiet(HttpExchange e) {
+        try {
+            return readJson(e);
+        } catch (RuntimeException failure) {
+            return null;
+        }
+    }
+
+    private static Map<String, Object> readJson(HttpExchange e) {
+        byte[] raw = e.request().body();
+        if (raw == null || raw.length == 0) {
+            return new LinkedHashMap<>();
+        }
+        try {
+            return JSON.readValue(raw, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() { });
+        } catch (Exception failure) {
+            throw new ApiException(com.bb_docs.hermitix.server.api.http.ErrorCode.BAD_REQUEST, "请求体 JSON 解析失败: " + failure.getMessage());
+        }
+    }
+
+    private static String text(Object v) {
+        return v == null ? null : String.valueOf(v);
+    }
+
+    private static int num(HttpExchange e, String key, int def) {
+        String raw = e.request().queryParams().get(key);
+        if (raw == null || raw.isBlank()) {
+            return def;
+        }
+        try {
+            return Integer.parseInt(raw.trim());
+        } catch (NumberFormatException failure) {
+            return def;
+        }
+    }
+
+    private static String guessContentType(String objectKey) {
+        if (objectKey == null) {
+            return "application/octet-stream";
+        }
+        String lower = objectKey.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".m3u8")) {
+            return "application/vnd.apple.mpegurl";
+        }
+        if (lower.endsWith(".mpd")) {
+            return "application/dash+xml";
+        }
+        if (lower.endsWith(".ts")) {
+            return "video/mp2t";
+        }
+        if (lower.endsWith(".mp4")) {
+            return "video/mp4";
+        }
+        if (lower.endsWith(".mkv")) {
+            return "video/x-matroska";
+        }
+        return "application/octet-stream";
+    }
+}

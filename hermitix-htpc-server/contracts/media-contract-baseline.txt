@@ -1,0 +1,42 @@
+# hermitix-media 冻结契约基线（P1-09）
+# 来源：hermitix-media 媒体文档/接口规范/接口清单.md + 部署脚本/接口核对.ps1 口径（2026-11-19 落盘）
+# 规则：media-plugin 必须原样提供（Android/Rust 现役客户端消费集）；信封 {code,message}、实体平铺、Range 语义见 04 §2.1
+GET /
+GET /index.html
+GET /static/hls.min.js
+GET /api/discover
+GET /api/health
+POST /api/auth/pair
+GET /api/auth/pair/{id}
+POST /api/auth/pair/{id}/bind
+POST /api/auth/register
+POST /api/auth/login
+POST /api/auth/login_remember
+POST /api/auth/refresh
+POST /api/auth/logout
+POST /api/auth/auto_login
+GET /api/libraries
+POST /api/libraries
+POST /api/libraries/{id}/scan
+GET /api/media
+POST /api/media
+GET /api/media/{id}
+PUT /api/media/{id}
+DELETE /api/media/{id}
+POST /api/media/{id}/play
+GET /api/media/{id}/stream
+GET /api/media/{id}/metadata
+POST /api/media/{id}/metadata/refresh
+GET /api/categories
+POST /api/categories
+DELETE /api/categories/{id}
+GET /api/transcode/profiles
+POST /api/transcode/profiles
+PUT /api/transcode/profiles/{id}
+DELETE /api/transcode/profiles/{id}
+POST /api/transcode
+GET /api/transcode/{taskId}
+GET /api/metadata/search
+POST /api/playback/record
+GET /api/playback/history
+POST /api/feedback

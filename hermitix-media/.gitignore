@@ -1,0 +1,234 @@
+# Build outputs
+target/
+build/
+out/
+*.class
+*.jar
+*.war
+*.ear
+*.apk
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Build tools
+.gradle/
+.mvn/
+maven/
+gradlew
+gradlew.bat
+
+# IDEA
+.idea/
+
+# Node
+node_modules/
+npm-debug.log
+
+# Docker
+docker-compose.override.yml
+
+# Temp
+*.tmp
+*.temp
+temp/
+
+# Android
+*.apk
+*.ap_
+*.dex
+local.properties
+build/
+.gradle/
+captures/
+.externalNativeBuild/
+*.keystore
+*.jks
+
+# IDE
+.idea/
+*.iml
+
+# Build outputs
+*.apk
+*.ap_
+*.dex
+*.class
+*.jar
+*.war
+*.ear
+
+# Local properties
+local.properties
+
+# Generated
+*.generated.*
+
+# OS
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# IDE
+*.swp
+*.swo
+*~
+
+# Test
+test-results/
+
+# Coverage
+coverage/
+*.ec
+
+# Build
+build/
+target/
+out/
+dist/
+
+# Docker
+.dockerignore
+
+# IDEA
+.idea/
+*.iml
+
+# VScode
+.vscode/
+
+# OS
+.DS_Store
+ehthumbs.db
+Desktop.ini
+
+# Backup
+*.bak
+*.backup
+
+# Logs
+*.log
+
+# Temp
+tmp/
+temp/
+
+# Node
+node_modules/
+
+# Gradle
+.gradle/
+build/
+
+# Maven
+target/
+
+# IDE
+*.iml
+*.iws
+*.ipr
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Temporary
+tmp/
+temp/
+
+# Build
+build/
+target/
+out/
+dist/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Temp
+tmp/
+temp/
+
+# Build
+build/
+target/
+out/
+
+# Docker
+docker-compose.override.yml
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build
+build/
+target/
+dist/
+
+# Logs
+*.log
+
+# Node
+node_modules/
+
+# Temp
+tmp/
+temp/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Build
+build/
+target/
+
+# Logs
+*.log
+
+# Temp
+tmp/
+temp/
+# JVM crash dumps (must never land in the repo root)
+hs_err_pid*.log
+replay_pid*.log
+core.*
+*.mdmp

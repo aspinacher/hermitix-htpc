@@ -1,0 +1,83 @@
+package com.bb_docs.hermitix.lobby;
+
+import com.bb_docs.hermitix.lobby.mapper.EmulatorTemplateMapper;
+import com.bb_docs.hermitix.lobby.mapper.LobbyMappers;
+import com.bb_docs.hermitix.lobby.service.LobbyCatalogService;
+import com.bb_docs.hermitix.lobby.service.LobbyPackageService;
+import com.bb_docs.hermitix.lobby.service.LobbySettingsService;
+import com.bb_docs.hermitix.lobby.service.LobbySyncService;
+import com.bb_docs.hermitix.server.api.health.HealthCheck;
+import com.bb_docs.hermitix.server.api.health.HealthResult;
+import com.bb_docs.hermitix.server.api.plugin.Plugin;
+import com.bb_docs.hermitix.server.api.plugin.PluginContext;
+import com.bb_docs.hermitix.server.api.spi.DataAccess;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.List;
+
+/**
+ * CP-4 lobby-plugin 入口（P1-05~08，docs/03 §CP-x / docs/04 §4）。
+ * <p>启动序列：配置 → 数据源 → mapper 全量断言 → Flyway 迁移（独立 history）→ 服务装配 →
+ * 路由装配（受保护挂 auth.guard()，管理端加权限校验）→ 健康登记。
+ */
+public final class LobbyPlugin implements Plugin {
+
+    private static final Logger LOG = LoggerFactory.getLogger(LobbyPlugin.class);
+    private static final String MIGRATION_HISTORY = "flyway_schema_history_lobby_plugin";
+
+    private DataAccess data;
+
+    @Override
+    public void start(PluginContext ctx) {
+        this.data = ctx.service(DataAccess.class);
+
+        // mapper 全量注册并断言（media M-2 教训前置）
+        data.registerMappers(LobbyMappers.all());
+        data.assertMappersRegistered(LobbyMappers.all());
+        data.migrate(List.of("classpath:db/migration"), MIGRATION_HISTORY);
+
+        LobbySyncService sync = new LobbySyncService(data);
+        LobbySettingsService settings = new LobbySettingsService(data);
+        LobbyPackageService packages = new LobbyPackageService(data);
+        LobbyCatalogService catalog = new LobbyCatalogService(data);
+        EmulatorTemplateMapper templates = data.mapper(EmulatorTemplateMapper.class);
+
+        LobbyEndpoints.Ctx ectx = new LobbyEndpoints.Ctx(sync, settings, packages, catalog, templates,
+                ctx.auth(), ctx.descriptor().version());
+        LobbyEndpoints.register(ctx.router(), ectx);
+
+        ctx.registerHealth(new LobbyHealthCheck(data));
+        LOG.info("lobby-plugin started (id={}, version={})", ctx.pluginId(), ctx.descriptor().version());
+    }
+
+    @Override
+    public void stop() {
+        LOG.info("lobby-plugin stopped");
+    }
+
+    /** lobby 健康探针：数据源可用 + mapper 注册数。 */
+    static final class LobbyHealthCheck implements HealthCheck {
+
+        private final DataAccess data;
+
+        LobbyHealthCheck(DataAccess data) {
+            this.data = data;
+        }
+
+        @Override
+        public String name() {
+            return "lobby";
+        }
+
+        @Override
+        public HealthResult check() {
+            try {
+                long templates = data.mapper(EmulatorTemplateMapper.class).countAll();
+                return HealthResult.up("lobby ok, templates=" + templates);
+            } catch (RuntimeException failure) {
+                return HealthResult.down("lobby unavailable: " + failure.getMessage());
+            }
+        }
+    }
+}

@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  server:
+    name: 服务端构建与测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 设置 JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: 构建并测试
+        run: mvn -B -f server/pom.xml clean package
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: hermitix-media-server
+          path: server/target/hermitix-media-server.jar
+
+  desktop:
+    # 无头核心（网络/发现/播放）不依赖 GTK4，可在标准 runner 上编译；
+    # GUI 需要 GTK4 开发库（gvsbuild / MSYS2），不在本 job 覆盖范围
+    name: Windows 客户端无头核心编译检查
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo check
+        run: cargo check --no-default-features --manifest-path client/desktop/pc-windows/Cargo.toml
+
+  docs:
+    name: 接口文档与路由一致性
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 接口核对（双向：缺失 / 幽灵）
+        shell: pwsh
+        run: '& "./部署脚本/接口核对.ps1"'
+      - name: Web 播放韧性自检（错误可见性判定路径，无需 Chrome/服务端）
+        shell: pwsh
+        env:
+          SELFTEST: '1'
+        run: |
+          node ./部署脚本/网页实测.js
+          if ($LASTEXITCODE -ne 3) { throw '期望 exit 3（错误不可见必须判负），实际 ' + $LASTEXITCODE }

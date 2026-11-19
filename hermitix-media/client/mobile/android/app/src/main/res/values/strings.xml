@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hermit Media 手机端</string>
+    <string name="server_address">服务器地址</string>
+    <string name="pair_code_hint">配对码（扫码或手输）</string>
+    <string name="scan">扫码</string>
+    <string name="bind">绑定</string>
+    <string name="bind_failed">绑定失败：%1$s</string>
+    <string name="scan_unrecognized">二维码内容无法识别：%1$s</string>
+    <string name="scan_identified">已识别配对码，点击绑定</string>
+    <string name="pair_tip">在电视/电脑端创建配对后，扫描其二维码或手输配对码；配对码有效期见服务端配置</string>
+    <string name="discover_failed">mDNS：%1$s（可手动输入服务端地址）</string>
+    <string name="fill_required">请填写服务器地址与配对码</string>
+    <string name="language">语言</string>
+    <string name="library_count">媒体库（共 %1$d 项）</string>
+    <string name="load_failed">加载失败：%1$s</string>
+    <string name="logout">退出登录</string>
+    <string name="play_back">返回列表</string>
+    <string name="play">播放</string>
+    <string name="pause">暂停</string>
+    <string name="audio_track">音轨</string>
+    <string name="subtitle">字幕</string>
+    <string name="off">关</string>
+    <string name="fetching">获取播放地址…</string>
+    <string name="playing">播放中：%1$s</string>
+    <string name="buffering">网络缓冲不足，缓冲中…</string>
+    <string name="fallback">直链不可用，已回落服务端 Range 代理</string>
+    <string name="retrying">播放中断，第 %1$d 次重试将于 %2$dms 后进行…</string>
+    <string name="play_failed">播放失败（已重试并回落）：%1$s</string>
+    <string name="ended">播放结束</string>
+    <string name="discovered">mDNS 发现服务端：%1$s</string>
+    <string name="binding">绑定中…</string>
+    <string name="scan_prompt">扫描电视端配对二维码</string>
+</resources>

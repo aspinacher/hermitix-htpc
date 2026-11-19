@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.lobby.mapper.SettingsMapper">
+
+  <select id="selectValue" resultType="string">
+    SELECT settings_value FROM hermitix_lobby.app_settings WHERE settings_key = #{settingsKey}
+  </select>
+  <insert id="insert">
+    INSERT INTO hermitix_lobby.app_settings (settings_key, settings_value, updated_at)
+    VALUES (#{settingsKey}, #{settingsValue}, CURRENT_TIMESTAMP(6))
+  </insert>
+  <update id="updateValue">
+    UPDATE hermitix_lobby.app_settings SET settings_value = #{settingsValue}, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE settings_key = #{settingsKey}
+  </update>
+</mapper>

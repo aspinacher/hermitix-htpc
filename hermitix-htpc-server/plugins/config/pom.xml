@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <!--
+    父 pom：plugins/config 位于插件目录下，相对路径须上跳两级。
+    本模块不加入根 reactor（宿主 P0-03 统管），自测用 mvn -f plugins/config/pom.xml test 独立执行。
+  -->
+  <parent>
+    <groupId>com.bb_docs.hermitix</groupId>
+    <artifactId>hermitix-htpc-server</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+
+  <artifactId>hermitix-plugin-config</artifactId>
+  <name>hermitix-plugin-config</name>
+  <description>CP-2 config-plugin（P0-05）：snakeyaml 加载 application.yml + 环境变量覆盖（点/横线→下划线大写）+ server.* 与 plugins.[插件id].* 分层命名空间隔离 ConfigService SPI + 变更监听。无 DB。</description>
+
+  <dependencies>
+    <!-- 契约：Compile（父加载器共享，SPI 类型一致） -->
+  <dependency>
+      <groupId>com.bb_docs.hermitix</groupId>
+      <artifactId>hermitix-htpc-server-api</artifactId>
+      <!-- 父 pom dependencyManagement 未纳入 server-api（它自身即模块），版本在此写实；同 reactor 演进时保持 0.1.0-SNAPSHOT -->
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+
+    <!-- snakeyaml：父 pom 未管理版本，模块自引写实（2.x） -->
+    <dependency>
+      <groupId>org.yaml</groupId>
+      <artifactId>snakeyaml</artifactId>
+      <version>2.4</version>
+    </dependency>
+
+    <!-- 版本由父 dependencyManagement 统一（slf4j 2.0.20 / logback 1.5.38） -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>ch.qos.logback</groupId>
+      <artifactId>logback-classic</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- 插件 jar 描述符（MANIFEST.MF 通道；src/main/resources/plugin.properties 为目录模式双通道） -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <!-- 父 pluginManagement 未管 jar-plugin，版本写实（3.x 与 Maven 3.9.x 默认一致） -->
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Plugin-Id>config-plugin</Plugin-Id>
+              <Plugin-Class>com.bb_docs.hermitix.config.ConfigPlugin</Plugin-Class>
+              <Plugin-Version>0.1.0</Plugin-Version>
+              <Plugin-Provider>bb_docs</Plugin-Provider>
+              <Plugin-Dependencies></Plugin-Dependencies>
+              <Plugin-Platform-Version>1.0.0</Plugin-Platform-Version>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

@@ -1,0 +1,14 @@
+package com.bb_docs.hermitix.lobby.mapper;
+
+import com.bb_docs.hermitix.lobby.model.EmulatorTemplateRow;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+
+/** emulator_profile_templates mapper（global scope 注册表；os/arch 过滤下推 SQL，修 L-19）。 */
+public interface EmulatorTemplateMapper {
+
+    List<EmulatorTemplateRow> selectFiltered(@Param("os") String os, @Param("arch") String arch);
+
+    int countAll();
+}

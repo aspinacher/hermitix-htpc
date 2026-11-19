@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.lobby.mapper.EmulatorTemplateMapper">
+
+  <select id="selectFiltered" resultType="com.bb_docs.hermitix.lobby.model.EmulatorTemplateRow">
+    SELECT id, name, system_name AS systemName, backend, os, arch, args_template AS argsTemplate, rom_extensions AS romExtensions, launch_mode AS launchMode
+    FROM hermitix_lobby.emulator_profile_templates
+    <where>
+      <if test="os != null and os != ''"> AND os = #{os}</if>
+      <if test="arch != null and arch != ''"> AND arch = #{arch}</if>
+    </where>
+    ORDER BY name
+  </select>
+  <select id="countAll" resultType="long">
+    SELECT COUNT(1) FROM hermitix_lobby.emulator_profile_templates
+  </select>
+</mapper>

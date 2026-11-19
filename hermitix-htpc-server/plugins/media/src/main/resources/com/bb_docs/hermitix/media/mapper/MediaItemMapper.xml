@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.MediaItemMapper">
+
+    <resultMap id="MediaItemResult" type="com.bb_docs.hermitix.media.model.MediaItem">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="libraryId" column="library_id"/>
+        <result property="categoryId" column="category_id"/>
+        <result property="objectKey" column="object_key"/>
+        <result property="filePath" column="file_path"/>
+        <result property="fileSize" column="file_size"/>
+        <result property="duration" column="duration"/>
+        <result property="codecVideo" column="codec_video"/>
+        <result property="codecAudio" column="codec_audio"/>
+        <result property="width" column="width"/>
+        <result property="height" column="height"/>
+        <result property="bitrate" column="bitrate"/>
+        <result property="hashMd5" column="hash_md5"/>
+        <result property="titleRaw" column="title_raw"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="MediaItemResult">
+        SELECT * FROM media_item WHERE id = #{id}
+    </select>
+
+    <select id="findByObjectKey" resultMap="MediaItemResult">
+        SELECT * FROM media_item WHERE object_key = #{objectKey} LIMIT 1
+    </select>
+
+    <!-- 库扫描批量判重：按 object_key 集合取回已存在行（分块 IN 查询用） -->
+    <select id="findByKeys" resultMap="MediaItemResult">
+        SELECT id, user_id, object_key, file_size, title_raw FROM media_item WHERE object_key IN
+        <foreach collection="keys" item="k" open="(" separator="," close=")">#{k}</foreach>
+    </select>
+
+    <select id="listByLibrary" resultMap="MediaItemResult">
+        SELECT * FROM media_item WHERE library_id = #{libraryId} ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="listByCategory" resultMap="MediaItemResult">
+        SELECT * FROM media_item WHERE category_id = #{categoryId} ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="listRecent" resultMap="MediaItemResult">
+        SELECT * FROM media_item ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM media_item
+    </select>
+
+    <select id="countByCategory" resultType="long">
+        SELECT COUNT(*) FROM media_item WHERE category_id = #{categoryId}
+    </select>
+
+    <select id="countByLibrary" resultType="long">
+        SELECT COUNT(*) FROM media_item WHERE library_id = #{libraryId}
+    </select>
+
+    <select id="countUncategorized" resultType="long">
+        SELECT COUNT(*) FROM media_item WHERE category_id IS NULL
+    </select>
+
+    <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.MediaItem">
+        INSERT INTO media_item (id, user_id, library_id, category_id, object_key, file_path, file_size, duration,
+            codec_video, codec_audio, width, height, bitrate, hash_md5, title_raw, created_at)
+        VALUES (#{id}, #{userId}, #{libraryId}, #{categoryId}, #{objectKey}, #{filePath}, #{fileSize}, #{duration},
+            #{codecVideo}, #{codecAudio}, #{width}, #{height}, #{bitrate}, #{hashMd5}, #{titleRaw}, #{createdAt})
+    </insert>
+
+    <!-- 扫描批量写：单语句多值 INSERT（替代旧 db.batch 会话批处理；SPI 无会话透传，单语句批量同样达成 2N→N 往返） -->
+    <insert id="insertBatch" parameterType="java.util.List">
+        INSERT INTO media_item (id, user_id, library_id, category_id, object_key, file_path, file_size, duration,
+            codec_video, codec_audio, width, height, bitrate, hash_md5, title_raw, created_at)
+        VALUES
+        <foreach collection="list" item="it" separator=",">
+            (#{it.id}, #{it.userId}, #{it.libraryId}, #{it.categoryId}, #{it.objectKey}, #{it.filePath}, #{it.fileSize},
+             #{it.duration}, #{it.codecVideo}, #{it.codecAudio}, #{it.width}, #{it.height}, #{it.bitrate},
+             #{it.hashMd5}, #{it.titleRaw}, #{it.createdAt})
+        </foreach>
+    </insert>
+
+    <!-- 登记扫描结果：对象已存在时补齐缺失的元信息，不重复插入 -->
+    <update id="refresh" parameterType="com.bb_docs.hermitix.media.model.MediaItem">
+        UPDATE media_item SET category_id = COALESCE(#{categoryId}, category_id),
+            file_size = COALESCE(#{fileSize}, file_size), title_raw = COALESCE(#{titleRaw}, title_raw)
+        WHERE object_key = #{objectKey}
+    </update>
+
+    <!-- 更新标题 / 分类归属（局部更新，null 表示不改） -->
+    <update id="updateMeta" parameterType="map">
+        UPDATE media_item SET title_raw = COALESCE(#{titleRaw}, title_raw),
+            category_id = #{categoryId} WHERE id = #{id}
+    </update>
+
+    <!-- 分类被删除时解除媒体归属 -->
+    <update id="clearCategory" parameterType="map">
+        UPDATE media_item SET category_id = NULL WHERE category_id = #{categoryId}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM media_item WHERE id = #{id}
+    </delete>
+</mapper>

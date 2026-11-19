@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.auth.mapper.UserPermissionMapper">
+
+  <select id="selectPermissionNamesByUserId" resultType="string">
+    SELECT DISTINCT rp.permission_name
+    FROM role_permissions rp
+    JOIN user_roles ur ON ur.role_name = rp.role_name
+    WHERE ur.user_id = #{userId}
+  </select>
+</mapper>

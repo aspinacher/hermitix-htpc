@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.lobby.mapper.TagMapper">
+
+  <sql id="cols">id, user_id, name, color, version, deleted, updated_at</sql>
+  <select id="selectByIdAndUser" resultType="com.bb_docs.hermitix.lobby.model.TagRow">
+    SELECT id, user_id AS userId, name, color, version, deleted, updated_at AS updatedAt FROM hermitix_lobby.tags WHERE id = #{id} AND user_id = #{userId}
+  </select>
+  <select id="selectUserIdById" resultType="long">
+    SELECT user_id FROM hermitix_lobby.tags WHERE id = #{id}
+  </select>
+  <select id="selectSnapshotByUser" resultType="com.bb_docs.hermitix.lobby.model.TagRow">
+    SELECT id, user_id AS userId, name, color, version, deleted, updated_at AS updatedAt FROM hermitix_lobby.tags
+    WHERE user_id = #{userId} ORDER BY updated_at DESC LIMIT #{limit}
+  </select>
+  <insert id="insert" parameterType="com.bb_docs.hermitix.lobby.model.TagRow">
+    INSERT INTO hermitix_lobby.tags (id, user_id, name, color, version, deleted, updated_at)
+    VALUES (#{id}, #{userId}, #{name}, #{color}, #{version}, #{deleted}, #{updatedAt})
+  </insert>
+  <update id="update" parameterType="com.bb_docs.hermitix.lobby.model.TagRow">
+    UPDATE hermitix_lobby.tags SET name = #{name}, color = #{color}, version = #{version},
+      deleted = #{deleted}, updated_at = #{updatedAt} WHERE id = #{id} AND user_id = #{userId}
+  </update>
+  <insert id="insertTombstone">
+    INSERT INTO hermitix_lobby.tags (id, user_id, name, color, version, deleted, updated_at)
+    VALUES (#{id}, #{userId}, '', NULL, #{version}, TRUE, CURRENT_TIMESTAMP(6))
+  </insert>
+  <update id="updateTombstone">
+    UPDATE hermitix_lobby.tags SET version = #{version}, deleted = TRUE, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE id = #{id} AND user_id = #{userId}
+  </update>
+</mapper>

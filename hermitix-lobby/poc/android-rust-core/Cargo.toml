@@ -1,0 +1,16 @@
+[package]
+name = "poc-a-android"
+version = "0.1.0"
+edition = "2021"
+
+# PoC-A 第一步：Rust 交叉编译到 aarch64-linux-android（不依赖 GTK，验证工具链）
+
+[lib]
+crate-type = ["cdylib"]
+
+# 模拟 hermit-core 的纯逻辑核心（PoC 真正要复用的部分）
+[dependencies]
+jni = { version = "0.21", default-features = false }
+
+# 独立于任何上层 workspace（仓库根无 Cargo.toml，但防止未来误判）
+[workspace]

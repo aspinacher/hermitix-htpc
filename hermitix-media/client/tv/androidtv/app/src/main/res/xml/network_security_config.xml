@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  本项目服务端是运行在家庭内网 NAS 上的**明文 HTTP** 服务（无 TLS）。
+  Android 9（API 28）起默认禁止明文流量，不显式放行会导致每一次 API 调用都失败：
+      CLEARTEXT communication to <host> not permitted by network security policy
+  该缺陷在只做静态检查时不会暴露，2026-11-17 首次在模拟器实跑时才被发现。
+
+  Android 的网络安全配置按「域 / 主机名」匹配，**无法表达私网网段**（如 192.168.1.0/24），
+  而 NAS 的局域网地址由用户自行填写、无法预知，因此这里只能整体放行明文。
+
+  后续若服务端支持 TLS，应把 cleartextTrafficPermitted 收回为 false，
+  或改为只对特定主机名开放。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -1,0 +1,16 @@
+/target/
+**/target/
+server/target/
+*.class
+*.log
+.idea/
+.vscode/
+*.iml
+.DS_Store
+node_modules/
+
+# 发行包（构建产物，不入库）
+dist/
+
+# Go 工具构建产物
+tools/**/*.exe

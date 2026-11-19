@@ -1,0 +1,79 @@
+version: '3.8'
+
+services:
+  # 对象存储（RustFS：S3 兼容，轻量可自托管）
+  rustfs:
+    image: rustfs/rustfs:latest
+    command: server /data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      RUSTFS_ACCESS_KEY: minioadmin
+      RUSTFS_SECRET_KEY: minioadmin
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: "true"
+    volumes:
+      - rustfs_data:/data
+    # 不设 healthcheck：rustfs 镜像无 wget/curl；就绪由 server 端 ensureBucket 重试与启动探测兜底
+
+  # MySQL
+  mysql:
+    image: mysql:8.0
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: hermitix
+      MYSQL_DATABASE: hermitix_media
+      MYSQL_USER: hermitix
+      MYSQL_PASSWORD: hermitix
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      # 用 root 账号探测（MYSQL_USER 的应用账号在部分镜像版本中不可用）
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-phermitix"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  # Redis：扫码配对与 Token
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # Hermit Media 服务端
+  server:
+    build: ../server
+    ports:
+      - "8080:8080"
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/hermitix_media?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&sslMode=PREFERRED&allowPublicKeyRetrieval=true
+      DB_USERNAME: hermitix
+      DB_PASSWORD: hermitix
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      S3_ENDPOINT: http://rustfs:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_BUCKET: hermitix-media
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      HERMIT_MDNS_ENABLED: "true"
+    depends_on:
+      rustfs:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  rustfs_data:
+  mysql_data:

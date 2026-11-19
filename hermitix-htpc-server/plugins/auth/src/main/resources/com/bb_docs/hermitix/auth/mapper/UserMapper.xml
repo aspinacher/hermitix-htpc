@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.auth.mapper.UserMapper">
+
+  <resultMap id="userResult" type="com.bb_docs.hermitix.auth.model.UserRow">
+    <id property="id" column="id"/>
+    <result property="username" column="username"/>
+    <result property="email" column="email"/>
+    <result property="displayName" column="display_name"/>
+    <result property="status" column="status"/>
+    <result property="createdAt" column="created_at"/>
+    <result property="updatedAt" column="updated_at"/>
+  </resultMap>
+
+  <insert id="insertUser" useGeneratedKeys="true" keyProperty="id">
+    INSERT INTO users (username, email, display_name, status)
+    VALUES (#{username}, #{email}, #{displayName}, #{status})
+  </insert>
+
+  <select id="selectByUsername" resultMap="userResult">
+    SELECT id, username, email, display_name, status, created_at, updated_at
+    FROM users
+    WHERE username = #{username}
+  </select>
+
+  <select id="selectById" resultMap="userResult">
+    SELECT id, username, email, display_name, status, created_at, updated_at
+    FROM users
+    WHERE id = #{id}
+  </select>
+
+  <select id="countUsers" resultType="int">
+    SELECT COUNT(*) FROM users
+  </select>
+
+  <update id="updateStatus">
+    UPDATE users SET status = #{status}, updated_at = CURRENT_TIMESTAMP WHERE id = #{id}
+  </update>
+
+  <delete id="deleteById">
+    DELETE FROM users WHERE id = #{id}
+  </delete>
+</mapper>

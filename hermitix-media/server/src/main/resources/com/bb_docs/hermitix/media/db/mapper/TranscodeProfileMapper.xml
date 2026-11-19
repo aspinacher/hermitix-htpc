@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.db.mapper.TranscodeProfileMapper">
+
+    <resultMap id="TranscodeProfileResult" type="com.bb_docs.hermitix.media.model.TranscodeProfile">
+        <id property="id" column="id"/>
+        <result property="name" column="name"/>
+        <result property="type" column="type"/>
+        <result property="args" column="args"/>
+        <result property="containerArgs" column="container_args"/>
+        <result property="outputPath" column="output_path"/>
+        <result property="variants" column="variants"/>
+        <result property="builtin" column="builtin"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findAll" resultMap="TranscodeProfileResult">
+        SELECT * FROM transcode_profile ORDER BY builtin DESC, created_at ASC, name ASC
+    </select>
+
+    <select id="findById" resultMap="TranscodeProfileResult">
+        SELECT * FROM transcode_profile WHERE id = #{id}
+    </select>
+
+    <select id="findByName" resultMap="TranscodeProfileResult">
+        SELECT * FROM transcode_profile WHERE name = #{name}
+    </select>
+
+    <select id="isBuiltin" resultType="int">
+        SELECT COUNT(*) FROM transcode_profile WHERE id = #{id} AND builtin = 1
+    </select>
+
+    <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.TranscodeProfile">
+        INSERT INTO transcode_profile (id, name, type, args, container_args, output_path, variants, builtin, created_at)
+        VALUES (#{id}, #{name}, #{type}, #{args}, #{containerArgs}, #{outputPath}, #{variants}, #{builtin}, #{createdAt})
+    </insert>
+
+    <update id="update" parameterType="com.bb_docs.hermitix.media.model.TranscodeProfile">
+        UPDATE transcode_profile SET name = #{name}, args = #{args}, container_args = #{containerArgs},
+            output_path = #{outputPath} WHERE id = #{id}
+    </update>
+
+    <update id="updateBuiltinTuning" parameterType="map">
+        UPDATE transcode_profile SET name = #{name}, args = #{args} WHERE id = #{id} AND builtin = 1
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM transcode_profile WHERE id = #{id} AND builtin = 0
+    </delete>
+</mapper>

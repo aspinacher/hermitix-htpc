@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.lobby.mapper.MetadataCacheMapper">
+
+  <select id="selectValid" resultType="com.bb_docs.hermitix.lobby.model.MetadataCacheRow">
+    SELECT cache_key AS cacheKey, source, payload, etag, fetched_at AS fetchedAt, expires_at AS expiresAt FROM hermitix_lobby.metadata_cache
+    WHERE cache_key = #{cacheKey} AND expires_at > #{now}
+  </select>
+  <insert id="insert" parameterType="com.bb_docs.hermitix.lobby.model.MetadataCacheRow">
+    INSERT INTO hermitix_lobby.metadata_cache (cache_key, source, payload, etag, fetched_at, expires_at)
+    VALUES (#{cacheKey}, #{source}, #{payload, typeHandler=com.bb_docs.hermitix.lobby.mapper.JsonTextTypeHandler},
+      #{etag}, #{fetchedAt}, #{expiresAt})
+  </insert>
+  <update id="update" parameterType="com.bb_docs.hermitix.lobby.model.MetadataCacheRow">
+    UPDATE hermitix_lobby.metadata_cache SET source = #{source},
+      payload = #{payload, typeHandler=com.bb_docs.hermitix.lobby.mapper.JsonTextTypeHandler},
+      etag = #{etag}, fetched_at = #{fetchedAt}, expires_at = #{expiresAt}
+    WHERE cache_key = #{cacheKey}
+  </update>
+</mapper>

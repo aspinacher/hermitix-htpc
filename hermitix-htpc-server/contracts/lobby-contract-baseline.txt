@@ -1,0 +1,41 @@
+# hermitix-lobby 冻结契约基线（P1-04）
+# 来源：hermitix-lobby/server 源码 Routes.java + AuthRoutes.java + AdminRoutes.java（2026-11-19 提取，源码级）
+# 规则：合并后 lobby-plugin（含兼容层）必须原样提供以下方法+路径；CI 以宿主 routeIndex() 对本文件做双向 diff（缺漏/多余即失败）
+GET /healthz
+GET /api/meta/version
+GET /v3/api-docs
+POST /api/auth/register
+POST /api/auth/login
+POST /api/auth/refresh
+POST /api/auth/logout
+GET /api/devices
+DELETE /api/devices/{id}
+POST /api/sync/push
+GET /api/sync/pull
+GET /api/catalog/packages
+GET /api/catalog/download/{releaseId}
+POST /api/admin/packages
+GET /api/admin/packages
+POST /api/admin/scrape/settings
+GET /api/admin/scrape/settings
+GET /api/admin/scrape/match
+POST /api/admin/scrape/batch
+GET /api/admin/scrape/batch
+POST /api/admin/scrape/batch/cancel
+GET /api/catalog/covers/{file}
+DELETE /api/admin/packages/{id}
+POST /api/admin/packages/{id}/releases
+PUT /api/admin/packages/releases/{releaseId}/artifact
+GET /api/emulators/templates
+GET /api/steam/appdetails/{appid}
+GET /api/admin/settings
+PUT /api/admin/settings
+GET /api/admin/users
+PUT /api/admin/users/{id}/role
+PUT /api/admin/users/{id}/disabled
+POST /api/admin/users/{id}/reset-password
+GET /api/admin/games
+POST /api/admin/games
+PUT /api/admin/games/{id}
+POST /api/admin/games:batch
+WS /ws/sync

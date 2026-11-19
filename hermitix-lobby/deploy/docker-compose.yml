@@ -1,0 +1,61 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: hermitix-lobby-mysql
+    environment:
+      MYSQL_DATABASE: hermit
+      MYSQL_USER: hermit
+      MYSQL_PASSWORD: hermit
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3317:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../deploy/schema-init.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  server:
+    build:
+      context: ../server
+      dockerfile: Dockerfile
+    container_name: hermitix-lobby-server
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      # SRV/应答对外端口（mDNS 发布、容器端口映射场景）
+      HERMIT_DISCOVERY_PUBLICPORT: 8082
+      HERMITIX_DB_URL: jdbc:mysql://mysql:3306/hermit?useSSL=false&allowPublicKeyRetrieval=true
+      HERMITIX_DB_USER: hermit
+      HERMITIX_DB_PASSWORD: hermit
+      HERMITIX_PACKAGES_DIR: /app/data/packages
+    ports:
+      - "8082:8080"
+    volumes:
+      - server-data:/app/data
+
+  # 可选：host 网络模式（mDNS 直达宿主机所在局域网，仅 Linux 原生 Docker）
+  server-mdns:
+    build:
+      context: ../server
+      dockerfile: Dockerfile
+    container_name: hermitix-lobby-server-mdns
+    depends_on:
+      mysql:
+        condition: service_healthy
+    network_mode: host
+    environment:
+      HERMIT_DISCOVERY_PUBLICPORT: 8080
+      # host 网络下经宿主机端口访问 MySQL
+      HERMITIX_DB_URL: jdbc:mysql://127.0.0.1:3317/hermit?useSSL=false&allowPublicKeyRetrieval=true
+      HERMITIX_DB_USER: hermit
+      HERMITIX_DB_PASSWORD: hermit
+    profiles: ["mdns"]
+
+volumes:
+  mysql-data:
+  server-data:

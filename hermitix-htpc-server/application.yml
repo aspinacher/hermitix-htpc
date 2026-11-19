@@ -1,0 +1,33 @@
+# 平台基础配置（宿主持有段 server.*；各插件配置在 plugins.<plugin-id>.*，见 01 §7/03 各 CP 节）
+server:
+  port: 8080
+
+plugins:
+  config-plugin: {}
+  # auth-plugin（CP-1）：jwt-secret 必填（≥32 字节；生产经 env PLUGINS_AUTH_PLUGIN_JWT_SECRET 注入，无默认即拒启）
+  auth-plugin:
+    jwt-secret: hermitix-dev-secret-change-me-2026-0123456789abcdef
+    registration-open: true
+  # media-plugin（P1-09~12）：对象存储指向 compose 内 rustfs；预签名公网端点经 env 覆盖
+  media-plugin:
+    auth.required: true
+    scan.max-objects: 2000
+    s3.endpoint: http://rustfs:9000
+    s3.public-endpoint: http://127.0.0.1:19000
+    s3.bucket: hermitix-media
+    s3.access-key: minioadmin
+    s3.secret-key: minioadmin
+    s3.path-style: true
+    s3.presign-ttl-seconds: 900
+    s3.video-prefix: videos/
+    transcode.workers: 2
+    transcode.ffmpeg: ffmpeg
+    tmdb.api-key: ""
+  # data-plugin（CP-3）：jdbc-url 必填，容器内经 env PLUGINS_DATA_PLUGIN_JDBC_URL 覆盖
+  data-plugin:
+    jdbc-url: jdbc:mysql://mysql:3306/hermitix_server?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&sslMode=PREFERRED&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    jdbc-username: hermitix
+    jdbc-password: hermitix
+    pool-maximum-size: 10
+    flyway-locations: classpath:db/migration
+    flyway-history-table: flyway_schema_history

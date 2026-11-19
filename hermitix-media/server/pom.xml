@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.hermitix</groupId>
+  <artifactId>media-server</artifactId>
+  <version>0.1.0</version>
+  <name>hermitix-media-server</name>
+  <description>Hermit Media 服务端：Netty + MyBatis + 对象存储流畅播放</description>
+
+  <properties>
+    <maven.compiler.release>25</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+    <!-- 与 AWS SDK S3 2.59.1 传递依赖的 Netty 版本保持一致，避免 4.1/4.2 混用 -->
+    <netty.version>4.1.138.Final</netty.version>
+    <mybatis.version>3.6.0</mybatis.version>
+    <mysql.version>26.10.0</mysql.version>
+    <flyway.version>13.12.2</flyway.version>
+    <jedis.version>8.0.2</jedis.version>
+    <awssdk.version>2.59.1</awssdk.version>
+    <jmdns.version>3.6.5</jmdns.version>
+    <slf4j.version>2.0.20</slf4j.version>
+    <!-- AWS SDK 传递 slf4j-api 1.7.x，与 slf4j-simple 2.x 的 ServiceLoader 机制不兼容：
+         打包后应用日志全程 NOP（Failed to load StaticLoggerBinder）。必须显式统一到 2.x 并排除传递依赖 -->
+    <slf4j-vendor.version>2.0.20</slf4j-vendor.version>
+    <jackson.version>2.20.0</jackson.version>
+    <junit.version>5.13.4</junit.version>
+    <shade.version>3.6.2</shade.version>
+  </properties>
+
+  <dependencies>
+    <!-- HTTP 服务：Netty（按需引入，不用 netty-all 以缩小运行包） -->
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-handler</artifactId>
+      <version>${netty.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.netty</groupId>
+      <artifactId>netty-codec-http</artifactId>
+      <version>${netty.version}</version>
+    </dependency>
+
+    <!-- 持久层：MyBatis（纯 Java，无 Spring） -->
+    <dependency>
+      <groupId>org.mybatis</groupId>
+      <artifactId>mybatis</artifactId>
+      <version>${mybatis.version}</version>
+    </dependency>
+
+    <!-- MySQL 驱动（连接池由 MyBatis PooledDataSource 提供） -->
+    <dependency>
+      <groupId>com.mysql</groupId>
+      <artifactId>mysql-connector-j</artifactId>
+      <version>${mysql.version}</version>
+    </dependency>
+
+    <!-- 数据库版本管理 -->
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-core</artifactId>
+      <version>${flyway.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-mysql</artifactId>
+      <version>${flyway.version}</version>
+    </dependency>
+
+    <!-- 缓存 / 扫码配对 -->
+    <dependency>
+      <groupId>redis.clients</groupId>
+      <artifactId>jedis</artifactId>
+      <version>${jedis.version}</version>
+    </dependency>
+
+    <!-- 安全：BCrypt 密码加密 -->
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-crypto</artifactId>
+      <version>6.2.4</version>
+    </dependency>
+
+    <!-- 对象存储 -->
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+      <version>${awssdk.version}</version>
+    </dependency>
+
+    <!-- 局域网自动发现 -->
+    <dependency>
+      <groupId>org.jmdns</groupId>
+      <artifactId>jmdns</artifactId>
+      <version>${jmdns.version}</version>
+    </dependency>
+
+    <!-- 日志：api 与实现必须同大版本（2.x）。AWS SDK 会传递 slf4j-api 1.7.x，需显式覆盖 -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <version>${slf4j-vendor.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <version>${slf4j-vendor.version}</version>
+      <scope>runtime</scope>
+    </dependency>
+    <!-- Spring Security 的 BCryptPasswordEncoder 直接调用 Apache Commons Logging API
+         （org.apache.commons.logging.LogFactory）。缺它会在 AuthService 构造时抛
+         NoClassDefFoundError 导致服务端启动即死。这里用 jcl-over-slf4j 提供该 API 并转发到 slf4j，
+         而不是引入 commons-logging —— 后者自带 SimpleLog 会绕过 slf4j，破坏统一日志。 -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>jcl-over-slf4j</artifactId>
+      <version>${slf4j-vendor.version}</version>
+    </dependency>
+
+    <!-- JSON（Jackson 随 netty-mybatis 生态使用，显式声明便于维护） -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>${jackson.version}</version>
+    </dependency>
+
+    <!-- Java 8 时间类型支持：实体 createdAt/updatedAt 等 LocalDateTime 需要它，
+         否则序列化返回 500（InvalidDefinitionException: Java 8 date/time type not supported） -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.datatype</groupId>
+      <artifactId>jackson-datatype-jsr310</artifactId>
+      <version>${jackson.version}</version>
+    </dependency>
+
+    <!-- 测试 -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <finalName>hermitix-media-server</finalName>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>${shade.version}</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals>
+              <goal>shade</goal>
+            </goals>
+            <configuration>
+              <createDependencyReducedPom>false</createDependencyReducedPom>
+              <transformers>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                  <mainClass>com.bb_docs.hermitix.media.HermitMediaApp</mainClass>
+                </transformer>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+              </transformers>
+              <filters>
+                <filter>
+                  <artifact>*:*</artifact>
+                  <excludes>
+                    <exclude>META-INF/*.SF</exclude>
+                    <exclude>META-INF/*.DSA</exclude>
+                    <exclude>META-INF/*.RSA</exclude>
+                  </excludes>
+                </filter>
+              </filters>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

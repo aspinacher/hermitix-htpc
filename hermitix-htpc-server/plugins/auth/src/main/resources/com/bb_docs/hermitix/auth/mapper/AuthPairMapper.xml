@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.auth.mapper.AuthPairMapper">
+
+  <insert id="insertPair">
+    INSERT INTO auth_pairs (id, status, expires_at)
+    VALUES (#{id}, 'pending', #{expiresAt})
+  </insert>
+
+  <select id="selectById" resultType="com.bb_docs.hermitix.auth.model.PairRow">
+    SELECT id, status, bound_user_id, created_at, expires_at, bound_at, access_token, refresh_token
+    FROM auth_pairs
+    WHERE id = #{id}
+  </select>
+
+  <update id="markBound">
+    UPDATE auth_pairs
+    SET status = 'bound', bound_user_id = #{boundUserId}, bound_at = CURRENT_TIMESTAMP
+    WHERE id = #{id} AND status = 'pending'
+  </update>
+
+  <update id="storeTokens">
+    UPDATE auth_pairs SET access_token = #{accessToken}, refresh_token = #{refreshToken} WHERE id = #{id}
+  </update>
+
+  <update id="markExpired">
+    UPDATE auth_pairs SET status = 'expired' WHERE id = #{id} AND status = 'pending'
+  </update>
+</mapper>

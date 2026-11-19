@@ -1,0 +1,227 @@
+package com.bb_docs.hermitix.media.service;
+
+import com.bb_docs.hermitix.media.config.AppConfig;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 对象存储服务：预签名直链 + 存在性探测 + Range 流式读取 + 产物上传。
+ * 服务端不扛视频流量，播放默认走预签名 URL 直连对象存储。
+ */
+public final class StorageService implements AutoCloseable {
+
+    private static final Logger log = LoggerFactory.getLogger(StorageService.class);
+
+    private final AppConfig cfg;
+    private final S3Client s3;
+    private final S3Presigner presigner;
+
+    public StorageService(AppConfig cfg) {
+        this.cfg = cfg;
+        this.s3 = buildClient();
+        this.presigner = buildPresigner();
+        ensureBucket();
+    }
+
+    /**
+     * 启动时确认桶存在（开发环境首次运行免手工建桶）。
+     * 对象存储不可用时只告警，不阻塞服务端启动——播放以外的接口仍可用。
+     */
+    private void ensureBucket() {
+        try {
+            s3.headBucket(HeadBucketRequest.builder().bucket(bucket()).build());
+            log.info("对象存储桶就绪 bucket={}", bucket());
+        } catch (S3Exception e) {
+            if (e.statusCode() != 404) {
+                log.warn("对象存储不可用（不影响服务启动）endpoint={} : {}", cfg.s3Endpoint(), e.getMessage());
+                return;
+            }
+            try {
+                s3.createBucket(CreateBucketRequest.builder().bucket(bucket()).build());
+                log.info("已自动创建对象存储桶 bucket={}", bucket());
+            } catch (Exception createError) {
+                log.warn("创建桶失败 bucket={} : {}", bucket(), createError.toString());
+            }
+        } catch (Exception e) {
+            log.warn("对象存储不可用（不影响服务启动）endpoint={} : {}", cfg.s3Endpoint(), e.toString());
+        }
+    }
+
+    private AwsBasicCredentials credentials() {
+        return AwsBasicCredentials.create(cfg.s3AccessKey(), cfg.s3SecretKey());
+    }
+
+    private S3Client buildClient() {
+        return S3Client.builder()
+                .endpointOverride(URI.create(cfg.s3Endpoint()))
+                .region(Region.of(cfg.s3Region()))
+                .credentialsProvider(StaticCredentialsProvider.create(credentials()))
+                .serviceConfiguration(S3Configuration.builder()
+                        .pathStyleAccessEnabled(cfg.s3PathStyle())
+                        .build())
+                .build();
+    }
+
+    /**
+     * 预签名器：面向**客户端**，故使用 s3.public-endpoint（缺省回落 s3.endpoint）。
+     *
+     * <p>预签名 URL 会把端点写进签名，客户端拿到的地址必须对它可达；
+     * 而 s3.endpoint 是服务端自用地址（可能是容器内 localhost），对客户端不可达。
+     */
+    private S3Presigner buildPresigner() {
+        return S3Presigner.builder()
+                .endpointOverride(URI.create(cfg.s3PublicEndpoint()))
+                .region(Region.of(cfg.s3Region()))
+                .credentialsProvider(StaticCredentialsProvider.create(credentials()))
+                .serviceConfiguration(S3Configuration.builder()
+                        .pathStyleAccessEnabled(cfg.s3PathStyle())
+                        .build())
+                .build();
+    }
+
+    public String bucket() { return cfg.s3Bucket(); }
+
+    /** 生成播放直链（客户端凭此直连对象存储，服务端不中转流量） */
+    public String presignGet(String key, long ttlSeconds) {
+        GetObjectRequest get = GetObjectRequest.builder().bucket(bucket()).key(key).build();
+        PresignedGetObjectRequest pre = presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(Duration.ofSeconds(ttlSeconds))
+                .getObjectRequest(get)
+                .build());
+        return pre.url().toString();
+    }
+
+    /** 默认 TTL 的播放直链 */
+    public String presignGet(String key) {
+        return presignGet(key, cfg.s3PresignTtl());
+    }
+
+    public boolean exists(String key) {
+        return head(key).isPresent();
+    }
+
+    public Optional<HeadObjectResponse> head(String key) {
+        try {
+            return Optional.of(s3.headObject(HeadObjectRequest.builder().bucket(bucket()).key(key).build()));
+        } catch (NoSuchKeyException e) {
+            return Optional.empty();
+        } catch (S3Exception e) {
+            // HEAD 请求的 404 没有响应体，不同 S3 实现抛出的异常类型不一致
+            if (e.statusCode() == 404) {
+                return Optional.empty();
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * 列出指定前缀下的对象（库扫描用）。
+     *
+     * @param prefix 对象键前缀，空表示全桶
+     * @param limit  最多返回多少个对象
+     */
+    public List<S3Object> listKeys(String prefix, int limit) {
+        List<S3Object> out = new ArrayList<>();
+        String token = null;
+        int pageSize = Math.min(1000, Math.max(1, limit));
+        do {
+            ListObjectsV2Request.Builder b = ListObjectsV2Request.builder()
+                    .bucket(bucket())
+                    .maxKeys(pageSize);
+            if (prefix != null && !prefix.isBlank()) {
+                b.prefix(prefix);
+            }
+            if (token != null) {
+                b.continuationToken(token);
+            }
+            ListObjectsV2Response resp = s3.listObjectsV2(b.build());
+            for (S3Object o : resp.contents()) {
+                out.add(o);
+                if (out.size() >= limit) {
+                    return out;
+                }
+            }
+            token = Boolean.TRUE.equals(resp.isTruncated()) ? resp.nextContinuationToken() : null;
+        } while (token != null);
+        return out;
+    }
+
+    /** 删除对象（删除已登记媒体时按需清理） */
+    public void delete(String key) {
+        s3.deleteObject(DeleteObjectRequest.builder().bucket(bucket()).key(key).build());
+        log.info("已删除对象 key={}", key);
+    }
+
+    public long size(String key) {
+        return head(key).map(HeadObjectResponse::contentLength).orElse(-1L);
+    }
+
+    /**
+     * 打开一个带 Range 的对象读取流。
+     *
+     * @param range HTTP Range 头原文，如 "bytes=1048576-2097151"；可为 null
+     * @return 输入流（含 S3 响应元数据），调用方负责关闭
+     */
+    public ResponseInputStream<GetObjectResponse> openRange(String key, String range) {
+        GetObjectRequest.Builder b = GetObjectRequest.builder().bucket(bucket()).key(key);
+        if (range != null && !range.isBlank()) {
+            b.range(range);
+        }
+        return s3.getObject(b.build());
+    }
+
+    /** 上传转码产物 */
+    public void upload(String key, Path file, long size) {
+        s3.putObject(PutObjectRequest.builder()
+                .bucket(bucket())
+                .key(key)
+                .contentLength(size)
+                .build(), file);
+        log.info("上传产物 key={} size={}", key, size);
+    }
+
+    public void upload(String key, Path file) {
+        try {
+            upload(key, file, java.nio.file.Files.size(file));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @Override
+    public void close() {
+        try { s3.close(); } catch (Exception ignored) { }
+        try { presigner.close(); } catch (Exception ignored) { }
+    }
+}

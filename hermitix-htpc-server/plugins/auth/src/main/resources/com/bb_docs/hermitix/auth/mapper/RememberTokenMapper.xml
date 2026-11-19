@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.auth.mapper.RememberTokenMapper">
+
+  <insert id="insertToken">
+    INSERT INTO remember_tokens (selector, validator_hash, user_id, expires_at)
+    VALUES (#{selector}, #{validatorHash}, #{userId}, #{expiresAt})
+  </insert>
+
+  <select id="selectBySelector" resultType="com.bb_docs.hermitix.auth.model.RememberRow">
+    SELECT selector, validator_hash, user_id, expires_at, created_at
+    FROM remember_tokens
+    WHERE selector = #{selector}
+  </select>
+
+  <delete id="deleteBySelector">
+    DELETE FROM remember_tokens WHERE selector = #{selector}
+  </delete>
+
+  <delete id="deleteByUserId">
+    DELETE FROM remember_tokens WHERE user_id = #{userId}
+  </delete>
+</mapper>

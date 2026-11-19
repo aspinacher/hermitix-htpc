@@ -1,0 +1,20 @@
+[package]
+name = "hermit-sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hermit-core = { workspace = true }
+hermit-db = { workspace = true }
+hermit-client = { workspace = true }
+serde = { workspace = true }
+uuid = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+sha2 = "0.10"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+tokio = { workspace = true }
+sysinfo = { version = "0.33", default-features = false, features = ["disk"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }

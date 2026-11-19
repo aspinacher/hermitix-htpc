@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.lobby.mapper.PackageMapper">
+
+  <resultMap id="pkgMap" type="com.bb_docs.hermitix.lobby.model.PackageRow">
+    <id property="id" column="id"/>
+    <result property="name" column="name"/>
+    <result property="kind" column="kind"/>
+    <result property="license" column="license"/>
+    <result property="publisher" column="publisher"/>
+    <result property="homepage" column="homepage"/>
+    <result property="createdAt" column="created_at"/>
+  </resultMap>
+  <resultMap id="relMap" type="com.bb_docs.hermitix.lobby.model.PackageReleaseRow">
+    <id property="id" column="id"/>
+    <result property="packageId" column="package_id"/>
+    <result property="version" column="version"/>
+    <result property="channel" column="channel"/>
+    <result property="os" column="os"/>
+    <result property="arch" column="arch"/>
+    <result property="format" column="format"/>
+    <result property="sha256" column="sha256"/>
+    <result property="size" column="size"/>
+    <result property="url" column="url"/>
+    <result property="minAppVersion" column="min_app_version"/>
+    <result property="publishedAt" column="published_at"/>
+  </resultMap>
+  <insert id="insertPackage" parameterType="com.bb_docs.hermitix.lobby.model.PackageRow">
+    INSERT INTO hermitix_lobby.packages (id, name, kind, license, publisher, homepage, created_at)
+    VALUES (#{id}, #{name}, #{kind}, #{license}, #{publisher}, #{homepage}, #{createdAt})
+  </insert>
+  <select id="selectPackages" resultMap="pkgMap">
+    SELECT id, name, kind, license, publisher, homepage, created_at FROM hermitix_lobby.packages ORDER BY name
+  </select>
+  <insert id="insertRelease" parameterType="com.bb_docs.hermitix.lobby.model.PackageReleaseRow">
+    INSERT INTO hermitix_lobby.package_releases (id, package_id, version, channel, os, arch, format, sha256, size, url, min_app_version, published_at)
+    VALUES (#{id}, #{packageId}, #{version}, #{channel}, #{os}, #{arch}, #{format}, #{sha256}, #{size}, #{url}, #{minAppVersion}, #{publishedAt})
+  </insert>
+  <select id="selectReleases" resultMap="relMap">
+    SELECT id, package_id, version, channel, os, arch, format, sha256, size, url, min_app_version, published_at
+    FROM hermitix_lobby.package_releases
+    <where>
+      <if test="os != null and os != ''"> AND os = #{os}</if>
+      <if test="arch != null and arch != ''"> AND arch = #{arch}</if>
+      <if test="channel != null and channel != ''"> AND channel = #{channel}</if>
+    </where>
+    ORDER BY published_at DESC
+  </select>
+</mapper>

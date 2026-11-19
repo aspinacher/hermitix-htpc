@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.bb_docs.hermitix</groupId>
+    <artifactId>hermitix-htpc-server</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>hermitix-plugin-auth</artifactId>
+  <name>hermitix-plugin-auth</name>
+  <description>CP-1 auth-plugin：注册/登录/刷新/登出/改密 + 会话/设备 + RBAC + 扫码配对 + Remember Me（JWT HS256、DB 撤销表、Argon2id/BCrypt 存量升级）</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.bb_docs.hermitix</groupId>
+      <artifactId>hermitix-htpc-server-api</artifactId>
+      <!-- 父 pom dependencyManagement 未托管 server-api（仓库内兄弟模块，reactor 才解析版本）；独立构建显式对齐 0.1.0-SNAPSHOT -->
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+    <!-- 01 §5：jjwt/password4j 由宿主父加载器加载（PluginClassLoader PARENT_FIRST 含 io.jsonwebtoken. 与 com.password4j.），插件标 provided -->
+    <dependency>
+      <groupId>io.jsonwebtoken</groupId>
+      <artifactId>jjwt-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.password4j</groupId>
+      <artifactId>password4j</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- jjwt-api 仅接口：运行期需 impl（反射装载）+ jjwt-jackson（Claims JSON 序列化，ServiceLoader 提供 Serializer/Deserializer）。
+         父 pom 未托管这两个构件，显式写 0.12.6。宿主 fat jar 需同带（io.jsonwebtoken.impl.* 同为 parent-first，插件内打包副本运行期不生效）。 -->
+    <dependency>
+      <groupId>io.jsonwebtoken</groupId>
+      <artifactId>jjwt-impl</artifactId>
+      <version>0.12.6</version>
+    </dependency>
+    <dependency>
+      <groupId>io.jsonwebtoken</groupId>
+      <artifactId>jjwt-jackson</artifactId>
+      <version>0.12.6</version>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 集成自测夹具：HikariCP 数据源（main 不引用，宿主/ data-plugin 提供；此处仅 test） -->
+    <dependency>
+      <groupId>com.zaxxer</groupId>
+      <artifactId>HikariCP</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- 集成自测：H2 内存库 + JUnit5（不连 MySQL） -->
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>ch.qos.logback</groupId>
+      <artifactId>logback-classic</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Plugin-Id>auth-plugin</Plugin-Id>
+              <Plugin-Class>com.bb_docs.hermitix.auth.AuthPlugin</Plugin-Class>
+              <Plugin-Version>0.1.0</Plugin-Version>
+              <Plugin-Provider>bb_docs</Plugin-Provider>
+              <Plugin-Dependencies>config-plugin,data-plugin,health</Plugin-Dependencies>
+              <Plugin-Platform-Version>1.0.0</Plugin-Platform-Version>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

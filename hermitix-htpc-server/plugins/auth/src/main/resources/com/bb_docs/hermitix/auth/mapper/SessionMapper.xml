@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.auth.mapper.SessionMapper">
+
+  <insert id="insertSession">
+    INSERT INTO sessions (id, user_id, device, access_jti, refresh_jti, refresh_hash, expires_at)
+    VALUES (#{id}, #{userId}, #{device}, #{accessJti}, #{refreshJti}, #{refreshHash}, #{expiresAt})
+  </insert>
+
+  <select id="selectById" resultType="com.bb_docs.hermitix.auth.model.SessionRow">
+    SELECT id, user_id, device, access_jti, refresh_jti, refresh_hash, expires_at, created_at, updated_at, revoked_at
+    FROM sessions
+    WHERE id = #{id}
+  </select>
+
+  <select id="selectByRefreshHash" resultType="com.bb_docs.hermitix.auth.model.SessionRow">
+    SELECT id, user_id, device, access_jti, refresh_jti, refresh_hash, expires_at, created_at, updated_at, revoked_at
+    FROM sessions
+    WHERE refresh_hash = #{refreshHash} AND revoked_at IS NULL
+  </select>
+
+  <select id="selectByUserId" resultType="com.bb_docs.hermitix.auth.model.SessionRow">
+    SELECT id, user_id, device, access_jti, refresh_jti, refresh_hash, expires_at, created_at, updated_at, revoked_at
+    FROM sessions
+    WHERE user_id = #{userId}
+    ORDER BY created_at DESC
+  </select>
+
+  <update id="rotateRefresh">
+    UPDATE sessions
+    SET access_jti = #{accessJti},
+        refresh_jti = #{refreshJti},
+        refresh_hash = #{refreshHash},
+        expires_at = #{expiresAt},
+        updated_at = CURRENT_TIMESTAMP
+    WHERE id = #{id} AND refresh_hash = #{oldRefreshHash} AND revoked_at IS NULL
+  </update>
+
+  <update id="revokeById">
+    UPDATE sessions SET revoked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = #{id}
+  </update>
+
+  <update id="revokeByUserId">
+    UPDATE sessions SET revoked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE user_id = #{userId}
+  </update>
+
+  <update id="revokeByIdAndUser">
+    UPDATE sessions SET revoked_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+    WHERE id = #{id} AND user_id = #{userId}
+  </update>
+</mapper>

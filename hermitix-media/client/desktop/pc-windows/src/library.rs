@@ -1,0 +1,187 @@
+//! 媒体库列表读取
+
+use reqwest::Client;
+
+/// 媒体条目（与服务端 MediaItem 序列化结果对应，JSON 键为 camelCase）
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct MediaItem {
+    pub id: String,
+    #[serde(default, rename = "titleRaw")]
+    pub title_raw: Option<String>,
+    #[serde(default, rename = "objectKey")]
+    pub object_key: Option<String>,
+    #[serde(default, rename = "fileSize")]
+    pub file_size: Option<i64>,
+    #[serde(default)]
+    pub duration: Option<i32>,
+    #[serde(default)]
+    pub width: Option<i32>,
+    #[serde(default)]
+    pub height: Option<i32>,
+}
+
+impl MediaItem {
+    pub fn title(&self) -> String {
+        self.title_raw
+            .clone()
+            .unwrap_or_else(|| self.id.clone())
+    }
+}
+
+/// 分类条目（服务端 GET /api/categories 返回数组）
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct Category {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "parentId", default)]
+    pub parent_id: Option<String>,
+    #[serde(default)]
+    pub sort: Option<i32>,
+}
+
+/// 展开后的分类树条目：depth 用于界面缩进
+#[derive(Debug, Clone, PartialEq)]
+pub struct CategoryNode {
+    pub depth: usize,
+    pub name: String,
+    pub id: Option<String>,
+}
+
+/// 把分类列表展开为有序树：同级按 sort、name 排序，父分类在前、子分类缩进。
+///
+/// 环保护：parentId 成环或深度超限时剪断，保证函数必然终止、不产生重复条目。
+pub fn flatten_categories(cats: &[Category]) -> Vec<CategoryNode> {
+    const MAX_DEPTH: usize = 8;
+
+    let mut by_parent: std::collections::HashMap<&str, Vec<&Category>> =
+        std::collections::HashMap::new();
+    for c in cats {
+        let key = c.parent_id.as_deref().filter(|p| !p.is_empty()).unwrap_or("");
+        by_parent.entry(key).or_default().push(c);
+    }
+    for group in by_parent.values_mut() {
+        group.sort_by(|a, b| {
+            (a.sort.unwrap_or(100), &a.name).cmp(&(b.sort.unwrap_or(100), &b.name))
+        });
+    }
+
+    let mut out = Vec::with_capacity(cats.len() + 1);
+    let mut visited = std::collections::HashSet::new();
+    fn walk(
+        parent: &str,
+        depth: usize,
+        by_parent: &std::collections::HashMap<&str, Vec<&Category>>,
+        visited: &mut std::collections::HashSet<String>,
+        out: &mut Vec<CategoryNode>,
+    ) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        if let Some(children) = by_parent.get(parent) {
+            for c in children {
+                if !visited.insert(c.id.clone()) {
+                    continue; // 环：跳过已输出节点
+                }
+                out.push(CategoryNode {
+                    depth,
+                    name: c.name.clone(),
+                    id: Some(c.id.clone()),
+                });
+                walk(&c.id, depth + 1, by_parent, visited, out);
+            }
+        }
+    }
+    walk("", 0, &by_parent, &mut visited, &mut out);
+    out
+}
+
+/// 拉取分类列表
+pub async fn fetch_categories(base_url: &str, token: &str) -> Result<Vec<Category>, reqwest::Error> {
+    let client = Client::new();
+    let resp = client
+        .get(format!("{}/api/categories", base_url))
+        .bearer_auth(token)
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(resp.json::<Vec<Category>>().await?)
+}
+
+/// 分页拉取媒体列表（可按分类过滤；category_id 传 None 时返回全部分类下条目）
+pub async fn fetch_media(
+    base_url: &str,
+    token: &str,
+    category_id: Option<&str>,
+) -> Result<Vec<MediaItem>, reqwest::Error> {
+    let client = Client::new();
+    let mut url = format!("{}/api/media?page=1&size=50", base_url);
+    if let Some(cid) = category_id {
+        url.push_str(&format!("&category_id={}", cid));
+    }
+    let resp = client.get(url).bearer_auth(token).send().await?.error_for_status()?;
+    let json: serde_json::Value = resp.json().await?;
+    let items = json
+        .get("items")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| serde_json::from_value::<MediaItem>(v.clone()).ok())
+                .collect::<Vec<MediaItem>>()
+        })
+        .unwrap_or_default();
+    Ok(items)
+}
+
+/// 不按分类过滤的便捷方法（无头模式用）
+pub async fn fetch_library(base_url: &str, token: &str) -> Result<Vec<MediaItem>, reqwest::Error> {
+    fetch_media(base_url, token, None).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cat(id: &str, parent: Option<&str>, name: &str, sort: i32) -> Category {
+        Category {
+            id: id.to_string(),
+            name: name.to_string(),
+            parent_id: parent.map(|p| p.to_string()),
+            sort: Some(sort),
+        }
+    }
+
+    #[test]
+    fn flatten_orders_parents_before_children() {
+        let cats = vec![
+            cat("anime", None, "动漫", 3),
+            cat("movie", None, "电影", 1),
+            cat("movie-cn", Some("movie"), "华语", 2),
+            cat("movie-us", Some("movie"), "欧美", 1),
+        ];
+        let nodes = flatten_categories(&cats);
+        let names: Vec<&str> = nodes.iter().map(|n| n.name.as_str()).collect();
+        assert_eq!(names, vec!["电影", "欧美", "华语", "动漫"]);
+        assert_eq!(nodes[0].depth, 0);
+        assert_eq!(nodes[1].depth, 1);
+        assert_eq!(nodes[1].id.as_deref(), Some("movie-us"));
+    }
+
+    #[test]
+    fn flatten_breaks_cycles() {
+        // a 的父是 b，b 的父是 a：从根不可达，安全剪掉（不死循环、不重复输出）
+        let cats = vec![
+            cat("a", Some("b"), "A", 1),
+            cat("b", Some("a"), "B", 1),
+            cat("root", None, "R", 2),
+        ];
+        let nodes = flatten_categories(&cats);
+        let ids: Vec<&str> = nodes.iter().filter_map(|n| n.id.as_deref()).collect();
+        assert_eq!(ids, vec!["root"]);
+        assert_eq!(nodes[0].depth, 0);
+    }
+
+    #[test]
+    fn flatten_empty_input() {
+        assert!(flatten_categories(&[]).is_empty());
+    }
+}

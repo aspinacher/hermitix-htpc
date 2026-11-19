@@ -1,0 +1,625 @@
+//! GTK4 桌面界面：连接服务端 → 扫码一键登录（二维码）→ 媒体列表（分类筛选）→ mpv 播放 / 转码。
+//!
+//! 线程与内存模型：
+//! - 网络（reqwest/tokio）全部在工作线程执行，界面更新只经 `async-channel` 回主线程，
+//!   工作线程不触碰任何 GTK 控件；
+//! - 每个工作线程都是有限任务：登录、播放地址取回、刷新列表为单次请求；
+//!   转码轮询上限 [`POLL_LIMIT`] 次，结束后线程必然退出，不堆积；
+//! - 刷新与转码用 `Arc<AtomicBool>` 防重入，连点不会叠加线程；
+//! - 主线程状态用 `Rc<RefCell<…>>`，借用只在同步块内短暂持有，
+//!   不跨 await、不跨线程；窗口销毁时控件与闭包一起释放，消息循环随之结束。
+
+use crate::api_client::ApiClient;
+use crate::auth;
+use crate::cache;
+use crate::library::{self, Category, MediaItem};
+use crate::qr;
+use crate::transcode;
+use crate::ui::library_page::LibraryPage;
+use crate::ui::player_page::PlayerPage;
+
+use gtk4 as gtk;
+use gtk::gdk;
+use gtk::glib;
+use gtk::prelude::*;
+use gtk::{
+    Application, ApplicationWindow, Box as GtkBox, Button, Entry, Label, ListBox, ListBoxRow,
+    Picture, ScrolledWindow,
+};
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+/// 转码进度轮询上限（2s 间隔，约 5 分钟），保证轮询线程必然退出
+const POLL_LIMIT: usize = 150;
+/// 二维码像素边长（静区 4 模块 × 8 像素缩放，图像小而清晰）
+const QR_SCALE: usize = 8;
+const QR_MARGIN: usize = 4;
+
+/// 工作线程 → GTK 主线程的消息（全部为可 Send 的纯数据）
+enum UiMsg {
+    /// 状态栏文本
+    Status(String),
+    /// 流程失败
+    Failed(String),
+    /// 登录成功的 access_token
+    Token(String),
+    /// 配对二维码（RGBA 像素，正方形边长 size）
+    PairQr { rgba: Vec<u8>, size: i32 },
+    /// 扫码提示文本（显示在二维码上方）
+    PairHint(String),
+    /// 分类列表（含首项"全部分类"对应的 None）
+    Categories(Vec<Category>),
+    /// 媒体列表
+    Media(Vec<MediaItem>),
+    /// 待播放的地址
+    PlayUrl(String),
+}
+
+pub fn run() {
+    let app = Application::builder()
+        .application_id("com.bb_docs.hermitix.media.desktop")
+        .build();
+    app.connect_activate(build_ui);
+    app.run();
+}
+
+fn build_ui(app: &Application) {
+    // ---------- 控件 ----------
+    let server_entry = Entry::new();
+    server_entry.set_hexpand(true);
+    server_entry.set_placeholder_text(Some("http://192.168.1.10:8080"));
+    if let Some(saved) = cache::last_server() {
+        server_entry.set_text(&saved);
+    } else if let Ok(env) = std::env::var("HERMIT_SERVER") {
+        server_entry.set_text(env.trim());
+    }
+
+    let connect_btn = Button::with_label("连接并登录");
+    let refresh_btn = Button::with_label("刷新列表");
+    refresh_btn.set_sensitive(false);
+
+    let status = Label::new(Some("未连接"));
+    status.set_xalign(0.0);
+    status.set_wrap(true);
+    status.set_selectable(true);
+
+    let pair_hint = Label::new(Some("扫码登录：连接后这里会显示二维码，用手机 App 扫码绑定"));
+    pair_hint.set_xalign(0.0);
+    pair_hint.set_wrap(true);
+
+    let qr_pic = Picture::new();
+    qr_pic.set_size_request(240, 240);
+    qr_pic.set_halign(gtk::Align::Start);
+    qr_pic.set_visible(false);
+
+    let page = LibraryPage::new();
+    let list_handle = page.list().clone();
+
+    // 侧边分类树：首项"全部分类"，父分类在前、子分类缩进（见 library::flatten_categories）
+    let category_list = ListBox::new();
+    category_list.set_selection_mode(gtk::SelectionMode::Single);
+    let sidebar = ScrolledWindow::builder()
+        .vexpand(true)
+        .child(&category_list)
+        .build();
+    sidebar.set_size_request(210, -1);
+    sidebar.set_sensitive(false);
+
+    let hint = Label::new(Some("提示：选中条目后可播放（外部 mpv）或提交转码（faststart）。"));
+    hint.set_xalign(0.0);
+    hint.set_wrap(true);
+
+    let play_btn = Button::with_label("播放选中");
+    play_btn.set_sensitive(false);
+    let transcode_btn = Button::with_label("转码选中 (faststart)");
+    transcode_btn.set_sensitive(false);
+
+    let top = GtkBox::new(gtk::Orientation::Horizontal, 6);
+    top.append(&Label::new(Some("服务端")));
+    top.append(&server_entry);
+    top.append(&connect_btn);
+
+    // 左侧分类树 + 右侧媒体列表（刷新按钮与播放/转码放同一行）
+    let content = GtkBox::new(gtk::Orientation::Horizontal, 10);
+    content.append(&sidebar);
+    content.append(page.widget());
+
+    let actions = GtkBox::new(gtk::Orientation::Horizontal, 6);
+    actions.append(&refresh_btn);
+    actions.append(&play_btn);
+    actions.append(&transcode_btn);
+
+    let root = GtkBox::new(gtk::Orientation::Vertical, 8);
+    root.set_margin_top(10);
+    root.set_margin_bottom(10);
+    root.set_margin_start(10);
+    root.set_margin_end(10);
+    root.append(&top);
+    root.append(&status);
+    root.append(&pair_hint);
+    root.append(&qr_pic);
+    root.append(&content);
+    root.append(&hint);
+    root.append(&actions);
+
+    let window = ApplicationWindow::builder()
+        .application(app)
+        .title("Hermit Media")
+        .default_width(1080)
+        .default_height(760)
+        .child(&root)
+        .build();
+
+    // ---------- 共享状态（仅主线程访问，短借用） ----------
+    let items: Rc<RefCell<Vec<MediaItem>>> = Rc::new(RefCell::new(Vec::new()));
+    let token: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    let base: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
+    let player: Rc<RefCell<PlayerPage>> = Rc::new(RefCell::new(PlayerPage::new()));
+    // 分类 id 列表，与侧边栏条目一一对应（首项 None = 全部）
+    let category_ids: Rc<RefCell<Vec<Option<String>>>> = Rc::new(RefCell::new(vec![None]));
+    // 防重入标记：刷新 / 转码进行中忽略新的点击，避免线程堆积。
+    // 用 Arc<AtomicBool> 而非 Rc<Cell<_>>：标记需要随回调进入工作线程（Rc/Label 均 !Send）
+    let refreshing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let transcoding = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // 模型重建期间抑制 selected_notify 的自动触发
+    let rebuilding_model = Rc::new(Cell::new(false));
+
+    // ---------- 消息循环（主线程） ----------
+    let (tx, rx) = async_channel::unbounded::<UiMsg>();
+    {
+        let status = status.clone();
+        let pair_hint = pair_hint.clone();
+        let qr_pic = qr_pic.clone();
+        let play_btn = play_btn.clone();
+        let transcode_btn = transcode_btn.clone();
+        let refresh_btn = refresh_btn.clone();
+        let category_list = category_list.clone();
+        let sidebar = sidebar.clone();
+        let items = items.clone();
+        let token = token.clone();
+        let player = player.clone();
+        let category_ids = category_ids.clone();
+        let rebuilding_model = rebuilding_model.clone();
+        glib::spawn_future_local(async move {
+            // 所有发送方销毁后 recv 返回 Err，循环结束，无泄漏
+            while let Ok(msg) = rx.recv().await {
+                match msg {
+                    UiMsg::Status(text) => status.set_text(&text),
+                    UiMsg::Failed(err) => status.set_text(&format!("失败：{}", err)),
+                    UiMsg::Token(value) => {
+                        // 登录完成后二维码已完成使命：隐藏，避免误导（实测发现登录后 QR 仍挂界面）
+                        qr_pic.set_visible(false);
+                        pair_hint.set_text("扫码登录已完成");
+                        *token.borrow_mut() = Some(value);
+                    }
+                    UiMsg::PairHint(text) => pair_hint.set_text(&text),
+                    UiMsg::PairQr { rgba, size } => {
+                        // Bytes 拷贝一份交给 GTK，原缓冲随即释放
+                        let texture = gdk::MemoryTexture::new(
+                            size,
+                            size,
+                            gdk::MemoryFormat::R8g8b8a8,
+                            &glib::Bytes::from(&rgba),
+                            (size as usize) * 4,
+                        );
+                        qr_pic.set_paintable(Some(&texture));
+                        qr_pic.set_visible(true);
+                    }
+                    UiMsg::Categories(cats) => {
+                        // 展开为树：父在前、子缩进；重建期间守卫住选中信号
+                        let tree = library::flatten_categories(&cats);
+                        rebuilding_model.set(true);
+                        while let Some(child) = category_list.first_child() {
+                            category_list.remove(&child);
+                        }
+                        category_list.append(&sidebar_row("全部分类"));
+                        let mut ids = vec![None];
+                        for node in &tree {
+                            let label = format!("{}{}", "　".repeat(node.depth), node.name);
+                            category_list.append(&sidebar_row(&label));
+                            ids.push(node.id.clone());
+                        }
+                        *category_ids.borrow_mut() = ids;
+                        if let Some(first) = category_list.row_at_index(0) {
+                            category_list.select_row(Some(&first));
+                        }
+                        rebuilding_model.set(false);
+                        sidebar.set_sensitive(true);
+                    }
+                    UiMsg::Media(list) => {
+                        let titles: Vec<String> = list.iter().map(|m| m.title()).collect();
+                        if titles.is_empty() {
+                            page.set_items(&[]);
+                            page.set_placeholder("该分类下暂无媒体：先对媒体库执行扫描，或换个分类");
+                        } else {
+                            page.set_items(&titles);
+                        }
+                        // 旧列表随赋值整体释放
+                        *items.borrow_mut() = list;
+                        play_btn.set_sensitive(true);
+                        transcode_btn.set_sensitive(true);
+                        refresh_btn.set_sensitive(true);
+                    }
+                    UiMsg::PlayUrl(url) => match player.borrow_mut().play(&url) {
+                        Ok(()) => status.set_text(&format!("正在用 mpv 播放：{}", url)),
+                        Err(e) => status.set_text(&format!(
+                            "启动 mpv 失败：{}（请确认已安装 mpv 并加入 PATH）",
+                            e
+                        )),
+                    },
+                }
+            }
+        });
+    }
+
+    // ---------- 分类切换：按 category_id 重新拉列表 ----------
+    {
+        let tx = tx.clone();
+        let status = status.clone();
+        let base = base.clone();
+        let token = token.clone();
+        let category_ids = category_ids.clone();
+        let refreshing = refreshing.clone();
+        let rebuilding_model = rebuilding_model.clone();
+        category_list.connect_row_selected(move |_, row| {
+            if rebuilding_model.get() {
+                return;
+            }
+            let idx = row.map(|r| r.index()).unwrap_or(-1);
+            if idx < 0 {
+                return;
+            }
+            let cid = category_ids.borrow().get(idx as usize).cloned().flatten();
+            let server = base.borrow().clone();
+            if server.is_empty() || refreshing.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
+            let access_token = token.borrow().clone();
+            refreshing.store(true, std::sync::atomic::Ordering::Relaxed);
+            status.set_text("正在按分类刷新列表…");
+            spawn_refresh(server, access_token, cid, tx.clone(), {
+                let refreshing = refreshing.clone();
+                move || refreshing.store(false, std::sync::atomic::Ordering::Relaxed)
+            });
+        });
+    }
+
+    // ---------- 连接并登录 ----------
+    {
+        let entry = server_entry.clone();
+        let tx = tx.clone();
+        let status = status.clone();
+        let base = base.clone();
+        connect_btn.connect_clicked(move |_| {
+            let server = entry.text().trim().to_string();
+            if server.is_empty() {
+                status.set_text("请先填写服务端地址，例如 http://192.168.1.10:8080");
+                return;
+            }
+            *base.borrow_mut() = server.clone();
+            status.set_text("正在连接并等待扫码…");
+            spawn_connect(server, tx.clone());
+        });
+    }
+
+    // ---------- 刷新列表按钮 ----------
+    {
+        let tx = tx.clone();
+        let status = status.clone();
+        let base = base.clone();
+        let token = token.clone();
+        let category_ids = category_ids.clone();
+        let refreshing = refreshing.clone();
+        let category_list = category_list.clone();
+        refresh_btn.connect_clicked(move |_| {
+            let server = base.borrow().clone();
+            if server.is_empty() || refreshing.load(std::sync::atomic::Ordering::Relaxed) {
+                if server.is_empty() {
+                    status.set_text("请先连接服务端");
+                }
+                return;
+            }
+            let idx = category_list
+                .selected_row()
+                .map(|r| r.index())
+                .unwrap_or(0)
+                .max(0) as usize;
+            let cid = category_ids.borrow().get(idx).cloned().flatten();
+            let access_token = token.borrow().clone();
+            refreshing.store(true, std::sync::atomic::Ordering::Relaxed);
+            status.set_text("正在刷新列表…");
+            spawn_refresh(server, access_token, cid, tx.clone(), {
+                let refreshing = refreshing.clone();
+                move || refreshing.store(false, std::sync::atomic::Ordering::Relaxed)
+            });
+        });
+    }
+
+    // ---------- 播放选中条目 ----------
+    {
+        let tx = tx.clone();
+        let status = status.clone();
+        let items = items.clone();
+        let token = token.clone();
+        let base = base.clone();
+        let list = list_handle.clone();
+        play_btn.connect_clicked(move |_| {
+            let media_id = match selected_media_id(&list, &items) {
+                Some(id) => id,
+                None => {
+                    status.set_text("请先在列表中选择一个条目");
+                    return;
+                }
+            };
+            let server = base.borrow().clone();
+            if server.is_empty() {
+                status.set_text("请先连接服务端");
+                return;
+            }
+            status.set_text("正在获取播放地址…");
+            let access_token = token.borrow().clone();
+            let tx = tx.clone();
+            std::thread::spawn(move || match fetch_play_url(&server, access_token.as_deref(), &media_id) {
+                Ok(url) => {
+                    let _ = tx.send_blocking(UiMsg::PlayUrl(url));
+                }
+                Err(e) => {
+                    let _ = tx.send_blocking(UiMsg::Failed(e));
+                }
+            });
+        });
+    }
+
+    // ---------- 转码选中条目 ----------
+    {
+        let tx = tx.clone();
+        let status = status.clone();
+        let items = items.clone();
+        let token = token.clone();
+        let base = base.clone();
+        let transcoding = transcoding.clone();
+        let list = list_handle.clone();
+        transcode_btn.connect_clicked(move |_| {
+            let media_id = match selected_media_id(&list, &items) {
+                Some(id) => id,
+                None => {
+                    status.set_text("请先在列表中选择一个条目");
+                    return;
+                }
+            };
+            let server = base.borrow().clone();
+            if server.is_empty() {
+                status.set_text("请先连接服务端");
+                return;
+            }
+            if transcoding.load(std::sync::atomic::Ordering::Relaxed) {
+                status.set_text("已有转码任务进行中，请稍候");
+                return;
+            }
+            let access_token = token.borrow().clone();
+            transcoding.store(true, std::sync::atomic::Ordering::Relaxed);
+            status.set_text("正在提交转码任务…");
+            let tx = tx.clone();
+            spawn_transcode(server, access_token, media_id, tx, {
+                let transcoding = transcoding.clone();
+                move || transcoding.store(false, std::sync::atomic::Ordering::Relaxed)
+            });
+        });
+    }
+
+    // 启动自动连接：已记住的服务端（缓存或 HERMIT_SERVER 预填）直接发起连接，
+    // 对标 Jellyfin/Plex 桌面端「记住服务器并自动连接」的惯例；失败时状态栏给出可读报错，
+    // 按钮仍可手动重试。地址为空（首次安装）则维持手动连接页。
+    if !server_entry.text().is_empty() {
+        connect_btn.emit_clicked();
+    }
+
+    window.present();
+}
+
+/// 取当前选中条目的 id（未选中或越界返回 None）
+fn selected_media_id(list: &gtk::ListBox, items: &Rc<RefCell<Vec<MediaItem>>>) -> Option<String> {
+    let row = list.selected_row()?;
+    let idx = row.index();
+    if idx < 0 {
+        return None;
+    }
+    items.borrow().get(idx as usize).map(|m| m.id.clone())
+}
+
+/// 构建侧边分类树的一行
+fn sidebar_row(label: &str) -> ListBoxRow {
+    let row = ListBoxRow::new();
+    let lb = Label::new(Some(label));
+    lb.set_xalign(0.0);
+    lb.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    lb.set_margin_top(5);
+    lb.set_margin_bottom(5);
+    lb.set_margin_start(8);
+    lb.set_margin_end(8);
+    row.set_child(Some(&lb));
+    row
+}
+
+/// 在独立线程里跑完整登录 + 拉分类 + 拉列表流程，结果经通道回主线程
+fn spawn_connect(server: String, tx: async_channel::Sender<UiMsg>) {
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build();
+        let runtime = match runtime {
+            Ok(rt) => rt,
+            Err(e) => {
+                let _ = tx.send_blocking(UiMsg::Failed(format!("创建 tokio 运行时失败：{}", e)));
+                return;
+            }
+        };
+        if let Err(e) = runtime.block_on(connect_flow(server, tx.clone())) {
+            let _ = tx.send_blocking(UiMsg::Failed(e));
+        }
+        // runtime 在此 drop，工作线程结束
+    });
+}
+
+async fn connect_flow(server: String, tx: async_channel::Sender<UiMsg>) -> Result<(), String> {
+    let send = |msg: UiMsg| {
+        let _ = tx.send_blocking(msg);
+    };
+
+    send(UiMsg::Status(format!("正在连接 {} …", server)));
+    let client = ApiClient::new(server.clone());
+    let info = client
+        .discover()
+        .await
+        .map_err(|e| format!("连接失败：{}", e))?;
+    send(UiMsg::Status(format!("已连接：{}", info)));
+    cache::remember_server(&server);
+
+    let pair_id = auth::request_pair(&server)
+        .await
+        .map_err(|e| format!("发起配对失败：{}", e))?;
+    let qr_content = format!("hermitix://pair/{}", pair_id);
+    let (rgba, size, _) = qr::rgba(&qr_content, QR_SCALE, QR_MARGIN);
+    send(UiMsg::PairQr { rgba, size });
+    send(UiMsg::PairHint(
+        "请用手机 App 扫描左侧二维码绑定（60 秒内有效）".to_string(),
+    ));
+
+    let access_token = loop {
+        let (state, value) = auth::poll_pair(&server, &pair_id)
+            .await
+            .map_err(|e| format!("轮询配对状态失败：{}", e))?;
+        match state.as_str() {
+            "bound" => break value.unwrap_or_default(),
+            "expired" => return Err("配对已过期，请重新连接".to_string()),
+            _ => tokio::time::sleep(Duration::from_secs(2)).await,
+        }
+    };
+    send(UiMsg::Token(access_token.clone()));
+    send(UiMsg::Status("登录成功，正在拉取媒体列表…".to_string()));
+
+    let categories = library::fetch_categories(&server, &access_token)
+        .await
+        .unwrap_or_default();
+    send(UiMsg::Categories(categories));
+
+    let list = library::fetch_media(&server, &access_token, None)
+        .await
+        .map_err(|e| format!("拉取媒体列表失败：{}", e))?;
+    send(UiMsg::Status(format!("媒体库共 {} 个条目", list.len())));
+    send(UiMsg::Media(list));
+    send(UiMsg::PairHint("扫码登录已完成".to_string()));
+    Ok(())
+}
+
+/// 按分类刷新媒体列表（有限任务：单次请求后线程退出；on_done 只重置防重入标记）
+fn spawn_refresh(
+    server: String,
+    token: Option<String>,
+    category_id: Option<String>,
+    tx: async_channel::Sender<UiMsg>,
+    on_done: impl FnOnce() + Send + 'static,
+) {
+    std::thread::spawn(move || {
+        let result = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| format!("创建 tokio 运行时失败：{}", e))
+            .and_then(|rt| {
+                rt.block_on(async {
+                    let t = token.unwrap_or_default();
+                    library::fetch_media(&server, &t, category_id.as_deref())
+                        .await
+                        .map_err(|e| format!("刷新列表失败：{}", e))
+                })
+            });
+        match result {
+            Ok(list) => {
+                let _ = tx.send_blocking(UiMsg::Status(format!("列表已刷新，共 {} 条", list.len())));
+                let _ = tx.send_blocking(UiMsg::Media(list));
+            }
+            Err(e) => {
+                let _ = tx.send_blocking(UiMsg::Failed(e));
+            }
+        }
+        on_done();
+    });
+}
+
+/// 提交转码并轮询进度（POLL_LIMIT 次上限，线程必然退出）
+fn spawn_transcode(
+    server: String,
+    token: Option<String>,
+    media_id: String,
+    tx: async_channel::Sender<UiMsg>,
+    on_finish: impl FnOnce() + Send + 'static,
+) {
+    std::thread::spawn(move || {
+        let t = token.unwrap_or_default();
+        let result = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| format!("创建 tokio 运行时失败：{}", e))
+            .and_then(|rt| {
+                rt.block_on(async {
+                    let task_id = transcode::submit(&server, &t, &media_id).await.map_err(|e| {
+                        format!("提交转码失败：{}（确认服务端已配置 ffmpeg）", e)
+                    })?;
+                    let _ = tx.send_blocking(UiMsg::Status(format!("转码任务已提交：{}", task_id)));
+
+                    for _ in 0..POLL_LIMIT {
+                        let task = transcode::status(&server, &t, &task_id)
+                            .await
+                            .map_err(|e| format!("查询转码状态失败：{}", e))?;
+                        match task.status.as_str() {
+                            "done" => {
+                                let _ = tx.send_blocking(UiMsg::Status(format!(
+                                    "转码完成：{}",
+                                    task.output_key.unwrap_or_default()
+                                )));
+                                return Ok(());
+                            }
+                            "failed" => {
+                                return Err(format!(
+                                    "转码失败：{}",
+                                    task.error_msg.unwrap_or_else(|| "未知原因".to_string())
+                                ));
+                            }
+                            _ => {
+                                let _ = tx.send_blocking(UiMsg::Status(format!(
+                                    "转码中… {}%",
+                                    task.progress
+                                )));
+                            }
+                        }
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                    }
+                    Err("转码超时（超过 5 分钟），请稍后手动刷新查看".to_string())
+                })
+            });
+        if let Err(e) = result {
+            let _ = tx.send_blocking(UiMsg::Failed(e));
+        }
+        on_finish();
+    });
+}
+
+fn fetch_play_url(server: &str, token: Option<&str>, media_id: &str) -> Result<String, String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| format!("创建 tokio 运行时失败：{}", e))?;
+    runtime.block_on(async {
+        let mut client = ApiClient::new(server.to_string());
+        if let Some(t) = token {
+            client.set_token(t.to_string());
+        }
+        client
+            .get_play_url(media_id)
+            .await
+            .map(|p| p.url)
+            .map_err(|e| format!("获取播放地址失败：{}", e))
+    })
+}

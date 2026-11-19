@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.bb_docs.hermitix</groupId>
+    <artifactId>hermitix-htpc-server</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>hermitix-plugin-media</artifactId>
+  <name>hermitix-plugin-media</name>
+  <description>P1-09~12 media-plugin：媒体库/条目/扫描、播放（预签名+Range 代理）、转码（ffmpeg 池+master.m3u8）、TMDB 元数据、分类/续播/反馈、内置 Web 播放页；认证/配对/remember 转调 auth-plugin（禁自建）</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.bb_docs.hermitix</groupId>
+      <artifactId>hermitix-htpc-server-api</artifactId>
+      <!-- 父 pom dependencyManagement 未托管 server-api（仓库内兄弟模块，reactor 才解析版本）；独立构建显式对齐 0.1.0-SNAPSHOT -->
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+    <!-- 对象存储（S3 兼容）：预签名直链 / Range 流 / listKeys / 产物回传；版本由父 pom dependencyManagement 托管 -->
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 集成自测夹具：HikariCP 数据源（main 不引用，宿主/ data-plugin 提供；此处仅 test） -->
+    <dependency>
+      <groupId>com.zaxxer</groupId>
+      <artifactId>HikariCP</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- 集成自测：H2 内存库 + JUnit5（不连 MySQL；禁 testcontainers——本机单测环境无 Docker 保证） -->
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>ch.qos.logback</groupId>
+      <artifactId>logback-classic</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Plugin-Id>media-plugin</Plugin-Id>
+              <Plugin-Class>com.bb_docs.hermitix.media.MediaPlugin</Plugin-Class>
+              <Plugin-Version>0.1.0</Plugin-Version>
+              <Plugin-Provider>bb_docs</Plugin-Provider>
+              <Plugin-Dependencies>config-plugin,data-plugin,auth-plugin,health</Plugin-Dependencies>
+              <Plugin-Platform-Version>1.0.0</Plugin-Platform-Version>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

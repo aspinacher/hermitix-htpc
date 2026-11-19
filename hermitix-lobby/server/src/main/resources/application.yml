@@ -1,0 +1,19 @@
+﻿server:
+  port: 8080
+spring:
+  application:
+    name: hermitix-lobby-server
+  datasource:
+    url: jdbc:h2:mem:hermit;MODE=MySQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  flyway:
+    enabled: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [hermitix-lobby-server,%X{requestId:-}] %logger{36} - %msg%n"

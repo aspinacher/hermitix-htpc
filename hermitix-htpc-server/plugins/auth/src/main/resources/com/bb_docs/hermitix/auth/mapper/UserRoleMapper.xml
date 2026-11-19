@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.auth.mapper.UserRoleMapper">
+
+  <select id="selectRoleNamesByUserId" resultType="string">
+    SELECT role_name FROM user_roles WHERE user_id = #{userId}
+  </select>
+
+  <insert id="addRole">
+    INSERT INTO user_roles (user_id, role_name) VALUES (#{userId}, #{role})
+  </insert>
+
+  <delete id="deleteRole">
+    DELETE FROM user_roles WHERE user_id = #{userId} AND role_name = #{role}
+  </delete>
+
+  <delete id="deleteAllRoles">
+    DELETE FROM user_roles WHERE user_id = #{userId}
+  </delete>
+
+  <select id="existsRole" resultType="boolean">
+    SELECT COUNT(*) > 0 FROM roles WHERE name = #{role}
+  </select>
+</mapper>

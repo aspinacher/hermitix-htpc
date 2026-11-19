@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.PlaybackMapper">
+
+    <resultMap id="PlaybackRecordResult" type="com.bb_docs.hermitix.media.model.PlaybackRecord">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="itemId" column="item_id"/>
+        <result property="positionSeconds" column="position_seconds"/>
+        <result property="durationSeconds" column="duration_seconds"/>
+        <result property="lastPlayedAt" column="last_played_at"/>
+    </resultMap>
+
+    <select id="find" resultMap="PlaybackRecordResult">
+        SELECT * FROM playback_record WHERE user_id = #{userId} AND item_id = #{itemId} LIMIT 1
+    </select>
+
+    <select id="history" resultMap="PlaybackRecordResult">
+        SELECT * FROM playback_record WHERE user_id = #{userId} ORDER BY last_played_at DESC LIMIT #{limit}
+    </select>
+
+    <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.PlaybackRecord">
+        INSERT INTO playback_record (id, user_id, item_id, position_seconds, duration_seconds, last_played_at)
+        VALUES (#{id}, #{userId}, #{itemId}, #{positionSeconds}, #{durationSeconds}, #{lastPlayedAt})
+    </insert>
+
+    <update id="update" parameterType="com.bb_docs.hermitix.media.model.PlaybackRecord">
+        UPDATE playback_record SET position_seconds = #{positionSeconds}, duration_seconds = #{durationSeconds},
+            last_played_at = #{lastPlayedAt} WHERE id = #{id}
+    </update>
+</mapper>

@@ -1,0 +1,126 @@
+# hermitix-htpc 工作空间（monorepo）忽略规则
+# 原则：可从源码重建的一律不入库；不可重建且不含机密的配置以模板形式入库
+
+# ---------- 构建产物（Java / Rust / Android / Go / Node） ----------
+target/
+**/target/
+build/
+**/build/
+dist/
+**/dist/
+out/
+**/out/
+Cargo.lock.orig
+*.class
+*.jar
+*.war
+*.ear
+*.o
+*.obj
+*.rlib
+*.so
+*.dylib
+*.dll
+*.a
+*.lib
+*.exp
+*.pdb
+
+# Rust / Cargo
+**/Cargo.lock          # 二进制项目锁定版本不进库（库项目可按需保留）
+**/.cargo/
+
+# Android
+*.apk
+*.aab
+*.idsig
+*.dex
+*.keystore
+*.jks
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Node / 前端
+node_modules/
+**/node_modules/
+.npm/
+.yarn/
+.pnpm-store/
+*.tsbuildinfo
+vite.config.ts.timestamp-*
+.next/
+.nuxt/
+.svelte-kit/
+
+# Go
+*.exe
+*.test
+*.out
+coverage.out
+coverage.html
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# ---------- 测试与报告 ----------
+surefire-reports/
+**/surefire-reports/
+TEST-*.xml
+TEST-*.txt
+.jacoco/
+coverage/
+*.lcov
+playwright-report/
+test-results/
+
+# ---------- 运行时数据与日志 ----------
+data/
+**/data/
+logs/
+**/logs/
+*.log
+hs_err_pid*.log
+replay_pid*.log
+*.pid
+.tmp/
+.tmp-*/
+
+# ---------- 机密与本地覆盖 ----------
+*.env
+.env.*
+!.env.example
+secrets/
+**/secrets/
+application-local.yml
+application-local.yaml
+local.properties
+*.keystore
+*.jks
+id_rsa*
+id_ed25519*
+*.pem
+*.pfx
+*.p12
+
+# ---------- IDE / 操作系统 ----------
+.idea/
+**/.idea/
+.vscode/
+**/.vscode/
+*.iml
+*.code-workspace
+.DS_Store
+Thumbs.db
+desktop.ini
+System Volume Information/
+
+# ---------- 子项目独立仓的元数据（monorepo 统一管理） ----------
+*/.git/

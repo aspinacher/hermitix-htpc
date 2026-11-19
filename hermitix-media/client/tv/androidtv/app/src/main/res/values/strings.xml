@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hermit Media 电视端</string>
+
+    <!-- 发现/连接页 -->
+    <string name="connecting">已连接 %1$s，发起扫码配对…</string>
+    <string name="server_address_hint">手动输入服务端地址</string>
+    <string name="connect">连接</string>
+    <string name="discovering">正在通过 mDNS 发现服务端…</string>
+    <string name="discover_failed">mDNS：%1$s（可手动输入服务端地址）</string>
+    <string name="discover_unavailable">mDNS 不可用：%1$s（可手动输入服务端地址）</string>
+    <string name="language">语言</string>
+    <string name="lang_zh">中文</string>
+    <string name="lang_en">English</string>
+
+    <!-- 配对页 -->
+    <string name="pairing_hint">用手机 App / Web 播放页扫描或绑定以下配对码（60 秒有效）:</string>
+    <string name="pair_expired">配对已过期，请重新发现并连接</string>
+    <string name="login_ok">登录成功</string>
+
+    <!-- 媒体库页 -->
+    <string name="library_title">媒体库</string>
+    <string name="category_all">全部</string>
+    <string name="refresh">刷新列表</string>
+    <string name="play_selected">播放选中</string>
+    <string name="transcode_selected">转码选中 (faststart)</string>
+    <string name="empty_category">该分类下暂无条目</string>
+    <string name="play_tip">选中条目后可播放（外部 mpv）或提交转码（faststart）。</string>
+    <string name="logout">退出登录</string>
+
+    <!-- 播放页 -->
+    <string name="player_back">返回列表</string>
+    <string name="player_play">播放</string>
+    <string name="player_pause">暂停</string>
+    <string name="player_audio">音轨</string>
+    <string name="player_subtitle">字幕</string>
+    <string name="player_off">关</string>
+    <string name="player_fetching">获取播放地址…</string>
+    <string name="player_playing">播放中：%1$s</string>
+    <string name="player_buffering">网络缓冲不足，缓冲中…</string>
+    <string name="player_fallback">直链不可用，已回落服务端 Range 代理</string>
+    <string name="player_retrying">播放中断，第 %1$d 次重试将于 %2$dms 后进行…</string>
+    <string name="player_failed">播放失败（已重试并回落）：%1$s</string>
+    <string name="player_ended">播放结束</string>
+</resources>

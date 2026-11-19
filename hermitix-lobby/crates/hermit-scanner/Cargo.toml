@@ -1,0 +1,18 @@
+[package]
+name = "hermit-scanner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hermit-db = { workspace = true }
+hermit-sync = { workspace = true }
+walkdir = "2"
+crc32fast = "1"
+sqlx = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+uuid = { workspace = true }
+tempfile = "3"

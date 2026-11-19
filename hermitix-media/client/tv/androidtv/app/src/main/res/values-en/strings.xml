@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hermit Media TV</string>
+
+    <!-- Discover / connect -->
+    <string name="connecting">Connected to %1$s, starting pairing…</string>
+    <string name="server_address_hint">Enter server address manually</string>
+    <string name="connect">Connect</string>
+    <string name="discovering">Discovering server via mDNS…</string>
+    <string name="discover_failed">mDNS: %1$s (you can enter the address manually)</string>
+    <string name="discover_unavailable">mDNS unavailable: %1$s (you can enter the address manually)</string>
+    <string name="language">Language</string>
+    <string name="lang_zh">中文</string>
+    <string name="lang_en">English</string>
+
+    <!-- Pairing -->
+    <string name="pairing_hint">Scan this pairing code with the mobile app / Web player (valid for 60s):</string>
+    <string name="pair_expired">Pairing expired. Please rediscover and reconnect.</string>
+    <string name="login_ok">Logged in</string>
+
+    <!-- Library -->
+    <string name="library_title">Library</string>
+    <string name="category_all">All</string>
+    <string name="refresh">Refresh</string>
+    <string name="play_selected">Play</string>
+    <string name="transcode_selected">Transcode (faststart)</string>
+    <string name="empty_category">No items in this category</string>
+    <string name="play_tip">Select an item to play (external mpv) or submit a transcode (faststart).</string>
+    <string name="logout">Sign out</string>
+
+    <!-- Player -->
+    <string name="player_back">Back to list</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_audio">Audio</string>
+    <string name="player_subtitle">Subtitles</string>
+    <string name="player_off">Off</string>
+    <string name="player_fetching">Fetching playback URL…</string>
+    <string name="player_playing">Playing: %1$s</string>
+    <string name="player_buffering">Buffering…</string>
+    <string name="player_fallback">Direct link unavailable, falling back to server Range proxy</string>
+    <string name="player_retrying">Playback interrupted, retry %1$d in %2$dms…</string>
+    <string name="player_failed">Playback failed (retried and fell back): %1$s</string>
+    <string name="player_ended">Playback finished</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.lobby.mapper.GameTagMapper">
+
+  <select id="select" resultType="com.bb_docs.hermitix.lobby.model.GameTagRow">
+    SELECT game_id AS gameId, tag_id AS tagId, version, deleted, updated_at AS updatedAt FROM hermitix_lobby.game_tags
+    WHERE game_id = #{gameId} AND tag_id = #{tagId}
+  </select>
+  <insert id="insert">
+    INSERT INTO hermitix_lobby.game_tags (game_id, tag_id, version, deleted, updated_at)
+    VALUES (#{gameId}, #{tagId}, 1, #{deleted}, CURRENT_TIMESTAMP(6))
+  </insert>
+  <select id="selectSnapshotByTagUser" resultType="com.bb_docs.hermitix.lobby.model.GameTagRow">
+    SELECT gt.game_id, gt.tag_id, gt.version, gt.deleted, gt.updated_at
+    FROM hermitix_lobby.game_tags gt
+    JOIN hermitix_lobby.tags t ON t.id = gt.tag_id
+    WHERE t.user_id = #{userId} ORDER BY gt.updated_at DESC LIMIT #{limit}
+  </select>
+</mapper>

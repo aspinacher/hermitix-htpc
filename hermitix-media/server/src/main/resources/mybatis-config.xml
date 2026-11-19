@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE configuration PUBLIC "-//mybatis.org//DTD Config 3.0//EN" "http://mybatis.org/dtd/mybatis-3-config.dtd">
+<configuration>
+    <settings>
+        <setting name="mapUnderscoreToCamelCase" value="true"/>
+        <setting name="jdbcTypeForNull" value="NULL"/>
+        <setting name="cacheEnabled" value="true"/>
+        <setting name="lazyLoadingEnabled" value="false"/>
+        <setting name="defaultExecutorType" value="REUSE"/>
+        <setting name="logImpl" value="SLF4J"/>
+    </settings>
+    <!-- 映射器统一在代码里注册（MyBatisFactory 里的 conf.addMapper(...)），
+         接口同包同名的 XML 会由 MyBatis 按约定自动加载。
+         ⚠️ 切勿在此再写 <mapper resource="..."/>：那会与 addMapper 重复注册同一接口，
+         启动时抛 BindingException: Type interface ... is already known to the MapperRegistry。 -->
+</configuration>

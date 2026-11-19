@@ -1,0 +1,34 @@
+//! 播放页：把 mpv 外部进程包装为界面可触发的播放控制器。
+
+use crate::player::Player;
+
+pub struct PlayerPage {
+    player: Player,
+}
+
+impl Default for PlayerPage {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PlayerPage {
+    pub fn new() -> Self {
+        Self {
+            player: Player::new(),
+        }
+    }
+
+    /// 用 mpv 播放播放地址（预签名直链或服务端 Range 代理）
+    pub fn play(&mut self, url: &str) -> std::io::Result<()> {
+        self.player.play(url)
+    }
+
+    pub fn is_running(&mut self) -> bool {
+        self.player.is_running()
+    }
+
+    pub fn stop(&mut self) {
+        self.player.stop();
+    }
+}

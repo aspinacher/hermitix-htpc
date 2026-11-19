@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.bb_docs.hermitix</groupId>
+    <artifactId>hermitix-htpc-server</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
+  </parent>
+  <artifactId>hermitix-plugin-lobby</artifactId>
+  <name>hermitix-plugin-lobby</name>
+  <description>P1-05~08 lobby-plugin：同步域（push/pull LWW+租户隔离）/游戏域（games/favorites/tags/game_tags/emulator_profiles）/目录代理（emulators/steam/covers）/管理（settings/users/games）/WS 定向广播</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.bb_docs.hermitix</groupId>
+      <artifactId>hermitix-htpc-server-api</artifactId>
+      <!-- 父 pom dependencyManagement 未托管 server-api（仓库内兄弟模块，reactor 才解析版本）；独立构建显式对齐 0.1.0-SNAPSHOT -->
+      <version>0.1.0-SNAPSHOT</version>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 测试夹具：复用 data-plugin 的 DataAccess 实现（H2 内存库跑真实 mapper XML） -->
+    <dependency>
+      <groupId>com.bb_docs.hermitix</groupId>
+      <artifactId>hermitix-plugin-data</artifactId>
+      <version>0.1.0-SNAPSHOT</version>
+      <scope>test</scope>
+    </dependency>
+    <!-- MyBatis：mapper 接口与 TypeHandler 在 main 代码中需要，运行时由 data-plugin/宿主提供（provided） -->
+    <dependency>
+      <groupId>org.mybatis</groupId>
+      <artifactId>mybatis</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <!-- 集成自测夹具：HikariCP 数据源（main 不引用，宿主/ data-plugin 提供；此处仅 test） -->
+    <dependency>
+      <groupId>com.zaxxer</groupId>
+      <artifactId>HikariCP</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- 集成自测：H2 内存库 + JUnit5（不连 MySQL） -->
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>ch.qos.logback</groupId>
+      <artifactId>logback-classic</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.2.5</version>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.4.2</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Plugin-Id>lobby-plugin</Plugin-Id>
+              <Plugin-Class>com.bb_docs.hermitix.lobby.LobbyPlugin</Plugin-Class>
+              <Plugin-Version>0.1.0</Plugin-Version>
+              <Plugin-Provider>bb_docs</Plugin-Provider>
+              <Plugin-Dependencies>config-plugin,data-plugin,auth-plugin,health</Plugin-Dependencies>
+              <Plugin-Platform-Version>1.0.0</Plugin-Platform-Version>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

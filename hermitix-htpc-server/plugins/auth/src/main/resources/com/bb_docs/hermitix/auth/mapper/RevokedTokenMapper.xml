@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.auth.mapper.RevokedTokenMapper">
+
+  <insert id="insertRevoked">
+    INSERT INTO revoked_tokens (jti, user_id, expires_at)
+    VALUES (#{jti}, #{userId}, #{expiresAt})
+  </insert>
+
+  <select id="existsByJti" resultType="boolean">
+    SELECT COUNT(*) > 0 FROM revoked_tokens WHERE jti = #{jti}
+  </select>
+
+  <select id="countRevoked" resultType="long">
+    SELECT COUNT(*) FROM revoked_tokens
+  </select>
+</mapper>

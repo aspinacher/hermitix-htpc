@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.TranscodeMapper">
+
+    <resultMap id="TranscodeTaskResult" type="com.bb_docs.hermitix.media.model.TranscodeTask">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="itemId" column="item_id"/>
+        <result property="profile" column="profile"/>
+        <result property="status" column="status"/>
+        <result property="progress" column="progress"/>
+        <result property="outputKey" column="output_key"/>
+        <result property="errorMsg" column="error_msg"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="finishedAt" column="finished_at"/>
+    </resultMap>
+
+    <select id="findById" resultMap="TranscodeTaskResult">
+        SELECT * FROM transcode_task WHERE id = #{id}
+    </select>
+
+    <select id="findByItem" resultMap="TranscodeTaskResult">
+        SELECT * FROM transcode_task WHERE item_id = #{itemId} ORDER BY created_at DESC
+    </select>
+
+    <select id="findPending" resultMap="TranscodeTaskResult">
+        SELECT * FROM transcode_task WHERE status = 'pending' ORDER BY created_at ASC
+    </select>
+
+    <select id="firstPendingId" resultType="string">
+        SELECT id FROM transcode_task WHERE status = 'pending' ORDER BY created_at ASC LIMIT 1
+    </select>
+
+    <!-- 原子认领：仅当任务仍为 pending 时置为 running；多 worker 并发只有一个抢到（=1） -->
+    <update id="claim">
+        UPDATE transcode_task SET status = 'running', progress = 5 WHERE id = #{id} AND status = 'pending'
+    </update>
+
+    <select id="countActive" resultType="long">
+        SELECT COUNT(*) FROM transcode_task WHERE status IN ('pending','running')
+    </select>
+
+    <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.TranscodeTask">
+        INSERT INTO transcode_task (id, user_id, item_id, profile, status, progress, created_at)
+        VALUES (#{id}, #{userId}, #{itemId}, #{profile}, #{status}, #{progress}, #{createdAt})
+    </insert>
+
+    <update id="updateResult" parameterType="com.bb_docs.hermitix.media.model.TranscodeTask">
+        UPDATE transcode_task SET status = #{status}, progress = #{progress}, output_key = #{outputKey},
+            error_msg = #{errorMsg}, finished_at = #{finishedAt} WHERE id = #{id}
+    </update>
+
+    <update id="updateProgress" parameterType="map">
+        UPDATE transcode_task SET status = #{status}, progress = #{progress} WHERE id = #{id}
+    </update>
+</mapper>
