@@ -25,6 +25,7 @@ Cargo.lock.orig
 *.lib
 *.exp
 *.pdb
+dependency-reduced-pom.xml
 
 # Rust / Cargo
 **/Cargo.lock          # 二进制项目锁定版本不进库（库项目可按需保留）
@@ -121,6 +122,7 @@ id_ed25519*
 Thumbs.db
 desktop.ini
 System Volume Information/
+%SystemDrive%/
 
 # ---------- 子项目独立仓的元数据（monorepo 统一管理） ----------
 */.git/
