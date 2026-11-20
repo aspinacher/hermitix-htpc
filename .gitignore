@@ -94,6 +94,8 @@ hs_err_pid*.log
 replay_pid*.log
 *.pid
 .tmp/
+.dsh-ops/
+.dsh-memory/
 .tmp-*/
 
 # ---------- 机密与本地覆盖 ----------
