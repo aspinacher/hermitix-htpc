@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.audit.mapper.AuditEventMapper">
+
+  <insert id="insert" parameterType="com.bb_docs.hermitix.audit.model.AuditEvent">
+    INSERT INTO hermitix_server.audit_events (event_type, actor_user_id, detail_json, occurred_at)
+    VALUES (#{eventType}, #{actorUserId}, #{detailJson}, #{occurredAt})
+  </insert>
+
+  <select id="selectPage" resultType="com.bb_docs.hermitix.audit.model.AuditEvent">
+    SELECT id AS id,
+           event_type AS eventType,
+           actor_user_id AS actorUserId,
+           detail_json AS detailJson,
+           occurred_at AS occurredAt
+    FROM hermitix_server.audit_events
+    ORDER BY occurred_at DESC, id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="count" resultType="long">
+    SELECT COUNT(*) FROM hermitix_server.audit_events
+  </select>
+</mapper>
