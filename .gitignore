@@ -83,10 +83,12 @@ playwright-report/
 test-results/
 
 # ---------- 运行时数据与日志 ----------
-data/
-**/data/
-logs/
-**/logs/
+/data/
+/*/data/
+/logs/
+/*/logs/
+# ⚠️ 禁用 **/data/ 这类全深度模式：会把 hermitix-htpc-server/plugins/data 这种合法源码模块整目录排除，
+# 导致 clean clone 无法构建（2026-11-20 实测踩坑：plugins/data 曾因此未入库）。
 *.log
 hs_err_pid*.log
 replay_pid*.log

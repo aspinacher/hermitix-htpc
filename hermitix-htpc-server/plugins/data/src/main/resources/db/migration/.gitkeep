@@ -1,0 +1,1 @@
+# 占位：保证 classpath:db/migration 位置可解析（Flyway failOnMissingLocations 默认 true）；插件迁移脚本以 V<n>__<desc>.sql 追加。
