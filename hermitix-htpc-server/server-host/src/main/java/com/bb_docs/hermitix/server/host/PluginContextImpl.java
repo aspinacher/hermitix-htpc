@@ -72,6 +72,10 @@ public final class PluginContextImpl implements PluginContext {
 
     @Override
     public EventBus events() {
+        // 惰性解析：event-plugin 启动后注册的 VersionedEventBus 优先（P2-02），否则回落宿主内置总线
+        if (registry.has(EventBus.class)) {
+            return (EventBus) registry.require(EventBus.class);
+        }
         return events;
     }
 

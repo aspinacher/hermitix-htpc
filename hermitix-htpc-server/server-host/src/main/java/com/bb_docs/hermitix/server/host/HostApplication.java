@@ -20,7 +20,7 @@ public final class HostApplication {
         Path pluginsDir = Path.of(System.getenv().getOrDefault("HERMIT_PLUGINS_DIR", "plugins"));
 
         ServiceRegistry registry = new ServiceRegistry();
-        EventBus events = new InMemoryEventBus();
+        EventBus events = new ManagedEventBus(); // CP-9：宿主唯一总线（监听器隔离/统计/属主反注册），event-plugin 注册同一实例
         RouterImpl router = new RouterImpl();
 
         PluginManager manager = new PluginManager(pluginsDir, registry);

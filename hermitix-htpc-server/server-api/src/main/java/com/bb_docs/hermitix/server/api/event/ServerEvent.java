@@ -9,6 +9,11 @@ public sealed interface ServerEvent
 
     Instant occurredAt();
 
+    /** 事件 schema 版本（FP-C92：破坏性变更升版本，消费方按版本兼容处理）。 */
+    default int schemaVersion() {
+        return 1;
+    }
+
     /** 用户登录（auth-plugin 发布，audit/media 等消费）。 */
     record UserLoggedIn(String userId, String deviceId, Instant occurredAt) implements ServerEvent {
     }

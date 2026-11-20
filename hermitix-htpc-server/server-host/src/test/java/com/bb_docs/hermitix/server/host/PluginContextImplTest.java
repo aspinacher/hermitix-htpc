@@ -43,6 +43,21 @@ class PluginContextImplTest {
             public Principal current() {
                 return null;
             }
+
+            @Override
+            public void setUserRole(String userId, String role) {
+                // no-op（测试替身）
+            }
+
+            @Override
+            public void setUserDisabled(String userId, boolean disabled) {
+                // no-op（测试替身）
+            }
+
+            @Override
+            public void resetUserPassword(String userId, String newPassword) {
+                // no-op（测试替身）
+            }
         };
 
         registry.register(AuthService.class, expected);

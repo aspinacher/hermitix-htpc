@@ -1,6 +1,7 @@
 package com.bb_docs.hermitix.health;
 
 import com.bb_docs.hermitix.server.api.health.HealthCheck;
+import com.bb_docs.hermitix.server.api.health.State;
 import com.bb_docs.hermitix.server.api.health.HealthResult;
 import com.bb_docs.hermitix.server.api.health.HealthSink;
 import com.bb_docs.hermitix.server.api.health.PluginStateSink;
@@ -12,6 +13,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -39,6 +41,9 @@ public class HealthPlugin implements Plugin, HealthService, PluginStateSink, Hea
 
     /** start 缓存宿主持有上下文，供 stop 反注册（api stop() 无参）。 */
     private volatile PluginContext hostCtx;
+    /** CP-9 跨插件消费：UserLoggedIn 计数（auth 发布 → health 消费）。 */
+    private final java.util.concurrent.atomic.AtomicLong userLogins = new java.util.concurrent.atomic.AtomicLong();
+    private final List<AutoCloseable> subscription = new CopyOnWriteArrayList<>();
 
     @Override
     public void start(PluginContext ctx) {
@@ -63,13 +68,25 @@ public class HealthPlugin implements Plugin, HealthService, PluginStateSink, Hea
 
             @Override
             public HealthResult check() {
-                return HealthResult.up("health-plugin running");
+                Map<String, Object> m = new java.util.LinkedHashMap<>();
+                m.put("userLogins", userLogins.get());
+                return new HealthResult(State.UP, "health-plugin running", m);
             }
         });
         running = true;
         ctx.registerService(HealthService.class, this);
         ctx.registerService(PluginStateSink.class, this);
         ctx.registerService(HealthSink.class, this);
+        // CP-9 跨插件消费验证：auth 发布 UserLoggedIn → health 计数（/health metrics.userLogins 可见）
+        try {
+            AutoCloseable sub = ctx.events().subscribe(com.bb_docs.hermitix.server.api.event.ServerEvent.UserLoggedIn.class,
+                    event -> userLogins.incrementAndGet());
+            if (subscription != null) {
+                subscription.add(sub);
+            }
+        } catch (Exception subscribeFailure) {
+            LOG.warn("订阅 UserLoggedIn 失败（事件计数不可用，不影响健康聚合）: {}", subscribeFailure.getMessage());
+        }
         LOG.info("health-plugin started: id={}, version={}, routes={}, selfCheck={}",
                 selfId, selfVersion, routes, PLUGIN_ID);
     }
@@ -79,6 +96,14 @@ public class HealthPlugin implements Plugin, HealthService, PluginStateSink, Hea
         if (hostCtx != null) {
             hostCtx.unregisterService(HealthService.class);
         }
+        for (AutoCloseable sub : subscription) {
+            try {
+                sub.close();
+            } catch (Exception ignored) {
+                // 反注册失败不影响停机
+            }
+        }
+        subscription.clear();
         registry.clear();
         routes.clear();
         inventory.stopped(selfId);
