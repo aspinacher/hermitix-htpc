@@ -34,7 +34,8 @@ final class AuthEndpoints {
         router.post("/api/auth/refresh", endpoints::handleRefresh);
         router.post("/api/auth/pair", endpoints::handlePairCreate);
         router.get("/api/auth/pair/{id}", endpoints::handlePairPoll);
-        router.post("/api/auth/pair/{id}/bind", endpoints::handlePairBind);
+        // bind 需携带调用方 Bearer（handler 内 requirePrincipal 取 principal.userId），必须挂 guard
+        router.post("/api/auth/pair/{id}/bind", guard, endpoints::handlePairBind);
         router.post("/api/auth/login_remember", endpoints::handleLoginRemember);
         router.post("/api/auth/auto_login", endpoints::handleLoginRemember);
         // 受保护（guard 中间件校验 Bearer 并绑定 Principal）
