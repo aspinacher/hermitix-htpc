@@ -10,5 +10,7 @@ public interface EmulatorTemplateMapper {
 
     List<EmulatorTemplateRow> selectFiltered(@Param("os") String os, @Param("arch") String arch);
 
-    int countAll();
+    // 返回 long：与 XML resultType="long" 对齐——声明 int 会让 MyBatis 自身 JDK 代理在返回值转型时
+    // 抛 ClassCastException(Long→Integer)，且该异常发生在 method.invoke 内部，外层代理无法适配
+    long countAll();
 }

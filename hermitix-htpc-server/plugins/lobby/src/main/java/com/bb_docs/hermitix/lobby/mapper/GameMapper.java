@@ -35,5 +35,6 @@ public interface GameMapper {
 
     List<GameRow> selectAdminList(@Param("like") String like, @Param("limit") int limit);
 
-    int countById(@Param("id") String id);
+    // 返回 long：与 XML resultType="long" 对齐（避免 MyBatis 代理 Long→Integer CCE）
+    long countById(@Param("id") String id);
 }

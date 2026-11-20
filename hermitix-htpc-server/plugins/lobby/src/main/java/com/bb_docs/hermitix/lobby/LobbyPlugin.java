@@ -76,8 +76,8 @@ public final class LobbyPlugin implements Plugin {
         @Override
         public HealthResult check() {
             try {
-                // countAll 返回 primitive int（接口签名如此），无需判空
-                int templates = data.mapper(EmulatorTemplateMapper.class).countAll();
+                // countAll 返回 long（与 XML resultType 对齐），primitive 无需判空
+                long templates = data.mapper(EmulatorTemplateMapper.class).countAll();
                 return HealthResult.up("lobby ok, templates=" + templates);
             } catch (Throwable failure) {
                 // 捕获 Throwable：代理层 InvocationTargetException 包裹的真实异常在 getCause()，
