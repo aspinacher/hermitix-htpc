@@ -26,6 +26,7 @@
     <module>plugins/config</module>
     <module>plugins/health</module>
     <module>plugins/data</module>
+    <module>plugins/cache</module>
     <module>plugins/auth</module>
     <module>plugins/media</module>
     <module>plugins/lobby</module>

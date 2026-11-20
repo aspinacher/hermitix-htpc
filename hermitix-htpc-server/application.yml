@@ -4,6 +4,12 @@ server:
 
 plugins:
   config-plugin: {}
+  # cache-plugin（CP-4，P2-01）：Redis 缓存 + 限流；host 指向 compose 内 redis；密码经 env 注入
+  cache-plugin:
+    redis.host: redis
+    redis.port: 6379
+    redis.database: 0
+    redis.password: ""
   # auth-plugin（CP-1）：jwt-secret 必填（≥32 字节；生产经 env PLUGINS_AUTH_PLUGIN_JWT_SECRET 注入，无默认即拒启）
   auth-plugin:
     jwt-secret: hermitix-dev-secret-change-me-2026-0123456789abcdef
