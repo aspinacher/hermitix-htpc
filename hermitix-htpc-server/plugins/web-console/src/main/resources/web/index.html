@@ -31,6 +31,7 @@
   <nav>
     <a href="#home" data-nav>首页</a>
     <a href="#audit" data-nav>审计</a>
+    <a href="#music" data-nav>音乐</a>
   </nav>
   <button class="ghost hide" id="logoutBtn" onclick="logout()">退出</button>
 </header>
@@ -65,6 +66,17 @@
     </div>
   </section>
 
+  <!-- 音乐（M1 MU-5） -->
+  <section id="view-music" class="hide">
+    <div class="card">
+      <h2>音乐库</h2>
+      <button onclick="scanMusic()">扫描音乐库</button>
+      <span class="msg" id="musicMsg"></span>
+      <table id="musicTable" style="margin-top:10px"><thead><tr><th>#</th><th>曲目</th><th>艺术家</th><th>专辑</th><th>操作</th></tr></thead><tbody></tbody></table>
+      <audio id="player" controls style="width:100%;margin-top:10px"></audio>
+    </div>
+  </section>
+
   <!-- 审计查询 -->
   <section id="view-audit" class="card hide">
     <h2>审计事件</h2>
@@ -78,7 +90,7 @@ const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || "";
 
 function show(view) {
-  for (const v of ["login", "home", "audit"]) {
+  for (const v of ["login", "home", "audit", "music"]) {
     $("view-" + v).classList.toggle("hide", v !== view);
   }
   document.querySelectorAll("[data-nav]").forEach(a =>
@@ -89,6 +101,7 @@ function route() {
   const h = location.hash || "#home";
   if (!token) { show("login"); return; }
   if (h === "#audit") { show("audit"); loadAudit(); }
+  else if (h === "#music") { show("music"); loadMusic(); }
   else { show("home"); refresh(); }
 }
 window.addEventListener("hashchange", route);
@@ -152,6 +165,51 @@ async function loadAudit() {
       (ev.actorUserId || "-") + "</td><td><pre>" + (ev.detailJson || "{}") + "</pre></td>";
     tbody.appendChild(tr);
   });
+}
+async function loadMusic() {
+  const { resp, body } = await api("/api/music/tracks?limit=100");
+  const tbody = $("musicTable").querySelector("tbody");
+  tbody.innerHTML = "";
+  if (!resp.ok) {
+    $("musicMsg").textContent = "加载失败 (HTTP " + resp.status + ")";
+    return;
+  }
+  $("musicMsg").textContent = "";
+  (body.data && body.data.items || []).forEach(t => {
+    const tr = document.createElement("tr");
+    const cells = [t.trackNo || "-", "", t.artistName || "-", t.albumName || "-"];
+    for (let i = 0; i < 4; i++) {
+      const td = document.createElement("td");
+      if (i === 1) td.textContent = t.title || "(untitled)";
+      else td.textContent = cells[i];
+      tr.appendChild(td);
+    }
+    const tdOp = document.createElement("td");
+    const btn = document.createElement("button");
+    btn.textContent = "播放";
+    btn.onclick = () => playTrack(t.id);
+    tdOp.appendChild(btn);
+    tr.appendChild(tdOp);
+    tbody.appendChild(tr);
+  });
+}
+async function playTrack(id) {
+  const { resp, body } = await api("/api/music/track/" + id + "/stream");
+  if (resp.ok && body.data && body.data.url) {
+    $("player").src = body.data.url;
+    $("player").play();
+    $("musicMsg").textContent = "";
+  } else {
+    $("musicMsg").textContent = "取播放地址失败 (HTTP " + resp.status + ")";
+  }
+}
+async function scanMusic() {
+  $("musicMsg").textContent = "扫描中…";
+  const { resp, body } = await api("/api/music/scan", { method: "POST" });
+  $("musicMsg").textContent = resp.ok
+    ? "扫描完成：新增 " + (body.data && body.data.added || 0) + " / 刷新 " + (body.data && body.data.refreshed || 0)
+    : "扫描失败 (HTTP " + resp.status + ")";
+  if (resp.ok) loadMusic();
 }
 route();
 </script>
