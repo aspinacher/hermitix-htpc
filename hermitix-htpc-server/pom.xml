@@ -29,6 +29,7 @@
     <module>plugins/cache</module>
     <module>plugins/event</module>
     <module>plugins/audit</module>
+    <module>plugins/discovery</module>
     <module>plugins/auth</module>
     <module>plugins/media</module>
     <module>plugins/lobby</module>
