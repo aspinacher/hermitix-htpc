@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.learn.mapper.ReviewLogMapper">
+
+    <insert id="insert">
+        INSERT INTO learn_review_log (id, card_id, user_id, grade, reviewed_at)
+        VALUES (#{id}, #{cardId}, #{userId}, #{grade}, #{reviewedAt})
+    </insert>
+
+    <select id="dailyStats" resultType="map">
+        SELECT DATE(reviewed_at) AS day, COUNT(*) AS reviews,
+               SUM(CASE WHEN grade &gt;= 2 THEN 1 ELSE 0 END) AS correct
+        FROM learn_review_log
+        WHERE user_id = #{userId} AND reviewed_at &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+        GROUP BY DATE(reviewed_at)
+        ORDER BY day
+    </select>
+</mapper>

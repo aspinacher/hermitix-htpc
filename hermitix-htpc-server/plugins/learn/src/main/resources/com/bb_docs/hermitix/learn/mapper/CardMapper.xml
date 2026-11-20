@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.learn.mapper.CardMapper">
+
+    <select id="listByDeck" resultType="com.bb_docs.hermitix.learn.model.Card">
+        SELECT * FROM learn_card WHERE deck_id = #{deckId} ORDER BY created_at
+    </select>
+
+    <select id="findById" resultType="com.bb_docs.hermitix.learn.model.Card">
+        SELECT * FROM learn_card WHERE id = #{id} LIMIT 1
+    </select>
+
+    <select id="dueQueue" resultType="com.bb_docs.hermitix.learn.model.Card">
+        SELECT * FROM learn_card WHERE user_id = #{userId} AND due_at &lt;= #{now}
+        ORDER BY due_at LIMIT #{limit}
+    </select>
+
+    <update id="updateSchedule">
+        UPDATE learn_card SET ease = #{ease}, interval_days = #{intervalDays}, due_at = #{dueAt} WHERE id = #{id}
+    </update>
+
+    <insert id="insert">
+        INSERT INTO learn_card (id, deck_id, user_id, front, back, ease, interval_days, due_at, created_at)
+        VALUES (#{id}, #{deckId}, #{userId}, #{front}, #{back}, #{ease}, #{intervalDays}, #{dueAt}, #{createdAt})
+    </insert>
+
+    <update id="update">
+        UPDATE learn_card SET front = #{front}, back = #{back} WHERE id = #{id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM learn_card WHERE id = #{id}
+    </delete>
+
+    <select id="countByDeck" resultType="long">
+        SELECT COUNT(*) FROM learn_card WHERE deck_id = #{deckId}
+    </select>
+</mapper>

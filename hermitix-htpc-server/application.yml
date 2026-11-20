@@ -84,3 +84,6 @@ plugins:
     s3.secret-key: minioadmin
     s3.path-style: true
     s3.presign-ttl-seconds: 900
+  # learn-plugin（M4，docs/05）：学习卡组（纯结构化数据，仅 MySQL）
+  learn-plugin:
+    auth.required: true

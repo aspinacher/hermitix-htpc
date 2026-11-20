@@ -1,0 +1,235 @@
+package com.bb_docs.hermitix.learn;
+
+import com.bb_docs.hermitix.learn.mapper.CardMapper;
+import com.bb_docs.hermitix.learn.mapper.DeckMapper;
+import com.bb_docs.hermitix.learn.mapper.ReviewLogMapper;
+import com.bb_docs.hermitix.learn.model.Card;
+import com.bb_docs.hermitix.learn.model.Deck;
+import com.bb_docs.hermitix.learn.model.ReviewLog;
+import com.bb_docs.hermitix.learn.service.LearnGuard;
+import com.bb_docs.hermitix.learn.service.Sm2;
+import com.bb_docs.hermitix.server.api.http.ApiException;
+import com.bb_docs.hermitix.server.api.http.ErrorCode;
+import com.bb_docs.hermitix.server.api.http.HttpExchange;
+import com.bb_docs.hermitix.server.api.http.Middleware;
+import com.bb_docs.hermitix.server.api.http.Router;
+import com.bb_docs.hermitix.server.api.spi.AuthService;
+import com.bb_docs.hermitix.server.api.spi.DataAccess;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** learn 端点装配（M4，docs/05 LE-1~3）：宿主统一信封（json() 只写 data）。 */
+final class LearnEndpoints {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    record Ctx(DataAccess data, AuthService auth) {
+    }
+
+    private LearnEndpoints() {
+    }
+
+    static void register(Router router, Ctx c) {
+        Middleware guard = LearnGuard.guard(c.auth());
+
+        // LE-1 卡组 CRUD
+        router.get("/api/learn/decks", guard, e -> decks(e, c));
+        router.post("/api/learn/decks", guard, e -> createDeck(e, c));
+        router.put("/api/learn/decks/{id}", guard, e -> renameDeck(e, c));
+        router.delete("/api/learn/decks/{id}", guard, e -> deleteDeck(e, c));
+        router.get("/api/learn/decks/{id}/cards", guard, e -> listCards(e, c));
+        router.post("/api/learn/decks/{id}/cards", guard, e -> createCard(e, c));
+        router.put("/api/learn/cards/{id}", guard, e -> updateCard(e, c));
+        router.delete("/api/learn/cards/{id}", guard, e -> deleteCard(e, c));
+
+        // LE-2 复习队列 + 评级
+        router.get("/api/learn/review", guard, e -> reviewQueue(e, c));
+        router.post("/api/learn/review/{cardId}", guard, e -> grade(e, c));
+
+        // LE-3 统计
+        router.get("/api/learn/stats", guard, e -> stats(e, c));
+    }
+
+    // ---------- LE-1 卡组/卡片 CRUD ----------
+
+    private static void decks(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
+        e.response().json(200, c.data().mapper(DeckMapper.class).listByUser(userId));
+    }
+
+    private static void createDeck(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
+        String name = jsonBody(e).path("name").asText(null);
+        requireNonBlank(name, "name");
+        Deck d = new Deck();
+        d.setId(UUID.randomUUID().toString());
+        d.setUserId(userId);
+        d.setName(name);
+        d.setCreatedAt(LocalDateTime.now());
+        c.data().mapper(DeckMapper.class).insert(d);
+        e.response().json(200, d);
+    }
+
+    private static void renameDeck(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "deck id");
+        String name = jsonBody(e).path("name").asText(null);
+        requireNonBlank(name, "name");
+        requireDeck(c, id);
+        c.data().mapper(DeckMapper.class).update(id, name);
+        e.response().json(200, Map.of("id", id, "name", name));
+    }
+
+    private static void deleteDeck(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "deck id");
+        requireDeck(c, id);
+        c.data().mapper(DeckMapper.class).deleteCards(id);
+        c.data().mapper(DeckMapper.class).delete(id);
+        e.response().noContent();
+    }
+
+    private static void listCards(HttpExchange e, Ctx c) {
+        String deckId = e.request().pathVar("id");
+        requireNonBlank(deckId, "deck id");
+        e.response().json(200, c.data().mapper(CardMapper.class).listByDeck(deckId));
+    }
+
+    private static void createCard(HttpExchange e, Ctx c) {
+        String deckId = e.request().pathVar("id");
+        requireNonBlank(deckId, "deck id");
+        requireDeck(c, deckId);
+        String userId = LearnGuard.userIdOf(e, c.auth());
+        JsonNode node = jsonBody(e);
+        String front = node.path("front").asText(null);
+        String back = node.path("back").asText(null);
+        requireNonBlank(front, "front");
+        requireNonBlank(back, "back");
+        Card card = new Card();
+        card.setId(UUID.randomUUID().toString());
+        card.setDeckId(deckId);
+        card.setUserId(userId);
+        card.setFront(front);
+        card.setBack(back);
+        card.setEase(Sm2.EASE_INIT);
+        card.setIntervalDays(0);
+        card.setDueAt(LocalDateTime.now());
+        card.setCreatedAt(LocalDateTime.now());
+        c.data().mapper(CardMapper.class).insert(card);
+        e.response().json(200, card);
+    }
+
+    private static void updateCard(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "card id");
+        JsonNode node = jsonBody(e);
+        String front = node.path("front").asText(null);
+        String back = node.path("back").asText(null);
+        requireNonBlank(front, "front");
+        requireNonBlank(back, "back");
+        requireCard(c, id);
+        c.data().mapper(CardMapper.class).update(id, front, back);
+        e.response().json(200, Map.of("id", id, "updated", true));
+    }
+
+    private static void deleteCard(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "card id");
+        requireCard(c, id);
+        c.data().mapper(CardMapper.class).delete(id);
+        e.response().noContent();
+    }
+
+    // ---------- LE-2 复习队列 + 评级 ----------
+
+    private static void reviewQueue(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
+        int limit = 50;
+        List<Card> due = c.data().mapper(CardMapper.class).dueQueue(userId, LocalDateTime.now(), limit);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("items", due);
+        out.put("count", due.size());
+        e.response().json(200, out);
+    }
+
+    private static void grade(HttpExchange e, Ctx c) {
+        String cardId = e.request().pathVar("cardId");
+        requireNonBlank(cardId, "card id");
+        String userId = LearnGuard.userIdOf(e, c.auth());
+        JsonNode node = jsonBody(e);
+        int grade = node.path("grade").isNumber() ? node.path("grade").asInt() : -1;
+        if (grade < 0 || grade > 3) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "grade 须为 0~3");
+        }
+        Card card = c.data().mapper(CardMapper.class).findById(cardId);
+        if (card == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "卡片不存在: " + cardId);
+        }
+        Sm2.Schedule s = Sm2.next(card.getEase(), card.getIntervalDays(), grade, LocalDateTime.now());
+        c.data().mapper(CardMapper.class).updateSchedule(cardId, s.ease(), s.intervalDays(), s.dueAt());
+        ReviewLog log = new ReviewLog();
+        log.setId(UUID.randomUUID().toString());
+        log.setCardId(cardId);
+        log.setUserId(userId);
+        log.setGrade(grade);
+        log.setReviewedAt(LocalDateTime.now());
+        c.data().mapper(ReviewLogMapper.class).insert(log);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("cardId", cardId);
+        out.put("grade", grade);
+        out.put("ease", s.ease());
+        out.put("intervalDays", s.intervalDays());
+        out.put("dueAt", s.dueAt().toString());
+        e.response().json(200, out);
+    }
+
+    // ---------- LE-3 统计 ----------
+
+    private static void stats(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
+        int days = 7;
+        List<Map<String, Object>> rows = c.data().mapper(ReviewLogMapper.class).dailyStats(userId, days);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("days", days);
+        out.put("items", rows);
+        e.response().json(200, out);
+    }
+
+    // ---------- 工具 ----------
+
+    private static void requireDeck(Ctx c, String id) {
+        if (c.data().mapper(DeckMapper.class).findById(id) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "卡组不存在: " + id);
+        }
+    }
+
+    private static void requireCard(Ctx c, String id) {
+        if (c.data().mapper(CardMapper.class).findById(id) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "卡片不存在: " + id);
+        }
+    }
+
+    private static JsonNode jsonBody(HttpExchange e) {
+        String raw = e.request().bodyText();
+        if (raw == null || raw.isBlank()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "请求体为空");
+        }
+        try {
+            return JSON.readTree(raw);
+        } catch (Exception failure) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "请求体不是合法 JSON");
+        }
+    }
+
+    private static void requireNonBlank(String v, String what) {
+        if (v == null || v.isBlank()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "缺少 " + what);
+        }
+    }
+}

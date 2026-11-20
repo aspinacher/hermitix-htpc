@@ -1,0 +1,44 @@
+package com.bb_docs.hermitix.learn;
+
+import com.bb_docs.hermitix.learn.mapper.LearnMappers;
+import com.bb_docs.hermitix.server.api.plugin.Plugin;
+import com.bb_docs.hermitix.server.api.plugin.PluginContext;
+import com.bb_docs.hermitix.server.api.spi.AuthService;
+import com.bb_docs.hermitix.server.api.spi.DataAccess;
+import com.bb_docs.hermitix.learn.service.LearnHealthCheck;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.List;
+
+/**
+ * M4 learn-plugin 入口（docs/05 主功能扩展方案）。
+ * 启动序列：共享数据层 → mapper 全量断言 → Flyway V1（独立 history 表）→
+ * 路由装配（受保护挂 LearnGuard）→ 健康登记。
+ */
+public final class LearnPlugin implements Plugin {
+
+    private static final Logger LOG = LoggerFactory.getLogger(LearnPlugin.class);
+    private static final String MIGRATION_HISTORY = "flyway_schema_history_learn_plugin";
+
+    @Override
+    public void start(PluginContext ctx) {
+        DataAccess data = ctx.service(DataAccess.class);
+
+        data.registerMappers(LearnMappers.all());
+        data.assertMappersRegistered(LearnMappers.all());
+        data.migrate(List.of("classpath:db/migration"), MIGRATION_HISTORY);
+
+        AuthService auth = ctx.service(AuthService.class);
+        LearnEndpoints.Ctx mctx = new LearnEndpoints.Ctx(data, auth);
+        LearnEndpoints.register(ctx.router(), mctx);
+
+        ctx.registerHealth(new LearnHealthCheck(data));
+        LOG.info("learn-plugin started (id={}, routes registered)", ctx.pluginId());
+    }
+
+    @Override
+    public void stop() {
+        LOG.info("learn-plugin stopped");
+    }
+}

@@ -34,6 +34,7 @@
     <a href="#music" data-nav>音乐</a>
     <a href="#photos" data-nav>照片</a>
     <a href="#books" data-nav>书架</a>
+    <a href="#learn" data-nav>学习</a>
   </nav>
   <button class="ghost hide" id="logoutBtn" onclick="logout()">退出</button>
 </header>
@@ -131,6 +132,35 @@
     </div>
   </section>
 
+  <!-- 学习（M4 LE） -->
+  <section id="view-learn" class="hide">
+    <div class="card">
+      <h2>卡组</h2>
+      <div>
+        <input id="deckName" placeholder="新卡组名" style="width:200px">
+        <button onclick="createDeck()">创建卡组</button>
+        <span class="msg" id="learnMsg"></span>
+      </div>
+      <table id="deckTable" style="margin-top:10px"><thead><tr><th>卡组</th><th>操作</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card">
+      <h2>今日复习</h2>
+      <div id="dueBox">加载中…</div>
+      <div id="reviewArea" class="hide" style="margin-top:10px">
+        <div style="font-size:18px;font-weight:600" id="cardFront"></div>
+        <div style="margin:8px 0" id="cardBack"></div>
+        <button onclick="gradeCard(0)">忘记</button>
+        <button onclick="gradeCard(1)">困难</button>
+        <button onclick="gradeCard(2)">正确</button>
+        <button onclick="gradeCard(3)">简单</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>学习统计（近 7 天）</h2>
+      <table id="statsTable"><thead><tr><th>日期</th><th>复习数</th><th>正确数</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
   <!-- 审计查询 -->
   <section id="view-audit" class="card hide">
     <h2>审计事件</h2>
@@ -144,7 +174,7 @@ const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || "";
 
 function show(view) {
-  for (const v of ["login", "home", "audit", "music", "photos", "books", "reader"]) {
+  for (const v of ["login", "home", "audit", "music", "photos", "books", "reader", "learn"]) {
     $("view-" + v).classList.toggle("hide", v !== view);
   }
   document.querySelectorAll("[data-nav]").forEach(a =>
@@ -158,6 +188,7 @@ function route() {
   else if (h === "#music") { show("music"); loadMusic(); }
   else if (h === "#photos") { show("photos"); loadDates(); }
   else if (h === "#books") { show("books"); loadShelf(); }
+  else if (h === "#learn") { show("learn"); loadLearn(); }
   else if (h === "#reader") { show("reader"); }
   else { show("home"); refresh(); }
 }
@@ -423,6 +454,69 @@ function reportProgress(position, percent) {
   api("/api/books/" + currentBook.id + "/progress", {
     method: "PUT", body: JSON.stringify({ position: String(position), percent: percent })
   });
+let learnDecks = [];
+let dueCards = [];
+let dueIndex = 0;
+let revealBack = false;
+async function loadLearn() {
+  const { resp, body } = await api("/api/learn/decks");
+  const tbody = $("deckTable").querySelector("tbody");
+  tbody.innerHTML = "";
+  learnDecks = resp.ok ? (body.data || []) : [];
+  learnDecks.forEach(d => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + d.name + "</td>";
+    const td = document.createElement("td");
+    const del = document.createElement("button");
+    del.textContent = "删除";
+    del.onclick = async () => { await api("/api/learn/decks/" + d.id, { method: "DELETE" }); loadLearn(); };
+    td.appendChild(del);
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  });
+  const { resp: r2, body: b2 } = await api("/api/learn/review");
+  dueCards = r2.ok ? (b2.data && b2.data.items || []) : [];
+  dueIndex = 0;
+  $("dueBox").textContent = "到期卡片：" + dueCards.length + " 张";
+  nextDueCard();
+  const { resp: r3, body: b3 } = await api("/api/learn/stats?days=7");
+  const st = $("statsTable").querySelector("tbody");
+  st.innerHTML = "";
+  if (r3.ok) (b3.data && b3.data.items || []).forEach(row => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + row.day + "</td><td>" + row.reviews + "</td><td>" + row.correct + "</td>";
+    st.appendChild(tr);
+  });
+}
+function nextDueCard() {
+  if (dueIndex >= dueCards.length) {
+    $("reviewArea").classList.add("hide");
+    $("dueBox").textContent = "到期卡片：0 张（全部完成）";
+    return;
+  }
+  const card = dueCards[dueIndex];
+  $("reviewArea").classList.remove("hide");
+  $("cardFront").textContent = card.front;
+  $("cardBack").textContent = revealBack ? card.back : "（点评级后显示背面）";
+}
+async function gradeCard(grade) {
+  if (dueIndex >= dueCards.length) return;
+  const card = dueCards[dueIndex];
+  if (!revealBack) { revealBack = true; $("cardBack").textContent = card.back; return; }
+  const { resp, body } = await api("/api/learn/review/" + card.id, {
+    method: "POST", body: JSON.stringify({ grade }) });
+  if (resp.ok) {
+    dueIndex++; revealBack = false;
+    $("readerMsg") && 0;
+    nextDueCard();
+    $("dueBox").textContent = "剩余 " + (dueCards.length - dueIndex) + " 张 · 下次间隔 " + body.data.intervalDays + " 天";
+  }
+}
+async function createDeck() {
+  const name = $("deckName").value;
+  if (!name) return;
+  const { resp } = await api("/api/learn/decks", { method: "POST", body: JSON.stringify({ name }) });
+  if (resp.ok) { $("deckName").value = ""; loadLearn(); }
 }
 route();
 </script>
