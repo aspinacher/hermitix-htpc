@@ -24,7 +24,7 @@ import java.util.UUID;
 /** docs 端点装配（M5，docs/05 DC-1~3）：宿主统一信封（json() 只写 data）。 */
 final class DocsEndpoints {
 
-    record Ctx(DataAccess data, DocsConfig cfg, DocsStorage storage, AuthService auth) {
+    record Ctx(DataAccess data, DocsConfig cfg, DocsStorage storage, AuthService auth, boolean mysqlFulltext) {
     }
 
     private DocsEndpoints() {
@@ -97,10 +97,16 @@ final class DocsEndpoints {
         int offset = Math.max(0, intOf(q.get("offset"), 0));
         String query = q.get("q");
         String tag = q.get("tag");
-        List<DocItem> items = c.data().mapper(DocMapper.class).search(
-                query == null || query.isBlank() ? null : query.trim(),
-                tag == null || tag.isBlank() ? null : tag.trim(),
-                limit, offset);
+        DocMapper mapper = c.data().mapper(DocMapper.class);
+        List<DocItem> items = c.mysqlFulltext()
+                ? mapper.searchFulltext(
+                        query == null || query.isBlank() ? null : query.trim(),
+                        tag == null || tag.isBlank() ? null : tag.trim(),
+                        limit, offset)
+                : mapper.search(
+                        query == null || query.isBlank() ? null : query.trim(),
+                        tag == null || tag.isBlank() ? null : tag.trim(),
+                        limit, offset);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
         out.put("limit", limit);

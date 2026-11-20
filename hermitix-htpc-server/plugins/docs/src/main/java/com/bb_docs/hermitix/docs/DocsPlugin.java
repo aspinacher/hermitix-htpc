@@ -44,11 +44,35 @@ public final class DocsPlugin implements Plugin {
         this.storage = created;
 
         AuthService auth = ctx.service(AuthService.class);
-        DocsEndpoints.Ctx mctx = new DocsEndpoints.Ctx(data, cfg, storage, auth);
+        // EN-1：MySQL 方言创建 ngram 全文索引（H2 等非 MySQL 跳过，检索走 LIKE 兜底）
+        boolean mysqlFulltext = ensureFulltextIndex(data);
+
+        DocsEndpoints.Ctx mctx = new DocsEndpoints.Ctx(data, cfg, storage, auth, mysqlFulltext);
         DocsEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new DocsHealthCheck(data, cfg, storage));
         LOG.info("docs-plugin started (id={}, routes registered)", ctx.pluginId());
+    }
+
+    /** EN-1：MySQL 上创建 ngram FULLTEXT 索引（幂等，已存在/失败均不阻断启动）。 */
+    private boolean ensureFulltextIndex(DataAccess data) {
+        try (var conn = data.dataSource().getConnection()) {
+            String product = conn.getMetaData().getDatabaseProductName();
+            if (product == null || !product.toLowerCase(java.util.Locale.ROOT).contains("mysql")) {
+                LOG.info("docs-plugin: 非 MySQL（{}），全文检索走 LIKE 兜底", product);
+                return false;
+            }
+            try (var st = conn.createStatement()) {
+                st.execute("ALTER TABLE docs_document ADD FULLTEXT INDEX ft_docs_title_content (title, content_text) WITH PARSER ngram");
+                LOG.info("docs-plugin: ngram FULLTEXT 索引已创建");
+            } catch (java.sql.SQLException exists) {
+                LOG.info("docs-plugin: ngram FULLTEXT 索引已存在或创建跳过（{}）", String.valueOf(exists.getMessage()));
+            }
+            return true;
+        } catch (Throwable failure) {
+            LOG.warn("docs-plugin: 全文索引探测失败，走 LIKE 兜底（{}）", String.valueOf(failure.getMessage()));
+            return false;
+        }
     }
 
     @Override

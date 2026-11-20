@@ -10,9 +10,13 @@ public interface DocMapper {
 
     DocItem findById(@Param("id") String id);
 
-    /** 库列表 + 检索（q 匹配标题/内容文本；tag 过滤） */
+    /** 库列表 + 检索（q 匹配标题/内容文本；tag 过滤）——LIKE 路径（H2/兜底） */
     List<DocItem> search(@Param("q") String q, @Param("tag") String tag,
                          @Param("limit") int limit, @Param("offset") int offset);
+
+    /** ngram 全文检索（MySQL FULLTEXT MATCH...AGAINST；EN-1） */
+    List<DocItem> searchFulltext(@Param("q") String q, @Param("tag") String tag,
+                                 @Param("limit") int limit, @Param("offset") int offset);
 
     long count();
 

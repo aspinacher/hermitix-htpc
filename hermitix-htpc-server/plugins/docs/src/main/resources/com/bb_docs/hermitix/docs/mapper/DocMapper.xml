@@ -30,6 +30,23 @@
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
+    <!-- EN-1：ngram 全文检索（MySQL；索引由 DocsPlugin 启动时按方言创建） -->
+    <select id="searchFulltext" resultType="com.bb_docs.hermitix.docs.model.DocItem">
+        <include refid="docWithTags"/>
+        <where>
+            <if test="q != null and q != ''">
+                MATCH(d.title, d.content_text) AGAINST(#{q} IN BOOLEAN MODE)
+                OR d.title LIKE CONCAT('%', #{q}, '%')
+                OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{q}, '%'))
+            </if>
+            <if test="tag != null and tag != ''">
+                AND EXISTS (SELECT 1 FROM docs_doc_tag t3 WHERE t3.doc_id = d.id AND t3.tag = #{tag})
+            </if>
+        </where>
+        ORDER BY d.created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
     <select id="count" resultType="long">
         SELECT COUNT(*) FROM docs_document
     </select>
