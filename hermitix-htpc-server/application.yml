@@ -60,3 +60,15 @@ plugins:
     s3.secret-key: minioadmin
     s3.path-style: true
     s3.presign-ttl-seconds: 900
+  # vision-plugin（M2，docs/05）：照片库；前缀约定 photos/
+  vision-plugin:
+    auth.required: true
+    scan.max-objects: 2000
+    vision.prefix: photos/
+    s3.endpoint: http://rustfs:9000
+    s3.public-endpoint: http://127.0.0.1:19000
+    s3.bucket: hermitix-media
+    s3.access-key: minioadmin
+    s3.secret-key: minioadmin
+    s3.path-style: true
+    s3.presign-ttl-seconds: 900

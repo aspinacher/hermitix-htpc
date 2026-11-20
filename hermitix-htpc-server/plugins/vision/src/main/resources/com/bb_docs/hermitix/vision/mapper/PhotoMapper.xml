@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.vision.mapper.PhotoMapper">
+
+    <select id="findById" resultType="com.bb_docs.hermitix.vision.model.Photo">
+        SELECT * FROM vision_photo WHERE id = #{id} LIMIT 1
+    </select>
+
+    <select id="findByKeys" resultType="com.bb_docs.hermitix.vision.model.Photo">
+        SELECT id, object_key, file_size, width, height, taken_at FROM vision_photo WHERE object_key IN
+        <foreach collection="keys" item="k" open="(" separator="," close=")">#{k}</foreach>
+    </select>
+
+    <select id="timeline" resultType="com.bb_docs.hermitix.vision.model.Photo">
+        SELECT * FROM vision_photo
+        <where>
+            <if test="date != null and date != ''"> DATE(taken_at) = #{date} </if>
+        </where>
+        ORDER BY taken_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="dates" resultType="string">
+        SELECT DISTINCT DATE(taken_at) FROM vision_photo WHERE taken_at IS NOT NULL ORDER BY 1 DESC
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM vision_photo
+    </select>
+
+    <insert id="insert">
+        INSERT INTO vision_photo (id, user_id, object_key, file_size, width, height, format, taken_at, created_at)
+        VALUES (#{id}, #{userId}, #{objectKey}, #{fileSize}, #{width}, #{height}, #{format}, #{takenAt}, #{createdAt})
+    </insert>
+
+    <insert id="insertBatch">
+        INSERT INTO vision_photo (id, user_id, object_key, file_size, width, height, format, taken_at, created_at)
+        VALUES
+        <foreach collection="list" item="p" separator=",">
+            (#{p.id}, #{p.userId}, #{p.objectKey}, #{p.fileSize}, #{p.width}, #{p.height}, #{p.format}, #{p.takenAt}, #{p.createdAt})
+        </foreach>
+    </insert>
+
+    <update id="refresh">
+        UPDATE vision_photo
+        SET width = COALESCE(width, #{width}),
+            height = COALESCE(height, #{height}),
+            taken_at = COALESCE(taken_at, #{takenAt})
+        WHERE object_key = #{objectKey}
+    </update>
+</mapper>

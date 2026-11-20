@@ -1,0 +1,35 @@
+package com.bb_docs.hermitix.vision.model;
+
+import java.time.LocalDateTime;
+
+/** Photo：vision-plugin 表映射（普通类 setter，MyBatis 驼峰自动映射）。 */
+public class Photo {
+    private String id;
+    private String userId;
+    private String objectKey;
+    private Long fileSize;
+    private Integer width;
+    private Integer height;
+    private String format;
+    private java.time.LocalDateTime takenAt;
+    private java.time.LocalDateTime createdAt;
+
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+    public String getUserId() { return userId; }
+    public void setUserId(String userId) { this.userId = userId; }
+    public String getObjectKey() { return objectKey; }
+    public void setObjectKey(String objectKey) { this.objectKey = objectKey; }
+    public Long getFileSize() { return fileSize; }
+    public void setFileSize(Long fileSize) { this.fileSize = fileSize; }
+    public Integer getWidth() { return width; }
+    public void setWidth(Integer width) { this.width = width; }
+    public Integer getHeight() { return height; }
+    public void setHeight(Integer height) { this.height = height; }
+    public String getFormat() { return format; }
+    public void setFormat(String format) { this.format = format; }
+    public java.time.LocalDateTime getTakenAt() { return takenAt; }
+    public void setTakenAt(java.time.LocalDateTime takenAt) { this.takenAt = takenAt; }
+    public java.time.LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(java.time.LocalDateTime createdAt) { this.createdAt = createdAt; }
+}
