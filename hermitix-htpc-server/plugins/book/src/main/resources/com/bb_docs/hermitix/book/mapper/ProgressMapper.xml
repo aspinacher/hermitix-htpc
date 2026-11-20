@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.book.mapper.ProgressMapper">
+
+    <select id="find" resultType="com.bb_docs.hermitix.book.model.ReadingProgress">
+        SELECT * FROM book_progress WHERE user_id = #{userId} AND book_id = #{bookId} LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO book_progress (id, user_id, book_id, position, percent, updated_at)
+        VALUES (#{id}, #{userId}, #{bookId}, #{position}, #{percent}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <update id="update">
+        UPDATE book_progress
+        SET position = #{position}, percent = #{percent}, updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = #{userId} AND book_id = #{bookId}
+    </update>
+</mapper>

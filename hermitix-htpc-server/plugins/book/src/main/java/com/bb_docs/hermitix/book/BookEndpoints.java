@@ -1,0 +1,214 @@
+package com.bb_docs.hermitix.book;
+
+import com.bb_docs.hermitix.book.mapper.BookMapper;
+import com.bb_docs.hermitix.book.mapper.ProgressMapper;
+import com.bb_docs.hermitix.book.model.Book;
+import com.bb_docs.hermitix.book.model.ReadingProgress;
+import com.bb_docs.hermitix.book.service.BookConfig;
+import com.bb_docs.hermitix.book.service.BookGuard;
+import com.bb_docs.hermitix.book.service.BookStorage;
+import com.bb_docs.hermitix.server.api.http.ApiException;
+import com.bb_docs.hermitix.server.api.http.ErrorCode;
+import com.bb_docs.hermitix.server.api.http.HttpExchange;
+import com.bb_docs.hermitix.server.api.http.Middleware;
+import com.bb_docs.hermitix.server.api.http.Router;
+import com.bb_docs.hermitix.server.api.spi.AuthService;
+import com.bb_docs.hermitix.server.api.spi.DataAccess;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * book 端点装配（M3，docs/05 BK-1~4）：宿主统一信封（json() 只写 data）。
+ * 上传走 raw body（octet-stream），query 携带元数据；阅读=预签名直链（PDF 直开/EPUB epubjs）。
+ */
+final class BookEndpoints {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    record Ctx(DataAccess data, BookConfig cfg, BookStorage storage, AuthService auth) {
+    }
+
+    private BookEndpoints() {
+    }
+
+    static void register(Router router, Ctx c) {
+        Middleware guard = BookGuard.guard(c.auth());
+
+        router.post("/api/books/upload", guard, e -> upload(e, c));
+        router.get("/api/books", guard, e -> shelf(e, c));
+        router.get("/api/books/{id}", guard, e -> getBook(e, c));
+        router.get("/api/books/{id}/read", guard, e -> read(e, c));
+        router.get("/api/books/{id}/progress", guard, e -> getProgress(e, c));
+        router.put("/api/books/{id}/progress", guard, e -> saveProgress(e, c));
+    }
+
+    // ---------- 上传入库（BK-1，raw body 直传 S3） ----------
+
+    private static void upload(HttpExchange e, Ctx c) {
+        Map<String, String> q = e.request().queryParams();
+        String title = q.get("title");
+        requireNonBlank(title, "title");
+        String author = q.get("author");
+        String format = normalizeFormat(q.get("format"));
+        requireNonBlank(format, "format（pdf/epub）");
+        byte[] body = e.request().body();
+        if (body == null || body.length == 0) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "请求体为空（需 octet-stream 书本文件）");
+        }
+        if (body.length > c.cfg().uploadMaxBytes()) {
+            throw new ApiException(ErrorCode.VALIDATION, "文件超过上传上限（" + c.cfg().uploadMaxBytes() + " 字节）");
+        }
+        String userId = BookGuard.userIdOf(e, c.auth());
+        String key = c.cfg().bookPrefix() + userId + "/" + UUID.randomUUID() + "." + format;
+        // 幂等校验：同内容对象键为随机 UUID，重复校验按 title+author+size 现查
+        BookMapper mapper = c.data().mapper(BookMapper.class);
+        List<Book> dup = mapper.search(title, 50, 0);
+        for (Book b : dup) {
+            if (b.getTitle().equalsIgnoreCase(title)
+                    && (author == null || author.isBlank() || author.equalsIgnoreCase(b.getAuthor() == null ? "" : b.getAuthor()))
+                    && b.getFileSize() != null && b.getFileSize() == body.length) {
+                throw new ApiException(ErrorCode.CONFLICT, "同名同大小的书已存在: " + b.getId());
+            }
+        }
+        c.storage().put(key, body, "pdf".equals(format) ? "application/pdf" : "application/epub+zip");
+
+        Book b = new Book();
+        b.setId(UUID.randomUUID().toString());
+        b.setUserId(userId);
+        b.setTitle(title);
+        b.setAuthor(author);
+        b.setFormat(format);
+        b.setObjectKey(key);
+        b.setFileSize((long) body.length);
+        b.setCreatedAt(LocalDateTime.now());
+        mapper.insert(b);
+        e.response().json(200, b);
+    }
+
+    // ---------- 书架与检索（BK-2） ----------
+
+    private static void shelf(HttpExchange e, Ctx c) {
+        Map<String, String> q = e.request().queryParams();
+        int limit = clamp(intOf(q.get("limit"), 50), 1, 500);
+        int offset = Math.max(0, intOf(q.get("offset"), 0));
+        String query = q.get("q");
+        List<Book> items = c.data().mapper(BookMapper.class).search(
+                query == null || query.isBlank() ? null : query.trim(), limit, offset);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("items", items);
+        out.put("limit", limit);
+        out.put("offset", offset);
+        e.response().json(200, out);
+    }
+
+    private static void getBook(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "book id");
+        Book b = c.data().mapper(BookMapper.class).findById(id);
+        if (b == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "书不存在: " + id);
+        }
+        e.response().json(200, b);
+    }
+
+    // ---------- 阅读直链（BK-3） ----------
+
+    private static void read(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "book id");
+        Book b = c.data().mapper(BookMapper.class).findById(id);
+        if (b == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "书不存在: " + id);
+        }
+        var presigned = c.storage().presign(b.getObjectKey());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("bookId", b.getId());
+        out.put("format", b.getFormat());
+        out.put("url", presigned.url().toString());
+        out.put("expiresInSeconds", c.cfg().s3PresignTtl());
+        e.response().json(200, out);
+    }
+
+    // ---------- 阅读进度（BK-4） ----------
+
+    private static void getProgress(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "book id");
+        String userId = BookGuard.userIdOf(e, c.auth());
+        ReadingProgress p = c.data().mapper(ProgressMapper.class).find(userId, id);
+        e.response().json(200, p == null ? Map.of("bookId", id, "position", "", "percent", 0) : p);
+    }
+
+    private static void saveProgress(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "book id");
+        String userId = BookGuard.userIdOf(e, c.auth());
+        JsonNode node = jsonBody(e);
+        String position = node.path("position").asText(null);
+        Integer percent = node.path("percent").isNumber() ? node.path("percent").asInt() : null;
+        ProgressMapper mapper = c.data().mapper(ProgressMapper.class);
+        if (mapper.find(userId, id) == null) {
+            ReadingProgress p = new ReadingProgress();
+            p.setId(UUID.randomUUID().toString());
+            p.setUserId(userId);
+            p.setBookId(id);
+            p.setPosition(position);
+            p.setPercent(percent);
+            p.setUpdatedAt(LocalDateTime.now());
+            mapper.insert(p);
+        } else {
+            mapper.update(userId, id, position, percent);
+        }
+        e.response().json(200, Map.of("bookId", id, "saved", true));
+    }
+
+    // ---------- 工具 ----------
+
+    private static String normalizeFormat(String v) {
+        if (v == null) {
+            return null;
+        }
+        String s = v.trim().toLowerCase(Locale.ROOT);
+        return ("pdf".equals(s) || "epub".equals(s)) ? s : null;
+    }
+
+    private static JsonNode jsonBody(HttpExchange e) {
+        String raw = e.request().bodyText();
+        if (raw == null || raw.isBlank()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "请求体为空");
+        }
+        try {
+            return JSON.readTree(raw);
+        } catch (Exception failure) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "请求体不是合法 JSON");
+        }
+    }
+
+    private static void requireNonBlank(String v, String what) {
+        if (v == null || v.isBlank()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "缺少 " + what);
+        }
+    }
+
+    private static int intOf(String v, int def) {
+        if (v == null || v.isBlank()) {
+            return def;
+        }
+        try {
+            return Integer.parseInt(v.trim());
+        } catch (NumberFormatException nfe) {
+            return def;
+        }
+    }
+
+    private static int clamp(int v, int min, int max) {
+        return Math.max(min, Math.min(max, v));
+    }
+}

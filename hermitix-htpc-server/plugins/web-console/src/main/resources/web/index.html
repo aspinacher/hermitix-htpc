@@ -33,6 +33,7 @@
     <a href="#audit" data-nav>审计</a>
     <a href="#music" data-nav>音乐</a>
     <a href="#photos" data-nav>照片</a>
+    <a href="#books" data-nav>书架</a>
   </nav>
   <button class="ghost hide" id="logoutBtn" onclick="logout()">退出</button>
 </header>
@@ -98,6 +99,38 @@
     </div>
   </section>
 
+  <!-- 书架（M3 BK） -->
+  <section id="view-books" class="hide">
+    <div class="card">
+      <h2>上传书籍（PDF/EPUB）</h2>
+      <div>
+        <input id="bookTitle" placeholder="书名" style="width:200px">
+        <input id="bookAuthor" placeholder="作者（可选）" style="width:160px">
+        <input type="file" id="bookFile" accept=".pdf,.epub">
+        <button onclick="uploadBook()">上传</button>
+        <span class="msg" id="bookMsg"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>书架</h2>
+      <div><input id="bookQuery" placeholder="检索标题/作者" style="width:240px"> <button onclick="loadShelf()">检索</button></div>
+      <table id="shelfTable" style="margin-top:10px"><thead><tr><th>书名</th><th>作者</th><th>格式</th><th>进度</th><th>操作</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <!-- 阅读器（BK-3/BK-4） -->
+  <section id="view-reader" class="hide">
+    <div class="card">
+      <h2 id="readerTitle">阅读</h2>
+      <div id="pdfArea"><iframe id="pdfFrame" style="width:100%;height:70vh;border:1px solid #e5e7eb"></iframe></div>
+      <div id="epubArea" style="height:70vh;overflow:auto;border:1px solid #e5e7eb"><div id="epubViewer"></div></div>
+      <div style="margin-top:8px">
+        <span class="msg" id="readerMsg"></span>
+        <button onclick="location.hash='#books'" style="margin-left:12px">返回书架</button>
+      </div>
+    </div>
+  </section>
+
   <!-- 审计查询 -->
   <section id="view-audit" class="card hide">
     <h2>审计事件</h2>
@@ -111,7 +144,7 @@ const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || "";
 
 function show(view) {
-  for (const v of ["login", "home", "audit", "music", "photos"]) {
+  for (const v of ["login", "home", "audit", "music", "photos", "books", "reader"]) {
     $("view-" + v).classList.toggle("hide", v !== view);
   }
   document.querySelectorAll("[data-nav]").forEach(a =>
@@ -124,6 +157,8 @@ function route() {
   if (h === "#audit") { show("audit"); loadAudit(); }
   else if (h === "#music") { show("music"); loadMusic(); }
   else if (h === "#photos") { show("photos"); loadDates(); }
+  else if (h === "#books") { show("books"); loadShelf(); }
+  else if (h === "#reader") { show("reader"); }
   else { show("home"); refresh(); }
 }
 window.addEventListener("hashchange", route);
@@ -306,6 +341,88 @@ async function addToAlbum(photoId) {
   if (!albumId) { $("photoMsg").textContent = "请先选择相册"; return; }
   const { resp } = await api("/api/vision/albums/" + albumId + "/photos", { method: "POST", body: JSON.stringify({ photoId }) });
   $("photoMsg").textContent = resp.ok ? "已加入相册" : "加入失败 (HTTP " + resp.status + ")";
+let currentBook = null;
+async function loadShelf() {
+  const q = $("bookQuery") ? $("bookQuery").value : "";
+  const { resp, body } = await api("/api/books?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
+  const tbody = $("shelfTable").querySelector("tbody");
+  tbody.innerHTML = "";
+  if (!resp.ok) return;
+  (body.data && body.data.items || []).forEach(b => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + b.title + "</td><td>" + (b.author || "-") + "</td><td>" + b.format.toUpperCase() + "</td><td class='prog' data-id='" + b.id + "'>…</td>";
+    const td = document.createElement("td");
+    const btn = document.createElement("button");
+    btn.textContent = "阅读";
+    btn.onclick = () => openReader(b);
+    td.appendChild(btn);
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+    api("/api/books/" + b.id + "/progress").then(({ body: pb }) => {
+      const cell = tr.querySelector(".prog");
+      const pc = pb.data && pb.data.percent || 0;
+      cell.textContent = pc > 0 ? pc + "%" : "未读";
+    });
+  });
+}
+async function uploadBook() {
+  const fileInput = $("bookFile");
+  const f = fileInput.files && fileInput.files[0];
+  const title = $("bookTitle").value;
+  if (!f || !title) { $("bookMsg").textContent = "需要书名与文件"; return; }
+  const fmt = f.name.toLowerCase().endsWith(".epub") ? "epub" : "pdf";
+  $("bookMsg").textContent = "上传中…";
+  const buf = await f.arrayBuffer();
+  const { resp, body } = await api("/api/books/upload?title=" + encodeURIComponent(title) +
+    "&author=" + encodeURIComponent($("bookAuthor").value || "") + "&format=" + fmt,
+    { method: "POST", body: buf, headers: { "Content-Type": "application/octet-stream" } });
+  $("bookMsg").textContent = resp.ok ? "入库成功" : (body.message || "上传失败") + " (HTTP " + resp.status + ")";
+  if (resp.ok) { fileInput.value = ""; loadShelf(); }
+}
+async function openReader(b) {
+  currentBook = b;
+  location.hash = "#reader";
+  show("reader");
+  $("readerTitle").textContent = b.title + (b.author ? " · " + b.author : "");
+  const { resp, body } = await api("/api/books/" + b.id + "/read");
+  if (!resp.ok || !body.data || !body.data.url) { $("readerMsg").textContent = "取阅读直链失败"; return; }
+  const url = body.data.url;
+  const prog = await api("/api/books/" + b.id + "/progress");
+  const saved = prog.body.data || {};
+  $("pdfArea").classList.toggle("hide", b.format !== "pdf");
+  $("epubArea").classList.toggle("hide", b.format !== "epub");
+  if (b.format === "pdf") {
+    $("pdfFrame").src = url + "#page=" + (saved.percent ? Math.max(1, Math.round(saved.percent / 100 * 50)) : 1);
+    reportProgress(saved.percent || 1, "opened");
+  } else {
+    renderEpub(url, saved.position, saved.percent || 0);
+  }
+}
+let epubBook = null;
+function renderEpub(url, cfi, percent) {
+  if (!window.ePub) {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js";
+    s.onload = () => renderEpub(url, cfi, percent);
+    document.head.appendChild(s);
+    return;
+  }
+  if (epubBook) { try { epubBook.destroy(); } catch (e) {} }
+  $("epubViewer").innerHTML = "";
+  epubBook = ePub(url);
+  const rendition = epubBook.renderTo("epubViewer", { width: "100%", height: "100%" });
+  if (cfi) rendition.display(cfi); else rendition.display();
+  rendition.on("relocated", loc => {
+    const pct = Math.round((loc.start.percentage || 0) * 100);
+    $("readerMsg").textContent = "进度 " + pct + "%";
+    reportProgress(loc.start.cfi, pct);
+  });
+}
+function reportProgress(position, percent) {
+  if (!currentBook) return;
+  api("/api/books/" + currentBook.id + "/progress", {
+    method: "PUT", body: JSON.stringify({ position: String(position), percent: percent })
+  });
 }
 route();
 </script>

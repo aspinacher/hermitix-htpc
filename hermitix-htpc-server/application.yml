@@ -72,3 +72,15 @@ plugins:
     s3.secret-key: minioadmin
     s3.path-style: true
     s3.presign-ttl-seconds: 900
+  # book-plugin（M3，docs/05）：书库；上传走 raw body 直传 S3
+  book-plugin:
+    auth.required: true
+    upload.max-bytes: 104857600
+    book.prefix: books/
+    s3.endpoint: http://rustfs:9000
+    s3.public-endpoint: http://127.0.0.1:19000
+    s3.bucket: hermitix-media
+    s3.access-key: minioadmin
+    s3.secret-key: minioadmin
+    s3.path-style: true
+    s3.presign-ttl-seconds: 900
