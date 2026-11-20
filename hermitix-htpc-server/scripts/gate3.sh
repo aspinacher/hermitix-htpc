@@ -1,12 +1,13 @@
+#!/bin/bash
 # 门3 全套核验（T-17）：16 插件关键端点批量真跑，PASS/FAIL 汇总
 # 用法：BASE=http://... GATE3_USER=u GATE3_PASS=p bash scripts/gate3.sh
 # 依赖：curl + python3；核验账号需 admin 角色（audit:read）
-#!/bin/bash
 # 门3 全套核验（T-17）：16 插件关键端点批量真跑，PASS/FAIL 汇总
 BASE="${BASE:-http://127.0.0.1:18080}"
 GATE3_USER="${GATE3_USER:-musictest}"
 GATE3_PASS="${GATE3_PASS:-Music#2026pass}"
 LOG="${LOGDIR:-.tmp/gate3}/gate3.log"
+mkdir -p "$(dirname "$LOG")"
 PASS=0; FAIL=0
 check() { # name expected_code actual_code
   local name="$1" expect="$2" actual="$3"
