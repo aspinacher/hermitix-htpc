@@ -223,23 +223,22 @@ class YamlConfigServiceTest {
                 List.of());
 
         Map<String, String> ns = svc.namespace("media");
-        assertTrue(ns.containsKey("plugins.media.db.url"));
-        assertTrue(ns.containsKey("plugins.media.s3.bucket"));
-        assertTrue(ns.containsKey("plugins.media.s3.public-endpoint"));
+        assertTrue(ns.containsKey("db.url"));
+        assertTrue(ns.containsKey("s3.bucket"));
+        assertTrue(ns.containsKey("s3.public-endpoint"));
         assertFalse(ns.containsKey("server.port"));
         assertFalse(ns.containsKey("plugins.lobby.greeting"));
         // env 覆盖生效
-        assertEquals("jdbc:mysql://env-full/hermitix_media", ns.get("plugins.media.db.url"));
-        assertEquals("hermitix-media", ns.get("plugins.media.s3.bucket"));
-
+        assertEquals("jdbc:mysql://env-full/hermitix_media", ns.get("db.url"));
+        assertEquals("hermitix-media", ns.get("s3.bucket"));
         // 不可修改视图
         assertThrows(UnsupportedOperationException.class,
-                () -> ns.put("plugins.media.x", "y"));
+                () -> ns.put("db.url", "y"));
 
         // lobby 命名空间互不污染
         Map<String, String> lobby = svc.namespace("lobby");
         assertEquals(1, lobby.size());
-        assertEquals("hello", lobby.get("plugins.lobby.greeting"));
+        assertEquals("hello", lobby.get("greeting"));
     }
 
     // 7. onChange 触发 / 命名空间分发 / server 广播

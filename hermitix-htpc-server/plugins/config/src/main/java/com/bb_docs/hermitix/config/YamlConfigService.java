@@ -221,7 +221,7 @@ public final class YamlConfigService implements ConfigService {
             if (key.startsWith(prefix)) {
                 String env = envValue(key);
                 synchronized (this) {
-                    view.put(key, env != null ? env : values.get(key));
+                    view.put(key.substring(prefix.length()), env != null ? env : values.get(key));
                 }
             }
         }
