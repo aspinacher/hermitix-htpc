@@ -1,4 +1,4 @@
-# hermitix-htpc-server → Gitee 同步脚本（行业最佳实践：pre-push 检查 + 幂等 + 阶段门友好）
+﻿# hermitix-htpc-server → Gitee 同步脚本（行业最佳实践：pre-push 检查 + 幂等 + 阶段门友好）
 # 用法：
 #   pwsh -File scripts/sync-gitee.ps1            # 检查 + 推送当前分支
 #   pwsh -File scripts/sync-gitee.ps1 -CheckOnly # 只做检查不推送

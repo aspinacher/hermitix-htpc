@@ -1,4 +1,4 @@
-# 构建脚本（P0-09，05 P0-09）：JDK25 自动定位（.jdks 最新 jdk-25*）-> maven 全量构建
+﻿# 构建脚本（P0-09，05 P0-09）：JDK25 自动定位（.jdks 最新 jdk-25*）-> maven 全量构建
 param(
     [ValidateSet('all', 'api', 'host', 'config')][string]$Target = 'all',
     [switch]$SkipTests

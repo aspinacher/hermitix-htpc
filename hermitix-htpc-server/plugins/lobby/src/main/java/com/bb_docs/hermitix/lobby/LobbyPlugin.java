@@ -10,6 +10,7 @@ import com.bb_docs.hermitix.server.api.health.HealthCheck;
 import com.bb_docs.hermitix.server.api.health.HealthResult;
 import com.bb_docs.hermitix.server.api.plugin.Plugin;
 import com.bb_docs.hermitix.server.api.plugin.PluginContext;
+import com.bb_docs.hermitix.server.api.spi.AuthService;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,8 +44,10 @@ public final class LobbyPlugin implements Plugin {
         LobbyCatalogService catalog = new LobbyCatalogService(data);
         EmulatorTemplateMapper templates = data.mapper(EmulatorTemplateMapper.class);
 
+        // 取 AuthService 用 ctx.service(...)（宿主 ctx.auth() 当前恒返回 null——HostApplication 传入的 auth 为空）
+        AuthService auth = ctx.service(AuthService.class);
         LobbyEndpoints.Ctx ectx = new LobbyEndpoints.Ctx(sync, settings, packages, catalog, templates,
-                ctx.auth(), ctx.descriptor().version());
+                auth, ctx.descriptor().version());
         LobbyEndpoints.register(ctx.router(), ectx);
 
         ctx.registerHealth(new LobbyHealthCheck(data));
@@ -73,10 +76,14 @@ public final class LobbyPlugin implements Plugin {
         @Override
         public HealthResult check() {
             try {
-                long templates = data.mapper(EmulatorTemplateMapper.class).countAll();
+                // countAll 返回 primitive int（接口签名如此），无需判空
+                int templates = data.mapper(EmulatorTemplateMapper.class).countAll();
                 return HealthResult.up("lobby ok, templates=" + templates);
-            } catch (RuntimeException failure) {
-                return HealthResult.down("lobby unavailable: " + failure.getMessage());
+            } catch (Throwable failure) {
+                // 捕获 Throwable：代理层 InvocationTargetException 包裹的真实异常在 getCause()，
+                // 且 getMessage() 可能为 null——必须带类名+cause，否则探针只报 "unavailable: null" 无法定位
+                Throwable root = failure.getCause() != null ? failure.getCause() : failure;
+                return HealthResult.down("lobby unavailable: " + root.getClass().getName() + ": " + root.getMessage());
             }
         }
     }

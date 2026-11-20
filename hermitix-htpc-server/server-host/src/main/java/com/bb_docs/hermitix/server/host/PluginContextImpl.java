@@ -85,8 +85,16 @@ public final class PluginContextImpl implements PluginContext {
         }
     }
 
+    /**
+     * 认证服务：**从服务注册表动态解析**（不取启动期快照）。
+     * <p>原因：宿主在同一批里启动所有插件，auth-plugin 注册 AuthService 发生在其它插件 start 之后，
+     * 启动期快照必为 null（实测导致 lobby-plugin NPE 启动失败）。动态解析保证任何时刻取到当前可用实现。
+     */
     @Override
     public AuthService auth() {
+        if (registry.has(AuthService.class)) {
+            return registry.require(AuthService.class);
+        }
         return auth;
     }
 

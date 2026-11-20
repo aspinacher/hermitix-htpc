@@ -28,6 +28,12 @@
       <artifactId>slf4j-api</artifactId>
       <scope>provided</scope>
     </dependency>
+    <!-- MyBatis：mapper 接口在 main 代码中需要，运行时由 data-plugin/宿主父加载器提供（provided） -->
+    <dependency>
+      <groupId>org.mybatis</groupId>
+      <artifactId>mybatis</artifactId>
+      <scope>provided</scope>
+    </dependency>
     <!-- 集成自测夹具：HikariCP 数据源（main 不引用，宿主/ data-plugin 提供；此处仅 test） -->
     <dependency>
       <groupId>com.zaxxer</groupId>

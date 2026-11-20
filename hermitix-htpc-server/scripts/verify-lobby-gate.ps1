@@ -1,10 +1,18 @@
-# 门 1 验收：lobby-plugin 容器级全链路验证（6 插件 STARTED + 同步域租户隔离 + 契约 diff）
+﻿# 门 1 验收：lobby-plugin 容器级全链路验证（6 插件 STARTED + 同步域租户隔离 + 契约 diff）
 # 用法：powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\verify-lobby-gate.ps1
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 $base = 'http://127.0.0.1:18080'
+
+# 验收账号（不硬编码入库）：优先环境变量，其次参数
+$user = if ($env:HERMIT_TEST_USER) { $env:HERMIT_TEST_USER } else { $args[0] }
+$pass = if ($env:HERMIT_TEST_PASSWORD) { $env:HERMIT_TEST_PASSWORD } else { $args[1] }
+if (-not $user -or -not $pass) {
+    Write-Output '用法：设置 HERMIT_TEST_USER / HERMIT_TEST_PASSWORD 环境变量，或传参 <user> <password>'
+    Write-Output '（验收账号为本地测试账号，凭据不入库）'
+}
 
 function Get0($path, $token) {
     $h = @{}
@@ -41,7 +49,7 @@ Write-Output '=== 4) 模拟器模板（公开） ==='
 Get0 '/api/emulators/templates'
 
 Write-Output '=== 5) 登录取 token ==='
-$login = Post '/api/auth/login' @{ username = 'gatefinal'; password = 'Passw0rd-2026!' } | ConvertFrom-Json
+$login = Post '/api/auth/login' @{ username = $user; password = $pass } | ConvertFrom-Json
 if (-not $login.data.access) { Write-Output '登录失败（先注册 gatefinal 用户）'; exit 1 }
 $token = $login.data.access
 Write-Output "token acquired: $($token.Length) chars"

@@ -1,0 +1,96 @@
+package com.bb_docs.hermitix.media;
+
+import com.bb_docs.hermitix.media.mapper.CategoryMapper;
+import com.bb_docs.hermitix.media.mapper.MediaMappers;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 迁移冒烟：V1~V6 必须在 H2（MODE=MySQL）上全部成功执行。
+ *
+ * <p>重点覆盖 V6（MySQL 方言 {@code ALTER TABLE ... DROP INDEX}）：若 H2 不兼容，
+ * history 里就不会出现版本 6，测试直接失败，而不是悄悄跳过。
+ *
+ * <p>注意：H2 MySQL 模式下 Flyway 的 history 表/列是带引号的小写标识符，
+ * 查询时必须原样加双引号，否则会被解析成大写名而找不到对象。
+ */
+class MediaMigrationTest {
+
+    private MediaH2DataAccess data;
+
+    @BeforeEach
+    void setUp() {
+        data = MediaH2DataAccess.start();
+        data.registerMappers(MediaMappers.all());
+        data.assertMappersRegistered(MediaMappers.all());
+        data.migrate(List.of(MediaH2DataAccess.MIGRATION_LOCATION), MediaH2DataAccess.HISTORY_TABLE);
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (data != null) {
+            data.close();
+        }
+    }
+
+    @Test
+    void allSixMigrationsAppliedIncludingMySqlDialectV6() throws Exception {
+        List<String> versions = new ArrayList<>();
+        String sql = "SELECT \"version\", \"success\" FROM \"" + MediaH2DataAccess.HISTORY_TABLE
+                + "\" ORDER BY \"installed_rank\"";
+        try (Connection connection = data.dataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            try (ResultSet rs = statement.executeQuery()) {
+                while (rs.next()) {
+                    assertTrue(rs.getBoolean(2), "迁移必须执行成功: " + rs.getString(1));
+                    String version = rs.getString(1);
+                    if (version != null) {
+                        // 基线行（baselineOnMigrate 产生）version 为 null，不计入迁移版本
+                        versions.add(version);
+                    }
+                }
+            }
+        }
+        assertEquals(List.of("1", "2", "3", "4", "5", "6"), versions,
+                "V1~V6 必须全部在 H2 上执行（含 MySQL 方言的 V6）");
+    }
+
+    @Test
+    void v6DroppedRedundantIndexesOnMediaItem() throws Exception {
+        List<String> indexNames = new ArrayList<>();
+        try (Connection connection = data.dataSource().getConnection()) {
+            try (ResultSet rs = connection.getMetaData().getIndexInfo(
+                    connection.getCatalog(), null, "MEDIA_ITEM", true, false)) {
+                while (rs.next()) {
+                    String table = rs.getString("TABLE_NAME");
+                    if (table != null && table.equalsIgnoreCase("media_item")) {
+                        indexNames.add(rs.getString("INDEX_NAME"));
+                    }
+                }
+            }
+        }
+        assertFalse(indexNames.stream().anyMatch(n -> n.equalsIgnoreCase("idx_media_item_object_key")),
+                "V6 应删除被唯一键覆盖的冗余索引 idx_media_item_object_key");
+        assertTrue(indexNames.stream().anyMatch(n -> n.toUpperCase(Locale.ROOT).startsWith("UK_MEDIA_ITEM_OBJECT_KEY")),
+                "唯一键 uk_media_item_object_key 必须保留");
+    }
+
+    @Test
+    void defaultCategoriesAreSeeded() {
+        List<?> categories = data.mapper(CategoryMapper.class).findAll();
+        assertEquals(4, categories.size(), "V1 应播种 4 个默认分类");
+        assertTrue(categories.stream().allMatch(c -> c != null));
+    }
+}

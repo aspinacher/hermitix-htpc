@@ -32,6 +32,7 @@ public final class MediaHealthCheck implements HealthCheck {
     @Override
     public HealthResult check() {
         try (var ignored = data.dataSource().getConnection()) {
+            // mapper 计数返回 primitive long（接口签名如此），无需判空
             long items = data.mapper(MediaItemMapper.class).count();
             long activeJobs = data.mapper(TranscodeMapper.class).countActive();
             Map<String, Object> metrics = new LinkedHashMap<>();
@@ -41,8 +42,10 @@ public final class MediaHealthCheck implements HealthCheck {
             metrics.put("storagePublicEndpoint", cfg.s3PublicEndpoint());
             metrics.put("publicEndpointConfigured", cfg.s3PublicEndpointConfigured());
             return new HealthResult(State.UP, "media ok", metrics);
-        } catch (Exception failure) {
-            return HealthResult.down("media 数据源不可用: " + failure.getMessage());
+        } catch (Throwable failure) {
+            // 代理层 InvocationTargetException 包裹真实异常在 getCause()，且 getMessage() 可能为 null
+            Throwable root = failure.getCause() != null ? failure.getCause() : failure;
+            return HealthResult.down("media 数据源不可用: " + root.getClass().getName() + ": " + root.getMessage());
         }
     }
 }

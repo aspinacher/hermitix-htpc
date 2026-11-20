@@ -1,4 +1,4 @@
-# 契约核对（P1-04(c)）：基线文件 vs 运行中宿主的 /routes 双向 diff
+﻿# 契约核对（P1-04(c)）：基线文件 vs 运行中宿主的 /routes 双向 diff
 # 用法：.scriptscontract-check.ps1 -Baseline contracts/lobby-contract-baseline.txt -Base http://127.0.0.1:18080
 param(
     [Parameter(Mandatory = $true)][string]$Baseline,
