@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.docs.mapper.TagMapper">
+
+    <select id="allTags" resultType="string">
+        SELECT DISTINCT tag FROM docs_doc_tag ORDER BY tag
+    </select>
+</mapper>

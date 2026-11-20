@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.docs.mapper.DocMapper">
+
+    <!-- 基础列 + 标签聚合（GROUP_CONCAT 逗号连接；H2 MySQL 模式支持） -->
+    <sql id="docWithTags">
+        SELECT d.*,
+               (SELECT GROUP_CONCAT(t.tag ORDER BY t.tag SEPARATOR ',')
+                FROM docs_doc_tag t WHERE t.doc_id = d.id) AS tags
+        FROM docs_document d
+    </sql>
+
+    <select id="findById" resultType="com.bb_docs.hermitix.docs.model.DocItem">
+        <include refid="docWithTags"/> WHERE d.id = #{id} LIMIT 1
+    </select>
+
+    <select id="search" resultType="com.bb_docs.hermitix.docs.model.DocItem">
+        <include refid="docWithTags"/>
+        <where>
+            <if test="q != null and q != ''">
+                d.title LIKE CONCAT('%', #{q}, '%')
+                OR d.content_text LIKE CONCAT('%', #{q}, '%')
+                OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{q}, '%'))
+            </if>
+            <if test="tag != null and tag != ''">
+                AND EXISTS (SELECT 1 FROM docs_doc_tag t3 WHERE t3.doc_id = d.id AND t3.tag = #{tag})
+            </if>
+        </where>
+        ORDER BY d.created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM docs_document
+    </select>
+
+    <insert id="insert">
+        INSERT INTO docs_document (id, user_id, title, format, object_key, file_size, content_text, created_at)
+        VALUES (#{id}, #{userId}, #{title}, #{format}, #{objectKey}, #{fileSize}, #{contentText}, #{createdAt})
+    </insert>
+
+    <insert id="insertTag">
+        INSERT INTO docs_doc_tag (id, doc_id, tag) VALUES (#{id}, #{docId}, #{tag})
+    </insert>
+
+    <delete id="deleteTags">
+        DELETE FROM docs_doc_tag WHERE doc_id = #{docId}
+    </delete>
+</mapper>

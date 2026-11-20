@@ -87,3 +87,15 @@ plugins:
   # learn-plugin（M4，docs/05）：学习卡组（纯结构化数据，仅 MySQL）
   learn-plugin:
     auth.required: true
+  # docs-plugin（M5，docs/05）：文档库（PDF/MD+标签+检索）
+  docs-plugin:
+    auth.required: true
+    upload.max-bytes: 52428800
+    docs.prefix: docs/
+    s3.endpoint: http://rustfs:9000
+    s3.public-endpoint: http://127.0.0.1:19000
+    s3.bucket: hermitix-media
+    s3.access-key: minioadmin
+    s3.secret-key: minioadmin
+    s3.path-style: true
+    s3.presign-ttl-seconds: 900

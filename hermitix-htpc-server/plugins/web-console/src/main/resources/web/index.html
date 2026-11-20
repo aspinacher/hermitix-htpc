@@ -35,6 +35,7 @@
     <a href="#photos" data-nav>照片</a>
     <a href="#books" data-nav>书架</a>
     <a href="#learn" data-nav>学习</a>
+    <a href="#docs" data-nav>文档</a>
   </nav>
   <button class="ghost hide" id="logoutBtn" onclick="logout()">退出</button>
 </header>
@@ -161,6 +162,26 @@
     </div>
   </section>
 
+  <!-- 文档（M5 DC） -->
+  <section id="view-docs" class="hide">
+    <div class="card">
+      <h2>上传文档（PDF/MD）</h2>
+      <div>
+        <input id="docTitle" placeholder="标题" style="width:200px">
+        <input id="docTags" placeholder="标签（逗号分隔）" style="width:200px">
+        <input type="file" id="docFile" accept=".pdf,.md">
+        <button onclick="uploadDoc()">上传</button>
+        <span class="msg" id="docMsg"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>文档库</h2>
+      <div><input id="docQuery" placeholder="检索标题/内容/标签" style="width:260px"> <button onclick="loadDocs()">检索</button></div>
+      <table id="docsTable" style="margin-top:10px"><thead><tr><th>标题</th><th>格式</th><th>标签</th><th>操作</th></tr></thead><tbody></tbody></table>
+      <div id="mdView" class="hide" style="margin-top:10px"><pre id="mdRender" style="white-space:pre-wrap;background:#f9fafb;padding:12px"></pre></div>
+    </div>
+  </section>
+
   <!-- 审计查询 -->
   <section id="view-audit" class="card hide">
     <h2>审计事件</h2>
@@ -174,7 +195,7 @@ const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || "";
 
 function show(view) {
-  for (const v of ["login", "home", "audit", "music", "photos", "books", "reader", "learn"]) {
+  for (const v of ["login", "home", "audit", "music", "photos", "books", "reader", "learn", "docs"]) {
     $("view-" + v).classList.toggle("hide", v !== view);
   }
   document.querySelectorAll("[data-nav]").forEach(a =>
@@ -189,6 +210,7 @@ function route() {
   else if (h === "#photos") { show("photos"); loadDates(); }
   else if (h === "#books") { show("books"); loadShelf(); }
   else if (h === "#learn") { show("learn"); loadLearn(); }
+  else if (h === "#docs") { show("docs"); loadDocs(); }
   else if (h === "#reader") { show("reader"); }
   else { show("home"); refresh(); }
 }
@@ -517,6 +539,47 @@ async function createDeck() {
   if (!name) return;
   const { resp } = await api("/api/learn/decks", { method: "POST", body: JSON.stringify({ name }) });
   if (resp.ok) { $("deckName").value = ""; loadLearn(); }
+async function loadDocs() {
+  const q = $("docQuery").value;
+  const { resp, body } = await api("/api/docs?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
+  const tbody = $("docsTable").querySelector("tbody");
+  tbody.innerHTML = "";
+  if (!resp.ok) return;
+  $("mdView").classList.add("hide");
+  (body.data && body.data.items || []).forEach(d => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + d.title + "</td><td>" + d.format.toUpperCase() + "</td><td>" + (d.tags || []).join(" / ") + "</td>";
+    const td = document.createElement("td");
+    const btn = document.createElement("button");
+    btn.textContent = d.format === "pdf" ? "预览" : "阅读";
+    btn.onclick = () => previewDoc(d);
+    td.appendChild(btn);
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  });
+}
+async function uploadDoc() {
+  const fileInput = $("docFile");
+  const f = fileInput.files && fileInput.files[0];
+  const title = $("docTitle").value;
+  if (!f || !title) { $("docMsg").textContent = "需要标题与文件"; return; }
+  const fmt = f.name.toLowerCase().endsWith(".pdf") ? "pdf" : "md";
+  const buf = await f.arrayBuffer();
+  const { resp, body } = await api("/api/docs/upload?title=" + encodeURIComponent(title) +
+    "&tags=" + encodeURIComponent($("docTags").value || "") + "&format=" + fmt,
+    { method: "POST", body: buf, headers: { "Content-Type": "application/octet-stream" } });
+  $("docMsg").textContent = resp.ok ? "入库成功" : (body.message || "上传失败") + " (HTTP " + resp.status + ")";
+  if (resp.ok) { fileInput.value = ""; loadDocs(); }
+}
+async function previewDoc(d) {
+  const { resp, body } = await api("/api/docs/" + d.id + "/preview");
+  if (!resp.ok || !body.data || !body.data.url) { $("docMsg").textContent = "取预览直链失败"; return; }
+  if (d.format === "pdf") { window.open(body.data.url, "_blank"); return; }
+  const { resp: r2, body: b2 } = await api("/api/docs/" + d.id + "/content");
+  if (r2.ok) {
+    $("mdView").classList.remove("hide");
+    $("mdRender").textContent = b2.data && b2.data.text || "";
+  }
 }
 route();
 </script>
