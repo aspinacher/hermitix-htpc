@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermitix 控制台</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; margin: 0; background: #f5f6f8; color: #1c1e21; }
+  header { background: #1f2937; color: #fff; padding: 12px 20px; display: flex; gap: 16px; align-items: center; }
+  header h1 { font-size: 16px; margin: 0 auto 0 0; }
+  header nav a { color: #d1d5db; text-decoration: none; margin-right: 12px; }
+  header nav a.active { color: #fff; font-weight: 600; }
+  main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px 20px; margin-bottom: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #e5e7eb; }
+  .ok { color: #16a34a; font-weight: 600; }
+  .down { color: #dc2626; font-weight: 600; }
+  input { padding: 8px 10px; margin: 4px 0; width: 260px; border: 1px solid #d1d5db; border-radius: 6px; }
+  button { padding: 8px 16px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
+  button.ghost { background: transparent; color: #d1d5db; }
+  .msg { margin-left: 12px; font-size: 13px; }
+  .hide { display: none; }
+  pre { background: #f3f4f6; padding: 8px; border-radius: 6px; overflow: auto; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hermitix 控制台</h1>
+  <nav>
+    <a href="#home" data-nav>首页</a>
+    <a href="#audit" data-nav>审计</a>
+  </nav>
+  <button class="ghost hide" id="logoutBtn" onclick="logout()">退出</button>
+</header>
+<main>
+  <!-- 登录（FP-C101） -->
+  <section id="view-login" class="card">
+    <h2>登录</h2>
+    <div><input id="username" placeholder="用户名" autocomplete="username"></div>
+    <div><input id="password" type="password" placeholder="密码" autocomplete="current-password"></div>
+    <button onclick="login()">登录</button>
+    <span class="msg" id="loginMsg"></span>
+  </section>
+
+  <!-- 首页：健康 + 插件状态（FP-C102） -->
+  <section id="view-home" class="hide">
+    <div class="card">
+      <h2>平台健康</h2>
+      <div id="healthBox">加载中…</div>
+    </div>
+    <div class="card">
+      <h2>插件状态</h2>
+      <table id="pluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table>
+      <button onclick="refresh()" style="margin-top:10px">刷新</button>
+    </div>
+    <div class="card">
+      <h2>业务入口（FP-C103）</h2>
+      <ul>
+        <li><a href="/" target="_blank">media 内置播放页</a></li>
+        <li><a href="/api/emulators/templates" target="_blank">lobby 模拟器模板 API</a></li>
+        <li><a href="/metrics" target="_blank">Prometheus 指标</a></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 审计查询 -->
+  <section id="view-audit" class="card hide">
+    <h2>审计事件</h2>
+    <table id="auditTable"><thead><tr><th>时间</th><th>类型</th><th>用户</th><th>详情</th></tr></thead><tbody></tbody></table>
+    <button onclick="loadAudit()" style="margin-top:10px">刷新</button>
+    <pre id="auditRaw" class="hide"></pre>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let token = localStorage.getItem("hermitix_token") || "";
+
+function show(view) {
+  for (const v of ["login", "home", "audit"]) {
+    $("view-" + v).classList.toggle("hide", v !== view);
+  }
+  document.querySelectorAll("[data-nav]").forEach(a =>
+    a.classList.toggle("active", a.getAttribute("href") === "#" + view));
+  $("logoutBtn").classList.toggle("hide", !token);
+}
+function route() {
+  const h = location.hash || "#home";
+  if (!token) { show("login"); return; }
+  if (h === "#audit") { show("audit"); loadAudit(); }
+  else { show("home"); refresh(); }
+}
+window.addEventListener("hashchange", route);
+
+async function api(path, opts) {
+  const headers = Object.assign({"Content-Type": "application/json"}, opts && opts.headers || {});
+  if (token) headers["Authorization"] = "Bearer " + token;
+  const resp = await fetch(path, Object.assign({headers}, opts));
+  const body = await resp.json().catch(() => ({}));
+  return { resp, body };
+}
+async function login() {
+  $("loginMsg").textContent = "";
+  const { resp, body } = await api("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username: $("username").value, password: $("password").value })
+  });
+  if (resp.ok && body.data && body.data.access) {
+    token = body.data.access;
+    localStorage.setItem("hermitix_token", token);
+    route();
+  } else {
+    $("loginMsg").textContent = (body.message || "登录失败") + " (HTTP " + resp.status + ")";
+  }
+}
+function logout() {
+  token = "";
+  localStorage.removeItem("hermitix_token");
+  show("login");
+}
+async function refresh() {
+  try {
+    const { body } = await api("/health");
+    const d = body.data || {};
+    $("healthBox").innerHTML = "整体 <span class='" + (d.status === "UP" ? "ok" : "down") + "'>" + d.status +
+      "</span> · readiness <span class='" + (d.readiness === "UP" ? "ok" : "down") + "'>" + d.readiness + "</span>";
+    const tbody = $("pluginTable").querySelector("tbody");
+    tbody.innerHTML = "";
+    (d.plugins || []).forEach(p => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td>" + p.id + "</td><td>" + p.version + "</td><td class='" +
+        (p.state === "STARTED" ? "ok" : "down") + "'>" + p.state + "</td>";
+      tbody.appendChild(tr);
+    });
+  } catch (e) {
+    $("healthBox").textContent = "加载失败: " + e;
+  }
+}
+async function loadAudit() {
+  const { resp, body } = await api("/api/audit/events?page=1&size=20");
+  const tbody = $("auditTable").querySelector("tbody");
+  tbody.innerHTML = "";
+  if (!resp.ok) {
+    $("auditRaw").classList.remove("hide");
+    $("auditRaw").textContent = "加载失败 (HTTP " + resp.status + "): " + JSON.stringify(body);
+    return;
+  }
+  (body.data && body.data.events || []).forEach(ev => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + ev.occurredAt + "</td><td>" + ev.eventType + "</td><td>" +
+      (ev.actorUserId || "-") + "</td><td><pre>" + (ev.detailJson || "{}") + "</pre></td>";
+    tbody.appendChild(tr);
+  });
+}
+route();
+</script>
+</body>
+</html>
