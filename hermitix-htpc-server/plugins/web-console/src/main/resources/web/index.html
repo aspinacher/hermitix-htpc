@@ -24,6 +24,7 @@
   .hide { display: none; }
   pre { background: #f3f4f6; padding: 8px; border-radius: 6px; overflow: auto; font-size: 12px; }
 </style>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 </head>
 <body>
 <header>
@@ -578,7 +579,7 @@ async function previewDoc(d) {
   const { resp: r2, body: b2 } = await api("/api/docs/" + d.id + "/content");
   if (r2.ok) {
     $("mdView").classList.remove("hide");
-    $("mdRender").textContent = b2.data && b2.data.text || "";
+    if (window.marked) { $("mdRender").innerHTML = marked.parse(b2.data && b2.data.text || ""); } else { $("mdRender").textContent = b2.data && b2.data.text || ""; }
   }
 }
 route();
