@@ -32,6 +32,7 @@
     <a href="#home" data-nav>首页</a>
     <a href="#audit" data-nav>审计</a>
     <a href="#music" data-nav>音乐</a>
+    <a href="#photos" data-nav>照片</a>
   </nav>
   <button class="ghost hide" id="logoutBtn" onclick="logout()">退出</button>
 </header>
@@ -77,6 +78,26 @@
     </div>
   </section>
 
+  <!-- 照片（M2 VI） -->
+  <section id="view-photos" class="hide">
+    <div class="card">
+      <h2>照片时间线</h2>
+      <button onclick="scanPhotos()">扫描照片库</button>
+      <select id="dateSel" style="padding:8px;margin-left:12px" onchange="loadPhotos()"><option value="">全部日期</option></select>
+      <span class="msg" id="photoMsg"></span>
+      <div id="photoGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:10px"></div>
+    </div>
+    <div class="card">
+      <h2>相册</h2>
+      <div>
+        <input id="albumName" placeholder="新相册名" style="width:180px">
+        <button onclick="createAlbum()">创建相册</button>
+        <select id="albumSel" style="padding:8px;margin-left:12px"><option value="">（选择相册）</option></select>
+      </div>
+      <table id="albumTable" style="margin-top:10px"><thead><tr><th>相册</th><th>照片数</th><th>操作</th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
   <!-- 审计查询 -->
   <section id="view-audit" class="card hide">
     <h2>审计事件</h2>
@@ -90,7 +111,7 @@ const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || "";
 
 function show(view) {
-  for (const v of ["login", "home", "audit", "music"]) {
+  for (const v of ["login", "home", "audit", "music", "photos"]) {
     $("view-" + v).classList.toggle("hide", v !== view);
   }
   document.querySelectorAll("[data-nav]").forEach(a =>
@@ -102,6 +123,7 @@ function route() {
   if (!token) { show("login"); return; }
   if (h === "#audit") { show("audit"); loadAudit(); }
   else if (h === "#music") { show("music"); loadMusic(); }
+  else if (h === "#photos") { show("photos"); loadDates(); }
   else { show("home"); refresh(); }
 }
 window.addEventListener("hashchange", route);
@@ -210,6 +232,80 @@ async function scanMusic() {
     ? "扫描完成：新增 " + (body.data && body.data.added || 0) + " / 刷新 " + (body.data && body.data.refreshed || 0)
     : "扫描失败 (HTTP " + resp.status + ")";
   if (resp.ok) loadMusic();
+}
+async function loadDates() {
+  const { resp, body } = await api("/api/vision/dates");
+  const sel = $("dateSel");
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">全部日期</option>';
+  if (resp.ok) (body.data || []).forEach(d => {
+    const o = document.createElement("option"); o.value = d; o.textContent = d; sel.appendChild(o);
+  });
+  if (keep) sel.value = keep;
+  loadPhotos();
+  loadAlbums();
+}
+async function loadPhotos() {
+  const d = $("dateSel").value;
+  const { resp, body } = await api("/api/vision/photos?limit=24" + (d ? "&date=" + d : ""));
+  const grid = $("photoGrid");
+  grid.innerHTML = "";
+  if (!resp.ok) { $("photoMsg").textContent = "加载失败 (HTTP " + resp.status + ")"; return; }
+  $("photoMsg").textContent = "";
+  (body.data && body.data.items || []).forEach(p => {
+    const cell = document.createElement("div");
+    cell.style.cssText = "border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;text-align:center";
+    const img = document.createElement("img");
+    img.style.cssText = "width:100%;height:100px;object-fit:cover;cursor:pointer";
+    img.alt = p.objectKey;
+    api("/api/vision/photo/" + p.id + "/thumb").then(({ resp: r2, body: b2 }) => {
+      if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
+    });
+    img.onclick = () => window.open(img.src, "_blank");
+    const cap = document.createElement("div");
+    cap.style.cssText = "font-size:12px;padding:4px";
+    cap.textContent = (p.takenAt || "").replace("T", " ").slice(0, 16);
+    const add = document.createElement("button");
+    add.textContent = "加相册";
+    add.style.cssText = "padding:2px 8px;font-size:12px;margin-bottom:4px";
+    add.onclick = () => addToAlbum(p.id);
+    cell.appendChild(img); cell.appendChild(cap); cell.appendChild(add);
+    grid.appendChild(cell);
+  });
+}
+async function scanPhotos() {
+  $("photoMsg").textContent = "扫描中…";
+  const { resp, body } = await api("/api/vision/scan", { method: "POST" });
+  $("photoMsg").textContent = resp.ok
+    ? "扫描完成：新增 " + (body.data && body.data.added || 0) + " / 刷新 " + (body.data && body.data.refreshed || 0)
+    : "扫描失败 (HTTP " + resp.status + ")";
+  if (resp.ok) loadDates();
+}
+async function loadAlbums() {
+  const { resp, body } = await api("/api/vision/albums");
+  const sel = $("albumSel");
+  sel.innerHTML = '<option value="">（选择相册）</option>';
+  const tbody = $("albumTable").querySelector("tbody");
+  tbody.innerHTML = "";
+  if (!resp.ok) return;
+  (body.data || []).forEach(a => {
+    const o = document.createElement("option"); o.value = a.id; o.textContent = a.name; sel.appendChild(o);
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + a.name + "</td><td>-</td><td>-</td>";
+    tbody.appendChild(tr);
+  });
+}
+async function createAlbum() {
+  const name = $("albumName").value;
+  if (!name) return;
+  const { resp } = await api("/api/vision/albums", { method: "POST", body: JSON.stringify({ name }) });
+  if (resp.ok) { $("albumName").value = ""; loadAlbums(); }
+}
+async function addToAlbum(photoId) {
+  const albumId = $("albumSel").value;
+  if (!albumId) { $("photoMsg").textContent = "请先选择相册"; return; }
+  const { resp } = await api("/api/vision/albums/" + albumId + "/photos", { method: "POST", body: JSON.stringify({ photoId }) });
+  $("photoMsg").textContent = resp.ok ? "已加入相册" : "加入失败 (HTTP " + resp.status + ")";
 }
 route();
 </script>
