@@ -59,13 +59,17 @@ public final class MusicStorage {
                 .region(Region.of(cfg.s3Region()))
                 .credentialsProvider(StaticCredentialsProvider.create(
                         AwsBasicCredentials.create(cfg.s3AccessKey(), cfg.s3SecretKey())))
-                .forcePathStyle(cfg.s3PathStyle())
+                .serviceConfiguration(software.amazon.awssdk.services.s3.S3Configuration.builder()
+                        .pathStyleAccessEnabled(cfg.s3PathStyle())
+                        .build())
                 .build();
     }
 
     private S3Presigner buildPresigner() {
         return S3Presigner.builder()
-                .forcePathStyle(cfg.s3PathStyle())
+                .serviceConfiguration(software.amazon.awssdk.services.s3.S3Configuration.builder()
+                        .pathStyleAccessEnabled(cfg.s3PathStyle())
+                        .build())
                 .endpointOverride(URI.create(cfg.s3PublicEndpoint()))
                 .region(Region.of(cfg.s3Region()))
                 .credentialsProvider(StaticCredentialsProvider.create(
