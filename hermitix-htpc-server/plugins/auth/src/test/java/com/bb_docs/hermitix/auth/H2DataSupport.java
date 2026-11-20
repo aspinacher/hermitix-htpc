@@ -38,7 +38,7 @@ final class H2DataSupport {
     }
 
     static String memUrl(String tag) {
-        return "jdbc:h2:mem:" + tag + ";DB_CLOSE_DELAY=-1";
+        return "jdbc:h2:mem:" + tag + ";MODE=MySQL;DB_CLOSE_DELAY=-1";
     }
 
     /** 建池 + 迁移 auth schema（建表+种子） + 注册全部 mapper。 */

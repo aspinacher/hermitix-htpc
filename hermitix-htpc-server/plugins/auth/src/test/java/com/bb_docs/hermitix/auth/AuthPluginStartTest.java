@@ -51,7 +51,10 @@ class AuthPluginStartTest {
                 ResultSet rs = statement.executeQuery(historySql)) {
             assertTrue(rs.next());
             assertEquals("1", rs.getString("version"));
-            assertFalse(rs.next(), "只有一条 SQL 迁移");
+            assertEquals("1", rs.getString("version"));
+            assertTrue(rs.next(), "V2 audit 种子迁移存在（T-11）");
+            assertEquals("2", rs.getString("version"));
+            assertFalse(rs.next(), "只有 V1/V2 两条 SQL 迁移");
         }
 
         // 种子角色存在
