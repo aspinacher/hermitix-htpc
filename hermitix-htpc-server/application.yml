@@ -48,3 +48,15 @@ plugins:
     pool-maximum-size: 10
     flyway-locations: classpath:db/migration
     flyway-history-table: flyway_schema_history
+  # music-plugin（M1，docs/05 主功能扩展方案）：S3 扫描音乐库；prefix 约定 <prefix>/<artist>/<album>/<file>
+  music-plugin:
+    auth.required: true
+    scan.max-objects: 2000
+    music.prefix: music/
+    s3.endpoint: http://rustfs:9000
+    s3.public-endpoint: http://127.0.0.1:19000
+    s3.bucket: hermitix-media
+    s3.access-key: minioadmin
+    s3.secret-key: minioadmin
+    s3.path-style: true
+    s3.presign-ttl-seconds: 900

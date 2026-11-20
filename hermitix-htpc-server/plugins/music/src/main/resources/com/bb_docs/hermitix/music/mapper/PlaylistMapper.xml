@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.music.mapper.PlaylistMapper">
+
+    <select id="listByUser" resultType="com.bb_docs.hermitix.music.model.Playlist">
+        SELECT * FROM music_playlist WHERE user_id = #{userId} ORDER BY created_at DESC
+    </select>
+
+    <select id="findById" resultType="com.bb_docs.hermitix.music.model.Playlist">
+        SELECT * FROM music_playlist WHERE id = #{id} LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO music_playlist (id, user_id, name, created_at) VALUES (#{id}, #{userId}, #{name}, #{createdAt})
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM music_playlist WHERE id = #{id}
+    </delete>
+
+    <delete id="deleteTracks">
+        DELETE FROM music_playlist_track WHERE playlist_id = #{playlistId}
+    </delete>
+
+    <insert id="insertTrack">
+        INSERT INTO music_playlist_track (id, playlist_id, track_id, position, created_at)
+        VALUES (#{id}, #{playlistId}, #{trackId}, #{position}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <delete id="deleteTrack">
+        DELETE FROM music_playlist_track WHERE playlist_id = #{playlistId} AND track_id = #{trackId}
+    </delete>
+
+    <select id="maxPosition" resultType="java.lang.Integer">
+        SELECT MAX(position) FROM music_playlist_track WHERE playlist_id = #{playlistId}
+    </select>
+
+    <select id="listTracks" resultType="com.bb_docs.hermitix.music.model.Track">
+        SELECT t.*, a.name AS artist_name, b.name AS album_name, p.position AS playlist_position
+        FROM music_playlist_track p
+        JOIN music_track t ON p.track_id = t.id
+        LEFT JOIN music_album b ON t.album_id = b.id
+        LEFT JOIN music_artist a ON b.artist_id = a.id
+        WHERE p.playlist_id = #{playlistId}
+        ORDER BY p.position
+    </select>
+</mapper>

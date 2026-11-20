@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.music.mapper.TrackMapper">
+
+    <!-- 列表/详情联查：带艺术家与专辑名（时间线/浏览页直接可用） -->
+    <sql id="trackWithMeta">
+        SELECT t.*, a.name AS artist_name, b.name AS album_name
+        FROM music_track t
+        LEFT JOIN music_album b ON t.album_id = b.id
+        LEFT JOIN music_artist a ON b.artist_id = a.id
+    </sql>
+
+    <select id="findById" resultType="com.bb_docs.hermitix.music.model.Track">
+        <include refid="trackWithMeta"/> WHERE t.id = #{id} LIMIT 1
+    </select>
+
+    <select id="findByKeys" resultType="com.bb_docs.hermitix.music.model.Track">
+        SELECT id, object_key, file_size, title, album_id FROM music_track WHERE object_key IN
+        <foreach collection="keys" item="k" open="(" separator="," close=")">#{k}</foreach>
+    </select>
+
+    <select id="findByAlbum" resultType="com.bb_docs.hermitix.music.model.Track">
+        <include refid="trackWithMeta"/> WHERE t.album_id = #{albumId} ORDER BY t.track_no, t.title
+    </select>
+
+    <select id="search" resultType="com.bb_docs.hermitix.music.model.Track">
+        <include refid="trackWithMeta"/>
+        <where>
+            <if test="q != null and q != ''">
+                t.title LIKE CONCAT('%', #{q}, '%') OR a.name LIKE CONCAT('%', #{q}, '%') OR b.name LIKE CONCAT('%', #{q}, '%')
+            </if>
+        </where>
+        ORDER BY a.name, b.name, t.track_no
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="count" resultType="long">
+        SELECT COUNT(*) FROM music_track
+    </select>
+
+    <select id="countByAlbum" resultType="long">
+        SELECT COUNT(*) FROM music_track WHERE album_id = #{albumId}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO music_track (id, album_id, user_id, object_key, file_size, title, track_no, format, duration_seconds, created_at)
+        VALUES (#{id}, #{albumId}, #{userId}, #{objectKey}, #{fileSize}, #{title}, #{trackNo}, #{format}, #{durationSeconds}, #{createdAt})
+    </insert>
+
+    <!-- 扫描批量写：单语句多值 INSERT（media 容量压测惯例：把 2N 次往返压到 ~N/CHUNK） -->
+    <insert id="insertBatch">
+        INSERT INTO music_track (id, album_id, user_id, object_key, file_size, title, track_no, format, duration_seconds, created_at)
+        VALUES
+        <foreach collection="list" item="t" separator=",">
+            (#{t.id}, #{t.albumId}, #{t.userId}, #{t.objectKey}, #{t.fileSize}, #{t.title}, #{t.trackNo}, #{t.format}, #{t.durationSeconds}, #{t.createdAt})
+        </foreach>
+    </insert>
+
+    <!-- 扫描刷新：仅补齐空字段（title/album_id），不覆盖既有值 -->
+    <update id="refresh">
+        UPDATE music_track
+        SET title = COALESCE(title, #{title}),
+            album_id = COALESCE(album_id, #{albumId})
+        WHERE object_key = #{objectKey}
+    </update>
+</mapper>

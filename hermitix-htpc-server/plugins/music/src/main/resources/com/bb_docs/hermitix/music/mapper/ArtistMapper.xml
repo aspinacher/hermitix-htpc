@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.music.mapper.ArtistMapper">
+
+    <select id="findAll" resultType="com.bb_docs.hermitix.music.model.Artist">
+        SELECT * FROM music_artist ORDER BY name
+    </select>
+
+    <select id="findByName" resultType="com.bb_docs.hermitix.music.model.Artist">
+        SELECT * FROM music_artist WHERE name = #{name} LIMIT 1
+    </select>
+
+    <select id="findById" resultType="com.bb_docs.hermitix.music.model.Artist">
+        SELECT * FROM music_artist WHERE id = #{id} LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO music_artist (id, name, created_at) VALUES (#{id}, #{name}, #{createdAt})
+    </insert>
+</mapper>

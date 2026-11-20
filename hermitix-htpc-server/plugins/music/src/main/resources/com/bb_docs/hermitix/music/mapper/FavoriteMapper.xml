@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.music.mapper.FavoriteMapper">
+
+    <select id="listByUser" resultType="com.bb_docs.hermitix.music.model.Track">
+        SELECT t.*, a.name AS artist_name, b.name AS album_name, f.created_at AS favorite_time
+        FROM music_favorite f
+        JOIN music_track t ON f.track_id = t.id
+        LEFT JOIN music_album b ON t.album_id = b.id
+        LEFT JOIN music_artist a ON b.artist_id = a.id
+        WHERE f.user_id = #{userId}
+        ORDER BY f.created_at DESC
+    </select>
+
+    <select id="countByUser" resultType="long">
+        SELECT COUNT(*) FROM music_favorite WHERE user_id = #{userId} AND track_id = #{trackId}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO music_favorite (id, user_id, track_id, created_at) VALUES (#{id}, #{userId}, #{trackId}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM music_favorite WHERE user_id = #{userId} AND track_id = #{trackId}
+    </delete>
+</mapper>

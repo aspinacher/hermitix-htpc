@@ -1,0 +1,161 @@
+package com.bb_docs.hermitix.music.service;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+
+import java.net.URI;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * music 对象存储访问：listKeys（扫描列举）+ presign（播放直链）。
+ * 构建失败降级：degraded=true 继续启动（/health 报 degraded 指标），存储方法抛 IllegalStateException。
+ */
+public final class MusicStorage {
+
+    private static final Logger LOG = LoggerFactory.getLogger(MusicStorage.class);
+
+    private final MusicConfig cfg;
+    private final S3Client client;
+    private final S3Presigner presigner;
+    private final boolean degraded;
+
+    public MusicStorage(MusicConfig cfg) {
+        this.cfg = cfg;
+        this.degraded = false;
+        this.client = buildClient();
+        this.presigner = buildPresigner();
+        ensureBucket();
+    }
+
+    /** 降级构造：存储不可用时不阻断宿主启动（对齐 media 惯例） */
+    private MusicStorage(MusicConfig cfg, boolean degraded) {
+        this.cfg = cfg;
+        this.degraded = true;
+        this.client = null;
+        this.presigner = null;
+    }
+
+    public static MusicStorage degraded(MusicConfig cfg) {
+        return new MusicStorage(cfg, true);
+    }
+
+    private S3Client buildClient() {
+        return S3Client.builder()
+                .endpointOverride(URI.create(cfg.s3Endpoint()))
+                .region(Region.of(cfg.s3Region()))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(cfg.s3AccessKey(), cfg.s3SecretKey())))
+                .forcePathStyle(cfg.s3PathStyle())
+                .build();
+    }
+
+    private S3Presigner buildPresigner() {
+        return S3Presigner.builder()
+                .forcePathStyle(cfg.s3PathStyle())
+                .endpointOverride(URI.create(cfg.s3PublicEndpoint()))
+                .region(Region.of(cfg.s3Region()))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(cfg.s3AccessKey(), cfg.s3SecretKey())))
+                .build();
+    }
+
+    public boolean isDegraded() {
+        return degraded;
+    }
+
+    private void ensureAvailable() {
+        if (degraded) {
+            throw new IllegalStateException("对象存储不可用（degraded 模式）");
+        }
+    }
+
+    /** 列举前缀下对象（最多 limit 个；分页拉取直到取满或扫完） */
+    public List<S3Object> listKeys(String prefix, int limit) {
+        ensureAvailable();
+        List<S3Object> out = new ArrayList<>();
+        String token = null;
+        do {
+            ListObjectsV2Request.Builder rb = ListObjectsV2Request.builder()
+                    .bucket(cfg.s3Bucket())
+                    .prefix(prefix)
+                    .maxKeys(Math.min(1000, Math.max(1, limit - out.size())));
+            if (token != null) {
+                rb.continuationToken(token);
+            }
+            ListObjectsV2Response page = client.listObjectsV2(rb.build());
+            out.addAll(page.contents());
+            token = page.isTruncated() ? page.nextContinuationToken() : null;
+        } while (token != null && out.size() < limit);
+        if (out.size() > limit) {
+            return new ArrayList<>(out.subList(0, limit));
+        }
+        return out;
+    }
+
+    /** 播放直链：预签名 GET（客户端可对 S3 发 Range 请求获得 206） */
+    public PresignedGetObjectRequest presign(String key) {
+        ensureAvailable();
+        GetObjectRequest get = GetObjectRequest.builder()
+                .bucket(cfg.s3Bucket())
+                .key(key)
+                .build();
+        return presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(Duration.ofSeconds(cfg.s3PresignTtl()))
+                .getObjectRequest(get)
+                .build());
+    }
+
+    /** 确保音乐桶存在（不存在则创建；已存在/失败均不阻断启动）。 */
+    private void ensureBucket() {
+        try {
+            client.headBucket(software.amazon.awssdk.services.s3.model.HeadBucketRequest.builder()
+                    .bucket(cfg.s3Bucket())
+                    .build());
+        } catch (NoSuchBucketException absent) {
+            try {
+                client.createBucket(software.amazon.awssdk.services.s3.model.CreateBucketRequest.builder()
+                        .bucket(cfg.s3Bucket())
+                        .build());
+                LOG.info("music bucket created: {}", cfg.s3Bucket());
+            } catch (software.amazon.awssdk.services.s3.model.BucketAlreadyOwnedByYouException ignored) {
+                // 并发创建竞态：桶已归本账号，直接使用
+            } catch (RuntimeException createFailure) {
+                LOG.warn("music bucket 创建失败（扫描时将重试报错）: {}", String.valueOf(createFailure.getMessage()));
+            }
+        } catch (RuntimeException probeFailure) {
+            LOG.warn("music bucket 探测失败（扫描时将重试报错）: {}", String.valueOf(probeFailure.getMessage()));
+        }
+    }
+
+    public void close() {
+        try {
+            if (client != null) {
+                client.close();
+            }
+        } catch (RuntimeException ignored) {
+            // 停机清理失败不影响宿主
+        }
+        try {
+            if (presigner != null) {
+                presigner.close();
+            }
+        } catch (RuntimeException ignored) {
+            // 同上
+        }
+        LOG.debug("music storage closed (degraded={})", degraded);
+    }
+}
