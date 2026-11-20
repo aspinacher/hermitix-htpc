@@ -1,4 +1,4 @@
-# PoC-A v2：真实 hermit-core → APK（Rust workspace 成员交叉编译）
+﻿# PoC-A v2：真实 hermit-core → APK（Rust workspace 成员交叉编译）
 $ErrorActionPreference = "Continue"
 $Here = $PSScriptRoot
 $Sdk = $env:ANDROID_HOME; if (-not $Sdk) { $Sdk = "D:\SoftWare\Android\Sdk" }

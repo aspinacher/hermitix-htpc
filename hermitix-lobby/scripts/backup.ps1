@@ -1,4 +1,4 @@
-# hermitix-lobby 本地备份：git bundle（全 refs）+ 最新发行 zip
+﻿# hermitix-lobby 本地备份：git bundle（全 refs）+ 最新发行 zip
 # 用法: powershell -ExecutionPolicy Bypass -File scripts/backup.ps1 [-Dest E:\hermitix-lobby-backup]
 param(
     [string]$Dest = "E:\hermitix-lobby-backup"

@@ -1,4 +1,4 @@
-# PoC-A：Rust 核心 → 可安装 APK（无 gradle，build-tools 原生链）
+﻿# PoC-A：Rust 核心 → 可安装 APK（无 gradle，build-tools 原生链）
 # 前置：ANDROID_HOME + NDK 27.2 + rustup target aarch64-linux-android + JDK
 $ErrorActionPreference = "Continue"
 $Here = $PSScriptRoot

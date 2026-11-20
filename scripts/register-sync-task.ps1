@@ -1,4 +1,4 @@
-# 注册 hermitix-htpc monorepo 每日同步计划任务（Windows 计划任务）
+﻿# 注册 hermitix-htpc monorepo 每日同步计划任务（Windows 计划任务）
 # 用法：powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\register-sync-task.ps1
 $ErrorActionPreference = 'Stop'
 $taskName = 'Hermitix-Htpc-Sync'

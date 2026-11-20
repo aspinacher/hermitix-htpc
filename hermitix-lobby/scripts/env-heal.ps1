@@ -1,4 +1,4 @@
-# hermitix-lobby 环境自愈：确保 Docker 就绪 + 栈健康 + 输出账号清单
+﻿# hermitix-lobby 环境自愈：确保 Docker 就绪 + 栈健康 + 输出账号清单
 # 用法: powershell -ExecutionPolicy Bypass -File scripts/env-heal.ps1
 $ErrorActionPreference = "Continue"
 $Root = Split-Path -Parent $PSScriptRoot
