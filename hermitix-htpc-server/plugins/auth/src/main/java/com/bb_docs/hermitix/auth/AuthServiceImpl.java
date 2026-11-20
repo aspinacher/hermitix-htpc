@@ -20,6 +20,7 @@ import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.http.Middleware;
 import com.bb_docs.hermitix.server.api.security.Principal;
 import com.bb_docs.hermitix.server.api.spi.AuthService;
+import com.bb_docs.hermitix.server.api.spi.CacheService;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
 import io.jsonwebtoken.Claims;
 
@@ -48,16 +49,43 @@ public final class AuthServiceImpl implements AuthService {
     private final JwtService jwt;
     private final AuthPluginConfig config;
     private final EventBus events; // 可为 null（测试/无事件插件场景）
+    /** 缓存（CP-4：吊销快检）；可为 null（cache-plugin 未就绪/降级时纯 DB 路径，行为不变）。 */
+    private final CacheService cache;
     private final RateLimiter pairLimiter = new RateLimiter();
 
     public AuthServiceImpl(DataAccess data, AuthPluginConfig config, EventBus events) {
+        this(data, config, events, null);
+    }
+
+    public AuthServiceImpl(DataAccess data, AuthPluginConfig config, EventBus events, CacheService cache) {
         this.data = data;
         this.jwt = new JwtService(config.jwtSecret(), config.accessTtlMinutes());
         this.config = config;
         this.events = events;
+        this.cache = cache;
     }
 
     // ---------------------------------------------------------------- AuthService SPI
+
+    /** 吊销快检（CP-4）：Redis 命中即拒；未命中/不可用回落 DB——两种状态下行为一致（硬性验收点）。 */
+    private boolean isRevoked(String jti) {
+        if (cache != null && cache.available()) {
+            Boolean hit = cache.get("auth:revoked:" + jti, Boolean.class);
+            if (Boolean.TRUE.equals(hit)) {
+                return true;
+            }
+        }
+        return data.mapper(RevokedTokenMapper.class).existsByJti(jti);
+    }
+
+    /** 登记吊销：写 DB（权威）+ 尽力写 Redis 快检键（TTL≈剩余有效期，失败仅忽略）。 */
+    private void markRevoked(String jti, long userId, Instant expiresAt) {
+        data.mapper(RevokedTokenMapper.class).insertRevoked(jti, userId, expiresAt);
+        if (cache != null && cache.available() && expiresAt != null && expiresAt.isAfter(Instant.now())) {
+            cache.set("auth:revoked:" + jti, Boolean.TRUE,
+                    java.time.Duration.between(Instant.now(), expiresAt).plusSeconds(60));
+        }
+    }
 
     @Override
     public Principal authenticate(String token) {
@@ -68,7 +96,7 @@ public final class AuthServiceImpl implements AuthService {
         if (jti == null || sessionId == null) {
             throw ApiException.unauthorized("access token 缺少 jti/sid 声明");
         }
-        if (data.mapper(RevokedTokenMapper.class).existsByJti(jti)) {
+        if (isRevoked(jti)) {
             throw ApiException.unauthorized("access token 已吊销");
         }
         SessionRow session = data.mapper(SessionMapper.class).selectById(sessionId);
@@ -263,7 +291,7 @@ public final class AuthServiceImpl implements AuthService {
             data.mapper(SessionMapper.class).revokeById(sessionId);
         }
         if (jti != null) {
-            data.mapper(RevokedTokenMapper.class).insertRevoked(jti, Long.parseLong(claims.getSubject()),
+            markRevoked(jti, Long.parseLong(claims.getSubject()),
                     Instant.now().plus(config.refreshTtlDays(), ChronoUnit.DAYS));
         }
     }
@@ -364,7 +392,7 @@ public final class AuthServiceImpl implements AuthService {
         }
         data.mapper(SessionMapper.class).revokeByIdAndUser(sessionId, uid);
         if (row.accessJti() != null) {
-            data.mapper(RevokedTokenMapper.class).insertRevoked(row.accessJti(), uid, refreshHorizon());
+            markRevoked(row.accessJti(), uid, refreshHorizon());
         }
         return true;
     }
@@ -483,7 +511,7 @@ public final class AuthServiceImpl implements AuthService {
         data.mapper(SessionMapper.class).revokeByUserId(userId);
         Instant exp = refreshHorizon();
         for (String jti : jtis) {
-            data.mapper(RevokedTokenMapper.class).insertRevoked(jti, userId, exp);
+            markRevoked(jti, userId, exp);
         }
     }
 

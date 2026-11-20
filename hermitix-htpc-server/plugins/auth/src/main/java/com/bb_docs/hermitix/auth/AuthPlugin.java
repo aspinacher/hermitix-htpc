@@ -6,6 +6,7 @@ import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.plugin.Plugin;
 import com.bb_docs.hermitix.server.api.plugin.PluginContext;
 import com.bb_docs.hermitix.server.api.spi.AuthService;
+import com.bb_docs.hermitix.server.api.spi.CacheService;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
 
 import java.util.List;
@@ -41,7 +42,8 @@ public final class AuthPlugin implements Plugin {
             data.assertMappersRegistered(OWN_MAPPERS);
             data.migrate(List.of("classpath:db/migration"), HISTORY_TABLE);
             EventBus events = ctx.events();
-            AuthServiceImpl impl = new AuthServiceImpl(data, settings, events);
+            CacheService cache = ctx.service(CacheService.class);
+        AuthServiceImpl impl = new AuthServiceImpl(data, settings, events, cache);
             this.service = impl;
             AuthEndpoints.register(ctx.router(), impl, impl.guard());
             ctx.registerService(AuthService.class, impl);
