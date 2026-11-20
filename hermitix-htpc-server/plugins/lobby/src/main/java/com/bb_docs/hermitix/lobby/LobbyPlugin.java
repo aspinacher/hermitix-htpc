@@ -4,7 +4,9 @@ import com.bb_docs.hermitix.lobby.mapper.EmulatorTemplateMapper;
 import com.bb_docs.hermitix.lobby.mapper.LobbyMappers;
 import com.bb_docs.hermitix.lobby.service.LobbyCatalogService;
 import com.bb_docs.hermitix.lobby.service.LobbyPackageService;
+import com.bb_docs.hermitix.lobby.service.LobbyScrapeService;
 import com.bb_docs.hermitix.lobby.service.LobbySettingsService;
+import com.bb_docs.hermitix.lobby.service.SteamProxyService;
 import com.bb_docs.hermitix.lobby.service.LobbySyncService;
 import com.bb_docs.hermitix.server.api.health.HealthCheck;
 import com.bb_docs.hermitix.server.api.health.HealthResult;
@@ -16,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * CP-4 lobby-plugin 入口（P1-05~08，docs/03 §CP-x / docs/04 §4）。
@@ -46,8 +49,12 @@ public final class LobbyPlugin implements Plugin {
 
         // 取 AuthService 用 ctx.service(...)（宿主 ctx.auth() 当前恒返回 null——HostApplication 传入的 auth 为空）
         AuthService auth = ctx.service(AuthService.class);
+        // 抓取凭据加密密钥（plugins.lobby-plugin.scrape.secret-key；缺失则拒绝保存明文凭据）
+        Optional<String> scrapeKey = ctx.config().get(ctx.pluginId(), "scrape.secret-key");
+        LobbyScrapeService scrape = new LobbyScrapeService(data, settings, scrapeKey);
+        SteamProxyService steam = new SteamProxyService();
         LobbyEndpoints.Ctx ectx = new LobbyEndpoints.Ctx(sync, settings, packages, catalog, templates,
-                auth, ctx.descriptor().version());
+                auth, ctx.descriptor().version(), scrape, steam);
         LobbyEndpoints.register(ctx.router(), ectx);
 
         ctx.registerHealth(new LobbyHealthCheck(data));

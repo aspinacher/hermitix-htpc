@@ -16,4 +16,11 @@ public interface PackageMapper {
     int insertRelease(PackageReleaseRow row);
 
     List<PackageReleaseRow> selectReleases(@Param("os") String os, @Param("arch") String arch, @Param("channel") String channel);
+
+    PackageReleaseRow selectReleaseById(@Param("id") String id);
+
+    int deletePackage(@Param("id") String id);
+
+    int updateReleaseArtifact(@Param("id") String id, @Param("url") String url,
+                              @Param("sha256") String sha256, @Param("size") long size);
 }

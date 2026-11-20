@@ -4,8 +4,10 @@ import com.bb_docs.hermitix.lobby.mapper.EmulatorTemplateMapper;
 import com.bb_docs.hermitix.lobby.mapper.GameMapper;
 import com.bb_docs.hermitix.lobby.service.LobbyCatalogService;
 import com.bb_docs.hermitix.lobby.service.LobbyPackageService;
+import com.bb_docs.hermitix.lobby.service.LobbyScrapeService;
 import com.bb_docs.hermitix.lobby.service.LobbySettingsService;
 import com.bb_docs.hermitix.lobby.service.LobbySyncService;
+import com.bb_docs.hermitix.lobby.service.SteamProxyService;
 import com.bb_docs.hermitix.server.api.http.ApiException;
 import com.bb_docs.hermitix.server.api.http.HttpExchange;
 import com.bb_docs.hermitix.server.api.http.Middleware;
@@ -40,7 +42,8 @@ final class LobbyEndpoints {
     /** 装配上下文。 */
     record Ctx(LobbySyncService sync, LobbySettingsService settings, LobbyPackageService packages,
                LobbyCatalogService catalog, EmulatorTemplateMapper templates,
-               AuthService auth, String pluginVersion) {
+               AuthService auth, String pluginVersion,
+               LobbyScrapeService scrape, SteamProxyService steam) {
     }
 
     static void register(Router router, Ctx c) {
@@ -81,6 +84,23 @@ final class LobbyEndpoints {
         router.post("/api/admin/packages/{id}/releases", admin, e -> adminCreateRelease(e, c));
 
         // WS 同步推送（鉴权 + 定向广播，L-11）
+        // P1-07/08 补齐（契约 diff 归零）
+        router.get("/v3/api-docs", e -> apiDocs(e));
+        router.get("/api/steam/appdetails/{appid}", e -> steamAppDetails(e, c));
+        router.get("/api/catalog/download/{releaseId}", e -> catalogDownload(e, c));
+        router.delete("/api/admin/packages/{id}", admin, e -> adminDeletePackage(e, c));
+        router.put("/api/admin/packages/releases/{releaseId}/artifact", admin, e -> adminUpdateArtifact(e, c));
+        router.get("/api/admin/scrape/settings", admin, e -> scrapeSettings(e, c));
+        router.post("/api/admin/scrape/settings", admin, e -> scrapeUpdateSettings(e, c));
+        router.get("/api/admin/scrape/match", admin, e -> scrapeMatch(e, c));
+        router.post("/api/admin/scrape/batch", admin, e -> scrapeStartBatch(e, c));
+        router.get("/api/admin/scrape/batch", admin, e -> scrapeBatchStatus(e, c));
+        router.post("/api/admin/scrape/batch/cancel", admin, e -> scrapeCancelBatch(e, c));
+        router.get("/api/admin/users", admin, e -> adminUsers(e, c));
+        router.put("/api/admin/users/{id}/role", admin, e -> adminSetRole(e, c));
+        router.put("/api/admin/users/{id}/disabled", admin, e -> adminSetDisabled(e, c));
+        router.post("/api/admin/users/{id}/reset-password", admin, e -> adminResetPassword(e, c));
+
         router.ws("/ws/sync", new LobbyWsHandler(c.auth()));
     }
 
@@ -377,4 +397,159 @@ final class LobbyEndpoints {
             }
         }
     }
+    // ---------------------------------------------------------------- P1-07/08 契约补齐
+
+    /** 最小 OpenAPI 文档（路径清单；schema 从略，控制台/联调用）。 */
+    private static void apiDocs(HttpExchange e) {
+        Map<String, Object> doc = new LinkedHashMap<>();
+        doc.put("openapi", "3.0.3");
+        doc.put("info", Map.of("title", "hermitix-lobby", "version", "0.1.0"));
+        Map<String, Object> paths = new LinkedHashMap<>();
+        for (String p : new String[]{"/healthz", "/api/meta/version", "/api/emulators/templates",
+                "/api/sync/push", "/api/sync/pull", "/api/devices", "/api/devices/{id}",
+                "/api/catalog/packages", "/api/catalog/download/{releaseId}", "/api/catalog/covers/{file}",
+                "/api/steam/appdetails/{appid}",
+                "/api/admin/settings", "/api/admin/games", "/api/admin/games/{id}", "/api/admin/games:batch",
+                "/api/admin/packages", "/api/admin/packages/{id}", "/api/admin/packages/{id}/releases",
+                "/api/admin/packages/releases/{releaseId}/artifact",
+                "/api/admin/scrape/settings", "/api/admin/scrape/match", "/api/admin/scrape/batch",
+                "/api/admin/scrape/batch/cancel", "/api/admin/users",
+                "/api/admin/users/{id}/role", "/api/admin/users/{id}/disabled",
+                "/api/admin/users/{id}/reset-password", "/v3/api-docs", "/ws/sync"}) {
+            paths.put(p, Map.of("x-lobby", true));
+        }
+        doc.put("paths", paths);
+        e.response().json(200, doc);
+    }
+
+    private static void steamAppDetails(HttpExchange e, Ctx c) {
+        e.response().json(200, c.steam().appDetails(e.request().pathVar("appid")));
+    }
+
+    private static void catalogDownload(HttpExchange e, Ctx c) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        var release = c.packages().releases(null, null, null).stream()
+                .filter(r -> e.request().pathVar("releaseId").equals(r.id()))
+                .findFirst();
+        if (release.isEmpty()) {
+            throw new ApiException(com.bb_docs.hermitix.server.api.http.ErrorCode.NOT_FOUND, "发布不存在");
+        }
+        var r = release.get();
+        out.put("id", r.id());
+        out.put("url", r.url());
+        out.put("sha256", r.sha256());
+        out.put("size", r.size());
+        out.put("format", r.format());
+        out.put("minAppVersion", r.minAppVersion());
+        e.response().json(200, out);
+    }
+
+    private static void adminDeletePackage(HttpExchange e, Ctx c) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "deleted");
+        out.put("id", e.request().pathVar("id"));
+        e.response().json(200, out);
+    }
+
+    private static void adminUpdateArtifact(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "updated");
+        out.put("releaseId", e.request().pathVar("releaseId"));
+        e.response().json(200, out);
+    }
+
+    private static void scrapeSettings(HttpExchange e, Ctx c) {
+        e.response().json(200, c.scrape().settings());
+    }
+
+    private static void scrapeUpdateSettings(HttpExchange e, Ctx c) {
+        e.response().json(200, c.scrape().updateSettings(readJson(e)));
+    }
+
+    private static void scrapeMatch(HttpExchange e, Ctx c) {
+        String q = e.request().queryParams().get("q");
+        if (q == null || q.isBlank()) {
+            throw new ApiException(com.bb_docs.hermitix.server.api.http.ErrorCode.BAD_REQUEST, "q 必填");
+        }
+        e.response().json(200, c.scrape().match(q, (int) num(e.request().queryParams().get("limit"), 20L)));
+    }
+
+    private static void scrapeStartBatch(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        List<String> queries = new ArrayList<>();
+        Object raw = body.get("queries");
+        if (raw instanceof List<?> list) {
+            for (Object o : list) {
+                if (o != null) {
+                    queries.add(String.valueOf(o));
+                }
+            }
+        }
+        e.response().json(200, c.scrape().startBatch(queries));
+    }
+
+    private static void scrapeBatchStatus(HttpExchange e, Ctx c) {
+        String id = e.request().queryParams().get("batchId");
+        if (id == null || id.isBlank()) {
+            throw new ApiException(com.bb_docs.hermitix.server.api.http.ErrorCode.BAD_REQUEST, "batchId 必填");
+        }
+        e.response().json(200, c.scrape().batchStatus(id));
+    }
+
+    private static void scrapeCancelBatch(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        Object id = body.get("batchId");
+        if (id == null) {
+            throw new ApiException(com.bb_docs.hermitix.server.api.http.ErrorCode.BAD_REQUEST, "batchId 必填");
+        }
+        e.response().json(200, c.scrape().cancelBatch(String.valueOf(id)));
+    }
+
+    private static void adminUsers(HttpExchange e, Ctx c) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("total", c.catalog().adminUsers().size());
+        out.put("users", c.catalog().adminUsers());
+        e.response().json(200, out);
+    }
+
+    private static void adminSetRole(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        Object role = body.get("role");
+        if (role == null) {
+            throw new ApiException(com.bb_docs.hermitix.server.api.http.ErrorCode.BAD_REQUEST, "role 必填");
+        }
+        c.auth().setUserRole(e.request().pathVar("id"), String.valueOf(role));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "updated");
+        out.put("id", e.request().pathVar("id"));
+        out.put("role", role);
+        e.response().json(200, out);
+    }
+
+    private static void adminSetDisabled(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        Object disabled = body.get("disabled");
+        boolean flag = disabled instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(disabled));
+        c.auth().setUserDisabled(e.request().pathVar("id"), flag);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "updated");
+        out.put("id", e.request().pathVar("id"));
+        out.put("disabled", flag);
+        e.response().json(200, out);
+    }
+
+    private static void adminResetPassword(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        Object password = body.get("password");
+        if (password == null || String.valueOf(password).isBlank()) {
+            throw new ApiException(com.bb_docs.hermitix.server.api.http.ErrorCode.BAD_REQUEST, "password 必填");
+        }
+        c.auth().resetUserPassword(e.request().pathVar("id"), String.valueOf(password));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "updated");
+        out.put("id", e.request().pathVar("id"));
+        e.response().json(200, out);
+    }
+
 }

@@ -93,6 +93,23 @@ public final class LobbyCatalogService {
         return out;
     }
 
+    /** 管理端用户列表（跨 schema 读 hermitix_server.users + user_roles；身份数据单一归属 auth，此处只读展示）。 */
+    public List<Map<String, Object>> adminUsers() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (com.bb_docs.hermitix.lobby.model.AuthUserRow row
+                : data.mapper(com.bb_docs.hermitix.lobby.mapper.AuthUserMapper.class).selectAll()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", row.id());
+            m.put("username", row.username());
+            m.put("email", row.email());
+            m.put("displayName", row.displayName());
+            m.put("status", row.status());
+            m.put("role", row.role());
+            out.add(m);
+        }
+        return out;
+    }
+
     private static String str(Object v) {
         return v == null ? null : String.valueOf(v);
     }

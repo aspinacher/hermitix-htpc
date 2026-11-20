@@ -320,6 +320,23 @@ public final class AuthServiceImpl implements AuthService {
         data.mapper(UserRoleMapper.class).addRole(uid, role);
     }
 
+    // ---- server-api AuthService SPI 用户管理三方法（lobby 的 /api/admin/users/* 契约委托；内部实现复用同名私有逻辑）----
+
+    @Override
+    public void setUserRole(String userId, String role) {
+        setRole(userId, role);
+    }
+
+    @Override
+    public void setUserDisabled(String userId, boolean disabled) {
+        setDisabled(userId, disabled);
+    }
+
+    @Override
+    public void resetUserPassword(String userId, String newPassword) {
+        resetPassword(userId, newPassword);
+    }
+
     public UserView profile(String userId) {
         long uid = Long.parseLong(userId);
         UserRow user = data.mapper(UserMapper.class).selectById(uid);

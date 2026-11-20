@@ -46,4 +46,17 @@
     </where>
     ORDER BY published_at DESC
   </select>
+  <select id="selectReleaseById" resultMap="relMap">
+    SELECT id, package_id, version, channel, os, arch, format, sha256, size, url, min_app_version, published_at
+    FROM hermitix_lobby.package_releases WHERE id = #{id}
+  </select>
+  <delete id="deletePackage">
+    DELETE FROM hermitix_lobby.packages WHERE id = #{id}
+  </delete>
+  <update id="updateReleaseArtifact">
+    UPDATE hermitix_lobby.package_releases
+    SET url = #{url}, sha256 = #{sha256}, size = #{size}
+    WHERE id = #{id}
+  </update>
 </mapper>
+

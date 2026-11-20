@@ -12,6 +12,13 @@ public interface AuthService {
     }
 
     /** 校验 token；失败抛 ApiException(UNAUTHORIZED)。 */
+    /** 用户管理（auth-plugin 实现；lobby 的 /api/admin/users/* 契约经此委托，能力单一归属 auth）。 */
+    void setUserRole(String userId, String role);
+
+    void setUserDisabled(String userId, boolean disabled);
+
+    void resetUserPassword(String userId, String newPassword);
+
     Principal authenticate(String token);
 
     /** 权限点命名规范 <plugin>:<resource>:<action>。 */
