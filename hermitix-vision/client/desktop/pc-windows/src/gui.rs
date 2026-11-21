@@ -5,7 +5,7 @@
 //! - 工作线程都是有限任务；缩略图/批注装载按代数取消；
 //! - 主线程状态集中在 AppState（Rc 内部 RefCell），借用只在同步块内短暂持有。
 
-use crate::api_client::{ApiClient, Annotation, Category, Photo};
+use crate::api_client::{ApiClient, ApiTag, Annotation, Category, Gallery, Photo};
 use crate::auth;
 use crate::cache;
 use crate::log_app;
@@ -38,6 +38,8 @@ const ZOOM_STEP: f64 = 1.25;
 /// 当前过滤条件（主线程状态）
 #[derive(Default, Clone)]
 struct Filter {
+    gallery_id: Option<String>,
+    tag_id: Option<String>,
     category_id: Option<String>,
     uncategorized: bool,
     date: Option<String>,
@@ -92,7 +94,9 @@ enum UiMsg {
     LoginStatus(String),
     LibraryStatus(String),
     LoggedIn { client: ApiClient },
-    Library { dates: Vec<String>, categories: Vec<Category> },
+    Library { dates: Vec<String>, categories: Vec<Category>, tags: Vec<ApiTag> },
+    Galleries { items: Vec<Gallery> },
+    PhotoTags { photo_id: String, items: Vec<ApiTag> },
     Photos { items: Vec<Photo>, replace: bool },
     Thumb { id: String, bytes: Vec<u8> },
     Annotations { photo_id: String, items: Vec<Annotation> },
@@ -123,15 +127,21 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
             .build()
             .expect("tokio runtime");
         rt.block_on(async move {
-            let dates = client.dates().await.unwrap_or_default();
+            let dates = client.dates(filter.gallery_id.as_deref()).await.unwrap_or_default();
             let categories = client.categories().await.unwrap_or_default();
-            let _ = tx.try_send(UiMsg::Library { dates, categories });
+            let tags = match filter.gallery_id.as_deref() {
+                Some(g) => client.gallery_tags(g).await.unwrap_or_default(),
+                None => Vec::new(),
+            };
+            let _ = tx.try_send(UiMsg::Library { dates, categories, tags });
             let items = client
                 .timeline_filtered(
+                    filter.gallery_id.as_deref().unwrap_or(""),
                     filter.category_id.as_deref(),
                     filter.uncategorized,
                     filter.date.as_deref(),
                     filter.q.as_deref(),
+                    filter.tag_id.as_deref(),
                     PAGE_SIZE,
                 )
                 .await
@@ -235,6 +245,14 @@ struct AppState {
     sel_filter_label: Label,
     sel_filter_rows: Rc<RefCell<Vec<(u8, ListBoxRow, Label, String)>>>,
     sel_join_btn: Button,
+    // v2 图库/标签
+    current_gallery: Rc<RefCell<String>>,
+    galleries: Rc<RefCell<Vec<Gallery>>>,
+    gallery_btn_label: Label,
+    gallery_pop: gtk::Popover,
+    tag_chips: GtkBox,
+    tag_entry: Entry,
+    tag_chip_widgets: Rc<RefCell<Vec<gtk::Widget>>>,
     tx: async_channel::Sender<UiMsg>,
 }
 
@@ -265,7 +283,8 @@ impl AppState {
         self.load_texture_from_cache(&photo.id);
         self.stack.set_visible_child_name("viewer");
         if let Some(client) = self.client.borrow().clone() {
-            spawn_load_annotations(client, photo.id.clone(), self.tx.clone());
+            spawn_load_annotations(client.clone(), photo.id.clone(), self.tx.clone());
+            spawn_photo_tags(client, photo.id.clone(), self.tx.clone());
         }
         // 无缓存则触发装载（Thumb 消息会回填查看器）
         if cache::get(&photo.id).is_none() {
@@ -366,7 +385,8 @@ impl AppState {
                 }
             }
             if let Some(client) = self.client.borrow().clone() {
-                spawn_load_annotations(client, photo.id.clone(), self.tx.clone());
+                spawn_load_annotations(client.clone(), photo.id.clone(), self.tx.clone());
+            spawn_photo_tags(client, photo.id.clone(), self.tx.clone());
             }
         }
     }
@@ -598,6 +618,7 @@ impl AppState {
         }
         let Some(client) = self.client.borrow().clone() else { return };
         let filter = self.filter.borrow().clone();
+        let gallery = self.current_gallery.borrow().clone();
         let tx = self.tx.clone();
         let total = files.len();
         std::thread::spawn(move || {
@@ -615,7 +636,7 @@ impl AppState {
                         total,
                         name
                     )));
-                    match client.upload(&name, bytes).await {
+                    match client.upload(&name, bytes, Some(gallery.as_str())).await {
                         Ok(_) => ok += 1,
                         Err(e) => {
                             fail += 1;
@@ -735,6 +756,14 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     hb.set_title_widget(Some(&search_entry));
     let sel_btn = Button::with_label(&tr("batch_select"));
     hb.pack_start(&sel_btn);
+    // v2 图库切换器（MenuButton+Popover；Galleries 消息到达后重建行）
+    let gallery_btn = gtk::MenuButton::new();
+    let gallery_btn_label = Label::new(Some(&tr("gallery")));
+    gallery_btn.set_child(Some(&gallery_btn_label));
+    let gallery_pop = gtk::Popover::new();
+    gallery_pop.set_halign(gtk::Align::End);
+    gallery_btn.set_popover(Some(&gallery_pop));
+    hb.pack_end(&gallery_btn);
     hb.pack_end(&account_btn);
     hb.pack_end(&view_btn);
     hb.pack_end(&upload_btn);
@@ -767,6 +796,18 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     side.append(&cats_scroll);
     side.append(&dates_title);
     side.append(&dates_scroll);
+
+    // v2 标签筛选区（点击行=按标签过滤）
+    let tags_title = Label::new(Some(&tr("tags_title")));
+    tags_title.add_css_class("list-title");
+    let tags_list = ListBox::new();
+    tags_list.add_css_class("hv-side-list");
+    let tags_scroll = ScrolledWindow::builder()
+        .child(&tags_list)
+        .height_request(130)
+        .build();
+    side.append(&tags_title);
+    side.append(&tags_scroll);
 
 
     let grid = FlowBox::new();
@@ -881,6 +922,16 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     anno_panel.set_margin_top(8);
     anno_panel.set_margin_start(8);
     anno_panel.set_margin_end(8);
+    // v2 一图多标签：chips 行 + 添加输入
+    let tag_chips = GtkBox::new(gtk::Orientation::Horizontal, 4);
+    let tag_entry = Entry::new();
+    tag_entry.set_placeholder_text(Some(&tr("tag_ph")));
+    tag_entry.set_hexpand(true);
+    let tag_add_btn = Button::with_label(&tr("add_tag"));
+    let tag_input = GtkBox::new(gtk::Orientation::Horizontal, 4);
+    tag_input.append(&tag_entry);
+    tag_input.append(&tag_add_btn);
+
     let anno_title = Label::new(Some(&tr("annotations_n").replace("{}", "").trim().to_string()));
     anno_title.add_css_class("list-title");
     let hint = Label::new(Some(&tr("viewer_hint")));
@@ -905,6 +956,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     input_bar.append(&cancel_btn);
 
     anno_panel.append(&anno_title);
+    anno_panel.append(&tag_chips);
+    anno_panel.append(&tag_input);
     anno_panel.append(&hint);
     anno_panel.append(&anno_scroll);
     anno_panel.append(&input_bar);
@@ -986,6 +1039,13 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         sel_filter_label: sel_filter_label.clone(),
         sel_filter_rows: Rc::new(RefCell::new(Vec::new())),
         sel_join_btn: sel_join_btn.clone(),
+        current_gallery: Rc::new(RefCell::new(String::new())),
+        galleries: Rc::new(RefCell::new(Vec::new())),
+        gallery_btn_label: gallery_btn_label.clone(),
+        gallery_pop: gallery_pop.clone(),
+        tag_chips: tag_chips.clone(),
+        tag_entry: tag_entry.clone(),
+        tag_chip_widgets: Rc::new(RefCell::new(Vec::new())),
         tx: {
             // 占位，稍后替换（tx 在下方创建）
             async_channel::unbounded::<UiMsg>().0
@@ -1005,7 +1065,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 .expect("tokio runtime");
             rt.block_on(async move {
                 let client = ApiClient::new(&srv, &tok);
-                if client.dates().await.is_ok() {
+                if client.dates(None).await.is_ok() {
                     let _ = al_tx.try_send(UiMsg::LoggedIn { client });
                 }
             });
@@ -1033,6 +1093,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let login_status_loop = login_status.clone();
     let cats_list_loop = cats_list.clone();
     let dates_list_loop = dates_list.clone();
+    let tags_list_loop = tags_list.clone();
     let _list_box_loop = list_box.clone();
     let top_status_loop = top_status.clone();
     let zoom_label_loop = zoom_label.clone();
@@ -1043,13 +1104,23 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 UiMsg::LoginStatus(s) => login_status_loop.set_text(&s),
                 UiMsg::LibraryStatus(s) => top_status_loop.set_text(&s),
                 UiMsg::LoggedIn { client } => {
-                    
                     *st_loop.client.borrow_mut() = Some(client.clone());
                     st_loop.stack.set_visible_child_name("library");
-                    let f = st_loop.filter.borrow().clone();
-                    spawn_load_library(client, f, st_loop.tx.clone());
+                    // v2：先拉图库列表（Galleries 消息里选库并触发加载）
+                    let cl = client.clone();
+                    let txg = st_loop.tx.clone();
+                    std::thread::spawn(move || {
+                        let rt = tokio::runtime::Builder::new_current_thread()
+                            .enable_all()
+                            .build()
+                            .expect("tokio runtime");
+                        rt.block_on(async move {
+                            let items = cl.galleries().await.unwrap_or_default();
+                            let _ = txg.try_send(UiMsg::Galleries { items });
+                        });
+                    });
                 }
-                UiMsg::Library { dates, categories } => {
+                UiMsg::Library { dates, categories, tags } => {
                     // 分类状态 + 键位默认（按创建顺序补 1-9）
                     *st_loop.categories_state.borrow_mut() = categories.clone();
                     {
@@ -1120,6 +1191,83 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     }
                     // 目标分类菜单重建（分类集变化后）
                     rebuild_target_menu(&st_loop);
+                    // v2 标签筛选区（点击行=切换标签过滤）
+                    tags_list_loop.remove_all();
+                    for t in &tags {
+                        let row = ListBoxRow::new();
+                        let row_l = Label::new(Some(&format!("#{} ({})", t.name, t.photo_count)));
+                        row_l.set_xalign(0.0);
+                        row_l.set_margin_start(6);
+                        row_l.add_css_class("side-row");
+                        row.set_child(Some(&row_l));
+                        let st_tag = st_loop.clone();
+                        let tid = t.id.clone();
+                        row.connect_activate(move |_| {
+                            let mut cur = st_tag.filter.borrow_mut();
+                            cur.tag_id = if cur.tag_id.as_deref() == Some(tid.as_str()) { None } else { Some(tid.clone()) };
+                        });
+                        tags_list_loop.append(&row);
+                    }
+                }
+                UiMsg::Galleries { items } => {
+                    *st_loop.galleries.borrow_mut() = items.clone();
+                    let cur = st_loop.current_gallery.borrow().clone();
+                    let pick = items.iter().find(|g| Some(g.id.as_str()) == Some(cur.as_str())).cloned();
+                    if let Some(g) = pick.or_else(|| items.first().cloned()) {
+                        *st_loop.current_gallery.borrow_mut() = g.id.clone();
+                        st_loop.filter.borrow_mut().gallery_id = Some(g.id.clone());
+                    }
+                    rebuild_galleries_menu(&st_loop);
+                    let f = st_loop.filter.borrow().clone();
+                    if let Some(client) = st_loop.client.borrow().clone() {
+                        spawn_load_library(client, f, st_loop.tx.clone());
+                    }
+                }
+                UiMsg::PhotoTags { photo_id, items } => {
+                    let cur = st_loop.viewer.borrow().current_id.clone();
+                    if cur != photo_id {
+                        continue;
+                    }
+                    {
+                        let mut widgets = st_loop.tag_chip_widgets.borrow_mut();
+                        let chips = st_loop.tag_chips.clone();
+                        for w in widgets.drain(..) {
+                            chips.remove(&w);
+                        }
+                        for t in &items {
+                            let chip = GtkBox::new(gtk::Orientation::Horizontal, 2);
+                            chip.add_css_class("tag-chip");
+                            let l = Label::new(Some(&format!("#{}", t.name)));
+                            l.add_css_class("hv-count");
+                            chip.append(&l);
+                            let x = Button::with_label("×");
+                            x.add_css_class("hv-count");
+                            let st_x = st_loop.clone();
+                            let tid = t.id.clone();
+                            let pid_cur = cur.clone();
+                            x.connect_clicked(move |_| {
+                                if let Some(client) = st_x.client.borrow().clone() {
+                                    let tx = st_x.tx.clone();
+                                    let pid = pid_cur.clone();
+                                    let tid2 = tid.clone();
+                                    std::thread::spawn(move || {
+                                        let rt = tokio::runtime::Builder::new_current_thread()
+                                            .enable_all()
+                                            .build()
+                                            .expect("tokio runtime");
+                                        rt.block_on(async move {
+                                            let _ = client.remove_photo_tag(&pid, &tid2).await;
+                                            let items = client.photo_tags(&pid).await.unwrap_or_default();
+                                            let _ = tx.try_send(UiMsg::PhotoTags { photo_id: pid, items });
+                                        });
+                                    });
+                                }
+                            });
+                            chip.append(&x);
+                            chips.append(&chip);
+                            widgets.push(chip.upcast::<gtk::Widget>());
+                        }
+                    }
                 }
                 UiMsg::Photos { items, replace } => {
                     log_app(&format!("photos received: {} items (replace={})", items.len(), replace));
@@ -1670,6 +1818,36 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         });
     }
 
+    // ---------- 标签：添加按钮（查看器内，一图多打） ----------
+    {
+        let st_tag_add = st.clone();
+        tag_add_btn.connect_clicked(move |_| {
+            let text = st_tag_add.tag_entry.text().trim().to_string();
+            if text.is_empty() {
+                return;
+            }
+            st_tag_add.tag_entry.set_text("");
+            let pid = st_tag_add.viewer.borrow().current_id.clone();
+            if pid.is_empty() {
+                return;
+            }
+            if let Some(client) = st_tag_add.client.borrow().clone() {
+                let tx = st_tag_add.tx.clone();
+                std::thread::spawn(move || {
+                    let rt = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("tokio runtime");
+                    rt.block_on(async move {
+                        let _ = client.set_photo_tags(&pid, &[text]).await;
+                        let items = client.photo_tags(&pid).await.unwrap_or_default();
+                        let _ = tx.try_send(UiMsg::PhotoTags { photo_id: pid, items });
+                    });
+                });
+            }
+        });
+    }
+
     // ---------- 全屏（F 键 / 沉浸模式） ----------
     fn toggle_immersive(st: &AppState) {
         let imm = !st.viewer.borrow().immersive;
@@ -2052,6 +2230,14 @@ fn cell_meta_markup(p: &Photo) -> String {
             out.push_str(&dot_markup(&Some(color)));
         }
     }
+    if let Some(csv) = &p.tags_csv {
+        for t in csv.split(";;") {
+            if t.is_empty() {
+                continue;
+            }
+            out.push_str(&format!(" #{}", t));
+        }
+    }
     let n = p.anno_count.unwrap_or(0);
     if n > 0 {
         if !out.is_empty() {
@@ -2413,6 +2599,135 @@ fn sel_update_target_sensitivity(st: &AppState) {
     for (v, row, _l, _base) in st.sel_filter_rows.borrow().iter() {
         row.set_sensitive(*v < 3 || has_target);
     }
+}
+
+/// 工作线程：拉取照片标签
+fn spawn_photo_tags(client: ApiClient, photo_id: String, tx: async_channel::Sender<UiMsg>) {
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        rt.block_on(async move {
+            let items = client.photo_tags(&photo_id).await.unwrap_or_default();
+            let _ = tx.try_send(UiMsg::PhotoTags { photo_id, items });
+        });
+    });
+}
+
+/// v2：图库切换菜单重建（含新建入口）
+fn rebuild_galleries_menu(st: &AppState) {
+    let items = st.galleries.borrow().clone();
+    let list = ListBox::new();
+    list.set_width_request(210);
+    list.add_css_class("hv-menu");
+    for g in items.iter() {
+        let row = ListBoxRow::new();
+        let role_s = g.my_role.clone().unwrap_or_default();
+        let cur_mark = if Some(g.id.as_str()) == Some(st.current_gallery.borrow().as_str()) { "◉ " } else { "" };
+        let l = Label::new(Some(&format!("{}{}（{}）", cur_mark, g.name, role_s)));
+        l.set_xalign(0.0);
+        l.set_margin_start(10);
+        l.set_margin_end(10);
+        l.set_margin_top(6);
+        l.set_margin_bottom(6);
+        row.set_child(Some(&l));
+        let st_c = st.clone();
+        let pop_c = st.gallery_pop.clone();
+        let gid = g.id.clone();
+        row.connect_activate(move |_| {
+            *st_c.current_gallery.borrow_mut() = gid.clone();
+            st_c.filter.borrow_mut().gallery_id = Some(gid.clone());
+            st_c.filter.borrow_mut().tag_id = None;
+            if let Some(client) = st_c.client.borrow().clone() {
+                spawn_load_library(client, st_c.filter.borrow().clone(), st_c.tx.clone());
+            }
+            pop_c.popdown();
+        });
+        list.append(&row);
+    }
+    {
+        let row = ListBoxRow::new();
+        let l = Label::new(Some(&tr("new_gallery")));
+        l.set_xalign(0.0);
+        l.set_margin_start(10);
+        l.set_margin_end(10);
+        l.set_margin_top(6);
+        l.set_margin_bottom(6);
+        l.add_css_class("hv-secondary");
+        row.set_child(Some(&l));
+        let st_c = st.clone();
+        row.connect_activate(move |_| open_gallery_dialog(&st_c));
+        list.append(&row);
+    }
+    st.gallery_pop.set_child(Some(&list));
+    let cur = st.current_gallery.borrow().clone();
+    let label = items
+        .iter()
+        .find(|g| Some(g.id.as_str()) == Some(cur.as_str()))
+        .map(|g| g.name.clone())
+        .unwrap_or_else(|| tr("gallery"));
+    st.gallery_btn_label.set_text(&format!("{}: {}", tr("gallery"), label));
+}
+
+/// v2：新建图库对话框（名称→创建→刷新列表并切换）
+fn open_gallery_dialog(st: &AppState) {
+    let Some(client) = st.client.borrow().clone() else { return };
+    let parent = main_window(st);
+    let dlg = gtk::Dialog::with_buttons(
+        Some(&tr("new_gallery")),
+        parent.as_ref(),
+        gtk::DialogFlags::MODAL,
+        &[("ok", gtk::ResponseType::Ok), ("cancel", gtk::ResponseType::Cancel)],
+    );
+    dlg.set_default_size(360, 120);
+    let area = dlg.content_area();
+    area.set_margin_top(12);
+    area.set_margin_bottom(4);
+    area.set_margin_start(14);
+    area.set_margin_end(14);
+    let name_label = Label::with_mnemonic(&tr("gallery_name"));
+    name_label.set_xalign(0.0);
+    let entry = Entry::new();
+    let status = Label::new(Some(""));
+    status.add_css_class("status-label");
+    area.append(&name_label);
+    area.append(&entry);
+    area.append(&status);
+    let client_c = client.clone();
+    let st_c = st.clone();
+    dlg.connect_response(move |d, resp| {
+        if resp == gtk::ResponseType::Ok {
+            let name = entry.text().trim().to_string();
+            if name.is_empty() {
+                status.set_text(&tr("err_empty"));
+                return;
+            }
+            let cl = client_c.clone();
+            let st_c = st_c.clone();
+            let name_c = name.clone();
+            std::thread::spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("tokio runtime");
+                rt.block_on(async move {
+                    match cl.create_gallery(&name_c).await {
+                        Ok(g) => {
+                            let items = cl.galleries().await.unwrap_or_default();
+                            let _ = st_c.tx.try_send(UiMsg::Galleries { items });
+                            let _ = st_c.tx.try_send(UiMsg::LibraryStatus(trf("gallery_created", &[&g.name])));
+                        }
+                        Err(err) => {
+                            let _ = st_c.tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&err])));
+                        }
+                    }
+                });
+            });
+        }
+        d.close();
+    });
+    dlg.present();
 }
 
 /// 目标分类菜单：分类集变化后整体重建

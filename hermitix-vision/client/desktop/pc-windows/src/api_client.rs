@@ -30,6 +30,9 @@ pub struct Photo {
     /// 聚合列：批注数
     #[serde(default)]
     pub anno_count: Option<i64>,
+    /// 聚合列：标签名（;; 分隔，v2）
+    #[serde(default)]
+    pub tags_csv: Option<String>,
 }
 
 /// 分类（vision_category + photo_count 聚合）
@@ -72,6 +75,25 @@ impl Annotation {
     pub fn has_region(&self) -> bool {
         self.region_x.is_some() && self.region_y.is_some() && self.region_w.is_some() && self.region_h.is_some()
     }
+}
+
+/// 图库（v2 权限容器；myRole=当前用户角色）
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Gallery {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub my_role: Option<String>,
+}
+
+/// 标签（v2 一图多标签）
+#[derive(Debug, Clone, Deserialize)]
+pub struct ApiTag {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub photo_count: i64,
 }
 
 #[derive(Clone)]
@@ -117,8 +139,12 @@ impl ApiClient {
     }
 
     /// 有照片的日期清单（时间线分组头）
-    pub async fn dates(&self) -> Result<Vec<String>, String> {
-        let data = self.get_json("/api/vision/dates").await?;
+    pub async fn dates(&self, gallery_id: Option<&str>) -> Result<Vec<String>, String> {
+        let mut path = String::from("/api/vision/dates");
+        if let Some(g) = gallery_id {
+            path.push_str(&format!("?galleryId={}", encodeURIComponent(g)));
+        }
+        let data = self.get_json(&path).await?;
         Ok(data
             .as_array()
             .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
@@ -128,13 +154,16 @@ impl ApiClient {
     /// 时间线（VC-2/VC-5：组合筛选 category/uncategorized/date，与 VI-9 参数对齐）
     pub async fn timeline_filtered(
         &self,
+        gallery_id: &str,
         category_id: Option<&str>,
         uncategorized: bool,
         date: Option<&str>,
         keyword: Option<&str>,
+        tag_id: Option<&str>,
         limit: u32,
     ) -> Result<Vec<Photo>, String> {
         let mut q = format!("/api/vision/photos?limit={}", limit);
+        q.push_str(&format!("&galleryId={}", encodeURIComponent(gallery_id)));
         if let Some(cid) = category_id {
             q.push_str(&format!("&categoryId={}", cid));
         }
@@ -146,6 +175,9 @@ impl ApiClient {
         }
         if let Some(k) = keyword {
             q.push_str(&format!("&q={}", encodeURIComponent(k)));
+        }
+        if let Some(t) = tag_id {
+            q.push_str(&format!("&tagId={}", encodeURIComponent(t)));
         }
         let data = self.get_json(&q).await?;
         match serde_json::from_value::<Vec<Photo>>(data["items"].clone()) {
@@ -340,14 +372,20 @@ impl ApiClient {
     }
 
     /// 上传图片（VC-11/VI-11）：raw body + ?filename=，返回入库照片
-    pub async fn upload(&self, filename: &str, bytes: Vec<u8>) -> Result<Photo, String> {
+    pub async fn upload(&self, filename: &str, bytes: Vec<u8>, gallery_id: Option<&str>) -> Result<Photo, String> {
         let resp = self
             .http
-            .post(format!(
-                "{}/api/vision/upload?filename={}",
-                self.base,
-                encodeURIComponent(filename)
-            ))
+            .post({
+                let mut u = format!(
+                    "{}/api/vision/upload?filename={}",
+                    self.base,
+                    encodeURIComponent(filename),
+                );
+                if let Some(g) = gallery_id {
+                    u.push_str(&format!("&galleryId={}", encodeURIComponent(g)));
+                }
+                u
+            })
             .header("Authorization", format!("Bearer {}", self.token))
             .header("Content-Type", "application/octet-stream")
             .body(bytes)
@@ -402,6 +440,68 @@ impl ApiClient {
     pub async fn original_bytes(&self, photo_id: &str) -> Result<Vec<u8>, String> {
         let path = format!("/api/vision/photo/{}/original", encodeURIComponent(photo_id));
         self.download(&path).await
+    }
+
+    /// v2：我的图库列表（含 myRole）
+    pub async fn galleries(&self) -> Result<Vec<Gallery>, String> {
+        let data = self.get_json("/api/vision/galleries").await?;
+        Ok(serde_json::from_value(data).unwrap_or_default())
+    }
+
+    /// v2：新建图库
+    pub async fn create_gallery(&self, name: &str) -> Result<Gallery, String> {
+        let data = self
+            .send_json(reqwest::Method::POST, "/api/vision/galleries", serde_json::json!({ "name": name }))
+            .await?;
+        Ok(serde_json::from_value(data).map_err(|e| format!("图库解析失败：{}", e))?)
+    }
+
+    /// v2：图库标签列表（含计数）
+    pub async fn gallery_tags(&self, gallery_id: &str) -> Result<Vec<ApiTag>, String> {
+        let data = self
+            .get_json(&format!("/api/vision/gallery/{}/tags", encodeURIComponent(gallery_id)))
+            .await?;
+        Ok(serde_json::from_value(data).unwrap_or_default())
+    }
+
+    /// v2：照片标签列表
+    pub async fn photo_tags(&self, photo_id: &str) -> Result<Vec<ApiTag>, String> {
+        let data = self
+            .get_json(&format!("/api/vision/photo/{}/tags", encodeURIComponent(photo_id)))
+            .await?;
+        Ok(serde_json::from_value(data).unwrap_or_default())
+    }
+
+    /// v2：一图多标签打标（names 按名 upsert）
+    pub async fn set_photo_tags(&self, photo_id: &str, names: &[String]) -> Result<Vec<ApiTag>, String> {
+        let data = self
+            .send_json(
+                reqwest::Method::POST,
+                &format!("/api/vision/photo/{}/tags", encodeURIComponent(photo_id)),
+                serde_json::json!({ "names": names }),
+            )
+            .await?;
+        Ok(serde_json::from_value(data).unwrap_or_default())
+    }
+
+    /// v2：移除照片单标签
+    pub async fn remove_photo_tag(&self, photo_id: &str, tag_id: &str) -> Result<(), String> {
+        let resp = self
+            .http
+            .delete(format!(
+                "{}/api/vision/photo/{}/tag/{}",
+                self.base,
+                encodeURIComponent(photo_id),
+                encodeURIComponent(tag_id)
+            ))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .await
+            .map_err(|e| format!("请求失败：{}", e))?;
+        if !resp.status().is_success() {
+            return Err(format!("移除标签失败：HTTP {}", resp.status()));
+        }
+        Ok(())
     }
 }
 
