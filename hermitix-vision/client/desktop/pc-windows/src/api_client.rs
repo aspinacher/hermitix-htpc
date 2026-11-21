@@ -41,6 +41,7 @@ pub struct Category {
 
 /// 文字批注（vision_annotation；region 归一化 0..1，全空=整图批注）
 #[derive(Debug, Clone, Deserialize)]
+#[derive(serde::Serialize)]
 pub struct Annotation {
     pub id: String,
     pub photo_id: String,
@@ -349,6 +350,19 @@ impl ApiClient {
             return Err(format!("删除失败：HTTP {}", resp.status()));
         }
         Ok(())
+    }
+
+    /// 批注列表
+    pub async fn list_annotations(&self, photo_id: &str) -> Result<Vec<Annotation>, String> {
+        let path = format!("/api/vision/photo/{}/annotations", encodeURIComponent(photo_id));
+        let data = self.get_json(&path).await?;
+        Ok(serde_json::from_value(data["items"].clone()).unwrap_or_default())
+    }
+
+    /// 原图字节（服务端代理流）
+    pub async fn original_bytes(&self, photo_id: &str) -> Result<Vec<u8>, String> {
+        let path = format!("/api/vision/photo/{}/original", encodeURIComponent(photo_id));
+        self.download(&path).await
     }
 }
 

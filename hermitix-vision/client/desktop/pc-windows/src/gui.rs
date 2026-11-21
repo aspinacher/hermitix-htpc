@@ -754,6 +754,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let refresh_btn = Button::with_label(&tr("refresh"));
     let select_all_btn = Button::with_label(&tr("select_all"));
     let upload_btn = Button::with_label(&tr("upload"));
+    let export_btn = Button::with_label(&tr("export"));
     let view_btn = Button::with_label(&trf("view_label", &[&tr("view_medium")]));
     let account_btn = Button::with_label(&tr("account"));
     let search_entry = Entry::new();
@@ -763,6 +764,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     topbar.append(&search_entry);
     topbar.append(&top_status);
     topbar.append(&view_btn);
+    topbar.append(&export_btn);
     topbar.append(&upload_btn);
     topbar.append(&select_all_btn);
     topbar.append(&account_btn);
@@ -1320,6 +1322,52 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             if let Some(client) = vw_client.borrow().clone() {
                 spawn_load_library(client, vw_filter.borrow().clone(), vw_tx.clone());
             }
+        });
+    }
+
+    // ---------- 一键导出（图片 + 批注 JSON） ----------
+    {
+        let ex_st = st.clone();
+        let ex_tx = tx.clone();
+        export_btn.connect_clicked(move |_| {
+            let selected: Vec<String> = ex_st.grid.selected_children().iter().filter_map(|fc| {
+                fc.child().and_then(|c| c.dynamic_cast::<gtk::FlowBoxChild>().ok())
+            }).filter_map(|_| None).collect();
+            // 直接用 photos 里选中的：FlowBoxChild 与 photo 顺序对应（replace 后按 items 顺序 append）
+            let sel_idx: Vec<usize> = ex_st.grid.selected_children().iter().filter_map(|fc| Some(fc.index() as usize)).collect();
+            let all = ex_st.photos.borrow().clone();
+            let ids: Vec<String> = sel_idx.iter().filter_map(|i| all.get(*i).map(|p| p.id.clone())).collect();
+            if ids.is_empty() {
+                ex_st.ui.hint.set_text(&tr("export_sel"));
+                return;
+            }
+            let client = match ex_st.client.borrow().clone() { Some(c) => c, None => return };
+            let tx2 = ex_tx.clone();
+            let dlg = gtk::FileDialog::new();
+            dlg.set_title(&tr("export"));
+            dlg.select_folder(gtk::Window::NONE, gio::Cancellable::NONE, move |res| {
+                let dir = match res { Ok(f) => f, Err(_) => return };
+                let dir_path = dir.path().unwrap_or_default();
+                let client = client.clone();
+                let ids = ids.clone();
+                let tx2 = tx2.clone();
+                std::thread::spawn(move || {
+                    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
+                    rt.block_on(async move {
+                        let mut okn: u32 = 0;
+                        for (i, id) in ids.iter().enumerate() {
+                            if let (Ok(bytes), Ok(annos)) = (client.original_bytes(id).await, client.list_annotations(id).await) {
+                                let base = id.clone();
+                                let short: String = base.chars().take(8).collect();
+                                let _ = std::fs::write(dir_path.join(format!("{}_{}.jpg", i + 1, short)), &bytes);
+                                let _ = std::fs::write(dir_path.join(format!("{}_{}.annotations.json", i + 1, short)), serde_json::to_vec_pretty(&annos).unwrap_or_default());
+                                okn += 1;
+                            }
+                        }
+                        let _ = tx2.try_send(UiMsg::LibraryStatus(trf("export_done", &[&okn.to_string(), &dir_path.display().to_string()])));
+                    });
+                });
+            });
         });
     }
 
