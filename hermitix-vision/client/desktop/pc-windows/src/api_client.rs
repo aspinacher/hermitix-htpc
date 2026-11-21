@@ -33,6 +33,34 @@ pub struct Category {
     pub photo_count: i64,
 }
 
+/// 文字批注（vision_annotation；region 归一化 0..1，全空=整图批注）
+#[derive(Debug, Clone, Deserialize)]
+pub struct Annotation {
+    pub id: String,
+    pub photo_id: String,
+    #[serde(default)]
+    pub body: String,
+    #[serde(default)]
+    pub region_x: Option<f64>,
+    #[serde(default)]
+    pub region_y: Option<f64>,
+    #[serde(default)]
+    pub region_w: Option<f64>,
+    #[serde(default)]
+    pub region_h: Option<f64>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub updated_at: Option<String>,
+}
+
+impl Annotation {
+    /// 是否区域批注
+    pub fn has_region(&self) -> bool {
+        self.region_x.is_some() && self.region_y.is_some() && self.region_w.is_some() && self.region_h.is_some()
+    }
+}
+
 #[derive(Clone)]
 pub struct ApiClient {
     base: String,
@@ -106,6 +134,11 @@ impl ApiClient {
         Ok(serde_json::from_value(data["items"].clone()).unwrap_or_default())
     }
 
+    /// 照片详情聚合（photo + categories + annotations）
+    pub async fn photo_detail(&self, photo_id: &str) -> Result<serde_json::Value, String> {
+        self.get_json(&format!("/api/vision/photo/{}", photo_id)).await
+    }
+
     /// 分类列表（含计数）
     pub async fn categories(&self) -> Result<Vec<Category>, String> {
         let data = self.get_json("/api/vision/categories").await?;
@@ -135,5 +168,71 @@ impl ApiClient {
             .await
             .map(|b| b.to_vec())
             .map_err(|e| format!("读取失败：{}", e))
+    }
+
+    async fn send_json(&self, method: reqwest::Method, path: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
+        let resp = self
+            .http
+            .request(method, format!("{}{}", self.base, path))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("请求失败：{}", e))?;
+        let json: serde_json::Value = resp
+            .json()
+            .await
+            .map_err(|e| format!("响应解析失败：{}", e))?;
+        if json["code"].as_str() != Some("ok") {
+            return Err(json["message"].as_str().unwrap_or("请求被拒绝").to_string());
+        }
+        Ok(json["data"].clone())
+    }
+
+    /// 新增批注（VC-4）：region=Some((x,y,w,h)) 区域批注 / None 整图批注
+    pub async fn create_annotation(
+        &self,
+        photo_id: &str,
+        body: &str,
+        region: Option<(f64, f64, f64, f64)>,
+    ) -> Result<Annotation, String> {
+        let mut payload = serde_json::json!({ "body": body });
+        if let Some((x, y, w, h)) = region {
+            payload["regionX"] = serde_json::json!(x);
+            payload["regionY"] = serde_json::json!(y);
+            payload["regionW"] = serde_json::json!(w);
+            payload["regionH"] = serde_json::json!(h);
+        }
+        let data = self
+            .send_json(reqwest::Method::POST, &format!("/api/vision/photo/{}/annotations", photo_id), payload)
+            .await?;
+        Ok(serde_json::from_value(data).map_err(|e| format!("批注解析失败：{}", e))?)
+    }
+
+    /// 修改批注正文
+    pub async fn update_annotation(&self, annotation_id: &str, body: &str) -> Result<Annotation, String> {
+        let data = self
+            .send_json(
+                reqwest::Method::PUT,
+                &format!("/api/vision/annotation/{}", annotation_id),
+                serde_json::json!({ "body": body }),
+            )
+            .await?;
+        Ok(serde_json::from_value(data).map_err(|e| format!("批注解析失败：{}", e))?)
+    }
+
+    /// 删除批注
+    pub async fn delete_annotation(&self, annotation_id: &str) -> Result<(), String> {
+        let resp = self
+            .http
+            .delete(format!("{}/api/vision/annotation/{}", self.base, annotation_id))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .await
+            .map_err(|e| format!("请求失败：{}", e))?;
+        if !resp.status().is_success() {
+            return Err(format!("删除失败：HTTP {}", resp.status()));
+        }
+        Ok(())
     }
 }

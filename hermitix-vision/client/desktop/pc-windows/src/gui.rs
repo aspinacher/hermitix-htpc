@@ -1,12 +1,11 @@
-//! GTK4 桌面界面（VC-2/VC-5）：登录 → 分类/日期侧栏过滤 + 缩略图网格墙（懒加载+磁盘缓存）。
+//! GTK4 桌面界面（VC-2/3/4/5）：登录 → 网格墙（缩略图缓存）→ 大图查看器（缩放/切换）→ 文字批注（画框+侧栏）。
 //!
 //! 线程与内存模型（对齐 hermitix-media 实测模式）：
 //! - 网络（reqwest/tokio）全部在工作线程执行，界面更新只经 async-channel 回主线程；
-//! - 工作线程都是有限任务：登录、加载库、缩略图装载（按代数取消）；
-//! - 主线程状态 Rc<RefCell<…>>，借用只在同步块内短暂持有；
-//! - 缩略图装载带代数（generation）：切过滤/重载后旧装载线程自动退出，不堆积。
+//! - 工作线程都是有限任务；缩略图/批注装载按代数取消；
+//! - 主线程状态集中在 AppState（Rc 内部 RefCell），借用只在同步块内短暂持有。
 
-use crate::api_client::{ApiClient, Category, Photo};
+use crate::api_client::{ApiClient, Annotation, Category, Photo};
 use crate::auth;
 use crate::cache;
 
@@ -15,8 +14,8 @@ use gtk::gdk;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{
-    Application, ApplicationWindow, Box as GtkBox, Button, Entry, FlowBox, Label, ListBox,
-    ListBoxRow, ScrolledWindow, Stack,
+    Application, ApplicationWindow, Box as GtkBox, Button, Entry, EventControllerKey, Fixed, FlowBox,
+    Frame, Label, ListBox, ListBoxRow, ScrolledWindow, Stack,
 };
 
 use std::cell::RefCell;
@@ -25,11 +24,10 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-/// 缩略图单元尺寸
 const CELL_W: i32 = 150;
 const CELL_H: i32 = 110;
-/// 单次时间线批量
 const PAGE_SIZE: u32 = 300;
+const ZOOM_STEP: f64 = 1.25;
 
 /// 当前过滤条件（主线程状态）
 #[derive(Default, Clone)]
@@ -37,6 +35,47 @@ struct Filter {
     category_id: Option<String>,
     uncategorized: bool,
     date: Option<String>,
+}
+
+/// 查看器状态
+struct Viewer {
+    index: usize,
+    zoom: f64,
+    tex_w: i32,
+    tex_h: i32,
+    current_id: String,
+    annotations: Vec<Annotation>,
+    /// 拖拽画出的待保存区域（归一化）；None=整图批注
+    pending_region: Option<(f64, f64, f64, f64)>,
+    /// 正在编辑的批注 id（保存走 PUT）
+    editing: Option<String>,
+}
+
+impl Viewer {
+    fn new() -> Self {
+        Self {
+            index: 0,
+            zoom: 1.0,
+            tex_w: 0,
+            tex_h: 0,
+            current_id: String::new(),
+            annotations: Vec::new(),
+            pending_region: None,
+            editing: None,
+        }
+    }
+}
+
+/// 查看器控件句柄（GObject 引用，clone 便宜）
+#[derive(Clone)]
+struct ViewerUi {
+    pic: gtk::Picture,
+    fixed: Fixed,
+    draft: Frame,
+    file_label: Label,
+    hint: Label,
+    list: ListBox,
+    entry: Entry,
 }
 
 /// 工作线程 → GTK 主线程的消息（全部为可 Send 的纯数据）
@@ -47,6 +86,10 @@ enum UiMsg {
     Library { dates: Vec<String>, categories: Vec<Category> },
     Photos { items: Vec<Photo>, replace: bool },
     Thumb { id: String, bytes: Vec<u8> },
+    Annotations { photo_id: String, items: Vec<Annotation> },
+    AnnoSaved { a: Annotation },
+    AnnoDone(String),
+    AnnoFailed(String),
 }
 
 pub fn run() {
@@ -58,11 +101,7 @@ pub fn run() {
 }
 
 /// 工作线程：拉取侧栏数据 + 当前过滤的时间线（有限任务，结束即退出）
-fn spawn_load_library(
-    client: ApiClient,
-    filter: Filter,
-    tx: async_channel::Sender<UiMsg>,
-) {
+fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Sender<UiMsg>) {
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -123,8 +162,334 @@ fn spawn_thumb_loader(
     });
 }
 
-fn build_ui(app: &Application) {
-    // ---------- 深色主题（与 media 客户端一致的视觉语言） ----------
+/// 工作线程：拉取某照片的批注列表
+fn spawn_load_annotations(client: ApiClient, photo_id: String, tx: async_channel::Sender<UiMsg>) {
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        rt.block_on(async move {
+            // 详情端点返回 {photo, categories, annotations}；批注列表取其中 annotations
+            let resp = client.photo_detail(&photo_id).await;
+            let items = match resp {
+                Ok(data) => {
+                    serde_json::from_value::<Vec<Annotation>>(data["annotations"].clone())
+                        .unwrap_or_default()
+                }
+                Err(_) => Vec::new(),
+            };
+            let _ = tx.try_send(UiMsg::Annotations { photo_id, items });
+        });
+    });
+}
+
+// ================= AppState =================
+
+#[derive(Clone)]
+struct AppState {
+    client: Rc<RefCell<Option<ApiClient>>>,
+    filter: Rc<RefCell<Filter>>,
+    photos: Rc<RefCell<Vec<Photo>>>,
+    viewer: Rc<RefCell<Viewer>>,
+    gen: Arc<AtomicU64>,
+    ui: ViewerUi,
+    anno_boxes: Rc<RefCell<Vec<gtk::Widget>>>,
+    picture_map: Rc<RefCell<HashMap<String, gtk::Picture>>>,
+    stack: gtk::Stack,
+    grid: FlowBox,
+    tx: async_channel::Sender<UiMsg>,
+}
+
+impl AppState {
+    fn current_photo(&self) -> Option<Photo> {
+        let v = self.viewer.borrow();
+        self.photos.borrow().get(v.index).cloned()
+    }
+
+    /// 进入查看器（网格双击/Enter）
+    fn open_viewer(&self, index: usize) {
+        let photo = {
+            let photos = self.photos.borrow();
+            photos.get(index).cloned()
+        };
+        let Some(photo) = photo else { return };
+        {
+            let mut v = self.viewer.borrow_mut();
+            v.index = index;
+            v.current_id = photo.id.clone();
+            v.zoom = 1.0;
+            v.annotations.clear();
+            v.pending_region = None;
+            v.editing = None;
+        }
+        self.ui.file_label.set_text(&photo.object_key);
+        self.ui.hint.set_text("拖拽图片=区域批注；N=整图批注；Esc=返回；←/→=切换；+/-/0=缩放");
+        self.load_texture_from_cache(&photo.id);
+        self.stack.set_visible_child_name("viewer");
+        if let Some(client) = self.client.borrow().clone() {
+            spawn_load_annotations(client, photo.id.clone(), self.tx.clone());
+        }
+        // 无缓存则触发装载（Thumb 消息会回填查看器）
+        if cache::get(&photo.id).is_none() {
+            if let Some(client) = self.client.borrow().clone() {
+                let gen = self.gen.load(Ordering::SeqCst);
+                spawn_thumb_loader(client, vec![photo.id.clone()], gen, self.gen.clone(), self.tx.clone());
+            }
+        }
+        self.refresh_anno_list();
+        self.reposition_boxes();
+    }
+
+    fn close_viewer(&self) {
+        self.stack.set_visible_child_name("library");
+    }
+
+    fn load_texture_from_cache(&self, id: &str) -> bool {
+        if let Some(bytes) = cache::get(id) {
+            self.set_viewer_texture(id, bytes);
+            return true;
+        }
+        false
+    }
+
+    fn set_viewer_texture(&self, id: &str, bytes: Vec<u8>) {
+        let viewer_open = {
+            let v = self.viewer.borrow();
+            self.stack.visible_child_name().as_deref() == Some("viewer")
+                && v.current_id == id
+        };
+        if let Ok(texture) = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)) {
+            let (w, h) = (texture.width(), texture.height());
+            {
+                let mut v = self.viewer.borrow_mut();
+                v.tex_w = w as i32;
+                v.tex_h = h as i32;
+            }
+            self.ui.pic.set_paintable(Some(&texture));
+            self.apply_zoom_layout();
+            let _ = viewer_open;
+        }
+    }
+
+    fn apply_zoom_layout(&self) {
+        let v = self.viewer.borrow();
+        if v.tex_w > 0 && v.tex_h > 0 {
+            self.ui
+                .pic
+                .set_size_request((v.tex_w as f64 * v.zoom) as i32, (v.tex_h as f64 * v.zoom) as i32);
+        }
+    }
+
+    fn zoom(&self, factor: f64) {
+        let mut v = self.viewer.borrow_mut();
+        v.zoom = (v.zoom * factor).clamp(0.1, 8.0);
+        let z = v.zoom;
+        drop(v);
+        self.apply_zoom_layout();
+        let _ = z;
+        self.reposition_boxes();
+    }
+
+    fn zoom_reset(&self) {
+        self.viewer.borrow_mut().zoom = 1.0;
+        self.apply_zoom_layout();
+        self.reposition_boxes();
+    }
+
+    fn navigate(&self, delta: i64) {
+        let len = self.photos.borrow().len() as i64;
+        if len == 0 {
+            return;
+        }
+        let new_index = {
+            let mut v = self.viewer.borrow_mut();
+            let next = (v.index as i64 + delta).clamp(0, len - 1) as usize;
+            if next == v.index {
+                return;
+            }
+            v.index = next;
+            v.annotations.clear();
+            v.pending_region = None;
+            v.editing = None;
+            v.zoom = 1.0;
+            next
+        };
+        if let Some(photo) = self.photos.borrow().get(new_index).cloned() {
+            self.viewer.borrow_mut().current_id = photo.id.clone();
+            self.ui.file_label.set_text(&photo.object_key);
+            self.ui.hint.set_text("拖拽图片=区域批注；N=整图批注；Esc=返回；←/→=切换；+/-/0=缩放");
+            self.refresh_anno_list();
+            self.reposition_boxes();
+            if !self.load_texture_from_cache(&photo.id) {
+                self.ui.hint.set_text("原图加载中…");
+                if let Some(client) = self.client.borrow().clone() {
+                    let gen = self.gen.load(Ordering::SeqCst);
+                    spawn_thumb_loader(client, vec![photo.id.clone()], gen, self.gen.clone(), self.tx.clone());
+                }
+            }
+            if let Some(client) = self.client.borrow().clone() {
+                spawn_load_annotations(client, photo.id.clone(), self.tx.clone());
+            }
+        }
+    }
+
+    /// 依据 viewer 状态重画批注覆盖框（像素 = 归一化 × 显示尺寸）
+    fn reposition_boxes(&self) {
+        let (zoom, annos) = {
+            let v = self.viewer.borrow();
+            (v.zoom, v.annotations.clone())
+        };
+        let (w, h) = {
+            let v = self.viewer.borrow();
+            ((v.tex_w as f64 * v.zoom).max(1.0), (v.tex_h as f64 * v.zoom).max(1.0))
+        };
+        // 清旧框
+        {
+            let mut boxes = self.anno_boxes.borrow_mut();
+            for b in boxes.drain(..) {
+                self.ui.fixed.remove(&b);
+            }
+        }
+        for a in &annos {
+            if !a.has_region() {
+                continue;
+            }
+            let (x, y, bw, bh) = (
+                a.region_x.unwrap() * w,
+                a.region_y.unwrap() * h,
+                a.region_w.unwrap() * w,
+                a.region_h.unwrap() * h,
+            );
+            let lbl = Label::new(Some(&a.body));
+            lbl.set_wrap(true);
+            lbl.set_max_width_chars(22);
+            lbl.set_xalign(0.0);
+            lbl.set_yalign(0.0);
+            lbl.add_css_class("anno-box");
+            lbl.set_size_request(bw.max(24.0) as i32, bh.max(18.0) as i32);
+            self.ui.fixed.put(&lbl, x, y);
+            self.anno_boxes.borrow_mut().push(lbl.upcast::<gtk::Widget>());
+            let _ = zoom;
+        }
+        // 草稿框随缩放隐藏（拖拽中由手势逻辑管理）
+    }
+
+    fn refresh_anno_list(&self) {
+        let annos = self.viewer.borrow().annotations.clone();
+        let list = self.ui.list.clone();
+        list.remove_all();
+        for (i, a) in annos.iter().enumerate() {
+            let tag = if a.has_region() { "[区域]" } else { "[整图]" };
+            let body = GtkBox::new(gtk::Orientation::Horizontal, 6);
+            let lbl = Label::new(Some(&format!("{} {}", tag, a.body)));
+            lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            lbl.set_max_width_chars(26);
+            lbl.set_xalign(0.0);
+            lbl.set_hexpand(true);
+            let del = Button::with_label("删");
+            body.append(&lbl);
+            body.append(&del);
+            let row = ListBoxRow::new();
+            row.set_child(Some(&body));
+            let st = self.clone();
+            let anno_id = a.id.clone();
+            let body_text = a.body.clone();
+            let has_region = a.has_region();
+            row.connect_activate(move |_| {
+                // 点击行=编辑该批注（载入输入框，保存走 PUT）
+                let region = {
+                    let v = st.viewer.borrow();
+                    if has_region { region_of(&v.annotations, &anno_id) } else { None }
+                };
+                {
+                    let mut v = st.viewer.borrow_mut();
+                    v.editing = Some(anno_id.clone());
+                    v.pending_region = region;
+                }
+                st.ui.entry.set_text(&body_text);
+                st.ui.hint.set_text("修改批注内容后 Enter 保存（PUT）");
+            });
+            list.append(&row);
+            let st2 = self.clone();
+            let del_id = a.id.clone();
+            del.connect_clicked(move |_| {
+                st2.delete_annotation(&del_id);
+            });
+            let _ = i;
+        }
+    }
+
+    fn save_pending(&self) {
+        let body = self.ui.entry.text().trim().to_string();
+        if body.is_empty() {
+            self.ui.hint.set_text("批注内容为空");
+            return;
+        }
+        let Some(client) = self.client.borrow().clone() else { return };
+        let (editing, region, photo_id) = {
+            let v = self.viewer.borrow();
+            (v.editing.clone(), v.pending_region, v.current_id.clone())
+        };
+        self.ui.hint.set_text("保存中…");
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            rt.block_on(async move {
+                let result = match editing {
+                    Some(id) => client.update_annotation(&id, &body).await,
+                    None => client.create_annotation(&photo_id, &body, region).await,
+                };
+                match result {
+                    Ok(a) => {
+                        let _ = tx.try_send(UiMsg::AnnoSaved { a });
+                    }
+                    Err(e) => {
+                        let _ = tx.try_send(UiMsg::AnnoFailed(e));
+                    }
+                }
+            });
+        });
+    }
+
+    fn delete_annotation(&self, id: &str) {
+        let Some(client) = self.client.borrow().clone() else { return };
+        let tx = self.tx.clone();
+        let id = id.to_string();
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            rt.block_on(async move {
+                match client.delete_annotation(&id).await {
+                    Ok(()) => {
+                        let _ = tx.try_send(UiMsg::AnnoDone(id));
+                    }
+                    Err(e) => {
+                        let _ = tx.try_send(UiMsg::AnnoFailed(e));
+                    }
+                }
+            });
+        });
+    }
+}
+
+fn region_of(annos: &[Annotation], id: &str) -> Option<(f64, f64, f64, f64)> {
+    annos.iter().find(|a| a.id == id).and_then(|a| {
+        if a.has_region() {
+            Some((a.region_x.unwrap(), a.region_y.unwrap(), a.region_w.unwrap(), a.region_h.unwrap()))
+        } else {
+            None
+        }
+    })
+}
+
+pub fn build_ui(app: &Application) {
+    // ---------- 深色主题 ----------
     let css = gtk::CssProvider::new();
     let css_data: &str = r#"
         window { background: #0b1220; }
@@ -138,6 +503,9 @@ fn build_ui(app: &Application) {
         .photo-name { font-size: 11px; color: #cbd5e1; }
         .side-row { padding: 4px 8px; }
         .topbar { background: #131d33; padding: 8px 12px; }
+        .viewer-bar { background: #131d33; padding: 6px 12px; }
+        .anno-box { background: rgba(255,210,125,0.88); color: #3a2f10; font-size: 11px; padding: 2px 4px; border-radius: 4px; }
+        .anno-draft { border: 2px solid #ffd27d; background: rgba(255,210,125,0.15); }
     "#;
     css.load_from_string(css_data);
     gtk::style_context_add_provider_for_display(
@@ -194,7 +562,7 @@ fn build_ui(app: &Application) {
     login_card.append(&login_btn);
     login_card.append(&login_status);
 
-    // ---------- 图库页：顶栏 + 侧栏 + 网格 ----------
+    // ---------- 图库页 ----------
     let topbar = GtkBox::new(gtk::Orientation::Horizontal, 10);
     topbar.add_css_class("topbar");
     let top_title = Label::new(Some("HERMITIX VISION"));
@@ -231,7 +599,6 @@ fn build_ui(app: &Application) {
     side.append(&dates_title);
     side.append(&dates_scroll);
 
-    // 网格墙（FlowBox 多选——V-M4 一键标记复用）
     let grid = FlowBox::new();
     grid.set_selection_mode(gtk::SelectionMode::Multiple);
     grid.set_min_children_per_line(4);
@@ -257,10 +624,84 @@ fn build_ui(app: &Application) {
     library.append(&topbar);
     library.append(&body);
 
-    // ---------- Stack：登录 ↔ 图库 ----------
+    // ---------- 查看器页（VC-3/VC-4） ----------
+    let viewer_bar = GtkBox::new(gtk::Orientation::Horizontal, 10);
+    viewer_bar.add_css_class("viewer-bar");
+    let back_btn = Button::with_label("← 返回 (Esc)");
+    let file_label = Label::new(Some(""));
+    file_label.set_hexpand(true);
+    file_label.set_xalign(0.0);
+    let zoom_label = Label::new(Some("100%"));
+    let zoom_out = Button::with_label("-");
+    let zoom_in = Button::with_label("+");
+    let zoom_reset = Button::with_label("0");
+    viewer_bar.append(&back_btn);
+    viewer_bar.append(&file_label);
+    viewer_bar.append(&zoom_out);
+    viewer_bar.append(&zoom_label);
+    viewer_bar.append(&zoom_in);
+    viewer_bar.append(&zoom_reset);
+
+    let pic = gtk::Picture::new();
+    let fixed = Fixed::new();
+    fixed.put(&pic, 0.0, 0.0);
+    let pic_scroll = ScrolledWindow::builder()
+        .child(&fixed)
+        .hexpand(true)
+        .vexpand(true)
+        .build();
+
+    let draft = Frame::new(None);
+    draft.add_css_class("anno-draft");
+    draft.set_visible(false);
+    fixed.put(&draft, 0.0, 0.0);
+
+    // 批注侧栏
+    let anno_panel = GtkBox::new(gtk::Orientation::Vertical, 6);
+    anno_panel.set_width_request(300);
+    anno_panel.set_margin_top(8);
+    anno_panel.set_margin_start(8);
+    anno_panel.set_margin_end(8);
+    let anno_title = Label::new(Some("批注（FR-3）"));
+    anno_title.add_css_class("list-title");
+    let hint = Label::new(Some("拖拽图片=区域批注；N=整图批注"));
+    hint.add_css_class("status-label");
+    hint.set_wrap(true);
+    hint.set_xalign(0.0);
+    let anno_list = ListBox::new();
+    let anno_scroll = ScrolledWindow::builder()
+        .child(&anno_list)
+        .vexpand(true)
+        .build();
+
+    let input_bar = GtkBox::new(gtk::Orientation::Horizontal, 6);
+    let entry = Entry::new();
+    entry.set_placeholder_text(Some("批注内容，Enter 保存"));
+    entry.set_hexpand(true);
+    let save_btn = Button::with_label("保存");
+    save_btn.add_css_class("primary-btn");
+    let cancel_btn = Button::with_label("取消");
+    input_bar.append(&entry);
+    input_bar.append(&save_btn);
+    input_bar.append(&cancel_btn);
+
+    anno_panel.append(&anno_title);
+    anno_panel.append(&hint);
+    anno_panel.append(&anno_scroll);
+    anno_panel.append(&input_bar);
+
+    let viewer_page = GtkBox::new(gtk::Orientation::Vertical, 0);
+    let viewer_body = GtkBox::new(gtk::Orientation::Horizontal, 0);
+    viewer_body.append(&pic_scroll);
+    viewer_body.append(&anno_panel);
+    viewer_page.append(&viewer_bar);
+    viewer_page.append(&viewer_body);
+
+    // ---------- Stack ----------
     let stack = Stack::new();
     stack.add_named(&login_card, Some("login"));
     stack.add_named(&library, Some("library"));
+    stack.add_named(&viewer_page, Some("viewer"));
 
     let window = ApplicationWindow::builder()
         .application(app)
@@ -271,39 +712,54 @@ fn build_ui(app: &Application) {
         .build();
     window.present();
 
-    // ---------- 主线程状态 ----------
-    let filter: Rc<RefCell<Filter>> = Rc::new(RefCell::new(Filter::default()));
-    let picture_map: Rc<RefCell<HashMap<String, gtk::Picture>>> = Rc::new(RefCell::new(HashMap::new()));
-    let load_gen: Arc<AtomicU64> = Arc::new(AtomicU64::new(0));
-    let client_state: Rc<RefCell<Option<ApiClient>>> = Rc::new(RefCell::new(None));
+    // ---------- 状态 ----------
+    let mut st = AppState {
+        client: Rc::new(RefCell::new(None)),
+        filter: Rc::new(RefCell::new(Filter::default())),
+        photos: Rc::new(RefCell::new(Vec::new())),
+        viewer: Rc::new(RefCell::new(Viewer::new())),
+        gen: Arc::new(AtomicU64::new(0)),
+        ui: ViewerUi {
+            pic: pic.clone(),
+            fixed: fixed.clone(),
+            draft: draft.clone(),
+            file_label: file_label.clone(),
+            hint: hint.clone(),
+            list: anno_list.clone(),
+            entry: entry.clone(),
+        },
+        anno_boxes: Rc::new(RefCell::new(Vec::new())),
+        picture_map: Rc::new(RefCell::new(HashMap::new())),
+        stack: stack.clone(),
+        grid: grid.clone(),
+        tx: {
+            // 占位，稍后替换（tx 在下方创建）
+            async_channel::unbounded::<UiMsg>().0
+        },
+    };
 
     let (tx, rx) = async_channel::unbounded::<UiMsg>();
-    let tx_loop = tx.clone();
+    st.tx = tx.clone();
+
+    // ---------- 消息循环 ----------
+    let st_loop = st.clone();
     let login_status_loop = login_status.clone();
     let cats_list_loop = cats_list.clone();
     let dates_list_loop = dates_list.clone();
-
-    // ---------- 消息循环 ----------
-    let stack_tx = stack.clone();
-    let grid_tx = grid.clone();
-    let pmap_tx = picture_map.clone();
-    let gen_tx = load_gen.clone();
-    let client_tx = client_state.clone();
-    let filter_tx = filter.clone();
-    let top_status_tx = top_status.clone();
+    let top_status_loop = top_status.clone();
+    let zoom_label_loop = zoom_label.clone();
     glib::spawn_future_local(async move {
         while let Ok(msg) = rx.recv().await {
             match msg {
                 UiMsg::LoginStatus(s) => login_status_loop.set_text(&s),
-                UiMsg::LibraryStatus(s) => top_status_tx.set_text(&s),
+                UiMsg::LibraryStatus(s) => top_status_loop.set_text(&s),
                 UiMsg::LoggedIn { client } => {
-                    *client_tx.borrow_mut() = Some(client.clone());
-                    stack_tx.set_visible_child_name("library");
-                    let f = filter_tx.borrow().clone();
-                    spawn_load_library(client, f, tx_loop.clone());
+                    *st_loop.client.borrow_mut() = Some(client.clone());
+                    st_loop.stack.set_visible_child_name("library");
+                    let f = st_loop.filter.borrow().clone();
+                    spawn_load_library(client, f, st_loop.tx.clone());
                 }
                 UiMsg::Library { dates, categories } => {
-                    // 日期侧栏（点击=按日期过滤，再点取消）
                     for d in &dates {
                         let row = Label::new(Some(d));
                         row.set_xalign(0.0);
@@ -311,25 +767,15 @@ fn build_ui(app: &Application) {
                         row.add_css_class("side-row");
                         let lb = ListBoxRow::new();
                         lb.set_child(Some(&row));
-                        let click_tx = tx_loop.clone();
-                        let click_f = filter_tx.clone();
+                        let click_f = st_loop.filter.clone();
                         let day = d.clone();
                         lb.connect_activate(move |_| {
                             let mut cur = click_f.borrow_mut();
-                            cur.date = if cur.date.as_deref() == Some(day.as_str()) {
-                                None
-                            } else {
-                                Some(day.clone())
-                            };
-                            drop(cur);
-                            let _ = click_tx.try_send(UiMsg::LibraryStatus("按日期过滤…".into()));
-                            // 触发重载：向自己发一个带 client 的消息不可行——用 client_state 由 loop 发起
+                            cur.date = if cur.date.as_deref() == Some(day.as_str()) { None } else { Some(day.clone()) };
                         });
                         dates_list_loop.append(&lb);
                     }
-                    // 分类侧栏（全部/未分类/各分类，含计数）
                     cats_list_loop.remove_all();
-                    // 全部
                     {
                         let row = Label::new(Some("● 全部"));
                         row.set_xalign(0.0);
@@ -337,15 +783,12 @@ fn build_ui(app: &Application) {
                         row.add_css_class("side-row");
                         let lb = ListBoxRow::new();
                         lb.set_child(Some(&row));
-                        let click_tx = tx_loop.clone();
-                        let click_f = filter_tx.clone();
+                        let click_f = st_loop.filter.clone();
                         lb.connect_activate(move |_| {
                             *click_f.borrow_mut() = Filter::default();
-                            let _ = click_tx.try_send(UiMsg::LibraryStatus("显示全部…".into()));
                         });
                         cats_list_loop.append(&lb);
                     }
-                    // 未分类
                     {
                         let row = Label::new(Some("● 未分类"));
                         row.set_xalign(0.0);
@@ -353,14 +796,11 @@ fn build_ui(app: &Application) {
                         row.add_css_class("side-row");
                         let lb = ListBoxRow::new();
                         lb.set_child(Some(&row));
-                        let click_tx = tx_loop.clone();
-                        let click_f = filter_tx.clone();
+                        let click_f = st_loop.filter.clone();
                         lb.connect_activate(move |_| {
                             let mut cur = click_f.borrow_mut();
                             cur.uncategorized = !cur.uncategorized;
                             cur.category_id = None;
-                            drop(cur);
-                            let _ = click_tx.try_send(UiMsg::LibraryStatus("未分类过滤…".into()));
                         });
                         cats_list_loop.append(&lb);
                     }
@@ -372,8 +812,7 @@ fn build_ui(app: &Application) {
                         row.add_css_class("side-row");
                         let lb = ListBoxRow::new();
                         lb.set_child(Some(&row));
-                        let click_tx = tx_loop.clone();
-                        let click_f = filter_tx.clone();
+                        let click_f = st_loop.filter.clone();
                         let cid = c.id.clone();
                         lb.connect_activate(move |_| {
                             let mut cur = click_f.borrow_mut();
@@ -381,57 +820,92 @@ fn build_ui(app: &Application) {
                             cur.date = None;
                             cur.category_id =
                                 if cur.category_id.as_deref() == Some(cid.as_str()) { None } else { Some(cid.clone()) };
-                            drop(cur);
-                            let _ = click_tx.try_send(UiMsg::LibraryStatus("切换分类过滤…".into()));
                         });
                         cats_list_loop.append(&lb);
                     }
                 }
                 UiMsg::Photos { items, replace } => {
                     if replace {
-                        grid_tx.remove_all();
-                        pmap_tx.borrow_mut().clear();
-                        load_gen.fetch_add(1, Ordering::SeqCst);
+                        st_loop.picture_map.borrow_mut().clear();
+                        *st_loop.photos.borrow_mut() = items.clone();
+                        st_loop.gen.fetch_add(1, Ordering::SeqCst);
+                        st_loop.grid.remove_all();
                     }
-                    let gen = load_gen.load(Ordering::SeqCst);
-                    for p in &items {
-                        let pic = gtk::Picture::new();
-                        pic.set_size_request(CELL_W, CELL_H);
-                        let name = p
-                            .object_key
-                            .rsplit('/')
-                            .next()
-                            .unwrap_or(&p.object_key)
-                            .to_string();
-                        let label = Label::new(Some(&name));
-                        label.add_css_class("photo-name");
-                        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-                        label.set_max_width_chars(18);
-                        let cell = GtkBox::new(gtk::Orientation::Vertical, 2);
-                        cell.append(&pic);
-                        cell.append(&label);
-                        grid_tx.append(&cell);
-                        pmap_tx.borrow_mut().insert(p.id.clone(), pic);
+                    let gen = st_loop.gen.load(Ordering::SeqCst);
+                    {
+                        let mut map = st_loop.picture_map.borrow_mut();
+                        for p in &items {
+                            let pic = gtk::Picture::new();
+                            pic.set_size_request(CELL_W, CELL_H);
+                            let name = p.object_key.rsplit('/').next().unwrap_or(&p.object_key).to_string();
+                            let label = Label::new(Some(&name));
+                            label.add_css_class("photo-name");
+                            label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                            label.set_max_width_chars(18);
+                            let cell = GtkBox::new(gtk::Orientation::Vertical, 2);
+                            cell.append(&pic);
+                            cell.append(&label);
+                            st_loop.grid.append(&cell);
+                            map.insert(p.id.clone(), pic);
+                        }
                     }
-                    if let Some(client) = client_tx.borrow().clone() {
+                    if let Some(client) = st_loop.client.borrow().clone() {
                         let ids: Vec<String> = items.iter().map(|p| p.id.clone()).collect();
-                        spawn_thumb_loader(client, ids, gen, gen_tx.clone(), tx_loop.clone());
+                        spawn_thumb_loader(client, ids, gen, st_loop.gen.clone(), st_loop.tx.clone());
                     }
                 }
                 UiMsg::Thumb { id, bytes } => {
-                    if let Ok(texture) = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)) {
-                        if let Some(pic) = picture_map.borrow().get(&id) {
+                    // 网格单元
+                    if let Ok(texture) = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes.clone())) {
+                        if let Some(pic) = st_loop.picture_map.borrow().get(&id) {
                             pic.set_paintable(Some(&texture));
                         }
+                        // 查看器同步回填
+                        let viewer_id = st_loop.viewer.borrow().current_id.clone();
+                        if viewer_id == id {
+                            st_loop.set_viewer_texture(&id, bytes);
+                            zoom_label_loop.set_text(&format!("{}%", (st_loop.viewer.borrow().zoom * 100.0) as i32));
+                        }
                     }
+                }
+                UiMsg::Annotations { photo_id, items } => {
+                    let is_current = st_loop.viewer.borrow().current_id == photo_id;
+                    if is_current {
+                        st_loop.viewer.borrow_mut().annotations = items.clone();
+                        st_loop.reposition_boxes();
+                        st_loop.refresh_anno_list();
+                    }
+                }
+                UiMsg::AnnoSaved { a } => {
+                    {
+                        let mut v = st_loop.viewer.borrow_mut();
+                        if let Some(editing) = v.editing.clone() {
+                            if let Some(existing) = v.annotations.iter_mut().find(|x| x.id == editing) {
+                                *existing = a.clone();
+                            }
+                            v.editing = None;
+                        } else {
+                            v.annotations.push(a.clone());
+                        }
+                        v.pending_region = None;
+                    }
+                    st_loop.ui.entry.set_text("");
+                    st_loop.ui.hint.set_text("批注已保存（服务端持久化）");
+                    st_loop.reposition_boxes();
+                    st_loop.refresh_anno_list();
+                }
+                UiMsg::AnnoDone(id) => {
+                    st_loop.viewer.borrow_mut().annotations.retain(|x| x.id != id);
+                    st_loop.ui.hint.set_text("批注已删除");
+                    st_loop.reposition_boxes();
+                    st_loop.refresh_anno_list();
+                }
+                UiMsg::AnnoFailed(e) => {
+                    st_loop.ui.hint.set_text(&format!("失败：{}", e));
                 }
             }
         }
     });
-
-    // ---------- 侧栏点击后的重载驱动：轮询 filter 变化代价高——改为在点击里直接发起 ----------
-    // （本骨架用「点击即发 UiMsg::LibraryStatus + 独立加载」的两段式会导致时序问题；
-    //   简化：点击处理里直接 spawn_load_library——需要 client，见下方三个 install 函数）
 
     // ---------- 登录按钮 ----------
     let tx_login = tx.clone();
@@ -468,8 +942,8 @@ fn build_ui(app: &Application) {
     });
 
     // ---------- 刷新按钮 ----------
-    let refresh_client = client_state.clone();
-    let refresh_filter = filter.clone();
+    let refresh_client = st.client.clone();
+    let refresh_filter = st.filter.clone();
     let refresh_tx = tx.clone();
     refresh_btn.connect_clicked(move |_| {
         if let Some(client) = refresh_client.borrow().clone() {
@@ -478,19 +952,141 @@ fn build_ui(app: &Application) {
         }
     });
 
-    // 注：分类/日期行点击的重载在 install_click_reload 中接线（避免上面闭包重复借 client_state）
-    install_click_reload(&cats_list, client_state.clone(), filter.clone(), tx.clone(), true);
-    install_click_reload(&dates_list, client_state.clone(), filter.clone(), tx.clone(), false);
+    // ---------- 侧栏行激活重载 ----------
+    install_click_reload(&cats_list, st.client.clone(), st.filter.clone(), tx.clone());
+    install_click_reload(&dates_list, st.client.clone(), st.filter.clone(), tx.clone());
+
+    // ---------- 网格双击/Enter → 查看器 ----------
+    let st_grid = st.clone();
+    grid.connect_child_activated(move |_, child| {
+        let index = child.index() as usize;
+        st_grid.open_viewer(index);
+    });
+
+    // ---------- 查看器拖拽画框 ----------
+    let st_drag = st.clone();
+    let drag = gtk::GestureDrag::new();
+    let pic_for_drag = pic.clone();
+    pic_for_drag.add_controller(drag.clone());
+    {
+        let st_d = st_drag.clone();
+        drag.connect_drag_begin(move |_, x, y| {
+            let mut v = st_d.viewer.borrow_mut();
+            if v.tex_w == 0 {
+                return;
+            }
+            v.pending_region = None;
+            drop(v);
+            st_d.ui.draft.set_visible(true);
+            drag_state_start(&st_d, x, y);
+        });
+    }
+    {
+        let st_d = st_drag.clone();
+        drag.connect_drag_update(move |_, dx, dy| {
+            drag_state_update(&st_d, dx, dy);
+        });
+    }
+    {
+        let st_d = st_drag.clone();
+        drag.connect_drag_end(move |_, dx, dy| {
+            drag_state_end(&st_d, dx, dy);
+        });
+    }
+
+    // ---------- 查看器按钮 ----------
+    let st_back = st.clone();
+    back_btn.connect_clicked(move |_| st_back.close_viewer());
+    let st_in = st.clone();
+    let zoom_label_in = zoom_label.clone();
+    zoom_in.connect_clicked(move |_| {
+        st_in.zoom(ZOOM_STEP);
+        zoom_label_in.set_text(&format!("{}%", (st_in.viewer.borrow().zoom * 100.0) as i32));
+    });
+    let st_out = st.clone();
+    let zoom_label_out = zoom_label.clone();
+    zoom_out.connect_clicked(move |_| {
+        st_out.zoom(1.0 / ZOOM_STEP);
+        zoom_label_out.set_text(&format!("{}%", (st_out.viewer.borrow().zoom * 100.0) as i32));
+    });
+    let st_reset = st.clone();
+    let zoom_label_reset = zoom_label.clone();
+    zoom_reset.connect_clicked(move |_| {
+        st_reset.zoom_reset();
+        zoom_label_reset.set_text("100%");
+    });
+
+    // ---------- 批注输入 ----------
+    let st_save = st.clone();
+    entry.connect_activate(move |_| st_save.save_pending());
+    let st_save2 = st.clone();
+    save_btn.connect_clicked(move |_| st_save2.save_pending());
+    let st_cancel = st.clone();
+    cancel_btn.connect_clicked(move |_| {
+        st_cancel.viewer.borrow_mut().pending_region = None;
+        st_cancel.viewer.borrow_mut().editing = None;
+        st_cancel.ui.entry.set_text("");
+        st_cancel.ui.hint.set_text("已取消");
+    });
+
+    // ---------- 全局键盘 ----------
+    let st_key = st.clone();
+    let zoom_label_key = zoom_label.clone();
+    let ek = EventControllerKey::new();
+    window.add_controller(ek.clone());
+    ek.connect_key_pressed(move |_, key, _, _| {
+        let in_viewer = st_key.stack.visible_child_name().as_deref() == Some("viewer");
+        if !in_viewer {
+            return glib::Propagation::Proceed;
+        }
+        match key {
+            gdk::Key::Escape => {
+                let has_pending = st_key.viewer.borrow().pending_region.is_some() || st_key.viewer.borrow().editing.is_some();
+                if has_pending {
+                    st_key.viewer.borrow_mut().pending_region = None;
+                    st_key.viewer.borrow_mut().editing = None;
+                    st_key.ui.entry.set_text("");
+                    st_key.ui.hint.set_text("已取消");
+                } else {
+                    st_key.close_viewer();
+                }
+                glib::Propagation::Stop
+            }
+            gdk::Key::Left => { st_key.navigate(-1); glib::Propagation::Stop }
+            gdk::Key::Right => { st_key.navigate(1); glib::Propagation::Stop }
+            gdk::Key::plus | gdk::Key::equal | gdk::Key::KP_Add => {
+                st_key.zoom(ZOOM_STEP);
+                zoom_label_key.set_text(&format!("{}%", (st_key.viewer.borrow().zoom * 100.0) as i32));
+                glib::Propagation::Stop
+            }
+            gdk::Key::minus | gdk::Key::KP_Subtract => {
+                st_key.zoom(1.0 / ZOOM_STEP);
+                zoom_label_key.set_text(&format!("{}%", (st_key.viewer.borrow().zoom * 100.0) as i32));
+                glib::Propagation::Stop
+            }
+            gdk::Key::_0 | gdk::Key::KP_0 => {
+                st_key.zoom_reset();
+                zoom_label_key.set_text("100%");
+                glib::Propagation::Stop
+            }
+            gdk::Key::n | gdk::Key::N => {
+                st_key.viewer.borrow_mut().pending_region = None; // 整图批注
+                st_key.ui.entry.grab_focus();
+                st_key.ui.hint.set_text("整图批注：输入内容后 Enter 保存");
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        }
+    });
+
 }
 
-/// 在 ListBox 行激活后追加一次库重载（先触发已注册的过滤变更，再拉新数据）。
-/// GTK 信号按注册顺序触发：行内 connect_activate 先改 filter，这里随后重载。
+/// 侧栏行激活 → 以当前 filter 重载库
 fn install_click_reload(
     list: &ListBox,
     client_state: Rc<RefCell<Option<ApiClient>>>,
     filter: Rc<RefCell<Filter>>,
     tx: async_channel::Sender<UiMsg>,
-    _is_category: bool,
 ) {
     list.connect_row_activated(move |_, _| {
         if let Some(client) = client_state.borrow().clone() {
@@ -498,4 +1094,55 @@ fn install_click_reload(
             spawn_load_library(client, f, tx.clone());
         }
     });
+}
+
+// ================= 拖拽画框状态 =================
+thread_local! {
+    static DRAG_START: RefCell<Option<(f64, f64)>> = const { RefCell::new(None) };
+}
+
+fn drag_state_start(st: &AppState, x: f64, y: f64) {
+    DRAG_START.with(|s| *s.borrow_mut() = Some((x, y)));
+    st.ui.fixed.move_(&st.ui.draft, x as f64, y as f64);
+    st.ui.draft.set_size_request(1, 1);
+}
+
+fn drag_state_update(st: &AppState, dx: f64, dy: f64) {
+    let Some((sx, sy)) = DRAG_START.with(|s| *s.borrow()) else { return };
+    let (x, y) = (sx.min(sx + dx), sy.min(sy + dy));
+    let (w, h) = (dx.abs().max(1.0), dy.abs().max(1.0));
+    st.ui.fixed.move_(&st.ui.draft, x as f64, y as f64);
+    st.ui.draft.set_size_request(w as i32, h as i32);
+}
+
+fn drag_state_end(st: &AppState, dx: f64, dy: f64) {
+    let Some((sx, sy)) = DRAG_START.with(|s| s.borrow_mut().take()) else { return };
+    st.ui.draft.set_visible(false);
+    let v = st.viewer.borrow();
+    if v.tex_w == 0 || v.tex_h == 0 {
+        return;
+    }
+    let (disp_w, disp_h) = (v.tex_w as f64 * v.zoom, v.tex_h as f64 * v.zoom);
+    drop(v);
+    let (ex, ey) = (sx + dx, sy + dy);
+    let (x0, y0, x1, y1) = (sx.min(ex), sy.min(ey), sx.max(ex), sy.max(ey));
+    if (x1 - x0) < 5.0 || (y1 - y0) < 5.0 {
+        // 拖拽太小 → 整图批注
+        st.viewer.borrow_mut().pending_region = None;
+        st.ui.hint.set_text("整图批注：输入内容后 Enter 保存");
+    } else {
+        let region = (
+            (x0 / disp_w).clamp(0.0, 1.0),
+            (y0 / disp_h).clamp(0.0, 1.0),
+            ((x1 - x0) / disp_w).clamp(0.01, 1.0),
+            ((y1 - y0) / disp_h).clamp(0.01, 1.0),
+        );
+        st.viewer.borrow_mut().pending_region = Some(region);
+        st.viewer.borrow_mut().editing = None;
+        st.ui.hint.set_text(&format!(
+            "区域批注 {:.0}%×{:.0}%：输入内容后 Enter 保存",
+            region.2 * 100.0, region.3 * 100.0
+        ));
+    }
+    st.ui.entry.grab_focus();
 }
