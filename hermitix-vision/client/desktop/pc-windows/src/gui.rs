@@ -618,6 +618,14 @@ fn region_of(annos: &[Annotation], id: &str) -> Option<(f64, f64, f64, f64)> {
 }
 
 pub fn build_ui(app: &Application) {
+    // 单实例防重入（用户裁定 2026-11-21：不允许双窗口）——重复启动时唤起既有窗口而非新建
+    if !app.windows().is_empty() {
+        if let Some(existing) = app.windows().first() {
+            existing.present();
+        }
+        return;
+    }
+
     // ---------- 深色主题 ----------
     let css = gtk::CssProvider::new();
     let css_data: &str = r#"
