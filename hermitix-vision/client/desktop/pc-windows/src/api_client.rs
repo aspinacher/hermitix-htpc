@@ -289,6 +289,31 @@ impl ApiClient {
         Ok((photo, reused))
     }
 
+    /// 上传图片（VC-11/VI-11）：raw body + ?filename=，返回入库照片
+    pub async fn upload(&self, filename: &str, bytes: Vec<u8>) -> Result<Photo, String> {
+        let resp = self
+            .http
+            .post(format!(
+                "{}/api/vision/upload?filename={}",
+                self.base,
+                encodeURIComponent(filename)
+            ))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Content-Type", "application/octet-stream")
+            .body(bytes)
+            .send()
+            .await
+            .map_err(|e| format!("上传失败：{}", e))?;
+        let json: serde_json::Value = resp
+            .json()
+            .await
+            .map_err(|e| format!("响应解析失败：{}", e))?;
+        if json["code"].as_str() != Some("ok") {
+            return Err(json["message"].as_str().unwrap_or("上传被拒绝").to_string());
+        }
+        Ok(serde_json::from_value(json["data"].clone()).map_err(|e| format!("解析失败：{}", e))?)
+    }
+
     /// 修改批注正文
     pub async fn update_annotation(&self, annotation_id: &str, body: &str) -> Result<Annotation, String> {
         let data = self
@@ -315,4 +340,19 @@ impl ApiClient {
         }
         Ok(())
     }
+}
+
+/// 查询参数值编码（等价 JS encodeURIComponent）
+fn encodeURIComponent(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        let c = b as char;
+        let unreserved = c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' || c == '!' || c == '~' || c == '*' || c == '\'' || c == '(' || c == ')';
+        if unreserved {
+            out.push(c);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
 }

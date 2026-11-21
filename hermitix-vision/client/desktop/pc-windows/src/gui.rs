@@ -12,6 +12,7 @@ use crate::config;
 
 use gtk4 as gtk;
 use gtk::gdk;
+use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{
@@ -605,6 +606,44 @@ impl AppState {
             });
         });
     }
+
+    /// 拖拽/对话框上传（VC-11/VI-11）：逐个上传 → 进度反馈 → 完成后刷新库
+    fn upload_files(&self, files: Vec<(String, Vec<u8>)>) {
+        if files.is_empty() {
+            return;
+        }
+        let Some(client) = self.client.borrow().clone() else { return };
+        let filter = self.filter.borrow().clone();
+        let tx = self.tx.clone();
+        let total = files.len();
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            rt.block_on(async move {
+                let mut ok = 0usize;
+                let mut fail = 0usize;
+                for (i, (name, bytes)) in files.into_iter().enumerate() {
+                    let _ = tx.try_send(UiMsg::LibraryStatus(format!(
+                        "上传中 {}/{}：{}",
+                        i + 1,
+                        total,
+                        name
+                    )));
+                    match client.upload(&name, bytes).await {
+                        Ok(_) => ok += 1,
+                        Err(e) => {
+                            fail += 1;
+                            let _ = tx.try_send(UiMsg::LibraryStatus(format!("上传失败 {}: {}", name, e)));
+                        }
+                    }
+                }
+                let _ = tx.try_send(UiMsg::LibraryStatus(format!("上传完成：成功 {} 失败 {}", ok, fail)));
+                spawn_load_library(client, filter, tx);
+            });
+        });
+    }
 }
 
 fn region_of(annos: &[Annotation], id: &str) -> Option<(f64, f64, f64, f64)> {
@@ -709,8 +748,10 @@ pub fn build_ui(app: &Application) {
     top_status.set_xalign(0.0);
     let refresh_btn = Button::with_label("刷新");
     let select_all_btn = Button::with_label("全选");
+    let upload_btn = Button::with_label("上传");
     topbar.append(&top_title);
     topbar.append(&top_status);
+    topbar.append(&upload_btn);
     topbar.append(&select_all_btn);
     topbar.append(&refresh_btn);
 
@@ -1120,6 +1161,81 @@ pub fn build_ui(app: &Application) {
             });
         });
     });
+
+    // ---------- 拖拽上传（VC-11） + 上传按钮文件对话框 ----------
+    {
+        let st_up = st.clone();
+        let collect_and_upload = |files: Vec<gio::File>, st: &AppState, tx: &async_channel::Sender<UiMsg>| {
+            let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+            for f in files {
+                let path = f.path();
+                let Some(path) = path else { continue };
+                let name = path
+                    .file_name()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "upload.img".into());
+                let ext = path
+                    .extension()
+                    .map(|e| e.to_string_lossy().to_lowercase())
+                    .unwrap_or_default();
+                let ok_ext = ["jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "tiff"].contains(&ext.as_str());
+                if !ok_ext {
+                    let _ = tx.try_send(UiMsg::LibraryStatus(format!("跳过非图片：{}", name)));
+                    continue;
+                }
+                match std::fs::read(&path) {
+                    Ok(bytes) => entries.push((name, bytes)),
+                    Err(e) => {
+                        let _ = tx.try_send(UiMsg::LibraryStatus(format!("读取失败 {}: {}", name, e)));
+                    }
+                }
+            }
+            st.upload_files(entries);
+        };
+
+        // 拖拽：接受 gio::File（多选拼 GdkFileList）
+        let drop = gtk::DropTarget::new(gio::File::static_type(), gdk::DragAction::COPY);
+        let st_drop = st_up.clone();
+        let tx_drop = tx.clone();
+        drop.connect_drop(move |_, value, _x, _y| {
+            let mut files: Vec<gio::File> = Vec::new();
+            if let Ok(list) = value.get::<gdk::FileList>() {
+                files.extend(list.files());
+            } else if let Ok(single) = value.get::<gio::File>() {
+                files.push(single);
+            }
+            if files.is_empty() {
+                return false;
+            }
+            collect_and_upload(files, &st_drop, &tx_drop);
+            true
+        });
+        grid_scroll.add_controller(drop);
+
+        // 上传按钮：文件对话框（多选）
+        let st_dlg = st.clone();
+        let tx_dlg = tx.clone();
+        let win_for_dlg = window.clone();
+        upload_btn.connect_clicked(move |_| {
+            let dialog = gtk::FileDialog::new();
+            let st_d = st_dlg.clone();
+            let tx_d = tx_dlg.clone();
+            let win = win_for_dlg.clone();
+            dialog.open_multiple(Some(&win), None::<&gio::Cancellable>, move |result: Result<gio::ListModel, glib::Error>| {
+                if let Ok(list) = result {
+                    let mut files: Vec<gio::File> = Vec::new();
+                    for i in 0..list.n_items() {
+                        if let Some(item) = list.item(i) {
+                            if let Ok(f) = item.downcast::<gio::File>() {
+                                files.push(f);
+                            }
+                        }
+                    }
+                    collect_and_upload(files, &st_d, &tx_d);
+                }
+            });
+        });
+    }
 
     // ---------- 全选按钮（VC-7） ----------
     {
