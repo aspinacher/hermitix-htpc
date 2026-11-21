@@ -5,26 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hermitix 控制台</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; margin: 0; background: #f5f6f8; color: #1c1e21; }
-  header { background: #1f2937; color: #fff; padding: 12px 20px; display: flex; gap: 16px; align-items: center; }
-  header h1 { font-size: 16px; margin: 0 auto 0 0; }
-  header nav a { color: #d1d5db; text-decoration: none; margin-right: 12px; }
-  header nav a.active { color: #fff; font-weight: 600; }
-  main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
-  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px 20px; margin-bottom: 16px; }
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; margin: 0; background: #0b1220; color: #e2e8f0; min-height: 100vh; }
+  header { background: #101a30; border-bottom: 1px solid #1e293b; padding: 0 24px; height: 56px; display: flex; gap: 18px; align-items: center; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 12px rgba(0,0,0,.4); }
+  header h1 { font-size: 17px; margin: 0 auto 0 0; color: #7dd3fc; letter-spacing: 1px; }
+  header nav a { color: #94a3b8; text-decoration: none; padding: 7px 13px; border-radius: 8px; font-size: 14px; }
+  header nav a:hover { color: #e2e8f0; background: #1a2740; }
+  header nav a.active { color: #38bdf8; background: #16283f; font-weight: 600; }
+  main { max-width: 1080px; margin: 28px auto; padding: 0 20px; }
+  .card { background: #131d33; border: 1px solid #1e293b; border-radius: 14px; padding: 20px 24px; margin-bottom: 18px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+  .card h2 { margin: 0 0 14px; font-size: 16px; color: #7dd3fc; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #e5e7eb; }
-  .ok { color: #16a34a; font-weight: 600; }
-  .down { color: #dc2626; font-weight: 600; }
-  input { padding: 8px 10px; margin: 4px 0; width: 260px; border: 1px solid #d1d5db; border-radius: 6px; }
-  button { padding: 8px 16px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; }
-  button.ghost { background: transparent; color: #d1d5db; }
-  .msg { margin-left: 12px; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #1e293b; }
+  th { color: #94a3b8; font-weight: 500; font-size: 13px; }
+  .ok { color: #34d399; font-weight: 600; }
+  .down { color: #f87171; font-weight: 600; }
+  input, select { padding: 9px 12px; margin: 4px 6px 4px 0; width: 260px; border: 1px solid #26334d; border-radius: 8px; background: #0b1425; color: #e2e8f0; }
+  input:focus { outline: none; border-color: #38bdf8; }
+  button { padding: 9px 18px; border: 0; border-radius: 8px; background: linear-gradient(135deg,#0ea5e9,#2563eb); color: #fff; cursor: pointer; font-size: 14px; margin: 4px 6px 4px 0; }
+  button:hover { filter: brightness(1.15); }
+  button.ghost { background: transparent; color: #94a3b8; border: 1px solid #26334d; }
+  .msg { margin-left: 12px; font-size: 13px; color: #fbbf24; }
   .hide { display: none; }
-  pre { background: #f3f4f6; padding: 8px; border-radius: 6px; overflow: auto; font-size: 12px; }
-</style>
-<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  pre { background: #0b1425; padding: 12px; border-radius: 8px; overflow: auto; font-size: 13px; color: #cbd5e1; }
+  /* 登录页全屏居中 */
+  #view-login { max-width: 400px; margin: 14vh auto; text-align: center; padding: 28px 32px; }
+  #view-login h2 { font-size: 20px; margin-bottom: 18px; }
+  #view-login input { width: 100%; margin: 8px 0; }
+  #view-login button { width: 100%; margin-top: 14px; padding: 11px; font-size: 15px; }
+  #view-login .msg { display: block; margin: 10px 0 0; }
+<script src="marked.min.js" defer></script>
 </head>
 <body>
 <header>
@@ -88,8 +99,16 @@
       <h2>照片时间线</h2>
       <button onclick="scanPhotos()">扫描照片库</button>
       <select id="dateSel" style="padding:8px;margin-left:12px" onchange="loadPhotos()"><option value="">全部日期</option></select>
+      <select id="catSel" style="padding:8px" onchange="loadPhotos()"><option value="">全部分类</option></select>
+      <button class="ghost" onclick="document.getElementById('photoUpload').click()">上传图片</button>
+      <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" onchange="uploadPhotos(this)">
+      <span class="msg" id="uploadMsg"></span>
       <span class="msg" id="photoMsg"></span>
       <div id="photoGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:10px"></div>
+      <div id="photoDetail" class="card hide" style="margin-top:12px">
+        <h2>照片详情</h2>
+        <div id="detailBody" style="font-size:13px;line-height:1.9"></div>
+      </div>
     </div>
     <div class="card">
       <h2>相册</h2>
@@ -331,12 +350,24 @@ async function loadDates() {
     const o = document.createElement("option"); o.value = d; o.textContent = d; sel.appendChild(o);
   });
   if (keep) sel.value = keep;
+  loadCategories();
   loadPhotos();
   loadAlbums();
 }
+async function loadCategories() {
+  const { resp, body } = await api("/api/vision/categories");
+  const sel = $("catSel");
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">全部分类</option>';
+  if (resp.ok) (body.data || []).forEach(c => {
+    const o = document.createElement("option"); o.value = c.id; o.textContent = c.name + " (" + c.photoCount + ")"; sel.appendChild(o);
+  });
+  if (keep) sel.value = keep;
+}
 async function loadPhotos() {
   const d = $("dateSel").value;
-  const { resp, body } = await api("/api/vision/photos?limit=24" + (d ? "&date=" + d : ""));
+  const c = $("catSel").value;
+  const { resp, body } = await api("/api/vision/photos?limit=24" + (d ? "&date=" + d : "") + (c ? "&categoryId=" + c : ""));
   const grid = $("photoGrid");
   grid.innerHTML = "";
   if (!resp.ok) { $("photoMsg").textContent = "加载失败 (HTTP " + resp.status + ")"; return; }
@@ -350,7 +381,7 @@ async function loadPhotos() {
     api("/api/vision/photo/" + p.id + "/thumb").then(({ resp: r2, body: b2 }) => {
       if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
     });
-    img.onclick = () => window.open(img.src, "_blank");
+    img.onclick = () => showDetail(p.id);
     const cap = document.createElement("div");
     cap.style.cssText = "font-size:12px;padding:4px";
     cap.textContent = (p.takenAt || "").replace("T", " ").slice(0, 16);
@@ -361,6 +392,62 @@ async function loadPhotos() {
     cell.appendChild(img); cell.appendChild(cap); cell.appendChild(add);
     grid.appendChild(cell);
   });
+}
+async function showDetail(id) {
+  const { resp, body } = await api("/api/vision/photo/" + id);
+  const panel = $("photoDetail");
+  panel.classList.remove("hide");
+  const el = $("detailBody");
+  el.innerHTML = "";
+  if (!resp.ok) { el.textContent = "加载失败 (HTTP " + resp.status + ")"; return; }
+  const d = body.data || {};
+  const img = document.createElement("img");
+  img.style.cssText = "max-width:100%;max-height:420px;border-radius:6px;display:block";
+  api("/api/vision/photo/" + id + "/thumb").then(({ resp: r2, body: b2 }) => {
+    if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
+  });
+  el.appendChild(img);
+  const cats = (d.categories || []).map(c => c.name).join("、") || "无";
+  const meta = document.createElement("div");
+  meta.textContent = "文件：" + (d.photo ? d.photo.objectKey : "") + "  ·  分类：" + cats;
+  el.appendChild(meta);
+  const annos = d.annotations || [];
+  const title = document.createElement("div");
+  title.style.cssText = "margin-top:8px;font-weight:600";
+  title.textContent = "批注（" + annos.length + " 条）";
+  el.appendChild(title);
+  if (!annos.length) {
+    const none = document.createElement("div");
+    none.textContent = "暂无批注";
+    none.style.cssText = "color:#94a3b8";
+    el.appendChild(none);
+  }
+  annos.forEach(a => {
+    const row = document.createElement("div");
+    const pos = (a.regionX != null && a.regionY != null)
+      ? " @(" + Math.round(a.regionX * 100) + "%," + Math.round(a.regionY * 100) + "%)" : "";
+    row.textContent = "• " + (a.regionX != null ? "[区域" + pos + "] " : "[整图] ") + a.body;
+    el.appendChild(row);
+  });
+}
+async function uploadPhotos(input) {
+  const files = Array.from(input.files || []);
+  if (!files.length) return;
+  let ok = 0, fail = 0;
+  for (const f of files) {
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const resp = await fetch("/api/vision/upload?filename=" + encodeURIComponent(f.name), {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream", "Authorization": "Bearer " + token },
+        body: bytes
+      });
+      resp.ok ? ok++ : fail++;
+    } catch (e) { fail++; }
+  }
+  $("uploadMsg").textContent = "上传完成：成功 " + ok + " 失败 " + fail;
+  input.value = "";
+  loadDates();
 }
 async function scanPhotos() {
   $("photoMsg").textContent = "扫描中…";
@@ -395,6 +482,7 @@ async function addToAlbum(photoId) {
   if (!albumId) { $("photoMsg").textContent = "请先选择相册"; return; }
   const { resp } = await api("/api/vision/albums/" + albumId + "/photos", { method: "POST", body: JSON.stringify({ photoId }) });
   $("photoMsg").textContent = resp.ok ? "已加入相册" : "加入失败 (HTTP " + resp.status + ")";
+}
 let currentBook = null;
 async function loadShelf() {
   const q = $("bookQuery") ? $("bookQuery").value : "";
@@ -456,7 +544,7 @@ let epubBook = null;
 function renderEpub(url, cfi, percent) {
   if (!window.ePub) {
     const s = document.createElement("script");
-    s.src = "https://cdn.jsdelivr.net/npm/epubjs@0.3.93/dist/epub.min.js";
+    s.src = "epub.min.js";
     s.onload = () => renderEpub(url, cfi, percent);
     document.head.appendChild(s);
     return;
@@ -477,6 +565,7 @@ function reportProgress(position, percent) {
   api("/api/books/" + currentBook.id + "/progress", {
     method: "PUT", body: JSON.stringify({ position: String(position), percent: percent })
   });
+}
 let learnDecks = [];
 let dueCards = [];
 let dueIndex = 0;
@@ -540,6 +629,7 @@ async function createDeck() {
   if (!name) return;
   const { resp } = await api("/api/learn/decks", { method: "POST", body: JSON.stringify({ name }) });
   if (resp.ok) { $("deckName").value = ""; loadLearn(); }
+}
 async function loadDocs() {
   const q = $("docQuery").value;
   const { resp, body } = await api("/api/docs?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
