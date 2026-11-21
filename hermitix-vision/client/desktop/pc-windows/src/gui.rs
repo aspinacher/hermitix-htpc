@@ -755,6 +755,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let select_all_btn = Button::with_label(&tr("select_all"));
     let upload_btn = Button::with_label(&tr("upload"));
     let export_btn = Button::with_label(&tr("export"));
+    let sidebar_btn = Button::with_label(&tr("sidebar_toggle"));
     let view_btn = Button::with_label(&trf("view_label", &[&tr("view_medium")]));
     let account_btn = Button::with_label(&tr("account"));
     let search_entry = Entry::new();
@@ -765,6 +766,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     topbar.append(&top_status);
     topbar.append(&view_btn);
     topbar.append(&export_btn);
+    topbar.append(&sidebar_btn);
     topbar.append(&upload_btn);
     topbar.append(&select_all_btn);
     topbar.append(&account_btn);
@@ -789,6 +791,9 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let dates_list = ListBox::new();
     let dates_scroll = ScrolledWindow::builder().child(&dates_list).height_request(150).build();
 
+    if config::get_setting("sidebar").as_deref() == Some("off") {
+        side.set_visible(false);
+    }
     side.append(&cats_title);
     side.append(&cats_scroll);
     side.append(&dates_title);
@@ -1322,6 +1327,17 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             if let Some(client) = vw_client.borrow().clone() {
                 spawn_load_library(client, vw_filter.borrow().clone(), vw_tx.clone());
             }
+        });
+    }
+
+    // ---------- 侧栏折叠 ----------
+    {
+        let sb_side = side.clone();
+        let sb_btn = sidebar_btn.clone();
+        sidebar_btn.connect_clicked(move |_| {
+            let vis = !sb_side.is_visible();
+            sb_side.set_visible(vis);
+            config::set_setting("sidebar", if vis { "on" } else { "off" });
         });
     }
 

@@ -56,6 +56,7 @@ pub fn init_table() {
         ("server_addr", ("服务端地址", "伺服器位址", "Server address")),
         ("username", ("用户名", "使用者名稱", "Username")),
         ("password", ("密码", "密碼", "Password")),
+        ("sidebar_toggle", ("侧栏", "側欄", "Sidebar")),
         ("export", ("导出", "匯出", "Export")),
         ("export_done", ("导出完成：{} 张 → {}", "匯出完成：{} 張 → {}", "Exported {} to {}")),
         ("export_sel", ("先选中图片", "先選中圖片", "Select photos first")),

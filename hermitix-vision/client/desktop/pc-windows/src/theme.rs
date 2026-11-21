@@ -62,6 +62,13 @@ window {{ background: {bg}; }}
 .photo-name {{ font-size: 11px; color: {name_ink}; }}
 .photo-anno {{ font-size: 11px; color: #ffd27d; }}
 .side-row {{ padding: 4px 8px; color: {ink}; }}
+label {{ color: {ink}; }}
+listbox, listboxrow {{ background: {card}; color: {ink}; }}
+listboxrow:hover {{ background: {hover}; }}
+entry, text {{ color: {input_ink}; background: {input_bg}; caret-color: {accent}; }}
+entry:focus {{ border-color: {accent}; }}
+topbar, .topbar, .viewer-bar {{ background: {card}; }}
+.headerbar {{ background: {card}; color: {ink}; }}
 .side-row:hover {{ background: {hover}; }}
 .selected-row {{ background: {sel}; }}
 .hv-sep {{ background: {border}; min-height: 1px; }}
