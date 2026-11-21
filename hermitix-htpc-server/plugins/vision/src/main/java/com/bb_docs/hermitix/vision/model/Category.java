@@ -10,6 +10,9 @@ public class Category {
     private java.time.LocalDateTime createdAt;
     private long photoCount;
 
+    /** v2：归属图库 */
+    private String galleryId;
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public String getUserId() { return userId; }
@@ -24,4 +27,6 @@ public class Category {
     public void setCreatedAt(java.time.LocalDateTime createdAt) { this.createdAt = createdAt; }
     public long getPhotoCount() { return photoCount; }
     public void setPhotoCount(long photoCount) { this.photoCount = photoCount; }
+    public String getGalleryId() { return galleryId; }
+    public void setGalleryId(String galleryId) { this.galleryId = galleryId; }
 }

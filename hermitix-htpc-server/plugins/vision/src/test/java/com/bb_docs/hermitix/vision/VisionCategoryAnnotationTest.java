@@ -46,7 +46,7 @@ class VisionCategoryAnnotationTest {
         photos = data.mapper(PhotoMapper.class);
         cats = data.mapper(CategoryMapper.class);
         annos = data.mapper(AnnotationMapper.class);
-        List<Photo> all = photos.timeline(null, 10, 0);
+        List<Photo> all = photos.timeline(gid(), null, 10, 0);
         p1 = all.stream().filter(p -> "jpg".equals(p.getFormat())).findFirst().orElseThrow().getId();
         p2 = all.stream().filter(p -> "png".equals(p.getFormat())).findFirst().orElseThrow().getId();
     }
@@ -174,38 +174,43 @@ class VisionCategoryAnnotationTest {
         cats.insertPhotoLink(UUID.randomUUID().toString(), cat.getId(), p1);
 
         // 分类过滤：只回 p1
-        List<Photo> byCat = photos.timelineFiltered(null, cat.getId(), null, null, null, null, null, 10, 0);
+        List<Photo> byCat = photos.timelineFiltered(gid(), null, cat.getId(), null, null, null, null, null, 10, 0);
         assertEquals(1, byCat.size());
         assertEquals(p1, byCat.get(0).getId());
 
         // 未分类过滤：只回 p2
-        List<Photo> uncategorized = photos.timelineFiltered(null, null, true, null, null, null, null, 10, 0);
+        List<Photo> uncategorized = photos.timelineFiltered(gid(), null, null, true, null, null, null, null, 10, 0);
         assertEquals(1, uncategorized.size());
         assertEquals(p2, uncategorized.get(0).getId());
 
         // 分类+未分类 同时给 → 语义矛盾，应为空
-        List<Photo> contradiction = photos.timelineFiltered(null, cat.getId(), true, null, null, null, null, 10, 0);
+        List<Photo> contradiction = photos.timelineFiltered(gid(), null, cat.getId(), true, null, null, null, null, 10, 0);
         assertEquals(0, contradiction.size());
 
         // 格式过滤
-        List<Photo> byFormat = photos.timelineFiltered(null, null, null, null, null, "png", null, 10, 0);
+        List<Photo> byFormat = photos.timelineFiltered(gid(), null, null, null, null, null, "png", null, 10, 0);
         assertEquals(1, byFormat.size());
         assertEquals(p2, byFormat.get(0).getId());
 
         // 文件名关键词（object_key LIKE）
-        List<Photo> byQ = photos.timelineFiltered(null, null, null, null, null, null, "0002", 10, 0);
+        List<Photo> byQ = photos.timelineFiltered(gid(), null, null, null, null, null, null, "0002", 10, 0);
         assertEquals(1, byQ.size());
         assertEquals(p2, byQ.get(0).getId());
 
         // 时间范围：两端都取到 → 全量；起点抬一天 → 空
-        String date = photos.timeline(null, 10, 0).get(0).getTakenAt().toLocalDate().toString();
-        List<Photo> inRange = photos.timelineFiltered(null, null, null, date, date, null, null, 10, 0);
+        String date = photos.timeline(gid(), null, 10, 0).get(0).getTakenAt().toLocalDate().toString();
+        List<Photo> inRange = photos.timelineFiltered(gid(), null, null, null, date, date, null, null, 10, 0);
         assertEquals(2, inRange.size());
-        List<Photo> afterAll = photos.timelineFiltered(null, null, null, "2999-01-01", null, null, null, 10, 0);
+        List<Photo> afterAll = photos.timelineFiltered(gid(), null, null, null, "2999-01-01", null, null, null, 10, 0);
         assertEquals(0, afterAll.size());
 
         // 筛选条件下的日期清单与网格一致
-        List<String> dates = photos.datesFiltered(cat.getId(), null, null, null, null, null);
+        List<String> dates = photos.datesFiltered(gid(), cat.getId(), null, null, null, null, null);
         assertEquals(1, dates.size());
+    }
+
+    /** v2：扫描自动创建的默认图库 id（图库作用域查询用） */
+    private String gid() {
+        return data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class).findDefault("u1").getId();
     }
 }

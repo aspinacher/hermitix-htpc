@@ -60,7 +60,7 @@ class VisionUploadThumbTest {
     void uploadInsertsAndGeneratesThumb() throws IOException {
         VisionUploadService upload = new VisionUploadService(data, (k, b, t) -> written.put(k, b), 50_000_000L);
         byte[] body = pngBytes(1024, 768);
-        Photo p = upload.upload("截图测试(1).png", body, "u1");
+        Photo p = upload.upload("截图测试(1).png", body, "u1", null);
 
         assertTrue(p.getObjectKey().startsWith("photos/upload/"), "上传对象归 upload 前缀: " + p.getObjectKey());
         assertTrue(p.getObjectKey().endsWith("截图测试(1).png"), "文件名保留: " + p.getObjectKey());
@@ -88,14 +88,14 @@ class VisionUploadThumbTest {
     @DisplayName("上传校验：非法扩展名 / 超限 / 路径穿越清洗")
     void uploadValidation() throws IOException {
         VisionUploadService strict = new VisionUploadService(data, (k, b, t) -> written.put(k, b), 10L);
-        assertThrows(IllegalArgumentException.class, () -> strict.upload("readme.txt", new byte[]{1}, "u1"));
-        assertThrows(IllegalArgumentException.class, () -> strict.upload("big.png", pngBytes(8, 8), "u1"),
+        assertThrows(IllegalArgumentException.class, () -> strict.upload("readme.txt", new byte[]{1}, "u1", null));
+        assertThrows(IllegalArgumentException.class, () -> strict.upload("big.png", pngBytes(8, 8), "u1", null),
                 "8 字节内容 > 10 上限？8<10 应通过——用更大字节验证");
         assertThrows(IllegalArgumentException.class,
-                () -> strict.upload("big.png", new byte[11], "u1"), "超过 10 字节上限");
+                () -> strict.upload("big.png", new byte[11], "u1", null), "超过 10 字节上限");
 
         VisionUploadService normal = new VisionUploadService(data, (k, b, t) -> written.put(k, b), 50_000_000L);
-        Photo p = normal.upload("..\\..\\evil\\name.png", pngBytes(4, 4), "u1");
+        Photo p = normal.upload("..\\..\\evil\\name.png", pngBytes(4, 4), "u1", null);
         assertTrue(!p.getObjectKey().contains(".."), "路径穿越已清洗: " + p.getObjectKey());
     }
 
@@ -109,7 +109,7 @@ class VisionUploadThumbTest {
                 (k, b, t) -> written.put(k, b));
         VisionScanService.Result r = scan.scan(null, "u1");
         assertEquals(1, r.added());
-        Photo row = photos.timeline(null, 10, 0).get(0);
+        Photo row = photos.timeline(data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class).findDefault("u1").getId(), null, 10, 0).get(0);
         assertNotNull(row.getThumbKey(), "扫描新增照片应生成缩略图");
         assertEquals(VisionThumbService.thumbKeyOf(row.getObjectKey()), row.getThumbKey());
         assertNotNull(written.get(row.getThumbKey()));
@@ -126,7 +126,7 @@ class VisionUploadThumbTest {
                 key -> new ByteArrayInputStream(new byte[]{0, 1, 2, 3}),
                 (k, b, t) -> written.put(k, b));
         scan.scan(null, "u1");
-        Photo row = photos.timeline(null, 10, 0).get(0);
+        Photo row = photos.timeline(data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class).findDefault("u1").getId(), null, 10, 0).get(0);
         assertNull(row.getThumbKey(), "不可解码 → 无缩略图（thumb 端点回退原图）");
     }
 }

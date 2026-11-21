@@ -56,7 +56,7 @@ class VisionScanServiceTest {
         assertEquals(1, r.skipped());
         assertEquals(2, data.mapper(PhotoMapper.class).count());
 
-        List<Photo> items = data.mapper(PhotoMapper.class).timeline(null, 10, 0);
+        List<Photo> items = data.mapper(PhotoMapper.class).timeline(gid(), null, 10, 0);
         assertEquals(2, items.size());
         Photo p = items.get(0);
         assertNotNull(p.getTakenAt(), "EXIF 缺失时回退 lastModified");
@@ -78,11 +78,11 @@ class VisionScanServiceTest {
     @DisplayName("时间线：按日期过滤生效")
     void timelineFiltersByDate() {
         scan.scan(null, "u1");
-        List<Photo> all = data.mapper(PhotoMapper.class).timeline(null, 10, 0);
+        List<Photo> all = data.mapper(PhotoMapper.class).timeline(gid(), null, 10, 0);
         String date = all.get(0).getTakenAt().toLocalDate().toString();
-        List<Photo> filtered = data.mapper(PhotoMapper.class).timeline(date, 10, 0);
+        List<Photo> filtered = data.mapper(PhotoMapper.class).timeline(gid(), date, 10, 0);
         assertEquals(2, filtered.size());
-        List<Photo> none = data.mapper(PhotoMapper.class).timeline("1999-01-01", 10, 0);
+        List<Photo> none = data.mapper(PhotoMapper.class).timeline(gid(), "1999-01-01", 10, 0);
         assertEquals(0, none.size());
     }
 
@@ -98,5 +98,10 @@ class VisionScanServiceTest {
         VisionScanService.Result r = scan.scan(null, "u1");
         assertEquals(0, r.added(), "不重复插入");
         assertEquals(0, r.refreshed(), "无 EXIF 内容时不可补齐 → 不触发刷新（幂等）");
+    }
+
+    /** v2：扫描自动创建的默认图库 id（图库作用域查询用） */
+    private String gid() {
+        return data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class).findDefault("u1").getId();
     }
 }

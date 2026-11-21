@@ -7,7 +7,7 @@
     </select>
 
     <select id="findByKeys" resultType="com.bb_docs.hermitix.vision.model.Photo">
-        SELECT id, object_key, file_size, width, height, taken_at FROM vision_photo WHERE object_key IN
+        SELECT id, object_key, file_size, width, height, taken_at, gallery_id FROM vision_photo WHERE object_key IN
         <foreach collection="keys" item="k" open="(" separator="," close=")">#{k}</foreach>
     </select>
 
@@ -22,14 +22,15 @@
         SELECT p.*, <include refid="aggColumns"/>
         FROM vision_photo p
         <where>
-            <if test="date != null and date != ''"> DATE(p.taken_at) = #{date} </if>
+            p.gallery_id = #{galleryId}
+            <if test="date != null and date != ''"> AND DATE(p.taken_at) = #{date} </if>
         </where>
         ORDER BY p.taken_at DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
     <select id="dates" resultType="string">
-        SELECT DISTINCT DATE(taken_at) FROM vision_photo WHERE taken_at IS NOT NULL ORDER BY 1 DESC
+        SELECT DISTINCT DATE(taken_at) FROM vision_photo WHERE gallery_id = #{galleryId} AND taken_at IS NOT NULL ORDER BY 1 DESC
     </select>
 
     <sql id="visionFilters">
@@ -53,7 +54,8 @@
         SELECT p.*, <include refid="aggColumns"/>
         FROM vision_photo p
         <where>
-            <if test="date != null and date != ''"> DATE(p.taken_at) = #{date} </if>
+            p.gallery_id = #{galleryId}
+            <if test="date != null and date != ''"> AND DATE(p.taken_at) = #{date} </if>
             <include refid="visionFilters"/>
         </where>
         ORDER BY p.taken_at DESC
@@ -63,7 +65,7 @@
     <select id="datesFiltered" resultType="string">
         SELECT DISTINCT DATE(p.taken_at) FROM vision_photo p
         <where>
-            p.taken_at IS NOT NULL
+            p.gallery_id = #{galleryId} AND p.taken_at IS NOT NULL
             <include refid="visionFilters"/>
         </where>
         ORDER BY 1 DESC
@@ -74,15 +76,15 @@
     </select>
 
     <insert id="insert">
-        INSERT INTO vision_photo (id, user_id, object_key, file_size, width, height, format, taken_at, created_at)
-        VALUES (#{id}, #{userId}, #{objectKey}, #{fileSize}, #{width}, #{height}, #{format}, #{takenAt}, #{createdAt})
+        INSERT INTO vision_photo (id, user_id, object_key, file_size, width, height, format, taken_at, created_at, gallery_id, content_hash)
+        VALUES (#{id}, #{userId}, #{objectKey}, #{fileSize}, #{width}, #{height}, #{format}, #{takenAt}, #{createdAt}, #{galleryId}, #{contentHash})
     </insert>
 
     <insert id="insertBatch">
-        INSERT INTO vision_photo (id, user_id, object_key, file_size, width, height, format, taken_at, created_at)
+        INSERT INTO vision_photo (id, user_id, object_key, file_size, width, height, format, taken_at, created_at, gallery_id, content_hash)
         VALUES
         <foreach collection="list" item="p" separator=",">
-            (#{p.id}, #{p.userId}, #{p.objectKey}, #{p.fileSize}, #{p.width}, #{p.height}, #{p.format}, #{p.takenAt}, #{p.createdAt})
+            (#{p.id}, #{p.userId}, #{p.objectKey}, #{p.fileSize}, #{p.width}, #{p.height}, #{p.format}, #{p.takenAt}, #{p.createdAt}, #{p.galleryId}, #{p.contentHash})
         </foreach>
     </insert>
 
@@ -96,4 +98,44 @@
     <update id="setThumbKey">
         UPDATE vision_photo SET thumb_key = #{thumbKey} WHERE id = #{id}
     </update>
+
+    <update id="updateKey">
+        UPDATE vision_photo SET object_key = #{objectKey}, thumb_key = #{thumbKey} WHERE id = #{id}
+    </update>
+
+    <update id="setHash">
+        UPDATE vision_photo SET content_hash = #{hash} WHERE id = #{id}
+    </update>
+
+    <delete id="deleteAnnotationsByGallery">
+        DELETE FROM vision_annotation WHERE photo_id IN (SELECT id FROM vision_photo WHERE gallery_id = #{galleryId})
+    </delete>
+
+    <delete id="deletePhotoLinksByGallery">
+        DELETE FROM vision_photo_category WHERE photo_id IN (SELECT id FROM vision_photo WHERE gallery_id = #{galleryId})
+    </delete>
+
+    <delete id="deleteAlbumPhotosByGallery">
+        DELETE FROM vision_album_photo WHERE photo_id IN (SELECT id FROM vision_photo WHERE gallery_id = #{galleryId})
+    </delete>
+
+    <delete id="deletePhotoTagLinksByGallery">
+        DELETE FROM vision_photo_tag WHERE tag_id IN (SELECT id FROM vision_tag WHERE gallery_id = #{galleryId})
+    </delete>
+
+    <delete id="deleteTagsByGallery">
+        DELETE FROM vision_tag WHERE gallery_id = #{galleryId}
+    </delete>
+
+    <delete id="deletePhotosByGallery">
+        DELETE FROM vision_photo WHERE gallery_id = #{galleryId}
+    </delete>
+
+    <delete id="deleteCategoriesByGallery">
+        DELETE FROM vision_category WHERE gallery_id = #{galleryId}
+    </delete>
+
+    <delete id="deleteMembers">
+        DELETE FROM vision_gallery_member WHERE gallery_id = #{galleryId}
+    </delete>
 </mapper>

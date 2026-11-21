@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.vision.mapper.GalleryMapper">
+
+    <insert id="insert">
+        INSERT INTO vision_gallery (id, owner_id, name, prefix, created_at)
+        VALUES (#{id}, #{ownerId}, #{name}, #{prefix}, #{createdAt})
+    </insert>
+
+    <select id="findById" resultType="com.bb_docs.hermitix.vision.model.Gallery">
+        SELECT * FROM vision_gallery WHERE id = #{id} LIMIT 1
+    </select>
+
+    <select id="listByUser" resultType="com.bb_docs.hermitix.vision.model.Gallery">
+        SELECT g.*, m.role AS my_role
+        FROM vision_gallery g
+        JOIN vision_gallery_member m ON m.gallery_id = g.id AND m.user_id = #{userId}
+        ORDER BY g.created_at
+    </select>
+
+    <select id="roleOf" resultType="string">
+        SELECT role FROM vision_gallery_member
+        WHERE gallery_id = #{galleryId} AND user_id = #{userId}
+        LIMIT 1
+    </select>
+
+    <select id="findDefault" resultType="com.bb_docs.hermitix.vision.model.Gallery">
+        SELECT g.* FROM vision_gallery g
+        JOIN vision_gallery_member m ON m.gallery_id = g.id
+        WHERE m.user_id = #{userId}
+        ORDER BY g.created_at, g.id
+        LIMIT 1
+    </select>
+
+    <update id="update">
+        UPDATE vision_gallery
+        <set>
+            <if test="name != null"> name = #{name}, </if>
+            <if test="prefix != null"> prefix = #{prefix}, </if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM vision_gallery WHERE id = #{id}
+    </delete>
+
+    <insert id="insertMember">
+        INSERT INTO vision_gallery_member (gallery_id, user_id, role)
+        VALUES (#{galleryId}, #{userId}, #{role})
+    </insert>
+
+    <delete id="deleteMember">
+        DELETE FROM vision_gallery_member
+        WHERE gallery_id = #{galleryId} AND user_id = #{userId}
+    </delete>
+
+    <select id="listMembers" resultType="com.bb_docs.hermitix.vision.model.GalleryMember">
+        SELECT * FROM vision_gallery_member WHERE gallery_id = #{galleryId} ORDER BY user_id
+    </select>
+
+    <select id="countByName" resultType="long">
+        SELECT COUNT(*) FROM vision_gallery WHERE owner_id = #{ownerId} AND name = #{name}
+    </select>
+</mapper>

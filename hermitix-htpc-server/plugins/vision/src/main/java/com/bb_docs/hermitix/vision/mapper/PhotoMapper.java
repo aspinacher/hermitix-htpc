@@ -13,21 +13,21 @@ public interface PhotoMapper {
     /** 扫描批量判重：按 object_key 集合取回已存在行 */
     List<Photo> findByKeys(@Param("keys") List<String> keys);
 
-    /** 时间线：可选日期过滤（YYYY-MM-DD），按 taken_at 倒序分页 */
-    List<Photo> timeline(@Param("date") String date, @Param("limit") int limit, @Param("offset") int offset);
+    /** 时间线：图库作用域 + 可选日期过滤（YYYY-MM-DD），按 taken_at 倒序分页 */
+    List<Photo> timeline(@Param("galleryId") String galleryId, @Param("date") String date, @Param("limit") int limit, @Param("offset") int offset);
 
     /** 时间线组合筛选（VI-9）：分类/未分类/时间范围/格式/文件名关键词，条件可任意组合 */
-    List<Photo> timelineFiltered(@Param("date") String date, @Param("categoryId") String categoryId,
+    List<Photo> timelineFiltered(@Param("galleryId") String galleryId, @Param("date") String date, @Param("categoryId") String categoryId,
             @Param("uncategorized") Boolean uncategorized, @Param("from") String from, @Param("to") String to,
             @Param("format") String format, @Param("q") String q,
             @Param("limit") int limit, @Param("offset") int offset);
 
     /** 筛选条件下的日期清单（时间线分组头与网格一致） */
-    List<String> datesFiltered(@Param("categoryId") String categoryId, @Param("uncategorized") Boolean uncategorized,
+    List<String> datesFiltered(@Param("galleryId") String galleryId, @Param("categoryId") String categoryId, @Param("uncategorized") Boolean uncategorized,
             @Param("from") String from, @Param("to") String to, @Param("format") String format, @Param("q") String q);
 
-    /** 有照片的日期清单（时间线分组头） */
-    List<String> dates();
+    /** 有照片的日期清单（时间线分组头，图库作用域） */
+    List<String> dates(@Param("galleryId") String galleryId);
 
     long count();
 
@@ -41,4 +41,10 @@ public interface PhotoMapper {
 
     /** 回写缩略图对象 key（VI-10） */
     int setThumbKey(@Param("id") String id, @Param("thumbKey") String thumbKey);
+
+    /** v2 物理联动：移动照片（对象迁移后回写 key 与缩略图 key） */
+    int updateKey(@Param("id") String id, @Param("objectKey") String objectKey, @Param("thumbKey") String thumbKey);
+
+    /** v2：回填内容哈希（老照片扫描补算） */
+    int setHash(@Param("id") String id, @Param("hash") String hash);
 }

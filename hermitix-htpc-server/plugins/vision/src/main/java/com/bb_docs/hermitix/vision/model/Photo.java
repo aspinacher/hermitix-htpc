@@ -43,8 +43,18 @@ public class Photo {
     /** 聚合列：批注数 */
     private Long annoCount;
 
+    /** v2：归属图库 */
+    private String galleryId;
+
+    /** v2：内容哈希（sha256，移动保关联） */
+    private String contentHash;
+
     public String getCategoriesCsv() { return categoriesCsv; }
     public void setCategoriesCsv(String categoriesCsv) { this.categoriesCsv = categoriesCsv; }
     public Long getAnnoCount() { return annoCount; }
     public void setAnnoCount(Long annoCount) { this.annoCount = annoCount; }
+    public String getGalleryId() { return galleryId; }
+    public void setGalleryId(String galleryId) { this.galleryId = galleryId; }
+    public String getContentHash() { return contentHash; }
+    public void setContentHash(String contentHash) { this.contentHash = contentHash; }
 }

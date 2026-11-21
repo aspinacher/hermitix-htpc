@@ -19,19 +19,21 @@ public final class VisionUploadService {
     private static final List<String> IMAGE_EXT = List.of(
             "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "tiff");
 
+    private final com.bb_docs.hermitix.server.api.spi.DataAccess data;
     private final PhotoMapper photos;
     private final VisionThumbService.ContentWriter writer;
     private final long maxBytes;
 
     public VisionUploadService(com.bb_docs.hermitix.server.api.spi.DataAccess data,
                                VisionThumbService.ContentWriter writer, long maxBytes) {
+        this.data = data;
         this.photos = data.mapper(PhotoMapper.class);
         this.writer = writer;
         this.maxBytes = maxBytes;
     }
 
     /** 校验失败抛 IllegalArgumentException；存储失败抛 IllegalStateException。 */
-    public Photo upload(String filename, byte[] body, String userId) {
+    public Photo upload(String filename, byte[] body, String userId, String galleryId) {
         if (filename == null || filename.isBlank()) {
             throw new IllegalArgumentException("缺少 filename");
         }
@@ -68,6 +70,17 @@ public final class VisionUploadService {
         String objectKey = "photos/upload/" + UUID.randomUUID() + "-" + safe;
         writer.write(objectKey, body, contentType(ext));
 
+        // v2：内容哈希（字节在手直接算）+ 归属图库（缺省回退用户默认图库）
+        String contentHash;
+        try {
+            contentHash = java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(body));
+        } catch (Exception hashFailure) {
+            contentHash = null;
+        }
+        String effectiveGallery = (galleryId != null && !galleryId.isBlank())
+                ? galleryId : defaultGalleryId(userId);
+
         ExifMeta.Meta meta;
         try {
             meta = ExifMeta.read(new ByteArrayInputStream(body), objectKey);
@@ -79,6 +92,8 @@ public final class VisionUploadService {
         p.setId(UUID.randomUUID().toString());
         p.setUserId(userId == null || userId.isBlank() ? "local" : userId);
         p.setObjectKey(objectKey);
+        p.setGalleryId(effectiveGallery);
+        p.setContentHash(contentHash);
         p.setFileSize((long) body.length);
         if (meta != null) {
             p.setWidth(meta.width());
@@ -120,5 +135,23 @@ public final class VisionUploadService {
             case "tiff" -> "image/tiff";
             default -> "application/octet-stream";
         };
+    }
+
+    /** 用户默认图库（无则创建，prefix=存储根） */
+    private String defaultGalleryId(String userId) {
+        com.bb_docs.hermitix.vision.mapper.GalleryMapper gm = data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class);
+        com.bb_docs.hermitix.vision.model.Gallery found = gm.findDefault(userId);
+        if (found != null) {
+            return found.getId();
+        }
+        com.bb_docs.hermitix.vision.model.Gallery created = new com.bb_docs.hermitix.vision.model.Gallery();
+        created.setId(UUID.randomUUID().toString());
+        created.setOwnerId(userId);
+        created.setName("默认图库");
+        created.setPrefix("photos/");
+        created.setCreatedAt(LocalDateTime.now());
+        gm.insert(created);
+        gm.insertMember(created.getId(), userId, "owner");
+        return created.getId();
     }
 }

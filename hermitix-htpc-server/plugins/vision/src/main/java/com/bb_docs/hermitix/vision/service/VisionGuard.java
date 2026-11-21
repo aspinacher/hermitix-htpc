@@ -42,4 +42,38 @@ public final class VisionGuard {
         }
         return principal == null ? "local" : principal.userId();
     }
+
+    /**
+     * v2 图库解析：显式 galleryId → 校验成员身份（allowedRoles 非空时再校验角色）；
+     * 缺省 → 用户默认图库（无则建「默认图库」，prefix=存储根）。
+     */
+    public static String resolveGalleryId(com.bb_docs.hermitix.server.api.spi.DataAccess data,
+                                          String galleryId, String userId, String rootPrefix,
+                                          String... allowedRoles) {
+        com.bb_docs.hermitix.vision.mapper.GalleryMapper gm = data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class);
+        if (galleryId != null && !galleryId.isBlank()) {
+            String role = gm.roleOf(galleryId, userId);
+            if (role == null) {
+                throw ApiException.forbidden("无权访问该图库");
+            }
+            if (allowedRoles != null && allowedRoles.length > 0
+                    && !java.util.Arrays.asList(allowedRoles).contains(role)) {
+                throw ApiException.forbidden("权限不足（" + role + "）");
+            }
+            return galleryId;
+        }
+        com.bb_docs.hermitix.vision.model.Gallery found = gm.findDefault(userId);
+        if (found != null) {
+            return found.getId();
+        }
+        com.bb_docs.hermitix.vision.model.Gallery created = new com.bb_docs.hermitix.vision.model.Gallery();
+        created.setId(java.util.UUID.randomUUID().toString());
+        created.setOwnerId(userId);
+        created.setName("默认图库");
+        created.setPrefix(rootPrefix);
+        created.setCreatedAt(java.time.LocalDateTime.now());
+        gm.insert(created);
+        gm.insertMember(created.getId(), userId, "owner");
+        return created.getId();
+    }
 }

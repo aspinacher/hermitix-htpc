@@ -1,7 +1,9 @@
 package com.bb_docs.hermitix.vision.service;
 
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
+import com.bb_docs.hermitix.vision.mapper.GalleryMapper;
 import com.bb_docs.hermitix.vision.mapper.PhotoMapper;
+import com.bb_docs.hermitix.vision.model.Gallery;
 import com.bb_docs.hermitix.vision.model.Photo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -82,6 +84,7 @@ public final class VisionScanService {
         // 1. 分块判重
         Map<String, Photo> existing = new HashMap<>();
         PhotoMapper photos = data.mapper(PhotoMapper.class);
+        String galleryId = resolveDefaultGalleryId(userId);
         for (int from = 0; from < images.size(); from += CHUNK) {
             List<String> keys = new ArrayList<>();
             for (S3Object o : images.subList(from, Math.min(from + CHUNK, images.size()))) {
@@ -103,9 +106,18 @@ public final class VisionScanService {
                 p.setId(UUID.randomUUID().toString());
                 p.setUserId(userId == null || userId.isBlank() ? "local" : userId);
                 p.setObjectKey(key);
+                p.setGalleryId(galleryId);
                 p.setFileSize(o.size());
                 try (InputStream in = reader.read(key)) {
-                    ExifMeta.Meta meta = ExifMeta.read(in, key);
+                    // v2：流式 sha256 全量哈希（EXIF 读完后排干剩余字节）——外部移动文件后按哈希判定「移动」保关联
+                    java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+                    java.security.DigestInputStream din = new java.security.DigestInputStream(in, digest);
+                    ExifMeta.Meta meta = ExifMeta.read(din, key);
+                    byte[] drainBuf = new byte[8192];
+                    while (din.read(drainBuf) != -1) {
+                        // 排干
+                    }
+                    p.setContentHash(java.util.HexFormat.of().formatHex(digest.digest()));
                     p.setWidth(meta.width());
                     p.setHeight(meta.height());
                     p.setTakenAt(meta.takenAt() != null ? meta.takenAt()
@@ -168,5 +180,23 @@ public final class VisionScanService {
         }
         String ext = key.substring(dot + 1).toLowerCase(Locale.ROOT);
         return IMAGE_EXT.contains(ext);
+    }
+
+    /** 用户默认图库（无则创建，prefix=存储根）；扫描入库一律挂当前用户默认图库（v2） */
+    private String resolveDefaultGalleryId(String userId) {
+        GalleryMapper gm = data.mapper(GalleryMapper.class);
+        Gallery found = gm.findDefault(userId);
+        if (found != null) {
+            return found.getId();
+        }
+        Gallery created = new Gallery();
+        created.setId(UUID.randomUUID().toString());
+        created.setOwnerId(userId);
+        created.setName("默认图库");
+        created.setPrefix(cfg.visionPrefix());
+        created.setCreatedAt(LocalDateTime.now());
+        gm.insert(created);
+        gm.insertMember(created.getId(), userId, "owner");
+        return created.getId();
     }
 }

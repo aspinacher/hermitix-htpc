@@ -66,7 +66,7 @@ class VisionConvertServiceTest {
                 (prefix, limit) -> VisionScanServiceTest.objects("photos/2026/05/IMG_0001.png"),
                 k -> new ByteArrayInputStream(new byte[0]));
         scan.scan(null, "u1");
-        pngPhotoId = photos.timeline(null, 10, 0).get(0).getId();
+        pngPhotoId = photos.timeline(gid(), null, 10, 0).get(0).getId();
     }
 
     @Test
@@ -122,5 +122,10 @@ class VisionConvertServiceTest {
         IllegalArgumentException badSource = assertThrows(IllegalArgumentException.class,
                 () -> garbage.convert(src, "jpg", null, null, null));
         assertTrue(badSource.getMessage().contains("无法解码"));
+    }
+
+    /** v2：扫描自动创建的默认图库 id（图库作用域查询用） */
+    private String gid() {
+        return data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class).findDefault("u1").getId();
     }
 }

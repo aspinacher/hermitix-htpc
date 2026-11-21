@@ -10,10 +10,13 @@ import com.bb_docs.hermitix.server.api.spi.DataAccess;
 import com.bb_docs.hermitix.vision.mapper.AlbumMapper;
 import com.bb_docs.hermitix.vision.mapper.AnnotationMapper;
 import com.bb_docs.hermitix.vision.mapper.CategoryMapper;
+import com.bb_docs.hermitix.vision.mapper.GalleryMapper;
 import com.bb_docs.hermitix.vision.mapper.PhotoMapper;
 import com.bb_docs.hermitix.vision.model.Album;
 import com.bb_docs.hermitix.vision.model.Annotation;
 import com.bb_docs.hermitix.vision.model.Category;
+import com.bb_docs.hermitix.vision.model.Gallery;
+import com.bb_docs.hermitix.vision.model.GalleryMember;
 import com.bb_docs.hermitix.vision.model.Photo;
 import com.bb_docs.hermitix.vision.service.VisionConfig;
 import com.bb_docs.hermitix.vision.service.VisionConvertService;
@@ -72,6 +75,14 @@ final class VisionEndpoints {
         router.post("/api/vision/photo/{id}/convert", guard, e -> convertPhoto(e, c));
         router.post("/api/vision/upload", guard, e -> uploadPhoto(e, c));
         router.put("/api/vision/annotation/{id}", guard, e -> updateAnnotation(e, c));
+        // ---------- 图库（v2 权限容器） ----------
+        router.get("/api/vision/galleries", guard, e -> galleries(e, c));
+        router.post("/api/vision/galleries", guard, e -> createGallery(e, c));
+        router.put("/api/vision/gallery/{id}", guard, e -> updateGallery(e, c));
+        router.delete("/api/vision/gallery/{id}", guard, e -> deleteGallery(e, c));
+        router.get("/api/vision/gallery/{id}/members", guard, e -> galleryMembers(e, c));
+        router.post("/api/vision/gallery/{id}/members", guard, e -> addGalleryMember(e, c));
+        router.delete("/api/vision/gallery/{id}/members/{userId}", guard, e -> removeGalleryMember(e, c));
         router.delete("/api/vision/annotation/{id}", guard, e -> deleteAnnotation(e, c));
     }
 
@@ -87,10 +98,12 @@ final class VisionEndpoints {
 
     private static void dates(HttpExchange e, Ctx c) {
         Filters f = Filters.of(e);
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String galleryId = VisionGuard.resolveGalleryId(c.data(), e.request().queryParams().get("galleryId"), userId, c.cfg().visionPrefix());
         PhotoMapper pm = c.data().mapper(PhotoMapper.class);
         List<String> dates = f.any()
-                ? pm.datesFiltered(f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q())
-                : pm.dates();
+                ? pm.datesFiltered(galleryId, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q())
+                : pm.dates(galleryId);
         e.response().json(200, dates);
     }
 
@@ -100,10 +113,12 @@ final class VisionEndpoints {
         int offset = Math.max(0, intOf(q.get("offset"), 0));
         String date = q.get("date");
         Filters f = Filters.of(e);
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String galleryId = VisionGuard.resolveGalleryId(c.data(), q.get("galleryId"), userId, c.cfg().visionPrefix());
         PhotoMapper pm = c.data().mapper(PhotoMapper.class);
         List<Photo> items = f.any()
-                ? pm.timelineFiltered(date, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), limit, offset)
-                : pm.timeline(date, limit, offset);
+                ? pm.timelineFiltered(galleryId, date, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), limit, offset)
+                : pm.timeline(galleryId, date, limit, offset);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
         out.put("date", date);
@@ -113,6 +128,135 @@ final class VisionEndpoints {
             out.put("filter", f);
         }
         e.response().json(200, out);
+    }
+
+
+    // ---------- 图库（v2 权限容器） ----------
+
+    private static void galleries(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        e.response().json(200, c.data().mapper(GalleryMapper.class).listByUser(userId));
+    }
+
+    private static void createGallery(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String name = textBody(e).pathOptional("name").orElse(null);
+        requireNonBlank(name, "name");
+        GalleryMapper gm = c.data().mapper(GalleryMapper.class);
+        if (gm.countByName(userId, name) > 0) {
+            throw new ApiException(ErrorCode.CONFLICT, "同名图库已存在: " + name);
+        }
+        Gallery g = new Gallery();
+        g.setId(UUID.randomUUID().toString());
+        g.setOwnerId(userId);
+        g.setName(name);
+        g.setPrefix(c.cfg().visionPrefix() + name + "/");
+        g.setCreatedAt(LocalDateTime.now());
+        gm.insert(g);
+        gm.insertMember(g.getId(), userId, "owner");
+        // 物理联动：建父文件夹（.keep 哨兵）
+        if (!c.storage().isDegraded()) {
+            try {
+                c.storage().ensureDir(g.getPrefix());
+            } catch (Exception dirFailure) {
+                // 目录创建失败不阻断建库（首张照片/扫描时重试）
+            }
+        }
+        g.setMyRole("owner");
+        e.response().json(200, g);
+    }
+
+    private static void updateGallery(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "gallery id");
+        GalleryMapper gm = c.data().mapper(GalleryMapper.class);
+        requireRole(gm, id, userId, "owner");
+        String name = textBody(e).pathOptional("name").orElse(null);
+        if (name == null || name.isBlank()) {
+            throw new ApiException(ErrorCode.VALIDATION, "name 必填（v2 物理联动：图库名=父文件夹名）");
+        }
+        gm.update(id, name, null);
+        e.response().json(200, gm.findById(id));
+    }
+
+    private static void deleteGallery(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "gallery id");
+        GalleryMapper gm = c.data().mapper(GalleryMapper.class);
+        requireRole(gm, id, userId, "owner");
+        // 用户指令（2026-11-22）：删库默认保留磁盘文件；deleteFiles=true 才物理清理前缀
+        boolean deleteFiles = Boolean.parseBoolean(e.request().queryParams().getOrDefault("deleteFiles", "false"));
+        Gallery g = gm.findById(id);
+        gm.deleteAnnotationsByGallery(id);
+        gm.deletePhotoLinksByGallery(id);
+        gm.deleteAlbumPhotosByGallery(id);
+        gm.deletePhotoTagLinksByGallery(id);
+        gm.deleteTagsByGallery(id);
+        gm.deletePhotosByGallery(id);
+        gm.deleteCategoriesByGallery(id);
+        gm.deleteMembers(id);
+        gm.delete(id);
+        if (deleteFiles && g != null && !c.storage().isDegraded()) {
+            try {
+                c.storage().deletePrefix(g.getPrefix());
+            } catch (Exception cleanupFailure) {
+                // 物理清理失败不阻断（文件可后续重试清理）
+            }
+        }
+        e.response().json(200, Map.of("deleted", id, "filesDeleted", deleteFiles));
+    }
+
+    private static void galleryMembers(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "gallery id");
+        requireRole(c.data().mapper(GalleryMapper.class), id, userId, "owner", "editor", "viewer");
+        e.response().json(200, c.data().mapper(GalleryMapper.class).listMembers(id));
+    }
+
+    private static void addGalleryMember(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "gallery id");
+        Body b = textBody(e);
+        String member = b.pathOptional("userId").orElse(null);
+        String role = b.pathOptional("role").orElse("viewer");
+        requireNonBlank(member, "userId");
+        if (!"owner".equals(role) && !"editor".equals(role) && !"viewer".equals(role)) {
+            throw new ApiException(ErrorCode.VALIDATION, "role 仅支持 owner/editor/viewer");
+        }
+        requireRole(c.data().mapper(GalleryMapper.class), id, userId, "owner");
+        c.data().mapper(GalleryMapper.class).insertMember(id, member, role);
+        e.response().json(200, Map.of("galleryId", id, "userId", member, "role", role));
+    }
+
+    private static void removeGalleryMember(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        String member = e.request().pathVar("userId");
+        requireNonBlank(id, "gallery id");
+        requireNonBlank(member, "userId");
+        GalleryMapper gm = c.data().mapper(GalleryMapper.class);
+        requireRole(gm, id, userId, "owner");
+        if (member.equals(userId)) {
+            throw new ApiException(ErrorCode.VALIDATION, "不能移除自己（owner）");
+        }
+        gm.deleteMember(id, member);
+        e.response().json(200, Map.of("removed", member));
+    }
+
+    /** 图库角色校验：非成员 403；不在允许名单 403 */
+    private static String requireRole(GalleryMapper gm, String galleryId, String userId, String... allowed) {
+        String role = gm.roleOf(galleryId, userId);
+        if (role == null) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "无权访问该图库");
+        }
+        if (!java.util.Arrays.asList(allowed).contains(role)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "权限不足（" + role + "）");
+        }
+        return role;
     }
 
     /** 缩略图直链（v1 = 原图预签名；真实缩略图生成后续排期） */
@@ -414,8 +558,9 @@ final class VisionEndpoints {
             throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法上传");
         }
         String userId = VisionGuard.userIdOf(e, c.auth());
+        String galleryId = VisionGuard.resolveGalleryId(c.data(), q.get("galleryId"), userId, c.cfg().visionPrefix(), "owner", "editor");
         try {
-            Photo p = c.upload().upload(filename, body, userId);
+            Photo p = c.upload().upload(filename, body, userId, galleryId);
             e.response().json(200, p);
         } catch (IllegalArgumentException failure) {
             throw new ApiException(ErrorCode.VALIDATION, String.valueOf(failure.getMessage()));

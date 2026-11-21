@@ -7,6 +7,8 @@ import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
@@ -146,6 +148,53 @@ public final class VisionStorage {
                         .contentType(contentType)
                         .build(),
                 RequestBody.fromBytes(bytes));
+    }
+
+
+    /** v2 物理联动：对象迁移（copy+delete；幂等——已存在目标则覆盖） */
+    public void move(String fromKey, String toKey) {
+        ensureAvailable();
+        client.copyObject(CopyObjectRequest.builder()
+                .sourceBucket(cfg.s3Bucket()).sourceKey(fromKey)
+                .destinationBucket(cfg.s3Bucket()).destinationKey(toKey)
+                .build());
+        client.deleteObject(DeleteObjectRequest.builder().bucket(cfg.s3Bucket()).key(fromKey).build());
+    }
+
+    /** v2：删除单个对象（幂等） */
+    public void deleteObject(String key) {
+        ensureAvailable();
+        client.deleteObject(DeleteObjectRequest.builder().bucket(cfg.s3Bucket()).key(key).build());
+    }
+
+    /** v2：删除前缀下全部对象（分页；删库 deleteFiles=true 用） */
+    public void deletePrefix(String prefix) {
+        ensureAvailable();
+        String token = null;
+        do {
+            ListObjectsV2Response page = client.listObjectsV2(ListObjectsV2Request.builder()
+                    .bucket(cfg.s3Bucket())
+                    .prefix(prefix)
+                    .maxKeys(1000)
+                    .continuationToken(token)
+                    .build());
+            for (S3Object o : page.contents()) {
+                client.deleteObject(DeleteObjectRequest.builder().bucket(cfg.s3Bucket()).key(o.key()).build());
+            }
+            token = page.isTruncated() ? page.nextContinuationToken() : null;
+        } while (token != null);
+    }
+
+    /** v2：确保目录存在（.keep 哨兵；S3 无空目录概念） */
+    public void ensureDir(String dirPrefix) {
+        ensureAvailable();
+        String sentinel = dirPrefix.endsWith("/") ? dirPrefix + ".keep" : dirPrefix + "/.keep";
+        client.putObject(PutObjectRequest.builder()
+                        .bucket(cfg.s3Bucket())
+                        .key(sentinel)
+                        .contentType("application/x-hermitix-keep")
+                        .build(),
+                RequestBody.fromBytes(new byte[0]));
     }
 
     public PresignedGetObjectRequest presign(String key) {

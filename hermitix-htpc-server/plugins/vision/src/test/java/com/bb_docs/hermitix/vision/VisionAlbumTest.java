@@ -34,7 +34,7 @@ class VisionAlbumTest {
                 (prefix, limit) -> VisionScanServiceTest.objects("photos/2026/05/IMG_0001.jpg"),
                 key -> new ByteArrayInputStream(new byte[0]));
         scan.scan(null, "u1");
-        photoId = data.mapper(PhotoMapper.class).timeline(null, 10, 0).get(0).getId();
+        photoId = data.mapper(PhotoMapper.class).timeline(gid(), null, 10, 0).get(0).getId();
     }
 
 
@@ -61,5 +61,10 @@ class VisionAlbumTest {
         albums.deletePhotos(a.getId());
         albums.delete(a.getId());
         assertNull(albums.findById(a.getId()));
+    }
+
+    /** v2：扫描自动创建的默认图库 id（图库作用域查询用） */
+    private String gid() {
+        return data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class).findDefault("u1").getId();
     }
 }
