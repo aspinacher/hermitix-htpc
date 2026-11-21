@@ -23,6 +23,7 @@ pub async fn request_pair(base_url: &str) -> Result<String, reqwest::Error> {
 ///
 /// 宿主 auth-plugin 要求 bind 携带调用方自身的 Bearer 令牌（用 principal 识别用户），
 /// 响应为统一信封 data.access（2026-11-20 对齐修正）。
+#[allow(dead_code)]  // 预留
 pub async fn bind_pair(
     base_url: &str,
     pair_id: &str,

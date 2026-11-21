@@ -18,6 +18,7 @@ use crate::qr;
 
 use std::time::Duration;
 
+#[allow(dead_code)]
 pub fn run() {
     println!("== Hermit Media 客户端（无头模式）==");
 
@@ -46,6 +47,7 @@ pub fn run() {
 }
 
 /// 依次尝试：本地缓存 -> mDNS 发现 -> HERMIT_SERVER 环境变量
+#[allow(dead_code)]
 fn resolve_server() -> Option<String> {
     // 1. 上次连接过的服务端（秒连）
     if let Some(cached) = cache::last_server() {
@@ -71,7 +73,9 @@ fn resolve_server() -> Option<String> {
     None
 }
 
-async fn run_flow(base: String) -> Result<(), String> {
+#[allow(dead_code)]
+async
+fn run_flow(base: String) -> Result<(), String> {
     // 注意：token 在登录后才拿到，因此这里必须可变，并在拿到后 set_token ——
     // 否则后续 get_play_url 会以匿名身份请求 /play 而返回 401（2026-11-17 无头运行实测发现）。
     let mut client = ApiClient::new(base.clone());

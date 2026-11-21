@@ -73,7 +73,7 @@ impl Player {
         }
     }
 
-    /// 自定义 mpv 可执行文件路径（默认取 PATH 中的 mpv）
+    #[allow(dead_code)] // 预留：自定义 mpv 路径
     pub fn with_mpv_path(mut self, path: &str) -> Self {
         self.mpv_path = path.to_string();
         self

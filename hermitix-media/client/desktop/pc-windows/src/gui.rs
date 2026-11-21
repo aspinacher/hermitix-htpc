@@ -381,7 +381,6 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let page_loop = page.clone();
         let search_filter_loop = search_filter.clone();
         glib::spawn_future_local(async move {
-        let stack = stack_loop.clone();
             // 所有发送方销毁后 recv 返回 Err，循环结束，无泄漏
             while let Ok(msg) = rx.recv().await {
                 match msg {
@@ -635,7 +634,6 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let pass_e = pass_entry.clone();
         let tx = tx.clone();
         let login_status = login_status.clone();
-        let stack = stack.clone();
         let base = base.clone();
         login_btn.connect_clicked(move |_| {
             let server = entry.text().trim().to_string();
@@ -718,7 +716,6 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let status = status.clone();
         let token = token.clone();
         let window_w = window.clone();
-        let refresh_btn2 = refresh_btn.clone();
         upload_btn.connect_clicked(move |_| {
             let server = base.borrow().clone();
             let access_token = token.borrow().clone();

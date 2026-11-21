@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 /// 服务端 TranscodeTask（camelCase JSON）
 #[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)] // 服务端模型全量字段（id 预留）
 pub struct TranscodeTask {
     pub id: String,
     pub status: String,

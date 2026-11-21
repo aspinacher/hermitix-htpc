@@ -11,7 +11,9 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 
 /// 服务端在 mDNS 上注册的服务类型（与 Java 端 DiscoveryService 一致）
-pub const SERVICE_TYPE: &str = "_hermitix-media._tcp.local";
+#[allow(dead_code)]
+pub
+const SERVICE_TYPE: &str = "_hermitix-media._tcp.local";
 
 /// 发现的服务器信息
 #[derive(Debug, Clone)]

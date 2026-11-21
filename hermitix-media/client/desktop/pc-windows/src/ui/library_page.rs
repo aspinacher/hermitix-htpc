@@ -73,6 +73,7 @@ impl LibraryPage {
         self.list.append(&row);
     }
 
+#[allow(dead_code)]  // 预留
     /// 当前选中行索引（无选中返回 None）
     pub fn selected_index(&self) -> Option<usize> {
         let row = self.list.selected_row()?;
@@ -84,6 +85,7 @@ impl LibraryPage {
         }
     }
 
+#[allow(dead_code)]  // 预留
     /// 从列表里移除一行（供播放页等复用）
     pub fn remove_row(&self, index: i32) {
         if let Some(row) = self.list.row_at_index(index) {

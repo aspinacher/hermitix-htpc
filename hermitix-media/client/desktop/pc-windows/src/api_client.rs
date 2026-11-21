@@ -9,6 +9,7 @@ pub struct PlayResponse {
     pub url: String,
     pub proxy_url: String,
     #[serde(default)]
+#[allow(dead_code)]
     pub expires_at: Option<String>,
     /// SE-9 打磨：服务端存在 DONE 转码任务时 true，proxy_url 为 HLS 代理流（需带 Authorization 播放）
     #[serde(default)]
@@ -16,6 +17,7 @@ pub struct PlayResponse {
 }
 
 /// `POST /api/auth/pair` 的响应
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 pub struct PairResponse {
     pub pair_id: String,
@@ -101,7 +103,8 @@ impl ApiClient {
             .map_err(|e| e.to_string())?;
         Ok(())
     }
-    /// GET /api/health
+    /// GET /api/health（预留）
+    #[allow(dead_code)]
     pub async fn health(&self) -> Result<String, reqwest::Error> {
         let resp = self
             .client

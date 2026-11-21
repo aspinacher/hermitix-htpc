@@ -26,6 +26,7 @@ impl Theme {
     }
 }
 
+#[allow(dead_code)]  // input_border 预留（CSS 未引用）
 struct Palette { bg: &'static str, pane: &'static str, card: &'static str, hover: &'static str,
     border: &'static str, ink: &'static str, ink2: &'static str, ink3: &'static str,
     accent_soft: &'static str, accent_btn: &'static str,

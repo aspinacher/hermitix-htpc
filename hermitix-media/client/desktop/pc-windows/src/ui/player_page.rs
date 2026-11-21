@@ -24,10 +24,12 @@ impl PlayerPage {
         self.player.play(url, auth)
     }
 
+#[allow(dead_code)]
     pub fn is_running(&mut self) -> bool {
         self.player.is_running()
     }
 
+#[allow(dead_code)]
     pub fn stop(&mut self) {
         self.player.stop();
     }

@@ -21,6 +21,7 @@ pub(crate) fn log_app(line: &str) {
     }
 }
 #[derive(Debug, Clone, serde::Deserialize)]
+#[allow(dead_code)]  // 展示层只用部分字段
 pub struct MediaItem {
     pub id: String,
     #[serde(default, rename = "titleRaw")]
