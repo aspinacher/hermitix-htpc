@@ -83,6 +83,12 @@ pub fn init_table() {
         ("upload_failed", ("上传失败：{}", "上傳失敗：{}", "Upload failed: {}")),
         ("pick_video", ("请选择要上传的视频…", "請選擇要上傳的影片…", "Pick a video to upload…")),
         ("login_expired_relogin", ("登录已过期，请重新登录", "登錄已過期，請重新登錄", "Session expired, please sign in again")),
+        ("no_match", ("无匹配「{}」的媒体", "無匹配「{}」的媒體", "No media matching \"{}\"")),
+        ("theme_dark", ("暗色", "暗色", "Dark")),
+        ("theme_light", ("亮色", "亮色", "Light")),
+        ("theme_ocean", ("海雾", "海霧", "Ocean")),
+        ("search_hint", ("搜索媒体…", "搜尋媒體…", "Search media…")),
+        ("fullscreen_hint", ("F 全屏 / Esc 退出 / F5 刷新", "F 全螢幕 / Esc 退出 / F5 重新整理", "F fullscreen / Esc exit / F5 refresh")),
     ].into_iter().collect();
     TABLE.set(m).ok();
 }

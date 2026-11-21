@@ -3,6 +3,7 @@
 use gtk4::prelude::*;
 use gtk4::{Label, ListBox, ListBoxRow, ScrolledWindow};
 
+#[derive(Clone)]
 pub struct LibraryPage {
     list: ListBox,
     scroll: ScrolledWindow,

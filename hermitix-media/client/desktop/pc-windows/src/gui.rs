@@ -200,6 +200,12 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     content.append(page.widget());
 
     let actions = GtkBox::new(gtk::Orientation::Horizontal, 6);
+    // U6 搜索框：输入即过滤（titleRaw 包含匹配，客户端过滤）
+    let search_entry = gtk::Entry::new();
+    search_entry.set_placeholder_text(Some(&crate::i18n::tr("search_hint")));
+    search_entry.set_hexpand(true);
+    search_entry.set_size_request(200, -1);
+    actions.append(&search_entry);
     actions.append(&upload_btn);
     actions.append(&refresh_btn);
     actions.append(&play_btn);
@@ -338,7 +344,9 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
 
     // ---------- 共享状态（仅主线程访问，短借用） ----------
     let items: Rc<RefCell<Vec<MediaItem>>> = Rc::new(RefCell::new(Vec::new()));
+    let search_filter: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
     let token: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+
     let base: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
     let player: Rc<RefCell<PlayerPage>> = Rc::new(RefCell::new(PlayerPage::new()));
     // 分类 id 列表，与侧边栏条目一一对应（首项 None = 全部）
@@ -369,6 +377,8 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let login_status_loop = login_status.clone();
         let server_entry_loop = server_entry.clone();
         let stack_loop = stack.clone();
+        let page_loop = page.clone();
+        let search_filter_loop = search_filter.clone();
         glib::spawn_future_local(async move {
         let stack = stack_loop.clone();
             // 所有发送方销毁后 recv 返回 Err，循环结束，无泄漏
@@ -430,17 +440,31 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         sidebar.set_sensitive(true);
                     }
                     UiMsg::Media(list) => {
-                        let titles: Vec<String> = list.iter().map(|m| m.title()).collect();
-                        if titles.is_empty() {
-                            page.set_items(&[]);
-                            page.set_placeholder("该分类下暂无媒体：先对媒体库执行扫描，或换个分类");
+                        // U6：搜索过滤（titleRaw 不含关键词的隐藏）
+                        let q = search_filter_loop.borrow().to_lowercase();
+                        let shown: Vec<MediaItem> = if q.is_empty() {
+                            list.clone()
                         } else {
-                            page.set_items(&titles);
+                            list.iter()
+                                .filter(|m| m.title().to_lowercase().contains(&q))
+                                .cloned()
+                                .collect()
+                        };
+                        let titles: Vec<String> = shown.iter().map(|m| m.title()).collect();
+                        if titles.is_empty() {
+                            page_loop.set_items(&[]);
+                            if q.is_empty() {
+                                page_loop.set_placeholder("该分类下暂无媒体：先对媒体库执行扫描，或换个分类");
+                            } else {
+                                page_loop.set_placeholder(&crate::i18n::trf("no_match", &[&q]));
+                            }
+                        } else {
+                            page_loop.set_items(&titles);
                         }
-                        // 旧列表随赋值整体释放
+                        // items 保留全量（过滤仅影响展示）；旧列表随赋值整体释放
                         *items.borrow_mut() = list;
-                        play_btn.set_sensitive(true);
-                        transcode_btn.set_sensitive(true);
+                        play_btn.set_sensitive(!shown.is_empty());
+                        transcode_btn.set_sensitive(!shown.is_empty());
                         refresh_btn.set_sensitive(true);
                     }
                     UiMsg::PlayUrl(url) => match player.borrow_mut().play(&url) {
@@ -706,15 +730,52 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let tx2 = tx.clone();
             let server2 = server.clone();
             let status2 = status.clone();
-            let refresh2 = refresh_btn2.clone();
-            dialog.open(Some(&window_w), gio::Cancellable::NONE, move |result| {
-                match result {
-                    Ok(file) => match file.path() {
-                        Some(path) => {
+            // U4：多选上传——open_multiple 回调收 gio::ListModel，逐项 downcast gio::File
+            dialog.open_multiple(Some(&window_w), None::<&gio::Cancellable>, move |result| {
+                if let Ok(list) = result {
+                    let mut paths: Vec<std::path::PathBuf> = Vec::new();
+                    for i in 0..list.n_items() {
+                        if let Some(item) = list.item(i) {
+                            if let Ok(f) = item.downcast::<gio::File>() {
+                                if let Some(p) = f.path() {
+                                    paths.push(p);
+                                }
+                            }
+                        }
+                    }
+                    if paths.is_empty() {
+                        status2.set_text("未选择文件");
+                        return;
+                    }
+                    let total = paths.len();
+                    let server3 = server2.clone();
+                    let token3 = access_token.clone();
+                    let tx3 = tx2.clone();
+                    std::thread::spawn(move || {
+                        let rt = tokio::runtime::Builder::new_current_thread()
+                            .enable_all()
+                            .build()
+                            .map_err(|e| format!("创建运行时失败：{}", e));
+                        let rt = match rt {
+                            Ok(r) => r,
+                            Err(e) => {
+                                let _ = tx3.send_blocking(UiMsg::Failed(e));
+                                return;
+                            }
+                        };
+                        let mut last_list: Vec<MediaItem> = Vec::new();
+                        let mut ok_cnt = 0usize;
+                        for (idx, path) in paths.iter().enumerate() {
                             let name = path
                                 .file_name()
                                 .map(|n| n.to_string_lossy().to_string())
                                 .unwrap_or_else(|| "video.mp4".to_string());
+                            let _ = tx3.send_blocking(UiMsg::Status(format!(
+                                "正在上传 {}/{}：{} …",
+                                idx + 1,
+                                total,
+                                name
+                            )));
                             let ts = std::time::SystemTime::now()
                                 .duration_since(std::time::UNIX_EPOCH)
                                 .map(|d| d.as_millis())
@@ -724,52 +785,47 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                 .rsplit_once('.')
                                 .map(|(t, _)| t.to_string())
                                 .unwrap_or_else(|| name.clone());
-                            status2.set_text(&format!("正在上传 {} …", name));
-                            let server3 = server2.clone();
-                            let key2 = key.clone();
-                            let title2 = title.clone();
-                            let name2 = name.clone();
-                            let tx3 = tx2.clone();
-                            std::thread::spawn(move || {
-                                let result = (|| -> Result<Vec<MediaItem>, String> {
-                                    let bytes = std::fs::read(&path)
-                                        .map_err(|e| format!("读取文件失败：{}", e))?;
-                                    let rt = tokio::runtime::Builder::new_current_thread()
-                                        .enable_all()
-                                        .build()
-                                        .map_err(|e| format!("创建运行时失败：{}", e))?;
-                                    rt.block_on(async {
-                                        let mut client = ApiClient::new(server3.clone());
-                                        client.set_token(access_token.clone().unwrap_or_default());
-                                        client
-                                            .upload(&key2, &title2, "application/octet-stream", bytes)
-                                            .await?;
-                                        let list = library::fetch_media(&server3, access_token.as_deref().unwrap_or(""), None)
-                                            .await
-                                            .unwrap_or_default();
-                                        Ok(list)
-                                    })
-                                })();
-                                match result {
-                                    Ok(list) => {
-                                        let _ = tx3.send_blocking(UiMsg::Status(format!(
-                                            "上传完成：{}",
-                                            name2
-                                        )));
-                                        let _ = tx3.send_blocking(UiMsg::Media(list));
-                                    }
-                                    Err(e) => {
-                                        let _ = tx3.send_blocking(UiMsg::Failed(format!(
-                                            "上传失败：{}",
-                                            e
-                                        )));
-                                    }
+                            let result = (|| -> Result<Vec<MediaItem>, String> {
+                                let bytes = std::fs::read(path)
+                                    .map_err(|e| format!("读取文件失败：{}", e))?;
+                                rt.block_on(async {
+                                    let mut client = ApiClient::new(server3.clone());
+                                    client.set_token(token3.clone().unwrap_or_default());
+                                    client
+                                        .upload(&key, &title, "application/octet-stream", bytes)
+                                        .await?;
+                                    let list = library::fetch_media(
+                                        &server3,
+                                        token3.as_deref().unwrap_or(""),
+                                        None,
+                                    )
+                                    .await
+                                    .unwrap_or_default();
+                                    Ok(list)
+                                })
+                            })();
+                            match result {
+                                Ok(list) => {
+                                    ok_cnt += 1;
+                                    last_list = list;
                                 }
-                            });
+                                Err(e) => {
+                                    let _ = tx3.send_blocking(UiMsg::Failed(format!(
+                                        "上传失败：{}：{}",
+                                        name, e
+                                    )));
+                                }
+                            }
                         }
-                        None => status2.set_text("未选择文件"),
-                    },
-                    Err(_) => status2.set_text("已取消选择"),
+                        if ok_cnt > 0 {
+                            let _ = tx3.send_blocking(UiMsg::Status(format!(
+                                "上传完成 {}/{} 个文件",
+                                ok_cnt,
+                                total
+                            )));
+                            let _ = tx3.send_blocking(UiMsg::Media(last_list));
+                        }
+                    });
                 }
             });
         });
@@ -830,6 +886,86 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             stack_logout.set_visible_child_name("login");
             status_logout.set_text(&crate::i18n::tr("logged_out"));
         });
+    }
+
+    // U6 搜索过滤：输入即过滤（从全量 items 重渲染）
+    {
+        let search_filter_w = search_filter.clone();
+        let items_w = items.clone();
+        let page_w = page.clone();
+        let play_w = play_btn.clone();
+        let tc_w = transcode_btn.clone();
+        let status_w = status.clone();
+        search_entry.connect_changed(move |entry| {
+            let q = entry.text().trim().to_lowercase();
+            *search_filter_w.borrow_mut() = q.clone();
+            let all = items_w.borrow();
+            let shown: Vec<MediaItem> = if q.is_empty() {
+                all.clone()
+            } else {
+                all.iter()
+                    .filter(|m| m.title().to_lowercase().contains(&q))
+                    .cloned()
+                    .collect()
+            };
+            let titles: Vec<String> = shown.iter().map(|m| m.title()).collect();
+            if titles.is_empty() {
+                page_w.set_items(&[]);
+                if q.is_empty() {
+                    page_w.set_placeholder("该分类下暂无媒体：先对媒体库执行扫描，或换个分类");
+                } else {
+                    page_w.set_placeholder(&crate::i18n::trf("no_match", &[&q]));
+                }
+            } else {
+                page_w.set_items(&titles);
+            }
+            play_w.set_sensitive(!shown.is_empty());
+            tc_w.set_sensitive(!shown.is_empty());
+            if !q.is_empty() {
+                status_w.set_text(&crate::i18n::trf("no_match", &[&q]).replace("无匹配", "搜索中："));
+            }
+        });
+    }
+
+    // U5/U7：全屏（F 进入/Esc 退出）+ 快捷键（F5 刷新 / Ctrl+F 聚焦搜索）
+    {
+        let win_key = window.clone();
+        let refresh_key = refresh_btn.clone();
+        let search_key = search_entry.clone();
+        let controller = gtk::EventControllerKey::new();
+        controller.set_propagation_phase(gtk::PropagationPhase::Capture);
+        controller.connect_key_pressed(move |_, keyval, _code, modifier| {
+            let name = keyval.name().unwrap_or_default().to_string();
+            let ctrl = modifier.contains(gtk::gdk::ModifierType::CONTROL_MASK);
+            match name.as_str() {
+                "F5" => {
+                    refresh_key.emit_clicked();
+                    glib::Propagation::Stop
+                }
+                "f" if ctrl => {
+                    search_key.grab_focus();
+                    glib::Propagation::Stop
+                }
+                "F" | "f" if !ctrl && modifier.is_empty() => {
+                    if win_key.is_fullscreen() {
+                        win_key.unfullscreen();
+                    } else {
+                        win_key.fullscreen();
+                    }
+                    glib::Propagation::Stop
+                }
+                "Escape" => {
+                    if win_key.is_fullscreen() {
+                        win_key.unfullscreen();
+                        glib::Propagation::Stop
+                    } else {
+                        glib::Propagation::Proceed
+                    }
+                }
+                _ => glib::Propagation::Proceed,
+            }
+        });
+        window.add_controller(controller);
     }
 
     // EN：第二实例唤起（TCP 锁转发 Present 消息 → present 窗口）
