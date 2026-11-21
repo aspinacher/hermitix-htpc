@@ -9,6 +9,10 @@
 - 客户端：Windows 10/11。Windows 自带 **HEIF 图像扩展（WIC 解码）**——用户从 Microsoft Store 安装「HEIF 图像扩展」（免费）+「HEVC 视频扩展」（0.99$ 或设备自带）后，系统 WIC 管线可直接解码 HEIC。
 - 存储端：HEIC 原图已正常入桶（扫描入库只记 key，不解码）——问题仅在缩略图与查看。
 
+## 1b. 本机现状实测（2026-11-22）
+- **Microsoft.HEIFImageExtension 1.2.62.0 已安装**——方案 C 的 WIC 解码前提在本机已满足，拍板后实施零额外安装成本。
+- 本机库内现无 HEIC 存量（jpg 6 + png 2）——HEIC 支持面向 iPhone 导入场景，属前瞻能力。
+
 ## 2. 三方案对比
 
 | 方案 | 思路 | 优点 | 缺点 | 工作量 |
