@@ -15,8 +15,8 @@
     </select>
 
     <insert id="insert">
-        INSERT INTO vision_category (id, user_id, name, color, sort, created_at)
-        VALUES (#{id}, #{userId}, #{name}, #{color}, #{sort}, #{createdAt})
+        INSERT INTO vision_category (id, user_id, name, color, sort, created_at, gallery_id)
+        VALUES (#{id}, #{userId}, #{name}, #{color}, #{sort}, #{createdAt}, #{galleryId})
     </insert>
 
     <update id="update">
@@ -58,5 +58,20 @@
         JOIN vision_category c ON pc.category_id = c.id
         WHERE pc.photo_id = #{photoId}
         ORDER BY c.sort, c.created_at
+    </select>
+
+    <select id="listByGallery" resultType="com.bb_docs.hermitix.vision.model.Category">
+        SELECT c.*,
+               (SELECT COUNT(*) FROM vision_photo p
+                 JOIN vision_gallery g ON g.id = p.gallery_id
+                 WHERE p.gallery_id = c.gallery_id
+                   AND p.object_key LIKE CONCAT(g.prefix, c.name, '/%')) AS photo_count
+        FROM vision_category c
+        WHERE c.gallery_id = #{galleryId}
+        ORDER BY c.sort, c.created_at
+    </select>
+
+    <select id="findByName" resultType="com.bb_docs.hermitix.vision.model.Category">
+        SELECT * FROM vision_category WHERE gallery_id = #{galleryId} AND name = #{name} LIMIT 1
     </select>
 </mapper>

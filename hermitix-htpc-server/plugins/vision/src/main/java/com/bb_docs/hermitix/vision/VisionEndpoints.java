@@ -23,6 +23,7 @@ import com.bb_docs.hermitix.vision.service.VisionConvertService;
 import com.bb_docs.hermitix.vision.service.VisionUploadService;
 import com.bb_docs.hermitix.vision.service.VisionGuard;
 import com.bb_docs.hermitix.vision.service.VisionScanService;
+import com.bb_docs.hermitix.vision.service.VisionSyncService;
 import com.bb_docs.hermitix.vision.service.VisionStorage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -75,6 +76,13 @@ final class VisionEndpoints {
         router.post("/api/vision/photo/{id}/convert", guard, e -> convertPhoto(e, c));
         router.post("/api/vision/upload", guard, e -> uploadPhoto(e, c));
         router.put("/api/vision/annotation/{id}", guard, e -> updateAnnotation(e, c));
+        // ---------- 分类物理联动（v2.1） ----------
+        router.get("/api/vision/gallery/{id}/categories", guard, e -> galleryCategories(e, c));
+        router.post("/api/vision/gallery/{id}/categories", guard, e -> createGalleryCategory(e, c));
+        router.put("/api/vision/category/{id}", guard, e -> renameCategory(e, c));
+        router.delete("/api/vision/category/{id}", guard, e -> deleteCategoryPhysical(e, c));
+        router.post("/api/vision/photo/{photoId}/move", guard, e -> movePhoto(e, c));
+
         // ---------- 图库（v2 权限容器） ----------
         router.get("/api/vision/galleries", guard, e -> galleries(e, c));
         router.post("/api/vision/galleries", guard, e -> createGallery(e, c));
@@ -132,6 +140,163 @@ final class VisionEndpoints {
 
 
     // ---------- 图库（v2 权限容器） ----------
+
+
+    // ---------- 分类物理联动（v2.1，docs/04 第 4 节） ----------
+
+    private static void galleryCategories(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "gallery id");
+        requireRole(c.data().mapper(GalleryMapper.class), id, userId, "owner", "editor", "viewer");
+        e.response().json(200, c.data().mapper(CategoryMapper.class).listByGallery(id));
+    }
+
+    private static void createGalleryCategory(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String gid = e.request().pathVar("id");
+        requireNonBlank(gid, "gallery id");
+        GalleryMapper gm = c.data().mapper(GalleryMapper.class);
+        requireRole(gm, gid, userId, "owner", "editor");
+        Gallery g = gm.findById(gid);
+        String name = textBody(e).pathOptional("name").orElse(null);
+        requireNonBlank(name, "name");
+        if (name.contains("/") || name.contains("\\")) {
+            throw new ApiException(ErrorCode.VALIDATION, "分类名不能含路径分隔符");
+        }
+        CategoryMapper cm = c.data().mapper(CategoryMapper.class);
+        if (cm.findByName(gid, name) != null) {
+            throw new ApiException(ErrorCode.CONFLICT, "同名分类已存在: " + name);
+        }
+        Category cat = new Category();
+        cat.setId(UUID.randomUUID().toString());
+        cat.setGalleryId(gid);
+        cat.setUserId(userId);
+        cat.setName(name);
+        cat.setCreatedAt(LocalDateTime.now());
+        cm.insert(cat);
+        if (!c.storage().isDegraded()) {
+            try {
+                c.storage().ensureDir(g.getPrefix() + name + "/");
+            } catch (Exception dirFailure) {
+                // 目录创建失败不阻断（首张照片/扫描时重试）
+            }
+        }
+        e.response().json(200, cat);
+    }
+
+    private static void renameCategory(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String cid = e.request().pathVar("id");
+        requireNonBlank(cid, "category id");
+        CategoryMapper cm = c.data().mapper(CategoryMapper.class);
+        Category cat = cm.findById(cid);
+        if (cat == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + cid);
+        }
+        GalleryMapper gm = c.data().mapper(GalleryMapper.class);
+        requireRole(gm, cat.getGalleryId(), userId, "owner", "editor");
+        String name = textBody(e).pathOptional("name").orElse(null);
+        requireNonBlank(name, "name");
+        if (name.contains("/") || name.contains("\\")) {
+            throw new ApiException(ErrorCode.VALIDATION, "分类名不能含路径分隔符");
+        }
+        if (name.equals(cat.getName())) {
+            e.response().json(200, cat);
+            return;
+        }
+        if (cm.findByName(cat.getGalleryId(), name) != null) {
+            throw new ApiException(ErrorCode.CONFLICT, "同名分类已存在: " + name);
+        }
+        Gallery g = gm.findById(cat.getGalleryId());
+        String oldPrefix = g.getPrefix() + cat.getName() + "/";
+        String newPrefix = g.getPrefix() + name + "/";
+        List<Photo> rows = c.data().mapper(PhotoMapper.class).findByPrefix(cat.getGalleryId(), oldPrefix);
+        if (c.storage().isDegraded()) {
+            throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法同步目录");
+        }
+        VisionSyncService.moveCategoryPhotos(rows, oldPrefix, newPrefix, c.storage()::move, c.data().mapper(PhotoMapper.class));
+        cm.update(cid, name, null, null);
+        try {
+            c.storage().deleteObject(oldPrefix + ".keep");
+        } catch (Exception ignored) {
+            // 无哨兵则跳过
+        }
+        try {
+            c.storage().ensureDir(newPrefix);
+        } catch (Exception ignored) {
+            // 新目录哨兵（已有对象时可不建，失败不阻断）
+        }
+        e.response().json(200, cm.findById(cid));
+    }
+
+    private static void deleteCategoryPhysical(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String cid = e.request().pathVar("id");
+        requireNonBlank(cid, "category id");
+        CategoryMapper cm = c.data().mapper(CategoryMapper.class);
+        Category cat = cm.findById(cid);
+        if (cat == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + cid);
+        }
+        GalleryMapper gm = c.data().mapper(GalleryMapper.class);
+        requireRole(gm, cat.getGalleryId(), userId, "owner", "editor");
+        Gallery g = gm.findById(cat.getGalleryId());
+        String dirPrefix = g.getPrefix() + cat.getName() + "/";
+        long remaining = c.data().mapper(PhotoMapper.class).countByPrefix(cat.getGalleryId(), dirPrefix);
+        if (remaining > 0) {
+            throw new ApiException(ErrorCode.VALIDATION, "目录非空（" + remaining + " 张），请先移走照片");
+        }
+        cm.delete(cid);
+        if (!c.storage().isDegraded()) {
+            try {
+                c.storage().deleteObject(dirPrefix + ".keep");
+            } catch (Exception ignored) {
+                // 无哨兵则跳过
+            }
+        }
+        e.response().json(200, Map.of("deleted", cid));
+    }
+
+    private static void movePhoto(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String pid = e.request().pathVar("photoId");
+        requireNonBlank(pid, "photo id");
+        PhotoMapper pm = c.data().mapper(PhotoMapper.class);
+        Photo p = pm.findById(pid);
+        if (p == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + pid);
+        }
+        GalleryMapper gm = c.data().mapper(GalleryMapper.class);
+        requireRole(gm, p.getGalleryId(), userId, "owner", "editor");
+        Body b = textBody(e);
+        String categoryId = b.pathOptional("categoryId").orElse(null);
+        String categoryName = b.pathOptional("categoryName").orElse(null);
+        CategoryMapper cm = c.data().mapper(CategoryMapper.class);
+        Category target;
+        if (categoryId != null && !categoryId.isBlank()) {
+            target = cm.findById(categoryId);
+            if (target == null || !p.getGalleryId().equals(target.getGalleryId())) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "目标分类不存在或不属于该图库");
+            }
+        } else if (categoryName != null && !categoryName.isBlank()) {
+            target = cm.findByName(p.getGalleryId(), categoryName);
+            if (target == null) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "目标分类不存在: " + categoryName);
+            }
+        } else {
+            throw new ApiException(ErrorCode.VALIDATION, "categoryId 或 categoryName 必填一个");
+        }
+        Gallery g = gm.findById(p.getGalleryId());
+        String targetPrefix = g.getPrefix() + target.getName() + "/";
+        String filename = p.getObjectKey().substring(p.getObjectKey().lastIndexOf('/') + 1);
+        String newKey = targetPrefix + filename;
+        if (c.storage().isDegraded()) {
+            throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法移动");
+        }
+        VisionSyncService.movePhoto(p, newKey, c.storage()::move, pm);
+        e.response().json(200, pm.findById(pid));
+    }
 
     private static void galleries(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());

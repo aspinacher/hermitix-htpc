@@ -11,6 +11,12 @@ public interface CategoryMapper {
     /** 分类列表（含 photo_count 聚合计数列 → photoCount） */
     List<Category> listByUser(@Param("userId") String userId);
 
+    /** v2：图库私有分类列表（photo_count=目录前缀计数，物理联动口径） */
+    List<Category> listByGallery(@Param("galleryId") String galleryId);
+
+    /** v2：图库内按名找分类（扫描自动建分类用） */
+    Category findByName(@Param("galleryId") String galleryId, @Param("name") String name);
+
     Category findById(@Param("id") String id);
 
     int insert(Category category);

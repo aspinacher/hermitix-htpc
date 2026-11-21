@@ -42,6 +42,24 @@ public interface PhotoMapper {
     /** 回写缩略图对象 key（VI-10） */
     int setThumbKey(@Param("id") String id, @Param("thumbKey") String thumbKey);
 
+    /** v2：图库内全部照片（移动检测/级联用） */
+    List<Photo> findByGallery(@Param("galleryId") String galleryId);
+
+    /** v2：图库内某目录前缀下的照片（分类物理联动） */
+    List<Photo> findByPrefix(@Param("galleryId") String galleryId, @Param("prefix") String prefix);
+
+    /** v2：图库内某目录前缀下的照片数（删分类非空校验/计数） */
+    long countByPrefix(@Param("galleryId") String galleryId, @Param("prefix") String prefix);
+
+    /** v2：删除单行（扫描真删除/删库级联配合关联清理） */
+    int deleteRow(@Param("id") String id);
+
+    int deleteAnnotationsByPhoto(@Param("photoId") String photoId);
+
+    int deletePhotoLinksByPhoto(@Param("photoId") String photoId);
+
+    int deletePhotoTagLinksByPhoto(@Param("photoId") String photoId);
+
     /** v2 物理联动：移动照片（对象迁移后回写 key 与缩略图 key） */
     int updateKey(@Param("id") String id, @Param("objectKey") String objectKey, @Param("thumbKey") String thumbKey);
 

@@ -138,4 +138,38 @@
     <delete id="deleteMembers">
         DELETE FROM vision_gallery_member WHERE gallery_id = #{galleryId}
     </delete>
+
+    <select id="findByGallery" resultType="com.bb_docs.hermitix.vision.model.Photo">
+        SELECT * FROM vision_photo WHERE gallery_id = #{galleryId}
+    </select>
+
+    <select id="findByPrefix" resultType="com.bb_docs.hermitix.vision.model.Photo">
+        SELECT * FROM vision_photo
+        WHERE gallery_id = #{galleryId}
+          AND object_key LIKE CONCAT(#{prefix}, '%')
+          AND object_key NOT LIKE '%.thumb.jpg'
+    </select>
+
+    <select id="countByPrefix" resultType="long">
+        SELECT COUNT(*) FROM vision_photo
+        WHERE gallery_id = #{galleryId}
+          AND object_key LIKE CONCAT(#{prefix}, '%')
+          AND object_key NOT LIKE '%.thumb.jpg'
+    </select>
+
+    <delete id="deleteRow">
+        DELETE FROM vision_photo WHERE id = #{id}
+    </delete>
+
+    <delete id="deleteAnnotationsByPhoto">
+        DELETE FROM vision_annotation WHERE photo_id = #{photoId}
+    </delete>
+
+    <delete id="deletePhotoLinksByPhoto">
+        DELETE FROM vision_photo_category WHERE photo_id = #{photoId}
+    </delete>
+
+    <delete id="deletePhotoTagLinksByPhoto">
+        DELETE FROM vision_photo_tag WHERE photo_id = #{photoId}
+    </delete>
 </mapper>

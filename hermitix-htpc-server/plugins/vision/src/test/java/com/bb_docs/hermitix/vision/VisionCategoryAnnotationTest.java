@@ -66,13 +66,13 @@ class VisionCategoryAnnotationTest {
     @DisplayName("分类 CRUD：创建/列表计数/更新/删除解绑")
     void categoryLifecycle() {
         Category cat = newCategory("素材", "#4f8cff");
-        List<Category> list = cats.listByUser("u1");
-        assertEquals(1, list.size());
-        assertEquals(0, list.get(0).getPhotoCount());
-        assertEquals("#4f8cff", list.get(0).getColor());
+        // v2：扫描会自动建「2026」分类，列表按名定位本测分类
+        assertEquals(2, cats.listByUser("u1").size());
+        assertEquals(0, byCatName("素材").getPhotoCount());
+        assertEquals("#4f8cff", byCatName("素材").getColor());
 
         cats.insertPhotoLink(UUID.randomUUID().toString(), cat.getId(), p1);
-        assertEquals(1, cats.listByUser("u1").get(0).getPhotoCount());
+        assertEquals(1, byCatName("素材").getPhotoCount());
 
         cats.update(cat.getId(), "精选", "#41ba41", null);
         Category updated = cats.findById(cat.getId());
@@ -105,7 +105,7 @@ class VisionCategoryAnnotationTest {
                 cats.insertPhotoLink(UUID.randomUUID().toString(), cat.getId(), pid);
             }
         }
-        long total = cats.listByUser("u1").get(0).getPhotoCount();
+        long total = byCatName("素材").getPhotoCount();
         assertEquals(2, total, "幂等：总数不变");
         // 单张取消
         cats.deletePhotoLink(cat.getId(), p1);
@@ -212,5 +212,10 @@ class VisionCategoryAnnotationTest {
     /** v2：扫描自动创建的默认图库 id（图库作用域查询用） */
     private String gid() {
         return data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class).findDefault("u1").getId();
+    }
+
+    /** v2：按名取分类（扫描自动建的「2026」会混入列表，get(0) 语义失效） */
+    private Category byCatName(String name) {
+        return cats.listByUser("u1").stream().filter(c -> name.equals(c.getName())).findFirst().orElseThrow();
     }
 }
