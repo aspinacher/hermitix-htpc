@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hermitix Vision · 交互原型（示例数据）</title>
+<style>
+  :root{
+    --bg:#15171c; --panel:#1d2026; --panel2:#23262e; --line:#2e323c;
+    --fg:#e8eaf0; --dim:#9aa1ad; --acc:#4f8cff;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{background:var(--bg); color:var(--fg); font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; height:100vh; display:flex; flex-direction:column; overflow:hidden}
+  header{display:flex; align-items:center; gap:14px; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line)}
+  .brand{font-weight:700; font-size:16px}
+  .badge{font-size:11px; color:#ffd27d; border:1px solid #6b5a2e; border-radius:4px; padding:1px 6px; margin-left:6px}
+  #q{flex:0 1 260px; background:var(--panel2); border:1px solid var(--line); color:var(--fg); border-radius:6px; padding:6px 10px; outline:none}
+  .hint{margin-left:auto; color:var(--dim); font-size:12px}
+  kbd{background:var(--panel2); border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:0 5px; font-size:11px}
+  #layout{flex:1; display:flex; min-height:0}
+  aside{width:220px; background:var(--panel); border-right:1px solid var(--line); padding:12px; overflow:auto; flex-shrink:0}
+  aside h3{font-size:12px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; margin:10px 0 6px}
+  aside ul{list-style:none}
+  aside li{display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; cursor:pointer}
+  aside li:hover{background:var(--panel2)}
+  aside li.on{background:#2b3140}
+  .dot{width:10px; height:10px; border-radius:3px; flex-shrink:0}
+  .cnt{margin-left:auto; color:var(--dim); font-size:12px}
+  #selinfo{margin-top:14px; padding:8px; background:var(--panel2); border-radius:6px; font-size:12px; color:var(--dim)}
+  main{flex:1; overflow:auto; padding:14px 18px}
+  .month{margin:6px 0 10px; color:var(--dim); font-size:13px; border-bottom:1px solid var(--line); padding-bottom:4px}
+  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-bottom:22px}
+  .cell{position:relative; border-radius:8px; overflow:hidden; cursor:pointer; border:2px solid transparent; background:var(--panel2)}
+  .cell.sel{border-color:var(--acc)}
+  .cell img{display:block; width:100%; aspect-ratio:4/3; object-fit:cover}
+  .cell .nm{position:absolute; left:0; right:0; bottom:0; font-size:11px; padding:2px 6px; background:rgba(0,0,0,.45); color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .marks{position:absolute; top:4px; left:4px; display:flex; gap:3px}
+  .mk{width:12px; height:12px; border-radius:3px}
+  .annocnt{position:absolute; top:4px; right:6px; font-size:11px; color:#ffd27d}
+  /* 查看器 */
+  #viewer{position:fixed; inset:0; background:rgba(10,11,14,.96); display:none; z-index:50}
+  #viewer.show{display:flex}
+  #vstage{flex:1; position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center}
+  #vimg{max-width:92%; max-height:86%; border-radius:6px; user-select:none}
+  .abox{position:absolute; border:2px solid #ffd27d; border-radius:4px; background:rgba(255,210,125,.12)}
+  .abox .txt{position:absolute; left:0; top:100%; background:#3a3323; color:#ffe9bd; font-size:12px; padding:2px 6px; border-radius:4px; margin-top:2px; max-width:240px; white-space:normal}
+  #vpanel{width:260px; background:var(--panel); border-left:1px solid var(--line); padding:12px; display:flex; flex-direction:column; gap:8px}
+  #vpanel h4{font-size:13px}
+  #vfile{color:var(--dim); font-size:12px; word-break:break-all}
+  #annolist{flex:1; overflow:auto; display:flex; flex-direction:column; gap:6px}
+  .ai{background:var(--panel2); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font-size:12px; cursor:pointer}
+  .ai:hover{border-color:#ffd27d}
+  .ai .del{float:right; color:#f43146; cursor:pointer}
+  .aform textarea{width:100%; height:64px; background:var(--panel2); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px; resize:none}
+  .btns{display:flex; gap:6px}
+  button{background:var(--panel2); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:5px 10px; cursor:pointer; font-size:12px}
+  button.primary{background:var(--acc); border-color:var(--acc); color:#fff}
+  button:hover{filter:brightness(1.15)}
+  #toast{position:fixed; right:18px; bottom:18px; z-index:99; display:flex; flex-direction:column; gap:6px}
+  .t{background:#26314a; border:1px solid var(--acc); color:#dbe7ff; padding:8px 12px; border-radius:8px; font-size:13px; box-shadow:0 4px 14px rgba(0,0,0,.4)}
+  footer{padding:6px 16px; color:var(--dim); font-size:11px; border-top:1px solid var(--line); background:var(--panel)}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Hermitix Vision<span class="badge">交互原型 · 示例数据</span></div>
+  <input id="q" placeholder="搜索文件名（FR-8 基础筛选）">
+  <div class="hint"><kbd>1-5</kbd> 一键标记 <kbd>Ctrl+A</kbd> 全选 <kbd>N</kbd> 批注 <kbd>Esc</kbd> 返回 · 双击看大图</div>
+</header>
+<div id="layout">
+  <aside>
+    <h3>分类（FR-4/5/6）</h3>
+    <ul id="cats"></ul>
+    <h3>相册（v0 已有）</h3>
+    <ul>
+      <li><span class="dot" style="background:#5a6272"></span>家庭相册<span class="cnt">12</span></li>
+      <li><span class="dot" style="background:#5a6272"></span>截图收集<span class="cnt">30</span></li>
+    </ul>
+    <div id="selinfo">未选择图片</div>
+  </aside>
+  <main id="main"></main>
+  <aside id="vpanel" style="display:none; border-left:1px solid var(--line); border-right:none">
+    <h4>批注（FR-3）</h4>
+    <div id="vfile"></div>
+    <div id="annolist"></div>
+    <div class="aform" id="aform" style="display:none">
+      <textarea id="atext" placeholder="输入批注内容，Enter 保存，Esc 取消"></textarea>
+      <div class="btns" style="margin-top:6px">
+        <button class="primary" id="asave">保存</button>
+        <button id="acancel">取消</button>
+      </div>
+    </div>
+    <div class="btns">
+      <button id="anew">新增批注（画框）</button>
+    </div>
+    <div style="color:var(--dim); font-size:11px">整图批注：不画框直接输入<br>区域批注：画框后输入</div>
+  </aside>
+</div>
+<div id="viewer">
+  <div id="vstage"><img id="vimg" alt=""></div>
+</div>
+<div id="toast"></div>
+<footer>Hermitix Vision v1 原型 · 交互基准供 GTK 实现（FR-1 懒加载/FR-2 缩放在客户端真实实现）；对应方案：hermitix-vision/docs/02-方案设计.md</footer>
+<script>
+"use strict";
+// ---------- 示例数据 ----------
+const CATS = [
+  {id:"c1", name:"素材", color:"#4f8cff", key:"1"},
+  {id:"c2", name:"精选", color:"#41ba41", key:"2"},
+  {id:"c3", name:"待删", color:"#f43146", key:"3"},
+  {id:"c4", name:"参考", color:"#ffbf00", key:"4"},
+  {id:"c5", name:"工作", color:"#b06cf0", key:"5"},
+];
+const MONTHS = [["2026-11", 40], ["2026-10", 20]];
+const photos = [];
+let seq = 1;
+for (const [m, n] of MONTHS) for (let i = 0; i < n; i++) {
+  photos.push({
+    id: "p" + seq,
+    name: "IMG_" + m.replace("-", "") + "_" + String(1000 + seq).slice(1) + ".jpg",
+    month: m,
+    cats: new Set(seq % 7 === 0 ? ["c2"] : []),
+    annos: seq % 11 === 0 ? [{x:20,y:30,w:35,h:22,body:"示例批注：这里要裁掉"}] : [],
+  });
+  seq++;
+}
+// ---------- 工具 ----------
+function svgThumb(p, big) {
+  let h = 0; for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const h1 = h % 360, h2 = (h1 + 70) % 360;
+  return "data:image/svg+xml;utf8," + encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' width='" + (big ? 1200 : 300) + "' height='" + (big ? 900 : 225) + "'>" +
+    "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>" +
+    "<stop offset='0' stop-color='hsl(" + h1 + ",42%,46%)'/><stop offset='1' stop-color='hsl(" + h2 + ",52%,30%)'/>" +
+    "</linearGradient></defs><rect width='100%' height='100%' fill='url(#g)'/>" +
+    "<circle cx='" + (150 + h % 400) + "' cy='" + (100 + h % 300) + "' r='" + (40 + h % 90) + "' fill='rgba(255,255,255,.14)'/>" +
+    "<text x='50%' y='52%' font-size='" + (big ? 64 : 20) + "' fill='rgba(255,255,255,.8)' text-anchor='middle' font-family='monospace'>" + p.id.toUpperCase() + "</text></svg>");
+}
+function toast(msg) {
+  const d = document.createElement("div");
+  d.className = "t"; d.textContent = msg;
+  document.getElementById("toast").appendChild(d);
+  setTimeout(() => d.remove(), 2200);
+}
+// ---------- 状态 ----------
+let selected = new Set(), filterCat = null, filterQ = "", cur = -1;
+let drawing = null, pendingBox = null, viewerOpen = false;
+// ---------- 侧栏 ----------
+function renderCats() {
+  const ul = document.getElementById("cats");
+  ul.innerHTML = "";
+  const all = document.createElement("li");
+  all.innerHTML = "<span class='dot' style='background:#5a6272'></span>全部图片<span class='cnt'>" + visiblePhotos().length + "</span>";
+  if (!filterCat) all.classList.add("on");
+  all.onclick = () => { filterCat = null; render(); };
+  ul.appendChild(all);
+  const unc = document.createElement("li");
+  unc.innerHTML = "<span class='dot' style='background:#333'></span>未分类<span class='cnt'>" + photos.filter(p => !p.cats.size).length + "</span>";
+  if (filterCat === "none") unc.classList.add("on");
+  unc.onclick = () => { filterCat = "none"; render(); };
+  ul.appendChild(unc);
+  for (const c of CATS) {
+    const n = photos.filter(p => p.cats.has(c.id)).length;
+    const li = document.createElement("li");
+    li.innerHTML = "<span class='dot' style='background:" + c.color + "'></span>" + c.name +
+      " <kbd style='margin-left:2px'>" + c.key + "</kbd><span class='cnt'>" + n + "</span>";
+    if (filterCat === c.id) li.classList.add("on");
+    li.onclick = () => { filterCat = (filterCat === c.id ? null : c.id); render(); };
+    ul.appendChild(li);
+  }
+}
+function visiblePhotos() {
+  return photos.filter(p =>
+    (!filterCat || (filterCat === "none" ? p.cats.size === 0 : p.cats.has(filterCat))) &&
+    (!filterQ || p.name.toLowerCase().includes(filterQ)));
+}
+// ---------- 网格 ----------
+function render() {
+  renderCats();
+  const main = document.getElementById("main");
+  main.innerHTML = "";
+  const vis = visiblePhotos();
+  const groups = {};
+  for (const p of vis) (groups[p.month] = groups[p.month] || []).push(p);
+  for (const m of Object.keys(groups).sort().reverse()) {
+    const h = document.createElement("div"); h.className = "month"; h.textContent = m + " · " + groups[m].length + " 张";
+    main.appendChild(h);
+    const g = document.createElement("div"); g.className = "grid";
+    for (const p of groups[m]) {
+      const cell = document.createElement("div");
+      cell.className = "cell" + (selected.has(p.id) ? " sel" : "");
+      const marks = [...p.cats].map(id => {
+        const c = CATS.find(x => x.id === id);
+        return "<span class='mk' style='background:" + c.color + "'></span>";
+      }).join("");
+      cell.innerHTML = "<img loading='lazy' src='" + svgThumb(p) + "'><div class='marks'>" + marks + "</div>" +
+        (p.annos.length ? "<div class='annocnt'>✎" + p.annos.length + "</div>" : "") +
+        "<div class='nm'>" + p.name + "</div>";
+      cell.onclick = () => { selected.has(p.id) ? selected.delete(p.id) : selected.add(p.id); render(); };
+      cell.ondblclick = () => openViewer(p.id);
+      g.appendChild(cell);
+    }
+    main.appendChild(g);
+  }
+  const info = document.getElementById("selinfo");
+  info.textContent = selected.size ? "已选 " + selected.size + " 张 · 数字键批量标记" : "未选择图片";
+}
+// ---------- 一键标记（FR-5）----------
+function mark(key) {
+  const c = CATS.find(x => x.key === key);
+  if (!c) return;
+  const targets = viewerOpen ? [photos[cur].id] : [...selected];
+  if (!targets.length) { toast("先选中图片（点击或 Ctrl+A）"); return; }
+  let added = 0, removed = 0;
+  for (const id of targets) {
+    const p = photos.find(x => x.id === id);
+    if (p.cats.has(c.id)) { p.cats.delete(c.id); removed++; }
+    else { p.cats.add(c.id); added++; }
+  }
+  toast(c.name + "：+" + added + " / -" + removed + "（幂等：同键再按=取消）");
+  render();
+}
+// ---------- 查看器（FR-2/FR-3）----------
+function openViewer(id) {
+  cur = photos.findIndex(p => p.id === id);
+  viewerOpen = true;
+  document.getElementById("viewer").classList.add("show");
+  document.getElementById("vpanel").style.display = "flex";
+  drawViewer();
+}
+function closeViewer() {
+  viewerOpen = false; cancelForm();
+  document.getElementById("viewer").classList.remove("show");
+  document.getElementById("vpanel").style.display = "none";
+}
+function drawViewer() {
+  const p = photos[cur];
+  const img = document.getElementById("vimg");
+  img.src = svgThumb(p, true);
+  document.getElementById("vfile").textContent = p.name + "（" + (cur + 1) + "/" + photos.length + "）";
+  // 清除旧覆盖层（保留 img）
+  const stage = document.getElementById("vstage");
+  stage.querySelectorAll(".abox").forEach(e => e.remove());
+  for (const a of p.annos) {
+    const d = document.createElement("div");
+    d.className = "abox";
+    d.style.left = a.x + "%"; d.style.top = a.y + "%"; d.style.width = a.w + "%"; d.style.height = a.h + "%";
+    d.innerHTML = "<span class='txt'></span>";
+    d.querySelector(".txt").textContent = a.body;
+    stage.appendChild(d);
+  }
+  renderAnnos(p);
+}
+function renderAnnos(p) {
+  const list = document.getElementById("annolist");
+  list.innerHTML = "";
+  p.annos.forEach((a, i) => {
+    const d = document.createElement("div");
+    d.className = "ai";
+    d.innerHTML = "<span class='del' data-i='" + i + "'>删</span>" +
+      (a.w != null ? "[区域 " + Math.round(a.w) + "%×" + Math.round(a.h) + "%] " : "[整图] ") + a.body;
+    d.querySelector(".del").onclick = (e) => { e.stopPropagation(); p.annos.splice(i, 1); drawViewer(); render(); };
+    list.appendChild(d);
+  });
+}
+// 画框（归一化坐标，对应服务端 region_x/y/w/h）
+function startDraw() {
+  const stage = document.getElementById("vstage");
+  cancelForm();
+  drawing = true;
+  stage.onmousedown = (e) => {
+    if (!drawing || e.target.closest(".abox")) return;
+    const r = stage.getBoundingClientRect();
+    const sx = (e.clientX - r.left) / r.width * 100, sy = (e.clientY - r.top) / r.height * 100;
+    const box = document.createElement("div");
+    box.className = "abox";
+    stage.appendChild(box);
+    stage.onmousemove = (e2) => {
+      const x = (e2.clientX - r.left) / r.width * 100, y = (e2.clientY - r.top) / r.height * 100;
+      box.style.left = Math.min(sx, x) + "%"; box.style.top = Math.min(sy, y) + "%";
+      box.style.width = Math.abs(x - sx) + "%"; box.style.height = Math.abs(y - sy) + "%";
+    };
+    stage.onmouseup = (e2) => {
+      const x = (e2.clientX - r.left) / r.width * 100, y = (e2.clientY - r.top) / r.height * 100;
+      const w = Math.abs(x - sx), h = Math.abs(y - sy);
+      stage.onmousemove = stage.onmouseup = null; drawing = false;
+      if (w < 1.5 || h < 1.5) { box.remove(); openForm(null); return; } // 太小=整图批注
+      pendingBox = { x: Math.min(sx, x), y: Math.min(sy, y), w, h, el: box };
+      openForm(pendingBox);
+    };
+  };
+}
+function openForm(box) {
+  pendingBox = box;
+  document.getElementById("aform").style.display = "block";
+  document.getElementById("atext").focus();
+}
+function cancelForm() {
+  document.getElementById("aform").style.display = "none";
+  if (pendingBox && pendingBox.el) pendingBox.el.remove();
+  pendingBox = null;
+}
+function saveAnno() {
+  const txt = document.getElementById("atext").value.trim();
+  if (!txt) { toast("批注内容为空"); return; }
+  const p = photos[cur];
+  const a = pendingBox
+    ? { x: pendingBox.x, y: pendingBox.y, w: pendingBox.w, h: pendingBox.h, body: txt }
+    : { x: null, y: null, w: null, h: null, body: txt };
+  p.annos.push(a);
+  cancelForm();
+  document.getElementById("atext").value = "";
+  drawViewer(); render();
+  toast("批注已保存（示例：实际存服务端 vision_annotation）");
+}
+// ---------- 事件 ----------
+document.getElementById("q").oninput = (e) => { filterQ = e.target.value.toLowerCase(); render(); };
+document.getElementById("anew").onclick = startDraw;
+document.getElementById("asave").onclick = saveAnno;
+document.getElementById("acancel").onclick = cancelForm;
+document.getElementById("atext").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); saveAnno(); }
+  if (e.key === "Escape") cancelForm();
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (/^[1-5]$/.test(e.key)) { mark(e.key); return; }
+  if (e.ctrlKey && e.key.toLowerCase() === "a") {
+    e.preventDefault();
+    visiblePhotos().forEach(p => selected.add(p.id));
+    render(); toast("全选 " + visiblePhotos().length + " 张"); return;
+  }
+  if (!viewerOpen) {
+    if (e.key === "Escape") { selected.clear(); render(); }
+    return;
+  }
+  if (e.key === "Escape") closeViewer();
+  if (e.key === "ArrowRight" && cur < photos.length - 1) { cur++; drawViewer(); }
+  if (e.key === "ArrowLeft" && cur > 0) { cur--; drawViewer(); }
+  if (e.key.toLowerCase() === "n") startDraw();
+});
+render();
+</script>
+</body>
+</html>
