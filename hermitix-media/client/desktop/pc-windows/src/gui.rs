@@ -331,6 +331,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let category_ids = category_ids.clone();
         let rebuilding_model = rebuilding_model.clone();
         let login_status_loop = login_status.clone();
+        let server_entry_loop = server_entry.clone();
         let stack_loop = stack.clone();
         glib::spawn_future_local(async move {
         let stack = stack_loop.clone();
@@ -343,8 +344,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         // 登录完成后二维码已完成使命：隐藏，避免误导（实测发现登录后 QR 仍挂界面）
                         qr_pic.set_visible(false);
                         pair_hint.set_text("扫码登录已完成");
-                        *token.borrow_mut() = Some(value);
-                        stack.set_visible_child_name("main");
+                        *token.borrow_mut() = Some(value.clone());
+                        // B2 记住我：token/server 持久化，下次启动自动登录
+                        cache::remember_token(&value);
+                        cache::remember_server(&server_entry_loop.text().trim());
                     }
                     UiMsg::LoginFailed(text) => login_status_loop.set_text(&text),
                     UiMsg::PairHint(text) => pair_hint.set_text(&text),
@@ -732,6 +735,17 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     // 按钮仍可手动重试。地址为空（首次安装）则维持手动连接页。
     if !server_entry.text().is_empty() {
         connect_btn.emit_clicked();
+    }
+
+    // B2 自动登录：记住的 token 直接进主界面并拉取媒体库（token 失效时接口报 401 → 状态栏提示，回登录页手动重登）
+    if let Some(saved_token) = cache::last_token() {
+        if !saved_token.is_empty() && !server_entry.text().trim().is_empty() {
+            *token.borrow_mut() = Some(saved_token);
+            *base.borrow_mut() = server_entry.text().trim().to_string();
+            stack.set_visible_child_name("main");
+            status.set_text("已自动登录（使用记住的凭据）");
+            refresh_btn.emit_clicked();
+        }
     }
 
     // EN：第二实例唤起（TCP 锁转发 Present 消息 → present 窗口）

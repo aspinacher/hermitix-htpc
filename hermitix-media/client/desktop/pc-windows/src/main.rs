@@ -20,6 +20,21 @@ mod ui;
 const SINGLE_INSTANCE_ADDR: &str = "127.0.0.1:47831";
 
 fn main() {
+    // B8：panic 落盘（windows_subsystem=windows 下控制台不可见，崩溃必须留痕）
+    std::panic::set_hook(Box::new(|info| {
+        let base = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".to_string());
+        let dir = format!("{}\\hermitix-media", base);
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(format!("{}\\panic.log", dir))
+        {
+            use std::io::Write;
+            let _ = writeln!(f, "[{}] panic: {}", std::process::id(), info);
+        }
+    }));
+    #[cfg(feature = "gui")]
     #[cfg(feature = "gui")]
     {
         match std::net::TcpListener::bind(SINGLE_INSTANCE_ADDR) {

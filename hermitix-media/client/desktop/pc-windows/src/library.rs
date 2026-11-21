@@ -2,7 +2,24 @@
 
 use reqwest::Client;
 
-/// 媒体条目（与服务端 MediaItem 序列化结果对应，JSON 键为 camelCase）
+/// B7：解析失败落盘（%LOCALAPPDATA%\hermitix-media\app.log），不静默降级
+pub(crate) fn log_app(line: &str) {
+    let base = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".to_string());
+    let dir = format!("{}\\hermitix-media", base);
+    let _ = std::fs::create_dir_all(&dir);
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(format!("{}\\app.log", dir))
+    {
+        use std::io::Write;
+        let _ = writeln!(f, "{} {}", ts, line);
+    }
+}
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct MediaItem {
     pub id: String,
@@ -125,7 +142,13 @@ pub async fn fetch_media(
         .and_then(|v| v.as_array())
         .map(|arr| {
             arr.iter()
-                .filter_map(|v| serde_json::from_value::<MediaItem>(v.clone()).ok())
+                .filter_map(|v| match serde_json::from_value::<MediaItem>(v.clone()) {
+                    Ok(item) => Some(item),
+                    Err(e) => {
+                        log_app(&format!("media item 解析失败: {} raw={}", e, v));
+                        None
+                    }
+                })
                 .collect::<Vec<MediaItem>>()
         })
         .unwrap_or_default();

@@ -38,3 +38,33 @@ pub fn last_server() -> Option<String> {
     )
     .ok()
 }
+
+const LAST_TOKEN: &str = "last_token";
+
+/// 记住访问令牌（B2 记住我：重启后自动登录）
+pub fn remember_token(token: &str) {
+    if let Some(conn) = open() {
+        let _ = conn.execute(
+            "INSERT OR REPLACE INTO cfg (key, value) VALUES (?1, ?2)",
+            params![LAST_TOKEN, token],
+        );
+    }
+}
+
+/// 读取上次的令牌；没有则返回 None
+pub fn last_token() -> Option<String> {
+    let conn = open()?;
+    conn.query_row(
+        "SELECT value FROM cfg WHERE key = ?1",
+        params![LAST_TOKEN],
+        |row| row.get::<_, String>(0),
+    )
+    .ok()
+}
+
+/// 登出：清除令牌
+pub fn clear_token() {
+    if let Some(conn) = open() {
+        let _ = conn.execute("DELETE FROM cfg WHERE key = ?1", params![LAST_TOKEN]);
+    }
+}
