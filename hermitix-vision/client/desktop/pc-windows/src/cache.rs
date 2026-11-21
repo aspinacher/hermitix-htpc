@@ -4,11 +4,14 @@
 use std::path::PathBuf;
 
 fn thumb_dir() -> PathBuf {
-    let base = std::env::var("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .or_else(|_| std::env::var("TEMP").map(PathBuf::from))
-        .unwrap_or_else(|_| PathBuf::from("."));
-    let dir = base.join("hermitix-vision").join("thumbs");
+    let base = match std::env::var("LOCALAPPDATA") {
+        Ok(d) => PathBuf::from(d),
+        Err(_) => std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|p| p.to_path_buf()))
+            .unwrap_or_else(|| PathBuf::from(".")),
+    };
+    let dir = base.join("hermitix-vision-thumbs");
     let _ = std::fs::create_dir_all(&dir);
     dir
 }
