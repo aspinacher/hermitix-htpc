@@ -76,6 +76,10 @@ final class MediaEndpoints {
         // 条目
         router.get("/api/media", guard, e -> listMedia(e, c));
         router.post("/api/media", guard, e -> createMedia(e, c));
+        // EN/SE-7：上传凭据（客户端直传 S3）
+        router.post("/api/media/upload-url", guard, e -> uploadUrl(e, c));
+        // EN/SE-7 兜底：raw body 中转上传（rustfs 预签名 PUT 受限时）
+        router.post("/api/media/upload", guard, e -> upload(e, c));
         router.get("/api/media/{id}", guard, e -> getMedia(e, c));
         router.put("/api/media/{id}", guard, e -> updateMedia(e, c));
         router.delete("/api/media/{id}", guard, e -> deleteMedia(e, c));
@@ -194,6 +198,81 @@ final class MediaEndpoints {
         out.put("total", total);
         out.put("items", items);
         MediaReply.json(e.response(), out);
+    }
+
+    /** EN/SE-7：上传凭据——客户端拿 PUT 预签名直传对象存储，服务端不中转字节。 */
+    private static void uploadUrl(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJson(e);
+        String objectKey = text(body.get("object_key"));
+        if (objectKey == null || objectKey.isBlank()) {
+            MediaReply.badRequest(e.response(), "object_key 必填");
+            return;
+        }
+        // 对象键限定在 media/ 前缀下，防越权写其他桶前缀
+        if (!objectKey.startsWith("media/")) {
+            MediaReply.badRequest(e.response(), "object_key 必须以 media/ 开头");
+            return;
+        }
+        long maxBytes = 2L * 1024 * 1024 * 1024; // 2GB 上限
+        if (body.get("file_size") instanceof Number n && n.longValue() > maxBytes) {
+            MediaReply.badRequest(e.response(), "文件超过 2GB 上限，请分卷或压缩");
+            return;
+        }
+        try {
+            if (c.storage().exists(objectKey)) {
+                MediaReply.conflict(e.response(), "对象已存在: " + objectKey);
+                return;
+            }
+        } catch (RuntimeException ignore) {
+            // 对象存在性检查尽力而为：新键的 HEAD 在部分 S3 实现上返回 403/非 404，不阻断上传（重复由 createMedia 的 findByObjectKey 拦截）
+        }
+        String url = c.storage().presignPut(objectKey);
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("object_key", objectKey);
+        out.put("url", url);
+        out.put("expires_in", c.cfg().s3PresignTtl());
+        MediaReply.json(e.response(), 200, out);
+    }
+
+    /** EN/SE-7 兜底：raw body 中转上传（query 传 object_key/title/content_type，body 为文件字节）。 */
+    private static void upload(HttpExchange e, Ctx c) {
+        var q = e.request().queryParams();
+        String objectKey = q.get("object_key");
+        if (objectKey == null || objectKey.isBlank()) {
+            MediaReply.badRequest(e.response(), "object_key 必填");
+            return;
+        }
+        if (!objectKey.startsWith("media/")) {
+            MediaReply.badRequest(e.response(), "object_key 必须以 media/ 开头");
+            return;
+        }
+        byte[] body = e.request().body();
+        if (body == null || body.length == 0) {
+            MediaReply.badRequest(e.response(), "请求体为空（需 octet-stream 文件内容）");
+            return;
+        }
+        if (body.length > 2L * 1024 * 1024 * 1024) {
+            MediaReply.badRequest(e.response(), "文件超过 2GB 上限");
+            return;
+        }
+        String contentType = q.get("content_type");
+        if (contentType == null || contentType.isBlank()) {
+            contentType = "application/octet-stream";
+        }
+        c.storage().put(objectKey, body, contentType);
+        // 登记（与 createMedia 同规则：重复对象键拒绝）
+        if (c.data().mapper(com.bb_docs.hermitix.media.mapper.MediaItemMapper.class).findByObjectKey(objectKey) != null) {
+            MediaReply.conflict(e.response(), "对象已存在: " + objectKey);
+            return;
+        }
+        com.bb_docs.hermitix.media.model.MediaItem item = new com.bb_docs.hermitix.media.model.MediaItem();
+        item.setId(java.util.UUID.randomUUID().toString());
+        item.setUserId(userId(e, c));
+        item.setObjectKey(objectKey);
+        item.setTitleRaw(q.get("title"));
+        item.setFileSize((long) body.length);
+        c.data().mapper(com.bb_docs.hermitix.media.mapper.MediaItemMapper.class).insert(item);
+        MediaReply.json(e.response(), 201, item);
     }
 
     private static void createMedia(HttpExchange e, Ctx c) {

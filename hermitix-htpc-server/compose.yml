@@ -51,7 +51,7 @@ services:
       PLUGINS_MEDIA_PLUGIN_S3_ENDPOINT: http://rustfs:9000
       PLUGINS_MEDIA_PLUGIN_S3_BUCKET: hermitix-media
       PLUGINS_MEDIA_PLUGIN_S3_ACCESS_KEY: minioadmin
-      PLUGINS_MEDIA_PLUGIN_S3_SECRET_KEY: minioadmin?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&sslMode=PREFERRED&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+      PLUGINS_MEDIA_PLUGIN_S3_SECRET_KEY: minioadmin
       PLUGINS_DATA_PLUGIN_JDBC_USERNAME: ${MYSQL_USER:-hermitix}
       PLUGINS_DATA_PLUGIN_JDBC_PASSWORD: ${MYSQL_ROOT_PASSWORD:-hermitix}
     depends_on:

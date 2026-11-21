@@ -24,6 +24,13 @@ public interface MediaStorage {
 
     /** 播放直链（自定义 TTL 秒） */
     String presignGet(String key, long ttlSeconds);
+    /** EN/SE-7：上传直链（默认 TTL） */
+    String presignPut(String key);
+
+    /** EN/SE-7：上传直链（自定义 TTL 秒） */
+    String presignPut(String key, long ttlSeconds);
+    /** EN/SE-7 兜底：服务端中转上传（rustfs 预签名 PUT 受限时的可用路径）。 */
+    void put(String key, byte[] content, String contentType);
 
     /** 对象大小；不存在返回 -1 */
     long size(String key);

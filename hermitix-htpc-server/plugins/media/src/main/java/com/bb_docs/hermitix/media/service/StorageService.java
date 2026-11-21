@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
@@ -24,6 +25,8 @@ import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -154,6 +157,33 @@ public class StorageService implements MediaStorage, AutoCloseable {
     /** 默认 TTL 的播放直链 */
     public String presignGet(String key) {
         return presignGet(key, cfg.s3PresignTtl());
+    }
+    /** EN/SE-7 兜底：服务端中转上传（rustfs 预签名 PUT 受限时的可用路径）。 */
+    public void put(String key, byte[] content, String contentType) {
+        try {
+            s3.putObject(PutObjectRequest.builder().bucket(bucket()).key(key)
+                            .contentType(contentType == null || contentType.isBlank() ? "application/octet-stream" : contentType)
+                            .build(),
+                    RequestBody.fromBytes(content));
+        } catch (Exception e) {
+            log.error("putObject 失败 key={} : {}", key, e.toString(), e);
+            throw new RuntimeException(e);
+        }
+    }
+
+    /** EN/SE-7：上传直链（客户端凭此直传对象存储，服务端不中转字节；默认 TTL） */
+    public String presignPut(String key) {
+        return presignPut(key, cfg.s3PresignTtl());
+    }
+
+    /** EN/SE-7：上传直链（自定义 TTL 秒） */
+    public String presignPut(String key, long ttlSeconds) {
+        PutObjectRequest put = PutObjectRequest.builder().bucket(bucket()).key(key).build();
+        PresignedPutObjectRequest pre = presigner.presignPutObject(PutObjectPresignRequest.builder()
+                .signatureDuration(Duration.ofSeconds(ttlSeconds))
+                .putObjectRequest(put)
+                .build());
+        return pre.url().toString();
     }
 
     public boolean exists(String key) {
