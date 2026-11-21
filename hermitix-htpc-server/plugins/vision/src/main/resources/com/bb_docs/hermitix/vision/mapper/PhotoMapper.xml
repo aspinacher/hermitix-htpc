@@ -11,12 +11,20 @@
         <foreach collection="keys" item="k" open="(" separator="," close=")">#{k}</foreach>
     </select>
 
+    <sql id="aggColumns">
+        (SELECT GROUP_CONCAT(CONCAT(c.color, '|', c.name) SEPARATOR ';;')
+            FROM vision_photo_category pc JOIN vision_category c ON c.id = pc.category_id
+            WHERE pc.photo_id = p.id) AS categories_csv,
+        (SELECT COUNT(*) FROM vision_annotation an WHERE an.photo_id = p.id) AS anno_count
+    </sql>
+
     <select id="timeline" resultType="com.bb_docs.hermitix.vision.model.Photo">
-        SELECT * FROM vision_photo
+        SELECT p.*, <include refid="aggColumns"/>
+        FROM vision_photo p
         <where>
-            <if test="date != null and date != ''"> DATE(taken_at) = #{date} </if>
+            <if test="date != null and date != ''"> DATE(p.taken_at) = #{date} </if>
         </where>
-        ORDER BY taken_at DESC
+        ORDER BY p.taken_at DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
@@ -25,32 +33,37 @@
     </select>
 
     <sql id="visionFilters">
-        <if test="from != null and from != ''"> AND DATE(taken_at) &gt;= #{from} </if>
-        <if test="to != null and to != ''"> AND DATE(taken_at) &lt;= #{to} </if>
-        <if test="format != null and format != ''"> AND format = #{format} </if>
-        <if test="q != null and q != ''"> AND object_key LIKE CONCAT('%', #{q}, '%') </if>
+        <if test="from != null and from != ''"> AND DATE(p.taken_at) &gt;= #{from} </if>
+        <if test="to != null and to != ''"> AND DATE(p.taken_at) &lt;= #{to} </if>
+        <if test="format != null and format != ''"> AND p.format = #{format} </if>
+        <if test="q != null and q != ''">
+            AND (p.object_key LIKE CONCAT('%', #{q}, '%')
+              OR EXISTS (SELECT 1 FROM vision_annotation an
+                  WHERE an.photo_id = p.id AND an.body LIKE CONCAT('%', #{q}, '%')))
+        </if>
         <if test="uncategorized != null and uncategorized">
-            AND NOT EXISTS (SELECT 1 FROM vision_photo_category pc2 WHERE pc2.photo_id = vision_photo.id)
+            AND NOT EXISTS (SELECT 1 FROM vision_photo_category pc2 WHERE pc2.photo_id = p.id)
         </if>
         <if test="categoryId != null and categoryId != ''">
-            AND EXISTS (SELECT 1 FROM vision_photo_category pc WHERE pc.photo_id = vision_photo.id AND pc.category_id = #{categoryId})
+            AND EXISTS (SELECT 1 FROM vision_photo_category pc WHERE pc.photo_id = p.id AND pc.category_id = #{categoryId})
         </if>
     </sql>
 
     <select id="timelineFiltered" resultType="com.bb_docs.hermitix.vision.model.Photo">
-        SELECT * FROM vision_photo
+        SELECT p.*, <include refid="aggColumns"/>
+        FROM vision_photo p
         <where>
-            <if test="date != null and date != ''"> DATE(taken_at) = #{date} </if>
+            <if test="date != null and date != ''"> DATE(p.taken_at) = #{date} </if>
             <include refid="visionFilters"/>
         </where>
-        ORDER BY taken_at DESC
+        ORDER BY p.taken_at DESC
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
     <select id="datesFiltered" resultType="string">
-        SELECT DISTINCT DATE(taken_at) FROM vision_photo
+        SELECT DISTINCT DATE(p.taken_at) FROM vision_photo p
         <where>
-            taken_at IS NOT NULL
+            p.taken_at IS NOT NULL
             <include refid="visionFilters"/>
         </where>
         ORDER BY 1 DESC
