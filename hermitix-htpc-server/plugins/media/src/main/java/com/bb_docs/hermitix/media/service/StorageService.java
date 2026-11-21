@@ -52,6 +52,7 @@ public class StorageService implements MediaStorage, AutoCloseable {
     private final MediaPluginConfig cfg;
     private final S3Client s3;
     private final S3Presigner presigner;
+    private final S3Presigner internalPresigner;
 
     /** 运行期构造（启动 ensureBucket） */
     public StorageService(MediaPluginConfig cfg) {
@@ -63,6 +64,7 @@ public class StorageService implements MediaStorage, AutoCloseable {
         this.cfg = cfg;
         this.s3 = buildClient();
         this.presigner = buildPresigner();
+        this.internalPresigner = buildInternalPresigner();
         warnPublicEndpointOnce();
         if (!skipBootstrap) {
             ensureBucket();
@@ -126,8 +128,17 @@ public class StorageService implements MediaStorage, AutoCloseable {
      * 预签名 URL 会把端点写进签名，客户端拿到的地址必须对它可达。
      */
     private S3Presigner buildPresigner() {
+        return buildPresigner(cfg.s3PublicEndpoint());
+    }
+
+    /** 内网预签名器（服务端自用，如 ffmpeg 转码输入；走 s3.endpoint 容器内地址） */
+    private S3Presigner buildInternalPresigner() {
+        return buildPresigner(cfg.s3Endpoint());
+    }
+
+    private S3Presigner buildPresigner(String endpointOverride) {
         return S3Presigner.builder()
-                .endpointOverride(URI.create(cfg.s3PublicEndpoint()))
+                .endpointOverride(URI.create(endpointOverride))
                 .region(Region.of(cfg.s3Region()))
                 .credentialsProvider(StaticCredentialsProvider.create(credentials()))
                 .serviceConfiguration(S3Configuration.builder()
@@ -158,6 +169,17 @@ public class StorageService implements MediaStorage, AutoCloseable {
     public String presignGet(String key) {
         return presignGet(key, cfg.s3PresignTtl());
     }
+
+    /** SE-9：服务端自用的内网预签名直链（ffmpeg 在容器内执行，必须走 s3.endpoint 而非 public-endpoint） */
+    public String presignGetInternal(String key, long ttlSeconds) {
+        GetObjectRequest get = GetObjectRequest.builder().bucket(bucket()).key(key).build();
+        PresignedGetObjectRequest pre = internalPresigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(Duration.ofSeconds(ttlSeconds))
+                .getObjectRequest(get)
+                .build());
+        return pre.url().toString();
+    }
+
     /** EN/SE-7 兜底：服务端中转上传（rustfs 预签名 PUT 受限时的可用路径）。 */
     public void put(String key, byte[] content, String contentType) {
         try {

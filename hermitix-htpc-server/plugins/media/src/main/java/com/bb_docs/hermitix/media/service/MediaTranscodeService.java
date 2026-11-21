@@ -38,7 +38,8 @@ public final class MediaTranscodeService implements AutoCloseable {
     private final TranscodeProfileService profiles;
     private final ExecutorService workers;
     private final Path workdir;
-
+    private volatile Thread autoScanThread;
+    private volatile boolean autoStopped;
     public MediaTranscodeService(DataAccess data, MediaPluginConfig cfg, MediaStorage storage,
             TranscodeProfileService profiles) {
         this.data = data;
@@ -47,6 +48,79 @@ public final class MediaTranscodeService implements AutoCloseable {
         this.profiles = profiles;
         this.workers = Executors.newVirtualThreadPerTaskExecutor();
         this.workdir = Path.of(cfg.transcodeWorkdir());
+    }
+
+    /**
+     * SE-9 自动转码定时任务：守护线程周期扫描最近入库的视频媒体，
+     * 对尚无该档位任务且无进行中任务的条目自动提交转码（每轮最多补 5 个，避免挤占手动任务）。
+     */
+    public void startAutoScan() {
+        if (!cfg.transcodeAutoEnabled()) {
+            LOG.info("SE-9 自动转码未启用（transcode.auto-enabled=false）");
+            return;
+        }
+        String profileName = cfg.transcodeAutoProfile();
+        if (profiles.resolve(profileName) == null) {
+            LOG.warn("SE-9 自动转码 profile 不存在，跳过启动: {}", profileName);
+            return;
+        }
+        long interval = Math.max(60L, cfg.transcodeAutoIntervalSeconds());
+        autoStopped = false;
+        autoScanThread = Thread.ofVirtual().name("media-auto-transcode").start(() -> {
+            LOG.info("SE-9 自动转码定时任务已启动 profile={} interval={}s", profileName, interval);
+            while (!autoStopped) {
+                try {
+                    Thread.sleep(interval * 1000L);
+                } catch (InterruptedException e) {
+                    break;
+                }
+                try {
+                    autoScanOnce(profileName);
+                } catch (Exception e) {
+                    LOG.warn("SE-9 自动扫描异常（下轮重试）: {}", e.toString());
+                }
+            }
+            LOG.info("SE-9 自动转码定时任务已停止");
+        });
+    }
+
+    /** 单轮扫描：最近 50 条视频中挑无同档位任务且无进行中任务的，自动提交（≤5/轮）。 */
+    private void autoScanOnce(String profileName) {
+        var mapper = data.mapper(MediaItemMapper.class);
+        var tMapper = data.mapper(TranscodeMapper.class);
+        if (tMapper.countActive() >= cfg.transcodeWorkers()) {
+            return; // 执行器忙，本轮不补
+        }
+        int submitted = 0;
+        for (MediaItem item : mapper.listRecent(50, 0)) {
+            if (submitted >= 5 || tMapper.countActive() >= cfg.transcodeWorkers()) {
+                break;
+            }
+            if (!isVideoKey(item.getObjectKey())) {
+                continue;
+            }
+            boolean exists = tMapper.findByItem(item.getId()).stream()
+                    .anyMatch(t -> profileName.equals(t.getProfile()));
+            if (exists) {
+                continue;
+            }
+            submit(item.getUserId(), item.getId(), profileName);
+            LOG.info("SE-9 自动转码已提交 item={} profile={}", item.getId(), profileName);
+            submitted++;
+        }
+        if (submitted > 0) {
+            LOG.info("SE-9 本轮自动提交 {} 个转码任务", submitted);
+        }
+    }
+
+    private static boolean isVideoKey(String key) {
+        if (key == null) {
+            return false;
+        }
+        String k = key.toLowerCase(java.util.Locale.ROOT);
+        return k.endsWith(".mp4") || k.endsWith(".mkv") || k.endsWith(".avi")
+                || k.endsWith(".mov") || k.endsWith(".webm") || k.endsWith(".flv")
+                || k.endsWith(".wmv") || k.endsWith(".m4v") || k.endsWith(".ts");
     }
 
     /** 持久化任务并投递执行（由端点在 201 后调用）。 */
@@ -81,7 +155,7 @@ public final class MediaTranscodeService implements AutoCloseable {
                 throw new IllegalStateException("媒体条目不存在: " + task.getItemId());
             }
             TranscodeProfile profile = profiles.resolve(task.getProfile());
-            List<String> cmd = buildFfmpegCommand(storage.presignGet(item.getObjectKey()), profile, outDir);
+            List<String> cmd = buildFfmpegCommand(storage.presignGetInternal(item.getObjectKey(), cfg.s3PresignTtl()), profile, outDir);
             LOG.info("转码开始 task={} profile={} cmd={}", taskId, profile.getName(), String.join(" ", cmd));
             Process process = new ProcessBuilder(cmd).redirectErrorStream(true).start();
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
@@ -148,6 +222,10 @@ public final class MediaTranscodeService implements AutoCloseable {
 
     @Override
     public void close() {
+        autoStopped = true;
+        if (autoScanThread != null) {
+            autoScanThread.interrupt();
+        }
         workers.shutdown();
         LOG.info("转码执行器已关闭");
     }

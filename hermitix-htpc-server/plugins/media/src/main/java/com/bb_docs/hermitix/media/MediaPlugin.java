@@ -71,6 +71,8 @@ public final class MediaPlugin implements Plugin {
         this.endpoints = new MediaEndpoints();
         MediaEndpoints.Ctx mctx = new MediaEndpoints.Ctx(data, cfg, storage, profiles, scan, playback, metadata, transcode, auth);
         MediaEndpoints.register(ctx.router(), mctx);
+        // SE-9：自动转码定时任务（transcode.auto-enabled 控制，默认开）
+        this.transcode.startAutoScan();
 
         ctx.registerHealth(new MediaHealthCheck(data, cfg));
         LOG.info("media-plugin started (id={}, routes registered)", ctx.pluginId());

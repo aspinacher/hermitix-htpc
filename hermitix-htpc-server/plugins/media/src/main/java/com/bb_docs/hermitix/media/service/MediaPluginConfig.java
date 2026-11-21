@@ -109,6 +109,13 @@ public final class MediaPluginConfig {
     public String ffmpegPath() { return str("transcode.ffmpeg", "ffmpeg"); }
     public String transcodeWorkdir() { return str("transcode.workdir", "/tmp/hermitix-transcode"); }
 
+    // ---------- SE-9 自动转码定时任务 ----------
+
+    public boolean transcodeAutoEnabled() { return bool("transcode.auto-enabled", true); }
+    public long transcodeAutoIntervalSeconds() { return l("transcode.auto-interval-seconds", 300L); }
+    public String transcodeAutoProfile() { return str("transcode.auto-profile", "hls_720"); }
+
+
     // ---------- 元数据 ----------
 
     public String tmdbApiKey() { return str("tmdb.api-key", ""); }
