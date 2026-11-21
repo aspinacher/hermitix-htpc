@@ -4,6 +4,7 @@ import com.bb_docs.hermitix.vision.mapper.PhotoMapper;
 import com.bb_docs.hermitix.vision.model.Photo;
 import com.bb_docs.hermitix.vision.service.VisionConfig;
 import com.bb_docs.hermitix.vision.service.VisionScanService;
+import com.bb_docs.hermitix.vision.service.VisionThumbService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,8 @@ import software.amazon.awssdk.services.s3.model.S3Object;
 import java.io.ByteArrayInputStream;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,7 +48,7 @@ class VisionScanServiceTest {
                         "photos/2026/05/IMG_0001.jpg",
                         "photos/2026/05/IMG_0002.png",
                         "photos/2026/05/readme.txt"),
-                key -> new ByteArrayInputStream(new byte[0]));
+                key -> new ByteArrayInputStream(pngBytes()));
     }
 
     @Test
@@ -103,5 +106,46 @@ class VisionScanServiceTest {
     /** v2：扫描自动创建的默认图库 id（图库作用域查询用） */
     private String gid() {
         return data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class).findDefault("u1").getId();
+    }
+
+    @Test
+    @DisplayName("v2 缩略图回填：存量行 thumb_key=NULL 时重扫补生成（V-M16）")
+    void thumbBackfillForLegacyRows() throws Exception {
+        Map<String, byte[]> written = new HashMap<>();
+        VisionThumbService.ContentWriter writer = (k, b, t) -> written.put(k, b);
+        VisionScanService scanWithWriter = new VisionScanService(VisionConfig.empty(), data,
+                (prefix, limit) -> objects(
+                        "photos/2026/05/IMG_0001.jpg",
+                        "photos/2026/05/IMG_0002.png",
+                        "photos/2026/05/readme.txt"),
+                key -> new ByteArrayInputStream(pngBytes()),
+                writer);
+        VisionScanService.Result r1 = scanWithWriter.scan(null, "u1");
+        assertEquals(2, r1.added());
+        try (var conn = data.dataSource().getConnection();
+             var ps = conn.prepareStatement("UPDATE vision_photo SET thumb_key = NULL")) {
+            ps.executeUpdate();
+        }
+        written.clear();
+        VisionScanService.Result r2 = scanWithWriter.scan(null, "u1");
+        assertEquals(0, r2.added());
+        assertEquals(2, written.size(), "两张照片均应补生成缩略图对象");
+        PhotoMapper pm = data.mapper(PhotoMapper.class);
+        List<Photo> items = pm.timeline(gid(), null, 10, 0);
+        for (Photo p : items) {
+            assertTrue(p.getThumbKey() != null && p.getThumbKey().endsWith(".thumb.jpg"),
+                    "thumb_key 应已回填: " + p.getObjectKey());
+            assertTrue(written.containsKey(p.getThumbKey()), "thumb 对象应在存储中");
+        }
+    }
+    static byte[] pngBytes() {
+        try {
+            java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(img, "png", bos);
+            return bos.toByteArray();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
     }
 }
