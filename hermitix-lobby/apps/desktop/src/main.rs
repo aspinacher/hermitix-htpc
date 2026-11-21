@@ -1079,13 +1079,55 @@ fn build_ui(app: &adw::Application) {
     let stack = adw::NavigationView::new();
 
     // ---- 登录页 ----
-    let login_box = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    login_box.set_margin_top(64);
-    login_box.set_margin_bottom(64);
-    login_box.set_margin_start(180);
-    login_box.set_margin_end(180);
-    login_box.set_valign(gtk::Align::Center);
+    // B1 统一分栏（对齐 media/vision 参考实现）：左品牌区 + 右表单区
+    let login_wrap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    login_wrap.set_hexpand(true);
+    login_wrap.set_vexpand(true);
 
+    let brand = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    brand.set_hexpand(true);
+    brand.set_vexpand(true);
+    brand.set_valign(gtk::Align::Center);
+    brand.set_margin_start(56);
+    brand.set_margin_end(24);
+    let brand_title = gtk::Label::new(Some("HERMITIX\nLOBBY"));
+    brand_title.add_css_class("title-1");
+    brand_title.set_justify(gtk::Justification::Left);
+    brand_title.set_xalign(0.0);
+    let brand_tag = gtk::Label::new(Some("家庭游戏大厅 · 局域网直连"));
+    brand_tag.add_css_class("dimmed");
+    brand_tag.set_halign(gtk::Align::Start);
+    let brand_f1 = gtk::Label::new(Some("✓  游戏库 · 模拟器一键启动"));
+    brand_f1.add_css_class("dimmed");
+    brand_f1.set_halign(gtk::Align::Start);
+    let brand_f2 = gtk::Label::new(Some("✓  存档云同步 · Steam 拉取"));
+    brand_f2.add_css_class("dimmed");
+    brand_f2.set_halign(gtk::Align::Start);
+    let brand_f3 = gtk::Label::new(Some("✓  冲突中心 · 多端进度"));
+    brand_f3.add_css_class("dimmed");
+    brand_f3.set_halign(gtk::Align::Start);
+    brand.append(&brand_title);
+    brand.append(&brand_tag);
+    brand.append(&brand_f1);
+    brand.append(&brand_f2);
+    brand.append(&brand_f3);
+
+    let form_pane = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    form_pane.set_hexpand(true);
+    form_pane.set_vexpand(true);
+    form_pane.set_margin_start(24);
+    form_pane.set_margin_end(56);
+
+    let login_box = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    login_box.set_margin_top(48);
+    login_box.set_margin_bottom(48);
+    login_box.set_margin_start(24);
+    login_box.set_margin_end(24);
+    login_box.set_valign(gtk::Align::Center);
+    login_box.set_halign(gtk::Align::Fill);
+    form_pane.append(&login_box);
+    login_wrap.append(&brand);
+    login_wrap.append(&form_pane);
     let title = gtk::Label::new(Some("hermitix-lobby"));
     title.add_css_class("title-1");
     let username = gtk::Entry::new();
@@ -1106,11 +1148,12 @@ fn build_ui(app: &adw::Application) {
 
     login_box.append(&title);
     login_box.append(&username);
-    login_box.append(&remember_btn);
     login_box.append(&password);
+    login_box.append(&remember_btn);
     login_box.append(&button);
     login_box.append(&register_link);
     login_box.append(&login_status);
+    login_box.append(&login_settings_btn);
     login_box.append(&login_settings_btn);
 
     // B2 记住凭据：启动预填 last_username / saved_password（keyring 后台读取）
@@ -2072,7 +2115,7 @@ del "%~f0""#);
     set_box.append(&set_header);
     set_box.append(&form);
 
-    let page_login = adw::NavigationPage::new(&login_box, "hermitix-lobby");
+    let page_login = adw::NavigationPage::new(&login_wrap, "hermitix-lobby");
     stack.add(&page_login);
     let page_library = adw::NavigationPage::new(&lib_box, "游戏库");
     stack.add(&page_library);
