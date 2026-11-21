@@ -748,7 +748,6 @@ pub fn build_ui(app: &Application) {
 
     let grid = FlowBox::new();
     grid.set_selection_mode(gtk::SelectionMode::Multiple);
-    grid.set_property("enable-rubberband", true);
     grid.set_min_children_per_line(4);
     grid.set_max_children_per_line(12);
     grid.set_column_spacing(10);
