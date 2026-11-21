@@ -26,23 +26,23 @@ impl Theme {
     }
 }
 
-struct Palette { bg: &'static str, card: &'static str, hover: &'static str, sel: &'static str,
+struct Palette { bg: &'static str, pane_bg: &'static str, card: &'static str, hover: &'static str, sel: &'static str,
     border: &'static str, ink: &'static str, ink2: &'static str, ink3: &'static str,
     accent_soft: &'static str, accent: &'static str, accent_btn: &'static str, input_bg: &'static str,
     input_border: &'static str, input_ink: &'static str, cell_bg: &'static str, name_ink: &'static str,
     count_ink: &'static str, key_border: &'static str }
 
-const DARK: Palette = Palette { bg: "#0b1220", card: "#131d33", hover: "#1a2740", sel: "#16283f",
+const DARK: Palette = Palette { bg: "#0b1220", pane_bg: "#0e1a33", card: "#131d33", hover: "#1a2740", sel: "#16283f",
     border: "#1e293b", ink: "#ffffff", ink2: "#e2e8f0", ink3: "#c3cedd",
     accent_soft: "#7dd3fc", accent: "#38bdf8", accent_btn: "#0ea5e9", input_bg: "#1a2740",
     input_border: "#26334d", input_ink: "#e8eaf0", cell_bg: "#1a2740", name_ink: "#cbd5e1",
     count_ink: "#94a3b8", key_border: "#26334d" };
-const LIGHT: Palette = Palette { bg: "#f6f8fb", card: "#ffffff", hover: "#eef2f8", sel: "#dbeafe",
+const LIGHT: Palette = Palette { bg: "#f6f8fb", pane_bg: "#eef3fa", card: "#ffffff", hover: "#eef2f8", sel: "#dbeafe",
     border: "#d7dee8", ink: "#111827", ink2: "#334155", ink3: "#475569",
     accent_soft: "#0369a1", accent: "#0284c7", accent_btn: "#0284c7", input_bg: "#ffffff",
     input_border: "#cbd5e1", input_ink: "#1a2233", cell_bg: "#eef2f8", name_ink: "#3b4657",
     count_ink: "#64748b", key_border: "#cbd5e1" };
-const OCEAN: Palette = Palette { bg: "#0d1b1e", card: "#12262b", hover: "#173339", sel: "#1b4147",
+const OCEAN: Palette = Palette { bg: "#0d1b1e", pane_bg: "#12262b", card: "#12262b", hover: "#173339", sel: "#1b4147",
     border: "#1e3a40", ink: "#ffffff", ink2: "#d5eae6", ink3: "#b0cfc9",
     accent_soft: "#7ef0d4", accent: "#2dd4bf", accent_btn: "#14b8a6", input_bg: "#173339",
     input_border: "#254a51", input_ink: "#e2f0ee", cell_bg: "#173339", name_ink: "#bcd8d3",
@@ -53,6 +53,15 @@ pub fn css_for_theme(t: Theme) -> String {
     format!(r#"
 window {{ background: {bg}; }}
 .login-card {{ background: {card}; border-radius: 16px; padding: 32px; }}
+/* B1 分栏登录页 */
+.brand-pane {{ background: {pane_bg}; }}
+.brand-title {{ font-size: 40px; font-weight: 800; color: {accent_soft}; letter-spacing: 4px; }}
+.brand-tag {{ font-size: 17px; color: {ink3}; margin-top: 14px; }}
+.brand-feat {{ font-size: 15px; color: {ink2}; margin-top: 8px; }}
+.form-pane {{ background: {bg}; }}
+.form-title {{ font-size: 24px; font-weight: 700; color: {ink2}; }}
+.field-label {{ font-size: 15px; color: {ink3}; margin-top: 16px; }}
+entry {{ font-size: 16px; padding: 11px 12px; min-height: 40px; }}
 .app-title {{ font-size: 28px; font-weight: 700; color: {accent_soft}; letter-spacing: 2px; }}
 .app-sub {{ font-size: 13px; color: {ink3}; margin-bottom: 18px; }}
 .field-label {{ font-size: 13px; color: {ink3}; margin-top: 10px; }}
@@ -138,7 +147,7 @@ popover > contents list {{ background: transparent; }}
 .sel-bar {{ background: {card}; border-bottom: 1px solid {border}; padding: 6px 10px; }}
 .sel-bar label {{ font-size: 13px; }}
 .sel-bar button {{ margin-right: 4px; }}
-"#, bg = p.bg, card = p.card, hover = p.hover, sel = p.sel, border = p.border,
+"#, bg = p.bg, pane_bg = p.pane_bg, card = p.card, hover = p.hover, sel = p.sel, border = p.border,
         ink = p.ink, ink2 = p.ink2, ink3 = p.ink3, accent_soft = p.accent_soft,
         accent = p.accent, accent_btn = p.accent_btn, input_bg = p.input_bg,
         input_border = p.input_border, input_ink = p.input_ink, cell_bg = p.cell_bg,

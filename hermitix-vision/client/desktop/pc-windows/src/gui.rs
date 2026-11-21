@@ -678,7 +678,52 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     login_card.add_css_class("login-card");
     login_card.set_halign(gtk::Align::Center);
     login_card.set_valign(gtk::Align::Center);
-    login_card.set_width_request(420);
+
+    // B1 统一分栏：左品牌区 + 右表单区（对齐 media 参考实现）
+    let brand = GtkBox::new(gtk::Orientation::Vertical, 6);
+    brand.add_css_class("brand-pane");
+    brand.set_hexpand(true);
+    brand.set_vexpand(true);
+    brand.set_halign(gtk::Align::Fill);
+    brand.set_valign(gtk::Align::Fill);
+    brand.set_margin_start(64);
+    brand.set_margin_end(40);
+    brand.set_margin_top(48);
+    brand.set_margin_bottom(48);
+    brand.set_valign(gtk::Align::Center);
+    let brand_title = Label::new(Some("HERMITIX\nVISION"));
+    brand_title.add_css_class("brand-title");
+    brand_title.set_justify(gtk::Justification::Left);
+    let brand_tag = Label::new(Some(&tr("tagline")));
+    brand_tag.add_css_class("brand-tag");
+    let feat1 = Label::new(Some("✓  图片批注 · 分类 · 一键导出"));
+    feat1.add_css_class("brand-feat");
+    let feat2 = Label::new(Some("✓  拖拽/多选上传 · 全屏浏览"));
+    feat2.add_css_class("brand-feat");
+    let feat3 = Label::new(Some("✓  三语言 · 三皮肤 · 局域网直连"));
+    feat3.add_css_class("brand-feat");
+    brand.append(&brand_title);
+    brand.append(&brand_tag);
+    brand.append(&feat1);
+    brand.append(&feat2);
+    brand.append(&feat3);
+
+    let form_pane = GtkBox::new(gtk::Orientation::Vertical, 0);
+    form_pane.add_css_class("form-pane");
+    form_pane.set_hexpand(true);
+    form_pane.set_vexpand(true);
+    form_pane.set_margin_start(40);
+    form_pane.set_margin_end(64);
+    form_pane.set_margin_top(48);
+    form_pane.set_margin_bottom(48);
+    form_pane.set_valign(gtk::Align::Fill);
+
+    let login_wrap = GtkBox::new(gtk::Orientation::Horizontal, 0);
+    login_wrap.set_hexpand(true);
+    login_wrap.set_vexpand(true);
+    form_pane.append(&login_card);
+    login_wrap.append(&brand);
+    login_wrap.append(&form_pane);
 
     let title = Label::new(Some("HERMITIX VISION"));
     title.add_css_class("app-title");
@@ -711,9 +756,11 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let login_status = Label::new(Some(""));
     login_status.add_css_class("status-label");
 
-    login_card.append(&title);
-    login_card.append(&subtitle);
+    let form_title = Label::new(Some(&tr("login_title")));
+    form_title.add_css_class("form-title");
+    login_card.append(&form_title);
     login_card.append(&server_label);
+    login_card.append(&server_entry);
     login_card.append(&user_label);
     login_card.append(&user_entry);
     login_card.append(&pass_label);
@@ -976,7 +1023,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
 
     // ---------- Stack ----------
     let stack = Stack::new();
-    stack.add_named(&login_card, Some("login"));
+    stack.add_named(&login_wrap, Some("login"));
     stack.add_named(&library, Some("library"));
     stack.add_named(&viewer_page, Some("viewer"));
 
