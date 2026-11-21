@@ -129,4 +129,18 @@ class VisionUploadThumbTest {
         Photo row = photos.timeline(data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class).findDefault("u1").getId(), null, 10, 0).get(0);
         assertNull(row.getThumbKey(), "不可解码 → 无缩略图（thumb 端点回退原图）");
     }
-}
+
+    @Test
+    @DisplayName("TwelveMonkeys：TIFF 解码生成缩略图（SPI 扩展覆盖，V-M16）")
+    void tiffThumbViaTwelvemonkeys() throws Exception {
+        java.awt.image.BufferedImage src = new java.awt.image.BufferedImage(8, 6, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(src, "tif", bos);
+        byte[] tiff = bos.toByteArray();
+        assertTrue(tiff.length > 0, "TIFF 编码器应可用");
+        Map<String, byte[]> written = new HashMap<>();
+        VisionUploadService up = new VisionUploadService(data, (k, b, t) -> written.put(k, b), 50_000_000L);
+        Photo p = up.upload("scan.tiff", tiff, "u1", null);
+        assertTrue(p.getThumbKey() != null && !p.getThumbKey().isBlank(), "TIFF 应能生成缩略图");
+        assertTrue(written.containsKey(p.getThumbKey()), "缩略图对象应已写入");
+    }}

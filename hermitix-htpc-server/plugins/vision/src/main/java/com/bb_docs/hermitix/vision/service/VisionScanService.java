@@ -151,7 +151,8 @@ public final class VisionScanService {
                     catIdByDir.computeIfAbsent(dir, d -> findOrCreateCategory(cats, gid, p.getUserId(), d));
                 }
                 inserts.add(p);
-            } else if (row.getWidth() == null || row.getTakenAt() == null || row.getContentHash() == null) {
+            } else if (row.getWidth() == null || row.getTakenAt() == null || row.getContentHash() == null
+                    || (row.getThumbKey() == null && writer != null)) {
                 // 仅有可补字段/哈希时才刷新：本次也解析不出则跳过，保证重复扫描幂等
                 ReadResult rr = readWithHash(key);
                 boolean canFillWidth = rr.meta() != null && rr.meta().width() != null;
@@ -167,6 +168,11 @@ public final class VisionScanService {
                 }
                 if (canFillHash) {
                     photos.setHash(row.getId(), rr.hash());
+                }
+                // v2：缩略图回填（TwelveMonkeys 扩展解码覆盖后，老照片补 thumb_key）
+                if (row.getThumbKey() == null && writer != null) {
+                    VisionThumbService.generate(key, reader::read, writer).ifPresent(
+                            tk -> photos.setThumbKey(row.getId(), tk));
                 }
             }
         }

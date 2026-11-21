@@ -22,6 +22,22 @@
       <artifactId>s3</artifactId>
     </dependency>
     <!-- EXIF 解析（行业惯例轻量库：单 jar 无传递依赖，约 300KB；读 DateTimeOriginal/宽高） -->
+    <!-- TwelveMonkeys 3.10.1：ImageIO SPI 扩展解码覆盖（TIFF/PSD/WebP；docs/04 队列） -->
+    <dependency>
+      <groupId>com.twelvemonkeys.imageio</groupId>
+      <artifactId>imageio-tiff</artifactId>
+      <version>3.10.1</version>
+    </dependency>
+    <dependency>
+      <groupId>com.twelvemonkeys.imageio</groupId>
+      <artifactId>imageio-psd</artifactId>
+      <version>3.10.1</version>
+    </dependency>
+    <dependency>
+      <groupId>com.twelvemonkeys.imageio</groupId>
+      <artifactId>imageio-webp</artifactId>
+      <version>3.10.1</version>
+    </dependency>
     <dependency>
       <groupId>com.drewnoakes</groupId>
       <artifactId>metadata-extractor</artifactId>
