@@ -4,6 +4,8 @@ mod api_client;
 mod auth;
 mod cache;
 mod config;
+mod i18n;
+mod theme;
 
 #[cfg(feature = "gui")]
 mod gui;

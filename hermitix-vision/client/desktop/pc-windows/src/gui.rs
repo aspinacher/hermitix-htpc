@@ -9,6 +9,8 @@ use crate::api_client::{ApiClient, Annotation, Category, Photo};
 use crate::auth;
 use crate::cache;
 use crate::log_app;
+use crate::i18n::{tr, trf};
+use crate::theme::{self, Theme};
 use crate::config;
 
 use gtk4 as gtk;
@@ -24,6 +26,7 @@ use gtk::{
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -38,6 +41,7 @@ struct Filter {
     category_id: Option<String>,
     uncategorized: bool,
     date: Option<String>,
+    q: Option<String>,
 }
 
 /// 查看器状态
@@ -47,6 +51,7 @@ struct Viewer {
     tex_w: i32,
     tex_h: i32,
     current_id: String,
+    immersive: bool,
     annotations: Vec<Annotation>,
     /// 拖拽画出的待保存区域（归一化）；None=整图批注
     pending_region: Option<(f64, f64, f64, f64)>,
@@ -57,6 +62,7 @@ struct Viewer {
 impl Viewer {
     fn new() -> Self {
         Self {
+            immersive: false,
             index: 0,
             zoom: 1.0,
             tex_w: 0,
@@ -125,6 +131,7 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
                     filter.category_id.as_deref(),
                     filter.uncategorized,
                     filter.date.as_deref(),
+                    filter.q.as_deref(),
                     PAGE_SIZE,
                 )
                 .await
@@ -213,6 +220,7 @@ struct AppState {
     cat_entry: Entry,
     categories_state: Rc<RefCell<Vec<Category>>>,
     keymap: Rc<RefCell<HashMap<char, String>>>,
+    view_cell_w: Rc<Cell<i32>>,
     tx: async_channel::Sender<UiMsg>,
 }
 
@@ -239,7 +247,7 @@ impl AppState {
             v.editing = None;
         }
         self.ui.file_label.set_text(&photo.object_key);
-        self.ui.hint.set_text("拖拽图片=区域批注；N=整图批注；Esc=返回；←/→=切换；+/-/0=缩放");
+        self.ui.hint.set_text(&tr("viewer_hint"));
         self.load_texture_from_cache(&photo.id);
         self.stack.set_visible_child_name("viewer");
         if let Some(client) = self.client.borrow().clone() {
@@ -337,7 +345,7 @@ impl AppState {
             self.refresh_anno_list();
             self.reposition_boxes();
             if !self.load_texture_from_cache(&photo.id) {
-                self.ui.hint.set_text("原图加载中…");
+                self.ui.hint.set_text(&tr("loading_original"));
                 if let Some(client) = self.client.borrow().clone() {
                     let gen = self.gen.load(Ordering::SeqCst);
                     spawn_thumb_loader(client, vec![photo.id.clone()], gen, self.gen.clone(), self.tx.clone());
@@ -395,14 +403,14 @@ impl AppState {
         let list = self.ui.list.clone();
         list.remove_all();
         for (i, a) in annos.iter().enumerate() {
-            let tag = if a.has_region() { "[区域]" } else { "[整图]" };
+            let tag = if a.has_region() { "▢" } else { "▣" };
             let body = GtkBox::new(gtk::Orientation::Horizontal, 6);
             let lbl = Label::new(Some(&format!("{} {}", tag, a.body)));
             lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
             lbl.set_max_width_chars(26);
             lbl.set_xalign(0.0);
             lbl.set_hexpand(true);
-            let del = Button::with_label("删");
+            let del = Button::with_label("✕");
             body.append(&lbl);
             body.append(&del);
             let row = ListBoxRow::new();
@@ -423,7 +431,7 @@ impl AppState {
                     v.pending_region = region;
                 }
                 st.ui.entry.set_text(&body_text);
-                st.ui.hint.set_text("修改批注内容后 Enter 保存（PUT）");
+                st.ui.hint.set_text(&tr("anno_edit_hint"));
             });
             list.append(&row);
             let st2 = self.clone();
@@ -438,7 +446,7 @@ impl AppState {
     fn save_pending(&self) {
         let body = self.ui.entry.text().trim().to_string();
         if body.is_empty() {
-            self.ui.hint.set_text("批注内容为空");
+            self.ui.hint.set_text(&tr("anno_empty"));
             return;
         }
         let Some(client) = self.client.borrow().clone() else { return };
@@ -446,7 +454,7 @@ impl AppState {
             let v = self.viewer.borrow();
             (v.editing.clone(), v.pending_region, v.current_id.clone())
         };
-        self.ui.hint.set_text("保存中…");
+        self.ui.hint.set_text(&tr("anno_saving"));
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_current_thread()
@@ -555,12 +563,12 @@ impl AppState {
     /// 数字键标记（FR-5/VC-6）：add=加入（幂等）；!add=移出（Shift+数字）
     fn mark_keys(&self, key: char, add: bool, ids: Vec<String>) {
         if ids.is_empty() {
-            self.ui.hint.set_text("先选中图片（点击/框选/Ctrl+A）或进入查看器");
+            self.ui.hint.set_text(&tr("no_selection"));
             return;
         }
         let cid = self.keymap.borrow().get(&key).cloned();
         let Some(cid) = cid else {
-            self.ui.hint.set_text(&format!("数字键 {} 未绑定分类（侧栏键位区点击绑定）", key));
+            self.ui.hint.set_text(&trf("key_unbound", &[&key.to_string()]));
             return;
         };
         let cname = self
@@ -574,10 +582,8 @@ impl AppState {
         let filter = self.filter.borrow().clone();
         let tx = self.tx.clone();
         self.ui.hint.set_text(&format!(
-            "{}「{}」：{} 张…",
-            if add { "标记" } else { "移出" },
-            cname,
-            ids.len()
+            "{}",
+            if add { tr("mark_added") } else { tr("mark_removed") }
         ));
         std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_current_thread()
@@ -597,7 +603,7 @@ impl AppState {
                             )));
                         }
                         Err(e) => {
-                            let _ = tx.try_send(UiMsg::LibraryStatus(format!("标记失败：{}", e)));
+                            let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
                             return;
                         }
                     }
@@ -608,7 +614,7 @@ impl AppState {
                             ok += 1;
                         }
                     }
-                    let _ = tx.try_send(UiMsg::LibraryStatus(format!("已移出「{}」：{}", cname, ok)));
+                    let _ = tx.try_send(UiMsg::LibraryStatus(trf("mark_removed", &[&cname, &ok.to_string()])));
                 }
                 // 刷新计数与网格（标记结果立即可见）
                 spawn_load_library(client, filter, tx);
@@ -644,11 +650,11 @@ impl AppState {
                         Ok(_) => ok += 1,
                         Err(e) => {
                             fail += 1;
-                            let _ = tx.try_send(UiMsg::LibraryStatus(format!("上传失败 {}: {}", name, e)));
+                            let _ = tx.try_send(UiMsg::LibraryStatus(trf("upload_fail_one", &[&name, &e])));
                         }
                     }
                 }
-                let _ = tx.try_send(UiMsg::LibraryStatus(format!("上传完成：成功 {} 失败 {}", ok, fail)));
+                let _ = tx.try_send(UiMsg::LibraryStatus(trf("upload_done", &[&ok.to_string(), &fail.to_string()])));
                 spawn_load_library(client, filter, tx);
             });
         });
@@ -667,6 +673,10 @@ fn region_of(annos: &[Annotation], id: &str) -> Option<(f64, f64, f64, f64)> {
 
 pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     log_app("build_ui enter");
+    crate::i18n::init_table();
+    crate::i18n::set_lang(crate::i18n::Lang::from_str(
+        &config::get_setting("lang").unwrap_or_else(|| "zh-CN".into())));
+    theme::apply_theme(Theme::from_str(&config::get_setting("theme").unwrap_or_else(|| "dark".into())));
     // 同进程防重入：重复 activate 唤起既有窗口而非新建
     if !app.windows().is_empty() {
         if let Some(existing) = app.windows().first() {
@@ -675,25 +685,10 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         return;
     }
 
-    // ---------- 深色主题 ----------
+    // ---------- 主题（皮肤） ----------
     let css = gtk::CssProvider::new();
-    let css_data: &str = r#"
-        window { background: #0b1220; }
-        .login-card { background: #131d33; border-radius: 16px; padding: 32px; }
-        .app-title { font-size: 26px; font-weight: 700; color: #7dd3fc; letter-spacing: 2px; }
-        .app-sub { font-size: 13px; color: #64748b; margin-bottom: 18px; }
-        .field-label { font-size: 13px; color: #94a3b8; margin-top: 10px; }
-        .primary-btn { background: #0ea5e9; color: #ffffff; padding: 10px 18px; border-radius: 8px; font-weight: 600; }
-        .status-label { font-size: 13px; color: #fbbf24; }
-        .list-title { font-size: 13px; font-weight: 600; color: #94a3b8; margin: 6px 2px; }
-        .photo-name { font-size: 11px; color: #cbd5e1; }
-        .side-row { padding: 4px 8px; }
-        .topbar { background: #131d33; padding: 8px 12px; }
-        .viewer-bar { background: #131d33; padding: 6px 12px; }
-        .anno-box { background: rgba(255,210,125,0.88); color: #3a2f10; font-size: 11px; padding: 2px 4px; border-radius: 4px; }
-        .anno-draft { border: 2px solid #ffd27d; background: rgba(255,210,125,0.15); }
-    "#;
-    css.load_from_string(css_data);
+    let theme_now = Theme::from_str(&config::get_setting("theme").unwrap_or_else(|| "dark".into()));
+    css.load_from_string(&theme::css_for_theme(theme_now));
     gtk::style_context_add_provider_for_display(
         &gdk::Display::default().expect("无默认显示器"),
         &css,
@@ -709,23 +704,23 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
 
     let title = Label::new(Some("HERMITIX VISION"));
     title.add_css_class("app-title");
-    let subtitle = Label::new(Some("图片浏览器 · 图片管理器"));
+    let subtitle = Label::new(Some(&tr("tagline")));
     subtitle.add_css_class("app-sub");
 
-    let server_label = Label::with_mnemonic("服务端地址");
+    let server_label = Label::with_mnemonic(&tr("server_addr"));
     server_label.add_css_class("field-label");
     server_label.set_xalign(0.0);
     let server_entry = Entry::new();
     server_entry.set_text("http://127.0.0.1:18080");
 
-    let user_label = Label::with_mnemonic("用户名");
+    let user_label = Label::with_mnemonic(&tr("username"));
     user_label.add_css_class("field-label");
     user_label.set_xalign(0.0);
     let user_entry = Entry::new();
     user_entry.set_placeholder_text(Some("账号"));
     user_entry.set_text("musictest");
 
-    let pass_label = Label::with_mnemonic("密码");
+    let pass_label = Label::with_mnemonic(&tr("password"));
     pass_label.add_css_class("field-label");
     pass_label.set_xalign(0.0);
     let pass_entry = Entry::new();
@@ -733,7 +728,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     pass_entry.set_text("Music#2026pass");
     pass_entry.set_visibility(false);
 
-    let login_btn = Button::with_label("登 录");
+    let login_btn = Button::with_label(&tr("login"));
     login_btn.add_css_class("primary-btn");
     let login_status = Label::new(Some(""));
     login_status.add_css_class("status-label");
@@ -756,13 +751,21 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let top_status = Label::new(Some(""));
     top_status.set_hexpand(true);
     top_status.set_xalign(0.0);
-    let refresh_btn = Button::with_label("刷新");
-    let select_all_btn = Button::with_label("全选");
-    let upload_btn = Button::with_label("上传");
+    let refresh_btn = Button::with_label(&tr("refresh"));
+    let select_all_btn = Button::with_label(&tr("select_all"));
+    let upload_btn = Button::with_label(&tr("upload"));
+    let view_btn = Button::with_label(&trf("view_label", &[&tr("view_medium")]));
+    let account_btn = Button::with_label(&tr("account"));
+    let search_entry = Entry::new();
+    search_entry.set_placeholder_text(Some(&tr("search_ph")));
+    search_entry.set_width_request(230);
     topbar.append(&top_title);
+    topbar.append(&search_entry);
     topbar.append(&top_status);
+    topbar.append(&view_btn);
     topbar.append(&upload_btn);
     topbar.append(&select_all_btn);
+    topbar.append(&account_btn);
     topbar.append(&refresh_btn);
 
     let side = GtkBox::new(gtk::Orientation::Vertical, 6);
@@ -770,7 +773,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     side.set_margin_top(10);
     side.set_margin_start(10);
 
-    let cats_title = Label::new(Some("分类（FR-4/6）"));
+    let cats_title = Label::new(Some(&tr("cats_title")));
     cats_title.add_css_class("list-title");
     let cats_list = ListBox::new();
     let cats_scroll = ScrolledWindow::builder()
@@ -779,7 +782,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         .height_request(230)
         .build();
 
-    let dates_title = Label::new(Some("日期"));
+    let dates_title = Label::new(Some(&tr("dates_title")));
     dates_title.add_css_class("list-title");
     let dates_list = ListBox::new();
     let dates_scroll = ScrolledWindow::builder().child(&dates_list).height_request(150).build();
@@ -833,7 +836,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     // ---------- 查看器页（VC-3/VC-4） ----------
     let viewer_bar = GtkBox::new(gtk::Orientation::Horizontal, 10);
     viewer_bar.add_css_class("viewer-bar");
-    let back_btn = Button::with_label("← 返回 (Esc)");
+    let back_btn = Button::with_label(&tr("back_esc"));
     let file_label = Label::new(Some(""));
     file_label.set_hexpand(true);
     file_label.set_xalign(0.0);
@@ -868,9 +871,9 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     anno_panel.set_margin_top(8);
     anno_panel.set_margin_start(8);
     anno_panel.set_margin_end(8);
-    let anno_title = Label::new(Some("批注（FR-3）"));
+    let anno_title = Label::new(Some(&tr("annotations_n").replace("{}", "").trim().to_string()));
     anno_title.add_css_class("list-title");
-    let hint = Label::new(Some("拖拽图片=区域批注；N=整图批注"));
+    let hint = Label::new(Some(&tr("viewer_hint")));
     hint.add_css_class("status-label");
     hint.set_wrap(true);
     hint.set_xalign(0.0);
@@ -882,11 +885,11 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
 
     let input_bar = GtkBox::new(gtk::Orientation::Horizontal, 6);
     let entry = Entry::new();
-    entry.set_placeholder_text(Some("批注内容，Enter 保存"));
+    entry.set_placeholder_text(Some(&tr("anno_entry_ph")));
     entry.set_hexpand(true);
-    let save_btn = Button::with_label("保存");
+    let save_btn = Button::with_label(&tr("save"));
     save_btn.add_css_class("primary-btn");
-    let cancel_btn = Button::with_label("取消");
+    let cancel_btn = Button::with_label(&tr("cancel"));
     input_bar.append(&entry);
     input_bar.append(&save_btn);
     input_bar.append(&cancel_btn);
@@ -897,12 +900,12 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     anno_panel.append(&input_bar);
 
     // 格式转换区（VC-10，FR-10）
-    let conv_title = Label::new(Some("格式转换（FR-10）"));
+    let conv_title = Label::new(Some(&tr("convert_title")));
     conv_title.add_css_class("list-title");
     let conv_row1 = GtkBox::new(gtk::Orientation::Horizontal, 4);
-    let conv_jpg = Button::with_label("转 JPG q85");
-    let conv_png = Button::with_label("转 PNG");
-    let conv_norm = Button::with_label("规格化 宽1024");
+    let conv_jpg = Button::with_label(&tr("conv_jpg"));
+    let conv_png = Button::with_label(&tr("conv_png"));
+    let conv_norm = Button::with_label(&tr("conv_norm"));
     conv_row1.append(&conv_jpg);
     conv_row1.append(&conv_png);
     conv_row1.append(&conv_norm);
@@ -932,6 +935,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     window.present();
 
     // ---------- 状态 ----------
+    let view_cell_w: std::rc::Rc<std::cell::Cell<i32>> = std::rc::Rc::new(std::cell::Cell::new(150));
     let mut st = AppState {
         client: Rc::new(RefCell::new(None)),
         filter: Rc::new(RefCell::new(Filter::default())),
@@ -955,6 +959,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         cat_entry: cat_entry.clone(),
         categories_state: Rc::new(RefCell::new(Vec::new())),
         keymap: Rc::new(RefCell::new(config::load_keymap())),
+        view_cell_w: view_cell_w.clone(),
         tx: {
             // 占位，稍后替换（tx 在下方创建）
             async_channel::unbounded::<UiMsg>().0
@@ -987,6 +992,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let dates_list_loop = dates_list.clone();
     let top_status_loop = top_status.clone();
     let zoom_label_loop = zoom_label.clone();
+    let view_cell_w_tx = view_cell_w.clone();
     glib::spawn_future_local(async move {
         while let Ok(msg) = rx.recv().await {
             match msg {
@@ -1024,7 +1030,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     }
                     cats_list_loop.remove_all();
                     {
-                        let row = Label::new(Some("● 全部"));
+                        let row = Label::new(Some(&format!("● {}", tr("all"))));
                         row.set_xalign(0.0);
                         row.set_margin_start(6);
                         row.add_css_class("side-row");
@@ -1037,7 +1043,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         cats_list_loop.append(&lb);
                     }
                     {
-                        let row = Label::new(Some("● 未分类"));
+                        let row = Label::new(Some(&format!("● {}", tr("uncategorized"))));
                         row.set_xalign(0.0);
                         row.set_margin_start(6);
                         row.add_css_class("side-row");
@@ -1052,7 +1058,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         cats_list_loop.append(&lb);
                     }
                     for c in &categories {
-                        let name = format!("● {}  ({})", c.name, c.photo_count);
+                        let name = format!("{}  ({})", c.name, c.photo_count);
                         let row = Label::new(Some(&name));
                         row.set_xalign(0.0);
                         row.set_margin_start(6);
@@ -1138,18 +1144,18 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         v.pending_region = None;
                     }
                     st_loop.ui.entry.set_text("");
-                    st_loop.ui.hint.set_text("批注已保存（服务端持久化）");
+                    st_loop.ui.hint.set_text(&tr("anno_saved"));
                     st_loop.reposition_boxes();
                     st_loop.refresh_anno_list();
                 }
                 UiMsg::AnnoDone(id) => {
                     st_loop.viewer.borrow_mut().annotations.retain(|x| x.id != id);
-                    st_loop.ui.hint.set_text("批注已删除");
+                    st_loop.ui.hint.set_text(&tr("anno_deleted"));
                     st_loop.reposition_boxes();
                     st_loop.refresh_anno_list();
                 }
                 UiMsg::AnnoFailed(e) => {
-                    st_loop.ui.hint.set_text(&format!("失败：{}", e));
+                    st_loop.ui.hint.set_text(&trf("anno_failed", &[&e]));
                 }
             }
         }
@@ -1165,11 +1171,11 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         let user = user_for_login.text().trim().to_string();
         let pass = pass_for_login.text().trim().to_string();
         if base.is_empty() || user.is_empty() || pass.is_empty() {
-            let _ = tx_login.try_send(UiMsg::LoginStatus("地址/账号/密码均不能为空".into()));
+            let _ = tx_login.try_send(UiMsg::LoginStatus(tr("err_empty")));
             return;
         }
         let tx_w = tx_login.clone();
-        login_status.set_text("登录中…");
+        login_status.set_text(&tr("logging_in"));
         std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -1182,7 +1188,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         let _ = tx_w.try_send(UiMsg::LoggedIn { client });
                     }
                     Err(e) => {
-                        let _ = tx_w.try_send(UiMsg::LoginStatus(format!("登录失败：{}", e)));
+                        let _ = tx_w.try_send(UiMsg::LoginStatus(trf("login_failed", &[&e])));
                     }
                 }
             });
@@ -1207,13 +1213,13 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     .unwrap_or_default();
                 let ok_ext = ["jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "tiff"].contains(&ext.as_str());
                 if !ok_ext {
-                    let _ = tx.try_send(UiMsg::LibraryStatus(format!("跳过非图片：{}", name)));
+                    let _ = tx.try_send(UiMsg::LibraryStatus(trf("skip_non_image", &[&name])));
                     continue;
                 }
                 match std::fs::read(&path) {
                     Ok(bytes) => entries.push((name, bytes)),
                     Err(e) => {
-                        let _ = tx.try_send(UiMsg::LibraryStatus(format!("读取失败 {}: {}", name, e)));
+                        let _ = tx.try_send(UiMsg::LibraryStatus(trf("read_fail", &[&name, &e.to_string()])));
                     }
                 }
             }
@@ -1283,13 +1289,136 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         }
     });
 
+    // ---------- 搜索（Enter 触发，文件名+批注内容） ----------
+    {
+        let se_f = st.filter.clone();
+        let se_client = st.client.clone();
+        let se_tx = tx.clone();
+        search_entry.connect_activate(move |e| {
+            let text = e.text().trim().to_string();
+            let mut f = se_f.borrow_mut();
+            f.q = if text.is_empty() { None } else { Some(text) };
+            drop(f);
+            if let Some(client) = se_client.borrow().clone() {
+                spawn_load_library(client, se_f.borrow().clone(), se_tx.clone());
+            }
+        });
+    }
+
+    // ---------- 视图三档循环（大220/中150/小100） ----------
+    {
+        let vw_cell = view_cell_w.clone();
+        let vw_btn = view_btn.clone();
+        let vw_client = st.client.clone();
+        let vw_filter = st.filter.clone();
+        let vw_tx = tx.clone();
+        view_btn.connect_clicked(move |_| {
+            let next = match vw_cell.get() { 220 => 150, 150 => 100, _ => 220 };
+            vw_cell.set(next);
+            let name = match next { 220 => tr("view_large"), 150 => tr("view_medium"), _ => tr("view_small") };
+            vw_btn.set_label(&trf("view_label", &[&name]));
+            if let Some(client) = vw_client.borrow().clone() {
+                spawn_load_library(client, vw_filter.borrow().clone(), vw_tx.clone());
+            }
+        });
+    }
+
+    // ---------- 账号菜单（语言/皮肤/登出） ----------
+    {
+        let acc_pop = gtk::Popover::new();
+        let acc_box = gtk::ListBox::new();
+        let lang_btn = gtk::ListBoxRow::new();
+        let lang_l = gtk::Label::new(Some(&format!("🌐 {}（{}）", tr("language"), crate::i18n::current().label())));
+        lang_l.set_xalign(0.0);
+        lang_l.set_margin_start(10); lang_l.set_margin_end(10); lang_l.set_margin_top(8); lang_l.set_margin_bottom(8);
+        lang_btn.set_child(Some(&lang_l));
+        let theme_btn = gtk::ListBoxRow::new();
+        let theme_now0 = Theme::from_str(&config::get_setting("theme").unwrap_or_else(|| "dark".into()));
+        let theme_l = gtk::Label::new(Some(&format!("🎨 {}（{}）", tr("theme"), theme_now0.label())));
+        theme_l.set_xalign(0.0);
+        theme_l.set_margin_start(10); theme_l.set_margin_end(10); theme_l.set_margin_top(8); theme_l.set_margin_bottom(8);
+        theme_btn.set_child(Some(&theme_l));
+        let logout_btn = gtk::ListBoxRow::new();
+        let logout_l = gtk::Label::new(Some(&format!("⎋ {}", tr("logout"))));
+        logout_l.set_xalign(0.0);
+        logout_l.set_margin_start(10); logout_l.set_margin_end(10); logout_l.set_margin_top(8); logout_l.set_margin_bottom(8);
+        logout_btn.set_child(Some(&logout_l));
+        acc_box.append(&lang_btn);
+        acc_box.append(&theme_btn);
+        acc_box.append(&logout_btn);
+        acc_pop.set_child(Some(&acc_box));
+        acc_pop.set_parent(&account_btn);
+        let acc_pop_click = acc_pop.clone();
+        account_btn.connect_clicked(move |_| acc_pop_click.popup());
+
+        let lp_f = st.filter.clone();
+        let lp_client = st.client.clone();
+        let lp_tx = tx.clone();
+        let lp_pop = acc_pop.clone();
+        let lp_lang = lang_l.clone();
+        lang_btn.connect_activate(move |_| {
+            let next = crate::i18n::current().next();
+            crate::i18n::set_lang(next);
+            config::set_setting("lang", next.as_str());
+            lp_lang.set_text(&format!("🌐 {}（{}）", tr("language"), next.label()));
+            if let Some(client) = lp_client.borrow().clone() {
+                spawn_load_library(client, lp_f.borrow().clone(), lp_tx.clone());
+            }
+            lp_pop.popdown();
+        });
+
+        let tp_client = st.client.clone();
+        let tp_f = st.filter.clone();
+        let tp_tx = tx.clone();
+        let tp_pop = acc_pop.clone();
+        let tp_theme = theme_l.clone();
+        theme_btn.connect_activate(move |_| {
+            let next = Theme::from_str(&config::get_setting("theme").unwrap_or_else(|| "dark".into())).next();
+            config::set_setting("theme", next.as_str());
+            theme::apply_theme(next);
+            tp_theme.set_text(&format!("🎨 {}（{}）", tr("theme"), next.label()));
+            if let Some(client) = tp_client.borrow().clone() {
+                spawn_load_library(client, tp_f.borrow().clone(), tp_tx.clone());
+            }
+            tp_pop.popdown();
+        });
+
+        let lo_client = st.client.clone();
+        let lo_photos = st.photos.clone();
+        let lo_pmap = st.picture_map.clone();
+        let lo_grid = grid.clone();
+        let lo_stack = stack.clone();
+        let lo_status = top_status.clone();
+        logout_btn.connect_activate(move |_| {
+            *lo_client.borrow_mut() = None;
+            lo_photos.borrow_mut().clear();
+            lo_pmap.borrow_mut().clear();
+            lo_grid.remove_all();
+            lo_status.set_text("");
+            lo_stack.set_visible_child_name("login");
+        });
+    }
+
+    // ---------- 全屏（F 键 / 沉浸模式） ----------
+    fn toggle_immersive(st: &AppState) {
+        let imm = !st.viewer.borrow().immersive;
+        st.viewer.borrow_mut().immersive = imm;
+        st.ui.list.set_visible(!imm);
+        st.ui.file_label.set_visible(!imm);
+        if let Some(w) = st.stack.root().and_then(|r| r.downcast::<gtk::ApplicationWindow>().ok()) {
+            if imm { w.fullscreen(); } else { w.unfullscreen(); }
+        }
+        let hint_text = if imm { tr("fullscreen_hint") } else { tr("viewer_hint") };
+        st.ui.hint.set_text(&hint_text);
+    }
+
     // ---------- 新建分类（FR-4） ----------
     {
         let st_ca = st.clone();
         cat_add_btn.connect_clicked(move |_| {
             let name = st_ca.cat_entry.text().trim().to_string();
             if name.is_empty() {
-                st_ca.ui.hint.set_text("分类名不能为空");
+                st_ca.ui.hint.set_text(&tr("category_name_empty"));
                 return;
             }
             let Some(client) = st_ca.client.borrow().clone() else { return };
@@ -1306,7 +1435,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                             spawn_load_library(client, filter, tx);
                         }
                         Err(e) => {
-                            let _ = tx.try_send(UiMsg::LibraryStatus(format!("建分类失败：{}", e)));
+                            let _ = tx.try_send(UiMsg::LibraryStatus(format!("{}: {}", tr("create_failed"), e)));
                         }
                     }
                 });
@@ -1389,7 +1518,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         st_cancel.viewer.borrow_mut().pending_region = None;
         st_cancel.viewer.borrow_mut().editing = None;
         st_cancel.ui.entry.set_text("");
-        st_cancel.ui.hint.set_text("已取消");
+        st_cancel.ui.hint.set_text(&tr("anno_cancelled"));
     });
 
     // ---------- 格式转换按钮（VC-10） ----------
@@ -1406,7 +1535,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 }
                 let Some(client) = st_b.client.borrow().clone() else { return };
                 let filter = st_b.filter.borrow().clone();
-                st_b.ui.hint.set_text("转换中…");
+                st_b.ui.hint.set_text(&tr("converting"));
                 let tx_w = tx_b.clone();
                 std::thread::spawn(move || {
                     let rt = tokio::runtime::Builder::new_current_thread()
@@ -1424,7 +1553,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                                 spawn_load_library(client, filter, tx_w);
                             }
                             Err(e) => {
-                                let _ = tx_w.try_send(UiMsg::LibraryStatus(format!("转换失败：{}", e)));
+                                let _ = tx_w.try_send(UiMsg::LibraryStatus(trf("convert_failed", &[&e])));
                             }
                         }
                     });
@@ -1448,14 +1577,23 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         }
         match key {
             gdk::Key::Escape => {
+                if st_key.viewer.borrow().immersive {
+                    let imm = false;
+                    st_key.viewer.borrow_mut().immersive = imm;
+                    st_key.ui.list.set_visible(true);
+                    st_key.ui.file_label.set_visible(true);
+                    if let Some(w) = st_key.stack.root().and_then(|r| r.downcast::<gtk::ApplicationWindow>().ok()) { w.unfullscreen(); }
+                    st_key.ui.hint.set_text(&tr("viewer_hint"));
+                } else {
                 let has_pending = st_key.viewer.borrow().pending_region.is_some() || st_key.viewer.borrow().editing.is_some();
                 if has_pending {
                     st_key.viewer.borrow_mut().pending_region = None;
                     st_key.viewer.borrow_mut().editing = None;
                     st_key.ui.entry.set_text("");
-                    st_key.ui.hint.set_text("已取消");
+                    st_key.ui.hint.set_text(&tr("anno_cancelled"));
                 } else {
                     st_key.close_viewer();
+                }
                 }
                 glib::Propagation::Stop
             }
@@ -1479,7 +1617,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             gdk::Key::n | gdk::Key::N => {
                 st_key.viewer.borrow_mut().pending_region = None; // 整图批注
                 st_key.ui.entry.grab_focus();
-                st_key.ui.hint.set_text("整图批注：输入内容后 Enter 保存");
+                st_key.ui.hint.set_text(&tr("whole_anno_hint"));
                 glib::Propagation::Stop
             }
             gdk::Key::_1 | gdk::Key::_2 | gdk::Key::_3 | gdk::Key::_4 | gdk::Key::_5
@@ -1567,7 +1705,7 @@ fn drag_state_end(st: &AppState, dx: f64, dy: f64) {
     if (x1 - x0) < 5.0 || (y1 - y0) < 5.0 {
         // 拖拽太小 → 整图批注
         st.viewer.borrow_mut().pending_region = None;
-        st.ui.hint.set_text("整图批注：输入内容后 Enter 保存");
+        st.ui.hint.set_text(&tr("whole_anno_hint"));
     } else {
         let region = (
             (x0 / disp_w).clamp(0.0, 1.0),

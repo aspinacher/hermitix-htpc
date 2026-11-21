@@ -1,0 +1,136 @@
+//! 三语言字符串表（简中/繁中/英文）。语言存 config.json 的 "lang"。
+//! tr(key) 按当前语言返回文本；未命中回退简中。
+
+use std::collections::HashMap;
+use std::sync::RwLock;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lang { ZhCn, ZhTw, En }
+
+impl Lang {
+    pub fn from_str(s: &str) -> Lang {
+        match s {
+            "zh-TW" => Lang::ZhTw,
+            "en" => Lang::En,
+            _ => Lang::ZhCn,
+        }
+    }
+    pub fn as_str(&self) -> &'static str {
+        match self { Lang::ZhCn => "zh-CN", Lang::ZhTw => "zh-TW", Lang::En => "en" }
+    }
+    pub fn label(&self) -> &'static str {
+        match self { Lang::ZhCn => "简体中文", Lang::ZhTw => "繁體中文", Lang::En => "English" }
+    }
+    pub fn next(&self) -> Lang {
+        match self { Lang::ZhCn => Lang::ZhTw, Lang::ZhTw => Lang::En, Lang::En => Lang::ZhCn }
+    }
+}
+
+static LANG: RwLock<Lang> = RwLock::new(Lang::ZhCn);
+
+pub fn set_lang(l: Lang) { *LANG.write().unwrap() = l; }
+pub fn current() -> Lang { *LANG.read().unwrap() }
+
+/// 取文本：k = (简中, 繁中, 英文)
+pub fn tr(k: &str) -> String {
+    let lang = current();
+    TABLE.get().and_then(|m| m.get(k)).map(|(zh, tw, en)| {
+        (match lang { Lang::ZhCn => zh, Lang::ZhTw => tw, Lang::En => en }).to_string()
+    }).unwrap_or_else(|| k.to_string())
+}
+
+/// 带参数格式化（{} 占位）
+pub fn trf(k: &str, args: &[&str]) -> String {
+    let mut s = tr(k);
+    for a in args {
+        s = s.replacen("{}", a, 1);
+    }
+    s
+}
+
+static TABLE: std::sync::OnceLock<HashMap<&'static str, (&'static str, &'static str, &'static str)>> = std::sync::OnceLock::new();
+
+pub fn init_table() {
+    let m: HashMap<&'static str, (&'static str, &'static str, &'static str)> = [
+        ("tagline", ("图片浏览器 · 图片管理器", "圖片瀏覽器 · 圖片管理器", "Image browser · manager")),
+        ("server_addr", ("服务端地址", "伺服器位址", "Server address")),
+        ("username", ("用户名", "使用者名稱", "Username")),
+        ("password", ("密码", "密碼", "Password")),
+        ("login", ("登 录", "登 入", "Sign in")),
+        ("logging_in", ("登录中…", "登入中…", "Signing in…")),
+        ("login_failed", ("登录失败：{}", "登入失敗：{}", "Sign-in failed: {}")),
+        ("err_empty", ("地址/账号/密码均不能为空", "位址/帳號/密碼均不可為空", "Address/account/password required")),
+        ("refresh", ("刷新", "重新整理", "Refresh")),
+        ("upload", ("上传", "上傳", "Upload")),
+        ("select_all", ("全选", "全選", "Select all")),
+        ("account", ("账号 ▾", "帳號 ▾", "Account ▾")),
+        ("logout", ("登出", "登出", "Sign out")),
+        ("language", ("语言", "語言", "Language")),
+        ("theme", ("皮肤", "外觀", "Theme")),
+        ("theme_dark", ("暗色", "暗色", "Dark")),
+        ("theme_light", ("亮色", "亮色", "Light")),
+        ("theme_ocean", ("海雾", "海霧", "Ocean")),
+        ("cats_title", ("分类", "分類", "Categories")),
+        ("all", ("全部", "全部", "All")),
+        ("uncategorized", ("未分类", "未分類", "Uncategorized")),
+        ("dates_title", ("日期", "日期", "Dates")),
+        ("albums_title", ("相册", "相簿", "Albums")),
+        ("add_category", ("＋ 新建分类…", "＋ 新建分類…", "＋ New category…")),
+        ("new_category", ("新建分类", "新建分類", "New category")),
+        ("rename_category", ("重命名分类", "重新命名分類", "Rename category")),
+        ("category_name", ("分类名称", "分類名稱", "Category name")),
+        ("create", ("创 建", "建 立", "Create")),
+        ("save", ("保 存", "保 存", "Save")),
+        ("cancel", ("取 消", "取 消", "Cancel")),
+        ("delete", ("删 除", "刪 除", "Delete")),
+        ("rename", ("重命名", "重新命名", "Rename")),
+        ("category_name_empty", ("分类名不能为空", "分類名不可為空", "Category name required")),
+        ("create_failed", ("创建失败：{}", "建立失敗：{}", "Create failed: {}")),
+        ("search_ph", ("搜索文件名 / 批注内容…（Enter）", "搜尋檔名 / 批註內容…（Enter）", "Search filenames / notes… (Enter)")),
+        ("search_annos", ("搜索批注内容", "搜尋批註內容", "Search notes")),
+        ("view_label", ("视图：{}", "檢視：{}", "View: {}")),
+        ("view_large", ("大", "大", "Large")),
+        ("view_medium", ("中", "中", "Medium")),
+        ("view_small", ("小", "小", "Small")),
+        ("detail_title", ("照片详情", "照片詳情", "Photo details")),
+        ("annotations_n", ("批注（{} 条）", "批註（{} 條）", "Notes ({} )")),
+        ("no_annotations", ("暂无批注", "暫無批註", "No notes yet")),
+        ("back_esc", ("← 返回 (Esc)", "← 返回 (Esc)", "← Back (Esc)")),
+        ("viewer_hint", ("拖拽=区域批注 · N=整图批注 · Esc=返回 · ←/→=切换 · +/-/0=缩放 · F=全屏", "拖曳=區域批註 · N=整圖批註 · Esc=返回 · ←/→=切換 · +/-/0=縮放 · F=全螢幕",
+            "Drag=region note · N=whole-image note · Esc=back · ←/→=switch · +/-/0=zoom · F=fullscreen")),
+        ("loading_original", ("原图加载中…", "原圖載入中…", "Loading original…")),
+        ("anno_entry_ph", ("批注内容，Enter 保存", "批註內容，Enter 儲存", "Note text, Enter to save")),
+        ("save_btn", ("保 存", "保 存", "Save")),
+        ("whole_anno_hint", ("整图批注：输入内容后 Enter 保存", "整圖批註：輸入內容後 Enter 儲存", "Whole-image note: type, Enter to save")),
+        ("region_anno_hint", ("区域批注 {}%×{}%：输入内容后 Enter 保存", "區域批註 {}%×{}%：輸入內容後 Enter 儲存", "Region note {}%×{}%: type, Enter to save")),
+        ("anno_saving", ("保存中…", "儲存中…", "Saving…")),
+        ("anno_saved", ("批注已保存（服务端持久化）", "批註已儲存（伺服器持久化）", "Note saved (server-persisted)")),
+        ("anno_empty", ("批注内容为空", "批註內容為空", "Note text is empty")),
+        ("anno_cancelled", ("已取消", "已取消", "Cancelled")),
+        ("anno_deleted", ("批注已删除", "批註已刪除", "Note deleted")),
+        ("anno_failed", ("失败：{}", "失敗：{}", "Failed: {}")),
+        ("anno_edit_hint", ("修改内容后 Enter 保存", "修改內容後 Enter 儲存", "Edit text, Enter to save")),
+        ("mark_added", ("已加入「{}」：+{} 张", "已加入「{}」：+{} 張", "Added to {}: +{}")),
+        ("mark_removed", ("已移出「{}」：{} 张", "已移出「{}」：{} 張", "Removed from {}: {}")),
+        ("no_selection", ("先选中图片（点击/框选/Ctrl+A）", "先選中圖片（點擊/框選/Ctrl+A）", "Select photos first (click/rubber-band/Ctrl+A)")),
+        ("key_unbound", ("数字键 {} 未绑定分类", "數字鍵 {} 未綁定分類", "Key {} not bound")),
+        ("uploading", ("上传中 {}/{}：{}", "上傳中 {}/{}：{}", "Uploading {}/{}: {}")),
+        ("upload_done", ("上传完成：成功 {} 失败 {}", "上傳完成：成功 {} 失敗 {}", "Upload done: ok {} failed {}")),
+        ("upload_fail_one", ("上传失败 {}: {}", "上傳失敗 {}: {}", "Upload failed {}: {}")),
+        ("skip_non_image", ("跳过非图片：{}", "跳過非圖片：{}", "Skipped non-image: {}")),
+        ("read_fail", ("读取失败 {}: {}", "讀取失敗 {}: {}", "Read failed {}: {}")),
+        ("photos_received", ("照片到达：{} 张", "照片到達：{} 張", "Photos received: {}")),
+        ("library_loaded", ("图库加载完成：{} 张", "圖庫載入完成：{} 張", "Library loaded: {} photos")),
+        ("login_ok_loading", ("登录成功，加载图库…", "登入成功，載入圖庫…", "Signed in, loading library…")),
+        ("categories_head", ("分类（右键=重命名/删除）", "分類（右鍵=重新命名/刪除）", "Categories (right-click: rename/delete)")),
+        ("convert_title", ("格式转换", "格式轉換", "Convert format")),
+        ("conv_jpg", ("转 JPG q85", "轉 JPG q85", "To JPG q85")),
+        ("conv_png", ("转 PNG", "轉 PNG", "To PNG")),
+        ("conv_norm", ("规格化 宽1024", "規格化 寬1024", "Normalize w1024")),
+        ("converting", ("转换中…", "轉換中…", "Converting…")),
+        ("convert_done", ("{}派生图 {}", "{}衍生圖 {}", "{} derived {}")),
+        ("convert_failed", ("转换失败：{}", "轉換失敗：{}", "Convert failed: {}")),
+        ("fullscreen_hint", ("全屏中：F/Esc 退出", "全螢幕中：F/Esc 退出", "Fullscreen: F/Esc to exit")),
+    ].into_iter().collect();
+    TABLE.set(m).ok();
+}

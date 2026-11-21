@@ -20,6 +20,12 @@ pub struct Photo {
     pub taken_at: Option<String>,
     #[serde(default)]
     pub created_at: Option<String>,
+    /// 聚合列（timeline 填充）："color|name" 对，;; 分隔
+    #[serde(default)]
+    pub categories_csv: Option<String>,
+    /// 聚合列：批注数
+    #[serde(default)]
+    pub anno_count: Option<i64>,
 }
 
 /// 分类（vision_category + photo_count 聚合）
@@ -118,6 +124,7 @@ impl ApiClient {
         category_id: Option<&str>,
         uncategorized: bool,
         date: Option<&str>,
+        keyword: Option<&str>,
         limit: u32,
     ) -> Result<Vec<Photo>, String> {
         let mut q = format!("/api/vision/photos?limit={}", limit);
@@ -129,6 +136,9 @@ impl ApiClient {
         }
         if let Some(d) = date {
             q.push_str(&format!("&date={}", d));
+        }
+        if let Some(k) = keyword {
+            q.push_str(&format!("&q={}", encodeURIComponent(k)));
         }
         let data = self.get_json(&q).await?;
         Ok(serde_json::from_value(data["items"].clone()).unwrap_or_default())

@@ -1,0 +1,99 @@
+//! 皮肤系统（三套）：暗色/亮色/海雾。CSS 由色板生成，切换时重载 GtkCssProvider。
+//! 色板字段与设计系统 tokens 对齐（surface/border/ink 三级/accent/批注金色）。
+
+use gtk4 as gtk;
+use gtk::gdk;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Theme { Dark, Light, Ocean }
+
+impl Theme {
+    pub fn from_str(s: &str) -> Theme {
+        match s { "light" => Theme::Light, "ocean" => Theme::Ocean, _ => Theme::Dark }
+    }
+    pub fn as_str(&self) -> &'static str {
+        match self { Theme::Dark => "dark", Theme::Light => "light", Theme::Ocean => "ocean" }
+    }
+    pub fn label(&self) -> String {
+        match self {
+            Theme::Dark => crate::i18n::tr("theme_dark"),
+            Theme::Light => crate::i18n::tr("theme_light"),
+            Theme::Ocean => crate::i18n::tr("theme_ocean"),
+        }
+    }
+    pub fn next(&self) -> Theme {
+        match self { Theme::Dark => Theme::Light, Theme::Light => Theme::Ocean, Theme::Ocean => Theme::Dark }
+    }
+}
+
+struct Palette { bg: &'static str, card: &'static str, hover: &'static str, sel: &'static str,
+    border: &'static str, ink: &'static str, ink2: &'static str, ink3: &'static str,
+    accent_soft: &'static str, accent: &'static str, accent_btn: &'static str, input_bg: &'static str,
+    input_border: &'static str, input_ink: &'static str, cell_bg: &'static str, name_ink: &'static str,
+    count_ink: &'static str, key_border: &'static str }
+
+const DARK: Palette = Palette { bg: "#0b1220", card: "#131d33", hover: "#1a2740", sel: "#16283f",
+    border: "#1e293b", ink: "#e8eaf0", ink2: "#cbd5e1", ink3: "#94a3b8",
+    accent_soft: "#7dd3fc", accent: "#38bdf8", accent_btn: "#0ea5e9", input_bg: "#1a2740",
+    input_border: "#26334d", input_ink: "#e8eaf0", cell_bg: "#1a2740", name_ink: "#cbd5e1",
+    count_ink: "#94a3b8", key_border: "#26334d" };
+const LIGHT: Palette = Palette { bg: "#f6f8fb", card: "#ffffff", hover: "#eef2f8", sel: "#dbeafe",
+    border: "#d7dee8", ink: "#1a2233", ink2: "#3b4657", ink3: "#64748b",
+    accent_soft: "#0369a1", accent: "#0284c7", accent_btn: "#0284c7", input_bg: "#ffffff",
+    input_border: "#cbd5e1", input_ink: "#1a2233", cell_bg: "#eef2f8", name_ink: "#3b4657",
+    count_ink: "#64748b", key_border: "#cbd5e1" };
+const OCEAN: Palette = Palette { bg: "#0d1b1e", card: "#12262b", hover: "#173339", sel: "#1b4147",
+    border: "#1e3a40", ink: "#e2f0ee", ink2: "#bcd8d3", ink3: "#83a8a2",
+    accent_soft: "#7ef0d4", accent: "#2dd4bf", accent_btn: "#14b8a6", input_bg: "#173339",
+    input_border: "#254a51", input_ink: "#e2f0ee", cell_bg: "#173339", name_ink: "#bcd8d3",
+    count_ink: "#83a8a2", key_border: "#254a51" };
+
+pub fn css_for_theme(t: Theme) -> String {
+    let p = match t { Theme::Dark => DARK, Theme::Light => LIGHT, Theme::Ocean => OCEAN };
+    format!(r#"
+window {{ background: {bg}; }}
+.login-card {{ background: {card}; border-radius: 16px; padding: 32px; }}
+.app-title {{ font-size: 26px; font-weight: 700; color: {accent_soft}; letter-spacing: 2px; }}
+.app-sub {{ font-size: 13px; color: {ink3}; margin-bottom: 18px; }}
+.field-label {{ font-size: 13px; color: {ink3}; margin-top: 10px; }}
+.primary-btn {{ background: {accent_btn}; color: #ffffff; padding: 10px 18px; border-radius: 8px; font-weight: 600; }}
+.status-label {{ font-size: 13px; color: {accent_soft}; }}
+.list-title {{ font-size: 13px; font-weight: 600; color: {ink3}; margin: 6px 2px; }}
+.photo-name {{ font-size: 11px; color: {name_ink}; }}
+.photo-anno {{ font-size: 11px; color: #ffd27d; }}
+.side-row {{ padding: 4px 8px; color: {ink}; }}
+.side-row:hover {{ background: {hover}; }}
+.selected-row {{ background: {sel}; }}
+.hv-sep {{ background: {border}; min-height: 1px; }}
+.hv-count {{ font-size: 12px; color: {count_ink}; }}
+.hv-key {{ min-width: 18px; height: 18px; border: 1px solid {key_border}; border-radius: 4px; font-size: 11px; color: {ink3}; }}
+.hv-cell {{ background: {cell_bg}; border-radius: 8px; }}
+.hv-cell-name {{ font-size: 11px; color: {name_ink}; }}
+.hv-input {{ background: {input_bg}; border: 1px solid {input_border}; border-radius: 8px; padding: 8px 10px; color: {input_ink}; font-size: 14px; }}
+.hv-input:focus {{ border-color: {accent}; }}
+.hv-input text {{ caret-color: {accent}; }}
+.hv-secondary {{ color: {ink2}; }}
+.topbar {{ background: {card}; padding: 8px 12px; }}
+.viewer-bar {{ background: {card}; padding: 6px 12px; }}
+.anno-box {{ background: rgba(255,210,125,0.88); color: #3a2f10; font-size: 11px; padding: 2px 4px; border-radius: 4px; }}
+.anno-draft {{ border: 2px solid #ffd27d; background: rgba(255,210,125,0.15); }}
+.hv-mark-dot {{ border-radius: 3px; background: {accent}; }}
+.hv-search {{ flex: 0 1 240px; background: {input_bg}; border: 1px solid {input_border}; border-radius: 8px; padding: 7px 10px; color: {input_ink}; font-size: 13px; }}
+.hv-search:focus {{ border-color: {accent}; }}
+"#, bg = p.bg, card = p.card, hover = p.hover, sel = p.sel, border = p.border,
+        ink = p.ink, ink2 = p.ink2, ink3 = p.ink3, accent_soft = p.accent_soft,
+        accent = p.accent, accent_btn = p.accent_btn, input_bg = p.input_bg,
+        input_border = p.input_border, input_ink = p.input_ink, cell_bg = p.cell_bg,
+        name_ink = p.name_ink, count_ink = p.count_ink, key_border = p.key_border)
+}
+
+/// 应用主题：重载 provider（同一 provider load 新内容即覆盖）
+pub fn apply_theme(t: Theme) {
+    let css = gtk::CssProvider::new();
+    css.load_from_string(&css_for_theme(t));
+    gtk::style_context_add_provider_for_display(
+        &gdk::Display::default().expect("no display"),
+        &css,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+}
