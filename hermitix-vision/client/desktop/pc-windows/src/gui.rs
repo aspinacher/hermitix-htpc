@@ -8,6 +8,7 @@
 use crate::api_client::{ApiClient, Annotation, Category, Photo};
 use crate::auth;
 use crate::cache;
+use crate::log_app;
 use crate::config;
 
 use gtk4 as gtk;
@@ -128,7 +129,9 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
                 )
                 .await
                 .unwrap_or_default();
+            let n = items.len();
             let _ = tx.try_send(UiMsg::Photos { items, replace: true });
+            log_app(&format!("library loaded: {} photos", n));
         });
     });
 }
@@ -663,6 +666,7 @@ fn region_of(annos: &[Annotation], id: &str) -> Option<(f64, f64, f64, f64)> {
 }
 
 pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
+    log_app("build_ui enter");
     // 同进程防重入：重复 activate 唤起既有窗口而非新建
     if !app.windows().is_empty() {
         if let Some(existing) = app.windows().first() {
@@ -1068,6 +1072,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     }
                 }
                 UiMsg::Photos { items, replace } => {
+                    log_app(&format!("photos received: {} items (replace={})", items.len(), replace));
                     if replace {
                         st_loop.picture_map.borrow_mut().clear();
                         *st_loop.photos.borrow_mut() = items.clone();
