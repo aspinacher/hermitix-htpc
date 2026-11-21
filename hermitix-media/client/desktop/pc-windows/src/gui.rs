@@ -24,7 +24,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use gtk::{
     Application, ApplicationWindow, Box as GtkBox, Button, Entry, Label, ListBox, ListBoxRow,
-    Picture, ScrolledWindow,
+    Picture, ScrolledWindow, Stack,
 };
 
 use std::cell::{Cell, RefCell};
@@ -45,6 +45,8 @@ enum UiMsg {
     Failed(String),
     /// 登录成功的 access_token
     Token(String),
+    /// 账密登录失败（登录页提示）
+    LoginFailed(String),
     /// 配对二维码（RGBA 像素，正方形边长 size）
     PairQr { rgba: Vec<u8>, size: i32 },
     /// 扫码提示文本（显示在二维码上方）
@@ -67,6 +69,69 @@ pub fn run() {
 
 fn build_ui(app: &Application) {
     // ---------- 控件 ----------
+
+    // ---------- EN 全局深色主题（与 Web 控制台一致的视觉语言） ----------
+    let css = gtk::CssProvider::new();
+    let css_data: &str = r#"
+        window { background: #0b1220; }
+        .login-card { background: #131d33; border-radius: 16px; padding: 32px; }
+        .app-title { font-size: 26px; font-weight: 700; color: #7dd3fc; letter-spacing: 2px; }
+        .app-sub { font-size: 13px; color: #64748b; margin-bottom: 18px; }
+        .field-label { font-size: 13px; color: #94a3b8; margin-top: 10px; }
+        .primary-btn { background: #0ea5e9; color: #ffffff; padding: 10px 18px; border-radius: 8px; font-weight: 600; }
+        .status-label { font-size: 13px; color: #fbbf24; }
+        .hint-label { font-size: 12px; color: #64748b; }
+    "#;
+    css.load_from_data(css_data);
+    gtk::style_context_add_provider_for_display(
+        &gdk::Display::default().expect("无默认显示器"),
+        &css,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+
+    // ---------- EN 登录页（账密为主，扫码为次） ----------
+    let login_card = GtkBox::new(gtk::Orientation::Vertical, 4);
+    login_card.add_css_class("login-card");
+    login_card.set_halign(gtk::Align::Center);
+    login_card.set_valign(gtk::Align::Center);
+    login_card.set_width_request(420);
+
+    let title = Label::new(Some("HERMITIX MEDIA"));
+    title.add_css_class("app-title");
+    let subtitle = Label::new(Some("家庭媒体中心 · 桌面端"));
+    subtitle.add_css_class("app-sub");
+
+    let server_label = Label::with_mnemonic("服务端地址");
+    server_label.add_css_class("field-label");
+    server_label.set_xalign(0.0);
+    let user_label = Label::with_mnemonic("用户名");
+    user_label.add_css_class("field-label");
+    user_label.set_xalign(0.0);
+    let pass_label = Label::with_mnemonic("密码");
+    pass_label.add_css_class("field-label");
+    pass_label.set_xalign(0.0);
+
+    let login_btn = Button::with_label("登 录");
+    login_btn.add_css_class("primary-btn");
+    let pair_btn = Button::with_label("使用扫码配对登录");
+    pair_btn.add_css_class("hint-label");
+    pair_btn.set_has_frame(false);
+    let login_status = Label::new(Some(""));
+    login_status.add_css_class("status-label");
+    login_status.set_wrap(true);
+
+    login_card.append(&title);
+    login_card.append(&subtitle);
+    login_card.append(&server_label);
+    login_card.append(&user_label);
+    login_card.append(&pass_label);
+    login_card.append(&login_btn);
+    login_card.append(&pair_btn);
+    login_card.append(&login_status);
+
+    let stack = Stack::new();
+    stack.set_vhomogeneous(false);
+    stack.set_hhomogeneous(false);
     let server_entry = Entry::new();
     server_entry.set_hexpand(true);
     server_entry.set_placeholder_text(Some("http://192.168.1.10:8080"));
@@ -75,8 +140,18 @@ fn build_ui(app: &Application) {
     } else if let Ok(env) = std::env::var("HERMIT_SERVER") {
         server_entry.set_text(env.trim());
     }
+    let user_entry = Entry::new();
+    user_entry.set_hexpand(true);
+    user_entry.set_placeholder_text(Some("musictest"));
+    let pass_entry = Entry::new();
+    pass_entry.set_hexpand(true);
+    pass_entry.set_visibility(false);
+    pass_entry.set_placeholder_text(Some("••••••••"));
+    login_card.append(&server_entry);
+    login_card.append(&user_entry);
+    login_card.append(&pass_entry);
 
-    let connect_btn = Button::with_label("连接并登录");
+    let connect_btn = Button::with_label("扫码配对(备用)");
     let refresh_btn = Button::with_label("刷新列表");
     refresh_btn.set_sensitive(false);
 
@@ -131,6 +206,7 @@ fn build_ui(app: &Application) {
     actions.append(&play_btn);
     actions.append(&transcode_btn);
 
+    // 主界面（登录成功后显示；EN 重构：从 root 更名并移出登录控件）
     let root = GtkBox::new(gtk::Orientation::Vertical, 8);
     root.set_margin_top(10);
     root.set_margin_bottom(10);
@@ -143,13 +219,27 @@ fn build_ui(app: &Application) {
     root.append(&content);
     root.append(&hint);
     root.append(&actions);
+    root.append(&actions);
+
+    // 登录页容器：卡片垂直居中
+    let login_wrap = GtkBox::new(gtk::Orientation::Vertical, 0);
+    login_wrap.set_valign(gtk::Align::Center);
+    login_wrap.set_halign(gtk::Align::Center);
+    login_wrap.set_vexpand(true);
+    login_wrap.set_hexpand(true);
+    login_wrap.append(&login_card);
+
+    let stack = stack;
+    stack.add_named(&login_wrap, Some("login"));
+    stack.add_named(&root, Some("main"));
+    stack.set_visible_child_name("login");
 
     let window = ApplicationWindow::builder()
         .application(app)
-        .title("Hermit Media")
+        .title("Hermitix Media")
         .default_width(1080)
         .default_height(760)
-        .child(&root)
+        .child(&stack)
         .build();
 
     // ---------- 共享状态（仅主线程访问，短借用） ----------
@@ -182,7 +272,10 @@ fn build_ui(app: &Application) {
         let player = player.clone();
         let category_ids = category_ids.clone();
         let rebuilding_model = rebuilding_model.clone();
+        let login_status_loop = login_status.clone();
+        let stack_loop = stack.clone();
         glib::spawn_future_local(async move {
+        let stack = stack_loop.clone();
             // 所有发送方销毁后 recv 返回 Err，循环结束，无泄漏
             while let Ok(msg) = rx.recv().await {
                 match msg {
@@ -193,7 +286,9 @@ fn build_ui(app: &Application) {
                         qr_pic.set_visible(false);
                         pair_hint.set_text("扫码登录已完成");
                         *token.borrow_mut() = Some(value);
+                        stack.set_visible_child_name("main");
                     }
+                    UiMsg::LoginFailed(text) => login_status_loop.set_text(&text),
                     UiMsg::PairHint(text) => pair_hint.set_text(&text),
                     UiMsg::PairQr { rgba, size } => {
                         // Bytes 拷贝一份交给 GTK，原缓冲随即释放
@@ -283,24 +378,6 @@ fn build_ui(app: &Application) {
                 let refreshing = refreshing.clone();
                 move || refreshing.store(false, std::sync::atomic::Ordering::Relaxed)
             });
-        });
-    }
-
-    // ---------- 连接并登录 ----------
-    {
-        let entry = server_entry.clone();
-        let tx = tx.clone();
-        let status = status.clone();
-        let base = base.clone();
-        connect_btn.connect_clicked(move |_| {
-            let server = entry.text().trim().to_string();
-            if server.is_empty() {
-                status.set_text("请先填写服务端地址，例如 http://192.168.1.10:8080");
-                return;
-            }
-            *base.borrow_mut() = server.clone();
-            status.set_text("正在连接并等待扫码…");
-            spawn_connect(server, tx.clone());
         });
     }
 
@@ -406,6 +483,88 @@ fn build_ui(app: &Application) {
                 let transcoding = transcoding.clone();
                 move || transcoding.store(false, std::sync::atomic::Ordering::Relaxed)
             });
+        });
+    }
+
+    // ---------- 账密登录（EN：主路径） ----------
+    {
+        let entry = server_entry.clone();
+        let user_e = user_entry.clone();
+        let pass_e = pass_entry.clone();
+        let tx = tx.clone();
+        let login_status = login_status.clone();
+        let stack = stack.clone();
+        let base = base.clone();
+        login_btn.connect_clicked(move |_| {
+            let server = entry.text().trim().to_string();
+            let user = user_e.text().trim().to_string();
+            let pass = pass_e.text().trim().to_string();
+            if server.is_empty() {
+                login_status.set_text("请填写服务端地址，例如 http://127.0.0.1:18080");
+                return;
+            }
+            if user.is_empty() || pass.is_empty() {
+                login_status.set_text("请填写用户名与密码");
+                return;
+            }
+            login_status.set_text("正在登录…");
+            *base.borrow_mut() = server.clone();
+            let server2 = server.clone();
+            let user2 = user.clone();
+            let pass2 = pass.clone();
+            let tx2 = tx.clone();
+            std::thread::spawn(move || {
+                let result = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|e| format!("创建运行时失败：{}", e))
+                    .and_then(|rt| rt.block_on(auth::login(&server2, &user2, &pass2)));
+                match result {
+                    Ok(token) => {
+                        let _ = tx2.send_blocking(UiMsg::Token(token));
+                        let _ = tx2.send_blocking(UiMsg::Status(
+                            "登录成功，正在拉取媒体列表…".to_string(),
+                        ));
+                    }
+                    Err(e) => {
+                        let _ = tx2.send_blocking(UiMsg::LoginFailed(format!("登录失败：{}", e)));
+                    }
+                }
+            });
+        });
+    }
+
+    // ---------- 连接并登录（扫码配对，备用路径） ----------
+    {
+        let entry = server_entry.clone();
+        let tx = tx.clone();
+        let status = status.clone();
+        let base = base.clone();
+        connect_btn.connect_clicked(move |_| {
+            let server = entry.text().trim().to_string();
+            if server.is_empty() {
+                status.set_text("请先填写服务端地址，例如 http://192.168.1.10:8080");
+                return;
+            }
+            *base.borrow_mut() = server.clone();
+            status.set_text("正在连接并等待扫码…");
+            spawn_connect(server, tx.clone());
+        });
+    }
+    {
+        // 扫码配对（EN：次要路径）——展示二维码并轮询
+        let entry = server_entry.clone();
+        let tx = tx.clone();
+        let login_status = login_status.clone();
+        pair_btn.connect_clicked(move |_| {
+            let server = entry.text().trim().to_string();
+            if server.is_empty() {
+                login_status.set_text("请先填写服务端地址");
+                return;
+            }
+            login_status.set_text("已发起扫码配对，请在下方二维码就绪后用手机 App 扫码");
+            *base.borrow_mut() = server.clone();
+            spawn_connect(server, tx.clone());
         });
     }
 
