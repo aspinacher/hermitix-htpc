@@ -469,27 +469,41 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         refresh_btn.set_sensitive(true);
                     }
                     UiMsg::PlayUrl(url, auth, start, media_id_play) => match player.borrow_mut().play(&url, auth.as_deref(), start) {
-                        Ok(()) => { status.set_text(&format!("正在用 mpv 播放：{}", url));
-                        // 周期上报播放位置（15s）：续播精度的进度记录；mpv 退出自动停
-                        {
+                        Ok(()) => {
+                            status.set_text(&format!("正在用 mpv 播放：{}", url));
+                            // 周期上报播放位置（15s）：续播精度的进度记录；mpv 退出自动停（Break 前补报最终位置）
                             let player_rep = player.clone();
                             let media_rep = media_id_play.clone();
                             let token_rep = token.clone();
                             let base_rep = base_msg.clone();
                             glib::timeout_add_local(std::time::Duration::from_secs(15), move || {
                                 let running = player_rep.borrow_mut().is_running();
+                                let pos_opt = player_rep.borrow().position();
                                 if !running {
+                                    if let Some((pos, dur)) = pos_opt {
+                                        if pos > 1.0 {
+                                            let media_id = media_rep.clone();
+                                            let tok = token_rep.borrow().clone();
+                                            let base = base_rep.borrow().clone();
+                                            std::thread::spawn(move || {
+                                                let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
+                                                if let Ok(rt) = rt {
+                                                    let mut client = ApiClient::new(base);
+                                                    client.set_token(tok.unwrap_or_default());
+                                                    let _ = rt.block_on(client.record_playback(&media_id, pos as i64, Some(dur as i64)));
+                                                }
+                                            });
+                                        }
+                                    }
                                     return glib::ControlFlow::Break;
                                 }
-                                if let Some((pos, dur)) = player_rep.borrow().position() {
+                                if let Some((pos, dur)) = pos_opt {
                                     if pos > 1.0 {
                                         let media_id = media_rep.clone();
                                         let tok = token_rep.borrow().clone();
                                         let base = base_rep.borrow().clone();
                                         std::thread::spawn(move || {
-                                            let rt = tokio::runtime::Builder::new_current_thread()
-                                                .enable_all()
-                                                .build();
+                                            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
                                             if let Ok(rt) = rt {
                                                 let mut client = ApiClient::new(base);
                                                 client.set_token(tok.unwrap_or_default());
@@ -500,7 +514,6 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                 }
                                 glib::ControlFlow::Continue
                             });
-                            }
                         }
                         Err(e) => status.set_text(&format!(
                             "启动 mpv 失败：{}（请确认已安装 mpv 并加入 PATH）",
@@ -1240,10 +1253,10 @@ fn fetch_play_url(server: &str, token: Option<&str>, media_id: &str) -> Result<(
                     (
                         format!("{}{}", server.trim_end_matches('/'), p.proxy_url),
                         token.map(|t| format!("Bearer {}", t)),
-                        resume.filter(|s| *s > 30).map(|s| s as f64),
+                        resume.filter(|(pos, dur)| *pos > 30 && dur.map_or(true, |d| *pos < d * 9 / 10)).map(|(pos, _)| pos as f64),
                     )
                 } else {
-                    (p.url, None, resume.filter(|s| *s > 30).map(|s| s as f64))
+                    (p.url, None, resume.filter(|(pos, dur)| *pos > 30 && dur.map_or(true, |d| *pos < d * 9 / 10)).map(|(pos, _)| pos as f64))
                 }
             })
             .map_err(|e| format!("获取播放地址失败：{}", e))

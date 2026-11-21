@@ -115,7 +115,8 @@ impl ApiClient {
     }
 
     /// 续播恢复：查某条目的上次播放位置（无记录返回 None）
-    pub async fn get_resume_position(&self, media_id: &str) -> Result<Option<i64>, String> {
+    pub async fn get_resume_position(&self, media_id: &str) -> Result<Option<(i64, Option<i64>)>, String> {
+        // 注：返回 (positionSeconds, durationSeconds)——调用方判断 pos>90% 时长重置
         let req = self.client.get(format!(
             "{}/api/playback/history?limit=50",
             self.base_url
@@ -126,10 +127,16 @@ impl ApiClient {
         };
         let resp = req.send().await.map_err(|e| e.to_string())?;
         let items: Vec<serde_json::Value> = resp.json().await.map_err(|e| e.to_string())?;
-        Ok(items
+        let found = items
             .iter()
             .find(|h| h.get("itemId").and_then(|v| v.as_str()) == Some(media_id))
-            .and_then(|h| h.get("positionSeconds").and_then(|v| v.as_i64())))
+            .map(|h| {
+                let pos = h.get("positionSeconds").and_then(|v| v.as_i64());
+                let dur = h.get("durationSeconds").and_then(|v| v.as_i64());
+                pos.map(|p| (p, dur))
+            })
+            .flatten();
+        Ok(found)
     }
     /// EN/CL-2：POST /api/media/upload —— raw body 中转上传（服务端负责入库与登记）
     pub async fn upload(
