@@ -135,6 +135,12 @@ pub fn init_table() {
         ("convert_done", ("{}派生图 {}", "{}衍生圖 {}", "{} derived {}")),
         ("convert_failed", ("转换失败：{}", "轉換失敗：{}", "Convert failed: {}")),
         ("fullscreen_hint", ("全屏中：F/Esc 退出", "全螢幕中：F/Esc 退出", "Fullscreen: F/Esc to exit")),
+        ("open_photo", ("打开", "開啟", "Open")),
+        ("add_to", ("加入分类", "加入分類", "Add to category")),
+        ("remove_from", ("移出分类", "移出分類", "Remove from category")),
+        ("hotkey", ("快捷键", "快捷鍵", "Shortcut")),
+        ("photo_anno_count", ("{} 批注", "{} 批註", "{} notes")),
+        ("delete_category_confirm", ("删除分类「{}」？分类下的照片会变为未分类。", "刪除分類「{}」？分類下的照片會變為未分類。", "Delete category \"{}\"? Its photos become uncategorized.")),
     ].into_iter().collect();
     TABLE.set(m).ok();
 }

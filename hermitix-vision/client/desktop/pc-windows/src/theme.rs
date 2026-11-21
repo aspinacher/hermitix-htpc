@@ -97,6 +97,8 @@ topbar, .topbar, .viewer-bar {{ background: {card}; }}
 .headerbar {{ background: {card}; color: {ink}; }}
 .side-row:hover {{ background: {hover}; }}
 .selected-row {{ background: {sel}; }}
+.thumb-ph {{ background: {cell_bg}; border: 1px dashed {key_border}; border-radius: 8px; }}
+.thumb-ph label {{ font-size: 15px; font-weight: 600; color: {count_ink}; letter-spacing: 1px; }}
 .hv-sep {{ background: {border}; min-height: 1px; }}
 .hv-count {{ font-size: 12px; color: {count_ink}; }}
 .hv-key {{ min-width: 18px; height: 18px; border: 1px solid {key_border}; border-radius: 4px; font-size: 11px; color: {ink3}; }}

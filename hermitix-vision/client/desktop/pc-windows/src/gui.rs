@@ -216,8 +216,6 @@ struct AppState {
     picture_map: Rc<RefCell<HashMap<String, gtk::Picture>>>,
     stack: gtk::Stack,
     grid: FlowBox,
-    keymap_list: ListBox,
-    cat_entry: Entry,
     categories_state: Rc<RefCell<Vec<Category>>>,
     keymap: Rc<RefCell<HashMap<char, String>>>,
     view_cell_w: Rc<Cell<i32>>,
@@ -423,7 +421,7 @@ impl AppState {
                 // 点击行=编辑该批注（载入输入框，保存走 PUT）
                 let region = {
                     let v = st.viewer.borrow();
-                    if has_region { region_of(&v.annotations, &anno_id) } else { None }
+                    if has_region { Self::region_of(&v.annotations, &anno_id) } else { None }
                 };
                 {
                     let mut v = st.viewer.borrow_mut();
@@ -500,64 +498,15 @@ impl AppState {
         });
     }
 
-    /// 键位 → 分类名（显示用）
-    fn keymap_label(&self, key: char) -> String {
-        let map = self.keymap.borrow();
-        match map.get(&key) {
-            Some(cid) => {
-                let cats = self.categories_state.borrow();
-                let name = cats
-                    .iter()
-                    .find(|c| c.id == *cid)
-                    .map(|c| c.name.clone())
-                    .unwrap_or_else(|| "?".into());
-                format!("{} → {}", key, name)
+    /// 区域批注定位（编辑回填用）
+    fn region_of(annos: &[Annotation], id: &str) -> Option<(f64, f64, f64, f64)> {
+        annos.iter().find(|a| a.id == id).and_then(|a| {
+            if a.has_region() {
+                Some((a.region_x.unwrap(), a.region_y.unwrap(), a.region_w.unwrap(), a.region_h.unwrap()))
+            } else {
+                None
             }
-            None => format!("{} → (空)", key),
-        }
-    }
-
-    /// 重建键位侧栏行（点击=循环切换绑定：分类1→分类2→…→空→分类1）
-    fn render_keymap(&self) {
-        self.keymap_list.remove_all();
-        let keys: Vec<char> = "123456789".chars().collect();
-        for key in keys {
-            let label_txt = self.keymap_label(key);
-            let row = Label::new(Some(&label_txt));
-            row.set_xalign(0.0);
-            row.set_margin_start(6);
-            row.add_css_class("side-row");
-            let lb = ListBoxRow::new();
-            lb.set_child(Some(&row));
-            let st = self.clone();
-            lb.connect_activate(move |_| {
-                let cats = st.categories_state.borrow().clone();
-                let mut map = st.keymap.borrow_mut();
-                let current = map.get(&key).cloned();
-                let next = match &current {
-                    None => cats.first().map(|c| c.id.clone()),
-                    Some(cur) => {
-                        let idx = cats.iter().position(|c| c.id == *cur);
-                        match idx {
-                            Some(i) if i + 1 < cats.len() => Some(cats[i + 1].id.clone()),
-                            _ => None,
-                        }
-                    }
-                };
-                match next {
-                    Some(id) => {
-                        map.insert(key, id);
-                    }
-                    None => {
-                        map.remove(&key);
-                    }
-                }
-                config::save_keymap(&map);
-                drop(map);
-                st.render_keymap();
-            });
-            self.keymap_list.append(&lb);
-        }
+        })
     }
 
     /// 数字键标记（FR-5/VC-6）：add=加入（幂等）；!add=移出（Shift+数字）
@@ -659,16 +608,6 @@ impl AppState {
             });
         });
     }
-}
-
-fn region_of(annos: &[Annotation], id: &str) -> Option<(f64, f64, f64, f64)> {
-    annos.iter().find(|a| a.id == id).and_then(|a| {
-        if a.has_region() {
-            Some((a.region_x.unwrap(), a.region_y.unwrap(), a.region_w.unwrap(), a.region_h.unwrap()))
-        } else {
-            None
-        }
-    })
 }
 
 pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
@@ -783,7 +722,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     side.set_margin_top(10);
     side.set_margin_start(10);
 
-    let cats_title = Label::new(Some(&tr("cats_title")));
+    let cats_title = Label::new(Some(&tr("categories_head")));
     cats_title.add_css_class("list-title");
     let cats_list = ListBox::new();
     cats_list.add_css_class("hv-side-list");
@@ -807,22 +746,6 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     side.append(&dates_title);
     side.append(&dates_scroll);
 
-    let km_title = Label::new(Some("键位 1-9（VC-8，点击行循环绑定）"));
-    km_title.add_css_class("list-title");
-    km_title.set_wrap(true);
-    let keymap_list = ListBox::new();
-    keymap_list.add_css_class("hv-side-list");
-    let km_scroll = ScrolledWindow::builder().child(&keymap_list).height_request(120).build();
-    side.append(&km_title);
-    side.append(&km_scroll);
-
-    let cat_entry = Entry::new();
-    cat_entry.set_placeholder_text(Some("新分类名（FR-4）"));
-    let cat_add_btn = Button::with_label("+ 建分类");
-    let cat_add_row = GtkBox::new(gtk::Orientation::Horizontal, 4);
-    cat_add_row.append(&cat_entry);
-    cat_add_row.append(&cat_add_btn);
-    side.append(&cat_add_row);
 
     let grid = FlowBox::new();
     grid.set_selection_mode(gtk::SelectionMode::Multiple);
@@ -971,8 +894,6 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         picture_map: Rc::new(RefCell::new(HashMap::new())),
         stack: stack.clone(),
         grid: grid.clone(),
-        keymap_list: keymap_list.clone(),
-        cat_entry: cat_entry.clone(),
         categories_state: Rc::new(RefCell::new(Vec::new())),
         keymap: Rc::new(RefCell::new(config::load_keymap())),
         view_cell_w: view_cell_w.clone(),
@@ -1046,7 +967,6 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         config::ensure_defaults(&mut map, &categories);
                         config::save_keymap(&map);
                     }
-                    st_loop.render_keymap();
                     for d in &dates {
                         let row = Label::new(Some(d));
                         row.set_xalign(0.0);
@@ -1092,22 +1012,19 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         cats_list_loop.append(&lb);
                     }
                     for c in &categories {
-                        let name = format!("{}  ({})", c.name, c.photo_count);
-                        let row = Label::new(Some(&name));
-                        row.set_xalign(0.0);
-                        row.set_margin_start(6);
-                        row.add_css_class("side-row");
+                        build_category_row(&st_loop, &cats_list_loop, c);
+                    }
+                    // ＋ 新建分类…（对话框：名称+色板；桌面惯例，无常驻输入框）
+                    {
+                        let add_row = Label::new(Some(&tr("add_category")));
+                        add_row.set_xalign(0.0);
+                        add_row.set_margin_start(6);
+                        add_row.add_css_class("side-row");
+                        add_row.add_css_class("hv-secondary");
                         let lb = ListBoxRow::new();
-                        lb.set_child(Some(&row));
-                        let click_f = st_loop.filter.clone();
-                        let cid = c.id.clone();
-                        lb.connect_activate(move |_| {
-                            let mut cur = click_f.borrow_mut();
-                            cur.uncategorized = false;
-                            cur.date = None;
-                            cur.category_id =
-                                if cur.category_id.as_deref() == Some(cid.as_str()) { None } else { Some(cid.clone()) };
-                        });
+                        lb.set_child(Some(&add_row));
+                        let st_add = st_loop.clone();
+                        lb.connect_activate(move |_| open_category_dialog(&st_add, None));
                         cats_list_loop.append(&lb);
                     }
                 }
@@ -1123,22 +1040,49 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     {
                         let mut map = st_loop.picture_map.borrow_mut();
                         for p in &items {
-                            let pic = gtk::Picture::new();
-                            pic.set_size_request(CELL_W, CELL_H);
+                            let cell = GtkBox::new(gtk::Orientation::Vertical, 2);
+                            if p.thumb_key.is_some() {
+                                // 有服务端缩略图 → Picture（Thumb 消息回填）
+                                let pic = gtk::Picture::new();
+                                pic.set_size_request(CELL_W, CELL_H);
+                                cell.append(&pic);
+                                map.insert(p.id.clone(), pic);
+                            } else {
+                                // 无缩略图（老照片/HEIC 等解码失败）→ 格式文字占位卡
+                                let ph = GtkBox::new(gtk::Orientation::Vertical, 0);
+                                ph.add_css_class("thumb-ph");
+                                ph.set_size_request(CELL_W, CELL_H);
+                                let fmt = p.format.clone().unwrap_or_default().to_uppercase();
+                                let ph_label = Label::new(Some(if fmt.is_empty() { "IMG" } else { fmt.as_str() }));
+                                ph_label.set_halign(gtk::Align::Center);
+                                ph_label.set_valign(gtk::Align::Center);
+                                ph.append(&ph_label);
+                                cell.append(&ph);
+                            }
                             let name = p.object_key.rsplit('/').next().unwrap_or(&p.object_key).to_string();
                             let label = Label::new(Some(&name));
                             label.add_css_class("photo-name");
                             label.set_ellipsize(gtk::pango::EllipsizeMode::End);
                             label.set_max_width_chars(18);
-                            let cell = GtkBox::new(gtk::Orientation::Vertical, 2);
-                            cell.append(&pic);
                             cell.append(&label);
+                            // 元信息行：分类色点 + 批注数（服务端聚合列）
+                            let meta = cell_meta_markup(p);
+                            if !meta.is_empty() {
+                                let meta_label = Label::new(None);
+                                meta_label.set_use_markup(true);
+                                meta_label.add_css_class("hv-count");
+                                meta_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                                meta_label.set_max_width_chars(18);
+                                meta_label.set_xalign(0.0);
+                                meta_label.set_markup(&meta);
+                                cell.append(&meta_label);
+                            }
+                            attach_cell_menu(&cell, &st_loop, p.id.clone());
                             st_loop.grid.append(&cell);
-                            map.insert(p.id.clone(), pic);
                         }
                     }
                     if let Some(client) = st_loop.client.borrow().clone() {
-                        let ids: Vec<String> = items.iter().map(|p| p.id.clone()).collect();
+                        let ids: Vec<String> = items.iter().filter(|p| p.thumb_key.is_some()).map(|p| p.id.clone()).collect();
                         spawn_thumb_loader(client, ids, gen, st_loop.gen.clone(), st_loop.tx.clone());
                     }
                 }
@@ -1505,38 +1449,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         st.ui.hint.set_text(&hint_text);
     }
 
-    // ---------- 新建分类（FR-4） ----------
-    {
-        let st_ca = st.clone();
-        cat_add_btn.connect_clicked(move |_| {
-            let name = st_ca.cat_entry.text().trim().to_string();
-            if name.is_empty() {
-                st_ca.ui.hint.set_text(&tr("category_name_empty"));
-                return;
-            }
-            let Some(client) = st_ca.client.borrow().clone() else { return };
-            let filter = st_ca.filter.borrow().clone();
-            let tx = st_ca.tx.clone();
-            std::thread::spawn(move || {
-                let rt = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .expect("tokio runtime");
-                rt.block_on(async move {
-                    match client.create_category(&name, None).await {
-                        Ok(_) => {
-                            spawn_load_library(client, filter, tx);
-                        }
-                        Err(e) => {
-                            let _ = tx.try_send(UiMsg::LibraryStatus(format!("{}: {}", tr("create_failed"), e)));
-                        }
-                    }
-                });
-            });
-            st_ca.cat_entry.set_text("");
-        });
-    }
-
+    
     // ---------- 侧栏行激活重载 ----------
     install_click_reload(&cats_list, st.client.clone(), st.filter.clone(), tx.clone());
     install_click_reload(&dates_list, st.client.clone(), st.filter.clone(), tx.clone());
@@ -1716,7 +1629,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             gdk::Key::_1 | gdk::Key::_2 | gdk::Key::_3 | gdk::Key::_4 | gdk::Key::_5
             | gdk::Key::_6 | gdk::Key::_7 | gdk::Key::_8 | gdk::Key::_9 => {
                 // 输入框聚焦时不抢数字键
-                let entry_focused = st_key.ui.entry.has_focus() || st_key.cat_entry.has_focus();
+                let entry_focused = st_key.ui.entry.has_focus();
                 if entry_focused {
                     return glib::Propagation::Proceed;
                 }
@@ -1748,6 +1661,449 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         }
     });
 
+}
+
+// ================= 右键菜单与分类管理（桌面原生交互） =================
+
+/// 右键菜单项；action=None 为分节标题（不可点）
+struct CtxItem {
+    label: String,
+    action: std::cell::RefCell<Option<Box<dyn FnOnce()>>>,
+}
+
+fn ctx(label: impl Into<String>, action: impl FnOnce() + 'static) -> CtxItem {
+    CtxItem { label: label.into(), action: std::cell::RefCell::new(Some(Box::new(action))) }
+}
+
+fn ctx_header(label: impl Into<String>) -> CtxItem {
+    CtxItem { label: label.into(), action: std::cell::RefCell::new(None) }
+}
+
+/// 在 widget 本地坐标 (x,y) 弹出右键菜单（Popover+ListBox 行；GTK4 原生弹出层，选择后自动收起）
+fn show_ctx_menu<W: glib::object::IsA<gtk::Widget>>(anchor: &W, x: f64, y: f64, items: Vec<CtxItem>) {
+    if items.is_empty() {
+        return;
+    }
+    let pop = gtk::Popover::new();
+    let list = gtk::ListBox::new();
+    list.set_width_request(190);
+    list.add_css_class("hv-side-list");
+    for item in items {
+        let row = gtk::ListBoxRow::new();
+        let l = Label::new(None);
+        l.set_use_markup(true);
+        l.set_markup(&item.label);
+        l.set_xalign(0.0);
+        l.set_margin_start(10);
+        l.set_margin_end(10);
+        l.set_margin_top(6);
+        l.set_margin_bottom(6);
+        row.set_child(Some(&l));
+        let has_action = item.action.borrow().is_some();
+        row.set_sensitive(has_action);
+        let pop_c = pop.clone();
+        row.connect_activate(move |_| {
+            if let Some(a) = item.action.borrow_mut().take() {
+                a();
+            }
+            pop_c.popdown();
+        });
+        list.append(&row);
+    }
+    pop.set_child(Some(&list));
+    pop.set_parent(anchor);
+    pop.connect_closed(|p| p.unparent());
+    pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+    pop.popup();
+}
+
+/// 主窗口引用（从 stack 向上取根）
+fn main_window(st: &AppState) -> Option<gtk::Window> {
+    st.stack.root().and_then(|r| r.downcast::<gtk::Window>().ok())
+}
+
+/// 分类色点 markup；无色用空心点
+fn dot_markup(color: &Option<String>) -> String {
+    match color {
+        Some(c) if c.len() == 7 && c.starts_with('#') => format!("<span foreground=\"{}\">●</span>", c),
+        _ => "<span foreground=\"#94a3b8\">○</span>".to_string(),
+    }
+}
+
+/// 网格卡元信息行：分类色点 + 批注数（服务端聚合列）
+fn cell_meta_markup(p: &Photo) -> String {
+    let mut out = String::new();
+    if let Some(csv) = &p.categories_csv {
+        for pair in csv.split(";;") {
+            if pair.is_empty() {
+                continue;
+            }
+            let color = pair.splitn(2, '|').next().unwrap_or("").to_string();
+            out.push_str(&dot_markup(&Some(color)));
+        }
+    }
+    let n = p.anno_count.unwrap_or(0);
+    if n > 0 {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(&trf("photo_anno_count", &[&n.to_string()]));
+    }
+    out
+}
+
+/// 网格卡右键菜单：打开 / 加入分类 / 移出分类（桌面图片管理器惯例）
+fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
+    let st_c = st.clone();
+    let cell_c = cell.clone();
+    let gesture = gtk::GestureClick::new();
+    gesture.set_button(gdk::BUTTON_SECONDARY);
+    gesture.connect_pressed(move |g, _n, x, y| {
+        if g.current_button() != gdk::BUTTON_SECONDARY {
+            return;
+        }
+        let Some(photo) = st_c.photos.borrow().iter().find(|p| p.id == pid).cloned() else { return };
+        let mut items: Vec<CtxItem> = Vec::new();
+        let st_o = st_c.clone();
+        let pid_o = pid.clone();
+        items.push(ctx(tr("open_photo"), move || {
+            let idx = st_o.photos.borrow().iter().position(|p| p.id == pid_o);
+            if let Some(i) = idx {
+                st_o.open_viewer(i);
+            }
+        }));
+        let cats = st_c.categories_state.borrow();
+        if !cats.is_empty() {
+            items.push(ctx_header(format!("<b>{}</b>", tr("add_to"))));
+            for c in cats.iter() {
+                let key = st_c.keymap.borrow().iter().find(|(_, v)| v.as_str() == c.id).map(|(k, _)| *k);
+                let key_s = key.map(|k| format!(" [{}]", k)).unwrap_or_default();
+                let label = format!("{} {}{}", dot_markup(&c.color), glib::markup_escape_text(&c.name), key_s);
+                let st_m = st_c.clone();
+                let cid = c.id.clone();
+                let cname = c.name.clone();
+                let pid_m = pid.clone();
+                items.push(ctx(label, move || {
+                    if let Some(client) = st_m.client.borrow().clone() {
+                        let filter = st_m.filter.borrow().clone();
+                        let tx = st_m.tx.clone();
+                        std::thread::spawn(move || {
+                            let rt = tokio::runtime::Builder::new_current_thread()
+                                .enable_all()
+                                .build()
+                                .expect("tokio runtime");
+                            rt.block_on(async move {
+                                match client.mark(&cid, &[pid_m]).await {
+                                    Ok((added, _already, _)) => {
+                                        let _ = tx.try_send(UiMsg::LibraryStatus(trf("mark_added", &[&cname, &added.to_string()])));
+                                        spawn_load_library(client, filter, tx);
+                                    }
+                                    Err(e) => {
+                                        let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                                    }
+                                }
+                            });
+                        });
+                    }
+                }));
+            }
+        }
+        drop(cats);
+        // 移出：从照片当前所属分类中选（csv 名称匹配 id）
+        let member_names: Vec<String> = photo
+            .categories_csv
+            .as_deref()
+            .map(|s| {
+                s.split(";;")
+                    .filter(|pair| !pair.is_empty())
+                    .filter_map(|pair| pair.splitn(2, '|').nth(1).map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !member_names.is_empty() {
+            items.push(ctx_header(format!("<b>{}</b>", tr("remove_from"))));
+            let cats = st_c.categories_state.borrow();
+            for name in &member_names {
+                let Some(c) = cats.iter().find(|x| &x.name == name) else { continue };
+                let label = format!("{} {}", dot_markup(&c.color), glib::markup_escape_text(&c.name));
+                let st_u = st_c.clone();
+                let cid = c.id.clone();
+                let cname = c.name.clone();
+                let pid_u = pid.clone();
+                items.push(ctx(label, move || {
+                    if let Some(client) = st_u.client.borrow().clone() {
+                        let filter = st_u.filter.borrow().clone();
+                        let tx = st_u.tx.clone();
+                        std::thread::spawn(move || {
+                            let rt = tokio::runtime::Builder::new_current_thread()
+                                .enable_all()
+                                .build()
+                                .expect("tokio runtime");
+                            rt.block_on(async move {
+                                match client.unmark(&cid, &pid_u).await {
+                                    Ok(()) => {
+                                        let _ = tx.try_send(UiMsg::LibraryStatus(trf("mark_removed", &[&cname, "1"])));
+                                        spawn_load_library(client, filter, tx);
+                                    }
+                                    Err(e) => {
+                                        let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                                    }
+                                }
+                            });
+                        });
+                    }
+                }));
+            }
+        }
+        show_ctx_menu(&cell_c, x, y, items);
+    });
+    cell.add_controller(gesture);
+}
+
+/// 侧栏分类行：色点+名称+键位徽标+计数；单击=过滤；右键=重命名/删除/快捷键
+fn build_category_row(st: &AppState, list: &ListBox, c: &Category) {
+    let key_char = st.keymap.borrow().iter().find(|(_, v)| v.as_str() == c.id).map(|(k, _)| *k);
+    let name_l = Label::new(None);
+    name_l.set_use_markup(true);
+    name_l.set_markup(&format!("{} {}", dot_markup(&c.color), glib::markup_escape_text(&c.name)));
+    name_l.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    name_l.set_max_width_chars(10);
+    name_l.set_hexpand(true);
+    name_l.set_xalign(0.0);
+    let body = GtkBox::new(gtk::Orientation::Horizontal, 4);
+    body.set_margin_start(6);
+    body.set_margin_end(6);
+    body.append(&name_l);
+    if let Some(k) = key_char {
+        let badge = Label::new(Some(&k.to_string()));
+        badge.add_css_class("hv-key");
+        body.append(&badge);
+    }
+    let count = Label::new(Some(&c.photo_count.to_string()));
+    count.add_css_class("hv-count");
+    body.append(&count);
+    let lb = gtk::ListBoxRow::new();
+    lb.set_child(Some(&body));
+
+    let click_f = st.filter.clone();
+    let cid = c.id.clone();
+    lb.connect_activate(move |_| {
+        let mut cur = click_f.borrow_mut();
+        cur.uncategorized = false;
+        cur.date = None;
+        cur.category_id =
+            if cur.category_id.as_deref() == Some(cid.as_str()) { None } else { Some(cid.clone()) };
+    });
+
+    let st_m = st.clone();
+    let c_m = c.clone();
+    let lb_g = lb.clone();
+    let gesture = gtk::GestureClick::new();
+    gesture.set_button(gdk::BUTTON_SECONDARY);
+    gesture.connect_pressed(move |g, _n, x, y| {
+        if g.current_button() != gdk::BUTTON_SECONDARY {
+            return;
+        }
+        let items = category_menu_items(&st_m, &c_m);
+        show_ctx_menu(&lb_g, x, y, items);
+    });
+    lb.add_controller(gesture);
+
+    list.append(&lb);
+}
+
+/// 分类行右键菜单项：重命名 / 删除 / 快捷键 1-9（◉=当前绑定，点击已绑键=取消）
+fn category_menu_items(st: &AppState, c: &Category) -> Vec<CtxItem> {
+    let mut items: Vec<CtxItem> = Vec::new();
+    let st_r = st.clone();
+    let c_r = c.clone();
+    items.push(ctx(tr("rename"), move || open_category_dialog(&st_r, Some(c_r))));
+    let st_d = st.clone();
+    let c_d = c.clone();
+    items.push(ctx(tr("delete"), move || confirm_delete_category(&st_d, c_d)));
+    for k in "123456789".chars() {
+        let bound_to_this = st.keymap.borrow().get(&k).map(|v| v.as_str()) == Some(c.id.as_str());
+        let marker = if bound_to_this { "◉" } else { "○" };
+        let label = format!("{} {}  {}", marker, k, tr("hotkey"));
+        let st_k = st.clone();
+        let c_k = c.clone();
+        items.push(ctx(label, move || {
+            let cid = c_k.id.clone();
+            {
+                let mut map = st_k.keymap.borrow_mut();
+                if map.get(&k).map(|v| v.as_str()) == Some(cid.as_str()) {
+                    map.remove(&k); // 已绑定 → 取消
+                } else {
+                    map.retain(|_, v| v.as_str() != cid.as_str()); // 分类旧键解绑
+                    map.insert(k, cid.clone()); // 绑到当前键（覆盖原绑定）
+                }
+                config::save_keymap(&map);
+            }
+            if let Some(client) = st_k.client.borrow().clone() {
+                let f = st_k.filter.borrow().clone();
+                spawn_load_library(client, f, st_k.tx.clone());
+            }
+        }));
+    }
+    items
+}
+
+/// 新建/重命名分类对话框（名称+色板；桌面对话框惯例，无常驻输入框）
+fn open_category_dialog(st: &AppState, editing: Option<Category>) {
+    let Some(win) = main_window(st) else { return };
+    let title = if editing.is_some() { tr("rename_category") } else { tr("new_category") };
+    let dlg = gtk::Dialog::with_buttons(
+        Some(&title),
+        Some(&win),
+        gtk::DialogFlags::MODAL,
+        &[(&tr("save"), gtk::ResponseType::Ok), (&tr("cancel"), gtk::ResponseType::Cancel)],
+    );
+    dlg.set_transient_for(Some(&win));
+    dlg.set_default_size(380, -1);
+    let area = dlg.content_area();
+    area.set_spacing(8);
+    area.set_margin_top(12);
+    area.set_margin_bottom(4);
+    area.set_margin_start(14);
+    area.set_margin_end(14);
+
+    let name_label = Label::with_mnemonic(&tr("category_name"));
+    name_label.set_xalign(0.0);
+    let entry = Entry::new();
+    if let Some(c) = &editing {
+        entry.set_text(&c.name);
+    }
+    let status = Label::new(Some(""));
+    status.add_css_class("status-label");
+
+    area.append(&name_label);
+    area.append(&entry);
+    area.append(&status);
+
+    // 色板（设计系统分类色 8 色 + 无色；◉=选中）
+    const COLORS: [&str; 8] = ["#41ba41", "#38bdf8", "#7dd3fc", "#fbbf24", "#fb923c", "#f43146", "#a78bfa", "#94a3b8"];
+    let mut defs: Vec<Option<&'static str>> = vec![None];
+    defs.extend(COLORS.iter().copied().map(Some));
+    let sel: Rc<std::cell::RefCell<Option<String>>> =
+        Rc::new(std::cell::RefCell::new(editing.as_ref().and_then(|c| c.color.clone())));
+    let palette = GtkBox::new(gtk::Orientation::Horizontal, 4);
+    let mut glyphs_v: Vec<Label> = Vec::new();
+    for defc in defs.iter().copied() {
+        let bl = Label::new(None);
+        let btn = Button::new();
+        btn.set_child(Some(&bl));
+        btn.set_size_request(34, 30);
+        let sel_c = sel.clone();
+        btn.connect_clicked(move |_| {
+            *sel_c.borrow_mut() = defc.map(|s| s.to_string());
+        });
+        glyphs_v.push(bl);
+        palette.append(&btn);
+    }
+    let glyphs = Rc::new(RefCell::new(glyphs_v));
+    let refresh = {
+        let glyphs = glyphs.clone();
+        let sel = sel.clone();
+        let defs = defs.clone();
+        move || {
+            let s = sel.borrow().clone();
+            let gs = glyphs.borrow();
+            for (l, defc) in gs.iter().zip(defs.iter()) {
+                let g: &str = match defc {
+                    Some(c) => {
+                        if s.as_deref() == Some(*c) { "◉" } else { "●" }
+                    }
+                    None => {
+                        if s.is_none() { "◉" } else { "○" }
+                    }
+                };
+                let markup = match defc {
+                    Some(c) => format!("<span foreground=\"{}\">{}</span>", c, g),
+                    None => format!("<span foreground=\"#94a3b8\">{}</span>", g),
+                };
+                l.set_markup(&markup);
+            }
+        }
+    };
+    refresh();
+    area.append(&palette);
+
+    let st_rsp = st.clone();
+    let entry_rsp = entry.clone();
+    let sel_rsp = sel.clone();
+    let status_rsp = status.clone();
+    dlg.connect_response(move |d, resp| {
+        if !matches!(resp, gtk::ResponseType::Ok) {
+            d.destroy();
+            return;
+        }
+        let name = entry_rsp.text().trim().to_string();
+        if name.is_empty() {
+            status_rsp.set_text(&tr("category_name_empty"));
+            return;
+        }
+        let color = sel_rsp.borrow().clone();
+        let Some(client) = st_rsp.client.borrow().clone() else { return };
+        let filter = st_rsp.filter.borrow().clone();
+        let tx = st_rsp.tx.clone();
+        let editing_id = editing.as_ref().map(|c| c.id.clone());
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            rt.block_on(async move {
+                let result = match &editing_id {
+                    Some(id) => client.update_category(id, &name, color.as_deref()).await.map(|_| ()),
+                    None => client.create_category(&name, color.as_deref()).await.map(|_| ()),
+                };
+                match result {
+                    Ok(()) => spawn_load_library(client, filter, tx),
+                    Err(e) => {
+                        let _ = tx.try_send(UiMsg::LibraryStatus(trf("create_failed", &[&e])));
+                    }
+                }
+            });
+        });
+        d.destroy();
+    });
+    dlg.present();
+}
+
+/// 删除分类二次确认（AlertDialog 原生确认；照片保留变未分类）
+fn confirm_delete_category(st: &AppState, c: Category) {
+    let Some(win) = main_window(st) else { return };
+    let detail = trf("delete_category_confirm", &[&c.name]);
+    let ad = gtk::AlertDialog::builder()
+        .modal(true)
+        .message(tr("delete"))
+        .detail(&detail)
+        .buttons(["取消", "删除"])
+        .build();
+    let st_c = st.clone();
+    let cid = c.id.clone();
+    ad.choose(Some(&win), gio::Cancellable::NONE, move |res| {
+        if let Ok(1) = res {
+            if let Some(client) = st_c.client.borrow().clone() {
+                let filter = st_c.filter.borrow().clone();
+                let tx = st_c.tx.clone();
+                std::thread::spawn(move || {
+                    let rt = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("tokio runtime");
+                    rt.block_on(async move {
+                        match client.delete_category(&cid).await {
+                            Ok(()) => spawn_load_library(client, filter, tx),
+                            Err(e) => {
+                                let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                            }
+                        }
+                    });
+                });
+            }
+        }
+    });
 }
 
 /// 侧栏行激活 → 以当前 filter 重载库

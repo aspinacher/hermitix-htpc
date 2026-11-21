@@ -21,6 +21,9 @@ pub struct Photo {
     pub taken_at: Option<String>,
     #[serde(default)]
     pub created_at: Option<String>,
+    /// 缩略图对象键（服务端生成后回填）
+    #[serde(default)]
+    pub thumb_key: Option<String>,
     /// 聚合列（timeline 填充）："color|name" 对，;; 分隔
     #[serde(default)]
     pub categories_csv: Option<String>,
@@ -279,6 +282,33 @@ impl ApiClient {
             .send_json(reqwest::Method::POST, "/api/vision/categories", payload)
             .await?;
         Ok(serde_json::from_value(data).map_err(|e| format!("分类解析失败：{}", e))?)
+    }
+
+    /// 修改分类（重命名/换色）
+    pub async fn update_category(&self, id: &str, name: &str, color: Option<&str>) -> Result<Category, String> {
+        let mut payload = serde_json::json!({ "name": name });
+        if let Some(c) = color {
+            payload["color"] = serde_json::json!(c);
+        }
+        let data = self
+            .send_json(reqwest::Method::PUT, &format!("/api/vision/categories/{}", id), payload)
+            .await?;
+        Ok(serde_json::from_value(data).map_err(|e| format!("分类解析失败：{}", e))?)
+    }
+
+    /// 删除分类（照片保留，变为未分类）
+    pub async fn delete_category(&self, id: &str) -> Result<(), String> {
+        let resp = self
+            .http
+            .delete(format!("{}/api/vision/categories/{}", self.base, id))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .await
+            .map_err(|e| format!("请求失败：{}", e))?;
+        if !resp.status().is_success() {
+            return Err(format!("删除分类失败：HTTP {}", resp.status()));
+        }
+        Ok(())
     }
 
     /// 格式转换/规格化（VI-12/FR-10）：返回派生新照片

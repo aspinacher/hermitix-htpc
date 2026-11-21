@@ -37,4 +37,14 @@ public class Photo {
 
     public String getThumbKey() { return thumbKey; }
     public void setThumbKey(String thumbKey) { this.thumbKey = thumbKey; }
+
+    /** 聚合列（timeline 查询填充；非表字段）：color|name 对，;; 分隔 */
+    private String categoriesCsv;
+    /** 聚合列：批注数 */
+    private Long annoCount;
+
+    public String getCategoriesCsv() { return categoriesCsv; }
+    public void setCategoriesCsv(String categoriesCsv) { this.categoriesCsv = categoriesCsv; }
+    public Long getAnnoCount() { return annoCount; }
+    public void setAnnoCount(Long annoCount) { this.annoCount = annoCount; }
 }
