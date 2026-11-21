@@ -32,4 +32,9 @@ public class Photo {
     public void setTakenAt(java.time.LocalDateTime takenAt) { this.takenAt = takenAt; }
     public java.time.LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(java.time.LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    private String thumbKey;
+
+    public String getThumbKey() { return thumbKey; }
+    public void setThumbKey(String thumbKey) { this.thumbKey = thumbKey; }
 }

@@ -47,16 +47,24 @@ public final class VisionScanService {
     private final DataAccess data;
     private final KeyLister lister;
     private final ContentReader reader;
+    /** 对象写入缝（VI-10 缩略图用）；null=不生成缩略图（既有测试路径） */
+    private final VisionThumbService.ContentWriter writer;
 
     public VisionScanService(VisionConfig cfg, DataAccess data, VisionStorage storage) {
-        this(cfg, data, storage::listKeys, storage::readContent);
+        this(cfg, data, storage::listKeys, storage::readContent, storage::put);
     }
 
     public VisionScanService(VisionConfig cfg, DataAccess data, KeyLister lister, ContentReader reader) {
+        this(cfg, data, lister, reader, null);
+    }
+
+    public VisionScanService(VisionConfig cfg, DataAccess data, KeyLister lister, ContentReader reader,
+                             VisionThumbService.ContentWriter writer) {
         this.cfg = cfg;
         this.data = data;
         this.lister = lister;
         this.reader = reader;
+        this.writer = writer;
     }
 
     public Result scan(String prefix, String userId) {
@@ -134,6 +142,13 @@ public final class VisionScanService {
 
         if (!inserts.isEmpty()) {
             photos.insertBatch(inserts);
+            // VI-10：新照片生成 ≤512px 缩略图（writer 未装配时跳过；失败仅告警不影响扫描结果）
+            if (writer != null) {
+                for (Photo p : inserts) {
+                    VisionThumbService.generate(p.getObjectKey(), reader::read, writer).ifPresent(
+                            key -> photos.setThumbKey(p.getId(), key));
+                }
+            }
         }
         for (Photo patch : refreshes) {
             photos.refresh(patch);

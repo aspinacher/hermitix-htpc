@@ -845,6 +845,19 @@ pub fn build_ui(app: &Application) {
     anno_panel.append(&anno_scroll);
     anno_panel.append(&input_bar);
 
+    // 格式转换区（VC-10，FR-10）
+    let conv_title = Label::new(Some("格式转换（FR-10）"));
+    conv_title.add_css_class("list-title");
+    let conv_row1 = GtkBox::new(gtk::Orientation::Horizontal, 4);
+    let conv_jpg = Button::with_label("转 JPG q85");
+    let conv_png = Button::with_label("转 PNG");
+    let conv_norm = Button::with_label("规格化 宽1024");
+    conv_row1.append(&conv_jpg);
+    conv_row1.append(&conv_png);
+    conv_row1.append(&conv_norm);
+    anno_panel.append(&conv_title);
+    anno_panel.append(&conv_row1);
+
     let viewer_page = GtkBox::new(gtk::Orientation::Vertical, 0);
     let viewer_body = GtkBox::new(gtk::Orientation::Horizontal, 0);
     viewer_body.append(&pic_scroll);
@@ -1235,6 +1248,50 @@ pub fn build_ui(app: &Application) {
         st_cancel.ui.entry.set_text("");
         st_cancel.ui.hint.set_text("已取消");
     });
+
+    // ---------- 格式转换按钮（VC-10） ----------
+    {
+        let st_c = st.clone();
+        let tx_c = tx.clone();
+        let wire = move |btn: &Button, format: &'static str, quality: Option<i32>, maxw: Option<i32>| {
+            let st_b = st_c.clone();
+            let tx_b = tx_c.clone();
+            btn.connect_clicked(move |_| {
+                let id = st_b.viewer.borrow().current_id.clone();
+                if id.is_empty() {
+                    return;
+                }
+                let Some(client) = st_b.client.borrow().clone() else { return };
+                let filter = st_b.filter.borrow().clone();
+                st_b.ui.hint.set_text("转换中…");
+                let tx_w = tx_b.clone();
+                std::thread::spawn(move || {
+                    let rt = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("tokio runtime");
+                    rt.block_on(async move {
+                        match client.convert(&id, format, quality, maxw).await {
+                            Ok((photo, reused)) => {
+                                let _ = tx_w.try_send(UiMsg::LibraryStatus(format!(
+                                    "{}派生图 {}",
+                                    if reused { "复用" } else { "已生成" },
+                                    photo.object_key
+                                )));
+                                spawn_load_library(client, filter, tx_w);
+                            }
+                            Err(e) => {
+                                let _ = tx_w.try_send(UiMsg::LibraryStatus(format!("转换失败：{}", e)));
+                            }
+                        }
+                    });
+                });
+            });
+        };
+        wire(&conv_jpg, "jpg", Some(85), None);
+        wire(&conv_png, "png", None, None);
+        wire(&conv_norm, "jpg", Some(85), Some(1024));
+    }
 
     // ---------- 全局键盘 ----------
     let st_key = st.clone();

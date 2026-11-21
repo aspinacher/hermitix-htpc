@@ -38,4 +38,7 @@ public interface PhotoMapper {
 
     /** 扫描刷新：仅补齐空字段（宽高/拍摄时间），不覆盖既有值 */
     int refresh(Photo photo);
+
+    /** 回写缩略图对象 key（VI-10） */
+    int setThumbKey(@Param("id") String id, @Param("thumbKey") String thumbKey);
 }

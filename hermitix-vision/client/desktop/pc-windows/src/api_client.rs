@@ -261,6 +261,34 @@ impl ApiClient {
         Ok(serde_json::from_value(data).map_err(|e| format!("分类解析失败：{}", e))?)
     }
 
+    /// 格式转换/规格化（VI-12/FR-10）：返回派生新照片
+    pub async fn convert(
+        &self,
+        photo_id: &str,
+        format: &str,
+        quality: Option<i32>,
+        max_width: Option<i32>,
+    ) -> Result<(Photo, bool), String> {
+        let mut payload = serde_json::json!({ "format": format });
+        if let Some(q) = quality {
+            payload["quality"] = serde_json::json!(q);
+        }
+        if let Some(w) = max_width {
+            payload["maxWidth"] = serde_json::json!(w);
+        }
+        let data = self
+            .send_json(
+                reqwest::Method::POST,
+                &format!("/api/vision/photo/{}/convert", photo_id),
+                payload,
+            )
+            .await?;
+        let photo: Photo = serde_json::from_value(data["photo"].clone())
+            .map_err(|e| format!("转换结果解析失败：{}", e))?;
+        let reused = data["reused"].as_bool().unwrap_or(false);
+        Ok((photo, reused))
+    }
+
     /// 修改批注正文
     pub async fn update_annotation(&self, annotation_id: &str, body: &str) -> Result<Annotation, String> {
         let data = self

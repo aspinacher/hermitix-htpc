@@ -80,4 +80,7 @@
             taken_at = COALESCE(taken_at, #{takenAt})
         WHERE object_key = #{objectKey}
     </update>
+    <update id="setThumbKey">
+        UPDATE vision_photo SET thumb_key = #{thumbKey} WHERE id = #{id}
+    </update>
 </mapper>

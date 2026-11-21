@@ -8,6 +8,7 @@ import com.bb_docs.hermitix.vision.mapper.VisionMappers;
 import com.bb_docs.hermitix.vision.service.VisionConfig;
 import com.bb_docs.hermitix.vision.service.VisionConvertService;
 import com.bb_docs.hermitix.vision.service.VisionHealthCheck;
+import com.bb_docs.hermitix.vision.service.VisionUploadService;
 import com.bb_docs.hermitix.vision.service.VisionScanService;
 import com.bb_docs.hermitix.vision.service.VisionStorage;
 import org.slf4j.Logger;
@@ -47,8 +48,9 @@ public final class VisionPlugin implements Plugin {
 
         VisionScanService scan = new VisionScanService(cfg, data, storage);
         VisionConvertService convert = new VisionConvertService(data, storage);
+        VisionUploadService upload = new VisionUploadService(data, storage::put, cfg.l("uploadMaxBytes", 52428800L));
         AuthService auth = ctx.service(AuthService.class);
-        VisionEndpoints.Ctx mctx = new VisionEndpoints.Ctx(data, cfg, storage, scan, convert, auth);
+        VisionEndpoints.Ctx mctx = new VisionEndpoints.Ctx(data, cfg, storage, scan, convert, upload, auth);
         VisionEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new VisionHealthCheck(data, cfg, storage));

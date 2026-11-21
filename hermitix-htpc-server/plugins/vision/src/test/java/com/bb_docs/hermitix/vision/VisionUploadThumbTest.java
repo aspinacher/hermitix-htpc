@@ -1,0 +1,132 @@
+package com.bb_docs.hermitix.vision;
+
+import com.bb_docs.hermitix.vision.mapper.PhotoMapper;
+import com.bb_docs.hermitix.vision.mapper.VisionMappers;
+import com.bb_docs.hermitix.vision.model.Photo;
+import com.bb_docs.hermitix.vision.service.VisionConfig;
+import com.bb_docs.hermitix.vision.service.VisionScanService;
+import com.bb_docs.hermitix.vision.service.VisionThumbService;
+import com.bb_docs.hermitix.vision.service.VisionUploadService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** VI-10 缩略图 + VI-11 上传：压缩 ≤512、thumb_key 落库、上传校验/清洗/入库全链（H2 真迁移 V1+V2+V3）。 */
+class VisionUploadThumbTest {
+
+    private VisionH2DataAccess data;
+    private PhotoMapper photos;
+    private Map<String, byte[]> written;
+
+    /** 生成真实 PNG（1024x768），作为上传/扫描源字节 */
+    static byte[] pngBytes(int w, int h) throws IOException {
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                img.setRGB(x, y, (x * 255 / Math.max(1, w - 1)) << 16 | (y * 255 / Math.max(1, h - 1)) << 8 | 0xff);
+            }
+        }
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", bos);
+        return bos.toByteArray();
+    }
+
+    @BeforeEach
+    void setUp() {
+        data = VisionH2DataAccess.start();
+        data.migrate(List.of(VisionH2DataAccess.MIGRATION_LOCATION), VisionH2DataAccess.HISTORY_TABLE);
+        data.registerMappers(VisionMappers.all());
+        photos = data.mapper(PhotoMapper.class);
+        written = new HashMap<>();
+    }
+
+    @Test
+    @DisplayName("上传：入库 + 格式/宽高 + 缩略图 ≤512 生成并落 thumb_key")
+    void uploadInsertsAndGeneratesThumb() throws IOException {
+        VisionUploadService upload = new VisionUploadService(data, (k, b, t) -> written.put(k, b), 50_000_000L);
+        byte[] body = pngBytes(1024, 768);
+        Photo p = upload.upload("截图测试(1).png", body, "u1");
+
+        assertTrue(p.getObjectKey().startsWith("photos/upload/"), "上传对象归 upload 前缀: " + p.getObjectKey());
+        assertTrue(p.getObjectKey().endsWith("截图测试(1).png"), "文件名保留: " + p.getObjectKey());
+        assertEquals("png", p.getFormat());
+        assertEquals(1024, p.getWidth());
+        assertEquals(768, p.getHeight());
+        assertEquals(body.length, p.getFileSize());
+
+        assertNotNull(p.getThumbKey(), "可解码源应生成缩略图");
+        assertEquals(VisionThumbService.thumbKeyOf(p.getObjectKey()), p.getThumbKey());
+        byte[] thumbBytes = written.get(p.getThumbKey());
+        assertNotNull(thumbBytes, "缩略图对象已写出");
+        BufferedImage thumb = ImageIO.read(new ByteArrayInputStream(thumbBytes));
+        assertNotNull(thumb);
+        assertTrue(thumb.getWidth() <= VisionThumbService.MAX_DIM && thumb.getHeight() <= VisionThumbService.MAX_DIM,
+                "缩略图 ≤512: " + thumb.getWidth() + "x" + thumb.getHeight());
+        assertEquals(512, thumb.getWidth(), "1024x768 → 512x384（保比例）");
+        assertEquals(384, thumb.getHeight());
+
+        Photo row = photos.findById(p.getId());
+        assertEquals(p.getThumbKey(), row.getThumbKey(), "thumb_key 已落库");
+    }
+
+    @Test
+    @DisplayName("上传校验：非法扩展名 / 超限 / 路径穿越清洗")
+    void uploadValidation() throws IOException {
+        VisionUploadService strict = new VisionUploadService(data, (k, b, t) -> written.put(k, b), 10L);
+        assertThrows(IllegalArgumentException.class, () -> strict.upload("readme.txt", new byte[]{1}, "u1"));
+        assertThrows(IllegalArgumentException.class, () -> strict.upload("big.png", pngBytes(8, 8), "u1"),
+                "8 字节内容 > 10 上限？8<10 应通过——用更大字节验证");
+        assertThrows(IllegalArgumentException.class,
+                () -> strict.upload("big.png", new byte[11], "u1"), "超过 10 字节上限");
+
+        VisionUploadService normal = new VisionUploadService(data, (k, b, t) -> written.put(k, b), 50_000_000L);
+        Photo p = normal.upload("..\\..\\evil\\name.png", pngBytes(4, 4), "u1");
+        assertTrue(!p.getObjectKey().contains(".."), "路径穿越已清洗: " + p.getObjectKey());
+    }
+
+    @Test
+    @DisplayName("扫描缩略图接线（VI-10）：新照片扫描后 thumb_key 落库，重复扫描幂等")
+    void scanGeneratesThumbs() throws IOException {
+        byte[] content = pngBytes(1024, 768);
+        VisionScanService scan = new VisionScanService(VisionConfig.empty(), data,
+                (prefix, limit) -> VisionScanServiceTest.objects("photos/2026/05/IMG_0001.jpg"),
+                key -> new ByteArrayInputStream(content),
+                (k, b, t) -> written.put(k, b));
+        VisionScanService.Result r = scan.scan(null, "u1");
+        assertEquals(1, r.added());
+        Photo row = photos.timeline(null, 10, 0).get(0);
+        assertNotNull(row.getThumbKey(), "扫描新增照片应生成缩略图");
+        assertEquals(VisionThumbService.thumbKeyOf(row.getObjectKey()), row.getThumbKey());
+        assertNotNull(written.get(row.getThumbKey()));
+
+        VisionScanService.Result r2 = scan.scan(null, "u1");
+        assertEquals(0, r2.added(), "重复扫描不重复入库");
+    }
+
+    @Test
+    @DisplayName("不可解码源（heic/webp 占位）：扫描不生成缩略图，thumb_key 保持空（回退原图）")
+    void undecodableSourceSkipsThumb() {
+        VisionScanService scan = new VisionScanService(VisionConfig.empty(), data,
+                (prefix, limit) -> VisionScanServiceTest.objects("photos/2026/05/IMG_0001.jpg"),
+                key -> new ByteArrayInputStream(new byte[]{0, 1, 2, 3}),
+                (k, b, t) -> written.put(k, b));
+        scan.scan(null, "u1");
+        Photo row = photos.timeline(null, 10, 0).get(0);
+        assertNull(row.getThumbKey(), "不可解码 → 无缩略图（thumb 端点回退原图）");
+    }
+}

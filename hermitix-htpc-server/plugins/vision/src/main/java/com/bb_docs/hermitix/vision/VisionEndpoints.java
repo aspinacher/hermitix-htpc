@@ -17,6 +17,7 @@ import com.bb_docs.hermitix.vision.model.Category;
 import com.bb_docs.hermitix.vision.model.Photo;
 import com.bb_docs.hermitix.vision.service.VisionConfig;
 import com.bb_docs.hermitix.vision.service.VisionConvertService;
+import com.bb_docs.hermitix.vision.service.VisionUploadService;
 import com.bb_docs.hermitix.vision.service.VisionGuard;
 import com.bb_docs.hermitix.vision.service.VisionScanService;
 import com.bb_docs.hermitix.vision.service.VisionStorage;
@@ -36,7 +37,8 @@ final class VisionEndpoints {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     record Ctx(DataAccess data, VisionConfig cfg, VisionStorage storage,
-               VisionScanService scan, VisionConvertService convert, AuthService auth) {
+               VisionScanService scan, VisionConvertService convert, VisionUploadService upload,
+               AuthService auth) {
     }
 
     private VisionEndpoints() {
@@ -68,6 +70,7 @@ final class VisionEndpoints {
         router.get("/api/vision/photo/{id}", guard, e -> photoDetail(e, c));
         router.post("/api/vision/photo/{id}/annotations", guard, e -> createAnnotation(e, c));
         router.post("/api/vision/photo/{id}/convert", guard, e -> convertPhoto(e, c));
+        router.post("/api/vision/upload", guard, e -> uploadPhoto(e, c));
         router.put("/api/vision/annotation/{id}", guard, e -> updateAnnotation(e, c));
         router.delete("/api/vision/annotation/{id}", guard, e -> deleteAnnotation(e, c));
     }
@@ -120,9 +123,11 @@ final class VisionEndpoints {
         if (p == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + id);
         }
-        var presigned = c.storage().presign(p.getObjectKey());
+        String key = p.getThumbKey() != null && !p.getThumbKey().isBlank() ? p.getThumbKey() : p.getObjectKey();
+        var presigned = c.storage().presign(key);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("photoId", p.getId());
+        out.put("thumb", p.getThumbKey() != null && !p.getThumbKey().isBlank());
         out.put("url", presigned.url().toString());
         out.put("expiresInSeconds", c.cfg().s3PresignTtl());
         e.response().json(200, out);
@@ -391,6 +396,27 @@ final class VisionEndpoints {
             out.put("photo", r.photo());
             out.put("reused", r.reused());
             e.response().json(200, out);
+        } catch (IllegalArgumentException failure) {
+            throw new ApiException(ErrorCode.VALIDATION, String.valueOf(failure.getMessage()));
+        } catch (IllegalStateException failure) {
+            throw new ApiException(ErrorCode.INTERNAL, String.valueOf(failure.getMessage()));
+        }
+    }
+
+    // ---------- 上传入库（VI-11） ----------
+
+    private static void uploadPhoto(HttpExchange e, Ctx c) {
+        Map<String, String> q = e.request().queryParams();
+        String filename = q.get("filename");
+        requireNonBlank(filename, "filename（query 参数）");
+        byte[] body = e.request().body();
+        if (c.storage().isDegraded()) {
+            throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法上传");
+        }
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        try {
+            Photo p = c.upload().upload(filename, body, userId);
+            e.response().json(200, p);
         } catch (IllegalArgumentException failure) {
             throw new ApiException(ErrorCode.VALIDATION, String.valueOf(failure.getMessage()));
         } catch (IllegalStateException failure) {
