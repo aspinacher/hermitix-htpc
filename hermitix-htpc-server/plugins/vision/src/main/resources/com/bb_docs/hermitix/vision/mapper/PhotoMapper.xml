@@ -24,6 +24,38 @@
         SELECT DISTINCT DATE(taken_at) FROM vision_photo WHERE taken_at IS NOT NULL ORDER BY 1 DESC
     </select>
 
+    <sql id="visionFilters">
+        <if test="from != null and from != ''"> AND DATE(taken_at) &gt;= #{from} </if>
+        <if test="to != null and to != ''"> AND DATE(taken_at) &lt;= #{to} </if>
+        <if test="format != null and format != ''"> AND format = #{format} </if>
+        <if test="q != null and q != ''"> AND object_key LIKE CONCAT('%', #{q}, '%') </if>
+        <if test="uncategorized != null and uncategorized">
+            AND NOT EXISTS (SELECT 1 FROM vision_photo_category pc2 WHERE pc2.photo_id = vision_photo.id)
+        </if>
+        <if test="categoryId != null and categoryId != ''">
+            AND EXISTS (SELECT 1 FROM vision_photo_category pc WHERE pc.photo_id = vision_photo.id AND pc.category_id = #{categoryId})
+        </if>
+    </sql>
+
+    <select id="timelineFiltered" resultType="com.bb_docs.hermitix.vision.model.Photo">
+        SELECT * FROM vision_photo
+        <where>
+            <if test="date != null and date != ''"> DATE(taken_at) = #{date} </if>
+            <include refid="visionFilters"/>
+        </where>
+        ORDER BY taken_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="datesFiltered" resultType="string">
+        SELECT DISTINCT DATE(taken_at) FROM vision_photo
+        <where>
+            taken_at IS NOT NULL
+            <include refid="visionFilters"/>
+        </where>
+        ORDER BY 1 DESC
+    </select>
+
     <select id="count" resultType="long">
         SELECT COUNT(*) FROM vision_photo
     </select>

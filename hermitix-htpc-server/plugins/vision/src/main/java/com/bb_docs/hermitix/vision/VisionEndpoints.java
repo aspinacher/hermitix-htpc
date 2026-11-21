@@ -8,10 +8,15 @@ import com.bb_docs.hermitix.server.api.http.Router;
 import com.bb_docs.hermitix.server.api.spi.AuthService;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
 import com.bb_docs.hermitix.vision.mapper.AlbumMapper;
+import com.bb_docs.hermitix.vision.mapper.AnnotationMapper;
+import com.bb_docs.hermitix.vision.mapper.CategoryMapper;
 import com.bb_docs.hermitix.vision.mapper.PhotoMapper;
 import com.bb_docs.hermitix.vision.model.Album;
+import com.bb_docs.hermitix.vision.model.Annotation;
+import com.bb_docs.hermitix.vision.model.Category;
 import com.bb_docs.hermitix.vision.model.Photo;
 import com.bb_docs.hermitix.vision.service.VisionConfig;
+import com.bb_docs.hermitix.vision.service.VisionConvertService;
 import com.bb_docs.hermitix.vision.service.VisionGuard;
 import com.bb_docs.hermitix.vision.service.VisionScanService;
 import com.bb_docs.hermitix.vision.service.VisionStorage;
@@ -20,6 +25,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,7 +36,7 @@ final class VisionEndpoints {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     record Ctx(DataAccess data, VisionConfig cfg, VisionStorage storage,
-               VisionScanService scan, AuthService auth) {
+               VisionScanService scan, VisionConvertService convert, AuthService auth) {
     }
 
     private VisionEndpoints() {
@@ -49,6 +55,21 @@ final class VisionEndpoints {
         router.get("/api/vision/albums/{id}/photos", guard, e -> albumPhotos(e, c));
         router.post("/api/vision/albums/{id}/photos", guard, e -> addAlbumPhoto(e, c));
         router.delete("/api/vision/albums/{id}/photos/{photoId}", guard, e -> removeAlbumPhoto(e, c));
+
+        // 分类（VI-5，hermitix-vision/docs/02）
+        router.get("/api/vision/categories", guard, e -> categories(e, c));
+        router.post("/api/vision/categories", guard, e -> createCategory(e, c));
+        router.put("/api/vision/categories/{id}", guard, e -> updateCategory(e, c));
+        router.delete("/api/vision/categories/{id}", guard, e -> deleteCategory(e, c));
+        router.post("/api/vision/categories/{id}/photos", guard, e -> markCategoryPhotos(e, c));
+        router.delete("/api/vision/categories/{id}/photos/{photoId}", guard, e -> unmarkCategoryPhoto(e, c));
+
+        // 详情聚合 + 批注（VI-6/VI-7）
+        router.get("/api/vision/photo/{id}", guard, e -> photoDetail(e, c));
+        router.post("/api/vision/photo/{id}/annotations", guard, e -> createAnnotation(e, c));
+        router.post("/api/vision/photo/{id}/convert", guard, e -> convertPhoto(e, c));
+        router.put("/api/vision/annotation/{id}", guard, e -> updateAnnotation(e, c));
+        router.delete("/api/vision/annotation/{id}", guard, e -> deleteAnnotation(e, c));
     }
 
     // ---------- 扫描（VI-1） ----------
@@ -62,7 +83,12 @@ final class VisionEndpoints {
     // ---------- 时间线（VI-2） ----------
 
     private static void dates(HttpExchange e, Ctx c) {
-        e.response().json(200, c.data().mapper(PhotoMapper.class).dates());
+        Filters f = Filters.of(e);
+        PhotoMapper pm = c.data().mapper(PhotoMapper.class);
+        List<String> dates = f.any()
+                ? pm.datesFiltered(f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q())
+                : pm.dates();
+        e.response().json(200, dates);
     }
 
     private static void timeline(HttpExchange e, Ctx c) {
@@ -70,12 +96,19 @@ final class VisionEndpoints {
         int limit = clamp(intOf(q.get("limit"), 60), 1, 500);
         int offset = Math.max(0, intOf(q.get("offset"), 0));
         String date = q.get("date");
-        List<Photo> items = c.data().mapper(PhotoMapper.class).timeline(date, limit, offset);
+        Filters f = Filters.of(e);
+        PhotoMapper pm = c.data().mapper(PhotoMapper.class);
+        List<Photo> items = f.any()
+                ? pm.timelineFiltered(date, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), limit, offset)
+                : pm.timeline(date, limit, offset);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
         out.put("date", date);
         out.put("limit", limit);
         out.put("offset", offset);
+        if (f.any()) {
+            out.put("filter", f);
+        }
         e.response().json(200, out);
     }
 
@@ -155,6 +188,216 @@ final class VisionEndpoints {
         e.response().noContent();
     }
 
+    // ---------- 分类（VI-5） ----------
+
+    private static void categories(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        e.response().json(200, c.data().mapper(CategoryMapper.class).listByUser(userId));
+    }
+
+    private static void createCategory(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        Body b = textBody(e);
+        String name = b.pathOptional("name").orElse(null);
+        requireNonBlank(name, "name");
+        Category cat = new Category();
+        cat.setId(UUID.randomUUID().toString());
+        cat.setUserId(userId);
+        cat.setName(name);
+        cat.setColor(b.pathOptional("color").orElse(null));
+        cat.setCreatedAt(LocalDateTime.now());
+        c.data().mapper(CategoryMapper.class).insert(cat);
+        e.response().json(200, cat);
+    }
+
+    private static void updateCategory(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "category id");
+        CategoryMapper mapper = c.data().mapper(CategoryMapper.class);
+        if (mapper.findById(id) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
+        }
+        Body b = textBody(e);
+        String name = b.pathOptional("name").orElse(null);
+        String color = b.pathOptional("color").orElse(null);
+        if (name == null && color == null) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "无可更新字段（name/color）");
+        }
+        mapper.update(id, name, color, null);
+        e.response().json(200, mapper.findById(id));
+    }
+
+    private static void deleteCategory(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "category id");
+        CategoryMapper mapper = c.data().mapper(CategoryMapper.class);
+        if (mapper.findById(id) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
+        }
+        mapper.deletePhotoLinks(id);
+        mapper.delete(id);
+        e.response().noContent();
+    }
+
+    /** 一键标记（批量、幂等）：已知照片插缺失行，不存在照片计入 unknown 不中断 */
+    private static void markCategoryPhotos(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "category id");
+        CategoryMapper mapper = c.data().mapper(CategoryMapper.class);
+        if (mapper.findById(id) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
+        }
+        List<String> photoIds = textBody(e).stringList("photoIds");
+        if (photoIds.isEmpty()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "缺少 photoIds");
+        }
+        PhotoMapper pm = c.data().mapper(PhotoMapper.class);
+        List<String> known = photoIds.stream().filter(pid -> pm.findById(pid) != null).distinct().toList();
+        int added = 0;
+        if (!known.isEmpty()) {
+            var existing = new java.util.HashSet<>(mapper.existingPhotoIds(id, known));
+            for (String pid : known) {
+                if (existing.contains(pid)) {
+                    continue;
+                }
+                mapper.insertPhotoLink(UUID.randomUUID().toString(), id, pid);
+                added++;
+            }
+        }
+        List<String> unknown = photoIds.stream().filter(pid -> !known.contains(pid)).distinct().toList();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("categoryId", id);
+        out.put("added", added);
+        out.put("alreadyMarked", known.size() - added);
+        out.put("unknown", unknown);
+        e.response().json(200, out);
+    }
+
+    private static void unmarkCategoryPhoto(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        String photoId = e.request().pathVar("photoId");
+        requireNonBlank(id, "category id");
+        requireNonBlank(photoId, "photoId");
+        c.data().mapper(CategoryMapper.class).deletePhotoLink(id, photoId);
+        e.response().noContent();
+    }
+
+    // ---------- 详情聚合 + 批注（VI-6/VI-7） ----------
+
+    private static void photoDetail(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "photo id");
+        Photo p = c.data().mapper(PhotoMapper.class).findById(id);
+        if (p == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + id);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("photo", p);
+        out.put("categories", c.data().mapper(CategoryMapper.class).listByPhoto(id));
+        out.put("annotations", c.data().mapper(AnnotationMapper.class).listByPhoto(id));
+        e.response().json(200, out);
+    }
+
+    private static void createAnnotation(HttpExchange e, Ctx c) {
+        String photoId = e.request().pathVar("id");
+        requireNonBlank(photoId, "photo id");
+        if (c.data().mapper(PhotoMapper.class).findById(photoId) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + photoId);
+        }
+        Body b = textBody(e);
+        String body = b.pathOptional("body").orElse(null);
+        requireNonBlank(body, "body");
+        java.util.Optional<Double> rx = b.num("regionX");
+        java.util.Optional<Double> ry = b.num("regionY");
+        java.util.Optional<Double> rw = b.num("regionW");
+        java.util.Optional<Double> rh = b.num("regionH");
+        boolean hasRegion = rx.isPresent() || ry.isPresent() || rw.isPresent() || rh.isPresent();
+        if (hasRegion && !(rx.isPresent() && ry.isPresent() && rw.isPresent() && rh.isPresent())) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "区域批注需要 regionX/regionY/regionW/regionH 全部提供");
+        }
+        if (hasRegion && (rx.get() < 0 || rx.get() > 1 || ry.get() < 0 || ry.get() > 1
+                || rw.get() <= 0 || rw.get() > 1 || rh.get() <= 0 || rh.get() > 1)) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "区域坐标需为归一化 0..1（w/h > 0）");
+        }
+        Annotation a = new Annotation();
+        a.setId(UUID.randomUUID().toString());
+        a.setPhotoId(photoId);
+        a.setUserId(VisionGuard.userIdOf(e, c.auth()));
+        a.setBody(body);
+        if (hasRegion) {
+            a.setRegionX(rx.get().floatValue());
+            a.setRegionY(ry.get().floatValue());
+            a.setRegionW(rw.get().floatValue());
+            a.setRegionH(rh.get().floatValue());
+        }
+        LocalDateTime now = LocalDateTime.now();
+        a.setCreatedAt(now);
+        a.setUpdatedAt(now);
+        c.data().mapper(AnnotationMapper.class).insert(a);
+        e.response().json(200, a);
+    }
+
+    private static void updateAnnotation(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "annotation id");
+        AnnotationMapper mapper = c.data().mapper(AnnotationMapper.class);
+        if (mapper.findById(id) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "批注不存在: " + id);
+        }
+        String body = textBody(e).pathOptional("body").orElse(null);
+        requireNonBlank(body, "body");
+        mapper.updateBody(id, body);
+        e.response().json(200, mapper.findById(id));
+    }
+
+    private static void deleteAnnotation(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "annotation id");
+        c.data().mapper(AnnotationMapper.class).delete(id);
+        e.response().noContent();
+    }
+
+    // ---------- 格式转换/规格化（VI-12） ----------
+
+    private static void convertPhoto(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "photo id");
+        Photo src = c.data().mapper(PhotoMapper.class).findById(id);
+        if (src == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + id);
+        }
+        if (c.storage().isDegraded()) {
+            throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法转换");
+        }
+        Body b = textBody(e);
+        String format = b.pathOptional("format").orElse(null);
+        requireNonBlank(format, "format");
+        String norm = format.trim().toLowerCase(Locale.ROOT);
+        if ("jpeg".equals(norm)) {
+            norm = "jpg";
+        }
+        Integer quality = b.num("quality").map(Double::intValue).orElse(null);
+        Integer maxWidth = b.num("maxWidth").map(Double::intValue).orElse(null);
+        Integer maxHeight = b.num("maxHeight").map(Double::intValue).orElse(null);
+        if (quality != null && (quality < 1 || quality > 100)) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "quality 需在 1..100");
+        }
+        if ((maxWidth != null && maxWidth < 1) || (maxHeight != null && maxHeight < 1)) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "maxWidth/maxHeight 需 >= 1");
+        }
+        try {
+            VisionConvertService.Result r = c.convert().convert(src, norm, quality, maxWidth, maxHeight);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("photo", r.photo());
+            out.put("reused", r.reused());
+            e.response().json(200, out);
+        } catch (IllegalArgumentException failure) {
+            throw new ApiException(ErrorCode.VALIDATION, String.valueOf(failure.getMessage()));
+        } catch (IllegalStateException failure) {
+            throw new ApiException(ErrorCode.INTERNAL, String.valueOf(failure.getMessage()));
+        }
+    }
+
     // ---------- 工具 ----------
 
     private record Body(JsonNode node) {
@@ -163,6 +406,45 @@ final class VisionEndpoints {
             return v == null || v.isNull() || v.asText().isBlank()
                     ? java.util.Optional.empty()
                     : java.util.Optional.of(v.asText());
+        }
+
+        /** 字符串数组字段（批量标记 photoIds） */
+        List<String> stringList(String field) {
+            JsonNode arr = node == null ? null : node.get(field);
+            if (arr == null || !arr.isArray()) {
+                return List.of();
+            }
+            List<String> out = new java.util.ArrayList<>();
+            arr.forEach(v -> {
+                if (v != null && !v.isNull() && !v.asText().isBlank()) {
+                    out.add(v.asText());
+                }
+            });
+            return out;
+        }
+
+        /** 数值字段（批注归一化区域）：仅接受 JSON number */
+        java.util.Optional<Double> num(String field) {
+            JsonNode v = node == null ? null : node.get(field);
+            if (v == null || v.isNull() || !v.isNumber()) {
+                return java.util.Optional.empty();
+            }
+            return java.util.Optional.of(v.asDouble());
+        }
+    }
+
+    /** 时间线组合筛选参数（VI-9）：全部可选，any()=至少一个筛选生效 */
+    private record Filters(String categoryId, Boolean uncategorized, String from, String to, String format, String q) {
+        static Filters of(HttpExchange e) {
+            Map<String, String> q = e.request().queryParams();
+            String rawUnc = q.get("uncategorized");
+            Boolean uncategorized = rawUnc == null || rawUnc.isBlank() ? null : Boolean.valueOf(rawUnc.trim());
+            return new Filters(blankToNull(q.get("categoryId")), uncategorized, blankToNull(q.get("from")),
+                    blankToNull(q.get("to")), blankToNull(q.get("format")), blankToNull(q.get("q")));
+        }
+
+        boolean any() {
+            return categoryId != null || uncategorized != null || from != null || to != null || format != null || q != null;
         }
     }
 
@@ -176,6 +458,10 @@ final class VisionEndpoints {
         } catch (Exception failure) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "请求体不是合法 JSON");
         }
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 
     private static void requireNonBlank(String v, String what) {

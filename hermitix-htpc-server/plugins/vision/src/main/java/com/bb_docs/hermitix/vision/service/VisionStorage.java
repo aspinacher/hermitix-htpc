@@ -2,6 +2,7 @@ package com.bb_docs.hermitix.vision.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -10,6 +11,8 @@ import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
@@ -132,6 +135,17 @@ public final class VisionStorage {
                 .bucket(cfg.s3Bucket())
                 .key(key)
                 .build());
+    }
+
+    /** 服务端写回对象（VI-12 格式转换派生图） */
+    public void put(String key, byte[] bytes, String contentType) {
+        ensureAvailable();
+        client.putObject(PutObjectRequest.builder()
+                        .bucket(cfg.s3Bucket())
+                        .key(key)
+                        .contentType(contentType)
+                        .build(),
+                RequestBody.fromBytes(bytes));
     }
 
     public PresignedGetObjectRequest presign(String key) {

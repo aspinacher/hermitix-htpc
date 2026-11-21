@@ -6,6 +6,7 @@ import com.bb_docs.hermitix.server.api.spi.AuthService;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
 import com.bb_docs.hermitix.vision.mapper.VisionMappers;
 import com.bb_docs.hermitix.vision.service.VisionConfig;
+import com.bb_docs.hermitix.vision.service.VisionConvertService;
 import com.bb_docs.hermitix.vision.service.VisionHealthCheck;
 import com.bb_docs.hermitix.vision.service.VisionScanService;
 import com.bb_docs.hermitix.vision.service.VisionStorage;
@@ -45,8 +46,9 @@ public final class VisionPlugin implements Plugin {
         this.storage = created;
 
         VisionScanService scan = new VisionScanService(cfg, data, storage);
+        VisionConvertService convert = new VisionConvertService(data, storage);
         AuthService auth = ctx.service(AuthService.class);
-        VisionEndpoints.Ctx mctx = new VisionEndpoints.Ctx(data, cfg, storage, scan, auth);
+        VisionEndpoints.Ctx mctx = new VisionEndpoints.Ctx(data, cfg, storage, scan, convert, auth);
         VisionEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new VisionHealthCheck(data, cfg, storage));

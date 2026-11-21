@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.vision.mapper.AnnotationMapper">
+
+    <insert id="insert">
+        INSERT INTO vision_annotation (id, photo_id, user_id, body, region_x, region_y, region_w, region_h, created_at, updated_at)
+        VALUES (#{id}, #{photoId}, #{userId}, #{body}, #{regionX}, #{regionY}, #{regionW}, #{regionH}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <select id="findById" resultType="com.bb_docs.hermitix.vision.model.Annotation">
+        SELECT * FROM vision_annotation WHERE id = #{id} LIMIT 1
+    </select>
+
+    <update id="updateBody">
+        UPDATE vision_annotation SET body = #{body}, updated_at = CURRENT_TIMESTAMP WHERE id = #{id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM vision_annotation WHERE id = #{id}
+    </delete>
+
+    <select id="listByPhoto" resultType="com.bb_docs.hermitix.vision.model.Annotation">
+        SELECT * FROM vision_annotation WHERE photo_id = #{photoId} ORDER BY created_at
+    </select>
+</mapper>

@@ -16,6 +16,16 @@ public interface PhotoMapper {
     /** 时间线：可选日期过滤（YYYY-MM-DD），按 taken_at 倒序分页 */
     List<Photo> timeline(@Param("date") String date, @Param("limit") int limit, @Param("offset") int offset);
 
+    /** 时间线组合筛选（VI-9）：分类/未分类/时间范围/格式/文件名关键词，条件可任意组合 */
+    List<Photo> timelineFiltered(@Param("date") String date, @Param("categoryId") String categoryId,
+            @Param("uncategorized") Boolean uncategorized, @Param("from") String from, @Param("to") String to,
+            @Param("format") String format, @Param("q") String q,
+            @Param("limit") int limit, @Param("offset") int offset);
+
+    /** 筛选条件下的日期清单（时间线分组头与网格一致） */
+    List<String> datesFiltered(@Param("categoryId") String categoryId, @Param("uncategorized") Boolean uncategorized,
+            @Param("from") String from, @Param("to") String to, @Param("format") String format, @Param("q") String q);
+
     /** 有照片的日期清单（时间线分组头） */
     List<String> dates();
 
