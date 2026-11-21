@@ -22,8 +22,16 @@ const SINGLE_INSTANCE_ADDR: &str = "127.0.0.1:47831";
 fn main() {
     // B8：panic 落盘（windows_subsystem=windows 下控制台不可见，崩溃必须留痕）
     std::panic::set_hook(Box::new(|info| {
-        let base = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".to_string());
-        let dir = format!("{}\\hermitix-media", base);
+        let dir = std::env::var("LOCALAPPDATA")
+            .ok()
+            .filter(|v| !v.is_empty())
+            .map(|b| format!("{}\\hermitix-media", b))
+            .unwrap_or_else(|| {
+                std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.parent().map(|d| d.to_string_lossy().to_string()))
+                    .unwrap_or_else(|| ".".to_string())
+            });
         let _ = std::fs::create_dir_all(&dir);
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)

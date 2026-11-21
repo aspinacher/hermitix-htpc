@@ -4,9 +4,9 @@ use reqwest::Client;
 
 /// B7：解析失败落盘（%LOCALAPPDATA%\hermitix-media\app.log），不静默降级
 pub(crate) fn log_app(line: &str) {
-    let base = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".to_string());
-    let dir = format!("{}\\hermitix-media", base);
-    let _ = std::fs::create_dir_all(&dir);
+    let Some(dir) = crate::cache::data_dir() else {
+        return;
+    };
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())

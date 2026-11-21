@@ -58,6 +58,8 @@ enum UiMsg {
     Media(Vec<MediaItem>),
     /// 待播放的地址
     PlayUrl(String),
+    /// token 过期/失效（401）——清凭据回登录页
+    SessionExpired,
 }
 
 pub enum ExternalMsg {
@@ -350,6 +352,15 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         cache::remember_server(&server_entry_loop.text().trim());
                     }
                     UiMsg::LoginFailed(text) => login_status_loop.set_text(&text),
+                    UiMsg::SessionExpired => {
+                        // token 过期（401）：清凭据回登录页，提示重新登录（不自动重连）
+                        cache::clear_token();
+                        *token.borrow_mut() = None;
+                        qr_pic.set_visible(false);
+                        pair_hint.set_text("");
+                        login_status_loop.set_text("登录已过期，请重新登录");
+                        stack_loop.set_visible_child_name("login");
+                    }
                     UiMsg::PairHint(text) => pair_hint.set_text(&text),
                     UiMsg::PairQr { rgba, size } => {
                         // Bytes 拷贝一份交给 GTK，原缓冲随即释放
@@ -730,11 +741,22 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         });
     }
 
-    // 启动自动连接：已记住的服务端（缓存或 HERMIT_SERVER 预填）直接发起连接，
-    // 对标 Jellyfin/Plex 桌面端「记住服务器并自动连接」的惯例；失败时状态栏给出可读报错，
-    // 按钮仍可手动重试。地址为空（首次安装）则维持手动连接页。
-    if !server_entry.text().is_empty() {
+    // B2 自动登录：记住的 token 直接进主界面并拉取媒体库；401（token 过期）→ 清凭据回登录页。
+    // 优先级：有 token 走自动登录；无 token 且记住过服务端才触发扫码配对（备用路径）。
+    let has_token = cache::last_token()
+        .map(|t| !t.is_empty())
+        .unwrap_or(false);
+    if !has_token && !server_entry.text().is_empty() {
+        // 启动自动连接：已记住的服务端直接发起扫码配对（失败时状态栏给出可读报错，按钮可手动重试）
         connect_btn.emit_clicked();
+    }
+    if has_token && !server_entry.text().trim().is_empty() {
+        let saved_token = cache::last_token().unwrap_or_default();
+        *token.borrow_mut() = Some(saved_token);
+        *base.borrow_mut() = server_entry.text().trim().to_string();
+        stack.set_visible_child_name("main");
+        status.set_text("已自动登录（使用记住的凭据）");
+        refresh_btn.emit_clicked();
     }
 
     // B2 自动登录：记住的 token 直接进主界面并拉取媒体库（token 失效时接口报 401 → 状态栏提示，回登录页手动重登）
@@ -889,7 +911,11 @@ fn spawn_refresh(
                 let _ = tx.send_blocking(UiMsg::Media(list));
             }
             Err(e) => {
-                let _ = tx.send_blocking(UiMsg::Failed(e));
+                if e.contains("401") {
+                    let _ = tx.send_blocking(UiMsg::SessionExpired);
+                } else {
+                    let _ = tx.send_blocking(UiMsg::Failed(e));
+                }
             }
         }
         on_done();

@@ -5,14 +5,26 @@ use rusqlite::{params, Connection};
 const TABLE: &str = "CREATE TABLE IF NOT EXISTS cfg (key TEXT PRIMARY KEY, value TEXT)";
 const LAST_SERVER: &str = "last_server";
 
-/// 打开本地缓存库（%LOCALAPPDATA%\hermitix-media\cache.db）
-fn open() -> Option<Connection> {
+/// 数据目录回退链：LOCALAPPDATA → USERPROFILE → exe 同级（沙箱/精简环境下 env 可能被清空）
+pub(crate) fn data_dir() -> Option<String> {
     let base = std::env::var("LOCALAPPDATA")
-        .unwrap_or_else(|_| ".".to_string());
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| std::env::var("USERPROFILE").ok().filter(|v| !v.is_empty()))
+        .unwrap_or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(|d| d.to_string_lossy().to_string()))
+                .unwrap_or_else(|| ".".to_string())
+        });
     let dir = format!("{}\\hermitix-media", base);
-    if std::fs::create_dir_all(&dir).is_err() {
-        return None;
-    }
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
+/// 打开本地缓存库（data_dir()/cache.db）
+fn open() -> Option<Connection> {
+    let dir = data_dir()?;
     let conn = Connection::open(format!("{}\\cache.db", dir)).ok()?;
     conn.execute(TABLE, []).ok()?;
     Some(conn)
