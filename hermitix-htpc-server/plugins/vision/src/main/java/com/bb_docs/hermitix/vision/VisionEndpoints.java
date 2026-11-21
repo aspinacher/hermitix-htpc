@@ -283,7 +283,7 @@ final class VisionEndpoints {
         String categoryId = b.pathOptional("categoryId").orElse(null);
         String categoryName = b.pathOptional("categoryName").orElse(null);
         CategoryMapper cm = c.data().mapper(CategoryMapper.class);
-        Category target;
+        Category target = null;
         if (categoryId != null && !categoryId.isBlank()) {
             target = cm.findById(categoryId);
             if (target == null || !p.getGalleryId().equals(target.getGalleryId())) {
@@ -294,11 +294,10 @@ final class VisionEndpoints {
             if (target == null) {
                 throw new ApiException(ErrorCode.NOT_FOUND, "目标分类不存在: " + categoryName);
             }
-        } else {
-            throw new ApiException(ErrorCode.VALIDATION, "categoryId 或 categoryName 必填一个");
         }
+        // 两参皆空 = 移回图库根（未分类；v2.1 物理联动语义）
         Gallery g = gm.findById(p.getGalleryId());
-        String targetPrefix = g.getPrefix() + target.getName() + "/";
+        String targetPrefix = (target != null) ? g.getPrefix() + target.getName() + "/" : g.getPrefix();
         String filename = p.getObjectKey().substring(p.getObjectKey().lastIndexOf('/') + 1);
         String newKey = targetPrefix + filename;
         if (c.storage().isDegraded()) {

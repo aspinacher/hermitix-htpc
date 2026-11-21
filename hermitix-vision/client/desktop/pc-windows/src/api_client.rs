@@ -484,6 +484,30 @@ impl ApiClient {
         Ok(serde_json::from_value(data).unwrap_or_default())
     }
 
+    /// v2 物理联动：移动照片到分类（categoryId=None 移回图库根=未分类）
+    pub async fn move_photo(&self, photo_id: &str, category_id: Option<&str>) -> Result<Photo, String> {
+        let mut payload = serde_json::json!({});
+        if let Some(cid) = category_id {
+            payload["categoryId"] = serde_json::json!(cid);
+        }
+        let data = self
+            .send_json(
+                reqwest::Method::POST,
+                &format!("/api/vision/photo/{}/move", encodeURIComponent(photo_id)),
+                payload,
+            )
+            .await?;
+        Ok(serde_json::from_value(data).map_err(|e| format!("移动解析失败：{}", e))?)
+    }
+
+    /// v2：图库私有分类列表（前缀计数口径）
+    pub async fn categories_gallery(&self, gallery_id: &str) -> Result<Vec<Category>, String> {
+        let data = self
+            .get_json(&format!("/api/vision/gallery/{}/categories", encodeURIComponent(gallery_id)))
+            .await?;
+        Ok(serde_json::from_value(data).unwrap_or_default())
+    }
+
     /// v2：移除照片单标签
     pub async fn remove_photo_tag(&self, photo_id: &str, tag_id: &str) -> Result<(), String> {
         let resp = self

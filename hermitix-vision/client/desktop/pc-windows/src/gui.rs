@@ -128,7 +128,10 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
             .expect("tokio runtime");
         rt.block_on(async move {
             let dates = client.dates(filter.gallery_id.as_deref()).await.unwrap_or_default();
-            let categories = client.categories().await.unwrap_or_default();
+            let categories = match filter.gallery_id.as_deref() {
+                Some(g) => client.categories_gallery(g).await.unwrap_or_default(),
+                None => client.categories().await.unwrap_or_default(),
+            };
             let tags = match filter.gallery_id.as_deref() {
                 Some(g) => client.gallery_tags(g).await.unwrap_or_default(),
                 None => Vec::new(),
@@ -580,32 +583,21 @@ impl AppState {
                 .build()
                 .expect("tokio runtime");
             rt.block_on(async move {
-                if add {
-                    match client.mark(&cid, &ids).await {
-                        Ok((added, already, unknown)) => {
-                            let _ = tx.try_send(UiMsg::LibraryStatus(format!(
-                                "已加入「{}」：+{} 幂等重复 {} 未知 {}",
-                                cname,
-                                added,
-                                already,
-                                unknown.len()
-                            )));
-                        }
-                        Err(e) => {
-                            let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
-                            return;
-                        }
+                // v2 物理联动：数字键=物理移动到目录（add=false 移回图库根=未分类）
+                let mut ok = 0usize;
+                let mut fail = 0usize;
+                for id in &ids {
+                    let target = if add { Some(cid.as_str()) } else { None };
+                    match client.move_photo(id, target).await {
+                        Ok(_) => ok += 1,
+                        Err(_) => fail += 1,
                     }
-                } else {
-                    let mut ok = 0usize;
-                    for id in &ids {
-                        if client.unmark(&cid, id).await.is_ok() {
-                            ok += 1;
-                        }
-                    }
-                    let _ = tx.try_send(UiMsg::LibraryStatus(trf("mark_removed", &[&cname, &ok.to_string()])));
                 }
-                // 刷新计数与网格（标记结果立即可见）
+                let _ = tx.try_send(UiMsg::LibraryStatus(trf(
+                    if add { "mark_added" } else { "mark_removed" },
+                    &[&cname, &ok.to_string()],
+                )));
+                // 刷新计数与网格（移动结果立即可见）
                 spawn_load_library(client, filter, tx);
             });
         });
@@ -1801,18 +1793,19 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     .build()
                     .expect("tokio runtime");
                 rt.block_on(async move {
-                    match client.mark(&target.id, &ids).await {
-                        Ok((added, already, _unknown)) => {
-                            let _ = tx.try_send(UiMsg::LibraryStatus(trf(
-                                "batch_done",
-                                &[&added.to_string(), &already.to_string()],
-                            )));
-                            spawn_load_library(client, filter, tx);
-                        }
-                        Err(e) => {
-                            let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                    let mut ok = 0usize;
+                    let mut fail = 0usize;
+                    for id in &ids {
+                        match client.move_photo(id, Some(&target.id)).await {
+                            Ok(_) => ok += 1,
+                            Err(_) => fail += 1,
                         }
                     }
+                    let _ = tx.try_send(UiMsg::LibraryStatus(trf(
+                        "batch_moved",
+                        &[&ok.to_string(), &fail.to_string()],
+                    )));
+                    spawn_load_library(client, filter, tx);
                 });
             });
         });
@@ -2822,9 +2815,9 @@ fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
                                 .build()
                                 .expect("tokio runtime");
                             rt.block_on(async move {
-                                match client.mark(&cid, &[pid_m]).await {
-                                    Ok((added, _already, _)) => {
-                                        let _ = tx.try_send(UiMsg::LibraryStatus(trf("mark_added", &[&cname, &added.to_string()])));
+                                match client.move_photo(&pid_m, Some(&cid)).await {
+                                    Ok(_) => {
+                                        let _ = tx.try_send(UiMsg::LibraryStatus(trf("mark_added", &[&cname, "1"])));
                                         spawn_load_library(client, filter, tx);
                                     }
                                     Err(e) => {
@@ -2869,8 +2862,8 @@ fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
                                 .build()
                                 .expect("tokio runtime");
                             rt.block_on(async move {
-                                match client.unmark(&cid, &pid_u).await {
-                                    Ok(()) => {
+                                match client.move_photo(&pid_u, None).await {
+                                    Ok(_) => {
                                         let _ = tx.try_send(UiMsg::LibraryStatus(trf("mark_removed", &[&cname, "1"])));
                                         spawn_load_library(client, filter, tx);
                                     }

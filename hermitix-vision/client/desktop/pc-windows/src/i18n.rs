@@ -168,6 +168,7 @@ pub fn init_table() {
         ("sel_need_target", ("请先选择目标分类", "請先選擇目標分類", "Pick a target category first")),
         ("sel_empty", ("尚未勾选任何照片", "尚未勾選任何照片", "No photos checked")),
         ("batch_done", ("批量加入完成：新增 {} 张，{} 张原本已在", "批量加入完成：新增 {} 張，{} 張原本已在", "Added {}, {} were already in")),
+        ("batch_moved", ("批量移动完成：成功 {} 张，失败 {} 张", "批量移動完成：成功 {} 張，失敗 {} 張", "Moved {}, failed {}")),
     ].into_iter().collect();
     TABLE.set(m).ok();
 }
