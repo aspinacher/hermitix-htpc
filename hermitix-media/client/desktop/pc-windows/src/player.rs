@@ -80,16 +80,16 @@ impl Player {
     }
 
     /// 播放一个 URL（预签名直链或服务端 /stream 地址）
-    pub fn play(&mut self, url: &str, auth: Option<&str>) -> std::io::Result<()> {
-        self.play_inner(url, auth)
+    pub fn play(&mut self, url: &str, auth: Option<&str>, start_pos: Option<f64>) -> std::io::Result<()> {
+        self.play_inner(url, auth, start_pos)
     }
 
     /// 兼容入口：无鉴权头直链播放
     pub fn play_direct(&mut self, url: &str) -> std::io::Result<()> {
-        self.play_inner(url, None)
+        self.play_inner(url, None, None)
     }
 
-    fn play_inner(&mut self, url: &str, auth: Option<&str>) -> std::io::Result<()> {
+    fn play_inner(&mut self, url: &str, auth: Option<&str>, start_pos: Option<f64>) -> std::io::Result<()> {
         self.stop();
         *self.position.lock().unwrap() = None;
         let mut child = Command::new(&self.mpv_path)
@@ -107,7 +107,7 @@ impl Player {
             // 由后台线程持续读出并解析 -- 既拿得到播放位置（用于续播上报），
             // 也避免管道缓冲占满后反过来阻塞 mpv。
             .stdout(Stdio::piped())
-            .stdout(Stdio::piped())
+            .args(start_pos.iter().map(|p| format!("--start={}", p)))
             .args(auth.iter().map(|a| format!("--http-header-fields=Authorization: {}", a)))
             .arg(url)
             .spawn()?;

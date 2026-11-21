@@ -58,7 +58,7 @@ enum UiMsg {
     Media(Vec<MediaItem>),
     /// 待播放的地址
     /// 待播放的地址（转码代理流时附 Authorization 头）
-    PlayUrl(String, Option<String>),
+    PlayUrl(String, Option<String>, Option<f64>),
     /// token 过期/失效（401）——清凭据回登录页
     SessionExpired,
 }
@@ -467,7 +467,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         transcode_btn.set_sensitive(!shown.is_empty());
                         refresh_btn.set_sensitive(true);
                     }
-                    UiMsg::PlayUrl(url, auth) => match player.borrow_mut().play(&url, auth.as_deref()) {
+                    UiMsg::PlayUrl(url, auth, start) => match player.borrow_mut().play(&url, auth.as_deref(), start) {
                         Ok(()) => status.set_text(&format!("正在用 mpv 播放：{}", url)),
                         Err(e) => status.set_text(&format!(
                             "启动 mpv 失败：{}（请确认已安装 mpv 并加入 PATH）",
@@ -569,7 +569,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let access_token = token.borrow().clone();
             let tx = tx.clone();
             std::thread::spawn(move || match fetch_play_url(&server, access_token.as_deref(), &media_id) {
-                Ok((url, auth)) => {
+                Ok((url, auth, start)) => {
                     // 续播数据源：开播即上报播放记录（position=0；失败不影响播放）
                     {
                         let rt = tokio::runtime::Builder::new_current_thread()
@@ -581,7 +581,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                             let _ = rt.block_on(client.record_playback(&media_id, 0, None));
                         }
                     }
-                    let _ = tx.send_blocking(UiMsg::PlayUrl(url, auth));
+                    let _ = tx.send_blocking(UiMsg::PlayUrl(url, auth, start));
                 }
                 Err(e) => {
                     let _ = tx.send_blocking(UiMsg::Failed(e));
@@ -1187,7 +1187,7 @@ fn spawn_transcode(
     });
 }
 
-fn fetch_play_url(server: &str, token: Option<&str>, media_id: &str) -> Result<(String, Option<String>), String> {
+fn fetch_play_url(server: &str, token: Option<&str>, media_id: &str) -> Result<(String, Option<String>, Option<f64>), String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -1197,6 +1197,7 @@ fn fetch_play_url(server: &str, token: Option<&str>, media_id: &str) -> Result<(
         if let Some(t) = token {
             client.set_token(t.to_string());
         }
+        let resume = client.get_resume_position(media_id).await.unwrap_or(None);
         client
             .get_play_url(media_id)
             .await
@@ -1206,9 +1207,10 @@ fn fetch_play_url(server: &str, token: Option<&str>, media_id: &str) -> Result<(
                     (
                         format!("{}{}", server.trim_end_matches('/'), p.proxy_url),
                         token.map(|t| format!("Bearer {}", t)),
+                        resume.filter(|s| *s > 30).map(|s| s as f64),
                     )
                 } else {
-                    (p.url, None)
+                    (p.url, None, resume.filter(|s| *s > 30).map(|s| s as f64))
                 }
             })
             .map_err(|e| format!("获取播放地址失败：{}", e))

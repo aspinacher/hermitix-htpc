@@ -20,8 +20,8 @@ impl PlayerPage {
     }
 
     /// 用 mpv 播放播放地址（预签名直链或服务端 Range 代理）
-    pub fn play(&mut self, url: &str, auth: Option<&str>) -> std::io::Result<()> {
-        self.player.play(url, auth)
+    pub fn play(&mut self, url: &str, auth: Option<&str>, start: Option<f64>) -> std::io::Result<()> {
+        self.player.play(url, auth, start)
     }
 
 #[allow(dead_code)]
