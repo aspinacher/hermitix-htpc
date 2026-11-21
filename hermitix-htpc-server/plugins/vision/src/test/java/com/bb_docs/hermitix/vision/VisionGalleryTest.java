@@ -94,13 +94,13 @@ class VisionGalleryTest {
         Gallery g2 = newGallery("alice", "库二");
         photo(g1.getId(), "photos/库一/a.jpg");
         photo(g2.getId(), "photos/库二/b.jpg");
-        List<Photo> inG1 = photos.timelineFiltered(g1.getId(), null, null, null, null, null, null, null, 50, 0);
-        List<Photo> inG2 = photos.timelineFiltered(g2.getId(), null, null, null, null, null, null, null, 50, 0);
+        List<Photo> inG1 = photos.timelineFiltered(g1.getId(), null, null, null, null, null, null, null,null, 50, 0);
+        List<Photo> inG2 = photos.timelineFiltered(g2.getId(), null, null, null, null, null, null, null,null, 50, 0);
         assertEquals(1, inG1.size());
         assertEquals("photos/库一/a.jpg", inG1.get(0).getObjectKey());
         assertEquals(1, inG2.size());
         assertEquals("photos/库二/b.jpg", inG2.get(0).getObjectKey());
-        assertEquals(1, photos.datesFiltered(g1.getId(), null, null, null, null, null, null).size());
+        assertEquals(1, photos.datesFiltered(g1.getId(), null, null, null, null, null, null, null).size());
     }
 
     private void photo(String galleryId, String key) {

@@ -49,6 +49,9 @@ public class Photo {
     /** v2：内容哈希（sha256，移动保关联） */
     private String contentHash;
 
+    /** v2：标签名聚合列（;; 分隔，时间线查询填充） */
+    private String tagsCsv;
+
     public String getCategoriesCsv() { return categoriesCsv; }
     public void setCategoriesCsv(String categoriesCsv) { this.categoriesCsv = categoriesCsv; }
     public Long getAnnoCount() { return annoCount; }
@@ -57,4 +60,6 @@ public class Photo {
     public void setGalleryId(String galleryId) { this.galleryId = galleryId; }
     public String getContentHash() { return contentHash; }
     public void setContentHash(String contentHash) { this.contentHash = contentHash; }
+    public String getTagsCsv() { return tagsCsv; }
+    public void setTagsCsv(String tagsCsv) { this.tagsCsv = tagsCsv; }
 }

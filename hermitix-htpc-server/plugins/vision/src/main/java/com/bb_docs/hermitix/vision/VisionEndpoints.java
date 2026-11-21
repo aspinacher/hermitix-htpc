@@ -12,12 +12,14 @@ import com.bb_docs.hermitix.vision.mapper.AnnotationMapper;
 import com.bb_docs.hermitix.vision.mapper.CategoryMapper;
 import com.bb_docs.hermitix.vision.mapper.GalleryMapper;
 import com.bb_docs.hermitix.vision.mapper.PhotoMapper;
+import com.bb_docs.hermitix.vision.mapper.TagMapper;
 import com.bb_docs.hermitix.vision.model.Album;
 import com.bb_docs.hermitix.vision.model.Annotation;
 import com.bb_docs.hermitix.vision.model.Category;
 import com.bb_docs.hermitix.vision.model.Gallery;
 import com.bb_docs.hermitix.vision.model.GalleryMember;
 import com.bb_docs.hermitix.vision.model.Photo;
+import com.bb_docs.hermitix.vision.model.Tag;
 import com.bb_docs.hermitix.vision.service.VisionConfig;
 import com.bb_docs.hermitix.vision.service.VisionConvertService;
 import com.bb_docs.hermitix.vision.service.VisionUploadService;
@@ -76,6 +78,14 @@ final class VisionEndpoints {
         router.post("/api/vision/photo/{id}/convert", guard, e -> convertPhoto(e, c));
         router.post("/api/vision/upload", guard, e -> uploadPhoto(e, c));
         router.put("/api/vision/annotation/{id}", guard, e -> updateAnnotation(e, c));
+        // ---------- 标签（v2，一图多标签） ----------
+        router.get("/api/vision/gallery/{id}/tags", guard, e -> galleryTags(e, c));
+        router.post("/api/vision/gallery/{id}/tags", guard, e -> createGalleryTag(e, c));
+        router.delete("/api/vision/tag/{tagId}", guard, e -> deleteTag(e, c));
+        router.get("/api/vision/photo/{photoId}/tags", guard, e -> photoTags(e, c));
+        router.post("/api/vision/photo/{photoId}/tags", guard, e -> setPhotoTags(e, c));
+        router.delete("/api/vision/photo/{photoId}/tag/{tagId}", guard, e -> removePhotoTag(e, c));
+
         // ---------- 分类物理联动（v2.1） ----------
         router.get("/api/vision/gallery/{id}/categories", guard, e -> galleryCategories(e, c));
         router.post("/api/vision/gallery/{id}/categories", guard, e -> createGalleryCategory(e, c));
@@ -110,7 +120,7 @@ final class VisionEndpoints {
         String galleryId = VisionGuard.resolveGalleryId(c.data(), e.request().queryParams().get("galleryId"), userId, c.cfg().visionPrefix());
         PhotoMapper pm = c.data().mapper(PhotoMapper.class);
         List<String> dates = f.any()
-                ? pm.datesFiltered(galleryId, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q())
+                ? pm.datesFiltered(galleryId, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), f.tagId())
                 : pm.dates(galleryId);
         e.response().json(200, dates);
     }
@@ -125,7 +135,7 @@ final class VisionEndpoints {
         String galleryId = VisionGuard.resolveGalleryId(c.data(), q.get("galleryId"), userId, c.cfg().visionPrefix());
         PhotoMapper pm = c.data().mapper(PhotoMapper.class);
         List<Photo> items = f.any()
-                ? pm.timelineFiltered(galleryId, date, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), limit, offset)
+                ? pm.timelineFiltered(galleryId, date, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), f.tagId(), limit, offset)
                 : pm.timeline(galleryId, date, limit, offset);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
@@ -296,6 +306,115 @@ final class VisionEndpoints {
         }
         VisionSyncService.movePhoto(p, newKey, c.storage()::move, pm);
         e.response().json(200, pm.findById(pid));
+    }
+
+
+    // ---------- 标签（v2，一图多标签，docs/04） ----------
+
+    private static void galleryTags(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String gid = e.request().pathVar("id");
+        requireNonBlank(gid, "gallery id");
+        requireRole(c.data().mapper(GalleryMapper.class), gid, userId, "owner", "editor", "viewer");
+        e.response().json(200, c.data().mapper(TagMapper.class).listByGallery(gid));
+    }
+
+    private static void createGalleryTag(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String gid = e.request().pathVar("id");
+        requireNonBlank(gid, "gallery id");
+        GalleryMapper gm = c.data().mapper(GalleryMapper.class);
+        requireRole(gm, gid, userId, "owner", "editor");
+        String name = textBody(e).pathOptional("name").orElse(null);
+        requireNonBlank(name, "name");
+        TagMapper tm = c.data().mapper(TagMapper.class);
+        Tag existing = tm.findByName(gid, name);
+        if (existing != null) {
+            e.response().json(200, existing);
+            return;
+        }
+        Tag t = new Tag();
+        t.setId(UUID.randomUUID().toString());
+        t.setGalleryId(gid);
+        t.setName(name);
+        t.setCreatedAt(LocalDateTime.now());
+        tm.insert(t);
+        e.response().json(200, t);
+    }
+
+    private static void deleteTag(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String tagId = e.request().pathVar("tagId");
+        requireNonBlank(tagId, "tag id");
+        TagMapper tm = c.data().mapper(TagMapper.class);
+        Tag t = tm.findById(tagId);
+        if (t == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "标签不存在: " + tagId);
+        }
+        requireRole(c.data().mapper(GalleryMapper.class), t.getGalleryId(), userId, "owner", "editor");
+        tm.deletePhotoLinks(tagId);
+        tm.delete(tagId);
+        e.response().json(200, Map.of("deleted", tagId));
+    }
+
+    private static void photoTags(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String pid = e.request().pathVar("photoId");
+        requireNonBlank(pid, "photo id");
+        PhotoMapper pm = c.data().mapper(PhotoMapper.class);
+        Photo p = pm.findById(pid);
+        if (p == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + pid);
+        }
+        requireRole(c.data().mapper(GalleryMapper.class), p.getGalleryId(), userId, "owner", "editor", "viewer");
+        e.response().json(200, c.data().mapper(TagMapper.class).listByPhoto(pid));
+    }
+
+    /** 一图多标签打标：names 数组按名 upsert（同名幂等）后逐一关联；返回照片全部标签 */
+    private static void setPhotoTags(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String pid = e.request().pathVar("photoId");
+        requireNonBlank(pid, "photo id");
+        PhotoMapper pm = c.data().mapper(PhotoMapper.class);
+        Photo p = pm.findById(pid);
+        if (p == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + pid);
+        }
+        requireRole(c.data().mapper(GalleryMapper.class), p.getGalleryId(), userId, "owner", "editor");
+        List<String> names = textBody(e).stringList("names");
+        if (names.isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION, "names 必填（字符串数组）");
+        }
+        TagMapper tm = c.data().mapper(TagMapper.class);
+        for (String name : names) {
+            Tag t = tm.findByName(p.getGalleryId(), name);
+            if (t == null) {
+                t = new Tag();
+                t.setId(UUID.randomUUID().toString());
+                t.setGalleryId(p.getGalleryId());
+                t.setName(name);
+                t.setCreatedAt(LocalDateTime.now());
+                tm.insert(t);
+            }
+            tm.link(pid, t.getId());
+        }
+        e.response().json(200, tm.listByPhoto(pid));
+    }
+
+    private static void removePhotoTag(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String pid = e.request().pathVar("photoId");
+        String tagId = e.request().pathVar("tagId");
+        requireNonBlank(pid, "photo id");
+        requireNonBlank(tagId, "tag id");
+        PhotoMapper pm = c.data().mapper(PhotoMapper.class);
+        Photo p = pm.findById(pid);
+        if (p == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + pid);
+        }
+        requireRole(c.data().mapper(GalleryMapper.class), p.getGalleryId(), userId, "owner", "editor");
+        c.data().mapper(TagMapper.class).unlink(pid, tagId);
+        e.response().json(200, c.data().mapper(TagMapper.class).listByPhoto(pid));
     }
 
     private static void galleries(HttpExchange e, Ctx c) {
@@ -770,17 +889,17 @@ final class VisionEndpoints {
     }
 
     /** 时间线组合筛选参数（VI-9）：全部可选，any()=至少一个筛选生效 */
-    private record Filters(String categoryId, Boolean uncategorized, String from, String to, String format, String q) {
+    private record Filters(String categoryId, Boolean uncategorized, String from, String to, String format, String q, String tagId) {
         static Filters of(HttpExchange e) {
             Map<String, String> q = e.request().queryParams();
             String rawUnc = q.get("uncategorized");
             Boolean uncategorized = rawUnc == null || rawUnc.isBlank() ? null : Boolean.valueOf(rawUnc.trim());
             return new Filters(blankToNull(q.get("categoryId")), uncategorized, blankToNull(q.get("from")),
-                    blankToNull(q.get("to")), blankToNull(q.get("format")), blankToNull(q.get("q")));
+                    blankToNull(q.get("to")), blankToNull(q.get("format")), blankToNull(q.get("q")), blankToNull(q.get("tagId")));
         }
 
         boolean any() {
-            return categoryId != null || uncategorized != null || from != null || to != null || format != null || q != null;
+            return categoryId != null || uncategorized != null || from != null || to != null || format != null || q != null || tagId != null;
         }
     }
 

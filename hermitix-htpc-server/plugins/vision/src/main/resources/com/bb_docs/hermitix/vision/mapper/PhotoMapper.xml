@@ -15,7 +15,10 @@
         (SELECT GROUP_CONCAT(CONCAT(c.color, '|', c.name) SEPARATOR ';;')
             FROM vision_photo_category pc JOIN vision_category c ON c.id = pc.category_id
             WHERE pc.photo_id = p.id) AS categories_csv,
-        (SELECT COUNT(*) FROM vision_annotation an WHERE an.photo_id = p.id) AS anno_count
+        (SELECT COUNT(*) FROM vision_annotation an WHERE an.photo_id = p.id) AS anno_count,
+        (SELECT GROUP_CONCAT(t.name SEPARATOR ';;')
+            FROM vision_photo_tag pt JOIN vision_tag t ON t.id = pt.tag_id
+            WHERE pt.photo_id = p.id) AS tags_csv
     </sql>
 
     <select id="timeline" resultType="com.bb_docs.hermitix.vision.model.Photo">
@@ -47,6 +50,9 @@
         </if>
         <if test="categoryId != null and categoryId != ''">
             AND EXISTS (SELECT 1 FROM vision_photo_category pc WHERE pc.photo_id = p.id AND pc.category_id = #{categoryId})
+        </if>
+        <if test="tagId != null and tagId != ''">
+            AND EXISTS (SELECT 1 FROM vision_photo_tag pt WHERE pt.photo_id = p.id AND pt.tag_id = #{tagId})
         </if>
     </sql>
 
