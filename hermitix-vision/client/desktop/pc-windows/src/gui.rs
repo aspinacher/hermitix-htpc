@@ -398,7 +398,9 @@ impl AppState {
                 a.region_w.unwrap() * w,
                 a.region_h.unwrap() * h,
             );
-            let lbl = Label::new(Some(&a.body));
+            let lbl = Label::new(None);
+            lbl.set_use_markup(true);
+            lbl.set_markup(&md_to_pango(&a.body));
             lbl.set_wrap(true);
             lbl.set_max_width_chars(22);
             lbl.set_xalign(0.0);
@@ -419,7 +421,9 @@ impl AppState {
         for (i, a) in annos.iter().enumerate() {
             let tag = if a.has_region() { "▢" } else { "▣" };
             let body = GtkBox::new(gtk::Orientation::Horizontal, 6);
-            let lbl = Label::new(Some(&format!("{} {}", tag, a.body)));
+            let lbl = Label::new(None);
+            lbl.set_use_markup(true);
+            lbl.set_markup(&format!("{} {}", tag, md_to_pango(&a.body)));
             lbl.set_ellipsize(gtk::pango::EllipsizeMode::End);
             lbl.set_max_width_chars(26);
             lbl.set_xalign(0.0);
@@ -1960,6 +1964,74 @@ fn main_window(st: &AppState) -> Option<gtk::Window> {
     st.stack.root().and_then(|r| r.downcast::<gtk::Window>().ok())
 }
 
+/// Markdown 行内子集 → Pango markup：`code` / **粗体** / *斜体* / ~~删除~~；先整体转义防注入
+fn md_inline(s: &str) -> String {
+    let s = replace_md_token(s, "**", "<b>", "</b>");
+    let s = replace_md_token(&s, "~~", "<s>", "</s>");
+    replace_md_token(&s, "*", "<i>", "</i>")
+}
+
+/// 成对定界符替换：逐对消费，不成对原样保留，空内容原样保留
+fn replace_md_token(s: &str, delim: &str, open: &str, close: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    loop {
+        match rest.find(delim) {
+            None => {
+                out.push_str(rest);
+                break;
+            }
+            Some(p) => {
+                let after = &rest[p + delim.len()..];
+                match after.find(delim) {
+                    None => {
+                        out.push_str(&rest[..p + delim.len()]);
+                        rest = after;
+                    }
+                    Some(q) => {
+                        let inner = &after[..q];
+                        if inner.is_empty() {
+                            out.push_str(&rest[..p + delim.len()]);
+                            rest = after;
+                        } else {
+                            out.push_str(&rest[..p]);
+                            out.push_str(open);
+                            out.push_str(inner);
+                            out.push_str(close);
+                            rest = &after[q + delim.len()..];
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Markdown 子集转 Pango markup（批注正文渲染；服务端仍存原文）
+fn md_to_pango(body: &str) -> String {
+    let esc = glib::markup_escape_text(body).to_string();
+    let mut parts: Vec<String> = Vec::new();
+    let mut rest = esc.as_str();
+    while let Some(pos) = rest.find('`') {
+        let (head, tail) = rest.split_at(pos);
+        match tail[1..].find('`') {
+            Some(end_rel) => {
+                parts.push(md_inline(head));
+                parts.push(format!("<tt>{}</tt>", &tail[1..1 + end_rel]));
+                rest = &tail[1 + end_rel + 1..];
+            }
+            None => {
+                parts.push(md_inline(head));
+                parts.push("`".to_string());
+                rest = &tail[1..];
+            }
+        }
+    }
+    parts.push(md_inline(rest));
+    parts.join("")
+}
+
 /// 分类色点 markup；无色用空心点
 fn dot_markup(color: &Option<String>) -> String {
     match color {
@@ -2813,4 +2885,39 @@ fn drag_state_end(st: &AppState, dx: f64, dy: f64) {
         ));
     }
     st.ui.entry.grab_focus();
+}
+
+#[cfg(test)]
+mod md_tests {
+    use super::md_to_pango;
+
+    #[test]
+    fn escapes_html_first() {
+        assert_eq!(md_to_pango("<b>&x</b>"), "&lt;b&gt;&amp;x&lt;/b&gt;");
+    }
+
+    #[test]
+    fn bold_italic_strike() {
+        assert_eq!(md_to_pango("a **bold** b"), "a <b>bold</b> b");
+        assert_eq!(md_to_pango("*it*"), "<i>it</i>");
+        assert_eq!(md_to_pango("~~s~~"), "<s>s</s>");
+        assert_eq!(md_to_pango("**b** *i*"), "<b>b</b> <i>i</i>");
+    }
+
+    #[test]
+    fn code_span_protected() {
+        assert_eq!(md_to_pango("`c`"), "<tt>c</tt>");
+        assert_eq!(md_to_pango("**x** `**y**`"), "<b>x</b> <tt>**y**</tt>");
+    }
+
+    #[test]
+    fn unpaired_delimiter_kept() {
+        assert_eq!(md_to_pango("a * b"), "a * b");
+        assert_eq!(md_to_pango("a ** b"), "a ** b");
+    }
+
+    #[test]
+    fn empty_inner_kept() {
+        assert_eq!(md_to_pango("****"), "****");
+    }
 }

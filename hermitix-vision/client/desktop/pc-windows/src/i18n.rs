@@ -103,7 +103,7 @@ pub fn init_table() {
         ("viewer_hint", ("拖拽=区域批注 · N=整图批注 · Esc=返回 · ←/→=切换 · +/-/0=缩放 · F=全屏", "拖曳=區域批註 · N=整圖批註 · Esc=返回 · ←/→=切換 · +/-/0=縮放 · F=全螢幕",
             "Drag=region note · N=whole-image note · Esc=back · ←/→=switch · +/-/0=zoom · F=fullscreen")),
         ("loading_original", ("原图加载中…", "原圖載入中…", "Loading original…")),
-        ("anno_entry_ph", ("批注内容，Enter 保存", "批註內容，Enter 儲存", "Note text, Enter to save")),
+        ("anno_entry_ph", ("批注内容（支持 **粗体** *斜体* ~~删除~~ `代码`），Enter 保存", "批註內容（支援 **粗體** *斜體* ~~刪除~~ `程式碼`），Enter 儲存", "Note (**bold** *italic* ~~strike~~ `code`), Enter to save")),
         ("save_btn", ("保 存", "保 存", "Save")),
         ("whole_anno_hint", ("整图批注：输入内容后 Enter 保存", "整圖批註：輸入內容後 Enter 儲存", "Whole-image note: type, Enter to save")),
         ("region_anno_hint", ("区域批注 {}%×{}%：输入内容后 Enter 保存", "區域批註 {}%×{}%：輸入內容後 Enter 儲存", "Region note {}%×{}%: type, Enter to save")),
