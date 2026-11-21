@@ -152,6 +152,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     let connect_btn = Button::with_label("扫码配对(备用)");
     let refresh_btn = Button::with_label("刷新列表");
     refresh_btn.set_sensitive(false);
+    refresh_btn.set_tooltip_text(Some("重新拉取媒体列表（F5）"));
 
     let status = Label::new(Some("未连接"));
     status.set_xalign(0.0);
@@ -180,14 +181,17 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     sidebar.set_size_request(210, -1);
     sidebar.set_sensitive(false);
 
-    let hint = Label::new(Some("提示：选中条目后可播放（外部 mpv）或提交转码（faststart）。"));
+    let hint = Label::new(Some("提示：选中条目后可播放（外部 mpv）或提交转码（720p 转码）。"));
     hint.set_xalign(0.0);
     hint.set_wrap(true);
 
     let play_btn = Button::with_label("播放选中");
     play_btn.set_sensitive(false);
-    let transcode_btn = Button::with_label("转码选中 (faststart)");
+    play_btn.set_tooltip_text(Some("用 mpv 播放选中的视频；有转码产物时自动播 720p 流"));
+    let transcode_btn = Button::with_label("转码选中 (720p)");
+    transcode_btn.set_tooltip_text(Some("提交 hls_720 转码任务：服务端 ffmpeg 自动转码，完成后播放走低码率流"));
     let upload_btn = Button::with_label("上传视频…");
+    upload_btn.set_tooltip_text(Some("选择一个或多个视频上传到服务端（自动登记媒体库并触发转码）"));
 
 
     let top = GtkBox::new(gtk::Orientation::Horizontal, 6);

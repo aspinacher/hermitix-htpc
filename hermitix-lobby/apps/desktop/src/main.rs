@@ -1360,9 +1360,9 @@ fn build_ui(app: &adw::Application) {
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
-        .title("hermitix-lobby")
-        .default_width(1000)
-        .default_height(640)
+        .title("Hermitix Lobby")
+        .default_width(1180)
+        .default_height(740)
         .content(&stack)
         .build();
     window.present();
