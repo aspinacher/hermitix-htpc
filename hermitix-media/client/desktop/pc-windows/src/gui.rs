@@ -60,28 +60,42 @@ enum UiMsg {
     PlayUrl(String),
 }
 
-pub fn run() {
+pub enum ExternalMsg {
+    /// 唤起既有窗口（第二实例经 TCP 发来）
+    Present,
+}
+
+pub fn run(external: async_channel::Receiver<ExternalMsg>) {
     let app = Application::builder()
         .application_id("com.bb_docs.hermitix.media.desktop")
         .build();
-    app.connect_activate(build_ui);
+    app.connect_activate(move |app| build_ui(app, external.clone()));
     app.run();
 }
 
-fn build_ui(app: &Application) {
+fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     // ---------- 控件 ----------
 
     // ---------- EN 全局深色主题（与 Web 控制台一致的视觉语言） ----------
     let css = gtk::CssProvider::new();
     let css_data: &str = r#"
         window { background: #0b1220; }
-        .login-card { background: #131d33; border-radius: 16px; padding: 32px; }
-        .app-title { font-size: 26px; font-weight: 700; color: #7dd3fc; letter-spacing: 2px; }
-        .app-sub { font-size: 13px; color: #64748b; margin-bottom: 18px; }
-        .field-label { font-size: 13px; color: #94a3b8; margin-top: 10px; }
-        .primary-btn { background: #0ea5e9; color: #ffffff; padding: 10px 18px; border-radius: 8px; font-weight: 600; }
-        .status-label { font-size: 13px; color: #fbbf24; }
-        .hint-label { font-size: 12px; color: #64748b; }
+        /* 登录页：全窗口左右分栏（左品牌 55% + 右表单 45%） */
+        .brand-pane { background: #0e1a33; }
+        .brand-title { font-size: 40px; font-weight: 800; color: #7dd3fc; letter-spacing: 4px; }
+        .brand-tag { font-size: 17px; color: #94a3b8; margin-top: 14px; }
+        .brand-feat { font-size: 15px; color: #cbd5e1; margin-top: 8px; }
+        .form-pane { background: #0b1220; }
+        .form-title { font-size: 24px; font-weight: 700; color: #e2e8f0; }
+        .field-label { font-size: 15px; color: #94a3b8; margin-top: 16px; }
+        entry { font-size: 16px; padding: 11px 12px; min-height: 40px; }
+        .primary-btn { background: #0ea5e9; color: #ffffff; padding: 12px 20px; border-radius: 8px; font-size: 16px; font-weight: 700; margin-top: 20px; }
+        .status-label { font-size: 14px; color: #fbbf24; margin-top: 12px; }
+        .hint-label { font-size: 13px; color: #64748b; }
+        /* 媒体库：同步亮字大字（可读性） */
+        .status-label, label { color: #e2e8f0; }
+        .app-title { font-size: 26px; font-weight: 700; color: #7dd3fc; }
+        button { font-size: 15px; }
     "#;
     css.load_from_data(css_data);
     gtk::style_context_add_provider_for_display(
@@ -93,15 +107,12 @@ fn build_ui(app: &Application) {
     // ---------- EN 登录页（账密为主，扫码为次） ----------
     let login_card = GtkBox::new(gtk::Orientation::Vertical, 4);
     login_card.add_css_class("login-card");
-    login_card.set_halign(gtk::Align::Center);
-    login_card.set_valign(gtk::Align::Center);
-    login_card.set_width_request(420);
+    login_card.set_hexpand(true);
+    login_card.set_halign(gtk::Align::Fill);
 
-    let title = Label::new(Some("HERMITIX MEDIA"));
-    title.add_css_class("app-title");
-    let subtitle = Label::new(Some("家庭媒体中心 · 桌面端"));
-    subtitle.add_css_class("app-sub");
-
+    let form_title = Label::new(Some("登录你的媒体库"));
+    form_title.add_css_class("form-title");
+    form_title.set_xalign(0.0);
     let server_label = Label::with_mnemonic("服务端地址");
     server_label.add_css_class("field-label");
     server_label.set_xalign(0.0);
@@ -121,18 +132,7 @@ fn build_ui(app: &Application) {
     login_status.add_css_class("status-label");
     login_status.set_wrap(true);
 
-    login_card.append(&title);
-    login_card.append(&subtitle);
-    login_card.append(&server_label);
-    login_card.append(&user_label);
-    login_card.append(&pass_label);
-    login_card.append(&login_btn);
-    login_card.append(&pair_btn);
-    login_card.append(&login_status);
-
-    let stack = Stack::new();
-    stack.set_vhomogeneous(false);
-    stack.set_hhomogeneous(false);
+    // EN：三个输入框先声明，再按「标签→输入框」成对布局
     let server_entry = Entry::new();
     server_entry.set_hexpand(true);
     server_entry.set_placeholder_text(Some("http://127.0.0.1:18080"));
@@ -143,16 +143,26 @@ fn build_ui(app: &Application) {
     }
     let user_entry = Entry::new();
     user_entry.set_hexpand(true);
-    user_entry.set_placeholder_text(Some("用户名"));
-    let pass_entry = Entry::new();
     user_entry.set_text("musictest");
+    let pass_entry = Entry::new();
     pass_entry.set_hexpand(true);
     pass_entry.set_visibility(false);
-    pass_entry.set_visibility(false);
     pass_entry.set_text("Music#2026pass");
+
+    login_card.append(&form_title);
+    login_card.append(&server_label);
     login_card.append(&server_entry);
+    login_card.append(&user_label);
     login_card.append(&user_entry);
+    login_card.append(&pass_label);
     login_card.append(&pass_entry);
+    login_card.append(&login_btn);
+    login_card.append(&pair_btn);
+    login_card.append(&login_status);
+
+    let stack = Stack::new();
+    stack.set_vhomogeneous(false);
+    stack.set_hhomogeneous(false);
 
     let connect_btn = Button::with_label("扫码配对(备用)");
     let refresh_btn = Button::with_label("刷新列表");
@@ -227,12 +237,55 @@ fn build_ui(app: &Application) {
     root.append(&actions);
 
     // 登录页容器：卡片垂直居中
-    let login_wrap = GtkBox::new(gtk::Orientation::Vertical, 0);
-    login_wrap.set_valign(gtk::Align::Center);
-    login_wrap.set_halign(gtk::Align::Center);
-    login_wrap.set_vexpand(true);
-    login_wrap.set_hexpand(true);
-    login_wrap.append(&login_card);
+    // EN 重设计：全窗口左右分栏（左品牌区 55% + 右表单区 45%），替代居中小卡片
+    let login_wrap = GtkBox::new(gtk::Orientation::Horizontal, 0);
+
+    let brand = GtkBox::new(gtk::Orientation::Vertical, 6);
+    brand.add_css_class("brand-pane");
+    brand.set_hexpand(true);
+    brand.set_vexpand(true);
+    brand.set_halign(gtk::Align::Fill);
+    brand.set_valign(gtk::Align::Fill);
+    brand.set_margin_start(64);
+    brand.set_margin_end(40);
+    brand.set_margin_top(48);
+    brand.set_margin_bottom(48);
+    brand.set_valign(gtk::Align::Fill);
+    let brand_title = Label::new(Some("HERMITIX\nMEDIA"));
+    brand_title.add_css_class("brand-title");
+    brand_title.set_xalign(0.0);
+    brand_title.set_justify(gtk::Justification::Left);
+    let brand_tag = Label::new(Some("家庭媒体中心 · 桌面端"));
+    brand_tag.add_css_class("brand-tag");
+    brand_tag.set_xalign(0.0);
+    let feat1 = Label::new(Some("✓  影片 / 音乐 / 图片 / 图书 / 文档 五域一体"));
+    feat1.add_css_class("brand-feat");
+    feat1.set_xalign(0.0);
+    let feat2 = Label::new(Some("✓  本地局域网直连，数据完全自持"));
+    feat2.add_css_class("brand-feat");
+    feat2.set_xalign(0.0);
+    let feat3 = Label::new(Some("✓  上传 · 转码 · 播放 全链路桌面体验"));
+    feat3.add_css_class("brand-feat");
+    feat3.set_xalign(0.0);
+    brand.append(&brand_title);
+    brand.append(&brand_tag);
+    brand.append(&feat1);
+    brand.append(&feat2);
+    brand.append(&feat3);
+
+    let form_pane = GtkBox::new(gtk::Orientation::Vertical, 0);
+    form_pane.add_css_class("form-pane");
+    form_pane.set_hexpand(true);
+    form_pane.set_vexpand(true);
+    form_pane.set_margin_start(40);
+    form_pane.set_margin_end(64);
+    form_pane.set_margin_top(48);
+    form_pane.set_margin_bottom(48);
+    form_pane.set_valign(gtk::Align::Fill);
+    form_pane.append(&login_card);
+
+    login_wrap.append(&brand);
+    login_wrap.append(&form_pane);
 
     let stack = stack;
     stack.add_named(&login_wrap, Some("login"));
@@ -679,6 +732,22 @@ fn build_ui(app: &Application) {
     // 按钮仍可手动重试。地址为空（首次安装）则维持手动连接页。
     if !server_entry.text().is_empty() {
         connect_btn.emit_clicked();
+    }
+
+    // EN：第二实例唤起（TCP 锁转发 Present 消息 → present 窗口）
+    {
+        let app_ext = app.clone();
+        glib::spawn_future_local(async move {
+            while let Ok(msg) = external.recv().await {
+                match msg {
+                    ExternalMsg::Present => {
+                        if let Some(w) = app_ext.windows().first() {
+                            w.present();
+                        }
+                    }
+                }
+            }
+        });
     }
 
     window.present();

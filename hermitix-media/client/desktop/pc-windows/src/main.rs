@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod api_client;
 mod auth;
 mod cache;
@@ -13,10 +15,40 @@ mod gui;
 #[cfg(feature = "gui")]
 mod ui;
 
+/// 单实例锁地址（避开 vision 的 47830）
+#[cfg(feature = "gui")]
+const SINGLE_INSTANCE_ADDR: &str = "127.0.0.1:47831";
+
 fn main() {
     #[cfg(feature = "gui")]
     {
-        gui::run();
+        match std::net::TcpListener::bind(SINGLE_INSTANCE_ADDR) {
+            // 主实例：持锁并监听唤起命令
+            Ok(listener) => {
+                let (tx, rx) = async_channel::unbounded::<gui::ExternalMsg>();
+                std::thread::spawn(move || {
+                    use std::io::Read;
+                    for stream in listener.incoming().flatten() {
+                        let mut s = stream;
+                        let mut buf = [0u8; 16];
+                        let n = s.read(&mut buf).unwrap_or(0);
+                        if n > 0 && buf[..n].starts_with(b"show") {
+                            let _ = tx.try_send(gui::ExternalMsg::Present);
+                        }
+                    }
+                });
+                gui::run(rx);
+            }
+            // 第二实例：唤起既有窗口后退出
+            Err(_) => {
+                use std::io::Write;
+                if let Ok(mut s) = std::net::TcpStream::connect(SINGLE_INSTANCE_ADDR) {
+                    let _ = s.write_all(b"show");
+                    let _ = s.flush();
+                }
+                return;
+            }
+        }
     }
 
     #[cfg(not(feature = "gui"))]
