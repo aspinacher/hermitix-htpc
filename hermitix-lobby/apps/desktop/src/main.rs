@@ -12,6 +12,7 @@ mod games_page;
 mod log;
 mod recent_page;
 mod stats_page;
+mod theme;
 
 enum UiScanEvent {
     Progress(usize, usize),
@@ -1068,6 +1069,8 @@ fn launch_steam_item(external_id: &str) {
     }
 }
 fn build_ui(app: &adw::Application) {
+    // B5：应用皮肤（强制明暗 + 色板叠加），主题偏好从本地文件读取
+    crate::theme::apply_theme(crate::theme::load_theme());
     let db = db_actor::DbActor::open(&default_db_path()).ok();
     let server_url_default = db
         .as_ref()
@@ -1297,6 +1300,19 @@ fn build_ui(app: &adw::Application) {
     admin_entry_btn.set_tooltip_text(Some("管理员控制台（仅管理员可见有效）"));
     acct_col.append(&switch_user_btn);
     acct_col.append(&admin_entry_btn);
+    // B5：皮肤循环切换（暗色→亮色→海雾），持久化到本地 theme.txt
+    let theme_btn = gtk::Button::with_label(&format!("皮肤：{}", crate::theme::load_theme().label()));
+    theme_btn.set_tooltip_text(Some("循环切换皮肤（暗色/亮色/海雾），与 media 参考实现同色板"));
+    {
+        let theme_btn_ref = theme_btn.clone();
+        theme_btn.connect_clicked(move |_| {
+            let next = crate::theme::load_theme().next();
+            crate::theme::apply_theme(next);
+            crate::theme::save_theme(next);
+            theme_btn_ref.set_label(&format!("皮肤：{}", next.label()));
+        });
+    }
+    acct_col.append(&theme_btn);
     acct_col.append(&settings_btn);
     acct_pop.set_child(Some(&acct_col));
     let acct_mb = gtk::MenuButton::new();
