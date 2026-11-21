@@ -677,6 +677,12 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     crate::i18n::set_lang(crate::i18n::Lang::from_str(
         &config::get_setting("lang").unwrap_or_else(|| "zh-CN".into())));
     theme::apply_theme(Theme::from_str(&config::get_setting("theme").unwrap_or_else(|| "dark".into())));
+    let saved_token = config::get_setting("token");
+    let saved_server = config::get_setting("server");
+    let auto_login: Option<(String, String)> = match (saved_token, saved_server) {
+        (Some(t), Some(s)) if !t.is_empty() && !s.is_empty() => Some((s, t)),
+        _ => None,
+    };
     // 同进程防重入：重复 activate 唤起既有窗口而非新建
     if !app.windows().is_empty() {
         if let Some(existing) = app.windows().first() {
@@ -1006,6 +1012,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 UiMsg::LoginStatus(s) => login_status_loop.set_text(&s),
                 UiMsg::LibraryStatus(s) => top_status_loop.set_text(&s),
                 UiMsg::LoggedIn { client } => {
+                    
                     *st_loop.client.borrow_mut() = Some(client.clone());
                     st_loop.stack.set_visible_child_name("library");
                     let f = st_loop.filter.borrow().clone();
@@ -1191,6 +1198,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             rt.block_on(async move {
                 match auth::login(&base, &user, &pass).await {
                     Ok(token) => {
+                        config::set_setting("token", &token);
+                        config::set_setting("server", &base);
                         let client = ApiClient::new(&base, &token);
                         let _ = tx_w.try_send(UiMsg::LoggedIn { client });
                     }

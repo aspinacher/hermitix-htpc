@@ -33,17 +33,17 @@ struct Palette { bg: &'static str, card: &'static str, hover: &'static str, sel:
     count_ink: &'static str, key_border: &'static str }
 
 const DARK: Palette = Palette { bg: "#0b1220", card: "#131d33", hover: "#1a2740", sel: "#16283f",
-    border: "#1e293b", ink: "#e8eaf0", ink2: "#cbd5e1", ink3: "#94a3b8",
+    border: "#1e293b", ink: "#ffffff", ink2: "#e2e8f0", ink3: "#c3cedd",
     accent_soft: "#7dd3fc", accent: "#38bdf8", accent_btn: "#0ea5e9", input_bg: "#1a2740",
     input_border: "#26334d", input_ink: "#e8eaf0", cell_bg: "#1a2740", name_ink: "#cbd5e1",
     count_ink: "#94a3b8", key_border: "#26334d" };
 const LIGHT: Palette = Palette { bg: "#f6f8fb", card: "#ffffff", hover: "#eef2f8", sel: "#dbeafe",
-    border: "#d7dee8", ink: "#1a2233", ink2: "#3b4657", ink3: "#64748b",
+    border: "#d7dee8", ink: "#111827", ink2: "#334155", ink3: "#475569",
     accent_soft: "#0369a1", accent: "#0284c7", accent_btn: "#0284c7", input_bg: "#ffffff",
     input_border: "#cbd5e1", input_ink: "#1a2233", cell_bg: "#eef2f8", name_ink: "#3b4657",
     count_ink: "#64748b", key_border: "#cbd5e1" };
 const OCEAN: Palette = Palette { bg: "#0d1b1e", card: "#12262b", hover: "#173339", sel: "#1b4147",
-    border: "#1e3a40", ink: "#e2f0ee", ink2: "#bcd8d3", ink3: "#83a8a2",
+    border: "#1e3a40", ink: "#ffffff", ink2: "#d5eae6", ink3: "#b0cfc9",
     accent_soft: "#7ef0d4", accent: "#2dd4bf", accent_btn: "#14b8a6", input_bg: "#173339",
     input_border: "#254a51", input_ink: "#e2f0ee", cell_bg: "#173339", name_ink: "#bcd8d3",
     count_ink: "#83a8a2", key_border: "#254a51" };
@@ -53,16 +53,21 @@ pub fn css_for_theme(t: Theme) -> String {
     format!(r#"
 window {{ background: {bg}; }}
 .login-card {{ background: {card}; border-radius: 16px; padding: 32px; }}
-.app-title {{ font-size: 26px; font-weight: 700; color: {accent_soft}; letter-spacing: 2px; }}
+.app-title {{ font-size: 28px; font-weight: 700; color: {accent_soft}; letter-spacing: 2px; }}
 .app-sub {{ font-size: 13px; color: {ink3}; margin-bottom: 18px; }}
 .field-label {{ font-size: 13px; color: {ink3}; margin-top: 10px; }}
 .primary-btn {{ background: {accent_btn}; color: #ffffff; padding: 10px 18px; border-radius: 8px; font-weight: 600; }}
+button.primary-btn {{ background: {accent_btn}; color: #ffffff; }}
+button.primary-btn label {{ color: #ffffff; font-weight: 600; }}
 .status-label {{ font-size: 13px; color: {accent_soft}; }}
 .list-title {{ font-size: 13px; font-weight: 600; color: {ink3}; margin: 6px 2px; }}
 .photo-name {{ font-size: 11px; color: {name_ink}; }}
 .photo-anno {{ font-size: 11px; color: #ffd27d; }}
 .side-row {{ padding: 4px 8px; color: {ink}; }}
-label {{ color: {ink}; }}
+label {{ color: {ink}; font-size: 14px; }}
+button label {{ font-size: 14px; }}
+.list-title {{ font-size: 14px; }}
+.photo-name {{ font-size: 13px; }}
 button {{ color: {ink}; background: {card}; }}
 button label {{ color: {ink}; }}
 button:hover {{ background: {hover}; }}
@@ -112,6 +117,16 @@ pub fn apply_theme(t: Theme) {
     gtk::style_context_add_provider_for_display(
         &gdk::Display::default().expect("no display"),
         &css,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 100,
+    );
+    gtk::style_context_remove_provider_for_display(
+        &gdk::Display::default().expect("no display"),
+        &css,
+    );
+    // 重新 add：load 后重新注册以触发重绘（remove+add 组合保证覆盖旧样式）
+    gtk::style_context_add_provider_for_display(
+        &gdk::Display::default().expect("no display"),
+        &css,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 100,
     );
 }
