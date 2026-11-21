@@ -6,6 +6,7 @@ use serde::Deserialize;
 /// 照片（时间线行；字段与服务端 vision_photo 映射一致）
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(dead_code)]
 pub struct Photo {
     pub id: String,
     pub object_key: String,
@@ -116,6 +117,7 @@ impl ApiClient {
         }
     }
 
+    #[allow(dead_code)]
     pub fn base(&self) -> &str {
         &self.base
     }
@@ -265,6 +267,7 @@ impl ApiClient {
     }
 
     /// 批量标记（VI-5/FR-5，幂等）：返回 (added, alreadyMarked, unknown photoIds)
+    #[allow(dead_code)]
     pub async fn mark(
         &self,
         category_id: &str,
@@ -287,6 +290,7 @@ impl ApiClient {
     }
 
     /// 取消单张标记
+    #[allow(dead_code)]
     pub async fn unmark(&self, category_id: &str, photo_id: &str) -> Result<(), String> {
         let resp = self
             .http
@@ -530,6 +534,8 @@ impl ApiClient {
 }
 
 /// 查询参数值编码（等价 JS encodeURIComponent）
+#[allow(non_snake_case)]
+#[allow(non_snake_case)]
 fn encodeURIComponent(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
