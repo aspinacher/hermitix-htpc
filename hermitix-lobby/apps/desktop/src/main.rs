@@ -562,7 +562,7 @@ fn open_package_dialog(parent: &adw::ApplicationWindow, db: &Option<db_actor::Db
 
     let db_f = db.clone();
     let db_r = db.clone();
-    let list_f = list.clone();
+    let _list_f = list.clone();
     let status_f = status.clone();
     let list_r = list.clone();
     let status_r = status.clone();
@@ -1137,6 +1137,39 @@ fn build_ui(app: &adw::Application) {
         );
     }
 
+    // B2 自动登录：记住密码勾选态持久化；启动时凭据齐备则自动触发登录（失败仅提示，不清凭据）
+    {
+        let remember_auto = remember_btn.clone();
+        let button_auto = button.clone();
+        let status_auto = login_status.clone();
+        let username_auto = username.clone();
+        let password_auto = password.clone();
+        if let Some(enabled) = db.as_ref().and_then(|d| d.get_setting("remember_enabled")) {
+            remember_auto.set_active(enabled == "1");
+        }
+        let db_tog = db.clone();
+        remember_btn.connect_toggled(move |btn| {
+            if let Some(db) = db_tog.as_ref() {
+                let _ = db.set_setting("remember_enabled", if btn.is_active() { "1" } else { "0" });
+            }
+        });
+        if remember_auto.is_active() {
+            let btn_auto = button_auto.clone();
+            let status_now = status_auto.clone();
+            let user_entry = username_auto.clone();
+            let pass_entry = password_auto.clone();
+            glib::idle_add_local_once(move || {
+                let user_ok = !user_entry.text().trim().is_empty();
+                let pass_ok = !pass_entry.text().is_empty();
+                if user_ok && pass_ok {
+                    status_now.set_text("自动登录中…");
+                    btn_auto.emit_clicked();
+                }
+            });
+        }
+    }
+
+
     // ---- 库页 ----
     let lib_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let lib_header = gtk::HeaderBar::new();
@@ -1640,9 +1673,10 @@ fn build_ui(app: &adw::Application) {
                 let st_c = st_u.clone();
                 let btn_c = btn_u.clone();
                 let win_c = win_u.clone();
+                                    let db_d = db_c.clone();
                 crate::run_bg(
                     move || -> Result<(String, String, String), String> {
-                        let d = db_c.as_ref().ok_or_else(|| String::from("数据库不可用"))?;
+                        let d = db_d.as_ref().ok_or_else(|| String::from("数据库不可用"))?;
                         let base = d.get_setting("server_url").ok_or_else(|| String::from("未配置服务端地址"))?;
                         let token = hermit_platform::default_secret_store().get_secret("hermitix-lobby", "access_token").ok().flatten().filter(|t| !t.is_empty()).ok_or_else(|| String::from("未登录"))?;
                         let cat = hermit_sync::catalog::fetch_catalog(base.trim_end_matches('/'), &token)?;
@@ -1670,7 +1704,7 @@ fn build_ui(app: &adw::Application) {
                                     crate::run_bg(
                                         move || -> Result<std::path::PathBuf, String> {
                             let d = db_c.as_ref().ok_or_else(|| String::from("数据库不可用"))?;
-                            let base = d.get_setting("server_url").ok_or_else(|| String::from("未配置服务端地址"))?;
+                            let _base = d.get_setting("server_url").ok_or_else(|| String::from("未配置服务端地址"))?;
                             let token = hermit_platform::default_secret_store().get_secret("hermitix-lobby", "access_token").ok().flatten().filter(|t| !t.is_empty()).ok_or_else(|| String::from("未登录"))?;
                             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
                             let res = hermit_sync::downloader::download_and_verify_auth(&url, &sha256, &cancel, |_, _| {}, Some(&token))?;
@@ -1703,11 +1737,11 @@ fn build_ui(app: &adw::Application) {
                                                     let src = staging.to_string_lossy().replace("/", "\\");
                                                     let dst = exe_dir.to_string_lossy().replace("/", "\\");
                                                     let exe_name = exe.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                                                    let cmd = format!("@echo off
+                                                    let cmd = format!(r#"@echo off
 timeout /t 2 /nobreak >nul
 robocopy "{src}" "{dst}" /e /is /it >nul
-start "" "{dst}\\{exe_name}"
-del "%~f0"");
+start "" "{dst}\{exe_name}"
+del "%~f0""#);
                                                     let _ = std::fs::write(&script, cmd);
                                                     let dlg = adw::MessageDialog::builder().transient_for(&win_d).modal(true)
                                                         .heading("升级已就绪").body("点击「立即升级」将退出应用并在 2 秒后自动替换与重启")
@@ -1715,7 +1749,7 @@ del "%~f0"");
                                                     dlg.add_response("later", "稍后");
                                                     dlg.add_response("now", "立即升级");
                                                     dlg.set_response_appearance("now", adw::ResponseAppearance::Suggested);
-                                                    dlg.connect_response(Some("now"), move |_| {
+                                                    dlg.connect_response(Some("now"), move |_, _| {
                                                         let _ = std::process::Command::new("cmd").args(["/C", &script.to_string_lossy()]).spawn();
                                                         std::process::exit(0);
                                                     });
@@ -2051,7 +2085,7 @@ del "%~f0"");
     // GObject 引用计数：闭包捕获统一走 .clone()，避免 move 冲突
     let page_login_c = page_login.clone();
     let page_library_c = page_library.clone();
-    let page_home_c = page_home.clone();
+    let _page_home_c = page_home.clone();
     let page_settings_c = page_settings.clone();
     let page_register_c = page_register.clone();
     let page_emu_c = page_emu.clone();
@@ -2133,7 +2167,7 @@ del "%~f0"");
         });
     }
     let stack_back = stack.clone();
-    let last_for_back = last_page.clone();
+    let _last_for_back = last_page.clone();
     back_btn.connect_clicked(move |_| {
         stack_back.pop();
     });
@@ -2415,7 +2449,7 @@ del "%~f0"");
                         let pool_url = format!("sqlite://{}?mode=rwc", default_db_path().replace('\\', "/"));
                         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
                         let mut inserted = 0usize;
-                        let mut enqueued = 0usize;
+                        let enqueued = 0usize;
                         if let Ok(rt) = rt {
                             rt.block_on(async {
                                 let Ok(pool) = hermit_db::library::connect_wal(&pool_url).await else { return };
@@ -2819,7 +2853,7 @@ del "%~f0"");
                         scan_btn_add.set_sensitive(false);
                         let (ptx, prx) = std::sync::mpsc::channel::<UiScanEvent>();
                         let cancel = cancel_add.clone();
-                        let db_path = default_db_path();
+                        let _db_path = default_db_path();
                         let source_id = source_id.clone();
                         let dir_scan = dir_g.clone();
                         let db_scan2 = db_g.clone();
