@@ -97,6 +97,9 @@ topbar, .topbar, .viewer-bar {{ background: {card}; }}
 .headerbar {{ background: {card}; color: {ink}; }}
 .side-row:hover {{ background: {hover}; }}
 .selected-row {{ background: {sel}; }}
+.app-title-sm {{ font-size: 14px; font-weight: 700; color: {accent_soft}; letter-spacing: 1px; }}
+.hv-status {{ background: {card}; padding: 2px 10px; }}
+.hv-status label {{ font-size: 12px; color: {ink3}; }}
 .thumb-ph {{ background: {cell_bg}; border: 1px dashed {key_border}; border-radius: 8px; }}
 .thumb-ph label {{ font-size: 15px; font-weight: 600; color: {count_ink}; letter-spacing: 1px; }}
 .hv-sep {{ background: {border}; min-height: 1px; }}
@@ -115,6 +118,26 @@ topbar, .topbar, .viewer-bar {{ background: {card}; }}
 .hv-mark-dot {{ border-radius: 3px; background: {accent}; }}
 .hv-search {{ flex: 0 1 240px; background: {input_bg}; border: 1px solid {input_border}; border-radius: 8px; padding: 7px 10px; color: {input_ink}; font-size: 13px; }}
 .hv-search:focus {{ border-color: {accent}; }}
+
+/* 弹出菜单（账号/视图/右键/筛选/目标分类）：跟随主题暗底，修复默认白底致菜单文字不可见 */
+popover > contents {{ background-color: {card}; border: 1px solid {border}; border-radius: 10px; padding: 4px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }}
+popover > contents arrow {{ background-color: {card}; border: 1px solid {border}; }}
+popover > contents label {{ color: {ink}; }}
+popover > contents list {{ background: transparent; }}
+.hv-menu {{ background: transparent; }}
+.hv-menu row {{ background: transparent; border-radius: 6px; }}
+.hv-menu row:hover {{ background: {hover}; }}
+.hv-menu row:active {{ background: {sel}; }}
+.hv-menu row label {{ color: {ink}; font-size: 14px; }}
+.hv-menu row:disabled label {{ color: {count_ink}; }}
+/* 批量选择：卡片勾选态 + 角标 + 选择栏 */
+.photo-card {{ border: 2px solid transparent; border-radius: 10px; padding: 4px; }}
+.photo-card.sel-on {{ border-color: {accent}; background: {sel}; }}
+.sel-badge {{ min-width: 22px; min-height: 22px; margin: 6px; border-radius: 11px; background: rgba(15, 23, 42, 0.6); border: 2px solid {count_ink}; font-size: 13px; font-weight: 700; }}
+.sel-badge.sel-on {{ background: {accent_btn}; border-color: {accent_btn}; color: #ffffff; }}
+.sel-bar {{ background: {card}; border-bottom: 1px solid {border}; padding: 6px 10px; }}
+.sel-bar label {{ font-size: 13px; }}
+.sel-bar button {{ margin-right: 4px; }}
 "#, bg = p.bg, card = p.card, hover = p.hover, sel = p.sel, border = p.border,
         ink = p.ink, ink2 = p.ink2, ink3 = p.ink3, accent_soft = p.accent_soft,
         accent = p.accent, accent_btn = p.accent_btn, input_bg = p.input_bg,
