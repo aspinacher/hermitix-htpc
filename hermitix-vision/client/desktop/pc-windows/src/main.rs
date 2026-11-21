@@ -1,6 +1,7 @@
 mod api_client;
 mod auth;
 mod cache;
+mod config;
 
 #[cfg(feature = "gui")]
 mod gui;

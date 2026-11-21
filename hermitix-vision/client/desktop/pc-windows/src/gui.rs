@@ -8,6 +8,7 @@
 use crate::api_client::{ApiClient, Annotation, Category, Photo};
 use crate::auth;
 use crate::cache;
+use crate::config;
 
 use gtk4 as gtk;
 use gtk::gdk;
@@ -198,6 +199,10 @@ struct AppState {
     picture_map: Rc<RefCell<HashMap<String, gtk::Picture>>>,
     stack: gtk::Stack,
     grid: FlowBox,
+    keymap_list: ListBox,
+    cat_entry: Entry,
+    categories_state: Rc<RefCell<Vec<Category>>>,
+    keymap: Rc<RefCell<HashMap<char, String>>>,
     tx: async_channel::Sender<UiMsg>,
 }
 
@@ -476,6 +481,130 @@ impl AppState {
             });
         });
     }
+
+    /// 键位 → 分类名（显示用）
+    fn keymap_label(&self, key: char) -> String {
+        let map = self.keymap.borrow();
+        match map.get(&key) {
+            Some(cid) => {
+                let cats = self.categories_state.borrow();
+                let name = cats
+                    .iter()
+                    .find(|c| c.id == *cid)
+                    .map(|c| c.name.clone())
+                    .unwrap_or_else(|| "?".into());
+                format!("{} → {}", key, name)
+            }
+            None => format!("{} → (空)", key),
+        }
+    }
+
+    /// 重建键位侧栏行（点击=循环切换绑定：分类1→分类2→…→空→分类1）
+    fn render_keymap(&self) {
+        self.keymap_list.remove_all();
+        let keys: Vec<char> = "123456789".chars().collect();
+        for key in keys {
+            let label_txt = self.keymap_label(key);
+            let row = Label::new(Some(&label_txt));
+            row.set_xalign(0.0);
+            row.set_margin_start(6);
+            row.add_css_class("side-row");
+            let lb = ListBoxRow::new();
+            lb.set_child(Some(&row));
+            let st = self.clone();
+            lb.connect_activate(move |_| {
+                let cats = st.categories_state.borrow().clone();
+                let mut map = st.keymap.borrow_mut();
+                let current = map.get(&key).cloned();
+                let next = match &current {
+                    None => cats.first().map(|c| c.id.clone()),
+                    Some(cur) => {
+                        let idx = cats.iter().position(|c| c.id == *cur);
+                        match idx {
+                            Some(i) if i + 1 < cats.len() => Some(cats[i + 1].id.clone()),
+                            _ => None,
+                        }
+                    }
+                };
+                match next {
+                    Some(id) => {
+                        map.insert(key, id);
+                    }
+                    None => {
+                        map.remove(&key);
+                    }
+                }
+                config::save_keymap(&map);
+                drop(map);
+                st.render_keymap();
+            });
+            self.keymap_list.append(&lb);
+        }
+    }
+
+    /// 数字键标记（FR-5/VC-6）：add=加入（幂等）；!add=移出（Shift+数字）
+    fn mark_keys(&self, key: char, add: bool, ids: Vec<String>) {
+        if ids.is_empty() {
+            self.ui.hint.set_text("先选中图片（点击/框选/Ctrl+A）或进入查看器");
+            return;
+        }
+        let cid = self.keymap.borrow().get(&key).cloned();
+        let Some(cid) = cid else {
+            self.ui.hint.set_text(&format!("数字键 {} 未绑定分类（侧栏键位区点击绑定）", key));
+            return;
+        };
+        let cname = self
+            .categories_state
+            .borrow()
+            .iter()
+            .find(|c| c.id == cid)
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
+        let Some(client) = self.client.borrow().clone() else { return };
+        let filter = self.filter.borrow().clone();
+        let tx = self.tx.clone();
+        self.ui.hint.set_text(&format!(
+            "{}「{}」：{} 张…",
+            if add { "标记" } else { "移出" },
+            cname,
+            ids.len()
+        ));
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            rt.block_on(async move {
+                if add {
+                    match client.mark(&cid, &ids).await {
+                        Ok((added, already, unknown)) => {
+                            let _ = tx.try_send(UiMsg::LibraryStatus(format!(
+                                "已加入「{}」：+{} 幂等重复 {} 未知 {}",
+                                cname,
+                                added,
+                                already,
+                                unknown.len()
+                            )));
+                        }
+                        Err(e) => {
+                            let _ = tx.try_send(UiMsg::LibraryStatus(format!("标记失败：{}", e)));
+                            return;
+                        }
+                    }
+                } else {
+                    let mut ok = 0usize;
+                    for id in &ids {
+                        if client.unmark(&cid, id).await.is_ok() {
+                            ok += 1;
+                        }
+                    }
+                    let _ = tx.try_send(UiMsg::LibraryStatus(format!("已移出「{}」：{}", cname, ok)));
+                }
+                // 刷新计数与网格（标记结果立即可见）
+                spawn_load_library(client, filter, tx);
+            });
+        });
+    }
 }
 
 fn region_of(annos: &[Annotation], id: &str) -> Option<(f64, f64, f64, f64)> {
@@ -571,8 +700,10 @@ pub fn build_ui(app: &Application) {
     top_status.set_hexpand(true);
     top_status.set_xalign(0.0);
     let refresh_btn = Button::with_label("刷新");
+    let select_all_btn = Button::with_label("全选");
     topbar.append(&top_title);
     topbar.append(&top_status);
+    topbar.append(&select_all_btn);
     topbar.append(&refresh_btn);
 
     let side = GtkBox::new(gtk::Orientation::Vertical, 6);
@@ -599,8 +730,25 @@ pub fn build_ui(app: &Application) {
     side.append(&dates_title);
     side.append(&dates_scroll);
 
+    let km_title = Label::new(Some("键位 1-9（VC-8，点击行循环绑定）"));
+    km_title.add_css_class("list-title");
+    km_title.set_wrap(true);
+    let keymap_list = ListBox::new();
+    let km_scroll = ScrolledWindow::builder().child(&keymap_list).height_request(120).build();
+    side.append(&km_title);
+    side.append(&km_scroll);
+
+    let cat_entry = Entry::new();
+    cat_entry.set_placeholder_text(Some("新分类名（FR-4）"));
+    let cat_add_btn = Button::with_label("+ 建分类");
+    let cat_add_row = GtkBox::new(gtk::Orientation::Horizontal, 4);
+    cat_add_row.append(&cat_entry);
+    cat_add_row.append(&cat_add_btn);
+    side.append(&cat_add_row);
+
     let grid = FlowBox::new();
     grid.set_selection_mode(gtk::SelectionMode::Multiple);
+    grid.set_property("enable-rubberband", true);
     grid.set_min_children_per_line(4);
     grid.set_max_children_per_line(12);
     grid.set_column_spacing(10);
@@ -732,6 +880,10 @@ pub fn build_ui(app: &Application) {
         picture_map: Rc::new(RefCell::new(HashMap::new())),
         stack: stack.clone(),
         grid: grid.clone(),
+        keymap_list: keymap_list.clone(),
+        cat_entry: cat_entry.clone(),
+        categories_state: Rc::new(RefCell::new(Vec::new())),
+        keymap: Rc::new(RefCell::new(config::load_keymap())),
         tx: {
             // 占位，稍后替换（tx 在下方创建）
             async_channel::unbounded::<UiMsg>().0
@@ -760,6 +912,14 @@ pub fn build_ui(app: &Application) {
                     spawn_load_library(client, f, st_loop.tx.clone());
                 }
                 UiMsg::Library { dates, categories } => {
+                    // 分类状态 + 键位默认（按创建顺序补 1-9）
+                    *st_loop.categories_state.borrow_mut() = categories.clone();
+                    {
+                        let mut map = st_loop.keymap.borrow_mut();
+                        config::ensure_defaults(&mut map, &categories);
+                        config::save_keymap(&map);
+                    }
+                    st_loop.render_keymap();
                     for d in &dates {
                         let row = Label::new(Some(d));
                         row.set_xalign(0.0);
@@ -941,6 +1101,14 @@ pub fn build_ui(app: &Application) {
         });
     });
 
+    // ---------- 全选按钮（VC-7） ----------
+    {
+        let grid_sa = grid.clone();
+        select_all_btn.connect_clicked(move |_| {
+            grid_sa.select_all();
+        });
+    }
+
     // ---------- 刷新按钮 ----------
     let refresh_client = st.client.clone();
     let refresh_filter = st.filter.clone();
@@ -951,6 +1119,38 @@ pub fn build_ui(app: &Application) {
             spawn_load_library(client, f, refresh_tx.clone());
         }
     });
+
+    // ---------- 新建分类（FR-4） ----------
+    {
+        let st_ca = st.clone();
+        cat_add_btn.connect_clicked(move |_| {
+            let name = st_ca.cat_entry.text().trim().to_string();
+            if name.is_empty() {
+                st_ca.ui.hint.set_text("分类名不能为空");
+                return;
+            }
+            let Some(client) = st_ca.client.borrow().clone() else { return };
+            let filter = st_ca.filter.borrow().clone();
+            let tx = st_ca.tx.clone();
+            std::thread::spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("tokio runtime");
+                rt.block_on(async move {
+                    match client.create_category(&name, None).await {
+                        Ok(_) => {
+                            spawn_load_library(client, filter, tx);
+                        }
+                        Err(e) => {
+                            let _ = tx.try_send(UiMsg::LibraryStatus(format!("建分类失败：{}", e)));
+                        }
+                    }
+                });
+            });
+            st_ca.cat_entry.set_text("");
+        });
+    }
 
     // ---------- 侧栏行激活重载 ----------
     install_click_reload(&cats_list, st.client.clone(), st.filter.clone(), tx.clone());
@@ -1034,7 +1234,7 @@ pub fn build_ui(app: &Application) {
     let zoom_label_key = zoom_label.clone();
     let ek = EventControllerKey::new();
     window.add_controller(ek.clone());
-    ek.connect_key_pressed(move |_, key, _, _| {
+    ek.connect_key_pressed(move |_, key, _, state| {
         let in_viewer = st_key.stack.visible_child_name().as_deref() == Some("viewer");
         if !in_viewer {
             return glib::Propagation::Proceed;
@@ -1074,6 +1274,37 @@ pub fn build_ui(app: &Application) {
                 st_key.ui.entry.grab_focus();
                 st_key.ui.hint.set_text("整图批注：输入内容后 Enter 保存");
                 glib::Propagation::Stop
+            }
+            gdk::Key::_1 | gdk::Key::_2 | gdk::Key::_3 | gdk::Key::_4 | gdk::Key::_5
+            | gdk::Key::_6 | gdk::Key::_7 | gdk::Key::_8 | gdk::Key::_9 => {
+                // 输入框聚焦时不抢数字键
+                let entry_focused = st_key.ui.entry.has_focus() || st_key.cat_entry.has_focus();
+                if entry_focused {
+                    return glib::Propagation::Proceed;
+                }
+                let digit = match key {
+                    gdk::Key::_1 => '1', gdk::Key::_2 => '2', gdk::Key::_3 => '3',
+                    gdk::Key::_4 => '4', gdk::Key::_5 => '5', gdk::Key::_6 => '6',
+                    gdk::Key::_7 => '7', gdk::Key::_8 => '8', _ => '9',
+                };
+                let add = !state.contains(gdk::ModifierType::SHIFT_MASK);
+                let ids: Vec<String> = if in_viewer {
+                    let id = st_key.viewer.borrow().current_id.clone();
+                    if id.is_empty() { Vec::new() } else { vec![id] }
+                } else {
+                    st_key.grid.selected_children().iter()
+                        .filter_map(|c| st_key.photos.borrow().get(c.index() as usize).map(|p| p.id.clone()))
+                        .collect()
+                };
+                st_key.mark_keys(digit, add, ids);
+                glib::Propagation::Stop
+            }
+            gdk::Key::a => {
+                if state.contains(gdk::ModifierType::CONTROL_MASK) && !in_viewer {
+                    st_key.grid.select_all();
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
             }
             _ => glib::Propagation::Proceed,
         }

@@ -209,6 +209,58 @@ impl ApiClient {
         Ok(serde_json::from_value(data).map_err(|e| format!("批注解析失败：{}", e))?)
     }
 
+    /// 批量标记（VI-5/FR-5，幂等）：返回 (added, alreadyMarked, unknown photoIds)
+    pub async fn mark(
+        &self,
+        category_id: &str,
+        photo_ids: &[String],
+    ) -> Result<(i64, i64, Vec<String>), String> {
+        let data = self
+            .send_json(
+                reqwest::Method::POST,
+                &format!("/api/vision/categories/{}/photos", category_id),
+                serde_json::json!({ "photoIds": photo_ids }),
+            )
+            .await?;
+        let added = data["added"].as_i64().unwrap_or(0);
+        let already = data["alreadyMarked"].as_i64().unwrap_or(0);
+        let unknown = data["unknown"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
+            .unwrap_or_default();
+        Ok((added, already, unknown))
+    }
+
+    /// 取消单张标记
+    pub async fn unmark(&self, category_id: &str, photo_id: &str) -> Result<(), String> {
+        let resp = self
+            .http
+            .delete(format!(
+                "{}/api/vision/categories/{}/photos/{}",
+                self.base, category_id, photo_id
+            ))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .await
+            .map_err(|e| format!("请求失败：{}", e))?;
+        if !resp.status().is_success() {
+            return Err(format!("取消标记失败：HTTP {}", resp.status()));
+        }
+        Ok(())
+    }
+
+    /// 新建分类（FR-4）
+    pub async fn create_category(&self, name: &str, color: Option<&str>) -> Result<Category, String> {
+        let mut payload = serde_json::json!({ "name": name });
+        if let Some(c) = color {
+            payload["color"] = serde_json::json!(c);
+        }
+        let data = self
+            .send_json(reqwest::Method::POST, "/api/vision/categories", payload)
+            .await?;
+        Ok(serde_json::from_value(data).map_err(|e| format!("分类解析失败：{}", e))?)
+    }
+
     /// 修改批注正文
     pub async fn update_annotation(&self, annotation_id: &str, body: &str) -> Result<Annotation, String> {
         let data = self
