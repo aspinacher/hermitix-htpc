@@ -20,6 +20,7 @@ use crate::ui::player_page::PlayerPage;
 
 use gtk4 as gtk;
 use gtk::gdk;
+use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{

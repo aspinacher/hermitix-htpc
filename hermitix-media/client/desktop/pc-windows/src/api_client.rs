@@ -107,4 +107,49 @@ impl ApiClient {
             .await?;
         Ok(resp.text().await?)
     }
+    /// EN/CL-2：POST /api/media/upload —— raw body 中转上传（服务端负责入库与登记）
+    pub async fn upload(
+        &self,
+        object_key: &str,
+        title: &str,
+        content_type: &str,
+        bytes: Vec<u8>,
+    ) -> Result<(), String> {
+        let url = format!(
+            "{}/api/media/upload?object_key={}&title={}&content_type={}",
+            self.base_url,
+            urlencode(object_key),
+            urlencode(title),
+            urlencode(content_type)
+        );
+        let mut req = self
+            .client
+            .post(&url)
+            .header("Content-Type", "application/octet-stream")
+            .body(bytes);
+        if let Some(t) = &self.token {
+            req = req.bearer_auth(t);
+        }
+        let resp = req.send().await.map_err(|e| format!("请求失败：{}", e))?;
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        if !status.is_success() {
+            return Err(format!("HTTP {}: {}", status.as_u16(), text));
+        }
+        Ok(())
+    }
+}
+
+/// Rust 无 encodeURIComponent：按字节做 %XX（字母数字与 -_.~ 直通）
+fn urlencode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 2);
+    for b in s.as_bytes() {
+        let c = *b as char;
+        if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' || c == '~' {
+            out.push(c);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
 }
