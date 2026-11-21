@@ -335,6 +335,7 @@ final class MediaEndpoints {
         }
         if ("true".equalsIgnoreCase(e.request().queryParams().getOrDefault("purge_object", "false"))) {
             c.storage().delete(item.getObjectKey());
+            c.storage().deletePrefix("transcode/" + item.getId() + "/");
         }
         c.data().mapper(MediaItemMapper.class).deleteById(id);
         Map<String, Object> out = new LinkedHashMap<>();

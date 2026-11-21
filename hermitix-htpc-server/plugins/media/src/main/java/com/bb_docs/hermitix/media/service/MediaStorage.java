@@ -25,6 +25,9 @@ public interface MediaStorage {
     /** 播放直链（自定义 TTL 秒） */
     String presignGet(String key, long ttlSeconds);
 
+    /** SE-9 打磨：删除前缀下全部对象（删媒体清理孤儿转码产物）；返回删除数 */
+    int deletePrefix(String prefix);
+
     /** SE-9：服务端自用内网预签名直链（ffmpeg 转码输入走 s3.endpoint 容器内地址） */
     String presignGetInternal(String key, long ttlSeconds);
 

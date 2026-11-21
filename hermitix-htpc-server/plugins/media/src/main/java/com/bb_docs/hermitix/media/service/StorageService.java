@@ -264,6 +264,16 @@ public class StorageService implements MediaStorage, AutoCloseable {
         log.info("已删除对象 key={}", key);
     }
 
+    /** SE-9 打磨：删除前缀下全部对象（删媒体时清理 transcode/{itemId}/ 孤儿产物） */
+    public int deletePrefix(String prefix) {
+        int n = 0;
+        for (S3Object o : listKeys(prefix, 1000)) {
+            delete(o.key());
+            n++;
+        }
+        return n;
+    }
+
     public long size(String key) {
         return head(key).map(HeadObjectResponse::contentLength).orElse(-1L);
     }
