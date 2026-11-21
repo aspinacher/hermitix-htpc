@@ -268,6 +268,7 @@ impl ApiClient {
 
     /// 批量标记（VI-5/FR-5，幂等）：返回 (added, alreadyMarked, unknown photoIds)
     #[allow(dead_code)]
+    #[allow(dead_code)]
     pub async fn mark(
         &self,
         category_id: &str,
@@ -290,6 +291,7 @@ impl ApiClient {
     }
 
     /// 取消单张标记
+    #[allow(dead_code)]
     #[allow(dead_code)]
     pub async fn unmark(&self, category_id: &str, photo_id: &str) -> Result<(), String> {
         let resp = self

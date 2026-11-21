@@ -30,8 +30,6 @@ use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-const CELL_W: i32 = 150;
-const CELL_H: i32 = 110;
 const PAGE_SIZE: u32 = 300;
 const ZOOM_STEP: f64 = 1.25;
 
@@ -245,8 +243,10 @@ struct AppState {
     sel_count: Label,
     sel_target_label: Label,
     sel_target_pop: gtk::Popover,
+    #[allow(dead_code)]
     sel_filter_label: Label,
     sel_filter_rows: Rc<RefCell<Vec<(u8, ListBoxRow, Label, String)>>>,
+    #[allow(dead_code)]
     sel_join_btn: Button,
     // v2 图库/标签
     current_gallery: Rc<RefCell<String>>,
@@ -260,6 +260,7 @@ struct AppState {
 }
 
 impl AppState {
+    #[allow(dead_code)]
     fn current_photo(&self) -> Option<Photo> {
         let v = self.viewer.borrow();
         self.photos.borrow().get(v.index).cloned()
@@ -1136,7 +1137,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let _list_box_loop = list_box.clone();
     let top_status_loop = top_status.clone();
     let zoom_label_loop = zoom_label.clone();
-    let view_cell_w_tx = view_cell_w.clone();
+    let _view_cell_w_tx = view_cell_w.clone();
     glib::spawn_future_local(async move {
         while let Ok(msg) = rx.recv().await {
             match msg {
@@ -1512,7 +1513,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     // ---------- 侧栏折叠 ----------
     {
         let sb_side = side.clone();
-        let sb_btn = sidebar_btn.clone();
+        let _sb_btn = sidebar_btn.clone();
         sidebar_btn.connect_clicked(move |_| {
             let vis = !sb_side.is_visible();
             sb_side.set_visible(vis);
@@ -1524,7 +1525,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         let ex_st = st.clone();
         let ex_tx = tx.clone();
         let run_export: Rc<dyn Fn()> = Rc::new(move || {
-            let selected: Vec<String> = ex_st.grid.selected_children().iter().filter_map(|fc| {
+            let _selected: Vec<String> = ex_st.grid.selected_children().iter().filter_map(|fc| {
                 fc.child().and_then(|c| c.dynamic_cast::<gtk::FlowBoxChild>().ok())
             }).filter_map(|_| None).collect();
             // 直接用 photos 里选中的：FlowBoxChild 与 photo 顺序对应（replace 后按 items 顺序 append）
@@ -1889,6 +1890,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     }
 
     // ---------- 全屏（F 键 / 沉浸模式） ----------
+    #[allow(dead_code)]
     fn toggle_immersive(st: &AppState) {
         let imm = !st.viewer.borrow().immersive;
         st.viewer.borrow_mut().immersive = imm;
