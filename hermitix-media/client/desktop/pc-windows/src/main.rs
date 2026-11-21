@@ -2,6 +2,14 @@
 
 mod api_client;
 mod auth;
+#[cfg(feature = "gui")]
+mod gui;
+#[cfg(feature = "gui")]
+mod i18n;
+#[cfg(feature = "gui")]
+mod theme;
+#[cfg(feature = "gui")]
+mod ui;
 mod cache;
 mod cli;
 mod discovery;
@@ -9,12 +17,6 @@ mod library;
 mod player;
 mod qr;
 mod transcode;
-
-#[cfg(feature = "gui")]
-mod gui;
-#[cfg(feature = "gui")]
-mod ui;
-
 /// 单实例锁地址（避开 vision 的 47830）
 #[cfg(feature = "gui")]
 const SINGLE_INSTANCE_ADDR: &str = "127.0.0.1:47831";

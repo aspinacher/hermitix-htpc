@@ -78,33 +78,15 @@ pub fn run(external: async_channel::Receiver<ExternalMsg>) {
 fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     // ---------- 控件 ----------
 
-    // ---------- EN 全局深色主题（与 Web 控制台一致的视觉语言） ----------
-    let css = gtk::CssProvider::new();
-    let css_data: &str = r#"
-        window { background: #0b1220; }
-        /* 登录页：全窗口左右分栏（左品牌 55% + 右表单 45%） */
-        .brand-pane { background: #0e1a33; }
-        .brand-title { font-size: 40px; font-weight: 800; color: #7dd3fc; letter-spacing: 4px; }
-        .brand-tag { font-size: 17px; color: #94a3b8; margin-top: 14px; }
-        .brand-feat { font-size: 15px; color: #cbd5e1; margin-top: 8px; }
-        .form-pane { background: #0b1220; }
-        .form-title { font-size: 24px; font-weight: 700; color: #e2e8f0; }
-        .field-label { font-size: 15px; color: #94a3b8; margin-top: 16px; }
-        entry { font-size: 16px; padding: 11px 12px; min-height: 40px; }
-        .primary-btn { background: #0ea5e9; color: #ffffff; padding: 12px 20px; border-radius: 8px; font-size: 16px; font-weight: 700; margin-top: 20px; }
-        .status-label { font-size: 14px; color: #fbbf24; margin-top: 12px; }
-        .hint-label { font-size: 13px; color: #64748b; }
-        /* 媒体库：同步亮字大字（可读性） */
-        .status-label, label { color: #e2e8f0; }
-        .app-title { font-size: 26px; font-weight: 700; color: #7dd3fc; }
-        button { font-size: 15px; }
-    "#;
-    css.load_from_data(css_data);
-    gtk::style_context_add_provider_for_display(
-        &gdk::Display::default().expect("无默认显示器"),
-        &css,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
+    // U1/U2：i18n 初始化（偏好 lang）+ 皮肤应用（偏好 theme）
+    crate::i18n::init_table();
+    if let Some(l) = cache::get_pref("lang") {
+        crate::i18n::set_lang(crate::i18n::Lang::from_str(&l));
+    }
+    let cur_theme = crate::theme::Theme::from_str(
+        &cache::get_pref("theme").unwrap_or_else(|| "dark".to_string()));
+    crate::theme::apply_theme(cur_theme);
+
 
     // ---------- EN 登录页（账密为主，扫码为次） ----------
     let login_card = GtkBox::new(gtk::Orientation::Vertical, 4);
@@ -223,6 +205,58 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     actions.append(&play_btn);
     actions.append(&transcode_btn);
 
+    // U3 账号菜单（语言/皮肤/登出）：PopoverMenu 轻量实现
+    let account_btn = gtk::MenuButton::new();
+    account_btn.set_label(&format!("{} ▾", crate::i18n::tr("account")));
+    account_btn.set_always_show_arrow(true);
+    let account_pop = gtk::Popover::new();
+    let pop_box = GtkBox::new(gtk::Orientation::Vertical, 2);
+    pop_box.set_margin_top(6);
+    pop_box.set_margin_bottom(6);
+    pop_box.set_margin_start(4);
+    pop_box.set_margin_end(4);
+    let lang_row = gtk::ListBox::new();
+    lang_row.add_css_class("hv-menu");
+    let lang_row_item = gtk::ListBoxRow::new();
+    let lang_label = gtk::Label::new(Some(&format!(
+        "{}: {}",
+        crate::i18n::tr("lang_menu"),
+        crate::i18n::current().label()
+    )));
+    lang_label.set_xalign(0.0);
+    lang_label.set_margin_start(10);
+    lang_label.set_margin_end(10);
+    lang_label.set_margin_top(4);
+    lang_label.set_margin_bottom(4);
+    lang_row_item.set_child(Some(&lang_label));
+    lang_row.append(&lang_row_item);
+    let theme_row = gtk::ListBox::new();
+    theme_row.add_css_class("hv-menu");
+    let theme_row_item = gtk::ListBoxRow::new();
+    let theme_label = gtk::Label::new(Some(&format!(
+        "{}: {}",
+        crate::i18n::tr("theme_menu"),
+        cur_theme.label()
+    )));
+    theme_label.set_xalign(0.0);
+    theme_label.set_margin_start(10);
+    theme_label.set_margin_end(10);
+    theme_label.set_margin_top(4);
+    theme_label.set_margin_bottom(4);
+    theme_row_item.set_child(Some(&theme_label));
+    theme_row.append(&theme_row_item);
+    let logout_btn = gtk::Button::with_label(&crate::i18n::tr("logout"));
+    logout_btn.set_has_frame(false);
+    logout_btn.set_margin_start(6);
+    logout_btn.set_margin_end(6);
+    logout_btn.set_margin_top(2);
+    logout_btn.set_margin_bottom(2);
+    pop_box.append(&lang_row);
+    pop_box.append(&theme_row);
+    pop_box.append(&logout_btn);
+    account_pop.set_child(Some(&pop_box));
+    account_btn.set_popover(Some(&account_pop));
+    actions.append(&account_btn);
     // 主界面（登录成功后显示；EN 重构：从 root 更名并移出登录控件）
     let root = GtkBox::new(gtk::Orientation::Vertical, 8);
     root.set_margin_top(10);
@@ -759,15 +793,43 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         refresh_btn.emit_clicked();
     }
 
-    // B2 自动登录：记住的 token 直接进主界面并拉取媒体库（token 失效时接口报 401 → 状态栏提示，回登录页手动重登）
-    if let Some(saved_token) = cache::last_token() {
-        if !saved_token.is_empty() && !server_entry.text().trim().is_empty() {
-            *token.borrow_mut() = Some(saved_token);
-            *base.borrow_mut() = server_entry.text().trim().to_string();
-            stack.set_visible_child_name("main");
-            status.set_text("已自动登录（使用记住的凭据）");
-            refresh_btn.emit_clicked();
-        }
+
+    // U3 账号菜单行为：语言切换（持久化+标签更新）/ 皮肤切换（即时应用+持久化）/ 登出（清凭据回登录页）
+    {
+        let status_lang = status.clone();
+        let status_theme = status.clone();
+        let status_logout = status.clone();
+        let token_logout = token.clone();
+        let stack_logout = stack.clone();
+        let lang_label_acc = lang_label.clone();
+        let theme_label_acc = theme_label.clone();
+        let pop_lang = account_pop.clone();
+        let pop_theme = account_pop.clone();
+        let pop_logout = account_pop.clone();
+        lang_row_item.connect_activate(move |_| {
+            status_lang.set_text(&crate::i18n::tr("lang_switched"));
+            pop_lang.popdown();
+            let next = crate::i18n::current().next();
+            crate::i18n::set_lang(next);
+            cache::set_pref("lang", next.as_str());
+            lang_label_acc.set_text(&format!("{}: {}", crate::i18n::tr("lang_menu"), next.label()));
+            status_lang.set_text(&crate::i18n::tr("lang_switched"));
+        });
+        theme_row_item.connect_activate(move |_| {
+            let next = cur_theme.next();
+            crate::theme::apply_theme(next);
+            cache::set_pref("theme", next.as_str());
+            theme_label_acc.set_text(&format!("{}: {}", crate::i18n::tr("theme_menu"), next.label()));
+            status_theme.set_text(&crate::i18n::tr("theme_switched"));
+            pop_theme.popdown();
+        });
+        logout_btn.connect_clicked(move |_| {
+            cache::clear_token();
+            *token_logout.borrow_mut() = None;
+            pop_logout.popdown();
+            stack_logout.set_visible_child_name("login");
+            status_logout.set_text(&crate::i18n::tr("logged_out"));
+        });
     }
 
     // EN：第二实例唤起（TCP 锁转发 Present 消息 → present 窗口）

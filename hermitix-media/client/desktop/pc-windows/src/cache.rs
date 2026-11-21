@@ -80,3 +80,23 @@ pub fn clear_token() {
         let _ = conn.execute("DELETE FROM cfg WHERE key = ?1", params![LAST_TOKEN]);
     }
 }
+
+/// 通用偏好读写（lang/theme 等小配置项，B5/U1/U2 持久化）
+pub fn set_pref(key: &str, value: &str) {
+    if let Some(conn) = open() {
+        let _ = conn.execute(
+            "INSERT OR REPLACE INTO cfg (key, value) VALUES (?1, ?2)",
+            params![key, value],
+        );
+    }
+}
+
+pub fn get_pref(key: &str) -> Option<String> {
+    let conn = open()?;
+    conn.query_row(
+        "SELECT value FROM cfg WHERE key = ?1",
+        params![key],
+        |row| row.get::<_, String>(0),
+    )
+    .ok()
+}
