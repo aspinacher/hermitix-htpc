@@ -62,4 +62,35 @@
     <select id="countByName" resultType="long">
         SELECT COUNT(*) FROM vision_gallery WHERE owner_id = #{ownerId} AND name = #{name}
     </select>
+    <delete id="deleteAnnotationsByGallery">
+        DELETE FROM vision_annotation WHERE photo_id IN (SELECT id FROM vision_photo WHERE gallery_id = #{galleryId})
+    </delete>
+
+    <delete id="deletePhotoLinksByGallery">
+        DELETE FROM vision_photo_category WHERE photo_id IN (SELECT id FROM vision_photo WHERE gallery_id = #{galleryId})
+    </delete>
+
+    <delete id="deleteAlbumPhotosByGallery">
+        DELETE FROM vision_album_photo WHERE photo_id IN (SELECT id FROM vision_photo WHERE gallery_id = #{galleryId})
+    </delete>
+
+    <delete id="deletePhotoTagLinksByGallery">
+        DELETE FROM vision_photo_tag WHERE tag_id IN (SELECT id FROM vision_tag WHERE gallery_id = #{galleryId})
+    </delete>
+
+    <delete id="deleteTagsByGallery">
+        DELETE FROM vision_tag WHERE gallery_id = #{galleryId}
+    </delete>
+
+    <delete id="deletePhotosByGallery">
+        DELETE FROM vision_photo WHERE gallery_id = #{galleryId}
+    </delete>
+
+    <delete id="deleteCategoriesByGallery">
+        DELETE FROM vision_category WHERE gallery_id = #{galleryId}
+    </delete>
+
+    <delete id="deleteMembers">
+        DELETE FROM vision_gallery_member WHERE gallery_id = #{galleryId}
+    </delete>
 </mapper>
