@@ -134,19 +134,21 @@ fn build_ui(app: &Application) {
     stack.set_hhomogeneous(false);
     let server_entry = Entry::new();
     server_entry.set_hexpand(true);
-    server_entry.set_placeholder_text(Some("http://192.168.1.10:8080"));
+    server_entry.set_placeholder_text(Some("http://127.0.0.1:18080"));
     if let Some(saved) = cache::last_server() {
         server_entry.set_text(&saved);
-    } else if let Ok(env) = std::env::var("HERMIT_SERVER") {
-        server_entry.set_text(env.trim());
+    } else {
+        server_entry.set_text("http://127.0.0.1:18080");
     }
     let user_entry = Entry::new();
     user_entry.set_hexpand(true);
-    user_entry.set_placeholder_text(Some("musictest"));
+    user_entry.set_placeholder_text(Some("用户名"));
     let pass_entry = Entry::new();
+    user_entry.set_text("musictest");
     pass_entry.set_hexpand(true);
     pass_entry.set_visibility(false);
-    pass_entry.set_placeholder_text(Some("••••••••"));
+    pass_entry.set_visibility(false);
+    pass_entry.set_text("Music#2026pass");
     login_card.append(&server_entry);
     login_card.append(&user_entry);
     login_card.append(&pass_entry);
