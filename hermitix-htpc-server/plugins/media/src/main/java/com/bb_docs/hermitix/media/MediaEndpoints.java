@@ -354,7 +354,21 @@ final class MediaEndpoints {
         out.put("media_id", item.getId());
         out.put("object_key", item.getObjectKey());
         out.put("url", c.storage().presignGet(item.getObjectKey(), c.cfg().s3PresignTtl()));
-        out.put("proxy_url", "/api/media/" + item.getId() + "/stream");
+        // SE-9 打磨：存在 DONE 转码任务时，proxy_url 指向转码产物（HLS 经代理改写分片），播放走低码率流
+        String proxyUrl = "/api/media/" + item.getId() + "/stream";
+        String doneProfile = null;
+        for (com.bb_docs.hermitix.media.model.TranscodeTask t : c.data().mapper(com.bb_docs.hermitix.media.mapper.TranscodeMapper.class).findByItem(item.getId())) {
+            if (com.bb_docs.hermitix.media.model.TranscodeTask.DONE.equals(t.getStatus()) && t.getOutputKey() != null && t.getOutputKey().endsWith(".m3u8")) {
+                doneProfile = t.getProfile();
+                break;
+            }
+        }
+        if (doneProfile != null) {
+            proxyUrl = proxyUrl + "?profile=" + doneProfile;
+            out.put("transcode_available", true);
+            out.put("transcode_profile", doneProfile);
+        }
+        out.put("proxy_url", proxyUrl);
         out.put("expires_at", Instant.now().plusSeconds(c.cfg().s3PresignTtl()).toString());
         MediaReply.json(e.response(), out);
     }
@@ -363,6 +377,71 @@ final class MediaEndpoints {
         MediaItem item = c.data().mapper(MediaItemMapper.class).findById(e.request().pathVar("id"));
         if (item == null) {
             MediaReply.notFound(e.response(), "媒体不存在");
+            return;
+        }
+        // SE-9 打磨：HLS 转码产物流——profile 指定档位（返回改写过分片 URI 的 m3u8），seg 指定分片（中转分片字节）
+        String profile = e.request().queryParams().get("profile");
+        String seg = e.request().queryParams().get("seg");
+        if (profile != null && !profile.isBlank()) {
+            String base = "transcode/" + item.getId() + "/" + profile + "/";
+            if (seg == null || seg.isBlank()) {
+                String m3u8Key = base + "master.m3u8";
+                byte[] raw;
+                try {
+                    raw = c.storage().readRange(m3u8Key, null);
+                } catch (Exception notFound) {
+                    MediaReply.notFound(e.response(), "转码产物不存在: " + profile);
+                    return;
+                }
+                // 改写 m3u8：分片/子播放列表相对 URI → 代理路径（携带签名外的身份由 guard 保证）
+                String text = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
+                StringBuilder rewritten = new StringBuilder();
+                for (String line : text.split("\n", -1)) {
+                    String trimmed = line.trim();
+                    if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                        String segName = trimmed;
+                        int q = segName.indexOf('?');
+                        if (q > 0) {
+                            segName = segName.substring(0, q);
+                        }
+                        rewritten.append("/api/media/").append(item.getId())
+                                .append("/stream?profile=").append(profile).append("&seg=")
+                                .append(java.net.URLEncoder.encode(segName, java.nio.charset.StandardCharsets.UTF_8));
+                    } else {
+                        rewritten.append(line);
+                    }
+                    rewritten.append('\n');
+                }
+                byte[] body = rewritten.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                MediaReply.raw(e.response(), 200, "application/vnd.apple.mpegurl", body, new LinkedHashMap<>());
+                return;
+            }
+            // 分片中转（路径约束：仅允许纯文件名，防目录穿越）
+            String segName = java.nio.file.Paths.get(seg).getFileName().toString();
+            if (segName.contains("..") || segName.contains("/") || segName.contains("\\")) {
+                MediaReply.badRequest(e.response(), "非法分片名");
+                return;
+            }
+            String segKey = base + segName;
+            long size = c.storage().size(segKey);
+            String rangeHeader = e.request().header("Range");
+            RangeSpec range = RangeSpec.parse(rangeHeader, size);
+            byte[] body;
+            int status;
+            Map<String, String> headers = new LinkedHashMap<>();
+            headers.put("Accept-Ranges", "bytes");
+            headers.put("Content-Type", "video/mp2t");
+            if (range == null) {
+                body = c.storage().readRange(segKey, null);
+                status = 200;
+                headers.put("Content-Length", String.valueOf(body.length));
+            } else {
+                body = c.storage().readRange(segKey, rangeHeader);
+                status = 206;
+                headers.put("Content-Range", "bytes " + range.start() + "-" + range.end() + "/" + size);
+                headers.put("Content-Length", String.valueOf(body.length));
+            }
+            MediaReply.raw(e.response(), status, "video/mp2t", body, headers);
             return;
         }
         long size = c.storage().size(item.getObjectKey());
