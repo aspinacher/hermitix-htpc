@@ -31,8 +31,13 @@ fn rebuild(
         row.add_css_class("card");
         row.set_margin_bottom(4);
         // 路径（config JSON 的 path 字段）+ 上次扫描（来源管理三件套之一）
-        let path = serde_json::from_str::<serde_json::Value>(&s.config)
-            .ok()
+        let parsed: Option<serde_json::Value> = serde_json::from_str::<serde_json::Value>(&s.config)
+            .ok();
+        if parsed.is_none() && !s.config.is_empty() {
+            // B7：解析失败落盘（不静默降级）
+            crate::log::line(&format!("[B7] 来源 config 解析失败（id={} kind={}），路径显示为占位", s.id, s.kind));
+        }
+        let path = parsed
             .and_then(|v| v.get("path").and_then(|x| x.as_str()).map(String::from))
             .unwrap_or_default();
         let label = gtk::Label::new(Some(&format!(

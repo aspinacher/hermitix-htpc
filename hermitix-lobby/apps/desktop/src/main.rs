@@ -248,6 +248,9 @@ fn open_conflict_center(
                                     if let Ok(v) = serde_json::from_str::<serde_json::Value>(payload) {
                                         let version = v.get("version").and_then(|x| x.as_i64()).unwrap_or(1);
                                         d.enqueue_change(&entity_keep, &entity_id_keep, "upsert", payload.clone(), version, &hermit_now(), true);
+                                    } else {
+                                        // B7：解析失败落盘（不静默降级）
+                                        crate::log::line(&format!("[B7] 冲突 payload 解析失败（entity={} id={}），已跳过入队", entity_keep, entity_id_keep));
                                     }
                                 }
                                 d.delete_conflict(row.id);
@@ -1992,6 +1995,9 @@ del "%~f0""#);
                                         prog1.set_visible(false);
                                         status1.set_text(&format!("完成 {done}/{total}；失败清单见服务端"));
                                         df.set(true);
+                                    } else {
+                                        // B7：解析失败落盘（不静默降级）
+                                        crate::log::line(&format!("[B7] 抓取状态响应解析失败（len={}），已跳过", b.len()));
                                     }
                                 }
                             }
