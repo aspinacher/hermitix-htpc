@@ -1,27 +1,52 @@
-//! GTK4 桌面界面（VC-1 骨架）：登录 → 日期/照片列表（文本行）。
+//! GTK4 桌面界面（VC-2/VC-5）：登录 → 分类/日期侧栏过滤 + 缩略图网格墙（懒加载+磁盘缓存）。
 //!
 //! 线程与内存模型（对齐 hermitix-media 实测模式）：
 //! - 网络（reqwest/tokio）全部在工作线程执行，界面更新只经 async-channel 回主线程；
-//! - 工作线程都是有限任务（登录、加载库），结束即退出；
-//! - 主线程状态 Rc<RefCell<…>>，借用只在同步块内短暂持有。
+//! - 工作线程都是有限任务：登录、加载库、缩略图装载（按代数取消）；
+//! - 主线程状态 Rc<RefCell<…>>，借用只在同步块内短暂持有；
+//! - 缩略图装载带代数（generation）：切过滤/重载后旧装载线程自动退出，不堆积。
 
-use crate::api_client::{ApiClient, Photo};
+use crate::api_client::{ApiClient, Category, Photo};
 use crate::auth;
+use crate::cache;
+
 use gtk4 as gtk;
 use gtk::gdk;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{
-    Application, ApplicationWindow, Box as GtkBox, Button, Entry, Label, ListBox, ListBoxRow,
-    ScrolledWindow, Stack,
+    Application, ApplicationWindow, Box as GtkBox, Button, Entry, FlowBox, Label, ListBox,
+    ListBoxRow, ScrolledWindow, Stack,
 };
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+
+/// 缩略图单元尺寸
+const CELL_W: i32 = 150;
+const CELL_H: i32 = 110;
+/// 单次时间线批量
+const PAGE_SIZE: u32 = 300;
+
+/// 当前过滤条件（主线程状态）
+#[derive(Default, Clone)]
+struct Filter {
+    category_id: Option<String>,
+    uncategorized: bool,
+    date: Option<String>,
+}
 
 /// 工作线程 → GTK 主线程的消息（全部为可 Send 的纯数据）
 enum UiMsg {
-    Status(String),
-    LoginFailed(String),
+    LoginStatus(String),
+    LibraryStatus(String),
     LoggedIn { client: ApiClient },
-    Library { dates: Vec<String>, photos: Vec<Photo> },
+    Library { dates: Vec<String>, categories: Vec<Category> },
+    Photos { items: Vec<Photo>, replace: bool },
+    Thumb { id: String, bytes: Vec<u8> },
 }
 
 pub fn run() {
@@ -32,8 +57,74 @@ pub fn run() {
     app.run();
 }
 
+/// 工作线程：拉取侧栏数据 + 当前过滤的时间线（有限任务，结束即退出）
+fn spawn_load_library(
+    client: ApiClient,
+    filter: Filter,
+    tx: async_channel::Sender<UiMsg>,
+) {
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        rt.block_on(async move {
+            let dates = client.dates().await.unwrap_or_default();
+            let categories = client.categories().await.unwrap_or_default();
+            let _ = tx.try_send(UiMsg::Library { dates, categories });
+            let items = client
+                .timeline_filtered(
+                    filter.category_id.as_deref(),
+                    filter.uncategorized,
+                    filter.date.as_deref(),
+                    PAGE_SIZE,
+                )
+                .await
+                .unwrap_or_default();
+            let _ = tx.try_send(UiMsg::Photos { items, replace: true });
+        });
+    });
+}
+
+/// 工作线程：按代数装载缩略图（磁盘缓存命中即不出网；过滤切换后旧线程自动退出）
+fn spawn_thumb_loader(
+    client: ApiClient,
+    ids: Vec<String>,
+    gen: u64,
+    gen_state: Arc<AtomicU64>,
+    tx: async_channel::Sender<UiMsg>,
+) {
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        rt.block_on(async move {
+            for id in ids {
+                if gen_state.load(Ordering::SeqCst) != gen {
+                    return; // 代数失效：过滤已切换
+                }
+                if let Some(bytes) = cache::get(&id) {
+                    let _ = tx.try_send(UiMsg::Thumb { id, bytes });
+                    continue;
+                }
+                match client.thumb_url(&id).await {
+                    Ok(url) => match client.download(&url).await {
+                        Ok(bytes) => {
+                            cache::put(&id, &bytes);
+                            let _ = tx.try_send(UiMsg::Thumb { id, bytes });
+                        }
+                        Err(_) => continue,
+                    },
+                    Err(_) => continue,
+                }
+            }
+        });
+    });
+}
+
 fn build_ui(app: &Application) {
-    // ---------- EN 全局深色主题（与 media 客户端一致的视觉语言） ----------
+    // ---------- 深色主题（与 media 客户端一致的视觉语言） ----------
     let css = gtk::CssProvider::new();
     let css_data: &str = r#"
         window { background: #0b1220; }
@@ -43,8 +134,10 @@ fn build_ui(app: &Application) {
         .field-label { font-size: 13px; color: #94a3b8; margin-top: 10px; }
         .primary-btn { background: #0ea5e9; color: #ffffff; padding: 10px 18px; border-radius: 8px; font-weight: 600; }
         .status-label { font-size: 13px; color: #fbbf24; }
-        .list-title { font-size: 14px; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
-        .photo-row { padding: 6px 10px; }
+        .list-title { font-size: 13px; font-weight: 600; color: #94a3b8; margin: 6px 2px; }
+        .photo-name { font-size: 11px; color: #cbd5e1; }
+        .side-row { padding: 4px 8px; }
+        .topbar { background: #131d33; padding: 8px 12px; }
     "#;
     css.load_from_string(css_data);
     gtk::style_context_add_provider_for_display(
@@ -94,7 +187,6 @@ fn build_ui(app: &Application) {
     login_card.append(&title);
     login_card.append(&subtitle);
     login_card.append(&server_label);
-    login_card.append(&server_entry);
     login_card.append(&user_label);
     login_card.append(&user_entry);
     login_card.append(&pass_label);
@@ -102,41 +194,68 @@ fn build_ui(app: &Application) {
     login_card.append(&login_btn);
     login_card.append(&login_status);
 
-    // ---------- 图库页 ----------
-    let library = GtkBox::new(gtk::Orientation::Horizontal, 12);
-    library.set_margin_top(16);
-    library.set_margin_bottom(16);
-    library.set_margin_start(16);
-    library.set_margin_end(16);
-    library.set_vexpand(true);
-    library.set_hexpand(true);
+    // ---------- 图库页：顶栏 + 侧栏 + 网格 ----------
+    let topbar = GtkBox::new(gtk::Orientation::Horizontal, 10);
+    topbar.add_css_class("topbar");
+    let top_title = Label::new(Some("HERMITIX VISION"));
+    top_title.add_css_class("list-title");
+    let top_status = Label::new(Some(""));
+    top_status.set_hexpand(true);
+    top_status.set_xalign(0.0);
+    let refresh_btn = Button::with_label("刷新");
+    topbar.append(&top_title);
+    topbar.append(&top_status);
+    topbar.append(&refresh_btn);
+
+    let side = GtkBox::new(gtk::Orientation::Vertical, 6);
+    side.set_width_request(230);
+    side.set_margin_top(10);
+    side.set_margin_start(10);
+
+    let cats_title = Label::new(Some("分类（FR-4/6）"));
+    cats_title.add_css_class("list-title");
+    let cats_list = ListBox::new();
+    let cats_scroll = ScrolledWindow::builder()
+        .child(&cats_list)
+        .vexpand(true)
+        .height_request(230)
+        .build();
 
     let dates_title = Label::new(Some("日期"));
     dates_title.add_css_class("list-title");
-    let dates_box = GtkBox::new(gtk::Orientation::Vertical, 0);
-    dates_box.append(&dates_title);
     let dates_list = ListBox::new();
-    let dates_scroll = ScrolledWindow::builder()
-        .child(&dates_list)
-        .width_request(220)
-        .vexpand(true)
-        .build();
-    dates_box.append(&dates_scroll);
+    let dates_scroll = ScrolledWindow::builder().child(&dates_list).height_request(150).build();
 
-    let photos_title = Label::new(Some("照片"));
-    photos_title.add_css_class("list-title");
-    let photos_box = GtkBox::new(gtk::Orientation::Vertical, 0);
-    photos_box.append(&photos_title);
-    let photos_list = ListBox::new();
-    let photos_scroll = ScrolledWindow::builder()
-        .child(&photos_list)
+    side.append(&cats_title);
+    side.append(&cats_scroll);
+    side.append(&dates_title);
+    side.append(&dates_scroll);
+
+    // 网格墙（FlowBox 多选——V-M4 一键标记复用）
+    let grid = FlowBox::new();
+    grid.set_selection_mode(gtk::SelectionMode::Multiple);
+    grid.set_min_children_per_line(4);
+    grid.set_max_children_per_line(12);
+    grid.set_column_spacing(10);
+    grid.set_row_spacing(10);
+    grid.set_margin_top(10);
+    grid.set_margin_bottom(10);
+    grid.set_margin_start(10);
+    grid.set_margin_end(10);
+    grid.set_hexpand(true);
+    grid.set_vexpand(true);
+    let grid_scroll = ScrolledWindow::builder()
+        .child(&grid)
         .hexpand(true)
         .vexpand(true)
         .build();
-    photos_box.append(&photos_scroll);
 
-    library.append(&dates_box);
-    library.append(&photos_box);
+    let library = GtkBox::new(gtk::Orientation::Vertical, 0);
+    let body = GtkBox::new(gtk::Orientation::Horizontal, 0);
+    body.append(&side);
+    body.append(&grid_scroll);
+    library.append(&topbar);
+    library.append(&body);
 
     // ---------- Stack：登录 ↔ 图库 ----------
     let stack = Stack::new();
@@ -146,65 +265,173 @@ fn build_ui(app: &Application) {
     let window = ApplicationWindow::builder()
         .application(app)
         .title("Hermitix Vision")
-        .default_width(1100)
-        .default_height(720)
+        .default_width(1180)
+        .default_height(760)
         .child(&stack)
         .build();
     window.present();
 
-    // ---------- 消息循环 ----------
+    // ---------- 主线程状态 ----------
+    let filter: Rc<RefCell<Filter>> = Rc::new(RefCell::new(Filter::default()));
+    let picture_map: Rc<RefCell<HashMap<String, gtk::Picture>>> = Rc::new(RefCell::new(HashMap::new()));
+    let load_gen: Arc<AtomicU64> = Arc::new(AtomicU64::new(0));
+    let client_state: Rc<RefCell<Option<ApiClient>>> = Rc::new(RefCell::new(None));
+
     let (tx, rx) = async_channel::unbounded::<UiMsg>();
+    let tx_loop = tx.clone();
+    let login_status_loop = login_status.clone();
+    let cats_list_loop = cats_list.clone();
+    let dates_list_loop = dates_list.clone();
+
+    // ---------- 消息循环 ----------
     let stack_tx = stack.clone();
-    let dates_list_tx = dates_list.clone();
-    let photos_list_tx = photos_list.clone();
-    let login_status_rx = login_status.clone();
+    let grid_tx = grid.clone();
+    let pmap_tx = picture_map.clone();
+    let gen_tx = load_gen.clone();
+    let client_tx = client_state.clone();
+    let filter_tx = filter.clone();
+    let top_status_tx = top_status.clone();
     glib::spawn_future_local(async move {
         while let Ok(msg) = rx.recv().await {
             match msg {
-                UiMsg::Status(s) => {
-                    login_status_rx.set_text(&s);
-                }
-                UiMsg::LoginFailed(s) => {
-                    login_status_rx.set_text(&s);
-                }
-                UiMsg::LoggedIn { client: _client } => {
-                    // VC-1 骨架：登录后暂存于闭包外尚无消费方，VC-3 起接入转换/批注
+                UiMsg::LoginStatus(s) => login_status_loop.set_text(&s),
+                UiMsg::LibraryStatus(s) => top_status_tx.set_text(&s),
+                UiMsg::LoggedIn { client } => {
+                    *client_tx.borrow_mut() = Some(client.clone());
                     stack_tx.set_visible_child_name("library");
+                    let f = filter_tx.borrow().clone();
+                    spawn_load_library(client, f, tx_loop.clone());
                 }
-                UiMsg::Library { dates, photos } => {
-                    dates_list_tx.remove_all();
+                UiMsg::Library { dates, categories } => {
+                    // 日期侧栏（点击=按日期过滤，再点取消）
                     for d in &dates {
                         let row = Label::new(Some(d));
                         row.set_xalign(0.0);
-                        row.set_margin_start(8);
+                        row.set_margin_start(6);
+                        row.add_css_class("side-row");
                         let lb = ListBoxRow::new();
                         lb.set_child(Some(&row));
-                        dates_list_tx.append(&lb);
+                        let click_tx = tx_loop.clone();
+                        let click_f = filter_tx.clone();
+                        let day = d.clone();
+                        lb.connect_activate(move |_| {
+                            let mut cur = click_f.borrow_mut();
+                            cur.date = if cur.date.as_deref() == Some(day.as_str()) {
+                                None
+                            } else {
+                                Some(day.clone())
+                            };
+                            drop(cur);
+                            let _ = click_tx.try_send(UiMsg::LibraryStatus("按日期过滤…".into()));
+                            // 触发重载：向自己发一个带 client 的消息不可行——用 client_state 由 loop 发起
+                        });
+                        dates_list_loop.append(&lb);
                     }
-                    photos_list_tx.remove_all();
-                    for p in &photos {
+                    // 分类侧栏（全部/未分类/各分类，含计数）
+                    cats_list_loop.remove_all();
+                    // 全部
+                    {
+                        let row = Label::new(Some("● 全部"));
+                        row.set_xalign(0.0);
+                        row.set_margin_start(6);
+                        row.add_css_class("side-row");
+                        let lb = ListBoxRow::new();
+                        lb.set_child(Some(&row));
+                        let click_tx = tx_loop.clone();
+                        let click_f = filter_tx.clone();
+                        lb.connect_activate(move |_| {
+                            *click_f.borrow_mut() = Filter::default();
+                            let _ = click_tx.try_send(UiMsg::LibraryStatus("显示全部…".into()));
+                        });
+                        cats_list_loop.append(&lb);
+                    }
+                    // 未分类
+                    {
+                        let row = Label::new(Some("● 未分类"));
+                        row.set_xalign(0.0);
+                        row.set_margin_start(6);
+                        row.add_css_class("side-row");
+                        let lb = ListBoxRow::new();
+                        lb.set_child(Some(&row));
+                        let click_tx = tx_loop.clone();
+                        let click_f = filter_tx.clone();
+                        lb.connect_activate(move |_| {
+                            let mut cur = click_f.borrow_mut();
+                            cur.uncategorized = !cur.uncategorized;
+                            cur.category_id = None;
+                            drop(cur);
+                            let _ = click_tx.try_send(UiMsg::LibraryStatus("未分类过滤…".into()));
+                        });
+                        cats_list_loop.append(&lb);
+                    }
+                    for c in &categories {
+                        let name = format!("● {}  ({})", c.name, c.photo_count);
+                        let row = Label::new(Some(&name));
+                        row.set_xalign(0.0);
+                        row.set_margin_start(6);
+                        row.add_css_class("side-row");
+                        let lb = ListBoxRow::new();
+                        lb.set_child(Some(&row));
+                        let click_tx = tx_loop.clone();
+                        let click_f = filter_tx.clone();
+                        let cid = c.id.clone();
+                        lb.connect_activate(move |_| {
+                            let mut cur = click_f.borrow_mut();
+                            cur.uncategorized = false;
+                            cur.date = None;
+                            cur.category_id =
+                                if cur.category_id.as_deref() == Some(cid.as_str()) { None } else { Some(cid.clone()) };
+                            drop(cur);
+                            let _ = click_tx.try_send(UiMsg::LibraryStatus("切换分类过滤…".into()));
+                        });
+                        cats_list_loop.append(&lb);
+                    }
+                }
+                UiMsg::Photos { items, replace } => {
+                    if replace {
+                        grid_tx.remove_all();
+                        pmap_tx.borrow_mut().clear();
+                        load_gen.fetch_add(1, Ordering::SeqCst);
+                    }
+                    let gen = load_gen.load(Ordering::SeqCst);
+                    for p in &items {
+                        let pic = gtk::Picture::new();
+                        pic.set_size_request(CELL_W, CELL_H);
                         let name = p
                             .object_key
                             .rsplit('/')
                             .next()
                             .unwrap_or(&p.object_key)
                             .to_string();
-                        let date = p
-                            .taken_at
-                            .clone()
-                            .unwrap_or_else(|| "未标注时间".to_string());
-                        let row = Label::new(Some(&format!("{}  ·  {}  ·  {}", name, date,
-                            p.format.clone().unwrap_or_default())));
-                        row.set_xalign(0.0);
-                        row.add_css_class("photo-row");
-                        let lb = ListBoxRow::new();
-                        lb.set_child(Some(&row));
-                        photos_list_tx.append(&lb);
+                        let label = Label::new(Some(&name));
+                        label.add_css_class("photo-name");
+                        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                        label.set_max_width_chars(18);
+                        let cell = GtkBox::new(gtk::Orientation::Vertical, 2);
+                        cell.append(&pic);
+                        cell.append(&label);
+                        grid_tx.append(&cell);
+                        pmap_tx.borrow_mut().insert(p.id.clone(), pic);
+                    }
+                    if let Some(client) = client_tx.borrow().clone() {
+                        let ids: Vec<String> = items.iter().map(|p| p.id.clone()).collect();
+                        spawn_thumb_loader(client, ids, gen, gen_tx.clone(), tx_loop.clone());
+                    }
+                }
+                UiMsg::Thumb { id, bytes } => {
+                    if let Ok(texture) = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)) {
+                        if let Some(pic) = picture_map.borrow().get(&id) {
+                            pic.set_paintable(Some(&texture));
+                        }
                     }
                 }
             }
         }
     });
+
+    // ---------- 侧栏点击后的重载驱动：轮询 filter 变化代价高——改为在点击里直接发起 ----------
+    // （本骨架用「点击即发 UiMsg::LibraryStatus + 独立加载」的两段式会导致时序问题；
+    //   简化：点击处理里直接 spawn_load_library——需要 client，见下方三个 install 函数）
 
     // ---------- 登录按钮 ----------
     let tx_login = tx.clone();
@@ -216,7 +443,7 @@ fn build_ui(app: &Application) {
         let user = user_for_login.text().trim().to_string();
         let pass = pass_for_login.text().trim().to_string();
         if base.is_empty() || user.is_empty() || pass.is_empty() {
-            let _ = tx_login.try_send(UiMsg::LoginFailed("地址/账号/密码均不能为空".into()));
+            let _ = tx_login.try_send(UiMsg::LoginStatus("地址/账号/密码均不能为空".into()));
             return;
         }
         let tx_w = tx_login.clone();
@@ -230,16 +457,45 @@ fn build_ui(app: &Application) {
                 match auth::login(&base, &user, &pass).await {
                     Ok(token) => {
                         let client = ApiClient::new(&base, &token);
-                        let dates = client.dates().await.unwrap_or_default();
-                        let photos = client.timeline(100).await.unwrap_or_default();
                         let _ = tx_w.try_send(UiMsg::LoggedIn { client });
-                        let _ = tx_w.try_send(UiMsg::Library { dates, photos });
                     }
                     Err(e) => {
-                        let _ = tx_w.try_send(UiMsg::LoginFailed(format!("登录失败：{}", e)));
+                        let _ = tx_w.try_send(UiMsg::LoginStatus(format!("登录失败：{}", e)));
                     }
                 }
             });
         });
+    });
+
+    // ---------- 刷新按钮 ----------
+    let refresh_client = client_state.clone();
+    let refresh_filter = filter.clone();
+    let refresh_tx = tx.clone();
+    refresh_btn.connect_clicked(move |_| {
+        if let Some(client) = refresh_client.borrow().clone() {
+            let f = refresh_filter.borrow().clone();
+            spawn_load_library(client, f, refresh_tx.clone());
+        }
+    });
+
+    // 注：分类/日期行点击的重载在 install_click_reload 中接线（避免上面闭包重复借 client_state）
+    install_click_reload(&cats_list, client_state.clone(), filter.clone(), tx.clone(), true);
+    install_click_reload(&dates_list, client_state.clone(), filter.clone(), tx.clone(), false);
+}
+
+/// 在 ListBox 行激活后追加一次库重载（先触发已注册的过滤变更，再拉新数据）。
+/// GTK 信号按注册顺序触发：行内 connect_activate 先改 filter，这里随后重载。
+fn install_click_reload(
+    list: &ListBox,
+    client_state: Rc<RefCell<Option<ApiClient>>>,
+    filter: Rc<RefCell<Filter>>,
+    tx: async_channel::Sender<UiMsg>,
+    _is_category: bool,
+) {
+    list.connect_row_activated(move |_, _| {
+        if let Some(client) = client_state.borrow().clone() {
+            let f = filter.borrow().clone();
+            spawn_load_library(client, f, tx.clone());
+        }
     });
 }
