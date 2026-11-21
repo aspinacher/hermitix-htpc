@@ -32,5 +32,11 @@ impl PlayerPage {
 #[allow(dead_code)]
     pub fn stop(&mut self) {
         self.player.stop();
+        self.player.stop();
+    }
+
+    /// 当前播放位置 (位置秒, 总时长秒)；刚起播/未解码时 None
+    pub fn position(&self) -> Option<(f64, f64)> {
+        self.player.position()
     }
 }

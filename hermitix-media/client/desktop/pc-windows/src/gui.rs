@@ -58,7 +58,7 @@ enum UiMsg {
     Media(Vec<MediaItem>),
     /// 待播放的地址
     /// 待播放的地址（转码代理流时附 Authorization 头）
-    PlayUrl(String, Option<String>, Option<f64>),
+    PlayUrl(String, Option<String>, Option<f64>, String),
     /// token 过期/失效（401）——清凭据回登录页
     SessionExpired,
 }
@@ -380,6 +380,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let stack_loop = stack.clone();
         let page_loop = page.clone();
         let search_filter_loop = search_filter.clone();
+        let base_msg = base.clone();
         glib::spawn_future_local(async move {
             // 所有发送方销毁后 recv 返回 Err，循环结束，无泄漏
             while let Ok(msg) = rx.recv().await {
@@ -467,8 +468,40 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         transcode_btn.set_sensitive(!shown.is_empty());
                         refresh_btn.set_sensitive(true);
                     }
-                    UiMsg::PlayUrl(url, auth, start) => match player.borrow_mut().play(&url, auth.as_deref(), start) {
-                        Ok(()) => status.set_text(&format!("正在用 mpv 播放：{}", url)),
+                    UiMsg::PlayUrl(url, auth, start, media_id_play) => match player.borrow_mut().play(&url, auth.as_deref(), start) {
+                        Ok(()) => { status.set_text(&format!("正在用 mpv 播放：{}", url));
+                        // 周期上报播放位置（15s）：续播精度的进度记录；mpv 退出自动停
+                        {
+                            let player_rep = player.clone();
+                            let media_rep = media_id_play.clone();
+                            let token_rep = token.clone();
+                            let base_rep = base_msg.clone();
+                            glib::timeout_add_local(std::time::Duration::from_secs(15), move || {
+                                let running = player_rep.borrow_mut().is_running();
+                                if !running {
+                                    return glib::ControlFlow::Break;
+                                }
+                                if let Some((pos, dur)) = player_rep.borrow().position() {
+                                    if pos > 1.0 {
+                                        let media_id = media_rep.clone();
+                                        let tok = token_rep.borrow().clone();
+                                        let base = base_rep.borrow().clone();
+                                        std::thread::spawn(move || {
+                                            let rt = tokio::runtime::Builder::new_current_thread()
+                                                .enable_all()
+                                                .build();
+                                            if let Ok(rt) = rt {
+                                                let mut client = ApiClient::new(base);
+                                                client.set_token(tok.unwrap_or_default());
+                                                let _ = rt.block_on(client.record_playback(&media_id, pos as i64, Some(dur as i64)));
+                                            }
+                                        });
+                                    }
+                                }
+                                glib::ControlFlow::Continue
+                            });
+                            }
+                        }
                         Err(e) => status.set_text(&format!(
                             "启动 mpv 失败：{}（请确认已安装 mpv 并加入 PATH）",
                             e
@@ -581,7 +614,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                             let _ = rt.block_on(client.record_playback(&media_id, 0, None));
                         }
                     }
-                    let _ = tx.send_blocking(UiMsg::PlayUrl(url, auth, start));
+                    let _ = tx.send_blocking(UiMsg::PlayUrl(url, auth, start, media_id.clone()));
                 }
                 Err(e) => {
                     let _ = tx.send_blocking(UiMsg::Failed(e));
