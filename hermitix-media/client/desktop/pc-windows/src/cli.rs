@@ -117,7 +117,7 @@ async fn run_flow(base: String) -> Result<(), String> {
     println!("代理: {}", play.proxy_url);
 
     let mut player = Player::new();
-    if let Err(e) = player.play(&play.url) {
+    if let Err(e) = player.play_direct(&play.url) {
         eprintln!("启动 mpv 失败: {}（请确认已安装 mpv 播放器）", e);
         return Ok(());
     }

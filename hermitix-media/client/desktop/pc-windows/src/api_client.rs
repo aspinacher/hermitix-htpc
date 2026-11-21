@@ -10,6 +10,9 @@ pub struct PlayResponse {
     pub proxy_url: String,
     #[serde(default)]
     pub expires_at: Option<String>,
+    /// SE-9 打磨：服务端存在 DONE 转码任务时 true，proxy_url 为 HLS 代理流（需带 Authorization 播放）
+    #[serde(default)]
+    pub transcode_available: bool,
 }
 
 /// `POST /api/auth/pair` 的响应
