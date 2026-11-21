@@ -1,0 +1,19 @@
+[package]
+name = "hermitix-vision"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+# 默认启用 GTK4 界面；--no-default-features 预留无头核心（后续 CLI/无显示环境用）
+default = ["gui"]
+gui = ["dep:gtk4", "dep:async-channel"]
+
+[dependencies]
+# GTK4（gtk-rs 绑定；与 hermitix-media 同版本，复用本机 GTK 4.24 运行时）
+gtk4 = { version = "0.11", optional = true, features = ["v4_12"] }
+# 工作线程 → GTK 主线程消息
+async-channel = { version = "2", optional = true }
+reqwest = { version = "0.11", features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1", features = ["rt", "net", "time", "macros"] }
