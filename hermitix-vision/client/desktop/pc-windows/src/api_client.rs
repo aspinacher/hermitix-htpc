@@ -5,6 +5,7 @@ use serde::Deserialize;
 
 /// 照片（时间线行；字段与服务端 vision_photo 映射一致）
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Photo {
     pub id: String,
     pub object_key: String,
@@ -30,6 +31,7 @@ pub struct Photo {
 
 /// 分类（vision_category + photo_count 聚合）
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Category {
     pub id: String,
     pub name: String,
@@ -42,6 +44,7 @@ pub struct Category {
 /// 文字批注（vision_annotation；region 归一化 0..1，全空=整图批注）
 #[derive(Debug, Clone, Deserialize)]
 #[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Annotation {
     pub id: String,
     pub photo_id: String,
@@ -142,7 +145,13 @@ impl ApiClient {
             q.push_str(&format!("&q={}", encodeURIComponent(k)));
         }
         let data = self.get_json(&q).await?;
-        Ok(serde_json::from_value(data["items"].clone()).unwrap_or_default())
+        match serde_json::from_value::<Vec<Photo>>(data["items"].clone()) {
+            Ok(v) => Ok(v),
+            Err(e) => {
+                crate::log_app(&format!("timeline parse err: {}", e));
+                Ok(Vec::new())
+            }
+        }
     }
 
     /// 照片详情聚合（photo + categories + annotations）

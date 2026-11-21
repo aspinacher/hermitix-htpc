@@ -786,6 +786,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let cats_title = Label::new(Some(&tr("cats_title")));
     cats_title.add_css_class("list-title");
     let cats_list = ListBox::new();
+    cats_list.add_css_class("hv-side-list");
     let cats_scroll = ScrolledWindow::builder()
         .child(&cats_list)
         .vexpand(true)
@@ -795,6 +796,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let dates_title = Label::new(Some(&tr("dates_title")));
     dates_title.add_css_class("list-title");
     let dates_list = ListBox::new();
+    dates_list.add_css_class("hv-side-list");
     let dates_scroll = ScrolledWindow::builder().child(&dates_list).height_request(150).build();
 
     if config::get_setting("sidebar").as_deref() == Some("off") {
@@ -809,6 +811,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     km_title.add_css_class("list-title");
     km_title.set_wrap(true);
     let keymap_list = ListBox::new();
+    keymap_list.add_css_class("hv-side-list");
     let km_scroll = ScrolledWindow::builder().child(&keymap_list).height_request(120).build();
     side.append(&km_title);
     side.append(&km_scroll);
@@ -981,6 +984,23 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
 
     let (tx, rx) = async_channel::unbounded::<UiMsg>();
     st.tx = tx.clone();
+
+    // ---------- 记住我：启动时验证已存 token，成功直进图库 ----------
+    if let Some((srv, tok)) = auto_login.clone() {
+        let al_tx = tx.clone();
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            rt.block_on(async move {
+                let client = ApiClient::new(&srv, &tok);
+                if client.dates().await.is_ok() {
+                    let _ = al_tx.try_send(UiMsg::LoggedIn { client });
+                }
+            });
+        });
+    }
 
     // 跨进程唤起：第二实例经 TCP 端口锁发 "show" → present 主窗口（单实例，用户裁定）
     {

@@ -73,6 +73,16 @@ button label {{ color: {ink}; }}
 button:hover {{ background: {hover}; }}
 button.primary-btn {{ color: #ffffff; }}
 listbox {{ background-color: {card}; color: {ink}; }}
+.hv-side-list {{ background-color: {card}; }}
+.hv-side-list row {{ background: {card}; color: {ink}; }}
+.hv-side-list row:hover {{ background: {hover}; }}
+.hv-side-list row label {{ color: {ink}; font-size: 14px; }}
+.hv-side-list row.activatable:hover {{ background: {hover}; }}
+scrolledwindow {{ background-color: {card}; color: {ink}; }}
+viewport {{ background-color: {card}; }}
+scrolledwindow > viewport {{ background-color: {card}; }}
+flowbox {{ background-color: {bg}; color: {ink}; }}
+flowboxchild {{ background-color: transparent; }}
 listboxrow {{ background-color: {card}; color: {ink}; }}
 listboxrow label {{ color: {ink}; }}
 listboxrow:hover {{ background-color: {hover}; }}
