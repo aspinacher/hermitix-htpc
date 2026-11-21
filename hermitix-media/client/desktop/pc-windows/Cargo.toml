@@ -10,7 +10,7 @@ gui = ["dep:gtk4", "dep:async-channel"]
 
 [dependencies]
 # GTK4（gtk-rs 绑定，与 gvsbuild / MSYS2 的 GTK 4.10+ 运行时配套）
-gtk4 = { version = "0.11", optional = true }
+gtk4 = { version = "0.11", optional = true, features = ["v4_12"] }
 # GTK 主线程与工作线程之间传递界面更新消息
 async-channel = { version = "2", optional = true }
 reqwest = { version = "0.11", features = ["json", "rustls-tls"] }

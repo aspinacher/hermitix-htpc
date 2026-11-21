@@ -192,7 +192,8 @@ fn build_ui(app: &Application) {
     let play_btn = Button::with_label("播放选中");
     play_btn.set_sensitive(false);
     let transcode_btn = Button::with_label("转码选中 (faststart)");
-    transcode_btn.set_sensitive(false);
+    let upload_btn = Button::with_label("上传视频…");
+
 
     let top = GtkBox::new(gtk::Orientation::Horizontal, 6);
     top.append(&Label::new(Some("服务端")));
@@ -205,6 +206,7 @@ fn build_ui(app: &Application) {
     content.append(page.widget());
 
     let actions = GtkBox::new(gtk::Orientation::Horizontal, 6);
+    actions.append(&upload_btn);
     actions.append(&refresh_btn);
     actions.append(&play_btn);
     actions.append(&transcode_btn);
@@ -558,6 +560,7 @@ fn build_ui(app: &Application) {
         // 扫码配对（EN：次要路径）——展示二维码并轮询
         let entry = server_entry.clone();
         let tx = tx.clone();
+        let base = base.clone();
         let login_status = login_status.clone();
         pair_btn.connect_clicked(move |_| {
             let server = entry.text().trim().to_string();
@@ -568,6 +571,106 @@ fn build_ui(app: &Application) {
             login_status.set_text("已发起扫码配对，请在下方二维码就绪后用手机 App 扫码");
             *base.borrow_mut() = server.clone();
             spawn_connect(server, tx.clone());
+        });
+    }
+
+    // ---------- 上传视频（EN/CL-2）：FileDialog 单选 → upload 端点 → 完成后刷新列表 ----------
+    {
+        let base = base.clone();
+        let tx = tx.clone();
+        let status = status.clone();
+        let token = token.clone();
+        let window_w = window.clone();
+        let refresh_btn2 = refresh_btn.clone();
+        upload_btn.connect_clicked(move |_| {
+            let server = base.borrow().clone();
+            let access_token = token.borrow().clone();
+            if server.is_empty() {
+                status.set_text("请先登录服务端");
+                return;
+            }
+            if access_token.is_none() {
+                status.set_text("尚未登录，无法上传");
+                return;
+            }
+            status.set_text("请选择要上传的视频文件…");
+            let dialog = gtk::FileDialog::new();
+            dialog.set_title("选择要上传的视频");
+            let filter = gtk::FileFilter::new();
+            filter.set_name(Some("视频文件 (mp4/mkv/avi/mov/webm)"));
+            for ext in ["mp4", "mkv", "avi", "mov", "webm", "flv", "wmv"] {
+                filter.add_pattern(&format!("*.{}", ext));
+            }
+            dialog.set_default_filter(Some(&filter));
+            let tx2 = tx.clone();
+            let server2 = server.clone();
+            let status2 = status.clone();
+            let refresh2 = refresh_btn2.clone();
+            dialog.open(Some(&window_w), gio::Cancellable::NONE, move |result| {
+                match result {
+                    Ok(file) => match file.path() {
+                        Some(path) => {
+                            let name = path
+                                .file_name()
+                                .map(|n| n.to_string_lossy().to_string())
+                                .unwrap_or_else(|| "video.mp4".to_string());
+                            let ts = std::time::SystemTime::now()
+                                .duration_since(std::time::UNIX_EPOCH)
+                                .map(|d| d.as_millis())
+                                .unwrap_or(0);
+                            let key = format!("media/{}-{}", ts, name);
+                            let title = name
+                                .rsplit_once('.')
+                                .map(|(t, _)| t.to_string())
+                                .unwrap_or_else(|| name.clone());
+                            status2.set_text(&format!("正在上传 {} …", name));
+                            let server3 = server2.clone();
+                            let key2 = key.clone();
+                            let title2 = title.clone();
+                            let name2 = name.clone();
+                            let tx3 = tx2.clone();
+                            std::thread::spawn(move || {
+                                let result = (|| -> Result<Vec<MediaItem>, String> {
+                                    let bytes = std::fs::read(&path)
+                                        .map_err(|e| format!("读取文件失败：{}", e))?;
+                                    let rt = tokio::runtime::Builder::new_current_thread()
+                                        .enable_all()
+                                        .build()
+                                        .map_err(|e| format!("创建运行时失败：{}", e))?;
+                                    rt.block_on(async {
+                                        let mut client = ApiClient::new(server3.clone());
+                                        client.set_token(access_token.clone().unwrap_or_default());
+                                        client
+                                            .upload(&key2, &title2, "application/octet-stream", bytes)
+                                            .await?;
+                                        let list = library::fetch_media(&server3, access_token.as_deref().unwrap_or(""), None)
+                                            .await
+                                            .unwrap_or_default();
+                                        Ok(list)
+                                    })
+                                })();
+                                match result {
+                                    Ok(list) => {
+                                        let _ = tx3.send_blocking(UiMsg::Status(format!(
+                                            "上传完成：{}",
+                                            name2
+                                        )));
+                                        let _ = tx3.send_blocking(UiMsg::Media(list));
+                                    }
+                                    Err(e) => {
+                                        let _ = tx3.send_blocking(UiMsg::Failed(format!(
+                                            "上传失败：{}",
+                                            e
+                                        )));
+                                    }
+                                }
+                            });
+                        }
+                        None => status2.set_text("未选择文件"),
+                    },
+                    Err(_) => status2.set_text("已取消选择"),
+                }
+            });
         });
     }
 
