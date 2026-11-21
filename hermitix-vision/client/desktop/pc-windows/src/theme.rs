@@ -63,6 +63,17 @@ window {{ background: {bg}; }}
 .photo-anno {{ font-size: 11px; color: #ffd27d; }}
 .side-row {{ padding: 4px 8px; color: {ink}; }}
 label {{ color: {ink}; }}
+button {{ color: {ink}; background: {card}; }}
+button label {{ color: {ink}; }}
+button:hover {{ background: {hover}; }}
+button.primary-btn {{ color: #ffffff; }}
+listbox {{ background-color: {card}; color: {ink}; }}
+listboxrow {{ background-color: {card}; color: {ink}; }}
+listboxrow label {{ color: {ink}; }}
+listboxrow:hover {{ background-color: {hover}; }}
+entry {{ color: {input_ink}; }}
+headerbar {{ background: {card}; color: {ink}; }}
+window {{ color: {ink}; background-color: {bg}; }}
 listbox, listboxrow {{ background: {card}; color: {ink}; }}
 listboxrow:hover {{ background: {hover}; }}
 entry, text {{ color: {input_ink}; background: {input_bg}; caret-color: {accent}; }}
