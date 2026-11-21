@@ -570,6 +570,17 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let tx = tx.clone();
             std::thread::spawn(move || match fetch_play_url(&server, access_token.as_deref(), &media_id) {
                 Ok(url) => {
+                    // 续播数据源：开播即上报播放记录（position=0；失败不影响播放）
+                    {
+                        let rt = tokio::runtime::Builder::new_current_thread()
+                            .enable_all()
+                            .build();
+                        if let Ok(rt) = rt {
+                            let mut client = ApiClient::new(server.clone());
+                            client.set_token(access_token.clone().unwrap_or_default());
+                            let _ = rt.block_on(client.record_playback(&media_id, 0, None));
+                        }
+                    }
                     let _ = tx.send_blocking(UiMsg::PlayUrl(url));
                 }
                 Err(e) => {

@@ -631,6 +631,9 @@ final class MediaEndpoints {
             MediaReply.badRequest(e.response(), "media_id 必填");
             return;
         }
+        Long position = body.get("position_seconds") instanceof Number n ? n.longValue() : null;
+        Long duration = body.get("duration_seconds") instanceof Number n ? n.longValue() : null;
+        c.playback().record(userId(e, c), itemId, position, duration);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("status", "ok");
         out.put("media_id", itemId);
