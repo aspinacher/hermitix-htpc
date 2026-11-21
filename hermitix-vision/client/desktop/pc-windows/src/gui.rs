@@ -94,11 +94,17 @@ enum UiMsg {
     AnnoFailed(String),
 }
 
-pub fn run() {
+/// 跨进程唤起消息（第二实例经 TCP 锁发来）
+#[derive(Debug)]
+pub enum ExternalMsg {
+    Present,
+}
+
+pub fn run(external: async_channel::Receiver<ExternalMsg>) {
     let app = Application::builder()
         .application_id("com.bb_docs.hermitix.vision.desktop")
         .build();
-    app.connect_activate(build_ui);
+    app.connect_activate(move |app| build_ui(app, external.clone()));
     app.run();
 }
 
@@ -656,8 +662,8 @@ fn region_of(annos: &[Annotation], id: &str) -> Option<(f64, f64, f64, f64)> {
     })
 }
 
-pub fn build_ui(app: &Application) {
-    // 单实例防重入（用户裁定 2026-11-21：不允许双窗口）——重复启动时唤起既有窗口而非新建
+pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
+    // 同进程防重入：重复 activate 唤起既有窗口而非新建
     if !app.windows().is_empty() {
         if let Some(existing) = app.windows().first() {
             existing.present();
@@ -953,6 +959,22 @@ pub fn build_ui(app: &Application) {
 
     let (tx, rx) = async_channel::unbounded::<UiMsg>();
     st.tx = tx.clone();
+
+    // 跨进程唤起：第二实例经 TCP 端口锁发 "show" → present 主窗口（单实例，用户裁定）
+    {
+        let app_ext = app.clone();
+        glib::spawn_future_local(async move {
+            while let Ok(m) = external.recv().await {
+                match m {
+                    ExternalMsg::Present => {
+                        if let Some(w) = app_ext.windows().first() {
+                            w.present();
+                        }
+                    }
+                }
+            }
+        });
+    }
 
     // ---------- 消息循环 ----------
     let st_loop = st.clone();
