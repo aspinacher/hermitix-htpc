@@ -1197,26 +1197,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             }
             status.set_text(&crate::i18n::tr("fetching_url"));
             let access_token = token.borrow().clone();
-            let tx = tx.clone();
-            std::thread::spawn(move || match fetch_play_url(&server, access_token.as_deref(), &media_id) {
-                Ok((url, auth, start)) => {
-                    // 续播数据源：开播即上报播放记录（position=0；失败不影响播放）
-                    {
-                        let rt = tokio::runtime::Builder::new_current_thread()
-                            .enable_all()
-                            .build();
-                        if let Ok(rt) = rt {
-                            let mut client = ApiClient::new(server.clone());
-                            client.set_token(access_token.clone().unwrap_or_default());
-                            let _ = rt.block_on(client.record_playback(&media_id, 0, None));
-                        }
-                    }
-                    let _ = tx.send_blocking(UiMsg::PlayUrl(url, auth, start, media_id.clone()));
-                }
-                Err(e) => {
-                    let _ = tx.send_blocking(UiMsg::Failed(e));
-                }
-            });
+            spawn_play_by_id(server, access_token, media_id, tx.clone());
         });
     }
 
@@ -1987,10 +1968,38 @@ fn spawn_transcode(
                     Err(crate::i18n::tr("transcode_timeout"))
                 })
             });
+        let transcoded_ok = result.is_ok();
         if let Err(e) = result {
             let _ = tx.send_blocking(UiMsg::Failed(e));
         }
         on_finish();
+        if transcoded_ok {
+            // 兑现播放按钮 tooltip 承诺：转码完成后自动播放该条目（get_play_url 转码产物优先）
+            spawn_play_by_id(server, Some(t), media_id, tx);
+        }
+    });
+}
+
+/// 按 media_id 取播放地址并经通道触发播放（播放按钮与转码完成自动播放共用；开播即上报续播记录）
+fn spawn_play_by_id(server: String, token: Option<String>, media_id: String, tx: async_channel::Sender<UiMsg>) {
+    std::thread::spawn(move || match fetch_play_url(&server, token.as_deref(), &media_id) {
+        Ok((url, auth, start)) => {
+            // 续播数据源：开播即上报播放记录（position=0；失败不影响播放）
+            {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build();
+                if let Ok(rt) = rt {
+                    let mut client = ApiClient::new(server.clone());
+                    client.set_token(token.clone().unwrap_or_default());
+                    let _ = rt.block_on(client.record_playback(&media_id, 0, None));
+                }
+            }
+            let _ = tx.send_blocking(UiMsg::PlayUrl(url, auth, start, media_id.clone()));
+        }
+        Err(e) => {
+            let _ = tx.send_blocking(UiMsg::Failed(e));
+        }
     });
 }
 
