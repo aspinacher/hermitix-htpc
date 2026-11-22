@@ -20,6 +20,7 @@ import com.bb_docs.hermitix.media.service.MediaHealthCheck;
 import com.bb_docs.hermitix.media.service.MediaPluginConfig;
 import com.bb_docs.hermitix.media.service.MediaScanService;
 import com.bb_docs.hermitix.media.service.MediaStorage;
+import com.bb_docs.hermitix.server.api.security.Principal;
 import com.bb_docs.hermitix.media.service.MediaTranscodeService;
 import com.bb_docs.hermitix.media.service.MetadataService;
 import com.bb_docs.hermitix.media.service.PlaybackService;
@@ -342,6 +343,12 @@ final class MediaEndpoints {
             MediaReply.notFound(e.response(), "媒体不存在");
             return;
         }
+        // 授权（R21）：删除（含 purge_object 删真实文件）仅限条目归属者或 admin；
+        // 共享库的查看/播放/转码/改名等协作语义不变
+        if (!canDelete(AuthFlow.principalOf(e, c.auth()), item)) {
+            MediaReply.error(e.response(), 403, "forbidden", "仅媒体归属者或管理员可删除条目");
+            return;
+        }
         // SE-9 打磨：级联取消该条目进行中的转码任务（防 ffmpeg 竞态回写）
         c.transcode().cancelForItem(id);
         if ("true".equalsIgnoreCase(e.request().queryParams().getOrDefault("purge_object", "false"))) {
@@ -354,6 +361,18 @@ final class MediaEndpoints {
         out.put("media_id", id);
         out.put("purged", "true".equalsIgnoreCase(e.request().queryParams().getOrDefault("purge_object", "false")));
         MediaReply.json(e.response(), out);
+    }
+
+    /** 删除许可：条目归属者或 admin。家庭共享库的查看/播放/转码保持共享语义，仅破坏性操作受限 */
+    static boolean canDelete(Principal principal, MediaItem item) {
+        if (principal == null || item == null) {
+            return false;
+        }
+        if (principal.hasRole("admin")) {
+            return true;
+        }
+        String owner = item.getUserId();
+        return owner != null && owner.equals(principal.userId());
     }
 
     private static void play(HttpExchange e, Ctx c) {

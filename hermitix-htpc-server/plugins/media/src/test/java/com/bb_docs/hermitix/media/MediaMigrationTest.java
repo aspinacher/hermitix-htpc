@@ -185,4 +185,20 @@ class MediaMigrationTest {
         assertEquals(Integer.valueOf(5), counts.get("agg-kid"), "子计数应含孙");
         assertEquals(Integer.valueOf(3), counts.get("agg-grand"), "孙计数为直含数");
     }
+
+    @Test
+    void canDeleteAllowsOwnerAndAdminOnly() {
+        com.bb_docs.hermitix.server.api.security.Principal owner =
+                new com.bb_docs.hermitix.server.api.security.Principal("u1", "u1", java.util.Set.of(), java.util.Set.of(), "d1");
+        com.bb_docs.hermitix.server.api.security.Principal admin =
+                new com.bb_docs.hermitix.server.api.security.Principal("u2", "admin", java.util.Set.of("admin"), java.util.Set.of(), "d2");
+        com.bb_docs.hermitix.server.api.security.Principal stranger =
+                new com.bb_docs.hermitix.server.api.security.Principal("u3", "u3", java.util.Set.of(), java.util.Set.of(), "d3");
+        com.bb_docs.hermitix.media.model.MediaItem item = new com.bb_docs.hermitix.media.model.MediaItem();
+        item.setId("i1");
+        item.setUserId("u1");
+        assertTrue(com.bb_docs.hermitix.media.MediaEndpoints.canDelete(owner, item), "归属者可删除");
+        assertTrue(com.bb_docs.hermitix.media.MediaEndpoints.canDelete(admin, item), "admin 可删除");
+        assertFalse(com.bb_docs.hermitix.media.MediaEndpoints.canDelete(stranger, item), "其他成员不可删除他人条目");
+    }
 }
