@@ -486,6 +486,8 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     let pending_parent: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     // 右键"重命名分类"暂存的目标 id（Some = 本次提交走重命名路径 PUT）
     let pending_rename: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    // 右键"媒体重命名"暂存的目标条目 id
+    let pending_media_rename: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     // 当前正在播放的媒体 id：15s 上报循环据此判断自己是否仍属于当前播放（切条目后旧循环静默退出，防续播记录被交叉污染）
     let now_playing: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     // 防重入标记：刷新 / 转码进行中忽略新的点击，避免线程堆积。
@@ -1155,6 +1157,26 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let status_m = status.clone();
         let ctx_media = gtk::PopoverMenu::from_model(None::<&gio::Menu>);
         ctx_media.set_parent(page_m.list());
+        // 媒体重命名弹层（预填现标题，保存走 PUT title）
+        let media_pop = gtk::Popover::new();
+        let media_box = GtkBox::new(gtk::Orientation::Vertical, 6);
+        media_box.set_margin_top(10);
+        media_box.set_margin_bottom(10);
+        media_box.set_margin_start(12);
+        media_box.set_margin_end(12);
+        let media_name = gtk::Entry::new();
+        media_name.set_placeholder_text(Some(&crate::i18n::tr("media_title_ph")));
+        media_name.set_width_chars(22);
+        media_box.append(&media_name);
+        let media_submit = Button::with_label(&crate::i18n::tr("cat_save"));
+        media_submit.add_css_class("primary-btn");
+        media_box.append(&media_submit);
+        media_pop.set_child(Some(&media_box));
+        media_pop.set_parent(page_m.list());
+        {
+            let submit = media_submit.clone();
+            media_name.connect_activate(move |_| submit.emit_clicked());
+        }
         // win.assigncat('mediaId|catId')：catId 空 = 移出分类（服务端 updateMeta 语义）
         let act = gio::SimpleAction::new("assigncat", Some(glib::VariantTy::STRING));
         act.connect_activate(move |_, param| {
@@ -1219,6 +1241,80 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             });
         });
         window.add_action(&act);
+
+        // win.renmedia(id)：重命名媒体标题（预填现名，保存走 PUT title）
+        let pending_ren_m = pending_media_rename.clone();
+        let pop_m2 = media_pop.clone();
+        let name_m2 = media_name.clone();
+        let submit_m2 = media_submit.clone();
+        let page_m2 = page.clone();
+        let act_ren = gio::SimpleAction::new("renmedia", Some(glib::VariantTy::STRING));
+        act_ren.connect_activate(move |_, param| {
+            let Some(id) = param.and_then(|v| v.str()).map(|s| s.to_string()) else { return };
+            let Some(cur) = (0..200)
+                .filter_map(|i| page_m2.media_at(i))
+                .find(|m| m.id == id)
+                .map(|m| m.title())
+            else {
+                return;
+            };
+            *pending_ren_m.borrow_mut() = Some(id);
+            name_m2.set_text(&cur);
+            submit_m2.set_label(&crate::i18n::tr("cat_save"));
+            pop_m2.popup();
+        });
+        window.add_action(&act_ren);
+
+        let base_r = base.clone();
+        let token_r = token.clone();
+        let tx_r = tx.clone();
+        let status_r = status.clone();
+        let pending_ren_s = pending_media_rename.clone();
+        let name_s = media_name.clone();
+        let pop_s = media_pop.clone();
+        media_submit.connect_clicked(move |_| {
+            let new_title = name_s.text().trim().to_string();
+            if new_title.is_empty() {
+                status_r.set_text(&crate::i18n::tr("media_title_required"));
+                return;
+            }
+            let Some(id) = pending_ren_s.borrow_mut().take() else { return };
+            let server = base_r.borrow().clone();
+            if server.is_empty() {
+                status_r.set_text(&crate::i18n::tr("need_connect"));
+                return;
+            }
+            let tok = token_r.borrow().clone();
+            pop_s.popdown();
+            name_s.set_text("");
+            status_r.set_text(&crate::i18n::tr("media_renaming"));
+            let tx2 = tx_r.clone();
+            std::thread::spawn(move || {
+                let result = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|e| crate::i18n::trf("runtime_failed", &[&e.to_string()]))
+                    .and_then(|rt| {
+                        rt.block_on(async {
+                            let mut client = ApiClient::new(server.clone());
+                            client.set_token(tok.unwrap_or_default());
+                            client.rename_media(&id, &new_title).await
+                        })
+                    });
+                match result {
+                    Ok(()) => {
+                        let _ = tx2.send_blocking(UiMsg::Status(crate::i18n::tr("media_rename_done")));
+                        let _ = tx2.send_blocking(UiMsg::Refresh);
+                    }
+                    Err(e) => {
+                        let _ = tx2.send_blocking(UiMsg::Failed(crate::i18n::trf(
+                            "media_rename_failed",
+                            &[&e],
+                        )));
+                    }
+                }
+            });
+        });
 
         let page_r = page.clone();
         let tree_r = cat_tree.clone();

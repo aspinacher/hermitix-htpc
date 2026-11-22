@@ -176,6 +176,20 @@ impl ApiClient {
         Ok(())
     }
 
+    /// PUT /api/media/{id} —— 改标题（分类归属由 assign_category 负责；服务端局部更新语义）
+    pub async fn rename_media(&self, media_id: &str, title: &str) -> Result<(), String> {
+        let req = self
+            .client
+            .put(format!("{}/api/media/{}", self.base_url, media_id))
+            .json(&serde_json::json!({ "title": title }));
+        let req = match &self.token {
+            Some(t) => req.bearer_auth(t),
+            None => req,
+        };
+        let resp = req.send().await.map_err(|e| e.to_string())?;
+        crate::api_client::check_status(resp).await
+    }
+
     /// EN/CL-2：POST /api/media/upload —— raw body 中转上传（服务端负责入库与登记）
     pub async fn upload(
         &self,
