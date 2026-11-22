@@ -16,6 +16,62 @@ fn thumb_dir() -> PathBuf {
     dir
 }
 
+/// 缓存总量上限（字节）：超出按 mtime 淘汰最旧文件（启动时执行一次）。
+pub fn enforce_cap(max_bytes: u64) {
+    let dir = thumb_dir();
+    let mut entries: Vec<(std::path::PathBuf, u64, std::time::SystemTime)> = Vec::new();
+    let mut total: u64 = 0;
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|x| x.to_str()) != Some("bin") {
+                continue;
+            }
+            let meta = match e.metadata() {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            let size = meta.len();
+            let mtime = meta.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+            total += size;
+            entries.push((p, size, mtime));
+        }
+    }
+    if total <= max_bytes {
+        return;
+    }
+    entries.sort_by_key(|(_, _, m)| *m);
+    for (p, size, _) in entries {
+        if total <= max_bytes {
+            break;
+        }
+        if std::fs::remove_file(&p).is_ok() {
+            total = total.saturating_sub(size);
+        }
+    }
+}
+
+/// 孤儿清理：仅保留 id 集内的缩略图；返回清理数（库加载后调用）。
+pub fn retain_only(ids: &std::collections::HashSet<String>) -> usize {
+    let dir = thumb_dir();
+    let mut removed = 0usize;
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|x| x.to_str()) != Some("bin") {
+                continue;
+            }
+            let stem = p.file_stem().and_then(|x| x.to_str()).unwrap_or("").to_string();
+            if !ids.contains(&stem) {
+                if std::fs::remove_file(&p).is_ok() {
+                    removed += 1;
+                }
+            }
+        }
+    }
+    removed
+}
+
 pub fn get(photo_id: &str) -> Option<Vec<u8>> {
     std::fs::read(thumb_dir().join(format!("{}.bin", photo_id))).ok()
 }
