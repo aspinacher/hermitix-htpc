@@ -1611,6 +1611,9 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         st_loop.next_offset.set(items.len() as u32);
                         st_loop.has_more.set(items.len() as u32 == PAGE_SIZE);
                         st_loop.loading_more.set(false);
+                        // 选择集修剪：仅保留仍存在的照片（删除后残留选择会污染后续批量操作）
+                        let valid: std::collections::HashSet<String> = items.iter().map(|p| p.id.clone()).collect();
+                        st_loop.sel_set.borrow_mut().retain(|id| valid.contains(id));
                     } else {
                         let prev = st_loop.next_offset.get();
                         st_loop.next_offset.set(prev + items.len() as u32);
