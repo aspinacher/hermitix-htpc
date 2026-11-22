@@ -70,7 +70,7 @@ pub fn init_table() {
         ("lang_menu", ("语言", "語言", "Language")),
         ("theme_menu", ("皮肤", "外觀", "Theme")),
         ("logout", ("登出", "登出", "Sign out")),
-        ("lang_switched", ("已切换语言（部分文本重启后完全生效）", "已切換語言（部分文本重啟後完全生效）", "Language switched (some text applies after restart)")),
+        ("lang_switched", ("已切换语言", "已切換語言", "Language switched")),
         ("theme_switched", ("已切换皮肤", "已切換外觀", "Theme switched")),
         ("logged_out", ("已登出", "已登出", "Signed out")),
         ("login_expired", ("登录已过期，请重新登录", "登錄已過期，請重新登錄", "Session expired, please sign in again")),

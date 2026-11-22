@@ -88,6 +88,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     let cur_theme = crate::theme::Theme::from_str(
         &cache::get_pref("theme").unwrap_or_else(|| "dark".to_string()));
     crate::theme::apply_theme(cur_theme);
+    // U1 动态文案：语言切换时重应用的控件文本（retext 注册表，仅主线程）
+    let retext: Rc<RefCell<Vec<Box<dyn Fn()>>>> = Rc::new(RefCell::new(Vec::new()));
+    // 当前皮肤快照（语言切换重译皮肤名；皮肤切换时同步更新）
+    let cur_theme_cell = Rc::new(Cell::new(cur_theme));
 
 
     // ---------- EN 登录页（账密为主，扫码为次） ----------
@@ -114,6 +118,12 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     let pair_btn = Button::with_label(&crate::i18n::tr("pair_link"));
     pair_btn.add_css_class("hint-label");
     pair_btn.set_has_frame(false);
+    { let w = form_title.clone(); retext.borrow_mut().push(Box::new(move || w.set_text(&crate::i18n::tr("form_title")))); }
+    { let w = server_label.clone(); retext.borrow_mut().push(Box::new(move || w.set_label(&crate::i18n::tr("server_addr")))); }
+    { let w = user_label.clone(); retext.borrow_mut().push(Box::new(move || w.set_label(&crate::i18n::tr("username")))); }
+    { let w = pass_label.clone(); retext.borrow_mut().push(Box::new(move || w.set_label(&crate::i18n::tr("password")))); }
+    { let w = login_btn.clone(); retext.borrow_mut().push(Box::new(move || w.set_label(&crate::i18n::tr("login_btn")))); }
+    { let w = pair_btn.clone(); retext.borrow_mut().push(Box::new(move || w.set_label(&crate::i18n::tr("pair_link")))); }
     let login_status = Label::new(Some(""));
     login_status.add_css_class("status-label");
     login_status.set_wrap(true);
@@ -228,6 +238,13 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     del_btn.set_tooltip_text(Some(&crate::i18n::tr("tip_del")));
     let upload_btn = Button::with_label(&crate::i18n::tr("upload_btn"));
     upload_btn.set_tooltip_text(Some(&crate::i18n::tr("tip_upload")));
+    { let w = connect_btn.clone(); retext.borrow_mut().push(Box::new(move || w.set_label(&crate::i18n::tr("pair_backup_btn")))); }
+    { let w = refresh_btn.clone(); retext.borrow_mut().push(Box::new(move || { w.set_label(&crate::i18n::tr("refresh_btn")); w.set_tooltip_text(Some(&crate::i18n::tr("tip_refresh"))); })); }
+    { let w = play_btn.clone(); retext.borrow_mut().push(Box::new(move || { w.set_label(&crate::i18n::tr("play_btn")); w.set_tooltip_text(Some(&crate::i18n::tr("tip_play"))); })); }
+    { let w = transcode_btn.clone(); retext.borrow_mut().push(Box::new(move || { w.set_label(&crate::i18n::tr("transcode_btn")); w.set_tooltip_text(Some(&crate::i18n::tr("tip_transcode"))); })); }
+    { let w = del_btn.clone(); retext.borrow_mut().push(Box::new(move || { w.set_label(&crate::i18n::tr("del_sel_btn")); w.set_tooltip_text(Some(&crate::i18n::tr("tip_del"))); })); }
+    { let w = upload_btn.clone(); retext.borrow_mut().push(Box::new(move || { w.set_label(&crate::i18n::tr("upload_btn")); w.set_tooltip_text(Some(&crate::i18n::tr("tip_upload"))); })); }
+    { let w = hint.clone(); retext.borrow_mut().push(Box::new(move || w.set_text(&crate::i18n::tr("hint_main")))); }
 
 
 
@@ -290,6 +307,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     theme_row_item.set_child(Some(&theme_label));
     theme_row.append(&theme_row_item);
     let logout_btn = gtk::Button::with_label(&crate::i18n::tr("logout"));
+    { let w = search_entry.clone(); retext.borrow_mut().push(Box::new(move || w.set_placeholder_text(Some(&crate::i18n::tr("search_hint"))))); }
+    { let w = account_btn.clone(); retext.borrow_mut().push(Box::new(move || w.set_label(&format!("{} ▾", crate::i18n::tr("account"))))); }
+    { let w = lang_label.clone(); retext.borrow_mut().push(Box::new(move || w.set_text(&format!("{}: {}", crate::i18n::tr("lang_menu"), crate::i18n::current().label())))); }
+    { let cell = cur_theme_cell.clone(); let w = theme_label.clone(); retext.borrow_mut().push(Box::new(move || w.set_text(&format!("{}: {}", crate::i18n::tr("theme_menu"), cell.get().label())))); }
     logout_btn.set_has_frame(false);
     logout_btn.set_margin_start(6);
     logout_btn.set_margin_end(6);
@@ -340,6 +361,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     let feat3 = Label::new(Some(&format!("✓  {}", crate::i18n::tr("feat_chain"))));
     feat3.add_css_class("brand-feat");
     feat3.set_xalign(0.0);
+    { let w = brand_tag.clone(); retext.borrow_mut().push(Box::new(move || w.set_text(&crate::i18n::tr("app_tagline")))); }
+    { let w = feat1.clone(); retext.borrow_mut().push(Box::new(move || w.set_text(&format!("✓  {}", crate::i18n::tr("feat_domains"))))); }
+    { let w = feat2.clone(); retext.borrow_mut().push(Box::new(move || w.set_text(&format!("✓  {}", crate::i18n::tr("feat_lan"))))); }
+    { let w = feat3.clone(); retext.borrow_mut().push(Box::new(move || w.set_text(&format!("✓  {}", crate::i18n::tr("feat_chain"))))); }
     brand.append(&brand_title);
     brand.append(&brand_tag);
     brand.append(&feat1);
@@ -992,6 +1017,29 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         });
     }
 
+    // retext 动态项：侧边栏首行 / 弹层占位 / 弹层按钮（按 pending 状态）/ 续播按钮（按续播目标）
+    { let l = category_list.clone(); retext.borrow_mut().push(Box::new(move || {
+        if let Some(row) = l.row_at_index(0) {
+            if let Some(lbl) = row.child().and_then(|c| c.downcast::<gtk::Label>().ok()) {
+                lbl.set_text(&crate::i18n::tr("all_categories"));
+            }
+        }
+    })); }
+    { let w = cat_name.clone(); retext.borrow_mut().push(Box::new(move || w.set_placeholder_text(Some(&crate::i18n::tr("cat_name_ph"))))); }
+    { let w = cat_submit.clone(); let pr = pending_rename.clone(); retext.borrow_mut().push(Box::new(move || {
+        w.set_label(&crate::i18n::tr(if pr.borrow().is_some() { "cat_save" } else { "cat_submit" }));
+    })); }
+    { let b = resume_btn.clone(); let rid = resume_id.clone(); let its = items.clone(); retext.borrow_mut().push(Box::new(move || {
+        let label = match rid.borrow().clone().and_then(|id| its.borrow().iter().find(|m| m.id == id).map(|m| m.title())) {
+            Some(t) => {
+                let short = if t.chars().count() > 18 { let s: String = t.chars().take(18).collect(); format!("{}…", s) } else { t };
+                crate::i18n::trf("resume_fmt", &[&short])
+            }
+            None => crate::i18n::tr("resume_base"),
+        };
+        b.set_label(&label);
+    })); }
+
     // ---------- 播放选中条目 ----------
     {
         let tx = tx.clone();
@@ -1439,17 +1487,23 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let pop_lang = account_pop.clone();
         let pop_theme = account_pop.clone();
         let pop_logout = account_pop.clone();
+        let retext_lang = retext.clone();
         lang_row_item.connect_activate(move |_| {
-            status_lang.set_text(&crate::i18n::tr("lang_switched"));
             pop_lang.popdown();
             let next = crate::i18n::current().next();
             crate::i18n::set_lang(next);
             cache::set_pref("lang", next.as_str());
             lang_label_acc.set_text(&format!("{}: {}", crate::i18n::tr("lang_menu"), next.label()));
+            // U1 动态文案：构建期文本即时重应用（动态项按当前状态重算）
+            for f in retext_lang.borrow().iter() {
+                f();
+            }
             status_lang.set_text(&crate::i18n::tr("lang_switched"));
         });
+        let theme_cell_acc = cur_theme_cell.clone();
         theme_row_item.connect_activate(move |_| {
-            let next = cur_theme.next();
+            let next = theme_cell_acc.get().next();
+            theme_cell_acc.set(next);
             crate::theme::apply_theme(next);
             cache::set_pref("theme", next.as_str());
             theme_label_acc.set_text(&format!("{}: {}", crate::i18n::tr("theme_menu"), next.label()));
