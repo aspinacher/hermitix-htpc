@@ -198,7 +198,7 @@ pub fn init_table() {
         ("img_filter_name", ("图片文件", "圖片檔案", "Image files")),
         ("err_bad_url", ("服务器地址无效（应以 http:// 或 https:// 开头，或直接填 IP:端口）", "伺服器位址無效（應以 http:// 或 https:// 開頭，或直接填 IP:連接埠）", "Invalid server address (start with http:// or https://, or use IP:port)")),
         ("all_files", ("所有文件", "所有檔案", "All files")),
-        ("rotated_hint", ("已旋转 {}°", "已旋轉 {}°", "Rotated {}°")),
+        ("rotated_hint", ("已旋转 {}°（仅本次查看，重开还原）", "已旋轉 {}°（僅本次查看，重開還原）", "Rotated {}° (view only, resets on reopen)")),
         ("upload_in_progress", ("已有上传任务进行中，请稍候", "已有上傳任務進行中，請稍候", "Upload already in progress")),
         ("load_failed", ("原图加载失败（网络或文件不可用）——Esc 返回后重进可重试", "原圖載入失敗（網路或檔案不可用）——Esc 返回後重進可重試", "Failed to load image (network or file unavailable) - go back and reopen to retry")),
         ("tag_delete", ("删除标签", "刪除標籤", "Delete tag")),
