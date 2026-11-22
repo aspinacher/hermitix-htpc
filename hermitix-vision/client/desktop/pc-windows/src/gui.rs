@@ -1616,6 +1616,50 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                             cur.tag_id = if cur.tag_id.as_deref() == Some(tid.as_str()) { None } else { Some(tid.clone()) };
                         });
                         tags_list_loop.append(&row);
+                        // 右键删除标签（含照片链接级联）
+                        let st_del = st_tag.clone();
+                        let tid_del = tid.clone();
+                        let tname_del = t.name.clone();
+                        let row_g = row.clone();
+                        let gesture = gtk::GestureClick::new();
+                        gesture.set_button(gdk::BUTTON_SECONDARY);
+                        gesture.set_propagation_phase(gtk::PropagationPhase::Capture);
+                        gesture.connect_pressed(move |g2, _n, x, y| {
+                            if g2.current_button() != gdk::BUTTON_SECONDARY {
+                                return;
+                            }
+                            let items = vec![ctx(
+                                tr("tag_delete"),
+                                move || {
+                                    // 直接删除（右键菜单动作本身即显式确认；避免嵌套对话框复杂度）
+                                    }
+                                    let Some(client) = st_del.client.borrow().clone() else { return };
+                                    let filter = st_del.filter.borrow().clone();
+                                    let tx = st_del.tx.clone();
+                                    let tid2 = tid_del.clone();
+                                    let gid2 = st_del.filter.borrow().gallery_id.clone().unwrap_or_default();
+                                    std::thread::spawn(move || {
+                                        let rt = tokio::runtime::Builder::new_current_thread()
+                                            .enable_all()
+                                            .build()
+                                            .expect("tokio runtime");
+                                        rt.block_on(async move {
+                                            match client.delete_gallery_tag(&gid2, &tid2).await {
+                                                Ok(()) => {
+                                                    let _ = tx.try_send(UiMsg::LibraryStatus(tr("tag_deleted").to_string()));
+                                                    spawn_load_library(client, filter, tx);
+                                                }
+                                                Err(e) => {
+                                                    let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                                                }
+                                            }
+                                        });
+                                    });
+                                },
+                            )];
+                            show_ctx_menu(&row_g, x, y, items);
+                        });
+                        row.add_controller(gesture);
                     }
                     // v2.2 相册筛选区（点击行=切换相册过滤）
                     *st_loop.albums_state.borrow_mut() = albums.clone();
