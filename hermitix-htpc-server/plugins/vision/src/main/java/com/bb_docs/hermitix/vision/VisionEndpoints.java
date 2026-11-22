@@ -649,13 +649,18 @@ final class VisionEndpoints {
     }
 
     private static void addAlbumPhoto(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "album id");
         String photoId = textBody(e).pathOptional("photoId").orElse(null);
         requireNonBlank(photoId, "photoId");
         AlbumMapper mapper = c.data().mapper(AlbumMapper.class);
-        if (mapper.findById(id) == null) {
+        com.bb_docs.hermitix.vision.model.Album album = mapper.findById(id);
+        if (album == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在: " + id);
+        }
+        if (!userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "仅相册所有者可操作");
         }
         if (c.data().mapper(PhotoMapper.class).findById(photoId) == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + photoId);
@@ -665,10 +670,19 @@ final class VisionEndpoints {
     }
 
     private static void removeAlbumPhoto(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "album id");
         String photoId = e.request().pathVar("photoId");
         requireNonBlank(photoId, "photoId");
+        AlbumMapper mapper = c.data().mapper(AlbumMapper.class);
+        com.bb_docs.hermitix.vision.model.Album album = mapper.findById(id);
+        if (album == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在: " + id);
+        }
+        if (!userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "仅相册所有者可操作");
+        }
         c.data().mapper(AlbumMapper.class).deletePhoto(id, photoId);
         e.response().noContent();
     }
@@ -696,11 +710,17 @@ final class VisionEndpoints {
     }
 
     private static void updateCategory(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "category id");
         CategoryMapper mapper = c.data().mapper(CategoryMapper.class);
-        if (mapper.findById(id) == null) {
+        com.bb_docs.hermitix.vision.model.Category cat = mapper.findById(id);
+        if (cat == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
+        }
+        // 自审：授权（创建者所有权；与批注同款模式）
+        if (!userId.equals(cat.getUserId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "仅创建者可修改分类");
         }
         Body b = textBody(e);
         String name = b.pathOptional("name").orElse(null);
@@ -730,11 +750,17 @@ final class VisionEndpoints {
 
     /** 一键标记（批量、幂等）：已知照片插缺失行，不存在照片计入 unknown 不中断 */
     private static void markCategoryPhotos(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "category id");
         CategoryMapper mapper = c.data().mapper(CategoryMapper.class);
-        if (mapper.findById(id) == null) {
+        com.bb_docs.hermitix.vision.model.Category cat = mapper.findById(id);
+        if (cat == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
+        }
+        // 自审：授权（创建者所有权）
+        if (!userId.equals(cat.getUserId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "仅创建者可操作分类");
         }
         List<String> photoIds = textBody(e).stringList("photoIds");
         if (photoIds.isEmpty()) {
@@ -763,10 +789,19 @@ final class VisionEndpoints {
     }
 
     private static void unmarkCategoryPhoto(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         String photoId = e.request().pathVar("photoId");
         requireNonBlank(id, "category id");
         requireNonBlank(photoId, "photoId");
+        CategoryMapper mapper = c.data().mapper(CategoryMapper.class);
+        com.bb_docs.hermitix.vision.model.Category cat = mapper.findById(id);
+        if (cat == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
+        }
+        if (!userId.equals(cat.getUserId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "仅创建者可操作分类");
+        }
         c.data().mapper(CategoryMapper.class).deletePhotoLink(id, photoId);
         e.response().noContent();
     }
@@ -788,11 +823,15 @@ final class VisionEndpoints {
     }
 
     private static void createAnnotation(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String photoId = e.request().pathVar("id");
         requireNonBlank(photoId, "photo id");
-        if (c.data().mapper(PhotoMapper.class).findById(photoId) == null) {
+        Photo p = c.data().mapper(PhotoMapper.class).findById(photoId);
+        if (p == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + photoId);
         }
+        // 自审：授权（图库成员可批注共享照片）
+        requireRole(c.data().mapper(GalleryMapper.class), p.getGalleryId(), userId, "owner", "editor", "viewer");
         Body b = textBody(e);
         String body = b.pathOptional("body").orElse(null);
         requireNonBlank(body, "body");
@@ -865,12 +904,15 @@ final class VisionEndpoints {
     // ---------- 格式转换/规格化（VI-12） ----------
 
     private static void convertPhoto(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "photo id");
         Photo src = c.data().mapper(PhotoMapper.class).findById(id);
         if (src == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + id);
         }
+        // 自审：授权（转换修改派生对象——editor 及以上）
+        requireRole(c.data().mapper(GalleryMapper.class), src.getGalleryId(), userId, "owner", "editor");
         if (c.storage().isDegraded()) {
             throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法转换");
         }
