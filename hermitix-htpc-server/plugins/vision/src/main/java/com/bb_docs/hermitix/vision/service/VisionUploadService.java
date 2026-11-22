@@ -17,7 +17,7 @@ import java.util.UUID;
 public final class VisionUploadService {
 
     private static final List<String> IMAGE_EXT = List.of(
-            "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "tiff");
+            "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff");
 
     private final com.bb_docs.hermitix.server.api.spi.DataAccess data;
     private final PhotoMapper photos;
@@ -132,6 +132,7 @@ public final class VisionUploadService {
             case "bmp" -> "image/bmp";
             case "webp" -> "image/webp";
             case "heic" -> "image/heic";
+            case "heif" -> "image/heif";
             case "tiff" -> "image/tiff";
             default -> "application/octet-stream";
         };
