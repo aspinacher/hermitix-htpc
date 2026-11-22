@@ -1460,7 +1460,16 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     let pick = items.iter().find(|g| Some(g.id.as_str()) == Some(cur.as_str())).cloned();
                     if let Some(g) = pick.or_else(|| items.first().cloned()) {
                         *st_loop.current_gallery.borrow_mut() = g.id.clone();
-                        st_loop.filter.borrow_mut().gallery_id = Some(g.id.clone());
+                        {
+                            let mut cur = st_loop.filter.borrow_mut();
+                            // 同上：图库切换全量清理（防旧图库过滤器残留）
+                            cur.gallery_id = Some(g.id.clone());
+                            cur.tag_id = None;
+                            cur.category_id = None;
+                            cur.album_id = None;
+                            cur.uncategorized = false;
+                            cur.date = None;
+                        }
                     }
                     rebuild_galleries_menu(&st_loop);
                     let f = st_loop.filter.borrow().clone();

@@ -77,6 +77,7 @@ function DocList(props: { onOpen: (id: string) => void; onNew: () => void }) {
 }
 
 function Editor(props: { docId: string | null; onBack: () => void }) {
+  const [createdId, setCreatedId] = useState<string | null>(null);
   const [doc, setDoc] = useState<BlockDoc | null>(null);
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState("");
@@ -144,8 +145,9 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
               version: doc?.version || 1
             });
             try {
-              if (props.docId) {
-                await api<BlockDoc>("/api/docs/block/" + props.docId, {
+              const effectiveId = createdId ?? props.docId;
+              if (effectiveId) {
+                await api<BlockDoc>("/api/docs/block/" + effectiveId, {
                   method: "PUT",
                   body: payload
                 });
@@ -154,6 +156,7 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
                   method: "POST",
                   body: payload
                 });
+                setCreatedId(created.id);
                 history.replaceState(null, "", "#/doc/" + created.id);
               }
               setSaved("已保存 " + new Date().toLocaleTimeString());
