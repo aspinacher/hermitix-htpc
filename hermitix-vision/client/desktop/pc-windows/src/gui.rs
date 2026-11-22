@@ -385,6 +385,20 @@ impl AppState {
 
     fn close_viewer(&self) {
         self.stack.set_visible_child_name("library");
+        // 状态清理：批注编辑态/画框草稿不跨查看器会话残留（轮 21 交付，恢复点回退丢失后重应用）
+        {
+            let mut v = self.viewer.borrow_mut();
+            v.pending_region = None;
+            v.editing = None;
+            v.annotations.clear();
+        }
+        self.refresh_anno_list();
+        self.reposition_boxes();
+        // 自审：焦点恢复到网格（Esc 后键盘导航立即可用）
+        self.grid.grab_focus();
+        if let Some(w) = main_window(self) {
+            w.set_title(Some("Hermitix Vision"));
+        }
     }
 
     fn load_texture_from_cache(&self, id: &str) -> bool {
