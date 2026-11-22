@@ -520,10 +520,21 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         while let Some(child) = category_list.first_child() {
                             category_list.remove(&child);
                         }
-                        category_list.append(&sidebar_row(&crate::i18n::tr("all_categories")));
+                        // 「全部分类」带总数（各分类条目数之和）
+                        let total_all: i32 = tree.iter().filter_map(|n| n.item_count).sum();
+                        let all_label = if tree.is_empty() {
+                            crate::i18n::tr("all_categories")
+                        } else {
+                            format!("{} ({})", crate::i18n::tr("all_categories"), total_all)
+                        };
+                        category_list.append(&sidebar_row(&all_label));
                         let mut ids = vec![None];
                         for node in &tree {
-                            let label = format!("{}{}", "　".repeat(node.depth), node.name);
+                            let suffix = node
+                                .item_count
+                                .map(|n| format!(" ({})", n))
+                                .unwrap_or_default();
+                            let label = format!("{}{}{}", "　".repeat(node.depth), node.name, suffix);
                             category_list.append(&sidebar_row(&label));
                             ids.push(node.id.clone());
                         }
@@ -1020,10 +1031,16 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     }
 
     // retext 动态项：侧边栏首行 / 弹层占位 / 弹层按钮（按 pending 状态）/ 续播按钮（按续播目标）
-    { let l = category_list.clone(); retext.borrow_mut().push(Box::new(move || {
+    { let l = category_list.clone(); let tree_s = cat_tree.clone(); retext.borrow_mut().push(Box::new(move || {
+        let total: i32 = tree_s.borrow().iter().filter_map(|n| n.item_count).sum();
+        let text = if tree_s.borrow().is_empty() {
+            crate::i18n::tr("all_categories")
+        } else {
+            format!("{} ({})", crate::i18n::tr("all_categories"), total)
+        };
         if let Some(row) = l.row_at_index(0) {
             if let Some(lbl) = row.child().and_then(|c| c.downcast::<gtk::Label>().ok()) {
-                lbl.set_text(&crate::i18n::tr("all_categories"));
+                lbl.set_text(&text);
             }
         }
     })); }

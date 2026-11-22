@@ -55,6 +55,8 @@ pub struct Category {
     pub parent_id: Option<String>,
     #[serde(default)]
     pub sort: Option<i32>,
+    #[serde(rename = "itemCount", default)]
+    pub item_count: Option<i32>,
 }
 
 /// 展开后的分类树条目：depth 用于界面缩进
@@ -63,6 +65,7 @@ pub struct CategoryNode {
     pub depth: usize,
     pub name: String,
     pub id: Option<String>,
+    pub item_count: Option<i32>,
 }
 
 /// 把分类列表展开为有序树：同级按 sort、name 排序，父分类在前、子分类缩进。
@@ -104,6 +107,7 @@ pub fn flatten_categories(cats: &[Category]) -> Vec<CategoryNode> {
                     depth,
                     name: c.name.clone(),
                     id: Some(c.id.clone()),
+                    item_count: c.item_count,
                 });
                 walk(&c.id, depth + 1, by_parent, visited, out);
             }
@@ -243,6 +247,7 @@ mod tests {
             name: name.to_string(),
             parent_id: parent.map(|p| p.to_string()),
             sort: Some(sort),
+            item_count: None,
         }
     }
 

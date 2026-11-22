@@ -106,4 +106,29 @@ class MediaMigrationTest {
         assertEquals(1, mapper.update(created), "改名应影响 1 行");
         assertEquals("新名称", mapper.findById("cat-rename-test").getName(), "改名后应读到新名称");
     }
+
+    @Test
+    void findAllExposesItemCountPerCategory() {
+        CategoryMapper cats = data.mapper(CategoryMapper.class);
+        Category c1 = new Category();
+        c1.setId("cat-count-a");
+        c1.setName("计数分类");
+        cats.insert(c1);
+        com.bb_docs.hermitix.media.model.MediaItem i1 = new com.bb_docs.hermitix.media.model.MediaItem();
+        i1.setId("item-count-1");
+        i1.setUserId("local");
+        i1.setObjectKey("media/count-1.mp4");
+        i1.setCategoryId("cat-count-a");
+        data.mapper(com.bb_docs.hermitix.media.mapper.MediaItemMapper.class).insert(i1);
+        com.bb_docs.hermitix.media.model.MediaItem i2 = new com.bb_docs.hermitix.media.model.MediaItem();
+        i2.setId("item-count-2");
+        i2.setUserId("local");
+        i2.setObjectKey("media/count-2.mp4");
+        i2.setCategoryId("cat-count-a");
+        data.mapper(com.bb_docs.hermitix.media.mapper.MediaItemMapper.class).insert(i2);
+        Category reloaded = cats.findAll().stream()
+                .filter(c -> "cat-count-a".equals(c.getId()))
+                .findFirst().orElseThrow();
+        assertEquals(Integer.valueOf(2), reloaded.getItemCount(), "findAll 应带每分类条目数");
+    }
 }
