@@ -238,6 +238,9 @@ impl ApiClient {
             .send()
             .await
             .map_err(|e| format!("下载失败：{}", e))?;
+        if resp.status().as_u16() == 401 {
+            return Err("__SESSION_EXPIRED__".to_string());
+        }
         if !resp.status().is_success() {
             return Err(format!("下载失败：HTTP {}", resp.status()));
         }
@@ -327,6 +330,9 @@ impl ApiClient {
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
+        if resp.status().as_u16() == 401 {
+            return Err("__SESSION_EXPIRED__".to_string());
+        }
         if !resp.status().is_success() {
             return Err(format!("取消标记失败：HTTP {}", resp.status()));
         }
@@ -367,6 +373,9 @@ impl ApiClient {
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
+        if resp.status().as_u16() == 401 {
+            return Err("__SESSION_EXPIRED__".to_string());
+        }
         if !resp.status().is_success() {
             return Err(format!("logout HTTP {}", resp.status().as_u16()));
         }
@@ -386,6 +395,9 @@ impl ApiClient {
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
+        if resp.status().as_u16() == 401 {
+            return Err("__SESSION_EXPIRED__".to_string());
+        }
         if !resp.status().is_success() {
             let code = resp.status().as_u16();
             let body = resp.text().await.unwrap_or_default();
@@ -418,6 +430,9 @@ impl ApiClient {
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
+        if resp.status().as_u16() == 401 {
+            return Err("__SESSION_EXPIRED__".to_string());
+        }
         if !resp.status().is_success() {
             let code = resp.status().as_u16();
             let body = resp.text().await.unwrap_or_default();
@@ -471,6 +486,9 @@ impl ApiClient {
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
+        if resp.status().as_u16() == 401 {
+            return Err("__SESSION_EXPIRED__".to_string());
+        }
         if !resp.status().is_success() {
             let code = resp.status().as_u16();
             let body = resp.text().await.unwrap_or_default();
@@ -492,6 +510,9 @@ impl ApiClient {
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
+        if resp.status().as_u16() == 401 {
+            return Err("__SESSION_EXPIRED__".to_string());
+        }
         if !resp.status().is_success() {
             let code = resp.status().as_u16();
             let body = resp.text().await.unwrap_or_default();
@@ -508,6 +529,9 @@ impl ApiClient {
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
+        if resp.status().as_u16() == 401 {
+            return Err("__SESSION_EXPIRED__".to_string());
+        }
         if !resp.status().is_success() {
             return Err(format!("删除分类失败：HTTP {}", resp.status()));
         }
@@ -591,6 +615,9 @@ impl ApiClient {
             .send()
             .await
             .map_err(|e| format!("上传失败：{}", e))?;
+        if resp.status().as_u16() == 401 {
+            return Err("__SESSION_EXPIRED__".to_string());
+        }
         if !resp.status().is_success() {
             let code = resp.status().as_u16();
             let body = resp.text().await.unwrap_or_default();
@@ -620,6 +647,9 @@ impl ApiClient {
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
+        if resp.status().as_u16() == 401 {
+            return Err("__SESSION_EXPIRED__".to_string());
+        }
         if !resp.status().is_success() {
             return Err(format!("删除失败：HTTP {}", resp.status()));
         }
@@ -719,6 +749,9 @@ impl ApiClient {
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
+        if resp.status().as_u16() == 401 {
+            return Err("__SESSION_EXPIRED__".to_string());
+        }
         if !resp.status().is_success() {
             return Err(format!("移除标签失败：HTTP {}", resp.status()));
         }
