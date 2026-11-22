@@ -1466,6 +1466,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     {
         let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
         let st_wz = st.clone();
+        let zoom_label_wz = zoom_label.clone();
         scroll.connect_scroll(move |_c, _dx, dy| {
             if st_wz.stack.visible_child_name().as_deref() != Some("viewer") {
                 return glib::Propagation::Proceed;
@@ -1474,7 +1475,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             st_wz.zoom(factor);
             // 滚轮缩放后同步缩放标签（与 +/- 键一致）
             let z = st_wz.viewer.borrow().zoom;
-            zoom_label_key.set_text(&format!("{}%", (z * 100.0) as i32));
+            zoom_label_wz.set_text(&format!("{}%", (z * 100.0) as i32));
             glib::Propagation::Stop
         });
         pic_scroll.add_controller(scroll);
