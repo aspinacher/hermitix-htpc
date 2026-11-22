@@ -2667,6 +2667,21 @@ fn dot_markup(color: &Option<String>) -> String {
 }
 
 /// 网格卡元信息行：分类色点 + 批注数（服务端聚合列）
+
+/// 人性化字节大小（B/KB/MB/GB，一位小数）
+fn human_size(bytes: i64) -> String {
+    let b = bytes.max(0) as f64;
+    if b >= 1024.0 * 1024.0 * 1024.0 {
+        format!("{:.1} GB", b / (1024.0 * 1024.0 * 1024.0))
+    } else if b >= 1024.0 * 1024.0 {
+        format!("{:.1} MB", b / (1024.0 * 1024.0))
+    } else if b >= 1024.0 {
+        format!("{:.1} KB", b / 1024.0)
+    } else {
+        format!("{} B", bytes.max(0))
+    }
+}
+
 fn cell_meta_markup(p: &Photo) -> String {
     let mut out = String::new();
     if let Some(csv) = &p.categories_csv {
@@ -2734,6 +2749,14 @@ fn build_list_row(st: &AppState, list: &ListBox, p: &Photo, map: &mut HashMap<St
     fmt_l.add_css_class("hv-count");
     fmt_l.set_size_request(46, -1);
     body.append(&fmt_l);
+    // 自审：人性化文件大小（字节 → KB/MB；file_size 此前从未展示）
+    {
+        let size_l = Label::new(Some(&human_size(p.file_size.unwrap_or(0))));
+        size_l.add_css_class("hv-count");
+        size_l.set_size_request(64, -1);
+        size_l.set_xalign(1.0);
+        body.append(&size_l);
+    }
     let date_txt = p.taken_at.clone().or_else(|| p.created_at.clone()).unwrap_or_default();
     let date_l = Label::new(Some(&date_txt.chars().take(10).collect::<String>()));
     date_l.add_css_class("hv-count");
