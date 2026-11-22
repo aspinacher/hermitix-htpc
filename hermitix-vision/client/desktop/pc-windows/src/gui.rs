@@ -748,6 +748,23 @@ impl AppState {
                 let mut ok = 0usize;
                 let mut fail = 0usize;
                 for (i, (name, bytes)) in files.into_iter().enumerate() {
+                    // 自审：扩展名白名单预检（与服务器 IMAGE_EXT 对齐）——非图片即时跳过
+                    {
+                        let ext = std::path::Path::new(&name)
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .map(|e| e.to_ascii_lowercase())
+                            .unwrap_or_default();
+                        const OK_EXT: [&str; 9] = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff"];
+                        if !OK_EXT.contains(&ext.as_str()) {
+                            fail += 1;
+                            let _ = tx.try_send(UiMsg::LibraryStatus(trf(
+                                "upload_bad_ext",
+                                &[&name, &ext],
+                            )));
+                            continue;
+                        }
+                    }
                     // 自审：大小预检（与服务端 maxBytes 对齐）——超限文件即时跳过，避免全量上传后被拒
                     const MAX_UPLOAD_BYTES: usize = 50_000_000;
                     if bytes.len() > MAX_UPLOAD_BYTES {
