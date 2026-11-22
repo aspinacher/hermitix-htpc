@@ -2068,6 +2068,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             tp_pop.popdown();
         });
 
+        let lo_filter = st.filter.clone();
+        let lo_sel_set = st.sel_set.clone();
         let lo_client = st.client.clone();
         let lo_photos = st.photos.clone();
         let lo_pmap = st.picture_map.clone();
@@ -2075,10 +2077,31 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         let lo_stack = stack.clone();
         let lo_status = top_status.clone();
         logout_btn.connect_activate(move |_| {
+            // 服务端吊销（fire-and-forget；token 取自持久化配置）
+            if let Some(client) = lo_client.borrow().clone() {
+                let c2 = client.clone();
+                std::thread::spawn(move || {
+                    let rt = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("tokio runtime");
+                    rt.block_on(async move {
+                        let _ = c2.logout().await;
+                    });
+                });
+            }
+            // 本地清理：持久化 token 清空（防重启自动登录回原账号）
+            config::set_setting("token", "");
             *lo_client.borrow_mut() = None;
             lo_photos.borrow_mut().clear();
             lo_pmap.borrow_mut().clear();
             lo_grid.remove_all();
+            // 过滤器与选择集重置（旧账号语境不残留）
+            {
+                let mut cur = lo_filter.borrow_mut();
+                *cur = Filter::default();
+            }
+            lo_sel_set.borrow_mut().clear();
             lo_status.set_text("");
             lo_stack.set_visible_child_name("login");
         });

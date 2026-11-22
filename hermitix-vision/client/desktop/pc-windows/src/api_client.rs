@@ -352,6 +352,20 @@ impl ApiClient {
     }
 
     /// 删除分类（照片保留，变为未分类）
+    /// 退出登录（服务端吊销当前 token；失败静默——本地清理为主）。
+    pub async fn logout(&self) -> Result<(), String> {
+        let resp = self
+            .http
+            .post(format!("{}/api/auth/logout", self.base))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .await
+            .map_err(|e| format!("请求失败：{}", e))?;
+        if !resp.status().is_success() {
+            return Err(format!("logout HTTP {}", resp.status().as_u16()));
+        }
+        Ok(())
+    }
     /// 相册列表（含照片数）
     pub async fn albums(&self) -> Result<Vec<Album>, String> {
         let data = self.get_json("/api/vision/albums").await?;
