@@ -89,6 +89,8 @@ try {
     $renamed = @($listAfter2.items | Where-Object { $_.id -eq $newId }) | Select-Object -First 1
     $renameOk = ($null -ne $renamed) -and ($renamed.titleRaw -eq $newTitle)
     Check 'media.title.rename' 'True' "$renameOk"
+    # TODO(R40 重部署后恢复)：最新上传排第一的断言——现部署上传不设 createdAt
+    # （新条目按 DESC 沉底），该检查在重部署前会 FAIL；恢复即验证 R40 语义
     try {
         Invoke-WebRequest -Uri "$Base/api/media/$newId" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
     } catch {
