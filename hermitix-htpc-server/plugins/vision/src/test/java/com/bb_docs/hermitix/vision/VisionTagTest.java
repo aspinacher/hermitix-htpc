@@ -112,9 +112,9 @@ class VisionTagTest {
         assertEquals(1, tags.listByPhoto(p2.getId()).size());
 
         // 按标签筛选
-        assertEquals(1, photos.timelineFiltered(g.getId(), null, null, null, null, null, null, null, sunset.getId(), 50, 0).size());
-        assertEquals(2, photos.timelineFiltered(g.getId(), null, null, null, null, null, null, null, family.getId(), 50, 0).size());
-        assertEquals(1, photos.datesFiltered(g.getId(), null, null, null, null, null, null, family.getId()).size());  // 两图同为今天，DISTINCT 日期=1
+        assertEquals(1, photos.timelineFiltered(g.getId(), null, null, null, null, null, null, null, sunset.getId(), null, 50, 0).size());
+        assertEquals(2, photos.timelineFiltered(g.getId(), null, null, null, null, null, null, null, family.getId(), null, 50, 0).size());
+        assertEquals(1, photos.datesFiltered(g.getId(), null, null, null, null, null, null, family.getId(), null).size());  // 两图同为今天，DISTINCT 日期=1
 
         // 计数聚合
         List<Tag> all = tags.listByGallery(g.getId());
@@ -129,7 +129,7 @@ class VisionTagTest {
         // 移除单标签
         tags.unlink(p1.getId(), family.getId());
         assertEquals(1, tags.listByPhoto(p1.getId()).size());
-        assertEquals(1, photos.timelineFiltered(g.getId(), null, null, null, null, null, null, null, family.getId(), 50, 0).size());
+        assertEquals(1, photos.timelineFiltered(g.getId(), null, null, null, null, null, null, null, family.getId(), null, 50, 0).size());
     }
 
     @Test

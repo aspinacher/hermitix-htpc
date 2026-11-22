@@ -54,6 +54,9 @@
         <if test="tagId != null and tagId != ''">
             AND EXISTS (SELECT 1 FROM vision_photo_tag pt WHERE pt.photo_id = p.id AND pt.tag_id = #{tagId})
         </if>
+        <if test="albumId != null and albumId != ''">
+            AND EXISTS (SELECT 1 FROM vision_album_photo ap WHERE ap.photo_id = p.id AND ap.album_id = #{albumId})
+        </if>
     </sql>
 
     <select id="timelineFiltered" resultType="com.bb_docs.hermitix.vision.model.Photo">

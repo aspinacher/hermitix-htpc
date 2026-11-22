@@ -122,7 +122,7 @@ final class VisionEndpoints {
         String galleryId = VisionGuard.resolveGalleryId(c.data(), e.request().queryParams().get("galleryId"), userId, c.cfg().visionPrefix());
         PhotoMapper pm = c.data().mapper(PhotoMapper.class);
         List<String> dates = f.any()
-                ? pm.datesFiltered(galleryId, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), f.tagId())
+                ? pm.datesFiltered(galleryId, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), f.albumId(), f.tagId())
                 : pm.dates(galleryId);
         e.response().json(200, dates);
     }
@@ -137,7 +137,7 @@ final class VisionEndpoints {
         String galleryId = VisionGuard.resolveGalleryId(c.data(), q.get("galleryId"), userId, c.cfg().visionPrefix());
         PhotoMapper pm = c.data().mapper(PhotoMapper.class);
         List<Photo> items = f.any()
-                ? pm.timelineFiltered(galleryId, date, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), f.tagId(), limit, offset)
+                ? pm.timelineFiltered(galleryId, date, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), f.albumId(), f.tagId(), limit, offset)
                 : pm.timeline(galleryId, date, limit, offset);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
@@ -940,13 +940,13 @@ final class VisionEndpoints {
     }
 
     /** 时间线组合筛选参数（VI-9）：全部可选，any()=至少一个筛选生效 */
-    private record Filters(String categoryId, Boolean uncategorized, String from, String to, String format, String q, String tagId) {
+    private record Filters(String categoryId, Boolean uncategorized, String from, String to, String format, String q, String tagId, String albumId) {
         static Filters of(HttpExchange e) {
             Map<String, String> q = e.request().queryParams();
             String rawUnc = q.get("uncategorized");
             Boolean uncategorized = rawUnc == null || rawUnc.isBlank() ? null : Boolean.valueOf(rawUnc.trim());
             return new Filters(blankToNull(q.get("categoryId")), uncategorized, blankToNull(q.get("from")),
-                    blankToNull(q.get("to")), blankToNull(q.get("format")), blankToNull(q.get("q")), blankToNull(q.get("tagId")));
+                    blankToNull(q.get("to")), blankToNull(q.get("format")), blankToNull(q.get("q")), blankToNull(q.get("tagId")), blankToNull(q.get("albumId")));
         }
 
         boolean any() {
