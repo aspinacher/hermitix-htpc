@@ -327,6 +327,7 @@ struct AppState {
     sel_filter_rows: Rc<RefCell<Vec<(u8, ListBoxRow, Label, String)>>>,
     #[allow(dead_code)]
     sel_join_btn: Button,
+    search_entry: Entry,
     // v2 图库/标签
     current_gallery: Rc<RefCell<String>>,
     galleries: Rc<RefCell<Vec<Gallery>>>,
@@ -1327,6 +1328,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         sel_filter_label: sel_filter_label.clone(),
         sel_filter_rows: Rc::new(RefCell::new(Vec::new())),
         sel_join_btn: sel_join_btn.clone(),
+        search_entry: search_entry.clone(),
         current_gallery: Rc::new(RefCell::new(String::new())),
         galleries: Rc::new(RefCell::new(Vec::new())),
             albums_state: Rc::new(RefCell::new(Vec::new())),
@@ -3383,7 +3385,9 @@ fn rebuild_galleries_menu(st: &AppState) {
                 cur.date = None;
                 cur.uncategorized = false;
                 cur.album_id = None;
+                cur.q = None;
             }
+            st_c.search_entry.set_text("");
             {
                 // 自审：批量选择状态是图库级——切库即退出（否则 A 库选择+B 库浏览+批量加入=跨库污染）
                 st_c.sel_mode.set(false);
