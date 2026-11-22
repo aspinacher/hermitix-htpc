@@ -1515,7 +1515,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             match msg {
                 UiMsg::LoginStatus(s) => login_status_loop.set_text(&s),
                 UiMsg::LibraryStatus(s) => {
-                    if s == "__SESSION_EXPIRED__" {
+                    if s.contains("__SESSION_EXPIRED__") {
                         force_logout_to_login(&st_loop);
                     } else {
                         top_status_loop.set_text(&s);
