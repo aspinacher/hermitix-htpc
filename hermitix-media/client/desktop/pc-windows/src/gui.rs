@@ -59,6 +59,7 @@ enum UiMsg {
     /// 待播放的地址
     /// 待播放的地址（转码代理流时附 Authorization 头）
     PlayUrl(String, Option<String>, Option<f64>, String),
+    ResumeReady(Option<String>),
     /// token 过期/失效（401）——清凭据回登录页
     SessionExpired,
 }
@@ -190,6 +191,8 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     play_btn.set_tooltip_text(Some("用 mpv 播放选中的视频；有转码产物时自动播 720p 流"));
     let transcode_btn = Button::with_label("转码选中 (720p)");
     transcode_btn.set_tooltip_text(Some("提交 hls_720 转码任务：服务端 ffmpeg 自动转码，完成后播放走低码率流"));
+    let resume_btn = Button::with_label("▶ 继续上次观看");
+    resume_btn.set_sensitive(false);
     let upload_btn = Button::with_label("上传视频…");
     upload_btn.set_tooltip_text(Some("选择一个或多个视频上传到服务端（自动登记媒体库并触发转码）"));
 
@@ -211,6 +214,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     search_entry.set_hexpand(true);
     search_entry.set_size_request(200, -1);
     actions.append(&search_entry);
+    actions.append(&resume_btn);
     actions.append(&upload_btn);
     actions.append(&refresh_btn);
     actions.append(&play_btn);
@@ -353,6 +357,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     let token: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
 
     let base: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
+    let resume_id: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     let player: Rc<RefCell<PlayerPage>> = Rc::new(RefCell::new(PlayerPage::new()));
     // 分类 id 列表，与侧边栏条目一一对应（首项 None = 全部）
     let category_ids: Rc<RefCell<Vec<Option<String>>>> = Rc::new(RefCell::new(vec![None]));
@@ -385,6 +390,9 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let page_loop = page.clone();
         let search_filter_loop = search_filter.clone();
         let base_msg = base.clone();
+        let tx_msg = tx.clone();
+        let resume_id_msg = resume_id.clone();
+        let resume_btn_msg = resume_btn.clone();
         glib::spawn_future_local(async move {
             // 所有发送方销毁后 recv 返回 Err，循环结束，无泄漏
             while let Ok(msg) = rx.recv().await {
@@ -471,6 +479,32 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         play_btn.set_sensitive(!shown.is_empty());
                         transcode_btn.set_sensitive(!shown.is_empty());
                         refresh_btn.set_sensitive(true);
+                        // resume: pull latest playback id via worker thread
+                        {
+                            let base_now = base_msg.borrow().clone();
+                            let tok_now = token.borrow().clone();
+                            let tx_resume = tx_msg.clone();
+                            std::thread::spawn(move || {
+                                let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
+                                let mut latest = None;
+                                if let Ok(rt) = rt {
+                                    let mut client = ApiClient::new(base_now);
+                                    client.set_token(tok_now.unwrap_or_default());
+                                    if let Ok(hist) = rt.block_on(client.get_playback_history()) {
+                                        if let Some((id, _pos, _dur)) = hist.first().cloned() {
+                                            latest = Some(id);
+                                        }
+                                    }
+                                }
+                                let _ = tx_resume.send_blocking(UiMsg::ResumeReady(latest));
+                            });
+                        }
+                    }
+                    UiMsg::ResumeReady(latest) => {
+                        if let Some(id) = latest {
+                            *resume_id_msg.borrow_mut() = Some(id);
+                            resume_btn_msg.set_sensitive(true);
+                        }
                     }
                     UiMsg::PlayUrl(url, auth, start, media_id_play) => match player.borrow_mut().play(&url, auth.as_deref(), start) {
                         Ok(()) => {
@@ -632,6 +666,46 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         }
                     }
                     let _ = tx.send_blocking(UiMsg::PlayUrl(url, auth, start, media_id.clone()));
+                }
+                Err(e) => {
+                    let _ = tx.send_blocking(UiMsg::Failed(e));
+                }
+            });
+        });
+    }
+
+    // ---------- 继续上次观看（一键从最近播放位置恢复） ----------
+    {
+        let tx = tx.clone();
+        let status = status.clone();
+        let token = token.clone();
+        let base = base.clone();
+        let resume_id = resume_id.clone();
+        resume_btn.connect_clicked(move |_| {
+            let media_id = match resume_id.borrow().clone() {
+                Some(id) => id,
+                None => {
+                    status.set_text("暂无播放记录");
+                    return;
+                }
+            };
+            let server = base.borrow().clone();
+            if server.is_empty() {
+                status.set_text("请先连接服务端");
+                return;
+            }
+            status.set_text("正在获取播放地址…");
+            let access_token = token.borrow().clone();
+            let tx = tx.clone();
+            std::thread::spawn(move || match fetch_play_url(&server, access_token.as_deref(), &media_id) {
+                Ok((url, auth, start)) => {
+                    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
+                    if let Ok(rt) = rt {
+                        let mut client = ApiClient::new(server.clone());
+                        client.set_token(access_token.unwrap_or_default());
+                        let _ = rt.block_on(client.record_playback(&media_id, 0, None));
+                    }
+                    let _ = tx.send_blocking(UiMsg::PlayUrl(url, auth, start, media_id));
                 }
                 Err(e) => {
                     let _ = tx.send_blocking(UiMsg::Failed(e));

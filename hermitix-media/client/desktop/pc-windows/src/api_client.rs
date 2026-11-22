@@ -138,6 +138,29 @@ impl ApiClient {
             .flatten();
         Ok(found)
     }
+
+    /// 「继续观看」数据源：播放历史全量（最近在前）
+    pub async fn get_playback_history(&self) -> Result<Vec<(String, i64, Option<i64>)>, String> {
+        let req = self.client.get(format!(
+            "{}/api/playback/history?limit=50",
+            self.base_url
+        ));
+        let req = match &self.token {
+            Some(t) => req.bearer_auth(t),
+            None => req,
+        };
+        let resp = req.send().await.map_err(|e| e.to_string())?;
+        let items: Vec<serde_json::Value> = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(items
+            .iter()
+            .filter_map(|h| {
+                let id = h.get("itemId").and_then(|v| v.as_str())?.to_string();
+                let pos = h.get("positionSeconds").and_then(|v| v.as_i64())?;
+                let dur = h.get("durationSeconds").and_then(|v| v.as_i64());
+                Some((id, pos, dur))
+            })
+            .collect())
+    }
     /// EN/CL-2：POST /api/media/upload —— raw body 中转上传（服务端负责入库与登记）
     pub async fn upload(
         &self,
