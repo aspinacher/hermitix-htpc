@@ -329,6 +329,7 @@ final class VisionEndpoints {
         requireRole(gm, gid, userId, "owner", "editor");
         String name = textBody(e).pathOptional("name").orElse(null);
         requireNonBlank(name, "name");
+        requireSafeTagName(name);
         TagMapper tm = c.data().mapper(TagMapper.class);
         Tag existing = tm.findByName(gid, name);
         if (existing != null) {
@@ -342,6 +343,13 @@ final class VisionEndpoints {
         t.setCreatedAt(LocalDateTime.now());
         tm.insert(t);
         e.response().json(200, t);
+    }
+
+    /** 标签名安全校验：禁 ;; 与 |（tags_csv 以 ;; 分隔聚合，含分隔符会破坏解析）。 */
+    private static void requireSafeTagName(String name) {
+        if (name.contains(";;") || name.contains("|")) {
+            throw new ApiException(ErrorCode.VALIDATION, "标签名不能含 ;; 或 |");
+        }
     }
 
     private static void deleteTag(HttpExchange e, Ctx c) {
@@ -391,6 +399,7 @@ final class VisionEndpoints {
         }
         TagMapper tm = c.data().mapper(TagMapper.class);
         for (String name : names) {
+            requireSafeTagName(name);
             Tag t = tm.findByName(p.getGalleryId(), name);
             if (t == null) {
                 t = new Tag();
