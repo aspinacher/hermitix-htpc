@@ -208,28 +208,51 @@ pub async fn fetch_media(
     category_id: Option<&str>,
 ) -> Result<Vec<MediaItem>, reqwest::Error> {
     let client = Client::builder().no_proxy().build().expect("reqwest client init");
-    let mut url = format!("{}/api/media?page=1&size=50", base_url);
-    if let Some(cid) = category_id {
-        url.push_str(&format!("&category_id={}", cid));
+    // 分页拉全量：服务端按 page/size/total 分页，此前固定 page=1&size=50 导致大库静默截断（只显示前 50 条）
+    const PAGE_SIZE: u32 = 200;
+    const MAX_PAGES: u32 = 50; // 上限 10000 条：防御 count 异常的服务端空转
+    let mut all: Vec<MediaItem> = Vec::new();
+    let mut page: u32 = 1;
+    loop {
+        let mut url = format!("{}/api/media?page={}&size={}", base_url, page, PAGE_SIZE);
+        if let Some(cid) = category_id {
+            url.push_str(&format!("&category_id={}", cid));
+        }
+        let resp = client
+            .get(&url)
+            .bearer_auth(token)
+            .send()
+            .await?
+            .error_for_status()?;
+        let json: serde_json::Value = resp.json().await?;
+        let empty = Vec::new();
+        let arr = json
+            .get("items")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or(empty);
+        if arr.is_empty() {
+            break;
+        }
+        for v in &arr {
+            match serde_json::from_value::<MediaItem>(v.clone()) {
+                Ok(item) => all.push(item),
+                Err(e) => {
+                    log_app(&format!("media item 解析失败: {} raw={}", e, v));
+                }
+            }
+        }
+        if arr.len() < PAGE_SIZE as usize || page >= MAX_PAGES {
+            break;
+        }
+        if let Some(t) = json.get("total").and_then(|v| v.as_u64()) {
+            if all.len() as u64 >= t {
+                break;
+            }
+        }
+        page += 1;
     }
-    let resp = client.get(url).bearer_auth(token).send().await?.error_for_status()?;
-    let json: serde_json::Value = resp.json().await?;
-    let items = json
-        .get("items")
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| match serde_json::from_value::<MediaItem>(v.clone()) {
-                    Ok(item) => Some(item),
-                    Err(e) => {
-                        log_app(&format!("media item 解析失败: {} raw={}", e, v));
-                        None
-                    }
-                })
-                .collect::<Vec<MediaItem>>()
-        })
-        .unwrap_or_default();
-    Ok(items)
+    Ok(all)
 }
 
 /// 不按分类过滤的便捷方法（无头模式用）
