@@ -43,6 +43,10 @@ function api<T>(path: string, init?: RequestInit): Promise<T> {
   });
 }
 
+function fmtDate(s?: string): string {
+  if (!s) return "";
+  return s.replace("T", " ").slice(0, 16);
+}
 function del(path: string): Promise<void> {
   const token = localStorage.getItem(TOKEN_KEY) || "";
   return fetch(path, {
@@ -94,7 +98,7 @@ function DocList(props: { onOpen: (id: string) => void; onNew: () => void }) {
             <span onClick={() => props.onOpen(d.id)} style={{ cursor: "pointer", flex: 1 }}>
               <b>{d.title}</b>
               <span style={{ color: "#64748b", marginLeft: 8, fontSize: 12 }}>
-                v{d.version} · {d.updatedAt || ""}
+                v{d.version} · {fmtDate(d.updatedAt)}
               </span>
             </span>
             <button
