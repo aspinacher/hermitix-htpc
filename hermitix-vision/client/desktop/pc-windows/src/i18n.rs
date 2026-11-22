@@ -93,6 +93,7 @@ pub fn init_table() {
         ("create", ("创 建", "建 立", "Create")),
         ("save", ("保 存", "保 存", "Save")),
         ("cancel", ("取 消", "取 消", "Cancel")),
+        ("ok", ("确 定", "確 定", "OK")),
         ("delete", ("删 除", "刪 除", "Delete")),
         ("rename", ("重命名", "重新命名", "Rename")),
         ("category_name_empty", ("分类名不能为空", "分類名不可為空", "Category name required")),

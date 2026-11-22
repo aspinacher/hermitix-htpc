@@ -598,6 +598,10 @@ impl AppState {
                     if add { "mark_added" } else { "mark_removed" },
                     &[&cname, &ok.to_string()],
                 )));
+                if fail > 0 {
+                    // B7 same policy: surface failure count
+                    let _ = tx.try_send(UiMsg::LibraryStatus(format!("(fail {})", fail)));
+                }
                 // 刷新计数与网格（移动结果立即可见）
                 spawn_load_library(client, filter, tx);
             });
@@ -2713,6 +2717,7 @@ fn rebuild_galleries_menu(st: &AppState) {
 }
 
 /// v2：新建图库对话框（名称→创建→刷新列表并切换）
+#[allow(deprecated)] // gtk4 0.11 AlertDialog lacks extra_child/present(Window); migrate with gtk4 upgrade
 fn open_gallery_dialog(st: &AppState) {
     let Some(client) = st.client.borrow().clone() else { return };
     let parent = main_window(st);
@@ -2898,7 +2903,7 @@ fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
                 let Some(c) = cats.iter().find(|x| &x.name == name) else { continue };
                 let label = format!("{} {}", dot_markup(&c.color), glib::markup_escape_text(&c.name));
                 let st_u = st_c.clone();
-                let cid = c.id.clone();
+                let _cid = c.id.clone();
                 let cname = c.name.clone();
                 let pid_u = pid.clone();
                 items.push(ctx(label, move || {
@@ -3021,6 +3026,7 @@ fn category_menu_items(st: &AppState, c: &Category) -> Vec<CtxItem> {
 }
 
 /// 新建/重命名分类对话框（名称+色板；桌面对话框惯例，无常驻输入框）
+#[allow(deprecated)] // same: AlertDialog migration deferred to gtk4 upgrade
 fn open_category_dialog(st: &AppState, editing: Option<Category>) {
     let Some(win) = main_window(st) else { return };
     let title = if editing.is_some() { tr("rename_category") } else { tr("new_category") };
