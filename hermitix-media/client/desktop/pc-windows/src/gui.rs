@@ -507,8 +507,19 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     }
                     UiMsg::ResumeReady(latest) => {
                         if let Some(id) = latest {
-                            *resume_id_msg.borrow_mut() = Some(id);
+                            *resume_id_msg.borrow_mut() = Some(id.clone());
                             resume_btn_msg.set_sensitive(true);
+                            // 按钮文字动态化：显示要续播的条目标题（找不到则保留通用文案）
+                            let title_now = items.borrow().iter().find(|m| m.id == id).map(|m| m.title());
+                            if let Some(t) = title_now {
+                                let short = if t.chars().count() > 18 { let s: String = t.chars().take(18).collect(); format!("{}…", s) } else { t };
+                                resume_btn_msg.set_label(&format!("▶ 继续：{}", short));
+                            } else {
+                                resume_btn_msg.set_label("▶ 继续上次观看");
+                            }
+                        } else {
+                            resume_btn_msg.set_sensitive(false);
+                            resume_btn_msg.set_label("▶ 继续上次观看");
                         }
                     }
                     UiMsg::PlayUrl(url, auth, start, media_id_play) => match player.borrow_mut().play(&url, auth.as_deref(), start) {

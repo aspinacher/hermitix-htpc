@@ -23,7 +23,7 @@ pub async fn submit(base_url: &str, token: &str, item_id: &str) -> Result<String
     let resp = client
         .post(format!("{}/api/transcode", base_url))
         .bearer_auth(token)
-        .json(&serde_json::json!({ "item_id": item_id, "profile": "faststart" }))
+        .json(&serde_json::json!({ "item_id": item_id, "profile": "hls_720" }))
         .send()
         .await?
         .error_for_status()?
