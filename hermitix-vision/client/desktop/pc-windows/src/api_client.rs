@@ -529,6 +529,29 @@ impl ApiClient {
         Ok(serde_json::from_value(json["data"].clone()).map_err(|e| format!("解析失败：{}", e))?)
     }
 
+    /// VC-17 客户端半：上传客户端 WIC 转码的 JPEG 预览（raw body）→ 服务端存 {objectKey}.preview.jpg 并登记 thumb_key
+    pub async fn upload_thumb_source(&self, photo_id: &str, jpeg: Vec<u8>) -> Result<(), String> {
+        let resp = self
+            .http
+            .post(format!(
+                "{}/api/vision/photo/{}/thumb-source",
+                self.base,
+                encodeURIComponent(photo_id)
+            ))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Content-Type", "image/jpeg")
+            .body(jpeg)
+            .send()
+            .await
+            .map_err(|e| format!("上传失败：{}", e))?;
+        if !resp.status().is_success() {
+            let code = resp.status().as_u16();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("thumb-source 上传失败 {}: {}", code, body));
+        }
+        Ok(())
+    }
+
     /// 修改批注正文
     pub async fn update_annotation(&self, annotation_id: &str, body: &str) -> Result<Annotation, String> {
         let data = self

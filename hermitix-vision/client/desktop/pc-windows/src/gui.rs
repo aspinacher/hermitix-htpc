@@ -696,8 +696,37 @@ impl AppState {
                         total,
                         name
                     )));
+                    // VC-17 客户端半：HEIC/HEIF 先用 WIC 客户端转码 JPEG 预览（失败→None，走原流程静默降级）
+                    #[cfg(windows)]
+                    let thumb_jpeg: Option<Vec<u8>> = {
+                        let ext = std::path::Path::new(&name)
+                            .extension()
+                            .and_then(|e| e.to_str())
+                            .map(|e| e.to_ascii_lowercase())
+                            .unwrap_or_default();
+                        if ext == "heic" || ext == "heif" {
+                            crate::heic_preview::try_make_jpeg_preview(&bytes)
+                        } else {
+                            None
+                        }
+                    };
+                    #[cfg(not(windows))]
+                    let thumb_jpeg: Option<Vec<u8>> = None;
                     match client.upload(&name, bytes, Some(gallery.as_str())).await {
-                        Ok(_) => ok += 1,
+                        Ok(photo) => {
+                            ok += 1;
+                            // thumb-source 登记失败不影响上传结果（静默降级，仅留 app.log）
+                            #[cfg(windows)]
+                            {
+                                if let Some(jpeg) = thumb_jpeg {
+                                    if let Err(e) = client.upload_thumb_source(&photo.id, jpeg).await {
+                                        crate::log_app(&format!("thumb-source upload failed ({}): {}", name, e));
+                                    }
+                                }
+                            }
+                            #[cfg(not(windows))]
+                            let _ = thumb_jpeg;
+                        }
                         Err(e) => {
                             fail += 1;
                             let _ = tx.try_send(UiMsg::LibraryStatus(trf("upload_fail_one", &[&name, &e])));

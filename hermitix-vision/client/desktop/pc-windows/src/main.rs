@@ -4,6 +4,8 @@ mod api_client;
 mod auth;
 mod cache;
 mod config;
+#[cfg(windows)]
+mod heic_preview;
 mod i18n;
 mod theme;
 
