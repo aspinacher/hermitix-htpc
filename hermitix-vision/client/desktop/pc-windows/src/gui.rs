@@ -5,7 +5,7 @@
 //! - 工作线程都是有限任务；缩略图/批注装载按代数取消；
 //! - 主线程状态集中在 AppState（Rc 内部 RefCell），借用只在同步块内短暂持有。
 
-use crate::api_client::{ApiClient, ApiTag, Annotation, Category, Gallery, Photo};
+use crate::api_client::{Album, ApiClient, ApiTag, Annotation, Category, Gallery, Photo};
 use crate::auth;
 use crate::cache;
 use crate::log_app;
@@ -38,6 +38,7 @@ const ZOOM_STEP: f64 = 1.25;
 struct Filter {
     gallery_id: Option<String>,
     tag_id: Option<String>,
+    album_id: Option<String>,
     category_id: Option<String>,
     uncategorized: bool,
     date: Option<String>,
@@ -96,7 +97,7 @@ enum UiMsg {
     LoginStatus(String),
     LibraryStatus(String),
     LoggedIn { client: ApiClient },
-    Library { dates: Vec<String>, categories: Vec<Category>, tags: Vec<ApiTag> },
+    Library { dates: Vec<String>, categories: Vec<Category>, tags: Vec<ApiTag>, albums: Vec<Album> },
     Galleries { items: Vec<Gallery> },
     PhotoTags { photo_id: String, items: Vec<ApiTag> },
     Photos { items: Vec<Photo>, replace: bool },
@@ -138,7 +139,8 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
                 Some(g) => client.gallery_tags(g).await.unwrap_or_default(),
                 None => Vec::new(),
             };
-            let _ = tx.try_send(UiMsg::Library { dates, categories, tags });
+            let albums = client.albums().await.unwrap_or_default();
+            let _ = tx.try_send(UiMsg::Library { dates, categories, tags, albums });
             let items = client
                 .timeline_filtered(
                     filter.gallery_id.as_deref().unwrap_or(""),
@@ -147,6 +149,7 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
                     filter.date.as_deref(),
                     filter.q.as_deref(),
                     filter.tag_id.as_deref(),
+                    filter.album_id.as_deref(),
                     PAGE_SIZE,
                 )
                 .await
@@ -945,6 +948,18 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     side.append(&tags_title);
     side.append(&tags_scroll);
 
+    // v2.2 相册筛选区（点击行=按相册过滤；含"新建相册"入口行）
+    let albums_title = Label::new(Some(&tr("albums_title")));
+    albums_title.add_css_class("list-title");
+    let albums_list = ListBox::new();
+    albums_list.add_css_class("hv-side-list");
+    let albums_scroll = ScrolledWindow::builder()
+        .child(&albums_list)
+        .height_request(110)
+        .build();
+    side.append(&albums_title);
+    side.append(&albums_scroll);
+
 
     let grid = FlowBox::new();
     grid.set_selection_mode(gtk::SelectionMode::Multiple);
@@ -1230,6 +1245,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let cats_list_loop = cats_list.clone();
     let dates_list_loop = dates_list.clone();
     let tags_list_loop = tags_list.clone();
+    let albums_list_loop = albums_list.clone();
     let _list_box_loop = list_box.clone();
     let top_status_loop = top_status.clone();
     let zoom_label_loop = zoom_label.clone();
@@ -1256,7 +1272,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         });
                     });
                 }
-                UiMsg::Library { dates, categories, tags } => {
+                UiMsg::Library { dates, categories, tags, albums } => {
                     // 分类状态 + 键位默认（按创建顺序补 1-9）
                     *st_loop.categories_state.borrow_mut() = categories.clone();
                     {
@@ -1343,6 +1359,23 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                             cur.tag_id = if cur.tag_id.as_deref() == Some(tid.as_str()) { None } else { Some(tid.clone()) };
                         });
                         tags_list_loop.append(&row);
+                    }
+                    // v2.2 相册筛选区（点击行=切换相册过滤）
+                    albums_list_loop.remove_all();
+                    for a in albums.iter() {
+                        let row = ListBoxRow::new();
+                        let row_l = Label::new(Some(&format!("{} ({})", a.name, a.photo_count)));
+                        row_l.set_xalign(0.0);
+                        row_l.set_margin_start(6);
+                        row_l.add_css_class("side-row");
+                        row.set_child(Some(&row_l));
+                        let st_al = st_loop.clone();
+                        let aid = a.id.clone();
+                        row.connect_activate(move |_| {
+                            let mut cur = st_al.filter.borrow_mut();
+                            cur.album_id = if cur.album_id.as_deref() == Some(aid.as_str()) { None } else { Some(aid.clone()) };
+                        });
+                        albums_list_loop.append(&row);
                     }
                 }
                 UiMsg::Galleries { items } => {

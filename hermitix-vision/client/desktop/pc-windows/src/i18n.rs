@@ -102,6 +102,7 @@ pub fn init_table() {
         ("batch_del_title", ("批量删除照片", "批量刪除照片", "Batch delete photos")),
         ("batch_del_detail", ("所选照片将从图库与磁盘中删除（含批注/标签/相册归属），此操作不可撤销。", "所選照片將從圖庫與磁碟中刪除（含批註/標籤/相冊歸屬），此操作不可撤銷。", "Selected photos will be removed from the gallery and disk. This cannot be undone.")),
         ("batch_del_done", ("已删除所选：成功 {} 失败 {}", "已刪除所選：成功 {} 失敗 {}", "Deleted {}, failed {}")),
+        ("albums_title", ("相册", "相冊", "Albums")),
         ("delete", ("删 除", "刪 除", "Delete")),
         ("rename", ("重命名", "重新命名", "Rename")),
         ("category_name_empty", ("分类名不能为空", "分類名不可為空", "Category name required")),

@@ -171,6 +171,7 @@ impl ApiClient {
         date: Option<&str>,
         keyword: Option<&str>,
         tag_id: Option<&str>,
+        album_id: Option<&str>,
         limit: u32,
     ) -> Result<Vec<Photo>, String> {
         let mut q = format!("/api/vision/photos?limit={}", limit);
@@ -189,6 +190,9 @@ impl ApiClient {
         }
         if let Some(t) = tag_id {
             q.push_str(&format!("&tagId={}", encodeURIComponent(t)));
+        }
+        if let Some(a) = album_id {
+            q.push_str(&format!("&albumId={}", encodeURIComponent(a)));
         }
         let data = self.get_json(&q).await?;
         match serde_json::from_value::<Vec<Photo>>(data["items"].clone()) {
@@ -350,7 +354,8 @@ impl ApiClient {
         Ok(serde_json::from_value(data).unwrap_or_default())
     }
 
-    /// 新建相册
+    /// 新建相册（侧栏管理对话框轮接线）
+    #[allow(dead_code)]
     pub async fn create_album(&self, name: &str) -> Result<Album, String> {
         let data = self
             .send_json(
@@ -362,7 +367,8 @@ impl ApiClient {
         Ok(serde_json::from_value(data).unwrap_or_default())
     }
 
-    /// 删除相册（照片保留）
+    /// 删除相册（照片保留；侧栏管理对话框轮接线）
+    #[allow(dead_code)]
     pub async fn delete_album(&self, id: &str) -> Result<(), String> {
         let resp = self
             .http
@@ -379,7 +385,8 @@ impl ApiClient {
         Ok(())
     }
 
-    /// 重命名相册
+    /// 重命名相册（侧栏管理对话框轮接线）
+    #[allow(dead_code)]
     pub async fn rename_album(&self, id: &str, name: &str) -> Result<Album, String> {
         let data = self
             .send_json(
@@ -391,7 +398,8 @@ impl ApiClient {
         Ok(serde_json::from_value(data).unwrap_or_default())
     }
 
-    /// 加入相册
+    /// 加入相册（照片右键菜单轮接线）
+    #[allow(dead_code)]
     pub async fn add_album_photo(&self, album_id: &str, photo_id: &str) -> Result<(), String> {
         let resp = self
             .http
@@ -413,7 +421,8 @@ impl ApiClient {
         Ok(())
     }
 
-    /// 从相册移除
+    /// 从相册移除（照片右键菜单轮接线）
+    #[allow(dead_code)]
     pub async fn remove_album_photo(&self, album_id: &str, photo_id: &str) -> Result<(), String> {
         let resp = self
             .http
