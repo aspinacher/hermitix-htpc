@@ -2352,6 +2352,11 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         if !in_viewer {
             return glib::Propagation::Proceed;
         }
+        // 自审修复：批注输入框聚焦时，除 Esc（取消/关闭）外的一切查看器快捷键放行给输入框
+        // （原守卫仅在数字分支——批注文本含 r/0/-/Del/方向键时会误触旋转/缩放/切换甚至删除照片）
+        if st_key.ui.entry.has_focus() && key != gdk::Key::Escape {
+            return glib::Propagation::Proceed;
+        }
         match key {
             gdk::Key::Escape => {
                 if st_key.viewer.borrow().immersive {
