@@ -926,7 +926,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     server_label.add_css_class("field-label");
     server_label.set_xalign(0.0);
     let server_entry = Entry::new();
-    server_entry.set_text("http://127.0.0.1:18080");
+    // 自审：服务器地址持久化回填（登出后重登无需重输；缺省回退本地）
+    server_entry.set_text(&config::get_setting("server").unwrap_or_else(|| "http://127.0.0.1:18080".into()));
 
     let user_label = Label::with_mnemonic(&tr("username"));
     user_label.add_css_class("field-label");
