@@ -1480,6 +1480,21 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         });
         pic_scroll.add_controller(scroll);
     }
+    // 自审：双击复位缩放（图片查看器通用惯例）
+    {
+        let dbl = gtk::GestureClick::new();
+        dbl.set_button(gdk::BUTTON_PRIMARY);
+        let st_dbl = st.clone();
+        let zoom_label_dbl = zoom_label.clone();
+        dbl.connect_pressed(move |g, n_press, _x, _y| {
+            if n_press == 2 && st_dbl.stack.visible_child_name().as_deref() == Some("viewer") {
+                st_dbl.zoom_reset();
+                zoom_label_dbl.set_text("100%");
+                g.set_state(gtk::EventSequenceState::Claimed);
+            }
+        });
+        pic_scroll.add_controller(dbl);
+    }
 
     // ---------- 消息循环 ----------
     let st_loop = st.clone();
