@@ -4055,6 +4055,13 @@ fn confirm_delete_category(st: &AppState, c: Category) {
                     cur.category_id = None;
                 }
             }
+            {
+                // 自审：批量目标若是被删分类——同步清空（批量加入不再打已删 ID）
+                let mut tgt = st_c.sel_target.borrow_mut();
+                if tgt.as_ref().map(|c| c.id.as_str()) == Some(cid.as_str()) {
+                    *tgt = None;
+                }
+            }
             if let Some(client) = st_c.client.borrow().clone() {
                 let filter = st_c.filter.borrow().clone();
                 let tx = st_c.tx.clone();
