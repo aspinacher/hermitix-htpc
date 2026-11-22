@@ -730,6 +730,16 @@ impl AppState {
                 let mut ok = 0usize;
                 let mut fail = 0usize;
                 for (i, (name, bytes)) in files.into_iter().enumerate() {
+                    // 自审：大小预检（与服务端 maxBytes 对齐）——超限文件即时跳过，避免全量上传后被拒
+                    const MAX_UPLOAD_BYTES: usize = 50_000_000;
+                    if bytes.len() > MAX_UPLOAD_BYTES {
+                        fail += 1;
+                        let _ = tx.try_send(UiMsg::LibraryStatus(trf(
+                            "upload_too_large",
+                            &[&name],
+                        )));
+                        continue;
+                    }
                     let _ = tx.try_send(UiMsg::LibraryStatus(format!(
                         "上传中 {}/{}：{}",
                         i + 1,

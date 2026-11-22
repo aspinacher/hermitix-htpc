@@ -197,6 +197,7 @@ pub fn init_table() {
         ("sel_need_target", ("请先选择目标分类", "請先選擇目標分類", "Pick a target category first")),
         ("sel_empty", ("尚未勾选任何照片", "尚未勾選任何照片", "No photos checked")),
         ("no_photos_hint", ("当前过滤无照片——试试清除过滤器或切换图库", "當前過濾無照片——試試清除過濾器或切換圖庫", "No photos match the current filter")),
+        ("upload_too_large", ("文件超过 50MB 上限，已跳过：{}", "檔案超過 50MB 上限，已跳過：{}", "File exceeds 50MB limit, skipped: {}")),
         ("batch_done", ("批量加入完成：新增 {} 张，{} 张原本已在", "批量加入完成：新增 {} 張，{} 張原本已在", "Added {}, {} were already in")),
         ("batch_moved", ("批量移动完成：成功 {} 张，失败 {} 张", "批量移動完成：成功 {} 張，失敗 {} 張", "Moved {}, failed {}")),
     ].into_iter().collect();
