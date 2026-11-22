@@ -16,5 +16,9 @@ public class Album {
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public java.time.LocalDateTime getCreatedAt() { return createdAt; }
+    private Integer photoCount;
+
+    public Integer getPhotoCount() { return photoCount; }
+    public void setPhotoCount(Integer photoCount) { this.photoCount = photoCount; }
     public void setCreatedAt(java.time.LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

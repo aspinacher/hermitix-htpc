@@ -17,6 +17,9 @@ public interface AlbumMapper {
 
     int delete(@Param("id") String id);
 
+    /** VC-19：相册重命名 */
+    int update(@Param("id") String id, @Param("name") String name);
+
     int deletePhotos(@Param("albumId") String albumId);
 
     /** 加入照片（归属唯一：album_id+photo_id） */

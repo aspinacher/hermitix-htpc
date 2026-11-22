@@ -3,7 +3,8 @@
 <mapper namespace="com.bb_docs.hermitix.vision.mapper.AlbumMapper">
 
     <select id="listByUser" resultType="com.bb_docs.hermitix.vision.model.Album">
-        SELECT * FROM vision_album WHERE user_id = #{userId} ORDER BY created_at DESC
+        SELECT a.*, IFNULL((SELECT COUNT(*) FROM vision_album_photo ap WHERE ap.album_id = a.id), 0) AS photo_count
+        FROM vision_album a WHERE a.user_id = #{userId} ORDER BY a.created_at DESC
     </select>
 
     <select id="findById" resultType="com.bb_docs.hermitix.vision.model.Album">
@@ -14,6 +15,9 @@
         INSERT INTO vision_album (id, user_id, name, created_at) VALUES (#{id}, #{userId}, #{name}, #{createdAt})
     </insert>
 
+    <update id="update">
+        UPDATE vision_album SET name = #{name} WHERE id = #{id}
+    </update>
     <delete id="delete">
         DELETE FROM vision_album WHERE id = #{id}
     </delete>

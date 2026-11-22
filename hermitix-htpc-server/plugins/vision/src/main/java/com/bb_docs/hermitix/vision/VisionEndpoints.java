@@ -59,6 +59,7 @@ final class VisionEndpoints {
         router.get("/api/vision/photo/{id}/thumb", guard, e -> thumb(e, c));
         router.get("/api/vision/albums", guard, e -> albums(e, c));
         router.post("/api/vision/albums", guard, e -> createAlbum(e, c));
+        router.put("/api/vision/albums/{id}", guard, e -> renameAlbum(e, c));
         router.delete("/api/vision/albums/{id}", guard, e -> deleteAlbum(e, c));
         router.get("/api/vision/albums/{id}/photos", guard, e -> albumPhotos(e, c));
         router.post("/api/vision/albums/{id}/photos", guard, e -> addAlbumPhoto(e, c));
@@ -544,7 +545,26 @@ final class VisionEndpoints {
         return role;
     }
 
-    /** 缩略图直链（v1 = 原图预签名；真实缩略图生成后续排期） */
+        /** VC-19：相册重命名（owner/editor；名字必填去空白）。 */
+    private static void renameAlbum(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "album id");
+        com.bb_docs.hermitix.vision.model.Album album = c.data().mapper(AlbumMapper.class).findById(id);
+        if (album == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在: " + id);
+        }
+        if (!userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "仅相册所有者可重命名");
+        }
+        String name = textBody(e).pathOptional("name").orElse(null);
+        if (name != null) { name = name.trim(); }
+        requireNonBlank(name, "name（body 字段）");
+        c.data().mapper(AlbumMapper.class).update(id, name);
+        e.response().json(200, c.data().mapper(AlbumMapper.class).findById(id));
+    }
+
+/** 缩略图直链（v1 = 原图预签名；真实缩略图生成后续排期） */
     private static void thumb(HttpExchange e, Ctx c) {
         String id = e.request().pathVar("id");
         requireNonBlank(id, "photo id");
