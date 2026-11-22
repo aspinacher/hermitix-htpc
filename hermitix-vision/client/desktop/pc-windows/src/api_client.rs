@@ -144,6 +144,9 @@ impl ApiClient {
             .await
             .map_err(|e| format!("响应解析失败：{}", e))?;
         if json["code"].as_str() != Some("ok") {
+                if json["code"].as_str() == Some("UNAUTHORIZED") {
+                    return Err("__SESSION_EXPIRED__".to_string());
+                }
             return Err(json["message"].as_str().unwrap_or("请求被拒绝").to_string());
         }
         Ok(json["data"].clone())
@@ -258,6 +261,9 @@ impl ApiClient {
             .await
             .map_err(|e| format!("响应解析失败：{}", e))?;
         if json["code"].as_str() != Some("ok") {
+                if json["code"].as_str() == Some("UNAUTHORIZED") {
+                    return Err("__SESSION_EXPIRED__".to_string());
+                }
             return Err(json["message"].as_str().unwrap_or("请求被拒绝").to_string());
         }
         Ok(json["data"].clone())

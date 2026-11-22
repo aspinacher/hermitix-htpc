@@ -1514,7 +1514,13 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         while let Ok(msg) = rx.recv().await {
             match msg {
                 UiMsg::LoginStatus(s) => login_status_loop.set_text(&s),
-                UiMsg::LibraryStatus(s) => top_status_loop.set_text(&s),
+                UiMsg::LibraryStatus(s) => {
+                    if s == "__SESSION_EXPIRED__" {
+                        force_logout_to_login(&st_loop);
+                    } else {
+                        top_status_loop.set_text(&s);
+                    }
+                }
                 UiMsg::LoggedIn { client } => {
                     *st_loop.client.borrow_mut() = Some(client.clone());
                     st_loop.stack.set_visible_child_name("library");
@@ -4146,6 +4152,25 @@ fn delete_tag_by_id(st: &AppState, tag_id: &str) {
             }
         });
     });
+}
+
+/// 会话过期/登出统一清理（mid-session 401 复用登出按钮的清理链；不调服务端吊销——token 已死）
+fn force_logout_to_login(st: &AppState) {
+    config::set_setting("token", "");
+    *st.client.borrow_mut() = None;
+    st.photos.borrow_mut().clear();
+    st.picture_map.borrow_mut().clear();
+    st.grid.remove_all();
+    {
+        let mut cur = st.filter.borrow_mut();
+        *cur = Filter::default();
+    }
+    st.sel_set.borrow_mut().clear();
+    st.ui.hint.set_text(&tr("session_expired"));
+    if let Some(w) = main_window(st) {
+        w.set_title(Some("Hermitix Vision"));
+    }
+    st.stack.set_visible_child_name("login");
 }
 
 #[cfg(test)]
