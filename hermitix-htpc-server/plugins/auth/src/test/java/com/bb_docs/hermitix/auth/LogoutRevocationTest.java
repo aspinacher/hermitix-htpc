@@ -22,7 +22,7 @@ class LogoutRevocationTest {
     void setUp() {
         data = H2DataSupport.migrated(H2DataSupport.uniqueTag());
         auth = AuthTestSupport.service(data);
-        auth.register("alice", "passw0rd123", null);
+        auth.register("alice", "passw0rd123", null, "logout-test-ip");
     }
 
     @AfterEach
@@ -33,7 +33,7 @@ class LogoutRevocationTest {
     @Test
     @DisplayName("logout 后：access 被撤销表拒（401）、refresh 失效（401）、撤销表有行")
     void logoutRevokesAccessAndRefresh() {
-        AuthServiceImpl.AuthTokens tokens = auth.login("alice", "passw0rd123", "pc-1");
+        AuthServiceImpl.AuthTokens tokens = auth.login("alice", "passw0rd123", "pc-1", false, "logout-test-ip");
         auth.authenticate(tokens.access());
         auth.logout(tokens.access());
 

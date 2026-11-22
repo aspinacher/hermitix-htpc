@@ -25,7 +25,7 @@ class RememberMeTest {
     void setUp() {
         data = H2DataSupport.migrated(H2DataSupport.uniqueTag());
         auth = AuthTestSupport.service(data);
-        auth.register("alice", "passw0rd123", null);
+        auth.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime());
     }
 
     @AfterEach
@@ -36,7 +36,7 @@ class RememberMeTest {
     @Test
     @DisplayName("login(remember=true) 发 remember 令牌；auto_login 换新 access 且 remember 轮换；旧 remember 失效")
     void rememberAutoLoginRotates() {
-        AuthServiceImpl.AuthTokens login = auth.login("alice", "passw0rd123", "web-1", true);
+        AuthServiceImpl.AuthTokens login = auth.login("alice", "passw0rd123", "web-1", true, "remember-test-ip");
         assertNotNull(login.remember());
         assertTrue(login.remember().contains(":"));
 

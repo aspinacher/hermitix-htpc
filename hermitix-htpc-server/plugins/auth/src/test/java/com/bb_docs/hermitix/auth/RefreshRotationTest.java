@@ -23,7 +23,7 @@ class RefreshRotationTest {
     void setUp() {
         data = H2DataSupport.migrated(H2DataSupport.uniqueTag());
         auth = AuthTestSupport.service(data);
-        auth.register("alice", "passw0rd123", null);
+        auth.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime());
     }
 
     @AfterEach
@@ -34,7 +34,7 @@ class RefreshRotationTest {
     @Test
     @DisplayName("refresh 轮换：新 refresh 可用且新 access 可过 authenticate")
     void rotateIssuesUsableTokens() {
-        AuthServiceImpl.AuthTokens first = auth.login("alice", "passw0rd123", "pc-1");
+        AuthServiceImpl.AuthTokens first = auth.login("alice", "passw0rd123", "pc-1", false, "test-ip-" + System.nanoTime());
         AuthServiceImpl.AuthTokens second = auth.refresh(first.refresh());
         assertNotNull(second.access());
         assertTrue(!second.access().equals(first.access()));
@@ -45,7 +45,7 @@ class RefreshRotationTest {
     @Test
     @DisplayName("旧 refresh 二次使用即拒（单次轮换，401）")
     void oldRefreshRejected() {
-        AuthServiceImpl.AuthTokens first = auth.login("alice", "passw0rd123", "pc-1");
+        AuthServiceImpl.AuthTokens first = auth.login("alice", "passw0rd123", "pc-1", false, "test-ip-" + System.nanoTime());
         auth.refresh(first.refresh());
         ApiException failure = assertThrows(ApiException.class, () -> auth.refresh(first.refresh()));
         assertEquals(ErrorCode.UNAUTHORIZED, failure.code());

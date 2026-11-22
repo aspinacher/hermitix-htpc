@@ -32,41 +32,41 @@ class UserAdminTest {
     @Test
     @DisplayName("admin 改角色/禁用/重置密码全链路；禁用用户登录 403 且旧 access 失效")
     void adminManagementFlow() {
-        auth.register("root", "passw0rd123", null);
-        auth.register("victim", "victim-pass-1", null);
+        auth.register("root", "passw0rd123", null, "test-ip-" + System.nanoTime());
+        auth.register("victim", "victim-pass-1", null, "test-ip-" + System.nanoTime());
 
-        Principal admin = auth.authenticate(auth.login("root", "passw0rd123", "pc").access());
+        Principal admin = auth.authenticate(auth.login("root", "passw0rd123", "pc", false, "test-ip-" + System.nanoTime()).access());
         assertTrue(admin.hasPermission("auth:user:manage"));
 
         auth.setRole("2", "admin");
-        assertTrue(auth.authenticate(auth.login("victim", "victim-pass-1", "pc").access()).hasRole("admin"));
+        assertTrue(auth.authenticate(auth.login("victim", "victim-pass-1", "pc", false, "test-ip-" + System.nanoTime()).access()).hasRole("admin"));
 
         auth.setRole("2", "user");
-        assertTrue(auth.authenticate(auth.login("victim", "victim-pass-1", "pc").access()).hasRole("user"));
+        assertTrue(auth.authenticate(auth.login("victim", "victim-pass-1", "pc", false, "test-ip-" + System.nanoTime()).access()).hasRole("user"));
 
         auth.resetPassword("2", "reset-pass-9");
-        ApiException oldLogin = assertThrows(ApiException.class, () -> auth.login("victim", "victim-pass-1", "pc"));
+        ApiException oldLogin = assertThrows(ApiException.class, () -> auth.login("victim", "victim-pass-1", "pc", false, "test-ip-" + System.nanoTime()));
         assertEquals(ErrorCode.UNAUTHORIZED, oldLogin.code());
-        auth.authenticate(auth.login("victim", "reset-pass-9", "pc").access());
+        auth.authenticate(auth.login("victim", "reset-pass-9", "pc", false, "test-ip-" + System.nanoTime()).access());
 
         // 禁用：旧 token 失效 + 登录 403
-        AuthServiceImpl.AuthTokens beforeDisable = auth.login("victim", "reset-pass-9", "pc");
+        AuthServiceImpl.AuthTokens beforeDisable = auth.login("victim", "reset-pass-9", "pc", false, "test-ip-" + System.nanoTime());
         auth.setDisabled("2", true);
-        ApiException disabledLogin = assertThrows(ApiException.class, () -> auth.login("victim", "reset-pass-9", "pc"));
+        ApiException disabledLogin = assertThrows(ApiException.class, () -> auth.login("victim", "reset-pass-9", "pc", false, "test-ip-" + System.nanoTime()));
         assertEquals(ErrorCode.FORBIDDEN, disabledLogin.code());
         ApiException dead = assertThrows(ApiException.class, () -> auth.authenticate(beforeDisable.access()));
         assertEquals(ErrorCode.UNAUTHORIZED, dead.code());
 
         auth.setDisabled("2", false);
-        auth.authenticate(auth.login("victim", "reset-pass-9", "pc").access());
+        auth.authenticate(auth.login("victim", "reset-pass-9", "pc", false, "test-ip-" + System.nanoTime()).access());
     }
 
     @Test
     @DisplayName("普通用户无 auth:user:manage：管理操作 403（越权拦截）")
     void nonAdminForbidden() {
-        auth.register("root", "passw0rd123", null);
-        auth.register("bob", "passw0rd456", null);
-        Principal bob = auth.authenticate(auth.login("bob", "passw0rd456", "pc").access());
+        auth.register("root", "passw0rd123", null, "test-ip-" + System.nanoTime());
+        auth.register("bob", "passw0rd456", null, "test-ip-" + System.nanoTime());
+        Principal bob = auth.authenticate(auth.login("bob", "passw0rd456", "pc", false, "test-ip-" + System.nanoTime()).access());
         assertTrue(bob.roles().contains("user"));
         ApiException failure = assertThrows(ApiException.class,
                 () -> ScopedValue.where(AuthServiceImpl.CURRENT, bob)

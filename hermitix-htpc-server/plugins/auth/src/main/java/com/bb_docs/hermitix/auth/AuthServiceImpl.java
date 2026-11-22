@@ -52,6 +52,8 @@ public final class AuthServiceImpl implements AuthService {
     /** 缓存（CP-4：吊销快检）；可为 null（cache-plugin 未就绪/降级时纯 DB 路径，行为不变）。 */
     private final CacheService cache;
     private final RateLimiter pairLimiter = new RateLimiter();
+    private final RateLimiter loginLimiter = new RateLimiter();
+    private final RateLimiter registerLimiter = new RateLimiter();
 
     public AuthServiceImpl(DataAccess data, AuthPluginConfig config, EventBus events) {
         this(data, config, events, null);
@@ -168,7 +170,12 @@ public final class AuthServiceImpl implements AuthService {
     // ---------------------------------------------------------------- 业务（endpoint 调）
 
     /** 首用户注册得 admin（users 空表时，保留 lobby 现行为），其后默认 user。 */
-    public UserView register(String username, String password, String email) {
+    public UserView register(String username, String password, String email, String clientIp) {
+        if (!registerLimiter.tryAcquire(clientIp == null || clientIp.isBlank() ? "unknown" : clientIp,
+                config.registerRateLimitPerMinute())) {
+            throw new ApiException(ErrorCode.RATE_LIMITED,
+                    "注册过于频繁（同 IP 每分钟 " + config.registerRateLimitPerMinute() + " 次）");
+        }
         if (!config.registrationOpen()) {
             throw ApiException.forbidden("注册已关闭（registration-open=false）");
         }
@@ -211,11 +218,16 @@ public final class AuthServiceImpl implements AuthService {
 
     /** 账密登录；BCrypt 存量验证通过即升级 Argon2id（04 §3 合并迁移策略）。 */
     public AuthTokens login(String username, String password, String device) {
-        return login(username, password, device, false);
+        return login(username, password, device, false, null);
     }
 
     /** 账敏登录；remember=true 时签发 selector:validator（FP-C13）。 */
-    public AuthTokens login(String username, String password, String device, boolean remember) {
+    public AuthTokens login(String username, String password, String device, boolean remember, String clientIp) {
+        if (!loginLimiter.tryAcquire(clientIp == null || clientIp.isBlank() ? "unknown" : clientIp,
+                config.loginRateLimitPerMinute())) {
+            throw new ApiException(ErrorCode.RATE_LIMITED,
+                    "登录尝试过于频繁（同 IP 每分钟 " + config.loginRateLimitPerMinute() + " 次）");
+        }
         String normalized = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
         UserRow user = data.mapper(UserMapper.class).selectByUsername(normalized);
         if (user == null) {

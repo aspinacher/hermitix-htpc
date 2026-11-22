@@ -41,7 +41,7 @@ class BcryptUpgradeTest {
         assertEquals("bcrypt", before.algo());
         assertTrue(before.passwordHash().startsWith("$2"));
 
-        AuthServiceImpl.AuthTokens tokens = auth.login("legacy", "legacy-pass-1", "pc-1");
+        AuthServiceImpl.AuthTokens tokens = auth.login("legacy", "legacy-pass-1", "pc-1", false, "test-ip-" + System.nanoTime());
         assertNotNull(tokens.access());
         Principal principal = auth.authenticate(tokens.access());
         assertEquals("legacy", principal.username());
@@ -50,7 +50,7 @@ class BcryptUpgradeTest {
         assertEquals("argon2id", after.algo());
         assertTrue(after.passwordHash().startsWith("$argon2id$"));
 
-        AuthServiceImpl.AuthTokens again = auth.login("legacy", "legacy-pass-1", "pc-1");
+        AuthServiceImpl.AuthTokens again = auth.login("legacy", "legacy-pass-1", "pc-1", false, "test-ip-" + System.nanoTime());
         auth.authenticate(again.access());
     }
 
@@ -59,7 +59,7 @@ class BcryptUpgradeTest {
     void bcryptWrongPasswordRejected() {
         AuthTestSupport.seedBcryptUser(data, "legacy", "legacy-pass-1");
         ApiException failure = assertThrows(ApiException.class,
-                () -> auth.login("legacy", "not-it", "pc-1"));
+                () -> auth.login("legacy", "not-it", "pc-1", false, "test-ip-" + System.nanoTime()));
         assertEquals(ErrorCode.UNAUTHORIZED, failure.code());
         CredentialRow unchanged = data.mapper(UserCredentialMapper.class).selectByUserId(1L);
         assertEquals("bcrypt", unchanged.algo(), "校验失败不得重写散列");

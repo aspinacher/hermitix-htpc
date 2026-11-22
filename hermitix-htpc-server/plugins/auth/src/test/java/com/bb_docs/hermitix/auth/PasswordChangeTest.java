@@ -25,7 +25,7 @@ class PasswordChangeTest {
     void setUp() {
         data = H2DataSupport.migrated(H2DataSupport.uniqueTag());
         auth = AuthTestSupport.service(data);
-        auth.register("alice", "passw0rd123", null);
+        auth.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime());
     }
 
     @AfterEach
@@ -36,8 +36,8 @@ class PasswordChangeTest {
     @Test
     @DisplayName("原密码错误拒改密；改密后本机 access 与其他设备 refresh 全失效，新密码可登录")
     void changePasswordRevokesAllSessions() {
-        AuthServiceImpl.AuthTokens here = auth.login("alice", "passw0rd123", "pc-1");
-        AuthServiceImpl.AuthTokens other = auth.login("alice", "passw0rd123", "pc-2");
+        AuthServiceImpl.AuthTokens here = auth.login("alice", "passw0rd123", "pc-1", false, "test-ip-" + System.nanoTime());
+        AuthServiceImpl.AuthTokens other = auth.login("alice", "passw0rd123", "pc-2", false, "test-ip-" + System.nanoTime());
 
         ApiException wrong = assertThrows(ApiException.class,
                 () -> auth.changePassword("1", "not-the-password", "new-pass-1"));
@@ -50,7 +50,7 @@ class PasswordChangeTest {
         ApiException oldRefreshOther = assertThrows(ApiException.class, () -> auth.refresh(other.refresh()));
         assertEquals(ErrorCode.UNAUTHORIZED, oldRefreshOther.code());
 
-        AuthServiceImpl.AuthTokens fresh = auth.login("alice", "new-pass-1", "pc-3");
+        AuthServiceImpl.AuthTokens fresh = auth.login("alice", "new-pass-1", "pc-3", false, "test-ip-" + System.nanoTime());
         assertNotNull(fresh.access());
         auth.authenticate(fresh.access());
 

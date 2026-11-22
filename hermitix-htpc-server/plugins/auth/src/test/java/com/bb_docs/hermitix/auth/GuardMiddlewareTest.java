@@ -30,7 +30,7 @@ class GuardMiddlewareTest {
         data = H2DataSupport.migrated(H2DataSupport.uniqueTag());
         auth = AuthTestSupport.service(data);
         guard = auth.guard();
-        auth.register("alice", "passw0rd123", null);
+        auth.register("alice", "passw0rd123", null, "guard-test-ip");
     }
 
     @AfterEach
@@ -61,7 +61,7 @@ class GuardMiddlewareTest {
     @Test
     @DisplayName("有效 Bearer：放行且 current() 取到绑定 Principal")
     void validTokenProceedsAndBindsPrincipal() throws Exception {
-        AuthServiceImpl.AuthTokens tokens = auth.login("alice", "passw0rd123", "pc-1");
+        AuthServiceImpl.AuthTokens tokens = auth.login("alice", "passw0rd123", "pc-1", false, "guard-test-ip");
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Authorization", "Bearer " + tokens.access());
         TestHttpExchange exchange = new TestHttpExchange("GET", "/api/auth/me", headers, new byte[0]);

@@ -35,11 +35,11 @@ class AuthLifecycleTest {
     @Test
     @DisplayName("首用户注册得 admin：register→login→authenticate→requirePermission 全通过")
     void firstUserIsAdminAndFullFlow() {
-        AuthServiceImpl.UserView registered = auth.register("Alice", "passw0rd123", "alice@hermit.local");
+        AuthServiceImpl.UserView registered = auth.register("Alice", "passw0rd123", "alice@hermit.local", "test-ip-" + System.nanoTime());
         assertEquals(1, registered.userId());
         assertEquals(java.util.List.of("admin"), registered.roles());
 
-        AuthServiceImpl.AuthTokens tokens = auth.login("alice", "passw0rd123", "pc-1");
+        AuthServiceImpl.AuthTokens tokens = auth.login("alice", "passw0rd123", "pc-1", false, "test-ip-" + System.nanoTime());
         assertNotNull(tokens.access());
         assertNotNull(tokens.refresh());
 
@@ -67,11 +67,11 @@ class AuthLifecycleTest {
     @Test
     @DisplayName("第二个注册用户默认 user，且越权 403")
     void secondUserIsUserAndForbidden() {
-        auth.register("alice", "passw0rd123", null);
-        AuthServiceImpl.UserView second = auth.register("bob", "passw0rd456", null);
+        auth.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime());
+        AuthServiceImpl.UserView second = auth.register("bob", "passw0rd456", null, "test-ip-" + System.nanoTime());
         assertEquals(java.util.List.of("user"), second.roles());
 
-        AuthServiceImpl.AuthTokens tokens = auth.login("bob", "passw0rd456", "pc-2");
+        AuthServiceImpl.AuthTokens tokens = auth.login("bob", "passw0rd456", "pc-2", false, "test-ip-" + System.nanoTime());
         Principal principal = auth.authenticate(tokens.access());
         assertTrue(principal.hasRole("user"));
         ApiException failure = assertThrows(ApiException.class,
@@ -83,17 +83,17 @@ class AuthLifecycleTest {
     @Test
     @DisplayName("重名注册 409；空密码/非法用户名 422；错密码 401")
     void registerAndLoginValidation() {
-        auth.register("alice", "passw0rd123", null);
+        auth.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime());
         assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class,
-                () -> auth.register("alice", "passw0rd123", null)).code());
+                () -> auth.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime())).code());
         assertEquals(ErrorCode.VALIDATION, assertThrows(ApiException.class,
-                () -> auth.register("x", "passw0rd123", null)).code());
+                () -> auth.register("x", "passw0rd123", null, "test-ip-" + System.nanoTime())).code());
         assertEquals(ErrorCode.VALIDATION, assertThrows(ApiException.class,
-                () -> auth.register("charlie", "123", null)).code());
+                () -> auth.register("charlie", "123", null, "test-ip-" + System.nanoTime())).code());
         assertEquals(ErrorCode.UNAUTHORIZED, assertThrows(ApiException.class,
-                () -> auth.login("alice", "wrong-password", "pc")).code());
+                () -> auth.login("alice", "wrong-password", "pc", false, "test-ip-" + System.nanoTime())).code());
         assertEquals(ErrorCode.UNAUTHORIZED, assertThrows(ApiException.class,
-                () -> auth.login("ghost", "passw0rd123", "pc")).code());
+                () -> auth.login("ghost", "passw0rd123", "pc", false, "test-ip-" + System.nanoTime())).code());
     }
 
     @Test
@@ -102,7 +102,7 @@ class AuthLifecycleTest {
         AuthServiceImpl closed = AuthTestSupport.service(data,
                 AuthTestSupport.config(java.util.Map.of("registration-open", "false")), null);
         ApiException failure = assertThrows(ApiException.class,
-                () -> closed.register("alice", "passw0rd123", null));
+                () -> closed.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime()));
         assertEquals(ErrorCode.FORBIDDEN, failure.code());
         assertTrue(failure.getMessage().contains("注册"));
     }
@@ -112,8 +112,8 @@ class AuthLifecycleTest {
     void loginPublishesEvent() {
         TestEventBus bus = new TestEventBus();
         AuthServiceImpl withEvents = AuthTestSupport.service(data, AuthTestSupport.config(), bus);
-        withEvents.register("alice", "passw0rd123", null);
-        withEvents.login("alice", "passw0rd123", "pc-1");
+        withEvents.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime());
+        withEvents.login("alice", "passw0rd123", "pc-1", false, "test-ip-" + System.nanoTime());
         assertEquals(1, bus.published().size());
         assertTrue(bus.published().get(0) instanceof com.bb_docs.hermitix.server.api.event.ServerEvent.UserLoggedIn);
     }

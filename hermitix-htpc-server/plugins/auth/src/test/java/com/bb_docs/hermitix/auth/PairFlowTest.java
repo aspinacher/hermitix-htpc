@@ -25,7 +25,7 @@ class PairFlowTest {
     void setUp() {
         data = H2DataSupport.migrated(H2DataSupport.uniqueTag());
         auth = AuthTestSupport.service(data);
-        auth.register("alice", "passw0rd123", null);
+        auth.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime());
     }
 
     @AfterEach

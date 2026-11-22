@@ -19,6 +19,8 @@ record AuthPluginConfig(
         boolean registrationOpen,
         int pairTtlSeconds,
         int pairRateLimitPerMinute,
+        int loginRateLimitPerMinute,
+        int registerRateLimitPerMinute,
         int rememberDays) {
 
     static AuthPluginConfig load(ConfigService config, String pluginId) {
@@ -36,6 +38,8 @@ record AuthPluginConfig(
                 bool(config, namespace, "registration-open", "registrationOpen", true),
                 integer(config, namespace, "pair-ttl-seconds", "pairTtlSeconds", 60),
                 integer(config, namespace, "pair-rate-limit", "pairRateLimit", 10),
+                integer(config, namespace, "login-rate-limit", "loginRateLimit", 20),
+                integer(config, namespace, "register-rate-limit", "registerRateLimit", 5),
                 integer(config, namespace, "remember-days", "rememberDays", 30));
     }
 

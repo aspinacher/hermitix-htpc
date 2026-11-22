@@ -55,7 +55,7 @@ final class AuthEndpoints {
     private void handleRegister(HttpExchange exchange) throws IOException {
         Map<String, Object> body = readJson(exchange);
         AuthServiceImpl.UserView view = auth.register(text(body.get("username")), text(body.get("password")),
-                text(body.get("email")));
+                text(body.get("email")), clientIp(exchange));
         exchange.response().json(201, tokenPayload(null, AuthServiceImpl.AuthTokens.class, view));
     }
 
@@ -67,7 +67,7 @@ final class AuthEndpoints {
         AuthServiceImpl.AuthTokens tokens;
         if (username != null && password != null && !username.isBlank() && !password.isBlank()) {
             boolean remember = truthy(body.get("remember"));
-            tokens = auth.login(username, password, text(body.get("device")), remember);
+            tokens = auth.login(username, password, text(body.get("device")), remember, clientIp(exchange));
         } else if (rememberToken != null && !rememberToken.isBlank()) {
             tokens = auth.autoLogin(rememberToken);
         } else {

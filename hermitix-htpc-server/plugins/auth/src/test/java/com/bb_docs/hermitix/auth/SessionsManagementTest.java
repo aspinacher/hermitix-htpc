@@ -25,7 +25,7 @@ class SessionsManagementTest {
     void setUp() {
         data = H2DataSupport.migrated(H2DataSupport.uniqueTag());
         auth = AuthTestSupport.service(data);
-        auth.register("alice", "passw0rd123", null);
+        auth.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime());
     }
 
     @AfterEach
@@ -36,8 +36,8 @@ class SessionsManagementTest {
     @Test
     @DisplayName("两设备登录 → sessions 列出两条；删一条后该设备 refresh 失效、另一设备仍可用")
     void listAndRevokeSingleSession() {
-        AuthServiceImpl.AuthTokens phone = auth.login("alice", "passw0rd123", "phone");
-        AuthServiceImpl.AuthTokens tv = auth.login("alice", "passw0rd123", "tv");
+        AuthServiceImpl.AuthTokens phone = auth.login("alice", "passw0rd123", "phone", false, "test-ip-" + System.nanoTime());
+        AuthServiceImpl.AuthTokens tv = auth.login("alice", "passw0rd123", "tv", false, "test-ip-" + System.nanoTime());
 
         List<AuthServiceImpl.SessionView> sessions = auth.sessions("1");
         assertEquals(2, sessions.size());
@@ -64,8 +64,8 @@ class SessionsManagementTest {
     @Test
     @DisplayName("不能吊销他人会话（user_id 隔离）")
     void cannotRevokeOthersSession() {
-        auth.register("bob", "passw0rd456", null);
-        AuthServiceImpl.AuthTokens bobTokens = auth.login("bob", "passw0rd456", "bob-pc");
+        auth.register("bob", "passw0rd456", null, "test-ip-" + System.nanoTime());
+        AuthServiceImpl.AuthTokens bobTokens = auth.login("bob", "passw0rd456", "bob-pc", false, "test-ip-" + System.nanoTime());
         java.util.List<AuthServiceImpl.SessionView> bobSessions = auth.sessions("2");
         assertEquals(1, bobSessions.size());
         assertFalse(auth.revokeSession("1", bobSessions.get(0).id()));
