@@ -207,10 +207,6 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
             const payload = JSON.stringify({
               title: trimmedTitle,
               blocks: blocks,
-              contentText: blocks
-                .map((b: any) => JSON.stringify(b))
-                .join(" ")
-                .replace(/[{}"\[\]]/g, " "),
               version: doc?.version || 1
             });
             try {
