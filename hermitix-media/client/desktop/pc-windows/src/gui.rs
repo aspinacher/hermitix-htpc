@@ -1869,6 +1869,45 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         });
     }
 
+    // 窗口关闭守卫：mpv 播放中时确认（vision 同款数据保护模式；防误触 X 直接杀掉播放）
+    {
+        let player_c = player.clone();
+        let window_c = window.clone();
+        window.connect_close_request(move |_| {
+            if !player_c.borrow_mut().is_running() {
+                return glib::Propagation::Proceed;
+            }
+            #[allow(deprecated)] // gtk4 4.10 弃用提示（adw::AlertDialog 迁移待排期），与其它对话框一致
+            let dlg = gtk::MessageDialog::new(
+                Some(&window_c),
+                gtk::DialogFlags::MODAL,
+                gtk::MessageType::Warning,
+                gtk::ButtonsType::None,
+                &crate::i18n::tr("close_playing_confirm"),
+            );
+            #[allow(deprecated)]
+            dlg.add_button(&crate::i18n::tr("dlg_cancel"), gtk::ResponseType::Cancel);
+            #[allow(deprecated)]
+            dlg.add_button(&crate::i18n::tr("dlg_quit"), gtk::ResponseType::Accept);
+            #[allow(deprecated)]
+            dlg.set_default_response(gtk::ResponseType::Cancel);
+            {
+                let player_d = player_c.clone();
+                let window_d = window_c.clone();
+                #[allow(deprecated)]
+                dlg.connect_response(move |d, resp| {
+                    d.close();
+                    if resp == gtk::ResponseType::Accept {
+                        player_d.borrow_mut().stop(); // 先停 mpv（子进程不随窗口自动终止）
+                        window_d.close(); // 复次 close_request：播放器已停 → Proceed 正常退出
+                    }
+                });
+            }
+            dlg.present();
+            glib::Propagation::Stop
+        });
+    }
+    window.present();
     window.present();
 }
 
