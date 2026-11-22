@@ -133,6 +133,7 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
 
   useEffect(() => {
     if (doc?.title) setTitle(doc.title);
+    (window as any).__docsDirty = false;
   }, [doc?.id]);
   useEffect(() => {
     if (effectiveId) {
@@ -154,6 +155,13 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
     }
     return BlockNoteEditor.create({ initialContent: initial });
   }, [doc?.id]);
+
+  useEffect(() => {
+    const unsub = editor.onChange(() => { (window as any).__docsDirty = true; });
+    return () => {
+      if (unsub) unsub();
+    };
+  }, [editor]);
 
   if (!tokenReady) {
     return (
@@ -210,6 +218,7 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
                 setCreatedId(created.id);
                 history.replaceState(null, "", "#/doc/" + created.id);
               }
+              (window as any).__docsDirty = false;
               setSaved("已保存 " + new Date().toLocaleTimeString());
             } catch (e: any) {
               setSaved("保存失败：" + (e.message || e));
@@ -235,7 +244,11 @@ function App() {
     if (m) setRoute({ view: "edit", docId: m[1] });
   }, []);
   if (route.view === "edit") {
-    return <Editor docId={route.docId} onBack={() => { setRoute({ view: "list" }); history.replaceState(null, "", "#/"); }} />;
+    return <Editor docId={route.docId} onBack={() => {
+      if ((window as any).__docsDirty && !window.confirm("有未保存的更改，确定离开？")) return;
+      setRoute({ view: "list" });
+      history.replaceState(null, "", "#/");
+    }} />;
   }
   return (
     <DocList
