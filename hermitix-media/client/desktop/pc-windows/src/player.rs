@@ -80,20 +80,21 @@ impl Player {
     }
 
     /// 播放一个 URL（预签名直链或服务端 /stream 地址）
-    pub fn play(&mut self, url: &str, auth: Option<&str>, start_pos: Option<f64>) -> std::io::Result<()> {
-        self.play_inner(url, auth, start_pos)
+    pub fn play(&mut self, url: &str, auth: Option<&str>, start_pos: Option<f64>, title: &str) -> std::io::Result<()> {
+        self.play_inner(url, auth, start_pos, title)
     }
 
     /// 兼容入口：无鉴权头直链播放
     pub fn play_direct(&mut self, url: &str) -> std::io::Result<()> {
-        self.play_inner(url, None, None)
+        self.play_inner(url, None, None, "Hermit Media")
     }
 
-    fn play_inner(&mut self, url: &str, auth: Option<&str>, start_pos: Option<f64>) -> std::io::Result<()> {
+    fn play_inner(&mut self, url: &str, auth: Option<&str>, start_pos: Option<f64>, title: &str) -> std::io::Result<()> {
         self.stop();
         *self.position.lock().unwrap() = None;
         let mut child = Command::new(&self.mpv_path)
-            .arg("--force-media-title=Hermit Media")
+            // 窗口/OSD 标题显示正在观看的片名（vision「窗口标题显示当前照片」对齐）
+            .arg(format!("--force-media-title={}", title))
             // 预缓冲：首 3 秒数据达到即开播，之后维持 10 秒缓冲
             .arg("--cache-secs=10")
             .arg("--demuxer-max-bytes=50M")

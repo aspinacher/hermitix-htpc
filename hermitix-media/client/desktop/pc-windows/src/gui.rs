@@ -682,7 +682,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         }
                     }
                     UiMsg::Refresh => refresh_btn.emit_clicked(),
-                    UiMsg::PlayUrl(url, auth, start, media_id_play) => match player.borrow_mut().play(&url, auth.as_deref(), start) {
+                    UiMsg::PlayUrl(url, auth, start, media_id_play) => match player.borrow_mut().play(&url, auth.as_deref(), start, &play_title_for(items.borrow().iter(), &media_id_play)) {
                         Ok(()) => {
                             *now_playing_msg.borrow_mut() = Some(media_id_play.clone());
                             // 状态栏显示条目标题而非原始 URL（内部地址对用户是噪音；查不到标题时回退 URL）
@@ -2077,6 +2077,11 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     }
     window.present();
     window.present();
+}
+
+/// 按 id 从当前渲染子集取标题（找不到回退通用名；供 mpv 窗口标题与状态栏共用）
+fn play_title_for<'a>(mut iter: impl Iterator<Item = &'a MediaItem>, id: &str) -> String {
+    iter.find(|m| m.id == id).map(|m| m.title()).unwrap_or_else(|| "Hermit Media".to_string())
 }
 
 /// 取当前选中条目的 id（未选中或越界返回 None；行序按当前渲染子集，搜索过滤后与全量列表不同序）
