@@ -123,6 +123,15 @@ public final class MediaTranscodeService implements AutoCloseable {
                 || k.endsWith(".wmv") || k.endsWith(".m4v") || k.endsWith(".ts");
     }
 
+    /** SE-9 打磨：删媒体级联取消 pending/running 转码任务（返回取消数） */
+    public int cancelForItem(String itemId) {
+        int n = data.mapper(TranscodeMapper.class).cancelByItem(itemId);
+        if (n > 0) {
+            LOG.info("已取消条目的转码任务 item={} count={}", itemId, n);
+        }
+        return n;
+    }
+
     /** 持久化任务并投递执行（由端点在 201 后调用）。 */
     public TranscodeTask submit(String userId, String itemId, String profileIdOrName) {
         TranscodeProfile profile = profiles.resolve(profileIdOrName);
@@ -168,7 +177,12 @@ public final class MediaTranscodeService implements AutoCloseable {
             if (code != 0) {
                 throw new IllegalStateException("ffmpeg 退出码 " + code);
             }
-            String outputPrefix = "transcode/" + task.getItemId() + "/" + profile.getName() + "/";
+                        // racing: skip upload when the media item was deleted while ffmpeg ran
+            if (mapper.findById(task.getItemId()) == null) {
+                LOG.info("item deleted, transcode output skipped task={}", taskId);
+                return;
+            }
+String outputPrefix = "transcode/" + task.getItemId() + "/" + profile.getName() + "/";
             for (Path file : listFiles(outDir)) {
                 storage.upload(outputPrefix + file.getFileName(), file, Files.size(file));
             }

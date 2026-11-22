@@ -53,4 +53,8 @@
     <update id="updateProgress" parameterType="map">
         UPDATE transcode_task SET status = #{status}, progress = #{progress} WHERE id = #{id}
     </update>
+    <update id="cancelByItem">
+        UPDATE transcode_task SET status = 'failed', error_msg = '媒体已删除，任务取消'
+        WHERE item_id = #{itemId} AND status IN ('pending', 'running')
+    </update>
 </mapper>

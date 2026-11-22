@@ -333,6 +333,8 @@ final class MediaEndpoints {
             MediaReply.notFound(e.response(), "媒体不存在");
             return;
         }
+        // SE-9 打磨：级联取消该条目进行中的转码任务（防 ffmpeg 竞态回写）
+        c.transcode().cancelForItem(id);
         if ("true".equalsIgnoreCase(e.request().queryParams().getOrDefault("purge_object", "false"))) {
             c.storage().delete(item.getObjectKey());
             c.storage().deletePrefix("transcode/" + item.getId() + "/");

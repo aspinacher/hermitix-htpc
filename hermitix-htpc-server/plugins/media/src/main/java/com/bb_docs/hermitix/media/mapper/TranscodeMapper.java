@@ -32,4 +32,7 @@ public interface TranscodeMapper {
     int updateProgress(@Param("id") String id,
                        @Param("status") String status,
                        @Param("progress") int progress);
+
+    /** SE-9 打磨：删媒体级联取消 pending/running 任务（标记 failed=deleted） */
+    int cancelByItem(@Param("itemId") String itemId);
 }
