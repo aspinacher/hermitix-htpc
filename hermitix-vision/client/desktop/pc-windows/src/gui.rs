@@ -394,6 +394,15 @@ impl AppState {
     }
 
     fn close_viewer(&self) {
+        // 自审：immersive 残留清理——全屏态关闭查看器必须还原窗口与控件（否则全屏泄漏到库视图+下次打开控件仍隐藏）
+        if self.viewer.borrow().immersive {
+            self.viewer.borrow_mut().immersive = false;
+            self.ui.list.set_visible(true);
+            self.ui.file_label.set_visible(true);
+            if let Some(w) = main_window(self) {
+                w.unfullscreen();
+            }
+        }
         self.stack.set_visible_child_name("library");
         // 状态清理：批注编辑态/画框草稿不跨查看器会话残留（轮 21 交付，恢复点回退丢失后重应用）
         {

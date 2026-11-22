@@ -1727,6 +1727,15 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             status.set_text(&crate::i18n::tr("pick_video"));
             let dialog = gtk::FileDialog::new();
             dialog.set_title(&crate::i18n::tr("upload_dlg_title"));
+            // CL-U4 对齐（vision 模式）：记住上次上传目录
+            if let Some(dir) = crate::cache::get_pref("upload_dir") {
+                if !dir.is_empty() {
+                    let p = std::path::PathBuf::from(&dir);
+                    if p.is_dir() {
+                        dialog.set_initial_folder(Some(&gio::File::for_path(&p)));
+                    }
+                }
+            }
             let filter = gtk::FileFilter::new();
             filter.set_name(Some(&crate::i18n::tr("upload_filter_name")));
             for ext in ["mp4", "mkv", "avi", "mov", "webm", "flv", "wmv"] {
@@ -1752,6 +1761,12 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     if paths.is_empty() {
                         status2.set_text(&crate::i18n::tr("no_file_selected"));
                         return;
+                    }
+                    // 记住本次上传目录（下次对话框预置）
+                    if let Some(parent) = paths[0].parent() {
+                        if parent.is_dir() {
+                            crate::cache::set_pref("upload_dir", &parent.to_string_lossy());
+                        }
                     }
                     let total = paths.len();
                     let server3 = server2.clone();
