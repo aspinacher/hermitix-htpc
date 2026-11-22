@@ -23,11 +23,19 @@ public interface MediaItemMapper {
                                    @Param("limit") int limit,
                                    @Param("offset") int offset);
 
+    /** 层级语义：按分类子树 id 集合取条目（选中父分类 = 子孙全含） */
+    List<MediaItem> listByCategories(@Param("ids") List<String> ids,
+                                     @Param("limit") int limit,
+                                     @Param("offset") int offset);
+
     List<MediaItem> listRecent(@Param("limit") int limit, @Param("offset") int offset);
 
     long count();
 
     long countByCategory(@Param("categoryId") String categoryId);
+
+    /** 层级语义：按分类子树 id 集合计数 */
+    long countByCategories(@Param("ids") List<String> ids);
 
     long countByLibrary(@Param("libraryId") String libraryId);
 

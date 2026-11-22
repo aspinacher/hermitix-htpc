@@ -528,8 +528,8 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         while let Some(child) = category_list.first_child() {
                             category_list.remove(&child);
                         }
-                        // 「全部分类」带总数（各分类条目数之和）
-                        let total_all: i32 = tree.iter().filter_map(|n| n.item_count).sum();
+                        // 「全部分类」带总数：父分类计数已含子孙（服务端子树语义），只汇总顶层避免双计
+                        let total_all: i32 = tree.iter().filter(|n| n.depth == 0).filter_map(|n| n.item_count).sum();
                         let all_label = if tree.is_empty() {
                             crate::i18n::tr("all_categories")
                         } else {
@@ -1061,7 +1061,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
 
     // retext 动态项：侧边栏首行 / 弹层占位 / 弹层按钮（按 pending 状态）/ 续播按钮（按续播目标）
     { let l = category_list.clone(); let tree_s = cat_tree.clone(); retext.borrow_mut().push(Box::new(move || {
-        let total: i32 = tree_s.borrow().iter().filter_map(|n| n.item_count).sum();
+        let total: i32 = tree_s.borrow().iter().filter(|n| n.depth == 0).filter_map(|n| n.item_count).sum();
         let text = if tree_s.borrow().is_empty() {
             crate::i18n::tr("all_categories")
         } else {

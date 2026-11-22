@@ -13,6 +13,7 @@ import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -130,5 +131,58 @@ class MediaMigrationTest {
                 .filter(c -> "cat-count-a".equals(c.getId()))
                 .findFirst().orElseThrow();
         assertEquals(Integer.valueOf(2), reloaded.getItemCount(), "findAll 应带每分类条目数");
+    }
+
+    @Test
+    void listByCategoriesCoversSubtreeIds() {
+        CategoryMapper cats = data.mapper(CategoryMapper.class);
+        Category parent = new Category();
+        parent.setId("cat-sub-par");
+        parent.setName("父分类");
+        cats.insert(parent);
+        Category child = new Category();
+        child.setId("cat-sub-kid");
+        child.setName("子分类");
+        child.setParentId("cat-sub-par");
+        cats.insert(child);
+        com.bb_docs.hermitix.media.mapper.MediaItemMapper items = data.mapper(com.bb_docs.hermitix.media.mapper.MediaItemMapper.class);
+        com.bb_docs.hermitix.media.model.MediaItem a = new com.bb_docs.hermitix.media.model.MediaItem();
+        a.setId("item-sub-1");
+        a.setUserId("local");
+        a.setObjectKey("media/sub-1.mp4");
+        a.setCategoryId("cat-sub-par");
+        items.insert(a);
+        com.bb_docs.hermitix.media.model.MediaItem b = new com.bb_docs.hermitix.media.model.MediaItem();
+        b.setId("item-sub-2");
+        b.setUserId("local");
+        b.setObjectKey("media/sub-2.mp4");
+        b.setCategoryId("cat-sub-kid");
+        items.insert(b);
+        assertEquals(2, items.listByCategories(List.of("cat-sub-par", "cat-sub-kid"), 10, 0).size(),
+                "按子树 id 查询应含子分类条目");
+        assertEquals(2L, items.countByCategories(List.of("cat-sub-par", "cat-sub-kid")),
+                "按子树 id 计数应含子分类条目");
+    }
+
+    @Test
+    void subtreeCountsAggregateDescendants() {
+        Category p = new Category();
+        p.setId("agg-par");
+        p.setName("父");
+        p.setItemCount(1);
+        Category c = new Category();
+        c.setId("agg-kid");
+        c.setName("子");
+        c.setParentId("agg-par");
+        c.setItemCount(2);
+        Category g = new Category();
+        g.setId("agg-grand");
+        g.setName("孙");
+        g.setParentId("agg-kid");
+        g.setItemCount(3);
+        Map<String, Integer> counts = com.bb_docs.hermitix.media.MediaEndpoints.subtreeCounts(List.of(p, c, g));
+        assertEquals(Integer.valueOf(6), counts.get("agg-par"), "父计数应含子与孙");
+        assertEquals(Integer.valueOf(5), counts.get("agg-kid"), "子计数应含孙");
+        assertEquals(Integer.valueOf(3), counts.get("agg-grand"), "孙计数为直含数");
     }
 }

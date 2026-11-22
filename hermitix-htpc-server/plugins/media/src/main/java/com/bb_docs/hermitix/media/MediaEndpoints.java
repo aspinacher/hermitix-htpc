@@ -35,10 +35,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -187,8 +193,10 @@ final class MediaEndpoints {
             items = c.data().mapper(MediaItemMapper.class).listByLibrary(library, limit, offset);
             total = c.data().mapper(MediaItemMapper.class).countByLibrary(library);
         } else if (category != null && !category.isBlank()) {
-            items = c.data().mapper(MediaItemMapper.class).listByCategory(category, limit, offset);
-            total = c.data().mapper(MediaItemMapper.class).countByCategory(category);
+            // 层级语义：选中父分类 = 其子树内全部条目（树形 UI 惯例）
+            List<String> ids = subtreeIds(c.data().mapper(CategoryMapper.class).findAll(), category);
+            items = c.data().mapper(MediaItemMapper.class).listByCategories(ids, limit, offset);
+            total = c.data().mapper(MediaItemMapper.class).countByCategories(ids);
         } else {
             items = c.data().mapper(MediaItemMapper.class).listRecent(limit, offset);
             total = c.data().mapper(MediaItemMapper.class).count();
@@ -498,7 +506,71 @@ final class MediaEndpoints {
     }
 
     private static void categories(HttpExchange e, Ctx c) {
-        MediaReply.json(e.response(), c.data().mapper(CategoryMapper.class).findAll());
+        List<Category> all = c.data().mapper(CategoryMapper.class).findAll();
+        // 树形语义：父分类计数含全部子孙（与「选中父 = 子孙全含」的列表查询一致）
+        Map<String, Integer> counts = subtreeCounts(all);
+        for (Category cat : all) {
+            cat.setItemCount(counts.getOrDefault(cat.getId(), cat.getItemCount()));
+        }
+        MediaReply.json(e.response(), all);
+    }
+
+    /** 分类子树 id 集（自身 + 全部子孙）；parent_id 无外键约束，成环脏数据以 seen 防御 */
+    static List<String> subtreeIds(List<Category> all, String rootId) {
+        Map<String, List<String>> children = new HashMap<>();
+        for (Category cat : all) {
+            if (cat.getParentId() == null || cat.getParentId().isBlank()) {
+                continue;
+            }
+            children.computeIfAbsent(cat.getParentId(), k -> new ArrayList<>()).add(cat.getId());
+        }
+        List<String> out = new ArrayList<>();
+        Deque<String> stack = new ArrayDeque<>();
+        stack.push(rootId);
+        Set<String> seen = new HashSet<>();
+        while (!stack.isEmpty()) {
+            String id = stack.pop();
+            if (!seen.add(id)) {
+                continue;
+            }
+            out.add(id);
+            for (String kid : children.getOrDefault(id, List.of())) {
+                stack.push(kid);
+            }
+        }
+        return out;
+    }
+
+    /** 各分类子树条目数（自身直含 + 子孙递归）；入参 itemCount 为 findAll 的直含数 */
+    static Map<String, Integer> subtreeCounts(List<Category> all) {
+        Map<String, List<String>> children = new HashMap<>();
+        for (Category cat : all) {
+            if (cat.getParentId() == null || cat.getParentId().isBlank()) {
+                continue;
+            }
+            children.computeIfAbsent(cat.getParentId(), k -> new ArrayList<>()).add(cat.getId());
+        }
+        Map<String, Integer> direct = new HashMap<>();
+        for (Category cat : all) {
+            direct.put(cat.getId(), cat.getItemCount() == null ? 0 : cat.getItemCount());
+        }
+        Map<String, Integer> out = new HashMap<>();
+        for (Category cat : all) {
+            out.put(cat.getId(), subtreeCount(cat.getId(), children, direct, new HashSet<>()));
+        }
+        return out;
+    }
+
+    private static int subtreeCount(String id, Map<String, List<String>> children,
+                                    Map<String, Integer> direct, Set<String> visiting) {
+        if (!visiting.add(id)) {
+            return direct.getOrDefault(id, 0); // 环防御：按直含数返回
+        }
+        int sum = direct.getOrDefault(id, 0);
+        for (String kid : children.getOrDefault(id, List.of())) {
+            sum += subtreeCount(kid, children, direct, visiting);
+        }
+        return sum;
     }
 
     private static void createCategory(HttpExchange e, Ctx c) {
