@@ -259,14 +259,28 @@ fn spawn_load_annotations(client: ApiClient, photo_id: String, tx: async_channel
             .expect("tokio runtime");
         rt.block_on(async move {
             // 详情端点返回 {photo, categories, annotations}；批注列表取其中 annotations
-            let resp = client.photo_detail(&photo_id).await;
-            let items = match resp {
-                Ok(data) => {
-                    serde_json::from_value::<Vec<Annotation>>(data["annotations"].clone())
-                        .unwrap_or_default()
+            // 自审：加载失败重试 1 次——失败与「无批注」不可区分会让已有批注对用户不可见
+            let mut items = Vec::new();
+            let mut load_failed = false;
+            for attempt in 0..2 {
+                match client.photo_detail(&photo_id).await {
+                    Ok(data) => {
+                        items = serde_json::from_value::<Vec<Annotation>>(data["annotations"].clone())
+                            .unwrap_or_default();
+                        load_failed = false;
+                        break;
+                    }
+                    Err(_) => {
+                        load_failed = true;
+                        if attempt == 0 {
+                            std::thread::sleep(std::time::Duration::from_millis(1200));
+                        }
+                    }
                 }
-                Err(_) => Vec::new(),
-            };
+            }
+            if load_failed {
+                crate::log_app(&format!("annotations load failed after retry: {}", photo_id));
+            }
             let _ = tx.try_send(UiMsg::Annotations { photo_id, items });
         });
     });
@@ -3190,7 +3204,15 @@ fn spawn_photo_tags(client: ApiClient, photo_id: String, tx: async_channel::Send
             .build()
             .expect("tokio runtime");
         rt.block_on(async move {
-            let items = client.photo_tags(&photo_id).await.unwrap_or_default();
+            // 自审：加载失败重试 1 次（同 annotations 口径）
+            let mut items = client.photo_tags(&photo_id).await.unwrap_or_default();
+            if items.is_empty() {
+                std::thread::sleep(std::time::Duration::from_millis(1200));
+                items = client.photo_tags(&photo_id).await.unwrap_or_default();
+                if items.is_empty() {
+                    crate::log_app(&format!("photo tags load failed or empty: {}", photo_id));
+                }
+            }
             let _ = tx.try_send(UiMsg::PhotoTags { photo_id, items });
         });
     });
