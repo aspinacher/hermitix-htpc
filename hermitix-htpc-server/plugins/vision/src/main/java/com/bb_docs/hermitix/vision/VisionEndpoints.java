@@ -811,12 +811,15 @@ final class VisionEndpoints {
     // ---------- 详情聚合 + 批注（VI-6/VI-7） ----------
 
     private static void photoDetail(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "photo id");
         Photo p = c.data().mapper(PhotoMapper.class).findById(id);
         if (p == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + id);
         }
+        // 自审：读接口跨用户隔离——photo → gallery → 成员（viewer 即可读）
+        requireRole(c.data().mapper(GalleryMapper.class), p.getGalleryId(), userId, "owner", "editor", "viewer");
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("photo", p);
         out.put("categories", c.data().mapper(CategoryMapper.class).listByPhoto(id));
