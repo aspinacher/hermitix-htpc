@@ -371,6 +371,28 @@ impl ApiClient {
         let data = self.get_json("/api/vision/albums").await?;
         Ok(serde_json::from_value(data).unwrap_or_default())
     }
+    /// 删除图库标签（标签+照片链接级联）。
+    pub async fn delete_gallery_tag(&self, gallery_id: &str, tag_id: &str) -> Result<(), String> {
+        let resp = self
+            .http
+            .delete(format!
+                "{}/api/vision/gallery/{}/tags/{}",
+                self.base,
+                encodeURIComponent(gallery_id),
+                encodeURIComponent(tag_id)
+            )
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .await
+            .map_err(|e| format!("请求失败：{}", e))?;
+        if !resp.status().is_success() {
+            let code = resp.status().as_u16();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("删除标签失败 {}: {}", code, body));
+        }
+        Ok(())
+    }
+
 
     /// 新建相册（侧栏管理对话框轮接线）
     #[allow(dead_code)]
