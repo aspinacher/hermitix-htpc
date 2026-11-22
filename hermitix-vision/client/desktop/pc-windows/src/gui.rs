@@ -90,6 +90,7 @@ struct ViewerUi {
     hint: Label,
     list: ListBox,
     entry: Entry,
+    anno_title: Label,
 }
 
 /// 工作线程 → GTK 主线程的消息（全部为可 Send 的纯数据）
@@ -616,6 +617,8 @@ impl AppState {
 
     fn refresh_anno_list(&self) {
         let annos = self.viewer.borrow().annotations.clone();
+        // 自审：面板标题计数同步（annotations_n 占位此前被剥掉且从不更新）
+        self.ui.anno_title.set_text(&trf("annotations_n", &[&annos.len().to_string()]));
         let list = self.ui.list.clone();
         list.remove_all();
         // 自审：空态提示（无批注时侧栏不静默空白，给出添加路径）
@@ -1224,7 +1227,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     tag_input.append(&tag_entry);
     tag_input.append(&tag_add_btn);
 
-    let anno_title = Label::new(Some(&tr("annotations_n").replace("{}", "").trim().to_string()));
+    let anno_title = Label::new(Some(&trf("annotations_n", &["0"])));
     anno_title.add_css_class("list-title");
     let hint = Label::new(Some(&tr("viewer_hint")));
     hint.add_css_class("status-label");
@@ -1315,6 +1318,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             hint: hint.clone(),
             list: anno_list.clone(),
             entry: entry.clone(),
+            anno_title: anno_title.clone(),
         },
         anno_boxes: Rc::new(RefCell::new(Vec::new())),
         picture_map: Rc::new(RefCell::new(HashMap::new())),
