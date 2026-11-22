@@ -3365,8 +3365,16 @@ fn rebuild_galleries_menu(st: &AppState) {
         let gid = g.id.clone();
         row.connect_activate(move |_| {
             *st_c.current_gallery.borrow_mut() = gid.clone();
-            st_c.filter.borrow_mut().gallery_id = Some(gid.clone());
-            st_c.filter.borrow_mut().tag_id = None;
+            {
+                // 全量清理过滤器（轮 22 修复，恢复点回退丢失后重应用——旧图库的 category/date/album/uncategorized 不得跨库残留）
+                let mut cur = st_c.filter.borrow_mut();
+                cur.gallery_id = Some(gid.clone());
+                cur.tag_id = None;
+                cur.category_id = None;
+                cur.date = None;
+                cur.uncategorized = false;
+                cur.album_id = None;
+            }
             if let Some(client) = st_c.client.borrow().clone() {
                 spawn_load_library(client, st_c.filter.borrow().clone(), st_c.tx.clone());
             }
