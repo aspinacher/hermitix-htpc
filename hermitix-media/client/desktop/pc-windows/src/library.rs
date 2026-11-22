@@ -2,11 +2,27 @@
 
 use reqwest::Client;
 
+/// app.log 轮转阈值：超过即滚动为 app.log.old（保留一代，总占用上限 2× 阈值）
+const LOG_ROTATE_BYTES: u64 = 5 * 1024 * 1024;
+
+/// 日志轮转：size 达阈值时把 app.log 滚动为 app.log.old（覆盖旧 .old）
+fn rotate_log(dir: &str, threshold: u64) {
+    let path = format!("{}\\app.log", dir);
+    let Ok(meta) = std::fs::metadata(&path) else {
+        return;
+    };
+    if meta.len() <= threshold {
+        return;
+    }
+    let _ = std::fs::rename(&path, format!("{}\\app.log.old", dir));
+}
+
 /// B7：解析失败落盘（%LOCALAPPDATA%\hermitix-media\app.log），不静默降级
 pub(crate) fn log_app(line: &str) {
     let Some(dir) = crate::cache::data_dir() else {
         return;
     };
+    rotate_log(&dir, LOG_ROTATE_BYTES);
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -329,6 +345,37 @@ pub async fn fetch_library(base_url: &str, token: &str) -> Result<Vec<MediaItem>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rotate_log_threshold_boundaries() {
+        // 纯决策逻辑借由临时目录验证：小阈值下滚动行为
+        let dir = std::env::temp_dir().join(format!("hermit-log-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let dir_s = dir.to_string_lossy().to_string();
+        let log_path = dir.join("app.log");
+        std::fs::write(&log_path, "1234567890").unwrap(); // 10 字节
+        super::rotate_log(&dir_s, 10); // 恰达阈值：不滚动（< 判定）
+        assert!(log_path.exists(), "恰好等于阈值不应滚动");
+        assert!(!dir.join("app.log.old").exists());
+        std::fs::write(&log_path, "12345678901").unwrap(); // 11 字节 > 阈值
+        super::rotate_log(&dir_s, 10);
+        assert!(!log_path.exists(), "超阈值应滚动");
+        assert!(dir.join("app.log.old").exists(), "旧日志应滚入 .old");
+        // 再次轮转覆盖旧 .old（不报错）
+        std::fs::write(&log_path, "1234567890123").unwrap();
+        super::rotate_log(&dir_s, 10);
+        assert!(dir.join("app.log.old").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rotate_log_missing_file_noop() {
+        let dir = std::env::temp_dir().join(format!("hermit-log-none-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        super::rotate_log(&dir.to_string_lossy(), 1); // 无 app.log：无操作不 panic
+        assert!(!dir.join("app.log.old").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// 活服务器真实响应形状（2026-11-23 抓取，标题为测试库名）：服务端字段演进时
     /// 客户端 serde 配置若漂移（camelCase rename 缺失等）会在此测试直接暴露
