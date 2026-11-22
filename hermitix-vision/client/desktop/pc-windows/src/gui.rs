@@ -574,12 +574,13 @@ impl AppState {
                 let v = self.viewer.borrow();
                 v.rotation
             };
-            let (rx, ry, rw, rh) = match rot {
-                90 => (1.0 - a.region_y.unwrap() - a.region_h.unwrap(), a.region_x.unwrap(), a.region_h.unwrap(), a.region_w.unwrap()),
-                180 => (1.0 - a.region_x.unwrap() - a.region_w.unwrap(), 1.0 - a.region_y.unwrap() - a.region_h.unwrap(), a.region_w.unwrap(), a.region_h.unwrap()),
-                270 => (a.region_y.unwrap(), 1.0 - a.region_x.unwrap() - a.region_w.unwrap(), a.region_h.unwrap(), a.region_w.unwrap()),
-                _ => (a.region_x.unwrap(), a.region_y.unwrap(), a.region_w.unwrap(), a.region_h.unwrap()),
-            };
+            let (rx, ry, rw, rh) = region_to_rotated(
+                rot,
+                a.region_x.unwrap(),
+                a.region_y.unwrap(),
+                a.region_w.unwrap(),
+                a.region_h.unwrap(),
+            );
             let (x, y, bw, bh) = (
                 rx * w,
                 ry * h,
@@ -2837,6 +2838,26 @@ fn human_size(bytes: i64) -> String {
     }
 }
 
+/// 批注区域旋转正变换（原图归一化 → 旋转视图归一化；reposition_boxes 用）
+fn region_to_rotated(rot: u32, x: f64, y: f64, w: f64, h: f64) -> (f64, f64, f64, f64) {
+    match rot {
+        90 => (1.0 - y - h, x, h, w),
+        180 => (1.0 - x - w, 1.0 - y - h, w, h),
+        270 => (y, 1.0 - x - w, h, w),
+        _ => (x, y, w, h),
+    }
+}
+
+/// 批注区域旋转逆变换（旋转视图归一化 → 原图归一化；drag_state_end 用）
+fn region_from_rotated(rot: u32, dx: f64, dy: f64, dw: f64, dh: f64) -> (f64, f64, f64, f64) {
+    match rot {
+        90 => (dy, 1.0 - dx - dw, dh, dw),
+        180 => (1.0 - dx - dw, 1.0 - dy - dh, dw, dh),
+        270 => (1.0 - dy - dh, dx, dh, dw),
+        _ => (dx, dy, dw, dh),
+    }
+}
+
 fn cell_meta_markup(p: &Photo) -> String {
     let mut out = String::new();
     if let Some(csv) = &p.categories_csv {
@@ -4028,14 +4049,13 @@ fn drag_state_end(st: &AppState, dx: f64, dy: f64) {
         );
         // 旋转视图坐标 → 原图归一化坐标（逆变换；批注永久存原图口径）
         let rot = st.viewer.borrow().rotation;
-        let (rw_, rh_) = (disp_w, disp_h);
-        let _ = (rw_, rh_);
-        let region = match rot {
-            90 => (region_disp.1, 1.0 - region_disp.0 - region_disp.2, region_disp.3, region_disp.2),
-            180 => (1.0 - region_disp.0 - region_disp.2, 1.0 - region_disp.1 - region_disp.3, region_disp.2, region_disp.3),
-            270 => (1.0 - region_disp.1 - region_disp.3, region_disp.0, region_disp.3, region_disp.2),
-            _ => region_disp,
-        };
+        let region = region_from_rotated(
+            rot,
+            region_disp.0,
+            region_disp.1,
+            region_disp.2,
+            region_disp.3,
+        );
         let region = (region.0.clamp(0.0, 1.0), region.1.clamp(0.0, 1.0), region.2.clamp(0.01, 1.0), region.3.clamp(0.01, 1.0));
         st.viewer.borrow_mut().pending_region = Some(region);
         st.viewer.borrow_mut().editing = None;
@@ -4049,7 +4069,23 @@ fn drag_state_end(st: &AppState, dx: f64, dy: f64) {
 
 #[cfg(test)]
 mod md_tests {
-    use super::md_to_pango;
+    use super::{md_to_pango, region_from_rotated, region_to_rotated};
+
+    #[test]
+    fn rotation_region_roundtrip() {
+        // 正逆往返：region_to_rotated 后 region_from_rotated 应回到原值（90/180/270 全角度）
+        let cases = [(0.1, 0.2, 0.3, 0.25), (0.0, 0.0, 1.0, 1.0), (0.5, 0.5, 0.1, 0.1)];
+        for rot in [90u32, 180, 270] {
+            for &(x, y, w, h) in &cases {
+                let (dx, dy, dw, dh) = region_to_rotated(rot, x, y, w, h);
+                let (bx, by, bw, bh) = region_from_rotated(rot, dx, dy, dw, dh);
+                assert!((bx - x).abs() < 1e-9, "rot {} x: {} vs {}", rot, bx, x);
+                assert!((by - y).abs() < 1e-9, "rot {} y: {} vs {}", rot, by, y);
+                assert!((bw - w).abs() < 1e-9, "rot {} w: {} vs {}", rot, bw, w);
+                assert!((bh - h).abs() < 1e-9, "rot {} h: {} vs {}", rot, bh, h);
+            }
+        }
+    }
 
     #[test]
     fn escapes_html_first() {
