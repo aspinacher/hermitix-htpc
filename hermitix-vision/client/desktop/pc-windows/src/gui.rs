@@ -2149,6 +2149,51 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 zoom_label_key.set_text("100%");
                 glib::Propagation::Stop
             }
+            gdk::Key::Delete => {
+                // VC-18：删除当前照片（确认 AlertDialog）
+                let pid_del = st_key.viewer.borrow().current_id.clone();
+                if pid_del.is_empty() {
+                    glib::Propagation::Stop
+                } else {
+                    let win_d = main_window(&st_key);
+                    let ad = gtk::AlertDialog::builder()
+                        .modal(true)
+                        .message(tr("del_photo_title"))
+                        .detail(tr("del_photo_detail"))
+                        .buttons([tr("cancel"), tr("del_photo_btn")])
+                        .cancel_button(0)
+                        .default_button(1)
+                        .build();
+                    let st_d = st_key.clone();
+                    let pid_d = pid_del.clone();
+                    ad.choose(win_d.as_ref(), gio::Cancellable::NONE, move |res| {
+                        if !matches!(res, Ok(1)) { return; }
+                        let Some(client) = st_d.client.borrow().clone() else { return };
+                        let filter = st_d.filter.borrow().clone();
+                        let tx = st_d.tx.clone();
+                        let pid2 = pid_d.clone();
+                        std::thread::spawn(move || {
+                            let rt = tokio::runtime::Builder::new_current_thread()
+                                .enable_all()
+                                .build()
+                                .expect("tokio runtime");
+                            rt.block_on(async move {
+                                match client.delete_photo(&pid2).await {
+                                    Ok(()) => {
+                                        let _ = tx.try_send(UiMsg::LibraryStatus(tr("del_photo_done").to_string()));
+                                        spawn_load_library(client, filter, tx);
+                                    }
+                                    Err(e) => {
+                                        let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                                    }
+                                }
+                            });
+                        });
+                        st_d.close_viewer();
+                    });
+                    glib::Propagation::Stop
+                }
+            }
             gdk::Key::r | gdk::Key::R => {
                 // VC-3 收口：旋转当前照片（批注区域随动）
                 st_key.rotate();
@@ -2999,6 +3044,49 @@ fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
                     }
                 }));
             }
+        }
+        // VC-18：删除照片（确认 AlertDialog）
+        {
+            let st_del = st_c.clone();
+            let pid_del = pid.clone();
+            let cell_del = cell_c.clone();
+            items.push(ctx(tr("delete"), move || {
+                let Some(win_d) = main_window(&st_del) else { return };
+                let ad = gtk::AlertDialog::builder()
+                    .modal(true)
+                    .message(tr("del_photo_title"))
+                    .detail(tr("del_photo_detail"))
+                    .buttons([tr("cancel"), tr("del_photo_btn")])
+                    .cancel_button(0)
+                    .default_button(1)
+                    .build();
+                let st_d = st_del.clone();
+                let pid_d = pid_del.clone();
+                ad.choose(Some(&win_d), gio::Cancellable::NONE, move |res| {
+                    if !matches!(res, Ok(1)) { return; }
+                    let Some(client) = st_d.client.borrow().clone() else { return };
+                    let filter = st_d.filter.borrow().clone();
+                    let tx = st_d.tx.clone();
+                    let pid2 = pid_d.clone();
+                    std::thread::spawn(move || {
+                        let rt = tokio::runtime::Builder::new_current_thread()
+                            .enable_all()
+                            .build()
+                            .expect("tokio runtime");
+                        rt.block_on(async move {
+                            match client.delete_photo(&pid2).await {
+                                Ok(()) => {
+                                    let _ = tx.try_send(UiMsg::LibraryStatus(tr("del_photo_done").to_string()));
+                                    spawn_load_library(client, filter, tx);
+                                }
+                                Err(e) => {
+                                    let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                                }
+                            }
+                        });
+                    });
+                });
+            }));
         }
         show_ctx_menu(&cell_c, x, y, items);
     });

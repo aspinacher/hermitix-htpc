@@ -335,6 +335,27 @@ impl ApiClient {
     }
 
     /// 删除分类（照片保留，变为未分类）
+    /// VC-18：删除照片（服务端级联存储对象与全部关联记录）
+    pub async fn delete_photo(&self, id: &str) -> Result<(), String> {
+        let resp = self
+            .http
+            .delete(format!(
+                "{}/api/vision/photo/{}",
+                self.base,
+                encodeURIComponent(id)
+            ))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .await
+            .map_err(|e| format!("请求失败：{}", e))?;
+        if !resp.status().is_success() {
+            let code = resp.status().as_u16();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("删除失败 {}: {}", code, body));
+        }
+        Ok(())
+    }
+
     pub async fn delete_category(&self, id: &str) -> Result<(), String> {
         let resp = self
             .http
