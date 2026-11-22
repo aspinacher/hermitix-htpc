@@ -135,7 +135,7 @@ pub async fn create_category(
     token: &str,
     name: &str,
     parent_id: Option<&str>,
-) -> Result<(), reqwest::Error> {
+) -> Result<(), String> {
     let client = Client::builder().no_proxy().build().expect("reqwest client init");
     let mut body = serde_json::json!({ "name": name });
     if let Some(p) = parent_id {
@@ -143,26 +143,26 @@ pub async fn create_category(
             body["parent_id"] = serde_json::json!(p);
         }
     }
-    client
+    let resp = client
         .post(format!("{}/api/categories", base_url))
         .bearer_auth(token)
         .json(&body)
         .send()
-        .await?
-        .error_for_status()?;
-    Ok(())
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::api_client::check_status(resp).await
 }
 
 /// 删除分类（服务端 DELETE /api/categories/{id}：其下媒体置为未分类；有子分类时客户端先行拦截）
-pub async fn delete_category(base_url: &str, token: &str, id: &str) -> Result<(), reqwest::Error> {
+pub async fn delete_category(base_url: &str, token: &str, id: &str) -> Result<(), String> {
     let client = Client::builder().no_proxy().build().expect("reqwest client init");
-    client
+    let resp = client
         .delete(format!("{}/api/categories/{}", base_url, id))
         .bearer_auth(token)
         .send()
-        .await?
-        .error_for_status()?;
-    Ok(())
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::api_client::check_status(resp).await
 }
 
 /// 媒体库（扫描根目录；客户端只读列表 + 触发扫描）
@@ -237,16 +237,16 @@ pub async fn assign_category(
     token: &str,
     media_id: &str,
     category_id: &str,
-) -> Result<(), reqwest::Error> {
+) -> Result<(), String> {
     let client = Client::builder().no_proxy().build().expect("reqwest client init");
-    client
+    let resp = client
         .put(format!("{}/api/media/{}", base_url, media_id))
         .bearer_auth(token)
         .json(&serde_json::json!({ "category_id": category_id }))
         .send()
-        .await?
-        .error_for_status()?;
-    Ok(())
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::api_client::check_status(resp).await
 }
 
 /// 重命名分类（服务端 PUT /api/categories/{id}：200 返回更新后的裸对象）
@@ -255,16 +255,16 @@ pub async fn rename_category(
     token: &str,
     id: &str,
     name: &str,
-) -> Result<(), reqwest::Error> {
+) -> Result<(), String> {
     let client = Client::builder().no_proxy().build().expect("reqwest client init");
-    client
+    let resp = client
         .put(format!("{}/api/categories/{}", base_url, id))
         .bearer_auth(token)
         .json(&serde_json::json!({ "name": name }))
         .send()
-        .await?
-        .error_for_status()?;
-    Ok(())
+        .await
+        .map_err(|e| e.to_string())?;
+    crate::api_client::check_status(resp).await
 }
 
 /// 分页拉取媒体列表（可按分类过滤；category_id 传 None 时返回全部分类下条目）

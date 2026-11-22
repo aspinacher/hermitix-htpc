@@ -55,7 +55,7 @@ impl ApiClient {
     }
 
     /// POST /api/media/{id}/play —— 拿到预签名直链与服务端代理地址
-    pub async fn get_play_url(&self, media_id: &str) -> Result<PlayResponse, reqwest::Error> {
+    pub async fn get_play_url(&self, media_id: &str) -> Result<PlayResponse, String> {
         let req = self.client.post(format!(
             "{}/api/media/{}/play",
             self.base_url, media_id
@@ -64,11 +64,12 @@ impl ApiClient {
             Some(t) => req.bearer_auth(t),
             None => req,
         };
-        req.send()
-            .await?
-            .error_for_status()?
-            .json::<PlayResponse>()
-            .await
+        let resp = req.send().await.map_err(|e| e.to_string())?;
+        if !resp.status().is_success() {
+            return Err(crate::api_client::error_message(resp).await);
+        }
+        let play: PlayResponse = resp.json().await.map_err(|e| e.to_string())?;
+        Ok(play)
     }
 
 
@@ -96,11 +97,8 @@ impl ApiClient {
             Some(t) => req.bearer_auth(t),
             None => req,
         };
-        req.send()
-            .await
-            .map_err(|e| e.to_string())?
-            .error_for_status()
-            .map_err(|e| e.to_string())?;
+        let resp = req.send().await.map_err(|e| e.to_string())?;
+        crate::api_client::check_status(resp).await?;
         Ok(())
     }
     /// GET /api/health（预留）
@@ -173,7 +171,8 @@ impl ApiClient {
             Some(t) => req.bearer_auth(t),
             None => req,
         };
-        req.send().await.map_err(|e| e.to_string())?.error_for_status().map_err(|e| e.to_string())?;
+        let resp = req.send().await.map_err(|e| e.to_string())?;
+        crate::api_client::check_status(resp).await?;
         Ok(())
     }
 
@@ -213,6 +212,29 @@ impl ApiClient {
             .unwrap_or_default();
         Ok(id)
     }
+}
+
+/// 提取服务端错误信封的可读 message（{code,message}；解析失败回退原始文本/HTTP 状态）
+pub(crate) async fn error_message(resp: reqwest::Response) -> String {
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    let msg = serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(|s| s.to_string()))
+        .filter(|s| !s.is_empty());
+    match msg {
+        Some(m) => m,
+        None if text.is_empty() => format!("HTTP {}", status.as_u16()),
+        None => text,
+    }
+}
+
+/// 非成功状态 → Err(可读 message)；成功 → Ok(())
+pub(crate) async fn check_status(resp: reqwest::Response) -> Result<(), String> {
+    if resp.status().is_success() {
+        return Ok(());
+    }
+    Err(error_message(resp).await)
 }
 
 /// Rust 无 encodeURIComponent：按字节做 %XX（字母数字与 -_.~ 直通）
