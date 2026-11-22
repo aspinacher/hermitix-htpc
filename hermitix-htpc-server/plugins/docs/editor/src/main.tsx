@@ -162,6 +162,16 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
       if (unsub) unsub();
     };
   }, [editor]);
+  useEffect(() => {
+    const h = (e: BeforeUnloadEvent) => {
+      if ((window as any).__docsDirty) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, []);
 
   if (!tokenReady) {
     return (

@@ -349,7 +349,8 @@ impl AppState {
             v.pending_region = None;
             v.editing = None;
         }
-        self.ui.file_label.set_text(&photo.object_key);
+        // 自审：仅显示文件名（object_key 的 UUID 目录前缀是噪音）
+        self.ui.file_label.set_text(photo.object_key.rsplit('/').next().unwrap_or(&photo.object_key));
         self.ui.hint.set_text(&tr("viewer_hint"));
         self.load_texture_from_cache(&photo.id);
         self.stack.set_visible_child_name("viewer");
@@ -492,7 +493,7 @@ impl AppState {
         };
         if let Some(photo) = self.photos.borrow().get(new_index).cloned() {
             self.viewer.borrow_mut().current_id = photo.id.clone();
-            self.ui.file_label.set_text(&photo.object_key);
+            self.ui.file_label.set_text(photo.object_key.rsplit('/').next().unwrap_or(&photo.object_key));
             self.ui.hint.set_text(&tr("viewer_hint"));
             self.refresh_anno_list();
             self.reposition_boxes();
