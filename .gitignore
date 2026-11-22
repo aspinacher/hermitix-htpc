@@ -130,3 +130,6 @@ System Volume Information/
 
 # ---------- 子项目独立仓的元数据（monorepo 统一管理） ----------
 */.git/
+
+# UX design tool artifacts (vision-design-system, not for repo)
+designs/
