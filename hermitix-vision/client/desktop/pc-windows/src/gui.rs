@@ -184,7 +184,6 @@ fn spawn_load_more(
                     filter.q.as_deref(),
                     filter.tag_id.as_deref(),
                     filter.album_id.as_deref(),
-                    0,
                     offset,
                     PAGE_SIZE,
                 )
