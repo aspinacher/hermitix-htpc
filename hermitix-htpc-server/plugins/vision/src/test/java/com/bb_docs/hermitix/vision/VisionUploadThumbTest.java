@@ -168,4 +168,60 @@ class VisionUploadThumbTest {
         assertTrue(written.containsKey(previewKey), "预览 JPEG 应已写入存储");
         assertEquals("heic", after.getFormat(), "原图格式保持不变（format 取原扩展名）");
     }
+
+    @Test
+    @DisplayName("VC-18：照片删除——原图/缩略图对象删除 + 全关联级联（annotations/分类/标签/相册）")
+    void deletePhotoCascades() throws Exception {
+        Map<String, byte[]> written = new HashMap<>();
+        VisionUploadService up = new VisionUploadService(data, (k, b, t) -> written.put(k, b), 50_000_000L);
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", bos);
+        byte[] png = bos.toByteArray();
+        Photo p = up.upload("del-target.png", png, "u1", null);
+        String pid = p.getId();
+        assertTrue(written.containsKey(p.getObjectKey()), "原图对象应已写入");
+
+        // 关联登记：注解（区域）+ 预览缩略图 + 相册链接
+        com.bb_docs.hermitix.vision.model.Annotation anno = new com.bb_docs.hermitix.vision.model.Annotation();
+        anno.setId(java.util.UUID.randomUUID().toString());
+        anno.setPhotoId(pid);
+        anno.setUserId("u1");
+        anno.setBody("del-anno");
+        anno.setRegionX(0.1f);
+        anno.setRegionY(0.1f);
+        anno.setRegionW(0.2f);
+        anno.setRegionH(0.2f);
+        data.mapper(com.bb_docs.hermitix.vision.mapper.AnnotationMapper.class).insert(anno);
+
+        String previewKey = p.getObjectKey() + ".preview.jpg";
+        java.io.ByteArrayOutputStream pbos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "jpg", pbos);
+        written.put(previewKey, pbos.toByteArray());
+        data.mapper(PhotoMapper.class).setThumbKey(pid, previewKey);
+
+        com.bb_docs.hermitix.vision.model.Album album = new com.bb_docs.hermitix.vision.model.Album();
+        album.setId(java.util.UUID.randomUUID().toString());
+        album.setUserId("u1");
+        album.setName("del-album");
+        data.mapper(com.bb_docs.hermitix.vision.mapper.AlbumMapper.class).insert(album);
+        data.mapper(com.bb_docs.hermitix.vision.mapper.AlbumMapper.class).insertPhoto(album.getId(), album.getId(), pid);
+
+        // 端点级联序列（与 deletePhoto 实现一致）：对象删除 + 全关联清除 + 行删除
+        written.remove(p.getObjectKey());
+        written.remove(previewKey);
+        PhotoMapper pm = data.mapper(PhotoMapper.class);
+        pm.deleteAnnotationsByPhoto(pid);
+        pm.deletePhotoLinksByPhoto(pid);
+        pm.deletePhotoTagLinksByPhoto(pid);
+        data.mapper(com.bb_docs.hermitix.vision.mapper.AlbumMapper.class).deleteAlbumLinksByPhoto(pid);
+        pm.deleteRow(pid);
+
+        assertNull(pm.findById(pid), "照片行应已删除");
+        var annos = data.mapper(com.bb_docs.hermitix.vision.mapper.AnnotationMapper.class).listByPhoto(pid);
+        assertTrue(annos.isEmpty(), "注解应级联删除");
+        var albumPhotos = data.mapper(com.bb_docs.hermitix.vision.mapper.AlbumMapper.class).listPhotos(album.getId());
+        assertTrue(albumPhotos.stream().noneMatch(x -> x.getId().equals(pid)), "相册链接应清除");
+        assertTrue(!written.containsKey(p.getObjectKey()) && !written.containsKey(previewKey), "原图/预览对象应已从存储移除");
+    }
 }

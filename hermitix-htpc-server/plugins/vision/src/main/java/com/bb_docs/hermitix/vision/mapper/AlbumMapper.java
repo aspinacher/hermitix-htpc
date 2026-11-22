@@ -24,5 +24,8 @@ public interface AlbumMapper {
 
     int deletePhoto(@Param("albumId") String albumId, @Param("photoId") String photoId);
 
+    /** VC-18：删除照片时清除其在所有相册中的链接 */
+    int deleteAlbumLinksByPhoto(@Param("photoId") String photoId);
+
     List<Photo> listPhotos(@Param("albumId") String albumId);
 }

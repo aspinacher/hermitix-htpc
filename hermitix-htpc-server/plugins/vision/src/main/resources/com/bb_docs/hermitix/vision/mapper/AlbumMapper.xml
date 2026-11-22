@@ -27,6 +27,9 @@
         VALUES (#{id}, #{albumId}, #{photoId}, CURRENT_TIMESTAMP)
     </insert>
 
+    <delete id="deleteAlbumLinksByPhoto">
+        DELETE FROM vision_album_photo WHERE photo_id = #{photoId}
+    </delete>
     <delete id="deletePhoto">
         DELETE FROM vision_album_photo WHERE album_id = #{albumId} AND photo_id = #{photoId}
     </delete>

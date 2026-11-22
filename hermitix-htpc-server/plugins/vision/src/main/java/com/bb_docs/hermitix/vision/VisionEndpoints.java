@@ -78,6 +78,7 @@ final class VisionEndpoints {
         router.post("/api/vision/photo/{id}/convert", guard, e -> convertPhoto(e, c));
         router.post("/api/vision/upload", guard, e -> uploadPhoto(e, c));
         router.post("/api/vision/photo/{photoId}/thumb-source", guard, e -> thumbSource(e, c));
+        router.delete("/api/vision/photo/{photoId}", guard, e -> deletePhoto(e, c));
         router.put("/api/vision/annotation/{id}", guard, e -> updateAnnotation(e, c));
         // ---------- 标签（v2，一图多标签） ----------
         router.get("/api/vision/gallery/{id}/tags", guard, e -> galleryTags(e, c));
@@ -853,6 +854,32 @@ final class VisionEndpoints {
         }
     }
 
+    /** VC-18：删除照片（原图/缩略图对象 + annotations/分类链接/标签/相册链接级联；owner/editor）。 */
+    private static void deletePhoto(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String pid = e.request().pathVar("photoId");
+        requireNonBlank(pid, "photo id");
+        PhotoMapper pm = c.data().mapper(PhotoMapper.class);
+        Photo p = pm.findById(pid);
+        if (p == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + pid);
+        }
+        GalleryMapper gm = c.data().mapper(GalleryMapper.class);
+        requireRole(gm, p.getGalleryId(), userId, "owner", "editor");
+        if (c.storage().isDegraded()) {
+            throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法删除");
+        }
+        c.storage().deleteObject(p.getObjectKey());
+        if (p.getThumbKey() != null && !p.getThumbKey().isBlank()) {
+            c.storage().deleteObject(p.getThumbKey());
+        }
+        pm.deleteAnnotationsByPhoto(pid);
+        pm.deletePhotoLinksByPhoto(pid);
+        pm.deletePhotoTagLinksByPhoto(pid);
+        c.data().mapper(AlbumMapper.class).deleteAlbumLinksByPhoto(pid);
+        pm.deleteRow(pid);
+        e.response().json(200, java.util.Map.of("deleted", true));
+    }
     /** VC-17：客户端上传 HEIC 预览 JPEG（WIC 转码），登记为该照片的缩略图源。 */
     private static void thumbSource(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());
