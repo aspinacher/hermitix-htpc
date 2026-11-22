@@ -3232,6 +3232,8 @@ fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
 }
 
 /// VC-19：相册新建/重命名对话框（无色板，仅名称）
+/// gtk4 0.11 AlertDialog 缺文本输入位——沿用 Dialog deprecated API（升级专项统一迁移）
+#[allow(deprecated)]
 fn open_album_dialog(st: &AppState, editing: Option<Album>) {
     let Some(win) = main_window(st) else { return };
     let title = if editing.is_some() { tr("rename_album") } else { tr("new_album") };
