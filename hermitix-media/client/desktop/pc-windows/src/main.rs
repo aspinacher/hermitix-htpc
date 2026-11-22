@@ -1,5 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// 无头构建（--no-default-features）：GUI 专用函数未被引用属预期（cli 验证模式
+// 只走发现/配对/列表/播放链），仅在此构建形态豁免 dead_code；默认 GUI 构建
+// 保持完整零警告纪律
+#![cfg_attr(not(feature = "gui"), allow(dead_code))]
+
 mod api_client;
 mod auth;
 #[cfg(feature = "gui")]

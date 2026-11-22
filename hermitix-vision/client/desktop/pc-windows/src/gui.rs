@@ -1356,6 +1356,9 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 let client = ApiClient::new(&srv, &tok);
                 if client.dates(None).await.is_ok() {
                     let _ = al_tx.try_send(UiMsg::LoggedIn { client });
+                } else {
+                    // 自审：auto-login 失败（token 过期/服务不可达）——登录页给出原因提示
+                    let _ = al_tx.try_send(UiMsg::LoginStatus(tr("session_expired").to_string()));
                 }
             });
         });
