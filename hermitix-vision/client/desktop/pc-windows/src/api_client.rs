@@ -401,23 +401,17 @@ impl ApiClient {
     /// 加入相册（照片右键菜单轮接线）
     #[allow(dead_code)]
     pub async fn add_album_photo(&self, album_id: &str, photo_id: &str) -> Result<(), String> {
-        let resp = self
-            .http
-            .post(format!(
-                "{}/api/vision/albums/{}/photos?photoId={}",
-                self.base,
-                encodeURIComponent(album_id),
-                encodeURIComponent(photo_id)
-            ))
-            .header("Authorization", format!("Bearer {}", self.token))
-            .send()
-            .await
-            .map_err(|e| format!("请求失败：{}", e))?;
-        if !resp.status().is_success() {
-            let code = resp.status().as_u16();
-            let body = resp.text().await.unwrap_or_default();
-            return Err(format!("加入相册失败 {}: {}", code, body));
-        }
+        let data = self
+            .send_json(
+                reqwest::Method::POST,
+                &format!(
+                    "/api/vision/albums/{}/photos",
+                    encodeURIComponent(album_id)
+                ),
+                serde_json::json!({ "photoId": photo_id }),
+            )
+            .await?;
+        let _ = data;
         Ok(())
     }
 

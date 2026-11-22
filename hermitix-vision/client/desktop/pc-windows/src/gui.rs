@@ -258,6 +258,7 @@ struct AppState {
     // v2 图库/标签
     current_gallery: Rc<RefCell<String>>,
     galleries: Rc<RefCell<Vec<Gallery>>>,
+    albums_state: Rc<RefCell<Vec<Album>>>,
     gallery_btn_label: Label,
     gallery_pop: gtk::Popover,
     tag_chips: GtkBox,
@@ -1192,6 +1193,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         sel_join_btn: sel_join_btn.clone(),
         current_gallery: Rc::new(RefCell::new(String::new())),
         galleries: Rc::new(RefCell::new(Vec::new())),
+            albums_state: Rc::new(RefCell::new(Vec::new())),
         gallery_btn_label: gallery_btn_label.clone(),
         gallery_pop: gallery_pop.clone(),
         tag_chips: tag_chips.clone(),
@@ -1361,6 +1363,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         tags_list_loop.append(&row);
                     }
                     // v2.2 相册筛选区（点击行=切换相册过滤）
+                    *st_loop.albums_state.borrow_mut() = albums.clone();
                     albums_list_loop.remove_all();
                     for a in albums.iter() {
                         let row = ListBoxRow::new();
@@ -1376,7 +1379,80 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                             cur.album_id = if cur.album_id.as_deref() == Some(aid.as_str()) { None } else { Some(aid.clone()) };
                         });
                         albums_list_loop.append(&row);
+                        // 行右键：重命名/删除
+                        let st_r = st_loop.clone();
+                        let a_r = a.clone();
+                        let row_g = row.clone();
+                        let gesture = gtk::GestureClick::new();
+                        gesture.set_button(gdk::BUTTON_SECONDARY);
+                        gesture.set_propagation_phase(gtk::PropagationPhase::Capture);
+                        gesture.connect_pressed(move |g, _n, x, y| {
+                            if g.current_button() != gdk::BUTTON_SECONDARY {
+                                return;
+                            }
+                            let mut items: Vec<(String, Box<dyn Fn()>)> = Vec::new();
+                            let st_rn = st_r.clone();
+                            let a_rn = a_r.clone();
+                            items.push((tr("rename_album").to_string(), Box::new(move || {
+                                open_album_dialog(&st_rn, Some(a_rn.clone()));
+                            })));
+                            let st_dl = st_r.clone();
+                            let a_dl = a_r.clone();
+                            items.push((tr("delete").to_string(), Box::new(move || {
+                                let Some(win) = main_window(&st_dl) else { return };
+                                let ad = gtk::AlertDialog::builder()
+                                    .modal(true)
+                                    .message(tr("del_album_title"))
+                                    .detail(tr("del_album_detail"))
+                                    .buttons([tr("cancel"), tr("del_photo_btn")])
+                                    .cancel_button(0)
+                                    .default_button(1)
+                                    .build();
+                                let st_d = st_dl.clone();
+                                let a_d = a_dl.clone();
+                                ad.choose(Some(&win), gio::Cancellable::NONE, move |res| {
+                                    if !matches!(res, Ok(1)) { return; }
+                                    let Some(client) = st_d.client.borrow().clone() else { return };
+                                    let filter = st_d.filter.borrow().clone();
+                                    let tx = st_d.tx.clone();
+                                    let aid2 = a_d.id.clone();
+                                    std::thread::spawn(move || {
+                                        let rt = tokio::runtime::Builder::new_current_thread()
+                                            .enable_all()
+                                            .build()
+                                            .expect("tokio runtime");
+                                        rt.block_on(async move {
+                                            match client.delete_album(&aid2).await {
+                                                Ok(()) => {
+                                                    let _ = tx.try_send(UiMsg::LibraryStatus(tr("del_album_done").to_string()));
+                                                    spawn_load_library(client, filter, tx);
+                                                }
+                                                Err(e) => {
+                                                    let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                                                }
+                                            }
+                                        });
+                                    });
+                                });
+                            })));
+                            let ctx_items: Vec<CtxItem> = items
+                                .into_iter()
+                                .map(|(label, action)| CtxItem { label, action: std::cell::RefCell::new(Some(action)) })
+                                .collect();
+                            show_ctx_menu(&row_g, x, y, ctx_items);
+                        });
+                        row.add_controller(gesture);
                     }
+                    // 新建相册入口行
+                    let add_row = Label::new(Some(&format!("{} {}", "+", tr("new_album"))));
+                    add_row.set_xalign(0.0);
+                    add_row.set_margin_start(6);
+                    add_row.add_css_class("side-row");
+                    let lb_add = gtk::ListBoxRow::new();
+                    lb_add.set_child(Some(&add_row));
+                    let st_add = st_loop.clone();
+                    lb_add.connect_activate(move |_| open_album_dialog(&st_add, None));
+                    albums_list_loop.append(&lb_add);
                 }
                 UiMsg::Galleries { items } => {
                     *st_loop.galleries.borrow_mut() = items.clone();
@@ -3153,6 +3229,77 @@ fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
         show_ctx_menu(&cell_c, x, y, items);
     });
     cell.add_controller(gesture);
+}
+
+/// VC-19：相册新建/重命名对话框（无色板，仅名称）
+fn open_album_dialog(st: &AppState, editing: Option<Album>) {
+    let Some(win) = main_window(st) else { return };
+    let title = if editing.is_some() { tr("rename_album") } else { tr("new_album") };
+    let dlg = gtk::Dialog::with_buttons(
+        Some(&title),
+        Some(&win),
+        gtk::DialogFlags::MODAL,
+        &[(&tr("save"), gtk::ResponseType::Ok), (&tr("cancel"), gtk::ResponseType::Cancel)],
+    );
+    dlg.set_transient_for(Some(&win));
+    dlg.set_default_size(380, -1);
+    let area = dlg.content_area();
+    area.set_spacing(8);
+    area.set_margin_top(12);
+    area.set_margin_bottom(4);
+    area.set_margin_start(14);
+    area.set_margin_end(14);
+    let name_label = Label::with_mnemonic(&tr("album_name"));
+    name_label.set_xalign(0.0);
+    let entry = Entry::new();
+    if let Some(a) = &editing {
+        entry.set_text(&a.name);
+    }
+    let status = Label::new(Some(""));
+    status.add_css_class("status-label");
+    area.append(&name_label);
+    area.append(&entry);
+    area.append(&status);
+    let st_rsp = st.clone();
+    let entry_rsp = entry.clone();
+    dlg.connect_response(move |d, resp| {
+        if !matches!(resp, gtk::ResponseType::Ok) {
+            d.destroy();
+            return;
+        }
+        let name = entry_rsp.text().trim().to_string();
+        if name.is_empty() {
+            status.set_text(&tr("album_name_empty"));
+            return;
+        }
+        let Some(client) = st_rsp.client.borrow().clone() else { return };
+        let filter = st_rsp.filter.borrow().clone();
+        let tx = st_rsp.tx.clone();
+        let editing_id = editing.as_ref().map(|a| a.id.clone());
+        std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("tokio runtime");
+            rt.block_on(async move {
+                let r = match &editing_id {
+                    Some(id) => client.rename_album(id, &name).await.map(|_| ()),
+                    None => client.create_album(&name).await.map(|_| ()),
+                };
+                match r {
+                    Ok(()) => {
+                        let _ = tx.try_send(UiMsg::LibraryStatus(tr("album_saved").to_string()));
+                        spawn_load_library(client, filter, tx);
+                    }
+                    Err(e) => {
+                        let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                    }
+                }
+            });
+        });
+        d.destroy();
+    });
+    dlg.show();
 }
 
 /// 侧栏分类行：色点+名称+键位徽标+计数；单击=过滤；右键=重命名/删除/快捷键
