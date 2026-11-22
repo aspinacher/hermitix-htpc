@@ -1827,6 +1827,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                                     let tx = st_x.tx.clone();
                                     let pid = pid_cur.clone();
                                     let tid2 = tid.clone();
+                                    // 自审：标签删除影响网格 tags_csv——UI 线程置脏（Rc 不跨线程）
+                                    st_x.annos_dirty.set(true);
                                     std::thread::spawn(move || {
                                         let rt = tokio::runtime::Builder::new_current_thread()
                                             .enable_all()
@@ -1836,6 +1838,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                                             let _ = client.remove_photo_tag(&pid, &tid2).await;
                                             let items = client.photo_tags(&pid).await.unwrap_or_default();
                                             let _ = tx.try_send(UiMsg::PhotoTags { photo_id: pid, items });
+
                                         });
                                     });
                                 }
@@ -2479,6 +2482,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             }
             if let Some(client) = st_tag_add.client.borrow().clone() {
                 let tx = st_tag_add.tx.clone();
+                // 自审：标签变更影响网格 tags_csv——UI 线程置脏（Rc 不跨线程）
+                st_tag_add.annos_dirty.set(true);
                 std::thread::spawn(move || {
                     let rt = tokio::runtime::Builder::new_current_thread()
                         .enable_all()
