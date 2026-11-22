@@ -184,7 +184,7 @@ impl ApiClient {
         title: &str,
         content_type: &str,
         bytes: Vec<u8>,
-    ) -> Result<(), String> {
+    ) -> Result<String, String> {
         let url = format!(
             "{}/api/media/upload?object_key={}&title={}&content_type={}",
             self.base_url,
@@ -206,7 +206,12 @@ impl ApiClient {
         if !status.is_success() {
             return Err(format!("HTTP {}: {}", status.as_u16(), text));
         }
-        Ok(())
+        // 201 返回新建条目（含 id）：供调用方在分类视图下自动归档
+        let id = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|v| v.get("id").and_then(|i| i.as_str()).map(|s| s.to_string()))
+            .unwrap_or_default();
+        Ok(id)
     }
 }
 

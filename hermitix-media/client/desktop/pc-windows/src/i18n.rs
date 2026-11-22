@@ -169,6 +169,7 @@ pub fn init_table() {
         ("moved_fmt", ("已移动到分类「{}」", "已移動到分類「{}」", "Moved to category \"{}\"")),
         ("moved_out", ("已移出分类", "已移出分類", "Removed from category")),
         ("move_failed", ("移动失败：{}", "移動失敗：{}", "Move failed: {}")),
+        ("upload_assign_failed", ("文件已上传，但归入分类失败：{}", "檔案已上傳，但歸入分類失敗：{}", "Uploaded, but failed to assign category: {}")),
         ("del_cat_confirm", ("确定删除分类「{}」？", "確定刪除分類「{}」？", "Delete category \"{}\"?")),
         ("del_cat_has_child", ("该分类含子分类，请先删除子分类", "該分類含子分類，請先刪除子分類", "Category has subcategories; delete them first")),
         ("del_cat_doing", ("正在删除分类…", "正在刪除分類…", "Deleting category…")),

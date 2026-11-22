@@ -1435,9 +1435,18 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let status = status.clone();
         let token = token.clone();
         let window_w = window.clone();
+        let category_list_u = category_list.clone();
+        let category_ids_u = category_ids.clone();
         upload_btn.connect_clicked(move |_| {
             let server = base.borrow().clone();
             let access_token = token.borrow().clone();
+            // 当前分类视图：上传后列表保持该分类过滤，新条目自动归入
+            let sel_idx = category_list_u
+                .selected_row()
+                .map(|r| r.index())
+                .unwrap_or(0)
+                .max(0) as usize;
+            let cur_cid = category_ids_u.borrow().get(sel_idx).cloned().flatten();
             if server.is_empty() {
                 status.set_text(&crate::i18n::tr("login_required_server"));
                 return;
@@ -1479,6 +1488,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     let server3 = server2.clone();
                     let token3 = access_token.clone();
                     let tx3 = tx2.clone();
+                    let cid3 = cur_cid.clone();
                     std::thread::spawn(move || {
                         let rt = tokio::runtime::Builder::new_current_thread()
                             .enable_all()
@@ -1517,13 +1527,31 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                 rt.block_on(async {
                                     let mut client = ApiClient::new(server3.clone());
                                     client.set_token(token3.clone().unwrap_or_default());
-                                    client
+                                    let new_id = client
                                         .upload(&key, &title, "application/octet-stream", bytes)
                                         .await?;
+                                    // 分类视图下上传：新条目自动归入当前分类（失败不中断后续文件）
+                                    if let Some(cid) = cid3.as_deref() {
+                                        if !cid.is_empty() {
+                                            if let Err(e) = library::assign_category(
+                                                &server3,
+                                                token3.as_deref().unwrap_or(""),
+                                                &new_id,
+                                                cid,
+                                            )
+                                            .await
+                                            {
+                                                let _ = tx3.send_blocking(UiMsg::Failed(crate::i18n::trf(
+                                                    "upload_assign_failed",
+                                                    &[&e.to_string()],
+                                                )));
+                                            }
+                                        }
+                                    }
                                     let list = library::fetch_media(
                                         &server3,
                                         token3.as_deref().unwrap_or(""),
-                                        None,
+                                        cid3.as_deref(),
                                     )
                                     .await
                                     .unwrap_or_default();
