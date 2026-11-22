@@ -3049,7 +3049,7 @@ fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
         {
             let st_del = st_c.clone();
             let pid_del = pid.clone();
-            let cell_del = cell_c.clone();
+            let _cell_del = cell_c.clone();
             items.push(ctx(tr("delete"), move || {
                 let Some(win_d) = main_window(&st_del) else { return };
                 let ad = gtk::AlertDialog::builder()
