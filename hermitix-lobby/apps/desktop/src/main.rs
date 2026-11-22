@@ -1179,7 +1179,6 @@ fn build_ui(app: &adw::Application) {
     login_box.append(&register_link);
     login_box.append(&login_status);
     login_box.append(&login_settings_btn);
-    login_box.append(&login_settings_btn);
 
     // B2 记住凭据：启动预填 last_username / saved_password（keyring 后台读取）
     {
@@ -1359,7 +1358,6 @@ fn build_ui(app: &adw::Application) {
     lib_header.pack_start(&search_entry);
     let sort_drop = gtk::DropDown::from_strings(&["最近游玩", "标题 A-Z", "标题 Z-A", "游玩时长", "添加时间"]);
     lib_header.pack_start(&sort_drop);
-    lib_header.pack_end(&upload_btn);
 
     let lib_body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     lib_body.set_margin_top(16);
