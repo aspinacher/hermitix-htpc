@@ -1847,6 +1847,19 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         let win_for_dlg = window.clone();
         upload_btn.connect_clicked(move |_| {
             let dialog = gtk::FileDialog::new();
+            // 自审：文件选择器限定图片类型（从源头避免选中非图片）
+            let img_filter = gtk::FileFilter::new();
+            img_filter.set_name(Some(&tr("img_filter_name")));
+            for pat in ["*.jpg", "*.jpeg", "*.png", "*.gif", "*.webp", "*.heic", "*.heif", "*.bmp", "*.tiff"] {
+                img_filter.add_pattern(pat);
+            }
+            let all_filter = gtk::FileFilter::new();
+            all_filter.set_name(Some(&tr("all_files")));
+            all_filter.add_pattern("*");
+            let filters = gio::ListStore::new::<gtk::FileFilter>();
+            filters.append(&img_filter);
+            filters.append(&all_filter);
+            dialog.set_filters(Some(&filters));
             let st_d = st_dlg.clone();
             let tx_d = tx_dlg.clone();
             let win = win_for_dlg.clone();
