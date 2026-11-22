@@ -178,6 +178,7 @@ final class VisionEndpoints {
             throw new ApiException(ErrorCode.VALIDATION, "分类名不能含路径分隔符");
         }
         CategoryMapper cm = c.data().mapper(CategoryMapper.class);
+        requireSafeTagName(name); // csv 同款防护（categories_csv 以 ;; 聚合）
         if (cm.findByName(gid, name) != null) {
             throw new ApiException(ErrorCode.CONFLICT, "同名分类已存在: " + name);
         }
@@ -352,6 +353,13 @@ final class VisionEndpoints {
         }
     }
 
+    /** 图库名校验：禁路径分隔符与 ..（prefix=visionPrefix+name+"/"，防路径穿越）。 */
+    private static void requireSafeGalleryName(String name) {
+        if (name.contains("/") || name.contains("\\") || name.contains("..")) {
+            throw new ApiException(ErrorCode.VALIDATION, "图库名不能含路径分隔符或 ..");
+        }
+    }
+
     private static void deleteTag(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());
         String tagId = e.request().pathVar("tagId");
@@ -439,6 +447,7 @@ final class VisionEndpoints {
         String userId = VisionGuard.userIdOf(e, c.auth());
         String name = textBody(e).pathOptional("name").orElse(null);
         requireNonBlank(name, "name");
+        requireSafeGalleryName(name);
         GalleryMapper gm = c.data().mapper(GalleryMapper.class);
         if (gm.countByName(userId, name) > 0) {
             throw new ApiException(ErrorCode.CONFLICT, "同名图库已存在: " + name);
