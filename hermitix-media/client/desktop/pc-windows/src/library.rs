@@ -330,6 +330,36 @@ pub async fn fetch_library(base_url: &str, token: &str) -> Result<Vec<MediaItem>
 mod tests {
     use super::*;
 
+    /// 活服务器真实响应形状（2026-11-23 抓取，标题为测试库名）：服务端字段演进时
+    /// 客户端 serde 配置若漂移（camelCase rename 缺失等）会在此测试直接暴露
+    #[test]
+    fn media_item_parses_live_server_payload() {
+        let raw = r#"{"id":"24c77e21-a2c8-4fba-8547-90b1090ae820","userId":"2","libraryId":null,"categoryId":null,"objectKey":"media/se7-test-1795243641.mp4","filePath":null,"fileSize":29,"duration":null,"codecVideo":null,"codecAudio":null,"width":null,"height":null,"bitrate":null,"hashMd5":null,"titleRaw":"SE7 测试视频","createdAt":null}"#;
+        let item: MediaItem = serde_json::from_str(raw).expect("真实载荷应可解析");
+        assert_eq!(item.id, "24c77e21-a2c8-4fba-8547-90b1090ae820");
+        assert_eq!(item.title(), "SE7 测试视频", "titleRaw 应正确映射（camelCase rename）");
+        assert_eq!(item.file_size, Some(29));
+        assert_eq!(item.object_key.as_deref(), Some("media/se7-test-1795243641.mp4"));
+        assert_eq!(item.duration, None, "服务端 null 应映射 None");
+    }
+
+    #[test]
+    fn category_parses_with_and_without_item_count() {
+        // R8 后服务器形状（含 itemCount 子树计数）
+        let with_count: Category = serde_json::from_str(
+            r#"{"id":"c1","name":"电影","parentId":null,"sort":1,"itemCount":12}"#,
+        )
+        .expect("itemCount 形状应可解析");
+        assert_eq!(with_count.item_count, Some(12));
+        // R8 前服务器形状（无 itemCount 字段——旧部署兼容）
+        let without: Category = serde_json::from_str(
+            r#"{"id":"c2","name":"剧集","parentId":"c1","sort":2}"#,
+        )
+        .expect("无 itemCount 形状应可解析（default 兜底）");
+        assert_eq!(without.item_count, None);
+        assert_eq!(without.parent_id.as_deref(), Some("c1"));
+    }
+
     fn cat(id: &str, parent: Option<&str>, name: &str, sort: i32) -> Category {
         Category {
             id: id.to_string(),
