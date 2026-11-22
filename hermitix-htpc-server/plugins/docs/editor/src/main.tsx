@@ -119,6 +119,7 @@ function DocList(props: { onOpen: (id: string) => void; onNew: () => void }) {
 
 function Editor(props: { docId: string | null; onBack: () => void }) {
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const [title, setTitle] = useState("未命名文档");
   const [doc, setDoc] = useState<BlockDoc | null>(null);
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState("");
@@ -126,6 +127,9 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
 
   const effectiveId = createdId ?? props.docId;
 
+  useEffect(() => {
+    if (doc?.title) setTitle(doc.title);
+  }, [doc?.id]);
   useEffect(() => {
     if (effectiveId) {
       api<BlockDoc>("/api/docs/block/" + effectiveId)
@@ -171,15 +175,15 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
     <div style={{ maxWidth: 900, margin: "24px auto", fontFamily: "system-ui, sans-serif" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
         <button onClick={props.onBack}>← 返回</button>
-        <b>{doc?.title || (effectiveId ? "加载中…" : "未命名文档")}</b>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="文档标题" style={{ flex: 0, minWidth: 200, padding: "4px 8px", fontWeight: 600 }} />
         <span style={{ color: "#16a34a", fontSize: 12 }}>{saved}</span>
         <span style={{ flex: 1 }} />
         <button
           onClick={async () => {
             const blocks = editor.document;
-            const title = doc?.title || "未命名文档";
+            const trimmedTitle = title.trim() || "未命名文档";
             const payload = JSON.stringify({
-              title,
+              title: trimmedTitle,
               blocks: blocks,
               contentText: blocks
                 .map((b: any) => JSON.stringify(b))
