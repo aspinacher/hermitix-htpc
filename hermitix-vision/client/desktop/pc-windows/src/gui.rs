@@ -1825,6 +1825,14 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     {
         let st_up = st.clone();
         let collect_and_upload = |files: Vec<gio::File>, st: &AppState, tx: &async_channel::Sender<UiMsg>| {
+        // 自审：记录上传目录（下次 FileDialog 打开同目录）
+        if let Some(first) = files.first() {
+            if let Some(parent) = first.parent() {
+                if let Some(pstr) = parent.path().and_then(|p| p.to_str().map(String::from)) {
+                    config::set_setting("last_upload_dir", &pstr);
+                }
+            }
+        }
             let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
             for f in files {
                 let path = f.path();
@@ -1877,6 +1885,11 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         let win_for_dlg = window.clone();
         upload_btn.connect_clicked(move |_| {
             let dialog = gtk::FileDialog::new();
+            // 自审：记住上次上传目录（配置持久化；无记录时系统默认）
+            if let Some(last_dir) = config::get_setting("last_upload_dir") {
+                let gf = gio::File::for_path(&last_dir);
+                dialog.set_initial_folder(Some(&gf));
+            }
             let st_d = st_dlg.clone();
             let tx_d = tx_dlg.clone();
             let win = win_for_dlg.clone();
