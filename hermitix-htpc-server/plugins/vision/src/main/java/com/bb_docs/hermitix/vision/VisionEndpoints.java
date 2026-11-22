@@ -84,7 +84,6 @@ final class VisionEndpoints {
         // ---------- 标签（v2，一图多标签） ----------
         router.get("/api/vision/gallery/{id}/tags", guard, e -> galleryTags(e, c));
         router.post("/api/vision/gallery/{id}/tags", guard, e -> createGalleryTag(e, c));
-        router.delete("/api/vision/gallery/{id}/tags/{tagId}", guard, e -> deleteGalleryTag(e, c));
         router.delete("/api/vision/tag/{tagId}", guard, e -> deleteTag(e, c));
         router.get("/api/vision/photo/{photoId}/tags", guard, e -> photoTags(e, c));
         router.post("/api/vision/photo/{photoId}/tags", guard, e -> setPhotoTags(e, c));
@@ -360,22 +359,7 @@ final class VisionEndpoints {
         e.response().json(200, Map.of("deleted", tagId));
     }
 
-    /** VC-21：删除图库标签（标签+照片链接级联；owner/editor）。 */
-    private static void deleteGalleryTag(HttpExchange e, Ctx c) {
-        String userId = VisionGuard.userIdOf(e, c.auth());
-        String galleryId = e.request().pathVar("id");
-        String tagId = e.request().pathVar("tagId");
-        requireNonBlank(galleryId, "gallery id");
-        requireNonBlank(tagId, "tag id");
-        requireRole(c.data().mapper(GalleryMapper.class), galleryId, userId, "owner", "editor");
-        TagMapper tm = c.data().mapper(TagMapper.class);
-        if (tm.findById(tagId) == null) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "标签不存在: " + tagId);
-        }
-        tm.deletePhotoLinks(tagId);
-        tm.delete(tagId);
-        e.response().json(200, java.util.Map.of("deleted", true));
-    }
+
 
     private static void photoTags(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());

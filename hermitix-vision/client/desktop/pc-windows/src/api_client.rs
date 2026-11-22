@@ -375,7 +375,7 @@ impl ApiClient {
     pub async fn delete_gallery_tag(&self, gallery_id: &str, tag_id: &str) -> Result<(), String> {
         let resp = self
             .http
-            .delete(format!("{}/api/vision/gallery/{}/tags/{}", self.base, encodeURIComponent(gallery_id), encodeURIComponent(tag_id)))
+            .delete(format!("{}/api/vision/tag/{}", self.base, encodeURIComponent(tag_id)))
             .header("Authorization", format!("Bearer {}", self.token))
             .send()
             .await
