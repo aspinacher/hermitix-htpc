@@ -52,6 +52,10 @@ public interface PhotoMapper {
     long countByPrefix(@Param("galleryId") String galleryId, @Param("prefix") String prefix);
 
     /** v2：删除单行（扫描真删除/删库级联配合关联清理） */
+
+    /** VC-20：同图库内容哈希查询（幂等上传去重；取最新一条）。 */
+    java.util.Optional<Photo> findByGalleryAndHash(@Param("galleryId") String galleryId, @Param("hash") String hash);
+
     int deleteRow(@Param("id") String id);
 
     int deleteAnnotationsByPhoto(@Param("photoId") String photoId);

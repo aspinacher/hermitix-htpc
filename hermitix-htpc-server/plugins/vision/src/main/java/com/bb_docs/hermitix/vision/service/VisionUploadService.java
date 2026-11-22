@@ -67,6 +67,7 @@ public final class VisionUploadService {
             throw new IllegalArgumentException("文件超过上传上限（" + maxBytes + " 字节）");
         }
 
+
         String objectKey = "photos/upload/" + UUID.randomUUID() + "-" + safe;
         writer.write(objectKey, body, contentType(ext));
 
@@ -80,6 +81,13 @@ public final class VisionUploadService {
         }
         String effectiveGallery = (galleryId != null && !galleryId.isBlank())
                 ? galleryId : defaultGalleryId(userId);
+        // VC-20：同图库内容哈希幂等去重（网络重试/双击上传不再产生重复照片）
+        if (contentHash != null) {
+            java.util.Optional<Photo> dup = photos.findByGalleryAndHash(effectiveGallery, contentHash);
+            if (dup.isPresent()) {
+                return dup.get();
+            }
+        }
 
         ExifMeta.Meta meta;
         try {

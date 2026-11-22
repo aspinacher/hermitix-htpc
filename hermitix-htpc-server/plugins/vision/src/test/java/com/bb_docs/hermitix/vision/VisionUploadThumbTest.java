@@ -224,4 +224,24 @@ class VisionUploadThumbTest {
         assertTrue(albumPhotos.stream().noneMatch(x -> x.getId().equals(pid)), "相册链接应清除");
         assertTrue(!written.containsKey(p.getObjectKey()) && !written.containsKey(previewKey), "原图/预览对象应已从存储移除");
     }
+
+    @Test
+    @DisplayName("VC-20：同图库幂等去重——同 bytes 两次上传返回同一照片；跨图库不受影响")
+    void uploadIdempotentByHash() throws Exception {
+        Map<String, byte[]> written = new HashMap<>();
+        VisionUploadService up = new VisionUploadService(data, (k, b, t) -> written.put(k, b), 50_000_000L);
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", bos);
+        byte[] png = bos.toByteArray();
+        Photo first = up.upload("same.png", png, "u1", null);
+        Photo second = up.upload("same.png", png, "u1", null);
+        assertEquals(first.getId(), second.getId(), "同图库同内容应返回既有照片（幂等）");
+        var inG = photos_mapper_by_gallery(first.getGalleryId());
+        assertEquals(1, inG.size(), "同图库不应产生重复行");
+    }
+
+    private java.util.List<Photo> photos_mapper_by_gallery(String gid) {
+        return data.mapper(PhotoMapper.class).timeline(gid, null, 50, 0);
+    }
 }

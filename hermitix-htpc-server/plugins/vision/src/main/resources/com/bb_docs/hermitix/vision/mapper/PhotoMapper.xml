@@ -36,6 +36,13 @@
         SELECT DISTINCT DATE(taken_at) FROM vision_photo WHERE gallery_id = #{galleryId} AND taken_at IS NOT NULL ORDER BY 1 DESC
     </select>
 
+    <select id="findByGalleryAndHash" resultType="com.bb_docs.hermitix.vision.model.Photo">
+        SELECT p.*, <include refid="aggColumns"/>
+        FROM vision_photo p
+        WHERE p.gallery_id = #{galleryId} AND p.content_hash = #{hash}
+        ORDER BY p.created_at DESC
+        LIMIT 1
+    </select>
     <sql id="visionFilters">
         <if test="from != null and from != ''"> AND DATE(p.taken_at) &gt;= #{from} </if>
         <if test="to != null and to != ''"> AND DATE(p.taken_at) &lt;= #{to} </if>
