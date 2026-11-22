@@ -2110,13 +2110,14 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         let ex_st = st.clone();
         let ex_tx = tx.clone();
         let run_export: Rc<dyn Fn()> = Rc::new(move || {
-            let _selected: Vec<String> = ex_st.grid.selected_children().iter().filter_map(|fc| {
-                fc.child().and_then(|c| c.dynamic_cast::<gtk::FlowBoxChild>().ok())
-            }).filter_map(|_| None).collect();
-            // 直接用 photos 里选中的：FlowBoxChild 与 photo 顺序对应（replace 后按 items 顺序 append）
-            let sel_idx: Vec<usize> = ex_st.grid.selected_children().iter().filter_map(|fc| Some(fc.index() as usize)).collect();
-            let all = ex_st.photos.borrow().clone();
-            let ids: Vec<String> = sel_idx.iter().filter_map(|i| all.get(*i).map(|p| p.id.clone())).collect();
+            // 自审：双选择体系统一——批量模式读 sel_set（此前批量选择无法导出），普通模式读 FlowBox 选择
+            let ids: Vec<String> = if ex_st.sel_mode.get() {
+                ex_st.sel_set.borrow().iter().cloned().collect()
+            } else {
+                let sel_idx: Vec<usize> = ex_st.grid.selected_children().iter().filter_map(|fc| Some(fc.index() as usize)).collect();
+                let all = ex_st.photos.borrow().clone();
+                sel_idx.iter().filter_map(|i| all.get(*i).map(|p| p.id.clone())).collect()
+            };
             if ids.is_empty() {
                 ex_st.ui.hint.set_text(&tr("export_sel"));
                 return;
