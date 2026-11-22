@@ -79,6 +79,15 @@ impl Annotation {
 }
 
 /// 图库（v2 权限容器；myRole=当前用户角色）
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Album {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub photo_count: i64,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Gallery {
@@ -335,6 +344,97 @@ impl ApiClient {
     }
 
     /// 删除分类（照片保留，变为未分类）
+    /// 相册列表（含照片数）
+    pub async fn albums(&self) -> Result<Vec<Album>, String> {
+        let data = self.get_json("/api/vision/albums").await?;
+        Ok(serde_json::from_value(data).unwrap_or_default())
+    }
+
+    /// 新建相册
+    pub async fn create_album(&self, name: &str) -> Result<Album, String> {
+        let data = self
+            .send_json(
+                reqwest::Method::POST,
+                "/api/vision/albums",
+                serde_json::json!({ "name": name }),
+            )
+            .await?;
+        Ok(serde_json::from_value(data).unwrap_or_default())
+    }
+
+    /// 删除相册（照片保留）
+    pub async fn delete_album(&self, id: &str) -> Result<(), String> {
+        let resp = self
+            .http
+            .delete(format!("{}/api/vision/albums/{}", self.base, encodeURIComponent(id)))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .await
+            .map_err(|e| format!("请求失败：{}", e))?;
+        if !resp.status().is_success() {
+            let code = resp.status().as_u16();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("删除失败 {}: {}", code, body));
+        }
+        Ok(())
+    }
+
+    /// 重命名相册
+    pub async fn rename_album(&self, id: &str, name: &str) -> Result<Album, String> {
+        let data = self
+            .send_json(
+                reqwest::Method::PUT,
+                &format!("/api/vision/albums/{}", encodeURIComponent(id)),
+                serde_json::json!({ "name": name }),
+            )
+            .await?;
+        Ok(serde_json::from_value(data).unwrap_or_default())
+    }
+
+    /// 加入相册
+    pub async fn add_album_photo(&self, album_id: &str, photo_id: &str) -> Result<(), String> {
+        let resp = self
+            .http
+            .post(format!(
+                "{}/api/vision/albums/{}/photos?photoId={}",
+                self.base,
+                encodeURIComponent(album_id),
+                encodeURIComponent(photo_id)
+            ))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .await
+            .map_err(|e| format!("请求失败：{}", e))?;
+        if !resp.status().is_success() {
+            let code = resp.status().as_u16();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("加入相册失败 {}: {}", code, body));
+        }
+        Ok(())
+    }
+
+    /// 从相册移除
+    pub async fn remove_album_photo(&self, album_id: &str, photo_id: &str) -> Result<(), String> {
+        let resp = self
+            .http
+            .delete(format!(
+                "{}/api/vision/albums/{}/photos/{}",
+                self.base,
+                encodeURIComponent(album_id),
+                encodeURIComponent(photo_id)
+            ))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .send()
+            .await
+            .map_err(|e| format!("请求失败：{}", e))?;
+        if !resp.status().is_success() {
+            let code = resp.status().as_u16();
+            let body = resp.text().await.unwrap_or_default();
+            return Err(format!("移除失败 {}: {}", code, body));
+        }
+        Ok(())
+    }
+
     /// VC-18：删除照片（服务端级联存储对象与全部关联记录）
     pub async fn delete_photo(&self, id: &str) -> Result<(), String> {
         let resp = self
