@@ -171,6 +171,7 @@ pub fn init_table() {
         ("move_failed", ("移动失败：{}", "移動失敗：{}", "Move failed: {}")),
         ("upload_assign_failed", ("文件已上传，但归入分类失败：{}", "檔案已上傳，但歸入分類失敗：{}", "Uploaded, but failed to assign category: {}")),
         ("del_cat_confirm", ("确定删除分类「{}」？", "確定刪除分類「{}」？", "Delete category \"{}\"?")),
+        ("del_cat_confirm_items", ("确定删除「{}」？该分类下有 {} 条媒体，删除后将变为未分类。", "確定刪除「{}」？該分類下有 {} 條媒體，刪除後將變為未分類。", "Delete \"{}\"? It holds {} items, which will become uncategorized.")),
         ("del_cat_has_child", ("该分类含子分类，请先删除子分类", "該分類含子分類，請先刪除子分類", "Category has subcategories; delete them first")),
         ("del_cat_doing", ("正在删除分类…", "正在刪除分類…", "Deleting category…")),
         ("del_cat_done", ("分类已删除：{}", "分類已刪除：{}", "Category deleted: {}")),

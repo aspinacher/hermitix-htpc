@@ -892,7 +892,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let act_del = gio::SimpleAction::new("delcat", Some(glib::VariantTy::STRING));
         act_del.connect_activate(move |_, param| {
             let Some(id) = param.and_then(|v| v.str()).map(|s| s.to_string()) else { return };
-            let (name, has_child, viewing) = {
+            let (name, has_child, viewing, count) = {
                 let tree = tree.borrow();
                 let Some(idx) = tree.iter().position(|n| n.id.as_deref() == Some(id.as_str())) else {
                     return;
@@ -906,7 +906,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                 let viewing = sel >= 0
                     && ids.borrow().get(sel as usize).cloned().flatten().as_deref()
                         == Some(id.as_str());
-                (tree[idx].name.clone(), has_child, viewing)
+                (tree[idx].name.clone(), has_child, viewing, tree[idx].item_count.unwrap_or(0))
             };
             if has_child {
                 status.set_text(&crate::i18n::tr("del_cat_has_child"));
@@ -918,7 +918,13 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                 gtk::DialogFlags::MODAL,
                 gtk::MessageType::Warning,
                 gtk::ButtonsType::None,
-                &crate::i18n::trf("del_cat_confirm", &[&name]),
+                &{
+                    if count > 0 {
+                        crate::i18n::trf("del_cat_confirm_items", &[&name, &count.to_string()])
+                    } else {
+                        crate::i18n::trf("del_cat_confirm", &[&name])
+                    }
+                },
             );
             #[allow(deprecated)]
             dlg.add_button(&crate::i18n::tr("dlg_cancel"), gtk::ResponseType::Cancel);
@@ -1518,7 +1524,6 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                 return;
                             }
                         };
-                        let mut last_list: Vec<MediaItem> = Vec::new();
                         let mut ok_cnt = 0usize;
                         for (idx, path) in paths.iter().enumerate() {
                             let name = path
@@ -1538,7 +1543,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                 .rsplit_once('.')
                                 .map(|(t, _)| t.to_string())
                                 .unwrap_or_else(|| name.clone());
-                            let result = (|| -> Result<Vec<MediaItem>, String> {
+                            let result = (|| -> Result<(), String> {
                                 let bytes = std::fs::read(path)
                                     .map_err(|e| crate::i18n::trf("read_file_failed", &[&e.to_string()]))?;
                                 rt.block_on(async {
@@ -1565,20 +1570,12 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                             }
                                         }
                                     }
-                                    let list = library::fetch_media(
-                                        &server3,
-                                        token3.as_deref().unwrap_or(""),
-                                        cid3.as_deref(),
-                                    )
-                                    .await
-                                    .unwrap_or_default();
-                                    Ok(list)
+                                    Ok(())
                                 })
                             })();
                             match result {
-                                Ok(list) => {
+                                Ok(()) => {
                                     ok_cnt += 1;
-                                    last_list = list;
                                 }
                                 Err(e) => {
                                     let _ = tx3.send_blocking(UiMsg::Failed(crate::i18n::trf(
@@ -1589,6 +1586,16 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                             }
                         }
                         if ok_cnt > 0 {
+                            // 全部成功后一次性按当前分类拉取（每文件全量分页拉取在大库下过重）
+                            let last_list = rt.block_on(async {
+                                library::fetch_media(
+                                    &server3,
+                                    token3.as_deref().unwrap_or(""),
+                                    cid3.as_deref(),
+                                )
+                                .await
+                                .unwrap_or_default()
+                            });
                             let _ = tx3.send_blocking(UiMsg::Status(crate::i18n::trf(
                                 "upload_done",
                                 &[&ok_cnt.to_string(), &total.to_string()],
