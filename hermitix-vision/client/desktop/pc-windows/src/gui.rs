@@ -350,6 +350,15 @@ impl AppState {
 
     fn close_viewer(&self) {
         self.stack.set_visible_child_name("library");
+        // 状态清理：批注编辑态/画框草稿不跨查看器会话残留
+        {
+            let mut v = self.viewer.borrow_mut();
+            v.pending_region = None;
+            v.editing = None;
+            v.annotations.clear();
+        }
+        self.refresh_anno_list();
+        self.reposition_boxes();
     }
 
     fn load_texture_from_cache(&self, id: &str) -> bool {
