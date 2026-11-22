@@ -1,7 +1,9 @@
 package com.bb_docs.hermitix.docs;
 
+import com.bb_docs.hermitix.docs.mapper.BlockDocMapper;
 import com.bb_docs.hermitix.docs.mapper.DocMapper;
 import com.bb_docs.hermitix.docs.mapper.TagMapper;
+import com.bb_docs.hermitix.docs.model.BlockDoc;
 import com.bb_docs.hermitix.docs.model.DocItem;
 import com.bb_docs.hermitix.docs.service.DocsConfig;
 import com.bb_docs.hermitix.docs.service.DocsGuard;
@@ -13,10 +15,12 @@ import com.bb_docs.hermitix.server.api.http.Middleware;
 import com.bb_docs.hermitix.server.api.http.Router;
 import com.bb_docs.hermitix.server.api.spi.AuthService;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,12 +34,20 @@ final class DocsEndpoints {
     private DocsEndpoints() {
     }
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     static void register(Router router, Ctx c) {
         Middleware guard = DocsGuard.guard(c.auth());
 
         router.post("/api/docs/upload", guard, e -> upload(e, c));
         router.get("/api/docs", guard, e -> search(e, c));
         router.get("/api/docs/tags", guard, e -> tags(e, c));
+        // 块式文档（docs/10 V-D1，BD-1）：静态段路由必须先于 /api/docs/{id} 注册（RouterImpl 按注册顺序首个命中）
+        router.post("/api/docs/block", guard, e -> createBlockDoc(e, c));
+        router.get("/api/docs/block", guard, e -> listBlockDocs(e, c));
+        router.get("/api/docs/block/{id}", guard, e -> getBlockDoc(e, c));
+        router.put("/api/docs/block/{id}", guard, e -> updateBlockDoc(e, c));
+        router.delete("/api/docs/block/{id}", guard, e -> deleteBlockDoc(e, c));
         router.get("/api/docs/{id}", guard, e -> getDoc(e, c));
         router.get("/api/docs/{id}/preview", guard, e -> preview(e, c));
         router.get("/api/docs/{id}/content", guard, e -> content(e, c));
@@ -158,6 +170,183 @@ final class DocsEndpoints {
             throw new ApiException(ErrorCode.BAD_REQUEST, "仅 MD 文档提供 content（PDF 请用 preview）");
         }
         e.response().json(200, Map.of("docId", d.getId(), "title", d.getTitle(), "text", d.getContentText() == null ? "" : d.getContentText()));
+    }
+
+
+    // ---------- 块式文档（docs/10 V-D1 服务端半，BD-1）：blocks JSON 存取 + 乐观锁 ----------
+
+    private static void createBlockDoc(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJsonBody(e);
+        String title = stringOf(body.get("title"));
+        requireNonBlank(title, "title");
+        requireBlocks(body);
+        String userId = DocsGuard.userIdOf(e, c.auth());
+        BlockDoc d = new BlockDoc();
+        d.setId(UUID.randomUUID().toString());
+        d.setUserId(userId);
+        d.setTitle(title);
+        d.setBlocksJson(writeJson(body.get("blocks")));
+        d.setContentText(extractText(body.get("blocks")));
+        d.setCreatedAt(LocalDateTime.now());
+        d.setUpdatedAt(d.getCreatedAt());
+        d.setVersion(1L);
+        c.data().mapper(BlockDocMapper.class).insert(d);
+        e.response().json(200, blockApi(d, true));
+    }
+
+    private static void listBlockDocs(HttpExchange e, Ctx c) {
+        String userId = DocsGuard.userIdOf(e, c.auth());
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (BlockDoc d : c.data().mapper(BlockDocMapper.class).listByUser(userId)) {
+            items.add(blockApi(d, false));
+        }
+        e.response().json(200, Map.of("items", items));
+    }
+
+    private static void getBlockDoc(HttpExchange e, Ctx c) {
+        e.response().json(200, blockApi(requireBlockDoc(e, c), true));
+    }
+
+    private static void updateBlockDoc(HttpExchange e, Ctx c) {
+        BlockDocMapper mapper = c.data().mapper(BlockDocMapper.class);
+        BlockDoc existing = requireBlockDoc(e, c);
+        Map<String, Object> body = readJsonBody(e);
+        Long version = longOf(body.get("version"));
+        if (version == null) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "缺少 version（乐观锁）");
+        }
+        String title = body.get("title") == null ? existing.getTitle() : stringOf(body.get("title"));
+        requireNonBlank(title, "title");
+        Object blocks = body.get("blocks") != null ? body.get("blocks") : parseBlocks(existing.getBlocksJson());
+        BlockDoc d = new BlockDoc();
+        d.setId(existing.getId());
+        d.setUserId(existing.getUserId());
+        d.setTitle(title);
+        d.setBlocksJson(writeJson(blocks));
+        d.setContentText(extractText(blocks));
+        d.setUpdatedAt(LocalDateTime.now());
+        d.setVersion(version);
+        int rows = mapper.update(d);
+        if (rows == 0) {
+            throw new ApiException(ErrorCode.CONFLICT, "版本冲突（提交 version=" + version + "，服务端已更新），请刷新后重试");
+        }
+        e.response().json(200, blockApi(mapper.findById(existing.getId()), true));
+    }
+
+    private static void deleteBlockDoc(HttpExchange e, Ctx c) {
+        BlockDoc d = requireBlockDoc(e, c);
+        c.data().mapper(BlockDocMapper.class).delete(d.getId());
+        e.response().json(200, Map.of("id", d.getId(), "deleted", true));
+    }
+
+    private static BlockDoc requireBlockDoc(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "doc id");
+        BlockDoc d = c.data().mapper(BlockDocMapper.class).findById(id);
+        if (d == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "块式文档不存在: " + id);
+        }
+        return d;
+    }
+
+    // ---------- 块式文档工具 ----------
+
+    /** 递归遍历 blocks JSON 拼接所有字符串值为纯文本（跳过 id/type/textColor/backgroundColor 元数据键），供全文检索。 */
+    static String extractText(Object node) {
+        StringBuilder sb = new StringBuilder();
+        collectText(node, sb);
+        String text = sb.toString().trim();
+        return text.isEmpty() ? null : text;
+    }
+
+    private static void collectText(Object node, StringBuilder sb) {
+        if (node instanceof Map<?, ?> map) {
+            for (Map.Entry<?, ?> en : map.entrySet()) {
+                String key = String.valueOf(en.getKey());
+                if ("id".equals(key) || "type".equals(key) || "textColor".equals(key) || "backgroundColor".equals(key)) {
+                    continue;
+                }
+                collectText(en.getValue(), sb);
+            }
+        } else if (node instanceof List<?> list) {
+            for (Object item : list) {
+                collectText(item, sb);
+            }
+        } else if (node instanceof String s) {
+            if (!s.isBlank()) {
+                if (sb.length() > 0) {
+                    sb.append('\n');
+                }
+                sb.append(s.trim());
+            }
+        }
+    }
+
+    private static Map<String, Object> blockApi(BlockDoc d, boolean withBlocks) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", d.getId());
+        out.put("userId", d.getUserId());
+        out.put("title", d.getTitle());
+        if (withBlocks) {
+            out.put("blocks", parseBlocks(d.getBlocksJson()));
+        }
+        out.put("contentText", d.getContentText());
+        out.put("version", d.getVersion());
+        out.put("createdAt", d.getCreatedAt());
+        out.put("updatedAt", d.getUpdatedAt());
+        return out;
+    }
+
+    private static Object parseBlocks(String blocksJson) {
+        try {
+            return JSON.readValue(blocksJson, Object.class);
+        } catch (Exception failure) {
+            return List.of();
+        }
+    }
+
+    private static Map<String, Object> readJsonBody(HttpExchange e) {
+        byte[] raw = e.request().body();
+        if (raw == null || raw.length == 0) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "请求体为空（需 JSON）");
+        }
+        try {
+            return JSON.readValue(raw, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() { });
+        } catch (Exception failure) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "请求体 JSON 解析失败: " + failure.getMessage());
+        }
+    }
+
+    private static String writeJson(Object value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (Exception failure) {
+            throw new ApiException(ErrorCode.INTERNAL, "blocks JSON 序列化失败: " + failure.getMessage());
+        }
+    }
+
+    private static void requireBlocks(Map<String, Object> body) {
+        if (body.get("blocks") == null) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "缺少 blocks");
+        }
+    }
+
+    private static String stringOf(Object v) {
+        return v == null ? null : String.valueOf(v);
+    }
+
+    private static Long longOf(Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Number n) {
+            return n.longValue();
+        }
+        try {
+            return Long.parseLong(String.valueOf(v).trim());
+        } catch (NumberFormatException nfe) {
+            return null;
+        }
     }
 
     // ---------- 工具 ----------

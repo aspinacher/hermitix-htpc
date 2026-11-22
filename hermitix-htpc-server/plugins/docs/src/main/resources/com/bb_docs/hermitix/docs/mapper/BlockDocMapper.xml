@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.docs.mapper.BlockDocMapper">
+
+    <insert id="insert">
+        INSERT INTO docs_block_doc (id, user_id, title, blocks_json, content_text, created_at, updated_at, version)
+        VALUES (#{id}, #{userId}, #{title}, #{blocksJson}, #{contentText}, #{createdAt}, #{updatedAt}, #{version})
+    </insert>
+
+    <select id="findById" resultType="com.bb_docs.hermitix.docs.model.BlockDoc">
+        SELECT * FROM docs_block_doc WHERE id = #{id} LIMIT 1
+    </select>
+
+    <select id="listByUser" resultType="com.bb_docs.hermitix.docs.model.BlockDoc">
+        SELECT * FROM docs_block_doc WHERE user_id = #{userId} ORDER BY updated_at DESC
+    </select>
+
+    <!-- 乐观锁：version 不匹配 0 行（端点层转 409）；命中则 version+1 -->
+    <update id="update">
+        UPDATE docs_block_doc
+        SET title        = #{title},
+            blocks_json  = #{blocksJson},
+            content_text = #{contentText},
+            updated_at   = #{updatedAt},
+            version      = version + 1
+        WHERE id = #{id} AND version = #{version}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM docs_block_doc WHERE id = #{id}
+    </delete>
+</mapper>
