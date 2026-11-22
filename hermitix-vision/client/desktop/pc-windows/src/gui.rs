@@ -184,6 +184,7 @@ fn spawn_load_more(
                     filter.q.as_deref(),
                     filter.tag_id.as_deref(),
                     filter.album_id.as_deref(),
+                    0,
                     offset,
                     PAGE_SIZE,
                 )
@@ -272,6 +273,7 @@ struct AppState {
     view_mode: Rc<Cell<u8>>,
     list_box: ListBox,
     // 分页状态（滚动加载更多；offset=下一页起点，has_more=上页满页判定）
+    grid_ids: Rc<RefCell<Vec<String>>>,
     next_offset: Rc<Cell<u32>>,
     has_more: Rc<Cell<bool>>,
     loading_more: Rc<Cell<bool>>,
@@ -1206,6 +1208,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         client: Rc::new(RefCell::new(None)),
         filter: Rc::new(RefCell::new(Filter::default())),
         photos: Rc::new(RefCell::new(Vec::new())),
+        grid_ids: Rc::new(RefCell::new(Vec::new())),
         next_offset: Rc::new(Cell::new(0)),
         has_more: Rc::new(Cell::new(false)),
         loading_more: Rc::new(Cell::new(false)),
@@ -1287,6 +1290,24 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                             w.present();
                         }
                     }
+                }
+            }
+        });
+    }
+
+    // 键盘可达：FlowBox 原生方向键导航 + Enter 激活（打开照片/选择模式勾选）
+    {
+        let st_ka = st.clone();
+        grid.connect_child_activated(move |_fb, child| {
+            let idx = child.index() as usize;
+            let pid_opt = st_ka.grid_ids.borrow().get(idx).cloned();
+            let Some(pid) = pid_opt else { return };
+            if st_ka.sel_mode.get() {
+                sel_toggle(&st_ka, &pid);
+            } else {
+                let pos = st_ka.photos.borrow().iter().position(|p| p.id == pid);
+                if let Some(i) = pos {
+                    st_ka.open_viewer(i);
                 }
             }
         });
@@ -2855,6 +2876,7 @@ fn sel_visible(st: &AppState) -> Vec<Photo> {
 fn render_photos(st: &AppState, batch: &[Photo], replace: bool) {
     if replace {
         st.grid.remove_all();
+        st.grid_ids.borrow_mut().clear();
         st.picture_map.borrow_mut().clear();
         st.sel_badges.borrow_mut().clear();
         st.sel_cards.borrow_mut().clear();
@@ -2964,6 +2986,7 @@ fn build_grid_card(st: &AppState, p: &Photo, cw: i32, ch: i32) {
             }
         }
     }
+    st.grid_ids.borrow_mut().push(p.id.clone());
     st.grid.append(&cell);
 }
 
