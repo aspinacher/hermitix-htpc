@@ -102,10 +102,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     let server_label = Label::with_mnemonic(&crate::i18n::tr("server_addr"));
     server_label.add_css_class("field-label");
     server_label.set_xalign(0.0);
-    let user_label = Label::with_mnemonic("用户名");
+    let user_label = Label::with_mnemonic(&crate::i18n::tr("username"));
     user_label.add_css_class("field-label");
     user_label.set_xalign(0.0);
-    let pass_label = Label::with_mnemonic("密码");
+    let pass_label = Label::with_mnemonic(&crate::i18n::tr("password"));
     pass_label.add_css_class("field-label");
     pass_label.set_xalign(0.0);
 
@@ -150,17 +150,17 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     stack.set_vhomogeneous(true);
     stack.set_hhomogeneous(true);
 
-    let connect_btn = Button::with_label("扫码配对(备用)");
+    let connect_btn = Button::with_label(&crate::i18n::tr("pair_backup_btn"));
     let refresh_btn = Button::with_label(&crate::i18n::tr("refresh_btn"));
     refresh_btn.set_sensitive(false);
-    refresh_btn.set_tooltip_text(Some("重新拉取媒体列表（F5）"));
+    refresh_btn.set_tooltip_text(Some(&crate::i18n::tr("tip_refresh")));
 
     let status = Label::new(Some(&crate::i18n::tr("not_connected")));
     status.set_xalign(0.0);
     status.set_wrap(true);
     status.set_selectable(true);
 
-    let pair_hint = Label::new(Some("扫码登录：连接后这里会显示二维码，用手机 App 扫码绑定"));
+    let pair_hint = Label::new(Some(&crate::i18n::tr("qr_placeholder")));
     pair_hint.set_height_request(48);
     pair_hint.set_xalign(0.0);
     pair_hint.set_wrap(true);
@@ -211,23 +211,23 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     let ctx_menu = gtk::PopoverMenu::from_model(None::<&gio::Menu>);
     ctx_menu.set_parent(&category_list);
 
-    let hint = Label::new(Some("提示：选中条目后可播放（外部 mpv）或提交转码（720p 转码）。"));
+    let hint = Label::new(Some(&crate::i18n::tr("hint_main")));
     hint.set_xalign(0.0);
     hint.set_wrap(true);
 
     let play_btn = Button::with_label(&crate::i18n::tr("play_btn"));
     play_btn.set_sensitive(false);
-    play_btn.set_tooltip_text(Some("用 mpv 播放选中的视频；有转码产物时自动播 720p 流"));
+    play_btn.set_tooltip_text(Some(&crate::i18n::tr("tip_play")));
     let transcode_btn = Button::with_label(&crate::i18n::tr("transcode_btn"));
-    transcode_btn.set_tooltip_text(Some("提交 hls_720 转码任务：服务端 ffmpeg 自动转码，完成后播放走低码率流"));
-    let resume_btn = Button::with_label("▶ 继续上次观看");
+    transcode_btn.set_tooltip_text(Some(&crate::i18n::tr("tip_transcode")));
+    let resume_btn = Button::with_label(&crate::i18n::tr("resume_base"));
     resume_btn.set_sensitive(false);
-    let del_btn = Button::with_label("删除选中");
+    let del_btn = Button::with_label(&crate::i18n::tr("del_sel_btn"));
     del_btn.set_sensitive(false);
     del_btn.add_css_class("destructive-action");
-    del_btn.set_tooltip_text(Some("删除选中条目：源文件与转码产物一并清理，不可恢复"));
+    del_btn.set_tooltip_text(Some(&crate::i18n::tr("tip_del")));
     let upload_btn = Button::with_label(&crate::i18n::tr("upload_btn"));
-    upload_btn.set_tooltip_text(Some("选择一个或多个视频上传到服务端（自动登记媒体库并触发转码）"));
+    upload_btn.set_tooltip_text(Some(&crate::i18n::tr("tip_upload")));
 
 
 
@@ -439,10 +439,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             while let Ok(msg) = rx.recv().await {
                 match msg {
                     UiMsg::Status(text) => status.set_text(&text),
-                    UiMsg::Failed(err) => status.set_text(&format!("失败：{}", err)),
+                    UiMsg::Failed(err) => status.set_text(&crate::i18n::trf("failed_prefix", &[&err])),
                     UiMsg::Token(value) => {
                         // 登录完成后二维码已完成使命：隐藏，避免误导（实测发现登录后 QR 仍挂界面）
-                        pair_hint.set_text("扫码登录已完成");
+                        pair_hint.set_text(&crate::i18n::tr("qr_done"));
                         *token.borrow_mut() = Some(value.clone());
                         // B2 记住我：token/server 持久化，下次启动自动登录
                         cache::remember_token(&value);
@@ -494,7 +494,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         while let Some(child) = category_list.first_child() {
                             category_list.remove(&child);
                         }
-                        category_list.append(&sidebar_row("全部分类"));
+                        category_list.append(&sidebar_row(&crate::i18n::tr("all_categories")));
                         let mut ids = vec![None];
                         for node in &tree {
                             let label = format!("{}{}", "　".repeat(node.depth), node.name);
@@ -527,7 +527,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         if titles.is_empty() {
                             page_loop.set_items(&[]);
                             if q.is_empty() {
-                                page_loop.set_placeholder("该分类下暂无媒体：先对媒体库执行扫描，或换个分类");
+                                page_loop.set_placeholder(&crate::i18n::tr("empty_category"));
                             } else {
                                 page_loop.set_placeholder(&crate::i18n::trf("no_match", &[&q]));
                             }
@@ -568,18 +568,18 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                             let title_now = items.borrow().iter().find(|m| m.id == id).map(|m| m.title());
                             if let Some(t) = title_now {
                                 let short = if t.chars().count() > 18 { let s: String = t.chars().take(18).collect(); format!("{}…", s) } else { t };
-                                resume_btn_msg.set_label(&format!("▶ 继续：{}", short));
+                                resume_btn_msg.set_label(&crate::i18n::trf("resume_fmt", &[&short]));
                             } else {
-                                resume_btn_msg.set_label("▶ 继续上次观看");
+                                resume_btn_msg.set_label(&crate::i18n::tr("resume_base"));
                             }
                         } else {
                             resume_btn_msg.set_sensitive(false);
-                            resume_btn_msg.set_label("▶ 继续上次观看");
+                            resume_btn_msg.set_label(&crate::i18n::tr("resume_base"));
                         }
                     }
                     UiMsg::PlayUrl(url, auth, start, media_id_play) => match player.borrow_mut().play(&url, auth.as_deref(), start) {
                         Ok(()) => {
-                            status.set_text(&format!("正在用 mpv 播放：{}", url));
+                            status.set_text(&crate::i18n::trf("playing_fmt", &[&url]));
                             // 周期上报播放位置（15s）：续播精度的进度记录；mpv 退出自动停（Break 前补报最终位置）
                             let player_rep = player.clone();
                             let media_rep = media_id_play.clone();
@@ -624,10 +624,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                 glib::ControlFlow::Continue
                             });
                         }
-                        Err(e) => status.set_text(&format!(
-                            "启动 mpv 失败：{}（请确认已安装 mpv 并加入 PATH）",
-                            e
-                        )),
+                        Err(e) => status.set_text(&crate::i18n::trf("mpv_failed", &[&e.to_string()])),
                     },
                 }
             }
@@ -658,7 +655,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             }
             let access_token = token.borrow().clone();
             refreshing.store(true, std::sync::atomic::Ordering::Relaxed);
-            status.set_text("正在按分类刷新列表…");
+            status.set_text(&crate::i18n::tr("refreshing_by_cat"));
             spawn_refresh(server, access_token, cid, tx.clone(), {
                 let refreshing = refreshing.clone();
                 move || refreshing.store(false, std::sync::atomic::Ordering::Relaxed)
@@ -679,7 +676,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let server = base.borrow().clone();
             if server.is_empty() || refreshing.load(std::sync::atomic::Ordering::Relaxed) {
                 if server.is_empty() {
-                    status.set_text("请先连接服务端");
+                    status.set_text(&crate::i18n::tr("need_connect"));
                 }
                 return;
             }
@@ -736,7 +733,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                 let result = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()
-                    .map_err(|e| format!("创建运行时失败：{}", e))
+                    .map_err(|e| crate::i18n::trf("runtime_failed", &[&e.to_string()]))
                     .and_then(|rt| {
                         rt.block_on(async {
                             let res = if let Some(id) = rename_id.as_deref() {
@@ -923,7 +920,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     let result = tokio::runtime::Builder::new_current_thread()
                         .enable_all()
                         .build()
-                        .map_err(|e| format!("创建运行时失败：{}", e))
+                        .map_err(|e| crate::i18n::trf("runtime_failed", &[&e.to_string()]))
                         .and_then(|rt| {
                             rt.block_on(async {
                                 library::delete_category(&server, &tok.unwrap_or_default(), &id)
@@ -1007,16 +1004,16 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let media_id = match selected_media_id(&list, &items) {
                 Some(id) => id,
                 None => {
-                    status.set_text("请先在列表中选择一个条目");
+                    status.set_text(&crate::i18n::tr("select_first"));
                     return;
                 }
             };
             let server = base.borrow().clone();
             if server.is_empty() {
-                status.set_text("请先连接服务端");
+                status.set_text(&crate::i18n::tr("need_connect"));
                 return;
             }
-            status.set_text("正在获取播放地址…");
+            status.set_text(&crate::i18n::tr("fetching_url"));
             let access_token = token.borrow().clone();
             let tx = tx.clone();
             std::thread::spawn(move || match fetch_play_url(&server, access_token.as_deref(), &media_id) {
@@ -1051,16 +1048,16 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let media_id = match resume_id.borrow().clone() {
                 Some(id) => id,
                 None => {
-                    status.set_text("暂无播放记录");
+                    status.set_text(&crate::i18n::tr("no_history"));
                     return;
                 }
             };
             let server = base.borrow().clone();
             if server.is_empty() {
-                status.set_text("请先连接服务端");
+                status.set_text(&crate::i18n::tr("need_connect"));
                 return;
             }
-            status.set_text("正在获取播放地址…");
+            status.set_text(&crate::i18n::tr("fetching_url"));
             let access_token = token.borrow().clone();
             let tx = tx.clone();
             std::thread::spawn(move || match fetch_play_url(&server, access_token.as_deref(), &media_id) {
@@ -1093,7 +1090,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let media_id = match selected_media_id(&list, &items) {
                 Some(id) => id,
                 None => {
-                    status.set_text("请先在列表中选择一个条目");
+                    status.set_text(&crate::i18n::tr("select_first"));
                     return;
                 }
             };
@@ -1104,13 +1101,12 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                 gtk::DialogFlags::MODAL,
                 gtk::MessageType::Warning,
                 gtk::ButtonsType::None,
-                "确认删除该条目？
-源文件与转码产物将一并清理，不可恢复。",
+                &crate::i18n::tr("del_media_confirm"),
             );
             #[allow(deprecated)]
-            dlg.add_button("取消", gtk::ResponseType::Cancel);
+            dlg.add_button(&crate::i18n::tr("dlg_cancel"), gtk::ResponseType::Cancel);
             #[allow(deprecated)]
-            dlg.add_button("删除", gtk::ResponseType::Accept);
+            dlg.add_button(&crate::i18n::tr("dlg_delete"), gtk::ResponseType::Accept);
             #[allow(deprecated)]
             dlg.set_default_response(gtk::ResponseType::Cancel);
             let status_d = status.clone();
@@ -1124,7 +1120,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                 if resp != gtk::ResponseType::Accept {
                     return;
                 }
-                status_d.set_text("正在删除…");
+                status_d.set_text(&crate::i18n::tr("deleting"));
                 let media_id = media_id_d.clone();
                 let tok = token_d.borrow().clone();
                 let base = base_d.borrow().clone();
@@ -1138,7 +1134,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         client.set_token(tok_s.clone().unwrap_or_default());
                         match rt.block_on(client.delete_media(&media_id)) {
                             Ok(()) => {
-                                let _ = tx_d.send_blocking(UiMsg::Status("已删除".into()));
+                                let _ = tx_d.send_blocking(UiMsg::Status(crate::i18n::tr("deleted")));
                                 // 线程内直接重拉列表并发 Media 消息（复用主线程刷新臂，续播状态随刷新臂更新）
                                 if let Ok(list) = rt.block_on(crate::library::fetch_library(&base_s, &tok_s.clone().unwrap_or_default())) {
                                     let _ = tx_d.send_blocking(UiMsg::Media(list));
@@ -1146,7 +1142,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                 let _ = tx_d.send_blocking(UiMsg::ResumeReady(None));
                             }
                             Err(e) => {
-                                let _ = tx_d.send_blocking(UiMsg::Failed(format!("删除失败：{}", e)));
+                                let _ = tx_d.send_blocking(UiMsg::Failed(crate::i18n::trf("delete_failed", &[&e])));
                             }
                         }
                     }
@@ -1169,22 +1165,22 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let media_id = match selected_media_id(&list, &items) {
                 Some(id) => id,
                 None => {
-                    status.set_text("请先在列表中选择一个条目");
+                    status.set_text(&crate::i18n::tr("select_first"));
                     return;
                 }
             };
             let server = base.borrow().clone();
             if server.is_empty() {
-                status.set_text("请先连接服务端");
+                status.set_text(&crate::i18n::tr("need_connect"));
                 return;
             }
             if transcoding.load(std::sync::atomic::Ordering::Relaxed) {
-                status.set_text("已有转码任务进行中，请稍候");
+                status.set_text(&crate::i18n::tr("transcode_busy"));
                 return;
             }
             let access_token = token.borrow().clone();
             transcoding.store(true, std::sync::atomic::Ordering::Relaxed);
-            status.set_text("正在提交转码任务…");
+            status.set_text(&crate::i18n::tr("transcode_submitting"));
             let tx = tx.clone();
             spawn_transcode(server, access_token, media_id, tx, {
                 let transcoding = transcoding.clone();
@@ -1206,14 +1202,14 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let user = user_e.text().trim().to_string();
             let pass = pass_e.text().trim().to_string();
             if server.is_empty() {
-                login_status.set_text("请填写服务端地址，例如 http://127.0.0.1:18080");
+                login_status.set_text(&crate::i18n::tr("fill_server_login"));
                 return;
             }
             if user.is_empty() || pass.is_empty() {
-                login_status.set_text("请填写用户名与密码");
+                login_status.set_text(&crate::i18n::tr("fill_user_pass"));
                 return;
             }
-            login_status.set_text("正在登录…");
+            login_status.set_text(&crate::i18n::tr("logging_in"));
             *base.borrow_mut() = server.clone();
             let server2 = server.clone();
             let user2 = user.clone();
@@ -1223,17 +1219,17 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                 let result = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()
-                    .map_err(|e| format!("创建运行时失败：{}", e))
+                    .map_err(|e| crate::i18n::trf("runtime_failed", &[&e.to_string()]))
                     .and_then(|rt| rt.block_on(auth::login(&server2, &user2, &pass2)));
                 match result {
                     Ok(token) => {
                         let _ = tx2.send_blocking(UiMsg::Token(token));
                         let _ = tx2.send_blocking(UiMsg::Status(
-                            "登录成功，正在拉取媒体列表…".to_string(),
+                            crate::i18n::tr("login_ok"),
                         ));
                     }
                     Err(e) => {
-                        let _ = tx2.send_blocking(UiMsg::LoginFailed(format!("登录失败：{}", e)));
+                        let _ = tx2.send_blocking(UiMsg::LoginFailed(crate::i18n::trf("login_failed", &[&e])));
                     }
                 }
             });
@@ -1249,11 +1245,11 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         connect_btn.connect_clicked(move |_| {
             let server = entry.text().trim().to_string();
             if server.is_empty() {
-                status.set_text("请先填写服务端地址，例如 http://192.168.1.10:8080");
+                status.set_text(&crate::i18n::tr("fill_server_pair"));
                 return;
             }
             *base.borrow_mut() = server.clone();
-            status.set_text("正在连接并等待扫码…");
+            status.set_text(&crate::i18n::tr("connecting_wait"));
             spawn_connect(server, tx.clone());
         });
     }
@@ -1266,10 +1262,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         pair_btn.connect_clicked(move |_| {
             let server = entry.text().trim().to_string();
             if server.is_empty() {
-                login_status.set_text("请先填写服务端地址");
+                login_status.set_text(&crate::i18n::tr("fill_server_short"));
                 return;
             }
-            login_status.set_text("已发起扫码配对，请在下方二维码就绪后用手机 App 扫码");
+            login_status.set_text(&crate::i18n::tr("pairing_started"));
             *base.borrow_mut() = server.clone();
             spawn_connect(server, tx.clone());
         });
@@ -1286,18 +1282,18 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let server = base.borrow().clone();
             let access_token = token.borrow().clone();
             if server.is_empty() {
-                status.set_text("请先登录服务端");
+                status.set_text(&crate::i18n::tr("login_required_server"));
                 return;
             }
             if access_token.is_none() {
-                status.set_text("尚未登录，无法上传");
+                status.set_text(&crate::i18n::tr("login_required_upload"));
                 return;
             }
             status.set_text(&crate::i18n::tr("pick_video"));
             let dialog = gtk::FileDialog::new();
-            dialog.set_title("选择要上传的视频");
+            dialog.set_title(&crate::i18n::tr("upload_dlg_title"));
             let filter = gtk::FileFilter::new();
-            filter.set_name(Some("视频文件 (mp4/mkv/avi/mov/webm)"));
+            filter.set_name(Some(&crate::i18n::tr("upload_filter_name")));
             for ext in ["mp4", "mkv", "avi", "mov", "webm", "flv", "wmv"] {
                 filter.add_pattern(&format!("*.{}", ext));
             }
@@ -1319,7 +1315,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         }
                     }
                     if paths.is_empty() {
-                        status2.set_text("未选择文件");
+                        status2.set_text(&crate::i18n::tr("no_file_selected"));
                         return;
                     }
                     let total = paths.len();
@@ -1330,7 +1326,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         let rt = tokio::runtime::Builder::new_current_thread()
                             .enable_all()
                             .build()
-                            .map_err(|e| format!("创建运行时失败：{}", e));
+                            .map_err(|e| crate::i18n::trf("runtime_failed", &[&e.to_string()]));
                         let rt = match rt {
                             Ok(r) => r,
                             Err(e) => {
@@ -1360,7 +1356,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                 .unwrap_or_else(|| name.clone());
                             let result = (|| -> Result<Vec<MediaItem>, String> {
                                 let bytes = std::fs::read(path)
-                                    .map_err(|e| format!("读取文件失败：{}", e))?;
+                                    .map_err(|e| crate::i18n::trf("read_file_failed", &[&e.to_string()]))?;
                                 rt.block_on(async {
                                     let mut client = ApiClient::new(server3.clone());
                                     client.set_token(token3.clone().unwrap_or_default());
@@ -1493,7 +1489,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             if titles.is_empty() {
                 page_w.set_items(&[]);
                 if q.is_empty() {
-                    page_w.set_placeholder("该分类下暂无媒体：先对媒体库执行扫描，或换个分类");
+                    page_w.set_placeholder(&crate::i18n::tr("empty_category"));
                 } else {
                     page_w.set_placeholder(&crate::i18n::trf("no_match", &[&q]));
                 }
@@ -1503,7 +1499,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             play_w.set_sensitive(!shown.is_empty());
             tc_w.set_sensitive(!shown.is_empty());
             if !q.is_empty() {
-                status_w.set_text(&crate::i18n::trf("no_match", &[&q]).replace("无匹配", "搜索中："));
+                status_w.set_text(&crate::i18n::trf("no_match_searching", &[&q]));
             }
         });
     }
@@ -1601,7 +1597,7 @@ fn spawn_connect(server: String, tx: async_channel::Sender<UiMsg>) {
         let runtime = match runtime {
             Ok(rt) => rt,
             Err(e) => {
-                let _ = tx.send_blocking(UiMsg::Failed(format!("创建 tokio 运行时失败：{}", e)));
+                let _ = tx.send_blocking(UiMsg::Failed(crate::i18n::trf("runtime_failed", &[&e.to_string()])));
                 return;
             }
         };
@@ -1617,37 +1613,37 @@ async fn connect_flow(server: String, tx: async_channel::Sender<UiMsg>) -> Resul
         let _ = tx.send_blocking(msg);
     };
 
-    send(UiMsg::Status(format!("正在连接 {} …", server)));
+    send(UiMsg::Status(crate::i18n::trf("connecting_fmt", &[&server])));
     let client = ApiClient::new(server.clone());
     let info = client
         .discover()
         .await
-        .map_err(|e| format!("连接失败：{}", e))?;
-    send(UiMsg::Status(format!("已连接：{}", info)));
+        .map_err(|e| crate::i18n::trf("connect_failed", &[&e.to_string()]))?;
+    send(UiMsg::Status(crate::i18n::trf("connected_fmt", &[&info])));
     cache::remember_server(&server);
 
     let pair_id = auth::request_pair(&server)
         .await
-        .map_err(|e| format!("发起配对失败：{}", e))?;
+        .map_err(|e| crate::i18n::trf("pair_start_failed", &[&e.to_string()]))?;
     let qr_content = format!("hermitix://pair/{}", pair_id);
     let (rgba, size, _) = qr::rgba(&qr_content, QR_SCALE, QR_MARGIN);
     send(UiMsg::PairQr { rgba, size });
     send(UiMsg::PairHint(
-        "请用手机 App 扫描左侧二维码绑定（60 秒内有效）".to_string(),
+        crate::i18n::tr("scan_hint"),
     ));
 
     let access_token = loop {
         let (state, value) = auth::poll_pair(&server, &pair_id)
             .await
-            .map_err(|e| format!("轮询配对状态失败：{}", e))?;
+            .map_err(|e| crate::i18n::trf("poll_pair_failed", &[&e.to_string()]))?;
         match state.as_str() {
             "bound" => break value.unwrap_or_default(),
-            "expired" => return Err("配对已过期，请重新连接".to_string()),
+            "expired" => return Err(crate::i18n::tr("pair_expired")),
             _ => tokio::time::sleep(Duration::from_secs(2)).await,
         }
     };
     send(UiMsg::Token(access_token.clone()));
-    send(UiMsg::Status("登录成功，正在拉取媒体列表…".to_string()));
+    send(UiMsg::Status(crate::i18n::tr("login_ok")));
 
     let categories = library::fetch_categories(&server, &access_token)
         .await
@@ -1656,10 +1652,10 @@ async fn connect_flow(server: String, tx: async_channel::Sender<UiMsg>) -> Resul
 
     let list = library::fetch_media(&server, &access_token, None)
         .await
-        .map_err(|e| format!("拉取媒体列表失败：{}", e))?;
-    send(UiMsg::Status(format!("媒体库共 {} 个条目", list.len())));
+        .map_err(|e| crate::i18n::trf("fetch_media_failed", &[&e.to_string()]))?;
+    send(UiMsg::Status(crate::i18n::trf("media_count", &[&list.len().to_string()])));
     send(UiMsg::Media(list));
-    send(UiMsg::PairHint("扫码登录已完成".to_string()));
+    send(UiMsg::PairHint(crate::i18n::tr("qr_done")));
     Ok(())
 }
 
@@ -1675,13 +1671,13 @@ fn spawn_refresh(
         let result = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .map_err(|e| format!("创建 tokio 运行时失败：{}", e))
+            .map_err(|e| crate::i18n::trf("runtime_failed", &[&e.to_string()]))
             .and_then(|rt| {
                 rt.block_on(async {
                     let t = token.unwrap_or_default();
                     library::fetch_media(&server, &t, category_id.as_deref())
                         .await
-                        .map_err(|e| format!("刷新列表失败：{}", e))
+                        .map_err(|e| crate::i18n::trf("refresh_failed", &[&e.to_string()]))
                 })
             });
         match result {
@@ -1707,7 +1703,7 @@ fn spawn_categories(server: String, token: Option<String>, tx: async_channel::Se
         let result = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .map_err(|e| format!("创建 tokio 运行时失败：{}", e))
+            .map_err(|e| crate::i18n::trf("runtime_failed", &[&e.to_string()]))
             .and_then(|rt| {
                 rt.block_on(async {
                     library::fetch_categories(&server, &token.unwrap_or_default())
@@ -1739,42 +1735,33 @@ fn spawn_transcode(
         let result = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .map_err(|e| format!("创建 tokio 运行时失败：{}", e))
+            .map_err(|e| crate::i18n::trf("runtime_failed", &[&e.to_string()]))
             .and_then(|rt| {
                 rt.block_on(async {
                     let task_id = transcode::submit(&server, &t, &media_id).await.map_err(|e| {
-                        format!("提交转码失败：{}（确认服务端已配置 ffmpeg）", e)
+                        crate::i18n::trf("transcode_submit_failed", &[&e.to_string()])
                     })?;
-                    let _ = tx.send_blocking(UiMsg::Status(format!("转码任务已提交：{}", task_id)));
+                    let _ = tx.send_blocking(UiMsg::Status(crate::i18n::trf("transcode_submitted", &[&task_id])));
 
                     for _ in 0..POLL_LIMIT {
                         let task = transcode::status(&server, &t, &task_id)
                             .await
-                            .map_err(|e| format!("查询转码状态失败：{}", e))?;
+                            .map_err(|e| crate::i18n::trf("transcode_poll_failed", &[&e.to_string()]))?;
                         match task.status.as_str() {
                             "done" => {
-                                let _ = tx.send_blocking(UiMsg::Status(format!(
-                                    "转码完成：{}",
-                                    task.output_key.unwrap_or_default()
-                                )));
+                                let _ = tx.send_blocking(UiMsg::Status(crate::i18n::trf("transcode_done", &[&task.output_key.unwrap_or_default()])));
                                 return Ok(());
                             }
                             "failed" => {
-                                return Err(format!(
-                                    "转码失败：{}",
-                                    task.error_msg.unwrap_or_else(|| "未知原因".to_string())
-                                ));
+                                return Err(crate::i18n::trf("transcode_failed", &[&task.error_msg.unwrap_or_else(|| crate::i18n::tr("unknown_reason"))]));
                             }
                             _ => {
-                                let _ = tx.send_blocking(UiMsg::Status(format!(
-                                    "转码中… {}%",
-                                    task.progress
-                                )));
+                                let _ = tx.send_blocking(UiMsg::Status(crate::i18n::trf("transcoding_pct", &[&task.progress.to_string()])));
                             }
                         }
                         tokio::time::sleep(Duration::from_secs(2)).await;
                     }
-                    Err("转码超时（超过 5 分钟），请稍后手动刷新查看".to_string())
+                    Err(crate::i18n::tr("transcode_timeout"))
                 })
             });
         if let Err(e) = result {
@@ -1788,7 +1775,7 @@ fn fetch_play_url(server: &str, token: Option<&str>, media_id: &str) -> Result<(
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|e| format!("创建 tokio 运行时失败：{}", e))?;
+        .map_err(|e| crate::i18n::trf("runtime_failed", &[&e.to_string()]))?;
     runtime.block_on(async {
         let mut client = ApiClient::new(server.to_string());
         if let Some(t) = token {
@@ -1810,6 +1797,6 @@ fn fetch_play_url(server: &str, token: Option<&str>, media_id: &str) -> Result<(
                     (p.url, None, resume.filter(|(pos, dur)| *pos > 30 && dur.map_or(true, |d| *pos < d * 9 / 10)).map(|(pos, _)| pos as f64))
                 }
             })
-            .map_err(|e| format!("获取播放地址失败：{}", e))
+            .map_err(|e| crate::i18n::trf("play_url_failed", &[&e.to_string()]))
     })
 }
