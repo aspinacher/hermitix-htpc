@@ -35,6 +35,12 @@ cd client/desktop/pc-windows && cargo run
 & 部署脚本/全链验证.ps1
 ```
 
+**部署后冒烟**（media 域 13 项：登录、分类 CRUD 往返、上传往返含中文编码断言、子树语义、全自清理）：
+```powershell
+cd hermitix-htpc-server && ./scripts/media-smoke.ps1
+```
+非 0 退出码即部署与客户端契约不一致（详见 server 仓库 docs/04-运行手册 §3.1）。
+
 **浏览器播放**：服务端启动后直接访问 `http://localhost:8080/`，内置单文件 Web 播放页
 （扫码/粘贴 token 登录、分类筛选、预签名直链播放并自动回落 Range 代理、转码进度、续播记录），
 无需任何前端构建工具。
