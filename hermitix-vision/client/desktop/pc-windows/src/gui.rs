@@ -670,7 +670,23 @@ impl AppState {
             let st2 = self.clone();
             let del_id = a.id.clone();
             del.connect_clicked(move |_| {
-                st2.delete_annotation(&del_id);
+                // 自审：批注删除确认——长篇批注误触 ✕ 不可恢复（与照片删除同级的防丢数据线）
+                let Some(win_a) = main_window(&st2) else { return };
+                let ad = gtk::AlertDialog::builder()
+                    .modal(true)
+                    .message(tr("del_anno_title"))
+                    .detail(tr("del_anno_detail"))
+                    .buttons([tr("cancel"), tr("del_photo_btn")])
+                    .cancel_button(0)
+                    .default_button(0)
+                    .build();
+                let st3 = st2.clone();
+                let aid = del_id.clone();
+                ad.choose(Some(&win_a), gio::Cancellable::NONE, move |res| {
+                    if matches!(res, Ok(1)) {
+                        st3.delete_annotation(&aid);
+                    }
+                });
             });
             let _ = i;
         }

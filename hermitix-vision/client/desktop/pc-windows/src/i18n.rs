@@ -204,6 +204,8 @@ pub fn init_table() {
         ("tag_delete", ("删除标签", "刪除標籤", "Delete tag")),
         ("tag_deleted", ("标签已删除", "標籤已刪除", "Tag deleted")),
         ("session_expired", ("登录态已过期，请重新登录", "登入態已過期，請重新登入", "Session expired - please sign in again")),
+        ("del_anno_title", ("删除批注", "刪除批註", "Delete note")),
+        ("del_anno_detail", ("批注删除后不可恢复。确定删除吗？", "批註刪除後不可恢復。確定刪除嗎？", "The note cannot be recovered after deletion. Delete it?")),
         ("close_guard_title", ("有未保存的批注", "有未儲存的批註", "Unsaved annotations")),
         ("close_guard_detail", ("窗口关闭将丢失正在编辑的批注内容。确定关闭吗？", "視窗關閉將遺失正在編輯的批註內容。確定關閉嗎？", "Closing will discard the annotation being edited. Close anyway?")),
         ("close_anyway", ("仍然关闭", "仍然關閉", "Close anyway")),
