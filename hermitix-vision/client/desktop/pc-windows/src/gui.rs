@@ -1200,6 +1200,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     let view_cell_w: std::rc::Rc<std::cell::Cell<i32>> = std::rc::Rc::new(std::cell::Cell::new(
         config::get_setting("cellsize").and_then(|s| s.parse::<i32>().ok()).unwrap_or(150),
     ));
+    // 缩略图缓存总量治理（512MB，超出按 mtime 淘汰最旧）
+    cache::enforce_cap(512 * 1024 * 1024);
     let mut st = AppState {
         client: Rc::new(RefCell::new(None)),
         filter: Rc::new(RefCell::new(Filter::default())),
@@ -1621,6 +1623,12 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         st_loop.next_offset.set(items.len() as u32);
                         st_loop.has_more.set(items.len() as u32 == PAGE_SIZE);
                         st_loop.loading_more.set(false);
+                        // 缩略图缓存孤儿清理（库重载后以现存 id 集为准）
+                        let thumb_ids: std::collections::HashSet<String> = items.iter().map(|p| p.id.clone()).collect();
+                        let removed_n = cache::retain_only(&thumb_ids);
+                        if removed_n > 0 {
+                            log_app(&format!("thumb cache orphans removed: {}", removed_n));
+                        }
                         // 选择集修剪：仅保留仍存在的照片（删除后残留选择会污染后续批量操作）
                         let valid: std::collections::HashSet<String> = items.iter().map(|p| p.id.clone()).collect();
                         st_loop.sel_set.borrow_mut().retain(|id| valid.contains(id));
