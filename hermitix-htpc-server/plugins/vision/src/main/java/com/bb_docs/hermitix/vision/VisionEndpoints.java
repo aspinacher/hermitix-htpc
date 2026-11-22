@@ -57,6 +57,7 @@ final class VisionEndpoints {
         router.get("/api/vision/dates", guard, e -> dates(e, c));
         router.get("/api/vision/photos", guard, e -> timeline(e, c));
         router.get("/api/vision/photo/{id}/thumb", guard, e -> thumb(e, c));
+        router.get("/api/vision/photo/{id}/original", guard, e -> originalPhoto(e, c));
         router.get("/api/vision/albums", guard, e -> albums(e, c));
         router.post("/api/vision/albums", guard, e -> createAlbum(e, c));
         router.put("/api/vision/albums/{id}", guard, e -> renameAlbum(e, c));
@@ -608,6 +609,24 @@ final class VisionEndpoints {
 
     // ---------- 相册（VI-3） ----------
 
+    /** 原图字节（导出用）：photo → gallery → viewer 角色；raw 字节返回。 */
+    private static void originalPhoto(HttpExchange e, Ctx c) throws java.io.IOException {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "photo id");
+        Photo p = c.data().mapper(PhotoMapper.class).findById(id);
+        if (p == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + id);
+        }
+        // 自审：读隔离（与 photoDetail 同款——成员即可读）
+        requireRole(c.data().mapper(GalleryMapper.class), p.getGalleryId(), userId, "owner", "editor", "viewer");
+        try (java.io.InputStream in = c.storage().readContent(p.getObjectKey())) {
+            byte[] bytes = in.readAllBytes();
+            e.response().raw(200, "application/octet-stream", bytes);
+        } catch (Exception ex) {
+            throw new ApiException(ErrorCode.EXTERNAL, "原图读取失败: " + ex.getMessage());
+        }
+    }
     private static void albums(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());
         e.response().json(200, c.data().mapper(AlbumMapper.class).listByUser(userId));
