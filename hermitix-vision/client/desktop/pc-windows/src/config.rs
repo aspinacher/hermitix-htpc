@@ -60,9 +60,6 @@ pub fn save_keymap(map: &HashMap<char, String>) {
 }
 
 pub fn ensure_defaults(map: &mut HashMap<char, String>, categories: &[crate::api_client::Category]) {
-    // 自审：清除指向已删除分类的键位（否则数字键打已删 ID=服务端报错；键位永久残留 config）
-    let valid: std::collections::HashSet<String> = categories.iter().map(|c| c.id.clone()).collect();
-    map.retain(|_, v| valid.contains(v));
     let used: std::collections::HashSet<String> = map.values().cloned().collect();
     let mut next_key = b'1';
     for c in categories {
