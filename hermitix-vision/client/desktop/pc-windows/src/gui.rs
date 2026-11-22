@@ -3183,6 +3183,77 @@ fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
                 }));
             }
         }
+        // VC-19：加入相册（列出全部相册；单选加入）
+        {
+            let albums = st_c.albums_state.borrow().clone();
+            if !albums.is_empty() {
+                items.push(ctx_header(format!("<b>{}</b>", tr("add_to_album"))));
+                for a in albums.iter() {
+                    let st_a = st_c.clone();
+                    let aid = a.id.clone();
+                    let aname = a.name.clone();
+                    let pid_a = pid.clone();
+                    items.push(ctx(aname, move || {
+                        if let Some(client) = st_a.client.borrow().clone() {
+                            let filter = st_a.filter.borrow().clone();
+                            let tx = st_a.tx.clone();
+                            let pid2 = pid_a.clone();
+                            let aid2 = aid.clone();
+                            std::thread::spawn(move || {
+                                let rt = tokio::runtime::Builder::new_current_thread()
+                                    .enable_all()
+                                    .build()
+                                    .expect("tokio runtime");
+                                rt.block_on(async move {
+                                    match client.add_album_photo(&aid2, &pid2).await {
+                                        Ok(()) => {
+                                            let _ = tx.try_send(UiMsg::LibraryStatus(tr("album_added").to_string()));
+                                            spawn_load_library(client, filter, tx);
+                                        }
+                                        Err(e) => {
+                                            let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                                        }
+                                    }
+                                });
+                            });
+                        }
+                    }));
+                }
+            }
+        }
+        // VC-19：当前处于相册视图时——移出该相册
+        {
+            let cur_album = st_c.filter.borrow().album_id.clone();
+            if let Some(aid_view) = cur_album {
+                let st_rm = st_c.clone();
+                let pid_rm = pid.clone();
+                items.push(ctx(tr("remove_from_album"), move || {
+                    if let Some(client) = st_rm.client.borrow().clone() {
+                        let filter = st_rm.filter.borrow().clone();
+                        let tx = st_rm.tx.clone();
+                        let pid2 = pid_rm.clone();
+                        let aid2 = aid_view.clone();
+                        std::thread::spawn(move || {
+                            let rt = tokio::runtime::Builder::new_current_thread()
+                                .enable_all()
+                                .build()
+                                .expect("tokio runtime");
+                            rt.block_on(async move {
+                                match client.remove_album_photo(&aid2, &pid2).await {
+                                    Ok(()) => {
+                                        let _ = tx.try_send(UiMsg::LibraryStatus(tr("album_removed").to_string()));
+                                        spawn_load_library(client, filter, tx);
+                                    }
+                                    Err(e) => {
+                                        let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                                    }
+                                }
+                            });
+                        });
+                    }
+                }));
+            }
+        }
         // VC-18：删除照片（确认 AlertDialog）
         {
             let st_del = st_c.clone();
