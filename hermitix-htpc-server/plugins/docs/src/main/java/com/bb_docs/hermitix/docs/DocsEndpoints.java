@@ -46,6 +46,11 @@ final class DocsEndpoints {
         router.post("/api/docs/block", guard, e -> createBlockDoc(e, c));
         router.get("/api/docs/block", guard, e -> listBlockDocs(e, c));
         router.get("/api/docs/block/{id}", guard, e -> getBlockDoc(e, c));
+        // V-D1：块式编辑器 Web 页（静态资源；编辑器页面用 Bearer Token 本地凭据调 API）
+        router.get("/docs-editor", e -> editorIndex(e, c));
+        router.get("/docs-editor/", e -> editorIndex(e, c));
+        router.get("/docs-editor/assets/{file}", e -> editorAsset(e, c));
+        router.get("/docs-editor/{path}", e -> editorAsset(e, c));
         router.put("/api/docs/block/{id}", guard, e -> updateBlockDoc(e, c));
         router.delete("/api/docs/block/{id}", guard, e -> deleteBlockDoc(e, c));
         router.get("/api/docs/{id}", guard, e -> getDoc(e, c));
@@ -392,5 +397,31 @@ final class DocsEndpoints {
 
     private static int clamp(int v, int min, int max) {
         return Math.max(min, Math.min(max, v));
+    }
+
+    /** V-D1：编辑器首页（classpath /web/index.html）。 */
+    private static void editorIndex(HttpExchange e, Ctx c) {
+        byte[] html = DocsEditorResources.index();
+        if (html == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "编辑器资源未构建");
+        }
+        e.response().raw(200, "text/html; charset=utf-8", html);
+    }
+
+    /** V-D1：编辑器静态资产（assets/*；未命中回退 index.html 以支持 SPA）。 */
+    private static void editorAsset(HttpExchange e, Ctx c) {
+        String path = "assets/" + e.request().pathVar("file");
+        byte[] body = DocsEditorResources.asset(path);
+        if (body == null) {
+            byte[] html = DocsEditorResources.index();
+            if (html == null) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "资源不存在");
+            }
+            e.response().raw(200, "text/html; charset=utf-8", html);
+            return;
+        }
+        String ctype = path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css"
+                : path.endsWith(".svg") ? "image/svg+xml" : path.endsWith(".woff2") ? "font/woff2" : "application/octet-stream";
+        e.response().raw(200, ctype, body);
     }
 }

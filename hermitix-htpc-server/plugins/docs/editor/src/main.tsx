@@ -1,0 +1,198 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { BlockNoteView } from "@blocknote/mantine";
+import "@blocknote/core/fonts/inter.css";
+import "@blocknote/mantine/style.css";
+import { BlockNoteEditor, PartialBlock } from "@blocknote/core";
+
+type BlockDoc = {
+  id: string;
+  title: string;
+  blocksJson: string;
+  contentText?: string;
+  version: number;
+  updatedAt?: string;
+};
+
+const TOKEN_KEY = "hermitix_docs_token";
+
+function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = localStorage.getItem(TOKEN_KEY) || "";
+  return fetch(path, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + token,
+      ...(init?.headers || {})
+    }
+  }).then(async (r) => {
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok || (body && body.code && body.code !== 0)) {
+      throw new Error(body?.message || "HTTP " + r.status);
+    }
+    return body.data as T;
+  });
+}
+
+function DocList(props: { onOpen: (id: string) => void; onNew: () => void }) {
+  const [docs, setDocs] = useState<BlockDoc[]>([]);
+  const [err, setErr] = useState("");
+  const load = useCallback(() => {
+    api<BlockDoc[]>("/api/docs/block")
+      .then((d) => setDocs(Array.isArray(d) ? d : []))
+      .catch((e) => setErr(String(e.message || e)));
+  }, []);
+  useEffect(load, [load]);
+  return (
+    <div style={{ maxWidth: 720, margin: "40px auto", fontFamily: "system-ui, sans-serif" }}>
+      <h1 style={{ fontSize: 22 }}>Hermitix Docs · 块式文档</h1>
+      <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+        <button onClick={props.onNew}>＋ 新建文档</button>
+        <button onClick={load}>刷新</button>
+      </div>
+      {err && <p style={{ color: "#c0392b" }}>{err}</p>}
+      <ul style={{ listStyle: "none", padding: 0 }}>
+        {docs.map((d) => (
+          <li
+            key={d.id}
+            onClick={() => props.onOpen(d.id)}
+            style={{
+              padding: "10px 14px",
+              border: "1px solid #e2e8f0",
+              borderRadius: 8,
+              marginBottom: 8,
+              cursor: "pointer"
+            }}
+          >
+            <b>{d.title}</b>
+            <span style={{ color: "#64748b", marginLeft: 8, fontSize: 12 }}>
+              v{d.version} · {d.updatedAt || ""}
+            </span>
+          </li>
+        ))}
+        {!docs.length && !err && <li style={{ color: "#64748b" }}>暂无文档</li>}
+      </ul>
+    </div>
+  );
+}
+
+function Editor(props: { docId: string | null; onBack: () => void }) {
+  const [doc, setDoc] = useState<BlockDoc | null>(null);
+  const [err, setErr] = useState("");
+  const [saved, setSaved] = useState("");
+  const [tokenReady, setTokenReady] = useState(!!localStorage.getItem(TOKEN_KEY));
+
+  useEffect(() => {
+    if (props.docId) {
+      api<BlockDoc>("/api/docs/block/" + props.docId)
+        .then(setDoc)
+        .catch((e) => setErr(String(e.message || e)));
+    }
+  }, [props.docId]);
+
+  const editor = useMemo(() => {
+    let initial: PartialBlock[] = [{ type: "paragraph", content: "" }];
+    if (doc?.blocksJson) {
+      try {
+        const parsed = JSON.parse(doc.blocksJson);
+        if (Array.isArray(parsed) && parsed.length) initial = parsed;
+      } catch {
+        /* fallthrough */
+      }
+    }
+    return BlockNoteEditor.create({ initialContent: initial });
+  }, [doc?.id]);
+
+  if (!tokenReady) {
+    return (
+      <div style={{ maxWidth: 480, margin: "60px auto", fontFamily: "system-ui, sans-serif" }}>
+        <h2>登录凭据</h2>
+        <p style={{ color: "#64748b" }}>输入访问令牌（Bearer Token）后进入编辑器。</p>
+        <input id="token-input" style={{ width: "100%", padding: 8 }} placeholder="Bearer Token" />
+        <button
+          style={{ marginTop: 10 }}
+          onClick={() => {
+            const el = document.getElementById("token-input") as HTMLInputElement;
+            localStorage.setItem(TOKEN_KEY, el.value.trim());
+            setTokenReady(true);
+          }}
+        >
+          保存并继续
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ maxWidth: 900, margin: "24px auto", fontFamily: "system-ui, sans-serif" }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
+        <button onClick={props.onBack}>← 返回</button>
+        <b>{doc?.title || (props.docId ? "加载中…" : "未命名文档")}</b>
+        <span style={{ color: "#16a34a", fontSize: 12 }}>{saved}</span>
+        <span style={{ flex: 1 }} />
+        <button
+          onClick={async () => {
+            const blocks = editor.document;
+            const title = doc?.title || "未命名文档";
+            const payload = JSON.stringify({
+              title,
+              blocks: blocks,
+              contentText: blocks
+                .map((b: any) => JSON.stringify(b))
+                .join(" ")
+                .replace(/[{}"\[\]]/g, " "),
+              version: doc?.version || 1
+            });
+            try {
+              if (props.docId) {
+                await api<BlockDoc>("/api/docs/block/" + props.docId, {
+                  method: "PUT",
+                  body: payload
+                });
+              } else {
+                const created = await api<BlockDoc>("/api/docs/block", {
+                  method: "POST",
+                  body: payload
+                });
+                history.replaceState(null, "", "#/doc/" + created.id);
+              }
+              setSaved("已保存 " + new Date().toLocaleTimeString());
+            } catch (e: any) {
+              setSaved("保存失败：" + (e.message || e));
+            }
+          }}
+        >
+          保存
+        </button>
+      </div>
+      {err && <p style={{ color: "#c0392b" }}>{err}</p>}
+      <BlockNoteView editor={editor} theme="light" />
+    </div>
+  );
+}
+
+function App() {
+  const [route, setRoute] = useState<{ view: "list" } | { view: "edit"; docId: string | null }>({
+    view: "list"
+  });
+  useEffect(() => {
+    const hash = location.hash;
+    const m = hash.match(/^#\/doc\/(.+)$/);
+    if (m) setRoute({ view: "edit", docId: m[1] });
+  }, []);
+  if (route.view === "edit") {
+    return <Editor docId={route.docId} onBack={() => setRoute({ view: "list" })} />;
+  }
+  return (
+    <DocList
+      onOpen={(id) => setRoute({ view: "edit", docId: id })}
+      onNew={() => setRoute({ view: "edit", docId: null })}
+    />
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
