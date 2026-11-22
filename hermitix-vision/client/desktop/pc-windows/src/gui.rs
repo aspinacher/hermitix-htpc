@@ -1630,8 +1630,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                             let st_d = st_del.clone();
                             let tid_d = tid_del.clone();
                             let items = vec![ctx(tr("tag_delete"), move || {
-                                let gid2 = st_d.filter.borrow().gallery_id.clone().unwrap_or_default();
-                                delete_tag_by_id(&st_d, &gid2, &tid_d);
+                                delete_tag_by_id(&st_d, &tid_d);
                             })];
                             show_ctx_menu(&row_g, x, y, items);
                         });
@@ -4122,11 +4121,10 @@ fn drag_state_end(st: &AppState, dx: f64, dy: f64) {
 }
 
 /// VC-21: 删除图库标签（服务端级联；独立函数避免闭包嵌套地狱）
-fn delete_tag_by_id(st: &AppState, gallery_id: &str, tag_id: &str) {
+fn delete_tag_by_id(st: &AppState, tag_id: &str) {
     let Some(client) = st.client.borrow().clone() else { return };
     let filter = st.filter.borrow().clone();
     let tx = st.tx.clone();
-    let gid = gallery_id.to_string();
     let tid = tag_id.to_string();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -4134,7 +4132,7 @@ fn delete_tag_by_id(st: &AppState, gallery_id: &str, tag_id: &str) {
             .build()
             .expect("tokio runtime");
         rt.block_on(async move {
-            match client.delete_gallery_tag(&gid, &tid).await {
+            match client.delete_gallery_tag(&tid).await {
                 Ok(()) => {
                     let _ = tx.try_send(UiMsg::LibraryStatus(tr("tag_deleted").to_string()));
                     spawn_load_library(client, filter, tx);

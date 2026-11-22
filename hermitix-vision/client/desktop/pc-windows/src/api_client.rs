@@ -372,7 +372,7 @@ impl ApiClient {
         Ok(serde_json::from_value(data).unwrap_or_default())
     }
     /// 删除图库标签（标签+照片链接级联）。
-    pub async fn delete_gallery_tag(&self, gallery_id: &str, tag_id: &str) -> Result<(), String> {
+    pub async fn delete_gallery_tag(&self, tag_id: &str) -> Result<(), String> {
         let resp = self
             .http
             .delete(format!("{}/api/vision/tag/{}", self.base, encodeURIComponent(tag_id)))
