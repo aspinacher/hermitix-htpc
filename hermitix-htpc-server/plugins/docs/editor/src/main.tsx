@@ -124,6 +124,7 @@ function DocList(props: { onOpen: (id: string) => void; onNew: () => void }) {
 function Editor(props: { docId: string | null; onBack: () => void }) {
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [title, setTitle] = useState("未命名文档");
+  const saveBtnRef = useRef<HTMLButtonElement>(null);
   const [doc, setDoc] = useState<BlockDoc | null>(null);
   const [err, setErr] = useState("");
   const [saved, setSaved] = useState("");
@@ -173,6 +174,18 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
     return () => window.removeEventListener("beforeunload", h);
   }, []);
 
+  // Ctrl+S / Cmd+S 保存（通用保存手势；此前只能点按钮）
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        saveBtnRef.current?.click();
+      }
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  }, []);
+
   if (!tokenReady) {
     return (
       <div style={{ maxWidth: 480, margin: "60px auto", fontFamily: "system-ui, sans-serif" }}>
@@ -201,6 +214,7 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
         <span style={{ color: "#16a34a", fontSize: 12 }}>{saved}</span>
         <span style={{ flex: 1 }} />
         <button
+          ref={saveBtnRef}
           onClick={async () => {
             const blocks = editor.document;
             const trimmedTitle = title.trim() || "未命名文档";
