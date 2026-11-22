@@ -23,7 +23,7 @@ function Get-Categories($H) {
 }
 
 # 登录
-$login = Invoke-RestMethod -Uri "$Base/api/auth/login" -Method Post -ContentType 'application/json' `
+$login = Invoke-RestMethod -Uri "$Base/api/auth/login" -Method Post -ContentType 'application/json; charset=utf-8' `
     -Body (@{ username = $User; password = $Password } | ConvertTo-Json -Compress) -TimeoutSec 15
 $H = @{ Authorization = "Bearer " + $login.data.access }
 Check 'auth.login' 200 200
@@ -38,7 +38,7 @@ Write-Host "  现有分类数: $before"
 $suffix = [guid]::NewGuid().ToString('N').Substring(0, 8)
 $tempName = "__smoke_$suffix"
 $created = Invoke-RestMethod -Uri "$Base/api/categories" -Method Post -Headers $H `
-    -ContentType 'application/json' -Body (@{ name = $tempName } | ConvertTo-Json -Compress) -TimeoutSec 15
+    -ContentType 'application/json; charset=utf-8' -Body (@{ name = $tempName } | ConvertTo-Json -Compress) -TimeoutSec 15
 Check 'media.categories.create' 201 201
 $tempId = $created.data.id
 if (-not $tempId) { $tempId = $created.id }
@@ -46,7 +46,7 @@ Write-Host "  临时分类: $tempId"
 
 # 重命名（PUT）
 $renamed = Invoke-RestMethod -Uri "$Base/api/categories/$tempId" -Method Put -Headers $H `
-    -ContentType 'application/json' -Body (@{ name = "__smoke_renamed_$suffix" } | ConvertTo-Json -Compress) -TimeoutSec 15
+    -ContentType 'application/json; charset=utf-8' -Body (@{ name = "__smoke_renamed_$suffix" } | ConvertTo-Json -Compress) -TimeoutSec 15
 Check 'media.categories.rename' 200 200
 
 # 列表中应出现重命名后的临时分类
@@ -82,6 +82,13 @@ try {
     $upLoaded = @($listAfter.items | Where-Object { $_.id -eq $newId }) | Select-Object -First 1
     $titleOk = ($null -ne $upLoaded) -and ($upLoaded.titleRaw -eq $title)
     Check 'media.upload.title-decoded' 'True' "$titleOk"
+    # 标题重命名（PUT title）：客户端重命名功能的端点覆盖
+    $newTitle = "__smoke 改名_$suffix"
+    Invoke-RestMethod -Uri "$Base/api/media/$newId" -Method Put -Headers $H -ContentType 'application/json; charset=utf-8' -Body (@{ title = $newTitle } | ConvertTo-Json -Compress) -TimeoutSec 15 | Out-Null
+    $listAfter2 = Invoke-RestMethod -Uri "$Base/api/media?size=200" -Headers $H -TimeoutSec 15
+    $renamed = @($listAfter2.items | Where-Object { $_.id -eq $newId }) | Select-Object -First 1
+    $renameOk = ($null -ne $renamed) -and ($renamed.titleRaw -eq $newTitle)
+    Check 'media.title.rename' 'True' "$renameOk"
     try {
         Invoke-WebRequest -Uri "$Base/api/media/$newId" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
     } catch {
@@ -95,9 +102,9 @@ try {
 }
 
 # 子树语义（R18 部署检测）：条目归入子分类后，按父分类查询应命中
-$parRaw = Invoke-WebRequest -Uri "$Base/api/categories" -Method Post -Headers $H -ContentType 'application/json' -Body (@{ name = "__smoke_par_$suffix" } | ConvertTo-Json -Compress) -TimeoutSec 15
+$parRaw = Invoke-WebRequest -Uri "$Base/api/categories" -Method Post -Headers $H -ContentType 'application/json; charset=utf-8' -Body (@{ name = "__smoke_par_$suffix" } | ConvertTo-Json -Compress) -TimeoutSec 15
 $par = $parRaw.Content | ConvertFrom-Json
-$kidRaw = Invoke-WebRequest -Uri "$Base/api/categories" -Method Post -Headers $H -ContentType 'application/json' -Body (@{ name = "__smoke_kid_$suffix"; parent_id = $par.id } | ConvertTo-Json -Compress) -TimeoutSec 15
+$kidRaw = Invoke-WebRequest -Uri "$Base/api/categories" -Method Post -Headers $H -ContentType 'application/json; charset=utf-8' -Body (@{ name = "__smoke_kid_$suffix"; parent_id = $par.id } | ConvertTo-Json -Compress) -TimeoutSec 15
 $kid = $kidRaw.Content | ConvertFrom-Json
 try {
     $key2 = "media/__smoke_kid_$suffix.mp4"
@@ -105,7 +112,7 @@ try {
     $upItem2 = $up2.Content | ConvertFrom-Json
     $id2 = $upItem2.id
     if (-not $id2) { $id2 = $upItem2.data.id }
-    Invoke-RestMethod -Uri "$Base/api/media/$id2" -Method Put -Headers $H -ContentType 'application/json' -Body (@{ category_id = $kid.id } | ConvertTo-Json -Compress) -TimeoutSec 15 | Out-Null
+    Invoke-RestMethod -Uri "$Base/api/media/$id2" -Method Put -Headers $H -ContentType 'application/json; charset=utf-8' -Body (@{ category_id = $kid.id } | ConvertTo-Json -Compress) -TimeoutSec 15 | Out-Null
     $pagePar = Invoke-RestMethod -Uri "$Base/api/media?category_id=$($par.id)&size=50" -Headers $H -TimeoutSec 15
     $subtreeOk = @($pagePar.items | Where-Object { $_.id -eq $id2 }).Count -eq 1
     Check 'media.subtree.parent-covers-child' 'True' "$subtreeOk"
