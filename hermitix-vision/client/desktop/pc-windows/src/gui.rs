@@ -606,6 +606,18 @@ impl AppState {
         let annos = self.viewer.borrow().annotations.clone();
         let list = self.ui.list.clone();
         list.remove_all();
+        // 自审：空态提示（无批注时侧栏不静默空白，给出添加路径）
+        if annos.is_empty() {
+            let empty_l = Label::new(Some(&tr("annos_empty")));
+            empty_l.set_xalign(0.0);
+            empty_l.set_margin_start(6);
+            empty_l.set_margin_top(4);
+            empty_l.add_css_class("hv-count");
+            let empty_row = gtk::ListBoxRow::new();
+            empty_row.set_child(Some(&empty_l));
+            empty_row.set_selectable(false);
+            list.append(&empty_row);
+        }
         for (i, a) in annos.iter().enumerate() {
             let tag = if a.has_region() { "▢" } else { "▣" };
             let body = GtkBox::new(gtk::Orientation::Horizontal, 6);
