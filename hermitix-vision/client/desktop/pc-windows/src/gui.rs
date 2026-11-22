@@ -1768,6 +1768,16 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             let _ = tx_login.try_send(UiMsg::LoginStatus(tr("err_empty")));
             return;
         }
+        // 自审：URL 格式预检——裸域名（如 192.168.1.10:8080）即时纠正为 http:// 前缀；
+        // 非 http(s) 开头的其他输入（如 "abc"）给出明确错误而非 reqwest 混乱报错
+        let base = if base.starts_with("http://") || base.starts_with("https://") {
+            base
+        } else if base.split_once(':').map(|(h, _)| h.chars().all(|c| c.is_ascii_digit()) || h.contains('.')).unwrap_or(false) {
+            format!("http://{}", base)
+        } else {
+            let _ = tx_login.try_send(UiMsg::LoginStatus(tr("err_bad_url")));
+            return;
+        };
         let tx_w = tx_login.clone();
         login_status.set_text(&tr("logging_in"));
         std::thread::spawn(move || {

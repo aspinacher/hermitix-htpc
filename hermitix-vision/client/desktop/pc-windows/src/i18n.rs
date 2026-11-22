@@ -200,6 +200,7 @@ pub fn init_table() {
         ("upload_too_large", ("文件超过 50MB 上限，已跳过：{}", "檔案超過 50MB 上限，已跳過：{}", "File exceeds 50MB limit, skipped: {}")),
         ("upload_bad_ext", ("不支持的图片格式，已跳过：{}（扩展名 .{}）", "不支援的圖片格式，已跳過：{}（副檔名 .{}）", "Unsupported image format, skipped: {} (extension .{})")),
         ("img_filter_name", ("图片文件", "圖片檔案", "Image files")),
+        ("err_bad_url", ("服务器地址无效（应以 http:// 或 https:// 开头，或直接填 IP:端口）", "伺服器位址無效（應以 http:// 或 https:// 開頭，或直接填 IP:連接埠）", "Invalid server address (start with http:// or https://, or use IP:port)")),
         ("all_files", ("所有文件", "所有檔案", "All files")),
         ("rotated_hint", ("已旋转 {}°", "已旋轉 {}°", "Rotated {}°")),
         ("upload_in_progress", ("已有上传任务进行中，请稍候", "已有上傳任務進行中，請稍候", "Upload already in progress")),
