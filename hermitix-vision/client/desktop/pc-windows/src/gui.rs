@@ -1602,6 +1602,10 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 }
                 UiMsg::Photos { items, replace } => {
                     log_app(&format!("photos received: {} items (replace={})", items.len(), replace));
+                    // 空态提示：替换加载且结果为空 → 状态栏给出可操作指引
+                    if replace && items.is_empty() {
+                        let _ = st_loop.tx.try_send(UiMsg::LibraryStatus(tr("no_photos_hint").to_string()));
+                    }
                     // 分页状态推进（滚动加载更多）
                     if replace {
                         st_loop.next_offset.set(items.len() as u32);
