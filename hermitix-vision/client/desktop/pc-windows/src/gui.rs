@@ -1695,6 +1695,13 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                                 let a_d = a_dl.clone();
                                 ad.choose(Some(&win), gio::Cancellable::NONE, move |res| {
                                     if !matches!(res, Ok(1)) { return; }
+                                    {
+                                        // 自审：删除的相册若是当前过滤器——先清悬挂过滤
+                                        let mut cur = st_d.filter.borrow_mut();
+                                        if cur.album_id.as_deref() == Some(a_d.id.as_str()) {
+                                            cur.album_id = None;
+                                        }
+                                    }
                                     let Some(client) = st_d.client.borrow().clone() else { return };
                                     let filter = st_d.filter.borrow().clone();
                                     let tx = st_d.tx.clone();
@@ -2673,6 +2680,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         let filter = st_d.filter.borrow().clone();
                         let tx = st_d.tx.clone();
                         let pid2 = pid_d.clone();
+                        // 自审：已删照片先从选择集移除（UI 线程操作 Rc；防幽灵计数/批量操作打已删 ID）
+                        st_d.sel_set.borrow_mut().remove(&pid2);
                         std::thread::spawn(move || {
                             let rt = tokio::runtime::Builder::new_current_thread()
                                 .enable_all()
@@ -4039,6 +4048,13 @@ fn confirm_delete_category(st: &AppState, c: Category) {
     let cid = c.id.clone();
     ad.choose(Some(&win), gio::Cancellable::NONE, move |res| {
         if let Ok(1) = res {
+            {
+                // 自审：删除的分类若是当前过滤器——先清悬挂过滤（避免重载按已删 ID 过滤）
+                let mut cur = st_c.filter.borrow_mut();
+                if cur.category_id.as_deref() == Some(cid.as_str()) {
+                    cur.category_id = None;
+                }
+            }
             if let Some(client) = st_c.client.borrow().clone() {
                 let filter = st_c.filter.borrow().clone();
                 let tx = st_c.tx.clone();
