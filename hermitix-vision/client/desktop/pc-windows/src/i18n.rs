@@ -199,6 +199,7 @@ pub fn init_table() {
         ("no_photos_hint", ("当前过滤无照片——试试清除过滤器或切换图库", "當前過濾無照片——試試清除過濾器或切換圖庫", "No photos match the current filter")),
         ("upload_too_large", ("文件超过 50MB 上限，已跳过：{}", "檔案超過 50MB 上限，已跳過：{}", "File exceeds 50MB limit, skipped: {}")),
         ("rotated_hint", ("已旋转 {}°", "已旋轉 {}°", "Rotated {}°")),
+        ("upload_in_progress", ("已有上传任务进行中，请稍候", "已有上傳任務進行中，請稍候", "Upload already in progress")),
         ("viewer_hint", ("拖拽图片=区域批注；N=整图批注；Esc=返回；←/→=切换；+/-/0=缩放", "拖拽圖片=區域批註；N=整圖批註；Esc=返回；←/→=切換；+/-/0=縮放", "Drag=region note; N=whole note; Esc=back; arrows=switch; +/-/0=zoom")),
         ("feat_annot", ("✓  图片批注 · 分类 · 一键导出", "✓  圖片批註 · 分類 · 一鍵匯出", "✓  Notes · Categories · Export")),
         ("feat_upload", ("✓  拖拽/多选上传 · 全屏浏览", "✓  拖拽/多選上傳 · 全螢幕瀏覽", "✓  Drag/Multi-upload · Fullscreen")),

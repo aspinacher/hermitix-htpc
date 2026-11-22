@@ -261,6 +261,7 @@ struct AppState {
     photos: Rc<RefCell<Vec<Photo>>>,
     viewer: Rc<RefCell<Viewer>>,
     gen: Arc<AtomicU64>,
+    uploading: Arc<std::sync::atomic::AtomicBool>,
     ui: ViewerUi,
     anno_boxes: Rc<RefCell<Vec<gtk::Widget>>>,
     picture_map: Rc<RefCell<HashMap<String, gtk::Picture>>>,
@@ -714,7 +715,13 @@ impl AppState {
 
     /// 拖拽/对话框上传（VC-11/VI-11）：逐个上传 → 进度反馈 → 完成后刷新库
     fn upload_files(&self, files: Vec<(String, Vec<u8>)>) {
+        // 自审：上传并发防抖——进行中再次触发直接提示（content_hash 幂等兜底重复文件）
+        if self.uploading.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            self.tx.try_send(UiMsg::LibraryStatus(tr("upload_in_progress").to_string())).ok();
+            return;
+        }
         if files.is_empty() {
+            self.uploading.store(false, std::sync::atomic::Ordering::SeqCst);
             return;
         }
         let Some(client) = self.client.borrow().clone() else { return };
@@ -722,6 +729,7 @@ impl AppState {
         let gallery = self.current_gallery.borrow().clone();
         let tx = self.tx.clone();
         let total = files.len();
+        let up_flag = self.uploading.clone();
         std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -786,6 +794,7 @@ impl AppState {
                 }
                 let _ = tx.try_send(UiMsg::LibraryStatus(trf("upload_done", &[&ok.to_string(), &fail.to_string()])));
                 spawn_load_library(client, filter, tx);
+                up_flag.store(false, std::sync::atomic::Ordering::SeqCst);
             });
         });
     }
@@ -1213,6 +1222,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         loading_more: Rc::new(Cell::new(false)),
         viewer: Rc::new(RefCell::new(Viewer::new())),
         gen: Arc::new(AtomicU64::new(0)),
+        uploading: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         ui: ViewerUi {
             pic: pic.clone(),
             fixed: fixed.clone(),
