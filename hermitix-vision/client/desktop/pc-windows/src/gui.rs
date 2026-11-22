@@ -3384,6 +3384,14 @@ fn rebuild_galleries_menu(st: &AppState) {
                 cur.uncategorized = false;
                 cur.album_id = None;
             }
+            {
+                // 自审：批量选择状态是图库级——切库即退出（否则 A 库选择+B 库浏览+批量加入=跨库污染）
+                st_c.sel_mode.set(false);
+                st_c.sel_filter.set(0);
+                st_c.sel_set.borrow_mut().clear();
+                *st_c.sel_target.borrow_mut() = None;
+                st_c.sel_bar.set_visible(false);
+            }
             if let Some(client) = st_c.client.borrow().clone() {
                 spawn_load_library(client, st_c.filter.borrow().clone(), st_c.tx.clone());
             }
