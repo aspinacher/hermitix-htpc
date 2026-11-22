@@ -7,6 +7,8 @@ use gtk4::{Label, ListBox, ListBoxRow, ScrolledWindow};
 pub struct LibraryPage {
     list: ListBox,
     scroll: ScrolledWindow,
+    // 当前渲染的条目子集（行序与之一一对应；搜索过滤后与全量列表不同序）
+    shown: std::cell::RefCell<Vec<crate::library::MediaItem>>,
 }
 
 impl Default for LibraryPage {
@@ -27,7 +29,7 @@ impl LibraryPage {
             .child(&list)
             .build();
 
-        Self { list, scroll }
+        Self { list, scroll, shown: std::cell::RefCell::new(Vec::new()) }
     }
 
     /// 供界面挂载的根控件
@@ -42,6 +44,7 @@ impl LibraryPage {
     /// 用新的标题列表替换全部行
     /// 用新的条目列表替换全部行（封面占位尺寸严格恒定 160x90 + 元数据行）
     pub fn set_items(&self, items: &[crate::library::MediaItem]) {
+        *self.shown.borrow_mut() = items.to_vec();
         while let Some(child) = self.list.first_child() {
             self.list.remove(&child);
         }
@@ -97,6 +100,11 @@ impl LibraryPage {
             row.set_child(Some(&h));
             self.list.append(&row);
         }
+    }
+
+    /// 当前行序号对应的媒体（行=当前渲染子集，搜索过滤后与全量列表不同序）
+    pub fn media_at(&self, idx: usize) -> Option<crate::library::MediaItem> {
+        self.shown.borrow().get(idx).cloned()
     }
 
     /// 空列表时显示的占位文本

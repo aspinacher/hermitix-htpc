@@ -60,6 +60,8 @@ enum UiMsg {
     /// 待播放的地址（转码代理流时附 Authorization 头）
     PlayUrl(String, Option<String>, Option<f64>, String),
     ResumeReady(Option<String>),
+    /// 主线程刷新列表（工作线程完成写操作后触发，经通道回主线程）
+    Refresh,
     /// token 过期/失效（401）——清凭据回登录页
     SessionExpired,
 }
@@ -180,7 +182,6 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     qr_pic.set_halign(gtk::Align::Start);
 
     let page = LibraryPage::new();
-    let list_handle = page.list().clone();
 
     // 侧边分类树：首项"全部分类"，父分类在前、子分类缩进（见 library::flatten_categories）
     let category_list = ListBox::new();
@@ -602,6 +603,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                             resume_btn_msg.set_label(&crate::i18n::tr("resume_base"));
                         }
                     }
+                    UiMsg::Refresh => refresh_btn.emit_clicked(),
                     UiMsg::PlayUrl(url, auth, start, media_id_play) => match player.borrow_mut().play(&url, auth.as_deref(), start) {
                         Ok(()) => {
                             status.set_text(&crate::i18n::trf("playing_fmt", &[&url]));
@@ -1040,16 +1042,125 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         b.set_label(&label);
     })); }
 
+    // ---------- 媒体行右键菜单（移动到分类 / 移出分类） ----------
+    {
+        let page_m = page.clone();
+        let tree_m = cat_tree.clone();
+        let base_m = base.clone();
+        let token_m = token.clone();
+        let tx_m = tx.clone();
+        let status_m = status.clone();
+        let ctx_media = gtk::PopoverMenu::from_model(None::<&gio::Menu>);
+        ctx_media.set_parent(page_m.list());
+        // win.assigncat('mediaId|catId')：catId 空 = 移出分类（服务端 updateMeta 语义）
+        let act = gio::SimpleAction::new("assigncat", Some(glib::VariantTy::STRING));
+        act.connect_activate(move |_, param| {
+            let Some(payload) = param.and_then(|v| v.str()).map(|s| s.to_string()) else { return };
+            let Some((media_id, cat_id)) = payload.split_once('|') else { return };
+            let media_id = media_id.to_string();
+            let cat_id = cat_id.to_string();
+            let server = base_m.borrow().clone();
+            if server.is_empty() {
+                status_m.set_text(&crate::i18n::tr("need_connect"));
+                return;
+            }
+            let tok = token_m.borrow().clone();
+            let cat_name = if cat_id.is_empty() {
+                crate::i18n::tr("ctx_move_out")
+            } else {
+                tree_m
+                    .borrow()
+                    .iter()
+                    .find(|n| n.id.as_deref() == Some(cat_id.as_str()))
+                    .map(|n| n.name.clone())
+                    .unwrap_or_else(|| cat_id.clone())
+            };
+            status_m.set_text(&crate::i18n::tr("moving"));
+            let tx2 = tx_m.clone();
+            let server2 = server.clone();
+            let tok2 = tok.clone();
+            std::thread::spawn(move || {
+                let result = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|e| crate::i18n::trf("runtime_failed", &[&e.to_string()]))
+                    .and_then(|rt| {
+                        rt.block_on(async {
+                            crate::library::assign_category(
+                                &server2,
+                                &tok2.unwrap_or_default(),
+                                &media_id,
+                                &cat_id,
+                            )
+                            .await
+                            .map_err(|e| e.to_string())
+                        })
+                    });
+                match result {
+                    Ok(()) => {
+                        let _ = tx2.send_blocking(UiMsg::Status(if cat_id.is_empty() {
+                            crate::i18n::tr("moved_out")
+                        } else {
+                            crate::i18n::trf("moved_fmt", &[&cat_name])
+                        }));
+                        // 主线程刷新列表：移入/移出后当前分类视图即时反映（经通道回主线程，不跨线程碰控件）
+                        let _ = tx2.send_blocking(UiMsg::Refresh);
+                    }
+                    Err(e) => {
+                        let _ = tx2.send_blocking(UiMsg::Failed(crate::i18n::trf(
+                            "move_failed",
+                            &[&e],
+                        )));
+                    }
+                }
+            });
+        });
+        window.add_action(&act);
+
+        let page_r = page.clone();
+        let tree_r = cat_tree.clone();
+        let ctx_r = ctx_media.clone();
+        let gesture = gtk::GestureClick::new();
+        gesture.set_button(3);
+        page_r.list().add_controller(gesture.clone());
+        gesture.connect_pressed(move |_, _n, x, y| {
+            let Some(row) = page_r.list().row_at_y(y as i32) else { return };
+            let idx = row.index();
+            if idx < 0 {
+                return;
+            }
+            let Some(item) = page_r.media_at(idx as usize) else { return };
+            // 子菜单列出全部分类（树序带缩进）；末项"移出分类"
+            let sub = gio::Menu::new();
+            for node in tree_r.borrow().iter() {
+                let Some(id) = &node.id else { continue };
+                sub.append(
+                    Some(&format!("{}{}", "　".repeat(node.depth), node.name)),
+                    Some(&format!("win.assigncat('{}|{}')", item.id, id)),
+                );
+            }
+            sub.append(
+                Some(&crate::i18n::tr("ctx_move_out")),
+                Some(&format!("win.assigncat('{}|')", item.id)),
+            );
+            let menu = gio::Menu::new();
+            menu.append_submenu(Some(&crate::i18n::tr("ctx_move_to")), &sub);
+            ctx_r.set_menu_model(Some(&menu));
+            let rect = gdk::Rectangle::new(x as i32, y as i32, 1, 1);
+            ctx_r.set_pointing_to(Some(&rect));
+            ctx_r.popup();
+        });
+    }
+
     // ---------- 播放选中条目 ----------
     {
         let tx = tx.clone();
         let status = status.clone();
-        let items = items.clone();
         let token = token.clone();
         let base = base.clone();
-        let list = list_handle.clone();
+        let page_h = page.clone();
         play_btn.connect_clicked(move |_| {
-            let media_id = match selected_media_id(&list, &items) {
+            let media_id = match selected_media_id(&page_h) {
                 Some(id) => id,
                 None => {
                     status.set_text(&crate::i18n::tr("select_first"));
@@ -1130,12 +1241,11 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let status = status.clone();
         let token = token.clone();
         let base = base.clone();
-        let items = items.clone();
-        let list = list_handle.clone();
+        let page_h = page.clone();
         let window = window.clone();
         let tx = tx.clone();
         del_btn.connect_clicked(move |_| {
-            let media_id = match selected_media_id(&list, &items) {
+            let media_id = match selected_media_id(&page_h) {
                 Some(id) => id,
                 None => {
                     status.set_text(&crate::i18n::tr("select_first"));
@@ -1204,13 +1314,12 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     {
         let tx = tx.clone();
         let status = status.clone();
-        let items = items.clone();
         let token = token.clone();
         let base = base.clone();
         let transcoding = transcoding.clone();
-        let list = list_handle.clone();
+        let page_h = page.clone();
         transcode_btn.connect_clicked(move |_| {
-            let media_id = match selected_media_id(&list, &items) {
+            let media_id = match selected_media_id(&page_h) {
                 Some(id) => id,
                 None => {
                     status.set_text(&crate::i18n::tr("select_first"));
@@ -1618,14 +1727,14 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     window.present();
 }
 
-/// 取当前选中条目的 id（未选中或越界返回 None）
-fn selected_media_id(list: &gtk::ListBox, items: &Rc<RefCell<Vec<MediaItem>>>) -> Option<String> {
-    let row = list.selected_row()?;
+/// 取当前选中条目的 id（未选中或越界返回 None；行序按当前渲染子集，搜索过滤后与全量列表不同序）
+fn selected_media_id(page: &LibraryPage) -> Option<String> {
+    let row = page.list().selected_row()?;
     let idx = row.index();
     if idx < 0 {
         return None;
     }
-    items.borrow().get(idx as usize).map(|m| m.id.clone())
+    page.media_at(idx as usize).map(|m| m.id)
 }
 
 /// 构建侧边分类树的一行

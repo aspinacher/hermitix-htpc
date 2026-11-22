@@ -162,6 +162,13 @@ pub fn init_table() {
         ("failed_prefix", ("失败：{}", "失敗：{}", "Failed: {}")),
         ("playing_fmt", ("正在用 mpv 播放：{}", "正在用 mpv 播放：{}", "Playing with mpv: {}")),
         ("mpv_failed", ("启动 mpv 失败：{}（请确认已安装 mpv 并加入 PATH）", "啟動 mpv 失敗：{}（請確認已安裝 mpv 並加入 PATH）", "Failed to launch mpv: {} (make sure mpv is installed and in PATH)")),
+        // —— R6 媒体行右键：移动到分类 ——
+        ("ctx_move_to", ("移动到分类", "移動到分類", "Move to category")),
+        ("ctx_move_out", ("移出分类", "移出分類", "Remove from category")),
+        ("moving", ("正在移动…", "正在移動…", "Moving…")),
+        ("moved_fmt", ("已移动到分类「{}」", "已移動到分類「{}」", "Moved to category \"{}\"")),
+        ("moved_out", ("已移出分类", "已移出分類", "Removed from category")),
+        ("move_failed", ("移动失败：{}", "移動失敗：{}", "Move failed: {}")),
         ("del_cat_confirm", ("确定删除分类「{}」？", "確定刪除分類「{}」？", "Delete category \"{}\"?")),
         ("del_cat_has_child", ("该分类含子分类，请先删除子分类", "該分類含子分類，請先刪除子分類", "Category has subcategories; delete them first")),
         ("del_cat_doing", ("正在删除分类…", "正在刪除分類…", "Deleting category…")),

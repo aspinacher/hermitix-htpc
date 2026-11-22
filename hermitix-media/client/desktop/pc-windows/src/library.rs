@@ -161,6 +161,24 @@ pub async fn delete_category(base_url: &str, token: &str, id: &str) -> Result<()
     Ok(())
 }
 
+/// 移动媒体到分类（PUT /api/media/{id}；category_id 传空串 = 移出分类）
+pub async fn assign_category(
+    base_url: &str,
+    token: &str,
+    media_id: &str,
+    category_id: &str,
+) -> Result<(), reqwest::Error> {
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
+    client
+        .put(format!("{}/api/media/{}", base_url, media_id))
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "category_id": category_id }))
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(())
+}
+
 /// 重命名分类（服务端 PUT /api/categories/{id}：200 返回更新后的裸对象）
 pub async fn rename_category(
     base_url: &str,
