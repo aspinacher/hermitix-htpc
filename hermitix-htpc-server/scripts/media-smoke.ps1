@@ -66,5 +66,28 @@ $page = Invoke-RestMethod -Uri "$Base/api/media?page=1&size=5" -Headers $H -Time
 Check 'media.list' 200 200
 Write-Host "  媒体总数: $($page.total)"
 
+# 上传往返（R24 部署检测）：object_key 的 / 与中文标题均按字节 %XX 编码——
+# 已部署 R24 解码则 201 + 标题正确；未部署则 400（object_key startsWith media/ 永假）
+$key = "media/__smoke_$suffix.mp4"
+$title = "__smoke 标题_$suffix"
+$enc = [System.Uri]::EscapeDataString
+$bytes = [System.Text.Encoding]::UTF8.GetBytes("smoke")
+try {
+    $up = Invoke-WebRequest -Uri "$Base/api/media/upload?object_key=$($enc.Invoke($key))&title=$($enc.Invoke($title))&content_type=video%2Fmp4" -Method Post -Headers $H -ContentType 'application/octet-stream' -Body $bytes -TimeoutSec 30
+    Check 'media.upload' 201 $up.StatusCode
+    $upItem = $up.Content | ConvertFrom-Json
+    $newId = $upItem.id
+    if (-not $newId) { $newId = $upItem.data.id }
+    $listAfter = Invoke-RestMethod -Uri "$Base/api/media?size=200" -Headers $H -TimeoutSec 15
+    $upLoaded = @($listAfter.items | Where-Object { $_.id -eq $newId }) | Select-Object -First 1
+    $titleOk = ($null -ne $upLoaded) -and ($upLoaded.titleRaw -eq $title)
+    Check 'media.upload.title-decoded' 'True' "$titleOk"
+    Invoke-WebRequest -Uri "$Base/api/media/$newId" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
+    Check 'media.upload.cleanup' 200 200
+} catch {
+    Check 'media.upload' 201 'ERR'
+    Write-Host "  上传往返失败：$($_.Exception.Message)"
+}
+
 Write-Host "media-smoke summary: PASS=$passCount FAIL=$failCount"
 if ($failCount -eq 0) { exit 0 } else { exit 1 }
