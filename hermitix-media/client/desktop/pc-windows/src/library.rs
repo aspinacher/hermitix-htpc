@@ -149,6 +149,18 @@ pub async fn create_category(
     Ok(())
 }
 
+/// 删除分类（服务端 DELETE /api/categories/{id}：其下媒体置为未分类；有子分类时客户端先行拦截）
+pub async fn delete_category(base_url: &str, token: &str, id: &str) -> Result<(), reqwest::Error> {
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
+    client
+        .delete(format!("{}/api/categories/{}", base_url, id))
+        .bearer_auth(token)
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(())
+}
+
 /// 分页拉取媒体列表（可按分类过滤；category_id 传 None 时返回全部分类下条目）
 pub async fn fetch_media(
     base_url: &str,

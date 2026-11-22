@@ -89,18 +89,24 @@ pub fn init_table() {
         ("theme_ocean", ("海雾", "海霧", "Ocean")),
         ("search_hint", ("搜索媒体…", "搜尋媒體…", "Search media…")),
         ("fullscreen_hint", ("F 全屏 / Esc 退出 / F5 刷新", "F 全螢幕 / Esc 退出 / F5 重新整理", "F fullscreen / Esc exit / F5 refresh")),
-        // —— 新建分类（侧边栏 ＋ 按钮）——
-        ("add_cat_btn", ("＋ 新建分类", "＋ 新增分類", "＋ New category")),
-        ("cat_parent_label", ("父级分类（可选）", "父級分類（可選）", "Parent category (optional)")),
-        ("cat_parent_none", ("无父级（顶级分类）", "無父級（頂級分類）", "No parent (top level)")),
-        ("cat_name_label", ("分类名称", "分類名稱", "Category name")),
+        // —— 分类树右键菜单（新建/新建子/删除分类 + 名称输入弹层）——
+        ("ctx_new_cat", ("新建分类", "新增分類", "New category")),
+        ("ctx_new_subcat", ("新建子分类", "新增子分類", "New subcategory")),
+        ("ctx_del_cat", ("删除分类", "刪除分類", "Delete category")),
+        ("del_cat_confirm", ("确定删除分类「{}」？", "確定刪除分類「{}」？", "Delete category \"{}\"?")),
+        ("del_cat_has_child", ("该分类含子分类，请先删除子分类", "該分類含子分類，請先刪除子分類", "Category has subcategories; delete them first")),
+        ("del_cat_doing", ("正在删除分类…", "正在刪除分類…", "Deleting category…")),
+        ("del_cat_done", ("分类已删除：{}", "分類已刪除：{}", "Category deleted: {}")),
+        ("del_cat_failed", ("删除分类失败：{}", "刪除分類失敗：{}", "Failed to delete category: {}")),
+        ("dlg_cancel", ("取消", "取消", "Cancel")),
+        ("dlg_delete", ("删除", "刪除", "Delete")),
         ("cat_name_ph", ("输入分类名称", "輸入分類名稱", "Enter category name")),
         ("cat_submit", ("创建", "建立", "Create")),
         ("cat_name_required", ("请输入分类名称", "請輸入分類名稱", "Please enter a category name")),
         ("cat_need_login", ("尚未连接服务端，登录后再试", "尚未連線伺服器，登入後再試", "Not connected; sign in first")),
         ("cat_created", ("分类已创建：{}", "分類已建立：{}", "Category created: {}")),
         ("cat_create_failed", ("创建分类失败：{}", "建立分類失敗：{}", "Failed to create category: {}")),
-        ("cat_fetch_failed", ("拉取分类失败：{}", "拉取分類失敗：{}", "Failed to fetch categories: {}")),
+        ("cat_fetch_failed", ("拉取分类失败：{}", "拉取分類失敗：{}", "Failed to fetch categories: {}"))
     ].into_iter().collect();
     TABLE.set(m).ok();
 }

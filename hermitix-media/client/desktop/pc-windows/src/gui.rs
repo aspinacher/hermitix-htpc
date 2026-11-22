@@ -182,23 +182,14 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     sidebar.set_size_request(210, -1);
     sidebar.set_sensitive(false);
 
-    // ＋ 新建分类：MenuButton 弹出小表单（父级可选 + 名称）；走服务端 POST /api/categories
-    let add_cat_btn = gtk::MenuButton::new();
-    add_cat_btn.set_label(&crate::i18n::tr("add_cat_btn"));
-    add_cat_btn.set_always_show_arrow(false);
-    add_cat_btn.set_sensitive(false); // 分类树加载后启用（见 UiMsg::Categories）
+    // 分类树右键菜单交互（用户指定）：右键分类行 → 新建子分类/删除分类；右键空白/「全部分类」→ 新建分类。
+    // 此处只准备名称输入弹层（父级由右键行直接决定，不再需要父级下拉）；菜单动作见下方"分类树右键菜单"块。
     let add_cat_pop = gtk::Popover::new();
     let cat_box = GtkBox::new(gtk::Orientation::Vertical, 6);
     cat_box.set_margin_top(10);
     cat_box.set_margin_bottom(10);
     cat_box.set_margin_start(12);
     cat_box.set_margin_end(12);
-    cat_box.append(&Label::new(Some(&crate::i18n::tr("cat_parent_label"))));
-    // DropDown+StringList：ComboBoxText 自 GTK 4.10 起废弃（维持零警告纪律）
-    let cat_none_label = crate::i18n::tr("cat_parent_none");
-    let cat_parent = gtk::DropDown::from_strings(&[cat_none_label.as_str()]);
-    cat_box.append(&cat_parent);
-    cat_box.append(&Label::new(Some(&crate::i18n::tr("cat_name_label"))));
     let cat_name = gtk::Entry::new();
     cat_name.set_placeholder_text(Some(&crate::i18n::tr("cat_name_ph")));
     cat_name.set_width_chars(18);
@@ -211,12 +202,14 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     cat_hint.set_wrap(true);
     cat_box.append(&cat_hint);
     add_cat_pop.set_child(Some(&cat_box));
-    add_cat_btn.set_popover(Some(&add_cat_pop));
-
-    // 侧边栏列：分类树（占满高度）+ 新建分类按钮
-    let sidebar_col = GtkBox::new(gtk::Orientation::Vertical, 4);
-    sidebar_col.append(&sidebar);
-    sidebar_col.append(&add_cat_btn);
+    add_cat_pop.set_parent(&category_list); // 弹层锚定分类树，坐标与右键手势一致
+    {
+        let submit = cat_submit.clone();
+        cat_name.connect_activate(move |_| submit.emit_clicked()); // 回车直接提交
+    }
+    // 右键菜单本体（菜单项在手势闭包中按点击位置动态装配）
+    let ctx_menu = gtk::PopoverMenu::from_model(None::<&gio::Menu>);
+    ctx_menu.set_parent(&category_list);
 
     let hint = Label::new(Some("提示：选中条目后可播放（外部 mpv）或提交转码（720p 转码）。"));
     hint.set_xalign(0.0);
@@ -240,7 +233,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
 
     // 左侧分类树 + 右侧媒体列表（刷新按钮与播放/转码放同一行）
     let content = GtkBox::new(gtk::Orientation::Horizontal, 10);
-    content.append(&sidebar_col);
+    content.append(&sidebar);
     content.append(page.widget());
 
     let actions = GtkBox::new(gtk::Orientation::Horizontal, 6);
@@ -400,6 +393,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     let player: Rc<RefCell<PlayerPage>> = Rc::new(RefCell::new(PlayerPage::new()));
     // 分类 id 列表，与侧边栏条目一一对应（首项 None = 全部）
     let category_ids: Rc<RefCell<Vec<Option<String>>>> = Rc::new(RefCell::new(vec![None]));
+    // 分类树快照（含深度）：右键菜单判"是否有子分类"与取名称用
+    let cat_tree: Rc<RefCell<Vec<library::CategoryNode>>> = Rc::new(RefCell::new(Vec::new()));
+    // 右键"新建(子)分类"暂存的父级 id（None = 顶级），提交时取走
+    let pending_parent: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     // 防重入标记：刷新 / 转码进行中忽略新的点击，避免线程堆积。
     // 用 Arc<AtomicBool> 而非 Rc<Cell<_>>：标记需要随回调进入工作线程（Rc/Label 均 !Send）
     let refreshing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -427,8 +424,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let server_entry_loop = server_entry.clone();
         let search_entry_loop = search_entry.clone();
         let account_btn_loop = account_btn.clone();
-        let cat_parent_loop = cat_parent.clone();
-        let add_cat_btn_loop = add_cat_btn.clone();
+        let cat_tree_loop = cat_tree.clone();
         let stack_loop = stack.clone();
         let page_loop = page.clone();
         let search_filter_loop = search_filter.clone();
@@ -485,6 +481,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     UiMsg::Categories(cats) => {
                         // 展开为树：父在前、子缩进；重建期间守卫住选中信号
                         let tree = library::flatten_categories(&cats);
+                        *cat_tree_loop.borrow_mut() = tree.clone();
                         // 记住重建前选中的分类（重建后恢复，避免选中态跳回"全部"而列表仍是旧分类）
                         let prev_id = category_list
                             .selected_row()
@@ -507,20 +504,11 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                             .and_then(|pid| ids.iter().position(|x| x == &pid))
                             .unwrap_or(0);
                         *category_ids.borrow_mut() = ids;
-                        // 同步"新建分类"弹层的父级下拉（索引与 category_ids 对齐：0=无父级）
-                        let mut cat_items = vec![crate::i18n::tr("cat_parent_none")];
-                        for node in &tree {
-                            cat_items.push(format!("{}{}", "　".repeat(node.depth), node.name));
-                        }
-                        let cat_strs: Vec<&str> = cat_items.iter().map(|s| s.as_str()).collect();
-                        cat_parent_loop.set_model(Some(&gtk::StringList::new(&cat_strs)));
-                        cat_parent_loop.set_selected(0);
                         if let Some(row) = category_list.row_at_index(restore_idx as i32) {
                             category_list.select_row(Some(&row));
                         }
                         rebuilding_model.set(false);
                         sidebar.set_sensitive(true);
-                        add_cat_btn_loop.set_sensitive(true);
                     }
                     UiMsg::Media(list) => {
                         // U6：搜索过滤（titleRaw 不含关键词的隐藏）
@@ -715,9 +703,9 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let token = token.clone();
         let tx = tx.clone();
         let name_e = cat_name.clone();
-        let parent_c = cat_parent.clone();
         let hint = cat_hint.clone();
         let pop = add_cat_pop.clone();
+        let pending_parent = pending_parent.clone();
         cat_submit.connect_clicked(move |_| {
             let name = name_e.text().trim().to_string();
             if name.is_empty() {
@@ -730,12 +718,8 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                 return;
             }
             let access_token = token.borrow().clone();
-            // 父级下拉索引与 category_ids 对齐（0=无父级；DropDown.selected() 恒有效）
-            let parent_id = category_ids
-                .borrow()
-                .get(parent_c.selected() as usize)
-                .cloned()
-                .flatten();
+            // 父级由右键菜单暂存（None = 顶级分类），提交时取走
+            let parent_id = pending_parent.borrow_mut().take();
             pop.popdown();
             name_e.set_text("");
             hint.set_text("");
@@ -757,7 +741,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                 match result {
                     Ok(()) => {
                         let _ = tx2.send_blocking(UiMsg::Status(crate::i18n::trf("cat_created", &[&name])));
-                        // 重建侧边栏（复用 Categories 通道与下拉同步逻辑）
+                        // 重建侧边栏（复用 Categories 通道与选中态恢复逻辑）
                         spawn_categories(server, access_token, tx2);
                     }
                     Err(e) => {
@@ -765,6 +749,184 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     }
                 }
             });
+        });
+    }
+
+    // ---------- 分类树右键菜单（新建分类 / 新建子分类 / 删除分类） ----------
+    {
+        // win.newcat：顶级新建
+        let pending = pending_parent.clone();
+        let pop = add_cat_pop.clone();
+        let name_e = cat_name.clone();
+        let hint = cat_hint.clone();
+        let act_new = gio::SimpleAction::new("newcat", None);
+        act_new.connect_activate(move |_, _| {
+            *pending.borrow_mut() = None;
+            name_e.set_text("");
+            hint.set_text("");
+            pop.popup();
+        });
+        window.add_action(&act_new);
+
+        // win.newsub(id)：以右键行为父级新建
+        let pending = pending_parent.clone();
+        let pop = add_cat_pop.clone();
+        let name_e = cat_name.clone();
+        let hint = cat_hint.clone();
+        let act_newsub = gio::SimpleAction::new("newsub", Some(glib::VariantTy::STRING));
+        act_newsub.connect_activate(move |_, param| {
+            *pending.borrow_mut() = param.and_then(|v| v.str()).map(|s| s.to_string());
+            name_e.set_text("");
+            hint.set_text("");
+            pop.popup();
+        });
+        window.add_action(&act_newsub);
+
+        // win.delcat(id)：确认后删除。有子分类先拦下——服务端无级联（parent_id 无外键），
+        // 删父留孤儿会让孤儿在树中隐身（flatten 只从根遍历）。
+        let ids = category_ids.clone();
+        let tree = cat_tree.clone();
+        let list = category_list.clone();
+        let base = base.clone();
+        let token = token.clone();
+        let tx = tx.clone();
+        let status = status.clone();
+        let refreshing = refreshing.clone();
+        let window_d = window.clone();
+        let act_del = gio::SimpleAction::new("delcat", Some(glib::VariantTy::STRING));
+        act_del.connect_activate(move |_, param| {
+            let Some(id) = param.and_then(|v| v.str()).map(|s| s.to_string()) else { return };
+            let (name, has_child, viewing) = {
+                let tree = tree.borrow();
+                let Some(idx) = tree.iter().position(|n| n.id.as_deref() == Some(id.as_str())) else {
+                    return;
+                };
+                let d = tree[idx].depth;
+                let has_child = tree[idx + 1..]
+                    .iter()
+                    .take_while(|n| n.depth > d)
+                    .any(|n| n.depth == d + 1);
+                let sel = list.selected_row().map(|r| r.index()).unwrap_or(-1);
+                let viewing = sel >= 0
+                    && ids.borrow().get(sel as usize).cloned().flatten().as_deref()
+                        == Some(id.as_str());
+                (tree[idx].name.clone(), has_child, viewing)
+            };
+            if has_child {
+                status.set_text(&crate::i18n::tr("del_cat_has_child"));
+                return;
+            }
+            #[allow(deprecated)] // gtk4 4.10 弃用提示（adw::AlertDialog 迁移待排期），与删除条目对话框一致
+            let dlg = gtk::MessageDialog::new(
+                Some(&window_d),
+                gtk::DialogFlags::MODAL,
+                gtk::MessageType::Warning,
+                gtk::ButtonsType::None,
+                &crate::i18n::trf("del_cat_confirm", &[&name]),
+            );
+            #[allow(deprecated)]
+            dlg.add_button(&crate::i18n::tr("dlg_cancel"), gtk::ResponseType::Cancel);
+            #[allow(deprecated)]
+            dlg.add_button(&crate::i18n::tr("dlg_delete"), gtk::ResponseType::Accept);
+            #[allow(deprecated)]
+            dlg.set_default_response(gtk::ResponseType::Cancel);
+            let status_d = status.clone();
+            let base_d = base.clone();
+            let token_d = token.clone();
+            let tx_d = tx.clone();
+            let refreshing_d = refreshing.clone();
+            let name_d = name.clone();
+            #[allow(deprecated)]
+            dlg.connect_response(move |d, resp| {
+                d.close();
+                if resp != gtk::ResponseType::Accept {
+                    return;
+                }
+                let id = id.clone(); // connect_response 是 Fn 闭包：克隆进线程，本体保留供下次调用
+                let server = base_d.borrow().clone();
+                if server.is_empty() {
+                    status_d.set_text(&crate::i18n::tr("cat_need_login"));
+                    return;
+                }
+                let tok = token_d.borrow().clone();
+                let tx2 = tx_d.clone();
+                let server2 = server.clone();
+                let tok2 = tok.clone();
+                let server3 = server.clone();
+                let tok3 = tok.clone();
+                let tx3 = tx_d.clone();
+                let refreshing = refreshing_d.clone();
+                let name2 = name_d.clone();
+                status_d.set_text(&crate::i18n::tr("del_cat_doing"));
+                std::thread::spawn(move || {
+                    let result = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .map_err(|e| format!("创建运行时失败：{}", e))
+                        .and_then(|rt| {
+                            rt.block_on(async {
+                                library::delete_category(&server, &tok.unwrap_or_default(), &id)
+                                    .await
+                                    .map_err(|e| e.to_string())
+                            })
+                        });
+                    match result {
+                        Ok(()) => {
+                            let _ = tx2.send_blocking(UiMsg::Status(crate::i18n::trf(
+                                "del_cat_done",
+                                &[&name2],
+                            )));
+                            // 树重建：若删的是当前查看的分类，选中态回落"全部"，列表同步刷新
+                            spawn_categories(server2, tok2, tx2);
+                            if viewing
+                                && !refreshing.swap(true, std::sync::atomic::Ordering::Relaxed)
+                            {
+                                spawn_refresh(server3, tok3, None, tx3, move || {
+                                    refreshing.store(false, std::sync::atomic::Ordering::Relaxed)
+                                });
+                            }
+                        }
+                        Err(e) => {
+                            let _ = tx2.send_blocking(UiMsg::Failed(crate::i18n::trf(
+                                "del_cat_failed",
+                                &[&e],
+                            )));
+                        }
+                    }
+                });
+            });
+            dlg.present();
+        });
+        window.add_action(&act_del);
+
+        // 右键弹菜单：分类行 → 新建子分类/删除分类（+ 新建分类）；空白/「全部分类」→ 仅新建分类
+        let ids = category_ids.clone();
+        let list = category_list.clone();
+        let ctx = ctx_menu.clone();
+        let gesture = gtk::GestureClick::new();
+        gesture.set_button(3);
+        list.add_controller(gesture.clone());
+        gesture.connect_pressed(move |_, _n, x, y| {
+            let menu = gio::Menu::new();
+            let row = list.row_at_y(y as i32);
+            let idx = row.map(|r| r.index()).unwrap_or(-1);
+            if idx > 0 {
+                if let Some(id) = ids.borrow().get(idx as usize).cloned().flatten() {
+                    menu.append(
+                        Some(&crate::i18n::tr("ctx_new_subcat")),
+                        Some(&format!("win.newsub('{}')", id)),
+                    );
+                    menu.append(
+                        Some(&crate::i18n::tr("ctx_del_cat")),
+                        Some(&format!("win.delcat('{}')", id)),
+                    );
+                }
+            }
+            menu.append(Some(&crate::i18n::tr("ctx_new_cat")), Some("win.newcat"));
+            ctx.set_menu_model(Some(&menu));
+            let rect = gdk::Rectangle::new(x as i32, y as i32, 1, 1);
+            ctx.set_pointing_to(Some(&rect));
+            ctx.popup();
         });
     }
 
