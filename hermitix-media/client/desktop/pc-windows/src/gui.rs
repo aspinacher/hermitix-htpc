@@ -246,6 +246,9 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     { let w = del_btn.clone(); retext.borrow_mut().push(Box::new(move || { w.set_label(&crate::i18n::tr("del_sel_btn")); w.set_tooltip_text(Some(&crate::i18n::tr("tip_del"))); })); }
     { let w = upload_btn.clone(); retext.borrow_mut().push(Box::new(move || { w.set_label(&crate::i18n::tr("upload_btn")); w.set_tooltip_text(Some(&crate::i18n::tr("tip_upload"))); })); }
     { let w = hint.clone(); retext.borrow_mut().push(Box::new(move || w.set_text(&crate::i18n::tr("hint_main")))); }
+    let scan_btn = Button::with_label(&crate::i18n::tr("scan_btn"));
+    scan_btn.set_tooltip_text(Some(&crate::i18n::tr("tip_scan")));
+    { let w = scan_btn.clone(); retext.borrow_mut().push(Box::new(move || { w.set_label(&crate::i18n::tr("scan_btn")); w.set_tooltip_text(Some(&crate::i18n::tr("tip_scan"))); })); }
 
 
 
@@ -263,6 +266,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     actions.append(&resume_btn);
     actions.append(&del_btn);
     actions.append(&upload_btn);
+    actions.append(&scan_btn);
     actions.append(&refresh_btn);
     actions.append(&play_btn);
     actions.append(&transcode_btn);
@@ -431,6 +435,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     // 用 Arc<AtomicBool> 而非 Rc<Cell<_>>：标记需要随回调进入工作线程（Rc/Label 均 !Send）
     let refreshing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let transcoding = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let scanning = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     // 模型重建期间抑制 selected_notify 的自动触发
     let rebuilding_model = Rc::new(Cell::new(false));
 
@@ -1190,6 +1195,87 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let rect = gdk::Rectangle::new(x as i32, y as i32, 1, 1);
             ctx_r.set_pointing_to(Some(&rect));
             ctx_r.popup();
+        });
+    }
+
+    // ---------- 扫描入库（顺序扫描各媒体库 → 汇总 → 刷新列表） ----------
+    {
+        let base_s = base.clone();
+        let token_s = token.clone();
+        let tx_s = tx.clone();
+        let status_s = status.clone();
+        let scanning_s = scanning.clone();
+        scan_btn.connect_clicked(move |_| {
+            let server = base_s.borrow().clone();
+            if server.is_empty() {
+                status_s.set_text(&crate::i18n::tr("need_connect"));
+                return;
+            }
+            if scanning_s.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                status_s.set_text(&crate::i18n::tr("scan_busy"));
+                return;
+            }
+            let tok = token_s.borrow().clone();
+            let tx2 = tx_s.clone();
+            let scanning2 = scanning_s.clone();
+            std::thread::spawn(move || {
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|e| crate::i18n::trf("runtime_failed", &[&e.to_string()]));
+                let rt = match rt {
+                    Ok(r) => r,
+                    Err(e) => {
+                        let _ = tx2.send_blocking(UiMsg::Failed(e));
+                        scanning2.store(false, std::sync::atomic::Ordering::Relaxed);
+                        return;
+                    }
+                };
+                rt.block_on(async {
+                    match library::fetch_libraries(&server, &tok.clone().unwrap_or_default()).await {
+                        Ok(libs) if libs.is_empty() => {
+                            let _ = tx2.send_blocking(UiMsg::Status(crate::i18n::tr("no_libraries")));
+                        }
+                        Ok(libs) => {
+                            let (mut added_t, mut refreshed_t, mut skipped_t, mut fail) = (0u64, 0u64, 0u64, 0usize);
+                            for lib in &libs {
+                                let _ = tx2.send_blocking(UiMsg::Status(crate::i18n::trf(
+                                    "scan_running_fmt",
+                                    &[&lib.name],
+                                )));
+                                match library::scan_library(&server, &tok.clone().unwrap_or_default(), &lib.id).await {
+                                    Ok((a, r, s)) => {
+                                        added_t += a;
+                                        refreshed_t += r;
+                                        skipped_t += s;
+                                    }
+                                    Err(e) => {
+                                        fail += 1;
+                                        let _ = tx2.send_blocking(UiMsg::Failed(crate::i18n::trf(
+                                            "scan_lib_failed",
+                                            &[&lib.name, &e],
+                                        )));
+                                    }
+                                }
+                            }
+                            let _ = tx2.send_blocking(UiMsg::Status(crate::i18n::trf(
+                                "scan_done_fmt",
+                                &[&added_t.to_string(), &refreshed_t.to_string(), &skipped_t.to_string()],
+                            )));
+                            if fail == 0 {
+                                let _ = tx2.send_blocking(UiMsg::Refresh);
+                            }
+                        }
+                        Err(e) => {
+                            let _ = tx2.send_blocking(UiMsg::Failed(crate::i18n::trf(
+                                "fetch_libs_failed",
+                                &[&e],
+                            )));
+                        }
+                    }
+                });
+                scanning2.store(false, std::sync::atomic::Ordering::Relaxed);
+            });
         });
     }
 

@@ -162,6 +162,15 @@ pub fn init_table() {
         ("failed_prefix", ("失败：{}", "失敗：{}", "Failed: {}")),
         ("playing_fmt", ("正在用 mpv 播放：{}", "正在用 mpv 播放：{}", "Playing with mpv: {}")),
         ("playback_ended", ("播放结束", "播放結束", "Playback finished")),
+        // —— R15 扫描入库 ——
+        ("scan_btn", ("扫描入库", "掃描入庫", "Scan libraries")),
+        ("tip_scan", ("扫描各媒体库目录，把新文件登记进列表", "掃描各媒體庫目錄，把新檔案登記進列表", "Scan library folders to register new files")),
+        ("scan_busy", ("扫描已在进行中，请稍候", "掃描已在進行中，請稍候", "A scan is already running; wait a moment")),
+        ("scan_running_fmt", ("正在扫描 {} …", "正在掃描 {} …", "Scanning {} …")),
+        ("scan_lib_failed", ("扫描 {} 失败：{}", "掃描 {} 失敗：{}", "Scan {} failed: {}")),
+        ("scan_done_fmt", ("扫描完成：新增 {} / 刷新 {} / 跳过 {}", "掃描完成：新增 {} / 重新整理 {} / 跳過 {}", "Scan finished: {} added / {} refreshed / {} skipped")),
+        ("no_libraries", ("未配置媒体库，请先在服务端添加", "未配置媒體庫，請先在伺服器新增", "No libraries configured; add one on the server first")),
+        ("fetch_libs_failed", ("获取媒体库列表失败：{}", "取得媒體庫列表失敗：{}", "Failed to fetch libraries: {}")),
         ("mpv_failed", ("启动 mpv 失败：{}（请确认已安装 mpv 并加入 PATH）", "啟動 mpv 失敗：{}（請確認已安裝 mpv 並加入 PATH）", "Failed to launch mpv: {} (make sure mpv is installed and in PATH)")),
         // —— R6 媒体行右键：移动到分类 ——
         ("ctx_move_to", ("移动到分类", "移動到分類", "Move to category")),

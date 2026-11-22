@@ -165,6 +165,72 @@ pub async fn delete_category(base_url: &str, token: &str, id: &str) -> Result<()
     Ok(())
 }
 
+/// 媒体库（扫描根目录；客户端只读列表 + 触发扫描）
+pub struct MediaLibrary {
+    pub id: String,
+    pub name: String,
+}
+
+/// 拉取媒体库列表（GET /api/libraries）
+pub async fn fetch_libraries(base_url: &str, token: &str) -> Result<Vec<MediaLibrary>, String> {
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
+    let resp = client
+        .get(format!("{}/api/libraries", base_url))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| e.to_string())?;
+    let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    let empty = Vec::new();
+    let arr = json.as_array().unwrap_or(&empty);
+    let mut libs = Vec::new();
+    for v in arr {
+        let id = v.get("id").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+        let name = v
+            .get("name")
+            .and_then(|x| x.as_str())
+            .unwrap_or_default()
+            .to_string();
+        if !id.is_empty() {
+            libs.push(MediaLibrary { id, name });
+        }
+    }
+    Ok(libs)
+}
+
+/// 触发单库扫描（POST /api/libraries/{id}/scan，同步：服务端扫完返回计数）
+/// 返回 (added, refreshed, skipped)
+pub async fn scan_library(
+    base_url: &str,
+    token: &str,
+    library_id: &str,
+) -> Result<(u64, u64, u64), String> {
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
+    let resp = client
+        .post(format!(
+            "{}/api/libraries/{}/scan",
+            base_url,
+            urlencode_id(library_id)
+        ))
+        .bearer_auth(token)
+        .json(&serde_json::json!({}))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| e.to_string())?;
+    let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    let num = |k: &str| json.get(k).and_then(|x| x.as_u64()).unwrap_or(0);
+    Ok((num("added"), num("refreshed"), num("skipped")))
+}
+
+/// UUID 路径段直通（不含需转义字符）
+fn urlencode_id(s: &str) -> &str {
+    s
+}
+
 /// 移动媒体到分类（PUT /api/media/{id}；category_id 传空串 = 移出分类）
 pub async fn assign_category(
     base_url: &str,
