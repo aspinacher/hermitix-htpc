@@ -215,6 +215,7 @@ final class VisionEndpoints {
         if (name.contains("/") || name.contains("\\")) {
             throw new ApiException(ErrorCode.VALIDATION, "分类名不能含路径分隔符");
         }
+        requireSafeTagName(name); // csv 同款防护
         if (name.equals(cat.getName())) {
             e.response().json(200, cat);
             return;
@@ -482,6 +483,7 @@ final class VisionEndpoints {
         if (name == null || name.isBlank()) {
             throw new ApiException(ErrorCode.VALIDATION, "name 必填（v2 物理联动：图库名=父文件夹名）");
         }
+        requireSafeGalleryName(name); // 物理联动防护（同创建）
         gm.update(id, name, null);
         e.response().json(200, gm.findById(id));
     }
