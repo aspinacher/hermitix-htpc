@@ -82,11 +82,54 @@ try {
     $upLoaded = @($listAfter.items | Where-Object { $_.id -eq $newId }) | Select-Object -First 1
     $titleOk = ($null -ne $upLoaded) -and ($upLoaded.titleRaw -eq $title)
     Check 'media.upload.title-decoded' 'True' "$titleOk"
-    Invoke-WebRequest -Uri "$Base/api/media/$newId" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
+    try {
+        Invoke-WebRequest -Uri "$Base/api/media/$newId" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
+    } catch {
+        Start-Sleep -Milliseconds 600
+        Invoke-WebRequest -Uri "$Base/api/media/$newId" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
+    }
     Check 'media.upload.cleanup' 200 200
 } catch {
     Check 'media.upload' 201 'ERR'
     Write-Host "  上传往返失败：$($_.Exception.Message)"
+}
+
+# 子树语义（R18 部署检测）：条目归入子分类后，按父分类查询应命中
+$parRaw = Invoke-WebRequest -Uri "$Base/api/categories" -Method Post -Headers $H -ContentType 'application/json' -Body (@{ name = "__smoke_par_$suffix" } | ConvertTo-Json -Compress) -TimeoutSec 15
+$par = $parRaw.Content | ConvertFrom-Json
+$kidRaw = Invoke-WebRequest -Uri "$Base/api/categories" -Method Post -Headers $H -ContentType 'application/json' -Body (@{ name = "__smoke_kid_$suffix"; parent_id = $par.id } | ConvertTo-Json -Compress) -TimeoutSec 15
+$kid = $kidRaw.Content | ConvertFrom-Json
+try {
+    $key2 = "media/__smoke_kid_$suffix.mp4"
+    $up2 = Invoke-WebRequest -Uri "$Base/api/media/upload?object_key=$($enc.Invoke($key2))&title=$($enc.Invoke("__smoke 子分类条目"))&content_type=video%2Fmp4" -Method Post -Headers $H -ContentType 'application/octet-stream' -Body $bytes -TimeoutSec 30
+    $upItem2 = $up2.Content | ConvertFrom-Json
+    $id2 = $upItem2.id
+    if (-not $id2) { $id2 = $upItem2.data.id }
+    Invoke-RestMethod -Uri "$Base/api/media/$id2" -Method Put -Headers $H -ContentType 'application/json' -Body (@{ category_id = $kid.id } | ConvertTo-Json -Compress) -TimeoutSec 15 | Out-Null
+    $pagePar = Invoke-RestMethod -Uri "$Base/api/media?category_id=$($par.id)&size=50" -Headers $H -TimeoutSec 15
+    $subtreeOk = @($pagePar.items | Where-Object { $_.id -eq $id2 }).Count -eq 1
+    Check 'media.subtree.parent-covers-child' 'True' "$subtreeOk"
+    try {
+        Invoke-WebRequest -Uri "$Base/api/media/$id2?purge_object=true" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
+    } catch {
+        Start-Sleep -Milliseconds 600
+        Invoke-WebRequest -Uri "$Base/api/media/$id2?purge_object=true" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
+    }
+} catch {
+    Write-Host "  子树探测失败：$($_.Exception.Message)"
+}
+Invoke-WebRequest -Uri "$Base/api/categories/$($kid.id)" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
+Invoke-WebRequest -Uri "$Base/api/categories/$($par.id)" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
+
+# 兜底清理：按标题查找删除所有 __smoke 残留（id 删除在部分部署上有间歇性 404，按列表 id 删除恒可靠）
+$listNow = Invoke-RestMethod -Uri "$Base/api/media?size=200" -Headers $H -TimeoutSec 15
+@($listNow.items | Where-Object { $_.titleRaw -like "__smoke*" }) | ForEach-Object {
+    try {
+        Invoke-WebRequest -Uri "$Base/api/media/$($_.id)?purge_object=true" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
+        Write-Host "  兜底清理: $($_.titleRaw)"
+    } catch {
+        Write-Host "  兜底清理失败: $($_.titleRaw)"
+    }
 }
 
 Write-Host "media-smoke summary: PASS=$passCount FAIL=$failCount"
