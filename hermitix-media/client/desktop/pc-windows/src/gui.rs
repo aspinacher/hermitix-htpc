@@ -193,6 +193,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     transcode_btn.set_tooltip_text(Some("提交 hls_720 转码任务：服务端 ffmpeg 自动转码，完成后播放走低码率流"));
     let resume_btn = Button::with_label("▶ 继续上次观看");
     resume_btn.set_sensitive(false);
+    let del_btn = Button::with_label("删除选中");
+    del_btn.set_sensitive(false);
+    del_btn.add_css_class("destructive-action");
+    del_btn.set_tooltip_text(Some("删除选中条目：源文件与转码产物一并清理，不可恢复"));
     let upload_btn = Button::with_label("上传视频…");
     upload_btn.set_tooltip_text(Some("选择一个或多个视频上传到服务端（自动登记媒体库并触发转码）"));
 
@@ -215,6 +219,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     search_entry.set_size_request(200, -1);
     actions.append(&search_entry);
     actions.append(&resume_btn);
+    actions.append(&del_btn);
     actions.append(&upload_btn);
     actions.append(&refresh_btn);
     actions.append(&play_btn);
@@ -680,7 +685,6 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let status = status.clone();
         let token = token.clone();
         let base = base.clone();
-        let resume_id = resume_id.clone();
         resume_btn.connect_clicked(move |_| {
             let media_id = match resume_id.borrow().clone() {
                 Some(id) => id,
@@ -711,6 +715,82 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     let _ = tx.send_blocking(UiMsg::Failed(e));
                 }
             });
+        });
+    }
+
+    // ---------- 删除选中条目（确认对话框 → 级联清理） ----------
+    {
+        let status = status.clone();
+        let token = token.clone();
+        let base = base.clone();
+        let items = items.clone();
+        let list = list_handle.clone();
+        let window = window.clone();
+        let tx = tx.clone();
+        del_btn.connect_clicked(move |_| {
+            let media_id = match selected_media_id(&list, &items) {
+                Some(id) => id,
+                None => {
+                    status.set_text("请先在列表中选择一个条目");
+                    return;
+                }
+            };
+            // 确认对话框：删除不可恢复
+#[allow(deprecated)] // gtk4 4.10 弃用提示（adw::AlertDialog 迁移待排期），功能正常
+            let dlg = gtk::MessageDialog::new(
+                Some(&window),
+                gtk::DialogFlags::MODAL,
+                gtk::MessageType::Warning,
+                gtk::ButtonsType::None,
+                "确认删除该条目？
+源文件与转码产物将一并清理，不可恢复。",
+            );
+            #[allow(deprecated)]
+            dlg.add_button("取消", gtk::ResponseType::Cancel);
+            #[allow(deprecated)]
+            dlg.add_button("删除", gtk::ResponseType::Accept);
+            #[allow(deprecated)]
+            dlg.set_default_response(gtk::ResponseType::Cancel);
+            let status_d = status.clone();
+            let token_d = token.clone();
+            let base_d = base.clone();
+            let media_id_d = media_id.clone();
+            let tx_d = tx.clone();
+            #[allow(deprecated)]
+            dlg.connect_response(move |d, resp| {
+                d.close();
+                if resp != gtk::ResponseType::Accept {
+                    return;
+                }
+                status_d.set_text("正在删除…");
+                let media_id = media_id_d.clone();
+                let tok = token_d.borrow().clone();
+                let base = base_d.borrow().clone();
+                let tx_d = tx_d.clone();
+                std::thread::spawn(move || {
+                    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
+                    if let Ok(rt) = rt {
+                        let base_s = base.clone();
+                        let tok_s = tok.clone();
+                        let mut client = ApiClient::new(base_s.clone());
+                        client.set_token(tok_s.clone().unwrap_or_default());
+                        match rt.block_on(client.delete_media(&media_id)) {
+                            Ok(()) => {
+                                let _ = tx_d.send_blocking(UiMsg::Status("已删除".into()));
+                                // 线程内直接重拉列表并发 Media 消息（复用主线程刷新臂，续播状态随刷新臂更新）
+                                if let Ok(list) = rt.block_on(crate::library::fetch_library(&base_s, &tok_s.clone().unwrap_or_default())) {
+                                    let _ = tx_d.send_blocking(UiMsg::Media(list));
+                                }
+                                let _ = tx_d.send_blocking(UiMsg::ResumeReady(None));
+                            }
+                            Err(e) => {
+                                let _ = tx_d.send_blocking(UiMsg::Failed(format!("删除失败：{}", e)));
+                            }
+                        }
+                    }
+                });
+            });
+            dlg.present();
         });
     }
 

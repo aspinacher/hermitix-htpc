@@ -161,6 +161,22 @@ impl ApiClient {
             })
             .collect())
     }
+    /// 删除媒体（purge_object=true：同时删源文件与转码产物）
+    pub async fn delete_media(&self, media_id: &str) -> Result<(), String> {
+        let req = self
+            .client
+            .delete(format!(
+                "{}/api/media/{}?purge_object=true",
+                self.base_url, media_id
+            ));
+        let req = match &self.token {
+            Some(t) => req.bearer_auth(t),
+            None => req,
+        };
+        req.send().await.map_err(|e| e.to_string())?.error_for_status().map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     /// EN/CL-2：POST /api/media/upload —— raw body 中转上传（服务端负责入库与登记）
     pub async fn upload(
         &self,
