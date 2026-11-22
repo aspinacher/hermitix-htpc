@@ -250,3 +250,21 @@ fn urlencode(s: &str) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::urlencode;
+
+    #[test]
+    fn urlencode_passthrough_safe_ascii() {
+        // '/' 不在安全集内（按 RFC 3986 编码为 %2F）——服务端解码后才是 media/ 前缀
+        assert_eq!(urlencode("media/1-abc_123.mp4"), "media%2F1-abc_123.mp4");
+    }
+
+    #[test]
+    fn urlencode_encodes_space_cjk_and_reserved() {
+        assert_eq!(urlencode("电影 猫"), "%E7%94%B5%E5%BD%B1%20%E7%8C%AB");
+        assert_eq!(urlencode("a&b=c#d"), "a%26b%3Dc%23d");
+        assert_eq!(urlencode("a+b"), "a%2Bb");
+    }
+}

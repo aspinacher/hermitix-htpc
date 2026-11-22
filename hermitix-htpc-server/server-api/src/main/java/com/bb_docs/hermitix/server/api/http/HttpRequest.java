@@ -40,7 +40,7 @@ public record HttpRequest(
         return new String(body, StandardCharsets.UTF_8);
     }
 
-    /** query 字符串拆为 map（简单分段，插件复杂解析自行处理）。 */
+    /** query 字符串拆为 map：按 UTF-8 解码 %XX（客户端按字节编码；键值统一解码，非法序列原样保留）。 */
     public Map<String, String> queryParams() {
         Map<String, String> out = new LinkedHashMap<>();
         if (query == null || query.isEmpty()) {
@@ -49,11 +49,20 @@ public record HttpRequest(
         for (String kv : query.split("&")) {
             int i = kv.indexOf('=');
             if (i > 0) {
-                out.put(kv.substring(0, i), kv.substring(i + 1));
+                out.put(decode(kv.substring(0, i)), decode(kv.substring(i + 1)));
             } else {
-                out.put(kv, "");
+                out.put(decode(kv), "");
             }
         }
         return out;
+    }
+
+    /** %XX 按 UTF-8 解码；URLDecoder 会把字面 '+' 转空格（表单语义，客户端对 '+' 编码为 %2B 不受影响）；非法序列原样返回 */
+    private static String decode(String raw) {
+        try {
+            return java.net.URLDecoder.decode(raw, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException malformed) {
+            return raw;
+        }
     }
 }
