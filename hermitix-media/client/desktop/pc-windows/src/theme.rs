@@ -55,8 +55,18 @@ button:hover {{ background: {hover}; }}
 entry {{ color: {input_ink}; font-size: 16px; padding: 11px 12px; min-height: 40px; background: {input_bg}; caret-color: {accent_btn}; }}
 entry:focus {{ border-color: {accent_btn}; }}
 headerbar {{ background: {card}; color: {ink}; }}
-listbox, listboxrow {{ background: {card}; color: {ink}; }}
-listboxrow:hover {{ background: {hover}; }}
+/* GTK4 节点名：GtkListBox=list，行=row（listbox/listboxrow 匹配不到节点，白底白字根因） */
+list, row {{ background: {card}; color: {ink}; }}
+row:hover {{ background: {hover}; }}
+row:selected {{ background: {accent_btn}; color: #ffffff; }}
+row:selected label {{ color: #ffffff; }}
+row:selected .item-meta {{ color: rgba(255, 255, 255, 0.85); }}
+flowbox {{ background: {card}; }}
+flowboxchild {{ background: transparent; }}
+.cover-placeholder {{ background: {input_bg}; border: 1px solid {border}; border-radius: 6px; }}
+.cover-icon {{ font-size: 28px; opacity: 0.6; }}
+.item-title {{ font-weight: 700; font-size: 15px; }}
+.item-meta {{ font-size: 13px; color: {ink3}; }}
 scrolledwindow, viewport {{ background-color: {card}; color: {ink}; }}
 /* 登录页：全窗口左右分栏 */
 .brand-pane {{ background: {pane}; }}

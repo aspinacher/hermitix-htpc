@@ -61,6 +61,8 @@ impl LibraryPage {
             icon.add_css_class("cover-icon");
             icon.set_halign(gtk4::Align::Center);
             icon.set_valign(gtk4::Align::Center);
+            // GTK4 Box 子项默认按自然高度靠顶排：vexpand 拿满剩余高度后 valign Center 才能垂直居中
+            icon.set_vexpand(true);
             cover.append(&icon);
             h.append(&cover);
             // 标题 + 元数据（时长/大小）
@@ -80,11 +82,8 @@ impl LibraryPage {
             }
             if let Some(sz) = item.file_size {
                 if sz > 0 {
-                    let mb = sz as f64 / 1048576.0;
-                    if mb >= 1024.0 {
-                        parts.push(format!("{:.1} GB", mb / 1024.0));
-                    } else {
-                        parts.push(format!("{:.0} MB", mb));
+                    if let Some(s) = format_size(sz) {
+                        parts.push(s);
                     }
                 }
             }
@@ -133,5 +132,41 @@ impl LibraryPage {
         if let Some(row) = self.list.row_at_index(index) {
             self.list.remove(&row);
         }
+    }
+}
+
+/// 字节数转可读大小：B/KB/MB/GB 自动换档（测试库里有几十字节的占位文件，直接按 MB 舍入会显示成 0 MB）
+fn format_size(sz: i64) -> Option<String> {
+    if sz <= 0 {
+        return None;
+    }
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let b = sz as f64;
+    if b < KB {
+        Some(format!("{} B", sz))
+    } else if b < MB {
+        Some(format!("{:.0} KB", b / KB))
+    } else if b < GB {
+        Some(format!("{:.1} MB", b / MB))
+    } else {
+        Some(format!("{:.2} GB", b / GB))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_size;
+
+    #[test]
+    fn size_formats_all_tiers() {
+        assert_eq!(format_size(29).as_deref(), Some("29 B"));
+        assert_eq!(format_size(512).as_deref(), Some("512 B"));
+        assert_eq!(format_size(1024).as_deref(), Some("1 KB"));
+        assert_eq!(format_size(52_428_800).as_deref(), Some("50.0 MB"));
+        assert_eq!(format_size(2_147_483_648).as_deref(), Some("2.00 GB"));
+        assert_eq!(format_size(0), None);
+        assert_eq!(format_size(-5), None);
     }
 }

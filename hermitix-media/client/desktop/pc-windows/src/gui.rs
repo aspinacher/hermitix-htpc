@@ -96,10 +96,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     login_card.set_hexpand(true);
     login_card.set_halign(gtk::Align::Fill);
 
-    let form_title = Label::new(Some("登录你的媒体库"));
+    let form_title = Label::new(Some(&crate::i18n::tr("form_title")));
     form_title.add_css_class("form-title");
     form_title.set_xalign(0.0);
-    let server_label = Label::with_mnemonic("服务端地址");
+    let server_label = Label::with_mnemonic(&crate::i18n::tr("server_addr"));
     server_label.add_css_class("field-label");
     server_label.set_xalign(0.0);
     let user_label = Label::with_mnemonic("用户名");
@@ -109,9 +109,9 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     pass_label.add_css_class("field-label");
     pass_label.set_xalign(0.0);
 
-    let login_btn = Button::with_label("登 录");
+    let login_btn = Button::with_label(&crate::i18n::tr("login_btn"));
     login_btn.add_css_class("primary-btn");
-    let pair_btn = Button::with_label("使用扫码配对登录");
+    let pair_btn = Button::with_label(&crate::i18n::tr("pair_link"));
     pair_btn.add_css_class("hint-label");
     pair_btn.set_has_frame(false);
     let login_status = Label::new(Some(""));
@@ -147,15 +147,15 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     login_card.append(&login_status);
 
     let stack = Stack::new();
-    stack.set_vhomogeneous(false);
+    stack.set_vhomogeneous(true);
     stack.set_hhomogeneous(true);
 
     let connect_btn = Button::with_label("扫码配对(备用)");
-    let refresh_btn = Button::with_label("刷新列表");
+    let refresh_btn = Button::with_label(&crate::i18n::tr("refresh_btn"));
     refresh_btn.set_sensitive(false);
     refresh_btn.set_tooltip_text(Some("重新拉取媒体列表（F5）"));
 
-    let status = Label::new(Some("未连接"));
+    let status = Label::new(Some(&crate::i18n::tr("not_connected")));
     status.set_xalign(0.0);
     status.set_wrap(true);
     status.set_selectable(true);
@@ -182,14 +182,50 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     sidebar.set_size_request(210, -1);
     sidebar.set_sensitive(false);
 
+    // ＋ 新建分类：MenuButton 弹出小表单（父级可选 + 名称）；走服务端 POST /api/categories
+    let add_cat_btn = gtk::MenuButton::new();
+    add_cat_btn.set_label(&crate::i18n::tr("add_cat_btn"));
+    add_cat_btn.set_always_show_arrow(false);
+    add_cat_btn.set_sensitive(false); // 分类树加载后启用（见 UiMsg::Categories）
+    let add_cat_pop = gtk::Popover::new();
+    let cat_box = GtkBox::new(gtk::Orientation::Vertical, 6);
+    cat_box.set_margin_top(10);
+    cat_box.set_margin_bottom(10);
+    cat_box.set_margin_start(12);
+    cat_box.set_margin_end(12);
+    cat_box.append(&Label::new(Some(&crate::i18n::tr("cat_parent_label"))));
+    // DropDown+StringList：ComboBoxText 自 GTK 4.10 起废弃（维持零警告纪律）
+    let cat_none_label = crate::i18n::tr("cat_parent_none");
+    let cat_parent = gtk::DropDown::from_strings(&[cat_none_label.as_str()]);
+    cat_box.append(&cat_parent);
+    cat_box.append(&Label::new(Some(&crate::i18n::tr("cat_name_label"))));
+    let cat_name = gtk::Entry::new();
+    cat_name.set_placeholder_text(Some(&crate::i18n::tr("cat_name_ph")));
+    cat_name.set_width_chars(18);
+    cat_box.append(&cat_name);
+    let cat_submit = Button::with_label(&crate::i18n::tr("cat_submit"));
+    cat_submit.add_css_class("primary-btn");
+    cat_box.append(&cat_submit);
+    let cat_hint = Label::new(Some(""));
+    cat_hint.add_css_class("hint-label");
+    cat_hint.set_wrap(true);
+    cat_box.append(&cat_hint);
+    add_cat_pop.set_child(Some(&cat_box));
+    add_cat_btn.set_popover(Some(&add_cat_pop));
+
+    // 侧边栏列：分类树（占满高度）+ 新建分类按钮
+    let sidebar_col = GtkBox::new(gtk::Orientation::Vertical, 4);
+    sidebar_col.append(&sidebar);
+    sidebar_col.append(&add_cat_btn);
+
     let hint = Label::new(Some("提示：选中条目后可播放（外部 mpv）或提交转码（720p 转码）。"));
     hint.set_xalign(0.0);
     hint.set_wrap(true);
 
-    let play_btn = Button::with_label("播放选中");
+    let play_btn = Button::with_label(&crate::i18n::tr("play_btn"));
     play_btn.set_sensitive(false);
     play_btn.set_tooltip_text(Some("用 mpv 播放选中的视频；有转码产物时自动播 720p 流"));
-    let transcode_btn = Button::with_label("转码选中 (720p)");
+    let transcode_btn = Button::with_label(&crate::i18n::tr("transcode_btn"));
     transcode_btn.set_tooltip_text(Some("提交 hls_720 转码任务：服务端 ffmpeg 自动转码，完成后播放走低码率流"));
     let resume_btn = Button::with_label("▶ 继续上次观看");
     resume_btn.set_sensitive(false);
@@ -197,14 +233,14 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     del_btn.set_sensitive(false);
     del_btn.add_css_class("destructive-action");
     del_btn.set_tooltip_text(Some("删除选中条目：源文件与转码产物一并清理，不可恢复"));
-    let upload_btn = Button::with_label("上传视频…");
+    let upload_btn = Button::with_label(&crate::i18n::tr("upload_btn"));
     upload_btn.set_tooltip_text(Some("选择一个或多个视频上传到服务端（自动登记媒体库并触发转码）"));
 
 
 
     // 左侧分类树 + 右侧媒体列表（刷新按钮与播放/转码放同一行）
     let content = GtkBox::new(gtk::Orientation::Horizontal, 10);
-    content.append(&sidebar);
+    content.append(&sidebar_col);
     content.append(page.widget());
 
     let actions = GtkBox::new(gtk::Orientation::Horizontal, 6);
@@ -299,16 +335,16 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     brand_title.add_css_class("brand-title");
     brand_title.set_xalign(0.0);
     brand_title.set_justify(gtk::Justification::Left);
-    let brand_tag = Label::new(Some("家庭媒体中心 · 桌面端"));
+    let brand_tag = Label::new(Some(&crate::i18n::tr("app_tagline")));
     brand_tag.add_css_class("brand-tag");
     brand_tag.set_xalign(0.0);
-    let feat1 = Label::new(Some("✓  影片 / 音乐 / 图片 / 图书 / 文档 五域一体"));
+    let feat1 = Label::new(Some(&format!("✓  {}", crate::i18n::tr("feat_domains"))));
     feat1.add_css_class("brand-feat");
     feat1.set_xalign(0.0);
-    let feat2 = Label::new(Some("✓  本地局域网直连，数据完全自持"));
+    let feat2 = Label::new(Some(&format!("✓  {}", crate::i18n::tr("feat_lan"))));
     feat2.add_css_class("brand-feat");
     feat2.set_xalign(0.0);
-    let feat3 = Label::new(Some("✓  上传 · 转码 · 播放 全链路桌面体验"));
+    let feat3 = Label::new(Some(&format!("✓  {}", crate::i18n::tr("feat_chain"))));
     feat3.add_css_class("brand-feat");
     feat3.set_xalign(0.0);
     brand.append(&brand_title);
@@ -350,8 +386,9 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     window.set_titlebar(Some(&header));
     header.pack_start(&search_entry);
     header.pack_end(&account_btn);
-    header.pack_start(&search_entry);
-    header.pack_end(&account_btn);
+    // 登录页隐藏 HeaderBar 子元素（搜索/账号菜单仅主界面有意义；登录成功后 set_visible(true)）
+    search_entry.set_visible(false);
+    account_btn.set_visible(false);
 
     // ---------- 共享状态（仅主线程访问，短借用） ----------
     let items: Rc<RefCell<Vec<MediaItem>>> = Rc::new(RefCell::new(Vec::new()));
@@ -388,6 +425,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let rebuilding_model = rebuilding_model.clone();
         let login_status_loop = login_status.clone();
         let server_entry_loop = server_entry.clone();
+        let search_entry_loop = search_entry.clone();
+        let account_btn_loop = account_btn.clone();
+        let cat_parent_loop = cat_parent.clone();
+        let add_cat_btn_loop = add_cat_btn.clone();
         let stack_loop = stack.clone();
         let page_loop = page.clone();
         let search_filter_loop = search_filter.clone();
@@ -408,6 +449,13 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         // B2 记住我：token/server 持久化，下次启动自动登录
                         cache::remember_token(&value);
                         cache::remember_server(&server_entry_loop.text().trim());
+                        // 手动登录直达主界面（此前缺失：登录后滞留登录页）+ 显示标题栏搜索/账号 + 拉取列表
+                        stack_loop.set_visible_child_name("main");
+                        search_entry_loop.set_visible(true);
+                        account_btn_loop.set_visible(true);
+                        refresh_btn.emit_clicked();
+                        // 分类树此前只在扫码流程加载：账密登录/自动登录侧边栏永远空白——登录即拉取
+                        spawn_categories(base_msg.borrow().clone(), Some(value.clone()), tx_msg.clone());
                     }
                     UiMsg::LoginFailed(text) => login_status_loop.set_text(&text),
                     UiMsg::SessionExpired => {
@@ -415,8 +463,11 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         cache::clear_token();
                         *token.borrow_mut() = None;
                         pair_hint.set_text("");
-                        login_status_loop.set_text("登录已过期，请重新登录");
+                        login_status_loop.set_text(&crate::i18n::tr("login_expired"));
                         stack_loop.set_visible_child_name("login");
+                        // 回登录页同时隐藏标题栏搜索/账号（与登录页约定一致）
+                        search_entry_loop.set_visible(false);
+                        account_btn_loop.set_visible(false);
                     }
                     UiMsg::PairHint(text) => pair_hint.set_text(&text),
                     UiMsg::PairQr { rgba, size } => {
@@ -434,6 +485,12 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     UiMsg::Categories(cats) => {
                         // 展开为树：父在前、子缩进；重建期间守卫住选中信号
                         let tree = library::flatten_categories(&cats);
+                        // 记住重建前选中的分类（重建后恢复，避免选中态跳回"全部"而列表仍是旧分类）
+                        let prev_id = category_list
+                            .selected_row()
+                            .map(|r| r.index())
+                            .filter(|i| *i >= 0)
+                            .and_then(|i| category_ids.borrow().get(i as usize).cloned());
                         rebuilding_model.set(true);
                         while let Some(child) = category_list.first_child() {
                             category_list.remove(&child);
@@ -445,12 +502,25 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                             category_list.append(&sidebar_row(&label));
                             ids.push(node.id.clone());
                         }
+                        // 重建后恢复到重建前选中的分类（找不到则回落"全部"）
+                        let restore_idx = prev_id
+                            .and_then(|pid| ids.iter().position(|x| x == &pid))
+                            .unwrap_or(0);
                         *category_ids.borrow_mut() = ids;
-                        if let Some(first) = category_list.row_at_index(0) {
-                            category_list.select_row(Some(&first));
+                        // 同步"新建分类"弹层的父级下拉（索引与 category_ids 对齐：0=无父级）
+                        let mut cat_items = vec![crate::i18n::tr("cat_parent_none")];
+                        for node in &tree {
+                            cat_items.push(format!("{}{}", "　".repeat(node.depth), node.name));
+                        }
+                        let cat_strs: Vec<&str> = cat_items.iter().map(|s| s.as_str()).collect();
+                        cat_parent_loop.set_model(Some(&gtk::StringList::new(&cat_strs)));
+                        cat_parent_loop.set_selected(0);
+                        if let Some(row) = category_list.row_at_index(restore_idx as i32) {
+                            category_list.select_row(Some(&row));
                         }
                         rebuilding_model.set(false);
                         sidebar.set_sensitive(true);
+                        add_cat_btn_loop.set_sensitive(true);
                     }
                     UiMsg::Media(list) => {
                         // U6：搜索过滤（titleRaw 不含关键词的隐藏）
@@ -631,10 +701,69 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
             let cid = category_ids.borrow().get(idx).cloned().flatten();
             let access_token = token.borrow().clone();
             refreshing.store(true, std::sync::atomic::Ordering::Relaxed);
-            status.set_text("正在刷新列表…");
+            status.set_text(&crate::i18n::tr("refreshing"));
             spawn_refresh(server, access_token, cid, tx.clone(), {
                 let refreshing = refreshing.clone();
                 move || refreshing.store(false, std::sync::atomic::Ordering::Relaxed)
+            });
+        });
+    }
+
+    // ---------- 新建分类（侧边栏 ＋ 按钮 → 弹层表单 → POST /api/categories） ----------
+    {
+        let base = base.clone();
+        let token = token.clone();
+        let tx = tx.clone();
+        let name_e = cat_name.clone();
+        let parent_c = cat_parent.clone();
+        let hint = cat_hint.clone();
+        let pop = add_cat_pop.clone();
+        cat_submit.connect_clicked(move |_| {
+            let name = name_e.text().trim().to_string();
+            if name.is_empty() {
+                hint.set_text(&crate::i18n::tr("cat_name_required"));
+                return;
+            }
+            let server = base.borrow().clone();
+            if server.is_empty() {
+                hint.set_text(&crate::i18n::tr("cat_need_login"));
+                return;
+            }
+            let access_token = token.borrow().clone();
+            // 父级下拉索引与 category_ids 对齐（0=无父级；DropDown.selected() 恒有效）
+            let parent_id = category_ids
+                .borrow()
+                .get(parent_c.selected() as usize)
+                .cloned()
+                .flatten();
+            pop.popdown();
+            name_e.set_text("");
+            hint.set_text("");
+            let tx2 = tx.clone();
+            std::thread::spawn(move || {
+                let result = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map_err(|e| format!("创建运行时失败：{}", e))
+                    .and_then(|rt| {
+                        rt.block_on(library::create_category(
+                            &server,
+                            access_token.as_deref().unwrap_or_default(),
+                            &name,
+                            parent_id.as_deref(),
+                        ))
+                        .map_err(|e| e.to_string())
+                    });
+                match result {
+                    Ok(()) => {
+                        let _ = tx2.send_blocking(UiMsg::Status(crate::i18n::trf("cat_created", &[&name])));
+                        // 重建侧边栏（复用 Categories 通道与下拉同步逻辑）
+                        spawn_categories(server, access_token, tx2);
+                    }
+                    Err(e) => {
+                        let _ = tx2.send_blocking(UiMsg::Failed(crate::i18n::trf("cat_create_failed", &[&e])));
+                    }
+                }
             });
         });
     }
@@ -937,7 +1066,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                 status.set_text("尚未登录，无法上传");
                 return;
             }
-            status.set_text("请选择要上传的视频文件…");
+            status.set_text(&crate::i18n::tr("pick_video"));
             let dialog = gtk::FileDialog::new();
             dialog.set_title("选择要上传的视频");
             let filter = gtk::FileFilter::new();
@@ -989,11 +1118,9 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                 .file_name()
                                 .map(|n| n.to_string_lossy().to_string())
                                 .unwrap_or_else(|| "video.mp4".to_string());
-                            let _ = tx3.send_blocking(UiMsg::Status(format!(
-                                "正在上传 {}/{}：{} …",
-                                idx + 1,
-                                total,
-                                name
+                            let _ = tx3.send_blocking(UiMsg::Status(crate::i18n::trf(
+                                "uploading",
+                                &[&(idx + 1).to_string(), &total.to_string(), &name],
                             )));
                             let ts = std::time::SystemTime::now()
                                 .duration_since(std::time::UNIX_EPOCH)
@@ -1029,18 +1156,17 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                     last_list = list;
                                 }
                                 Err(e) => {
-                                    let _ = tx3.send_blocking(UiMsg::Failed(format!(
-                                        "上传失败：{}：{}",
-                                        name, e
+                                    let _ = tx3.send_blocking(UiMsg::Failed(crate::i18n::trf(
+                                        "upload_failed",
+                                        &[&name, &e],
                                     )));
                                 }
                             }
                         }
                         if ok_cnt > 0 {
-                            let _ = tx3.send_blocking(UiMsg::Status(format!(
-                                "上传完成 {}/{} 个文件",
-                                ok_cnt,
-                                total
+                            let _ = tx3.send_blocking(UiMsg::Status(crate::i18n::trf(
+                                "upload_done",
+                                &[&ok_cnt.to_string(), &total.to_string()],
                             )));
                             let _ = tx3.send_blocking(UiMsg::Media(last_list));
                         }
@@ -1064,8 +1190,17 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         *token.borrow_mut() = Some(saved_token);
         *base.borrow_mut() = server_entry.text().trim().to_string();
         stack.set_visible_child_name("main");
-        status.set_text("已自动登录（使用记住的凭据）");
+        // 自动登录直达主界面：标题栏搜索/账号一并显示（与手动登录路径一致）
+        search_entry.set_visible(true);
+        account_btn.set_visible(true);
+        status.set_text(&crate::i18n::tr("auto_logged_in"));
         refresh_btn.emit_clicked();
+        // 自动登录同样拉取分类树（此前只拉媒体列表，侧边栏空白）
+        spawn_categories(
+            server_entry.text().trim().to_string(),
+            Some(cache::last_token().unwrap_or_default()),
+            tx.clone(),
+        );
     }
 
 
@@ -1324,7 +1459,7 @@ fn spawn_refresh(
             });
         match result {
             Ok(list) => {
-                let _ = tx.send_blocking(UiMsg::Status(format!("列表已刷新，共 {} 条", list.len())));
+                let _ = tx.send_blocking(UiMsg::Status(crate::i18n::trf("list_refreshed", &[&list.len().to_string()])));
                 let _ = tx.send_blocking(UiMsg::Media(list));
             }
             Err(e) => {
@@ -1336,6 +1471,31 @@ fn spawn_refresh(
             }
         }
         on_done();
+    });
+}
+
+/// 拉取分类树（有限任务：单次请求后线程退出；失败只记状态不弹错误——分类加载失败不应挡住媒体列表）
+fn spawn_categories(server: String, token: Option<String>, tx: async_channel::Sender<UiMsg>) {
+    std::thread::spawn(move || {
+        let result = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| format!("创建 tokio 运行时失败：{}", e))
+            .and_then(|rt| {
+                rt.block_on(async {
+                    library::fetch_categories(&server, &token.unwrap_or_default())
+                        .await
+                        .map_err(|e| crate::i18n::trf("cat_fetch_failed", &[&e.to_string()]))
+                })
+            });
+        match result {
+            Ok(cats) => {
+                let _ = tx.send_blocking(UiMsg::Categories(cats));
+            }
+            Err(e) => {
+                let _ = tx.send_blocking(UiMsg::Status(e));
+            }
+        }
     });
 }
 

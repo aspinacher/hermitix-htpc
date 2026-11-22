@@ -125,6 +125,30 @@ pub async fn fetch_categories(base_url: &str, token: &str) -> Result<Vec<Categor
     Ok(resp.json::<Vec<Category>>().await?)
 }
 
+/// 新建分类（可选父级）。服务端 POST /api/categories：201 返回裸对象（无 code/data 包装）
+pub async fn create_category(
+    base_url: &str,
+    token: &str,
+    name: &str,
+    parent_id: Option<&str>,
+) -> Result<(), reqwest::Error> {
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
+    let mut body = serde_json::json!({ "name": name });
+    if let Some(p) = parent_id {
+        if !p.is_empty() {
+            body["parent_id"] = serde_json::json!(p);
+        }
+    }
+    client
+        .post(format!("{}/api/categories", base_url))
+        .bearer_auth(token)
+        .json(&body)
+        .send()
+        .await?
+        .error_for_status()?;
+    Ok(())
+}
+
 /// 分页拉取媒体列表（可按分类过滤；category_id 传 None 时返回全部分类下条目）
 pub async fn fetch_media(
     base_url: &str,
