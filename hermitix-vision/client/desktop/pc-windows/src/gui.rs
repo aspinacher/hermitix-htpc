@@ -3303,12 +3303,23 @@ fn drag_state_end(st: &AppState, dx: f64, dy: f64) {
         st.viewer.borrow_mut().pending_region = None;
         st.ui.hint.set_text(&tr("whole_anno_hint"));
     } else {
-        let region = (
+        let region_disp = (
             (x0 / disp_w).clamp(0.0, 1.0),
             (y0 / disp_h).clamp(0.0, 1.0),
             ((x1 - x0) / disp_w).clamp(0.01, 1.0),
             ((y1 - y0) / disp_h).clamp(0.01, 1.0),
         );
+        // 旋转视图坐标 → 原图归一化坐标（逆变换；批注永久存原图口径）
+        let rot = st.viewer.borrow().rotation;
+        let (rw_, rh_) = (disp_w, disp_h);
+        let _ = (rw_, rh_);
+        let region = match rot {
+            90 => (region_disp.1, 1.0 - region_disp.0 - region_disp.2, region_disp.3, region_disp.2),
+            180 => (1.0 - region_disp.0 - region_disp.2, 1.0 - region_disp.1 - region_disp.3, region_disp.2, region_disp.3),
+            270 => (1.0 - region_disp.1 - region_disp.3, region_disp.0, region_disp.3, region_disp.2),
+            _ => region_disp,
+        };
+        let region = (region.0.clamp(0.0, 1.0), region.1.clamp(0.0, 1.0), region.2.clamp(0.01, 1.0), region.3.clamp(0.01, 1.0));
         st.viewer.borrow_mut().pending_region = Some(region);
         st.viewer.borrow_mut().editing = None;
         st.ui.hint.set_text(&format!(
