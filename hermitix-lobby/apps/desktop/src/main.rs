@@ -37,6 +37,25 @@ fn main() -> adw::glib::ExitCode {
             fn pid_alive(pid: u32) -> bool {
                 unsafe { !OpenProcess(0x1000, 0, pid).is_null() } // PROCESS_QUERY_LIMITED_INFORMATION
             }
+            fn already_running_summon() {
+                // B3 增强：唤起已运行实例主窗（恢复+前置）；失败回退提示框
+                #[link(name = "user32")]                extern "system" {
+                    fn FindWindowW(cls: *const u16, title: *const u16) -> *mut std::ffi::c_void;
+                    fn ShowWindow(h: *mut std::ffi::c_void, cmd: i32) -> i32;
+                    fn SetForegroundWindow(h: *mut std::ffi::c_void) -> i32;
+                }
+                unsafe {
+                    let mut title: Vec<u16> = "Hermitix Lobby".encode_utf16().collect();
+                    title.push(0); // NUL 终止
+                    let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+                    if !hwnd.is_null() {
+                        ShowWindow(hwnd, 9); // SW_RESTORE
+                        SetForegroundWindow(hwnd);
+                        return;
+                    }
+                }
+                already_running_msg();
+            }
             fn already_running_msg() {
                 let msg: Vec<u16> = "hermitix-lobby 已在运行\0".encode_utf16().collect();
                 let cap: Vec<u16> = "提示\0".encode_utf16().collect();
@@ -56,13 +75,13 @@ fn main() -> adw::glib::ExitCode {
                         .map(pid_alive)
                         .unwrap_or(true);
                     if holder_alive {
-                        already_running_msg();
+                        already_running_summon();
                         return adw::glib::ExitCode::SUCCESS;
                     }
                     let _ = std::fs::remove_file(&lock_path);
                     match try_open() {
                         Ok(f) => f,
-                        Err(_) => { already_running_msg(); return adw::glib::ExitCode::SUCCESS; }
+                        Err(_) => { already_running_summon(); return adw::glib::ExitCode::SUCCESS; }
                     }
                 }
             };
