@@ -366,6 +366,7 @@ impl AppState {
         // 自审：仅显示文件名（object_key 的 UUID 目录前缀是噪音）
         self.ui.file_label.set_text(photo.object_key.rsplit('/').next().unwrap_or(&photo.object_key));
         self.ui.hint.set_text(&tr("viewer_hint"));
+        self.set_window_photo_title(&photo.object_key);
         self.load_texture_from_cache(&photo.id);
         self.stack.set_visible_child_name("viewer");
         if let Some(client) = self.client.borrow().clone() {
@@ -381,6 +382,14 @@ impl AppState {
         }
         self.refresh_anno_list();
         self.reposition_boxes();
+    }
+
+    /// 窗口标题：当前照片文件名（查看器打开时）
+    fn set_window_photo_title(&self, object_key: &str) {
+        if let Some(w) = main_window(self) {
+            let fname = object_key.rsplit('/').next().unwrap_or(object_key).to_string();
+            w.set_title(Some(&format!("{} — Hermitix Vision", fname)));
+        }
     }
 
     fn close_viewer(&self) {
@@ -523,6 +532,7 @@ impl AppState {
             self.viewer.borrow_mut().current_id = photo.id.clone();
             self.ui.file_label.set_text(photo.object_key.rsplit('/').next().unwrap_or(&photo.object_key));
             self.ui.hint.set_text(&tr("viewer_hint"));
+        self.set_window_photo_title(&photo.object_key);
             self.refresh_anno_list();
             self.reposition_boxes();
             if !self.load_texture_from_cache(&photo.id) {
