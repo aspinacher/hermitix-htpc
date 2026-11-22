@@ -625,9 +625,18 @@ final class VisionEndpoints {
     }
 
     private static void deleteAlbum(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "album id");
         AlbumMapper mapper = c.data().mapper(AlbumMapper.class);
+        com.bb_docs.hermitix.vision.model.Album album = mapper.findById(id);
+        if (album == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在: " + id);
+        }
+        // 自审：授权校验补齐（原缺口：任意认证用户可删任意相册；相册为创建者私有）
+        if (!userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "仅创建者可删除相册");
+        }
         mapper.deletePhotos(id);
         mapper.delete(id);
         e.response().noContent();
@@ -704,12 +713,16 @@ final class VisionEndpoints {
     }
 
     private static void deleteCategory(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "category id");
         CategoryMapper mapper = c.data().mapper(CategoryMapper.class);
-        if (mapper.findById(id) == null) {
+        Category cat = mapper.findById(id);
+        if (cat == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
         }
+        // 自审：授权校验补齐（原缺口：任意认证用户可删任意图库的分类）
+        requireRole(c.data().mapper(GalleryMapper.class), cat.getGalleryId(), userId, "owner", "editor");
         mapper.deletePhotoLinks(id);
         mapper.delete(id);
         e.response().noContent();
@@ -814,11 +827,17 @@ final class VisionEndpoints {
     }
 
     private static void updateAnnotation(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "annotation id");
         AnnotationMapper mapper = c.data().mapper(AnnotationMapper.class);
-        if (mapper.findById(id) == null) {
+        com.bb_docs.hermitix.vision.model.Annotation anno = mapper.findById(id);
+        if (anno == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "批注不存在: " + id);
+        }
+        // 自审：授权校验补齐（批注为创建者内容）
+        if (!userId.equals(anno.getUserId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "仅创建者可修改批注");
         }
         String body = textBody(e).pathOptional("body").orElse(null);
         requireNonBlank(body, "body");
@@ -827,9 +846,19 @@ final class VisionEndpoints {
     }
 
     private static void deleteAnnotation(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "annotation id");
-        c.data().mapper(AnnotationMapper.class).delete(id);
+        AnnotationMapper mapper = c.data().mapper(AnnotationMapper.class);
+        com.bb_docs.hermitix.vision.model.Annotation anno = mapper.findById(id);
+        if (anno == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "批注不存在: " + id);
+        }
+        // 自审：授权校验补齐（批注为创建者内容）
+        if (!userId.equals(anno.getUserId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "仅创建者可删除批注");
+        }
+        mapper.delete(id);
         e.response().noContent();
     }
 
