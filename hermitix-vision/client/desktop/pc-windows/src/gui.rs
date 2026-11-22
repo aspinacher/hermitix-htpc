@@ -337,6 +337,7 @@ struct AppState {
     tag_chips: GtkBox,
     tag_entry: Entry,
     tag_chip_widgets: Rc<RefCell<Vec<gtk::Widget>>>,
+    annos_dirty: Rc<Cell<bool>>,
     tx: async_channel::Sender<UiMsg>,
 }
 
@@ -404,7 +405,7 @@ impl AppState {
             }
         }
         self.stack.set_visible_child_name("library");
-        // 状态清理：批注编辑态/画框草稿不跨查看器会话残留（轮 21 交付，恢复点回退丢失后重应用）
+        // 自审：批注变更后网格卡片 anno_count 陈旧——脏标记触发轻量重载（一次性）（轮 21 交付，恢复点回退丢失后重应用）
         {
             let mut v = self.viewer.borrow_mut();
             v.pending_region = None;
@@ -1346,6 +1347,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         tag_chips: tag_chips.clone(),
         tag_entry: tag_entry.clone(),
         tag_chip_widgets: Rc::new(RefCell::new(Vec::new())),
+        annos_dirty: Rc::new(Cell::new(false)),
         tx: {
             // 占位，稍后替换（tx 在下方创建）
             async_channel::unbounded::<UiMsg>().0
@@ -1899,6 +1901,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         }
                         v.pending_region = None;
                     }
+                    st_loop.annos_dirty.set(true);
                     st_loop.ui.entry.set_text("");
                     st_loop.ui.hint.set_text(&tr("anno_saved"));
                     st_loop.reposition_boxes();
@@ -1906,6 +1909,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 }
                 UiMsg::AnnoDone(id) => {
                     st_loop.viewer.borrow_mut().annotations.retain(|x| x.id != id);
+                    st_loop.annos_dirty.set(true);
                     st_loop.ui.hint.set_text(&tr("anno_deleted"));
                     st_loop.reposition_boxes();
                     st_loop.refresh_anno_list();
