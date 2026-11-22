@@ -446,7 +446,7 @@ impl AppState {
         self.ui.pic.set_paintable(Some(&texture));
         self.apply_zoom_layout();
         self.reposition_boxes();
-        self.ui.hint.set_text(&format!("旋转 {}°", next));
+        self.ui.hint.set_text(&trf("rotated_hint", &[&next.to_string()]));
     }
 
     fn navigate(&self, delta: i64) {
@@ -471,7 +471,7 @@ impl AppState {
         if let Some(photo) = self.photos.borrow().get(new_index).cloned() {
             self.viewer.borrow_mut().current_id = photo.id.clone();
             self.ui.file_label.set_text(&photo.object_key);
-            self.ui.hint.set_text("拖拽图片=区域批注；N=整图批注；Esc=返回；←/→=切换；+/-/0=缩放");
+            self.ui.hint.set_text(&tr("viewer_hint"));
             self.refresh_anno_list();
             self.reposition_boxes();
             if !self.load_texture_from_cache(&photo.id) {
@@ -843,11 +843,11 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     brand_title.set_justify(gtk::Justification::Left);
     let brand_tag = Label::new(Some(&tr("tagline")));
     brand_tag.add_css_class("brand-tag");
-    let feat1 = Label::new(Some("✓  图片批注 · 分类 · 一键导出"));
+    let feat1 = Label::new(Some(&tr("feat_annot")));
     feat1.add_css_class("brand-feat");
-    let feat2 = Label::new(Some("✓  拖拽/多选上传 · 全屏浏览"));
+    let feat2 = Label::new(Some(&tr("feat_upload")));
     feat2.add_css_class("brand-feat");
-    let feat3 = Label::new(Some("✓  三语言 · 三皮肤 · 局域网直连"));
+    let feat3 = Label::new(Some(&tr("feat_3lang")));
     feat3.add_css_class("brand-feat");
     brand.append(&brand_title);
     brand.append(&brand_tag);

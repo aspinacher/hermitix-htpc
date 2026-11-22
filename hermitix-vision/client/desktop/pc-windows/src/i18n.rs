@@ -198,6 +198,11 @@ pub fn init_table() {
         ("sel_empty", ("尚未勾选任何照片", "尚未勾選任何照片", "No photos checked")),
         ("no_photos_hint", ("当前过滤无照片——试试清除过滤器或切换图库", "當前過濾無照片——試試清除過濾器或切換圖庫", "No photos match the current filter")),
         ("upload_too_large", ("文件超过 50MB 上限，已跳过：{}", "檔案超過 50MB 上限，已跳過：{}", "File exceeds 50MB limit, skipped: {}")),
+        ("rotated_hint", ("已旋转 {}°", "已旋轉 {}°", "Rotated {}°")),
+        ("viewer_hint", ("拖拽图片=区域批注；N=整图批注；Esc=返回；←/→=切换；+/-/0=缩放", "拖拽圖片=區域批註；N=整圖批註；Esc=返回；←/→=切換；+/-/0=縮放", "Drag=region note; N=whole note; Esc=back; arrows=switch; +/-/0=zoom")),
+        ("feat_annot", ("✓  图片批注 · 分类 · 一键导出", "✓  圖片批註 · 分類 · 一鍵匯出", "✓  Notes · Categories · Export")),
+        ("feat_upload", ("✓  拖拽/多选上传 · 全屏浏览", "✓  拖拽/多選上傳 · 全螢幕瀏覽", "✓  Drag/Multi-upload · Fullscreen")),
+        ("feat_3lang", ("✓  三语言 · 三皮肤 · 局域网直连", "✓  三語言 · 三皮膚 · 區域網路直連", "✓  3 languages · 3 themes · LAN")),
         ("batch_done", ("批量加入完成：新增 {} 张，{} 张原本已在", "批量加入完成：新增 {} 張，{} 張原本已在", "Added {}, {} were already in")),
         ("batch_moved", ("批量移动完成：成功 {} 张，失败 {} 张", "批量移動完成：成功 {} 張，失敗 {} 張", "Moved {}, failed {}")),
     ].into_iter().collect();
