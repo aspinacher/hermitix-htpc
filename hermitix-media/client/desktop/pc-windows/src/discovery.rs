@@ -10,10 +10,11 @@ use std::net::IpAddr;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 
-/// 服务端在 mDNS 上注册的服务类型（与 Java 端 DiscoveryService 一致）
+/// 服务端在 mDNS 上注册的服务类型（与 discovery 插件 DiscoveryAnnouncement.SERVICE_TYPE 一致：
+/// 旧 lobby/media 两类型已合并为统一 _hermitix._tcp.local.，此前沿用旧类型导致永远发现不了）
 #[allow(dead_code)]
 pub
-const SERVICE_TYPE: &str = "_hermitix-media._tcp.local";
+const SERVICE_TYPE: &str = "_hermitix._tcp.local.";
 
 /// 发现的服务器信息
 #[derive(Debug, Clone)]

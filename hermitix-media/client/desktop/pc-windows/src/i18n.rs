@@ -174,6 +174,12 @@ pub fn init_table() {
         // —— R16 关闭守卫 ——
         ("close_playing_confirm", ("正在播放中。关闭窗口将停止播放，确定退出？", "正在播放中。關閉視窗將停止播放，確定退出？", "Playback is running. Closing the window will stop it. Quit anyway?")),
         ("dlg_quit", ("退出", "退出", "Quit")),
+        // —— R27 自动发现（mDNS）——
+        ("discover_btn", ("自动发现", "自動發現", "Auto-discover")),
+        ("tip_discover", ("搜索局域网内正在运行的 Hermit 服务端", "搜尋區域網路內正在執行的 Hermit 伺服器", "Search the LAN for a running Hermit server")),
+        ("discovering", ("正在搜索局域网内的服务端…", "正在搜尋區域網路內的伺服器…", "Searching the LAN for the server…")),
+        ("discovered_fmt", ("已发现服务端：{}", "已發現伺服器：{}", "Server found: {}")),
+        ("discover_none", ("未发现（服务端需与客户端同网段）；可手动填写地址", "未發現（伺服器需與用戶端同網段）；可手動填寫位址", "Not found (server must be on the same network); enter the address manually")),
         ("mpv_failed", ("启动 mpv 失败：{}（请确认已安装 mpv 并加入 PATH）", "啟動 mpv 失敗：{}（請確認已安裝 mpv 並加入 PATH）", "Failed to launch mpv: {} (make sure mpv is installed and in PATH)")),
         // —— R6 媒体行右键：移动到分类 ——
         ("ctx_move_to", ("移动到分类", "移動到分類", "Move to category")),

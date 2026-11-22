@@ -12,6 +12,7 @@
 use crate::api_client::ApiClient;
 use crate::auth;
 use crate::cache;
+use crate::discovery;
 use crate::library::{self, Category, MediaItem};
 use crate::qr;
 use crate::transcode;
@@ -148,8 +149,14 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     pass_entry.set_text("Music#2026pass");
 
     login_card.append(&form_title);
+    let discover_btn = gtk::Button::with_label(&crate::i18n::tr("discover_btn"));
+    discover_btn.set_tooltip_text(Some(&crate::i18n::tr("tip_discover")));
+    { let w = discover_btn.clone(); retext.borrow_mut().push(Box::new(move || w.set_label(&crate::i18n::tr("discover_btn")))); }
+    let server_row = GtkBox::new(gtk::Orientation::Horizontal, 6);
+    server_row.append(&server_entry);
+    server_row.append(&discover_btn);
     login_card.append(&server_label);
-    login_card.append(&server_entry);
+    login_card.append(&server_row);
     login_card.append(&user_label);
     login_card.append(&user_entry);
     login_card.append(&pass_label);
@@ -158,6 +165,56 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     login_card.append(&pair_btn);
     login_card.append(&login_status);
 
+    // ---------- 自动发现（mDNS，服务类型与 discovery 插件一致） ----------
+    {
+        let entry_d = server_entry.clone();
+        let status_d = login_status.clone();
+        let discovering_d = Rc::new(Cell::new(false));
+        let btn_click = discover_btn.clone();
+        let btn_off = discover_btn.clone();
+        let btn_inner = discover_btn.clone();
+        btn_click.connect_clicked(move |_| {
+            if discovering_d.get() {
+                return;
+            }
+            discovering_d.set(true);
+            btn_off.set_sensitive(false);
+            let (stop_tx, rx) = discovery::start_discovery();
+            status_d.set_text(&crate::i18n::tr("discovering"));
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            // 内层闭包用独立克隆（外层 connect_clicked 是 Fn，不可 move 捕获变量）
+            let entry_t = entry_d.clone();
+            let status_t = status_d.clone();
+            let btn_t = btn_inner.clone();
+            let discovering_t = discovering_d.clone();
+            let stop2 = std::cell::RefCell::new(Some(stop_tx));
+            glib::timeout_add_local(std::time::Duration::from_millis(400), move || {
+                match rx.try_recv() {
+                    Ok(info) => {
+                        let addr = format!("http://{}:{}", info.addr, info.port);
+                        entry_t.set_text(&addr);
+                        status_t.set_text(&crate::i18n::trf("discovered_fmt", &[&addr]));
+                        if let Some(s) = stop2.borrow_mut().take() {
+                            let _ = s.send(());
+                        }
+                        discovering_t.set(false);
+                        btn_t.set_sensitive(true);
+                        glib::ControlFlow::Break
+                    }
+                    _ if std::time::Instant::now() >= deadline => {
+                        status_t.set_text(&crate::i18n::tr("discover_none"));
+                        if let Some(s) = stop2.borrow_mut().take() {
+                            let _ = s.send(());
+                        }
+                        discovering_t.set(false);
+                        btn_t.set_sensitive(true);
+                        glib::ControlFlow::Break
+                    }
+                    _ => glib::ControlFlow::Continue,
+                }
+            });
+        });
+    }
     let stack = Stack::new();
     stack.set_vhomogeneous(true);
     stack.set_hhomogeneous(true);
