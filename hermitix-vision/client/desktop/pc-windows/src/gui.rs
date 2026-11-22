@@ -1380,6 +1380,34 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         });
     }
 
+    // 自审：窗口 X 关闭数据保护——查看器打开且有未完成批注时需确认（防草稿静默丢失）
+    {
+        let win_cg = window.clone();
+        let st_cg = st.clone();
+        win_cg.connect_close_request(move |_| {
+            let in_viewer = st_cg.stack.visible_child_name().as_deref() == Some("viewer");
+            let pending = st_cg.viewer.borrow().pending_region.is_some() || st_cg.viewer.borrow().editing.is_some();
+            if !(in_viewer && pending) {
+                return glib::Propagation::Proceed;
+            }
+            let ad = gtk::AlertDialog::builder()
+                .modal(true)
+                .message(tr("close_guard_title"))
+                .detail(tr("close_guard_detail"))
+                .buttons([tr("cancel"), tr("close_anyway")])
+                .cancel_button(0)
+                .default_button(0)
+                .build();
+            let w2 = win_cg.clone();
+            ad.choose(Some(&w2), gio::Cancellable::NONE, move |res| {
+                if matches!(res, Ok(1)) {
+                    w2.destroy();
+                }
+            });
+            glib::Propagation::Stop
+        });
+    }
+
     // ---------- 消息循环 ----------
     let st_loop = st.clone();
     let login_status_loop = login_status.clone();
