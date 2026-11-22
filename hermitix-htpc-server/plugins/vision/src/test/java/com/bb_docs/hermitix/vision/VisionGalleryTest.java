@@ -1,8 +1,10 @@
 package com.bb_docs.hermitix.vision;
 
+import com.bb_docs.hermitix.vision.mapper.AlbumMapper;
 import com.bb_docs.hermitix.vision.mapper.GalleryMapper;
 import com.bb_docs.hermitix.vision.mapper.PhotoMapper;
 import com.bb_docs.hermitix.vision.mapper.VisionMappers;
+import com.bb_docs.hermitix.vision.model.Album;
 import com.bb_docs.hermitix.vision.model.Gallery;
 import com.bb_docs.hermitix.vision.model.Photo;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +25,7 @@ class VisionGalleryTest {
     private VisionH2DataAccess data;
     private GalleryMapper galleries;
     private PhotoMapper photos;
+    private AlbumMapper albums;
 
     @BeforeEach
     void setUp() {
@@ -31,6 +34,7 @@ class VisionGalleryTest {
         data.registerMappers(VisionMappers.all());
         galleries = data.mapper(GalleryMapper.class);
         photos = data.mapper(PhotoMapper.class);
+        albums = data.mapper(AlbumMapper.class);
     }
 
     private Gallery newGallery(String owner, String name) {
@@ -112,5 +116,39 @@ class VisionGalleryTest {
         p.setTakenAt(LocalDateTime.now());
         p.setCreatedAt(LocalDateTime.now());
         photos.insert(p);
+    }
+
+    @Test
+    @DisplayName("VC-19：timelineFiltered albumId 过滤——仅命中相册内照片")
+    void timelineFilteredByAlbum() {
+        Gallery g = newGallery("carol", "相册库");
+        Photo p1 = newPhoto(g.getId(), "photos/相册库/1.jpg");
+        Photo p2 = newPhoto(g.getId(), "photos/相册库/2.jpg");
+        Album a = new Album();
+        a.setId(java.util.UUID.randomUUID().toString());
+        a.setUserId("carol");
+        a.setName("A1");
+        a.setCreatedAt(java.time.LocalDateTime.now());
+        albums.insert(a);
+        albums.insertPhoto(java.util.UUID.randomUUID().toString(), a.getId(), p1.getId());
+        var inAlbum = photos.timelineFiltered(g.getId(), null, null, null, null, null, null, null, null, a.getId(), 50, 0);
+        assertEquals(1, inAlbum.size());
+        assertEquals(p1.getId(), inAlbum.get(0).getId());
+        var bogus = photos.timelineFiltered(g.getId(), null, null, null, null, null, null, null, null, "nope", 50, 0);
+        assertEquals(0, bogus.size());
+    }
+
+    private Photo newPhoto(String galleryId, String objectKey) {
+        Photo p = new Photo();
+        p.setId(UUID.randomUUID().toString());
+        p.setUserId("carol");
+        p.setGalleryId(galleryId);
+        p.setObjectKey(objectKey);
+        p.setFormat("jpg");
+        p.setFileSize(123L);
+        p.setTakenAt(LocalDateTime.now());
+        p.setCreatedAt(LocalDateTime.now());
+        photos.insert(p);
+        return p;
     }
 }

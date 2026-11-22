@@ -123,7 +123,7 @@ final class VisionEndpoints {
         String galleryId = VisionGuard.resolveGalleryId(c.data(), e.request().queryParams().get("galleryId"), userId, c.cfg().visionPrefix());
         PhotoMapper pm = c.data().mapper(PhotoMapper.class);
         List<String> dates = f.any()
-                ? pm.datesFiltered(galleryId, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), f.albumId(), f.tagId())
+                ? pm.datesFiltered(galleryId, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), f.tagId(), f.albumId())
                 : pm.dates(galleryId);
         e.response().json(200, dates);
     }
@@ -138,7 +138,7 @@ final class VisionEndpoints {
         String galleryId = VisionGuard.resolveGalleryId(c.data(), q.get("galleryId"), userId, c.cfg().visionPrefix());
         PhotoMapper pm = c.data().mapper(PhotoMapper.class);
         List<Photo> items = f.any()
-                ? pm.timelineFiltered(galleryId, date, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), f.albumId(), f.tagId(), limit, offset)
+                ? pm.timelineFiltered(galleryId, date, f.categoryId(), f.uncategorized(), f.from(), f.to(), f.format(), f.q(), f.tagId(), f.albumId(), limit, offset)
                 : pm.timeline(galleryId, date, limit, offset);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
@@ -970,7 +970,7 @@ final class VisionEndpoints {
         }
 
         boolean any() {
-            return categoryId != null || uncategorized != null || from != null || to != null || format != null || q != null || tagId != null;
+            return categoryId != null || uncategorized != null || from != null || to != null || format != null || q != null || tagId != null || albumId != null;
         }
     }
 
