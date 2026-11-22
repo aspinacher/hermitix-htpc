@@ -99,6 +99,10 @@ impl LibraryPage {
             }
             h.append(&v);
             row.set_child(Some(&h));
+            // 悬停显示对象键：标题被重命名后仍可凭原始文件名识别条目
+            if let Some(ok) = &item.object_key {
+                row.set_tooltip_text(Some(ok));
+            }
             self.list.append(&row);
         }
     }
