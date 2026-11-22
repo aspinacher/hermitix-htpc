@@ -397,6 +397,8 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     let cat_tree: Rc<RefCell<Vec<library::CategoryNode>>> = Rc::new(RefCell::new(Vec::new()));
     // 右键"新建(子)分类"暂存的父级 id（None = 顶级），提交时取走
     let pending_parent: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    // 右键"重命名分类"暂存的目标 id（Some = 本次提交走重命名路径 PUT）
+    let pending_rename: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     // 防重入标记：刷新 / 转码进行中忽略新的点击，避免线程堆积。
     // 用 Arc<AtomicBool> 而非 Rc<Cell<_>>：标记需要随回调进入工作线程（Rc/Label 均 !Send）
     let refreshing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -706,6 +708,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let hint = cat_hint.clone();
         let pop = add_cat_pop.clone();
         let pending_parent = pending_parent.clone();
+        let pending_rename = pending_rename.clone();
         cat_submit.connect_clicked(move |_| {
             let name = name_e.text().trim().to_string();
             if name.is_empty() {
@@ -718,8 +721,13 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                 return;
             }
             let access_token = token.borrow().clone();
-            // 父级由右键菜单暂存（None = 顶级分类），提交时取走
-            let parent_id = pending_parent.borrow_mut().take();
+            // pending_rename 有值 = 重命名路径（PUT）；否则新建路径（父级由右键菜单暂存，None = 顶级）
+            let rename_id = pending_rename.borrow_mut().take();
+            let parent_id = if rename_id.is_some() {
+                None
+            } else {
+                pending_parent.borrow_mut().take()
+            };
             pop.popdown();
             name_e.set_text("");
             hint.set_text("");
@@ -730,22 +738,41 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     .build()
                     .map_err(|e| format!("创建运行时失败：{}", e))
                     .and_then(|rt| {
-                        rt.block_on(library::create_category(
-                            &server,
-                            access_token.as_deref().unwrap_or_default(),
-                            &name,
-                            parent_id.as_deref(),
-                        ))
-                        .map_err(|e| e.to_string())
+                        rt.block_on(async {
+                            let res = if let Some(id) = rename_id.as_deref() {
+                                library::rename_category(
+                                    &server,
+                                    access_token.as_deref().unwrap_or_default(),
+                                    id,
+                                    &name,
+                                )
+                                .await
+                            } else {
+                                library::create_category(
+                                    &server,
+                                    access_token.as_deref().unwrap_or_default(),
+                                    &name,
+                                    parent_id.as_deref(),
+                                )
+                                .await
+                            };
+                            res.map_err(|e| e.to_string())
+                        })
                     });
                 match result {
                     Ok(()) => {
-                        let _ = tx2.send_blocking(UiMsg::Status(crate::i18n::trf("cat_created", &[&name])));
+                        let msg = if rename_id.is_some() {
+                            crate::i18n::trf("rename_done", &[&name])
+                        } else {
+                            crate::i18n::trf("cat_created", &[&name])
+                        };
+                        let _ = tx2.send_blocking(UiMsg::Status(msg));
                         // 重建侧边栏（复用 Categories 通道与选中态恢复逻辑）
                         spawn_categories(server, access_token, tx2);
                     }
                     Err(e) => {
-                        let _ = tx2.send_blocking(UiMsg::Failed(crate::i18n::trf("cat_create_failed", &[&e])));
+                        let key = if rename_id.is_some() { "rename_failed" } else { "cat_create_failed" };
+                        let _ = tx2.send_blocking(UiMsg::Failed(crate::i18n::trf(key, &[&e])));
                     }
                 }
             });
@@ -756,31 +783,65 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     {
         // win.newcat：顶级新建
         let pending = pending_parent.clone();
+        let pending_ren = pending_rename.clone();
         let pop = add_cat_pop.clone();
         let name_e = cat_name.clone();
         let hint = cat_hint.clone();
+        let submit_btn = cat_submit.clone();
         let act_new = gio::SimpleAction::new("newcat", None);
         act_new.connect_activate(move |_, _| {
             *pending.borrow_mut() = None;
+            *pending_ren.borrow_mut() = None;
             name_e.set_text("");
             hint.set_text("");
+            submit_btn.set_label(&crate::i18n::tr("cat_submit"));
             pop.popup();
         });
         window.add_action(&act_new);
 
         // win.newsub(id)：以右键行为父级新建
         let pending = pending_parent.clone();
+        let pending_ren = pending_rename.clone();
         let pop = add_cat_pop.clone();
         let name_e = cat_name.clone();
         let hint = cat_hint.clone();
+        let submit_btn = cat_submit.clone();
         let act_newsub = gio::SimpleAction::new("newsub", Some(glib::VariantTy::STRING));
         act_newsub.connect_activate(move |_, param| {
             *pending.borrow_mut() = param.and_then(|v| v.str()).map(|s| s.to_string());
+            *pending_ren.borrow_mut() = None;
             name_e.set_text("");
             hint.set_text("");
+            submit_btn.set_label(&crate::i18n::tr("cat_submit"));
             pop.popup();
         });
         window.add_action(&act_newsub);
+
+        // win.rencat(id)：重命名（预填现名，提交按钮切"保存"）
+        let pending_ren = pending_rename.clone();
+        let pop = add_cat_pop.clone();
+        let name_e = cat_name.clone();
+        let hint = cat_hint.clone();
+        let submit_btn = cat_submit.clone();
+        let tree_ren = cat_tree.clone();
+        let act_rencat = gio::SimpleAction::new("rencat", Some(glib::VariantTy::STRING));
+        act_rencat.connect_activate(move |_, param| {
+            let Some(id) = param.and_then(|v| v.str()).map(|s| s.to_string()) else { return };
+            let Some(cur) = tree_ren
+                .borrow()
+                .iter()
+                .find(|n| n.id.as_deref() == Some(id.as_str()))
+                .map(|n| n.name.clone())
+            else {
+                return;
+            };
+            *pending_ren.borrow_mut() = Some(id);
+            name_e.set_text(&cur);
+            hint.set_text("");
+            submit_btn.set_label(&crate::i18n::tr("cat_save"));
+            pop.popup();
+        });
+        window.add_action(&act_rencat);
 
         // win.delcat(id)：确认后删除。有子分类先拦下——服务端无级联（parent_id 无外键），
         // 删父留孤儿会让孤儿在树中隐身（flatten 只从根遍历）。
@@ -915,6 +976,10 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     menu.append(
                         Some(&crate::i18n::tr("ctx_new_subcat")),
                         Some(&format!("win.newsub('{}')", id)),
+                    );
+                    menu.append(
+                        Some(&crate::i18n::tr("ctx_rename")),
+                        Some(&format!("win.rencat('{}')", id)),
                     );
                     menu.append(
                         Some(&crate::i18n::tr("ctx_del_cat")),

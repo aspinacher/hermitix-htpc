@@ -2,6 +2,7 @@ package com.bb_docs.hermitix.media;
 
 import com.bb_docs.hermitix.media.mapper.CategoryMapper;
 import com.bb_docs.hermitix.media.mapper.MediaMappers;
+import com.bb_docs.hermitix.media.model.Category;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -92,5 +93,17 @@ class MediaMigrationTest {
         List<?> categories = data.mapper(CategoryMapper.class).findAll();
         assertEquals(4, categories.size(), "V1 应播种 4 个默认分类");
         assertTrue(categories.stream().allMatch(c -> c != null));
+    }
+
+    @Test
+    void categoryUpdateRenamesInPlace() {
+        CategoryMapper mapper = data.mapper(CategoryMapper.class);
+        Category created = new Category();
+        created.setId("cat-rename-test");
+        created.setName("旧名称");
+        assertEquals(1, mapper.insert(created), "插入应影响 1 行");
+        created.setName("新名称");
+        assertEquals(1, mapper.update(created), "改名应影响 1 行");
+        assertEquals("新名称", mapper.findById("cat-rename-test").getName(), "改名后应读到新名称");
     }
 }

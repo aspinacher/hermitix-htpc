@@ -91,6 +91,7 @@ final class MediaEndpoints {
         router.get("/api/categories", guard, e -> categories(e, c));
         router.post("/api/categories", guard, e -> createCategory(e, c));
         router.delete("/api/categories/{id}", guard, e -> deleteCategory(e, c));
+        router.put("/api/categories/{id}", guard, e -> updateCategory(e, c));
         // 转码
         router.get("/api/transcode/profiles", guard, e -> profiles(e, c));
         router.post("/api/transcode/profiles", guard, e -> createProfile(e, c));
@@ -519,6 +520,24 @@ final class MediaEndpoints {
         c.data().mapper(MediaItemMapper.class).clearCategory(id);
         c.data().mapper(CategoryMapper.class).deleteById(id);
         MediaReply.noContent(e.response());
+    }
+
+    private static void updateCategory(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        Category existing = c.data().mapper(CategoryMapper.class).findById(id);
+        if (existing == null) {
+            MediaReply.notFound(e.response(), "分类不存在");
+            return;
+        }
+        Map<String, Object> body = readJson(e);
+        String name = text(body.get("name"));
+        if (name == null || name.isBlank()) {
+            MediaReply.badRequest(e.response(), "分类名称不能为空");
+            return;
+        }
+        existing.setName(name);
+        c.data().mapper(CategoryMapper.class).update(existing);
+        MediaReply.json(e.response(), existing);
     }
 
     private static void profiles(HttpExchange e, Ctx c) {

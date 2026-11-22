@@ -16,5 +16,7 @@ public interface CategoryMapper {
 
     int insert(Category c);
 
+    int update(Category c);
+
     int deleteById(@Param("id") String id);
 }

@@ -27,6 +27,10 @@
         VALUES (#{id}, #{parentId}, #{name}, #{icon}, #{sort})
     </insert>
 
+    <update id="update" parameterType="com.bb_docs.hermitix.media.model.Category">
+        UPDATE category SET name = #{name} WHERE id = #{id}
+    </update>
+
     <delete id="deleteById">
         DELETE FROM category WHERE id = #{id}
     </delete>
