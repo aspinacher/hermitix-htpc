@@ -227,11 +227,11 @@ function App() {
     if (m) setRoute({ view: "edit", docId: m[1] });
   }, []);
   if (route.view === "edit") {
-    return <Editor docId={route.docId} onBack={() => setRoute({ view: "list" })} />;
+    return <Editor docId={route.docId} onBack={() => { setRoute({ view: "list" }); history.replaceState(null, "", "#/"); }} />;
   }
   return (
     <DocList
-      onOpen={(id) => setRoute({ view: "edit", docId: id })}
+      onOpen={(id) => { setRoute({ view: "edit", docId: id }); history.replaceState(null, "", "#/doc/" + id); }}
       onNew={() => setRoute({ view: "edit", docId: null })}
     />
   );
