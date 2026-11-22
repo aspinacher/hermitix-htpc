@@ -1100,6 +1100,26 @@ fn build_ui(app: &adw::Application) {
         .unwrap_or_else(|| String::from("http://localhost:8082"));
     let sync_engine = hermit_sync::SyncEngine::spawn(default_db_path(), server_url_default.clone());
 
+    // B5 色板：登录页品牌视觉与 media 参考实现统一（作用域限定 brand-pane/form-pane 类，不破坏 adw 全局主题）
+    {
+        let css = gtk::CssProvider::new();
+        css.load_from_data(
+            ".brand-pane { background: #0e1a33; }            
+.brand-title { font-size: 40px; font-weight: 800; color: #7dd3fc; letter-spacing: 4px; }            
+.brand-tag { font-size: 17px; color: #c3cedd; margin-top: 14px; }            
+.brand-feat { font-size: 15px; color: #e2e8f0; margin-top: 8px; }            
+.form-pane { background: #0b1220; }            
+.form-pane label { color: #e2e8f0; }            
+.form-pane entry { background: #1a2740; color: #e8eaf0; border: 1px solid #26334d; border-radius: 8px; padding: 10px 12px; }            
+.form-pane checkbutton label { color: #e2e8f0; }            
+.form-pane button { border-radius: 8px; }",
+        );
+        gtk::style_context_add_provider_for_display(
+            &gtk::gdk::Display::default().expect("无默认显示器"),
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
     // T-N1 导航栈迁移：gtk::Stack → adw::NavigationView（推进/返回语义，探针已验证绑定可用）
     let stack = adw::NavigationView::new();
 
@@ -1110,6 +1130,7 @@ fn build_ui(app: &adw::Application) {
     login_wrap.set_vexpand(true);
 
     let brand = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    brand.add_css_class("brand-pane");
     brand.set_hexpand(true);
     brand.set_vexpand(true);
     brand.set_valign(gtk::Align::Center);
@@ -1138,6 +1159,7 @@ fn build_ui(app: &adw::Application) {
     brand.append(&brand_f3);
 
     let form_pane = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    form_pane.add_css_class("form-pane");
     form_pane.set_hexpand(true);
     form_pane.set_vexpand(true);
     form_pane.set_margin_start(24);
