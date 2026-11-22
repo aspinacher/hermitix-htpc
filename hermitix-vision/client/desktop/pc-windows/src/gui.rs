@@ -4140,6 +4140,13 @@ fn drag_state_end(st: &AppState, dx: f64, dy: f64) {
 /// VC-21: 删除图库标签（服务端级联；独立函数避免闭包嵌套地狱）
 fn delete_tag_by_id(st: &AppState, tag_id: &str) {
     let Some(client) = st.client.borrow().clone() else { return };
+    {
+        // 自审：删除的标签若是当前过滤器——先清悬挂过滤（否则重载按已删 ID 过滤=空列表）
+        let mut cur = st.filter.borrow_mut();
+        if cur.tag_id.as_deref() == Some(tag_id) {
+            cur.tag_id = None;
+        }
+    }
     let filter = st.filter.borrow().clone();
     let tx = st.tx.clone();
     let tid = tag_id.to_string();
