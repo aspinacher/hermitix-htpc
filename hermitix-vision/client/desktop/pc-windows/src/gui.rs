@@ -2111,12 +2111,15 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         let ex_tx = tx.clone();
         let run_export: Rc<dyn Fn()> = Rc::new(move || {
             // 自审：双选择体系统一——批量模式读 sel_set（此前批量选择无法导出），普通模式读 FlowBox 选择
-            let ids: Vec<String> = if ex_st.sel_mode.get() {
-                ex_st.sel_set.borrow().iter().cloned().collect()
+            // 自审：携带格式（导出扩展名按真实格式——PNG 不再误写 .jpg）
+            let all_ph: Vec<Photo> = ex_st.photos.borrow().clone();
+            let ids: Vec<(String, String)> = if ex_st.sel_mode.get() {
+                ex_st.sel_set.borrow().iter().filter_map(|id| {
+                    all_ph.iter().find(|p| &p.id == id).map(|p| (p.id.clone(), p.format.clone().unwrap_or_else(|| "jpg".into())))
+                }).collect()
             } else {
                 let sel_idx: Vec<usize> = ex_st.grid.selected_children().iter().filter_map(|fc| Some(fc.index() as usize)).collect();
-                let all = ex_st.photos.borrow().clone();
-                sel_idx.iter().filter_map(|i| all.get(*i).map(|p| p.id.clone())).collect()
+                sel_idx.iter().filter_map(|i| all_ph.get(*i).map(|p| (p.id.clone(), p.format.clone().unwrap_or_else(|| "jpg".into())))).collect()
             };
             if ids.is_empty() {
                 ex_st.ui.hint.set_text(&tr("export_sel"));
@@ -2136,11 +2139,11 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
                     rt.block_on(async move {
                         let mut okn: u32 = 0;
-                        for (i, id) in ids.iter().enumerate() {
+                        for (i, (id, ext)) in ids.iter().enumerate() {
                             if let (Ok(bytes), Ok(annos)) = (client.original_bytes(id).await, client.list_annotations(id).await) {
                                 let base = id.clone();
                                 let short: String = base.chars().take(8).collect();
-                                let _ = std::fs::write(dir_path.join(format!("{}_{}.jpg", i + 1, short)), &bytes);
+                                let _ = std::fs::write(dir_path.join(format!("{}_{}.{}", i + 1, short, if ext.is_empty() { "jpg".to_string() } else { ext.clone() })), &bytes);
                                 let _ = std::fs::write(dir_path.join(format!("{}_{}.annotations.json", i + 1, short)), serde_json::to_vec_pretty(&annos).unwrap_or_default());
                                 okn += 1;
                             }
