@@ -2640,7 +2640,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
 
             gdk::Key::f | gdk::Key::F => {
                 // viewer_hint 承诺的 F=全屏（toggle_immersive 此前从未被调用——死代码激活）
-                toggle_immersive(st_key);
+                toggle_immersive(&st_key);
                 glib::Propagation::Stop
             }
             gdk::Key::n | gdk::Key::N => {
