@@ -110,9 +110,11 @@ final class VisionEndpoints {
     // ---------- 扫描（VI-1） ----------
 
     private static void scan(HttpExchange e, Ctx c) {
-        String prefix = textBody(e).pathOptional("prefix").orElse(null);
+        String galleryId = textBody(e).pathOptional("prefix").orElse(null);
         String userId = VisionGuard.userIdOf(e, c.auth());
-        e.response().json(200, c.scan().scan(prefix, userId));
+        // 自审：授权校验（扫库=导入+改照片行的重操作；owner/editor 才可触发）
+        requireRole(c.data().mapper(GalleryMapper.class), galleryId, userId, "owner", "editor");
+        e.response().json(200, c.scan().scan(galleryId, userId));
     }
 
     // ---------- 时间线（VI-2） ----------
