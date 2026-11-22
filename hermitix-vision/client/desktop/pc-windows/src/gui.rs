@@ -51,6 +51,8 @@ struct Viewer {
     tex_w: i32,
     tex_h: i32,
     current_id: String,
+    rotation: u32,
+    raw_bytes: Vec<u8>,
     immersive: bool,
     annotations: Vec<Annotation>,
     /// 拖拽画出的待保存区域（归一化）；None=整图批注
@@ -68,6 +70,8 @@ impl Viewer {
             tex_w: 0,
             tex_h: 0,
             current_id: String::new(),
+            rotation: 0,
+            raw_bytes: Vec::new(),
             annotations: Vec::new(),
             pending_region: None,
             editing: None,
@@ -277,6 +281,7 @@ impl AppState {
             let mut v = self.viewer.borrow_mut();
             v.index = index;
             v.current_id = photo.id.clone();
+            v.rotation = 0;
             v.zoom = 1.0;
             v.annotations.clear();
             v.pending_region = None;
@@ -319,10 +324,11 @@ impl AppState {
             self.stack.visible_child_name().as_deref() == Some("viewer")
                 && v.current_id == id
         };
-        if let Ok(texture) = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)) {
+        if let Ok(texture) = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes.clone())) {
             let (w, h) = (texture.width(), texture.height());
             {
                 let mut v = self.viewer.borrow_mut();
+                v.raw_bytes = bytes.clone();
                 v.tex_w = w as i32;
                 v.tex_h = h as i32;
             }
@@ -357,6 +363,52 @@ impl AppState {
         self.reposition_boxes();
     }
 
+    /// VC-3 收口：R 键旋转当前照片（90° 步进；从原始字节重解码，批注区域随旋转变换）
+    fn rotate(&self) {
+        let (raw, cur) = {
+            let v = self.viewer.borrow();
+            (v.raw_bytes.clone(), v.rotation)
+        };
+        if raw.is_empty() {
+            return;
+        }
+        let next = (cur + 90) % 360;
+        let Ok(pix) = gdk_pixbuf::Pixbuf::from_read(std::io::Cursor::new(raw)) else { return };
+        let rotated = match next {
+            90 => pix.rotate_simple(gdk_pixbuf::PixbufRotation::Clockwise),
+            180 => pix.rotate_simple(gdk_pixbuf::PixbufRotation::Upsidedown),
+            270 => pix.rotate_simple(gdk_pixbuf::PixbufRotation::Counterclockwise),
+            _ => Some(pix),
+        };
+        let Some(rotated) = rotated else { return };
+        let (rw, rh) = (rotated.width(), rotated.height());
+        let nch = rotated.n_channels() as usize;
+        let rowstride = rotated.rowstride() as usize;
+        let fmt = if nch == 4 { gdk::MemoryFormat::R8g8b8a8 } else { gdk::MemoryFormat::R8g8b8 };
+        let px = rotated.pixel_bytes().map(|b| b.to_vec()).unwrap_or_default();
+        let data = if rowstride == rw as usize * nch {
+            px
+        } else {
+            let mut data = Vec::with_capacity(rw as usize * rh as usize * nch);
+            for row in 0..rh as usize {
+                let start = row * rowstride;
+                data.extend_from_slice(&px[start..start + rw as usize * nch]);
+            }
+            data
+        };
+        let texture = gdk::MemoryTexture::new(rw, rh, fmt, &glib::Bytes::from_owned(data), rw as usize * nch);
+        {
+            let mut v = self.viewer.borrow_mut();
+            v.rotation = next;
+            v.tex_w = rotated.width() as i32;
+            v.tex_h = rotated.height() as i32;
+        }
+        self.ui.pic.set_paintable(Some(&texture));
+        self.apply_zoom_layout();
+        self.reposition_boxes();
+        self.ui.hint.set_text(&format!("旋转 {}°", next));
+    }
+
     fn navigate(&self, delta: i64) {
         let len = self.photos.borrow().len() as i64;
         if len == 0 {
@@ -372,6 +424,7 @@ impl AppState {
             v.annotations.clear();
             v.pending_region = None;
             v.editing = None;
+            v.rotation = 0;
             v.zoom = 1.0;
             next
         };
@@ -416,11 +469,21 @@ impl AppState {
             if !a.has_region() {
                 continue;
             }
+            let rot = {
+                let v = self.viewer.borrow();
+                v.rotation
+            };
+            let (rx, ry, rw, rh) = match rot {
+                90 => (1.0 - a.region_y.unwrap() - a.region_h.unwrap(), a.region_x.unwrap(), a.region_h.unwrap(), a.region_w.unwrap()),
+                180 => (1.0 - a.region_x.unwrap() - a.region_w.unwrap(), 1.0 - a.region_y.unwrap() - a.region_h.unwrap(), a.region_w.unwrap(), a.region_h.unwrap()),
+                270 => (a.region_y.unwrap(), 1.0 - a.region_x.unwrap() - a.region_w.unwrap(), a.region_h.unwrap(), a.region_w.unwrap()),
+                _ => (a.region_x.unwrap(), a.region_y.unwrap(), a.region_w.unwrap(), a.region_h.unwrap()),
+            };
             let (x, y, bw, bh) = (
-                a.region_x.unwrap() * w,
-                a.region_y.unwrap() * h,
-                a.region_w.unwrap() * w,
-                a.region_h.unwrap() * h,
+                rx * w,
+                ry * h,
+                rw * w,
+                rh * h,
             );
             let lbl = Label::new(None);
             lbl.set_use_markup(true);
@@ -2086,6 +2149,12 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 zoom_label_key.set_text("100%");
                 glib::Propagation::Stop
             }
+            gdk::Key::r | gdk::Key::R => {
+                // VC-3 收口：旋转当前照片（批注区域随动）
+                st_key.rotate();
+                glib::Propagation::Stop
+            }
+
             gdk::Key::n | gdk::Key::N => {
                 st_key.viewer.borrow_mut().pending_region = None; // 整图批注
                 st_key.ui.entry.grab_focus();
