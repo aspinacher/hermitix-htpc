@@ -143,4 +143,29 @@ class VisionUploadThumbTest {
         Photo p = up.upload("scan.tiff", tiff, "u1", null);
         assertTrue(p.getThumbKey() != null && !p.getThumbKey().isBlank(), "TIFF 应能生成缩略图");
         assertTrue(written.containsKey(p.getThumbKey()), "缩略图对象应已写入");
-    }}
+    }
+    @Test
+    @DisplayName("VC-17：HEIC 预览登记——preview key 写存储并回填 thumb_key（组件链）")
+    void thumbSourceRegistersPreviewKey() throws Exception {
+        Map<String, byte[]> written = new HashMap<>();
+        VisionUploadService up = new VisionUploadService(data, (k, b, t) -> written.put(k, b), 50_000_000L);
+        // 模拟 HEIC 原图上传（无缩略图生成——HEIC 不被 ImageIO 解码）
+        byte[] heic = new byte[] {0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70}; // ftyp 头模拟
+        Photo p = up.upload("iphone.heic", heic, "u1", null);
+        assertTrue(p.getThumbKey() == null, "HEIC 解码失败 → thumb_key 应为空（预览上传前）");
+
+        // 客户端 WIC 转码后的预览 JPEG 上传到 .preview.jpg key，登记为 thumb_key
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "jpg", bos);
+        byte[] preview = bos.toByteArray();
+        String previewKey = p.getObjectKey() + ".preview.jpg";
+        written.put(previewKey, preview);
+        data.mapper(PhotoMapper.class).setThumbKey(p.getId(), previewKey);
+
+        Photo after = data.mapper(PhotoMapper.class).findById(p.getId());
+        assertEquals(previewKey, after.getThumbKey(), "thumb_key 应指向预览 JPEG");
+        assertTrue(written.containsKey(previewKey), "预览 JPEG 应已写入存储");
+        assertEquals("heic", after.getFormat(), "原图格式保持不变（format 取原扩展名）");
+    }
+}

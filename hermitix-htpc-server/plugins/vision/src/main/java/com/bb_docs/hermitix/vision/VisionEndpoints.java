@@ -77,6 +77,7 @@ final class VisionEndpoints {
         router.post("/api/vision/photo/{id}/annotations", guard, e -> createAnnotation(e, c));
         router.post("/api/vision/photo/{id}/convert", guard, e -> convertPhoto(e, c));
         router.post("/api/vision/upload", guard, e -> uploadPhoto(e, c));
+        router.post("/api/vision/photo/{photoId}/thumb-source", guard, e -> thumbSource(e, c));
         router.put("/api/vision/annotation/{id}", guard, e -> updateAnnotation(e, c));
         // ---------- 标签（v2，一图多标签） ----------
         router.get("/api/vision/gallery/{id}/tags", guard, e -> galleryTags(e, c));
@@ -852,6 +853,30 @@ final class VisionEndpoints {
         }
     }
 
+    /** VC-17：客户端上传 HEIC 预览 JPEG（WIC 转码），登记为该照片的缩略图源。 */
+    private static void thumbSource(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String pid = e.request().pathVar("photoId");
+        requireNonBlank(pid, "photo id");
+        PhotoMapper pm = c.data().mapper(PhotoMapper.class);
+        Photo p = pm.findById(pid);
+        if (p == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + pid);
+        }
+        GalleryMapper gm = c.data().mapper(GalleryMapper.class);
+        requireRole(gm, p.getGalleryId(), userId, "owner", "editor");
+        byte[] body = e.request().body();
+        if (body.length < 4 || (body[0] & 0xFF) != 0xFF || (body[1] & 0xFF) != 0xD8) {
+            throw new ApiException(ErrorCode.VALIDATION, "预览图必须为 JPEG（FFD8 头校验失败）");
+        }
+        if (c.storage().isDegraded()) {
+            throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法写入预览");
+        }
+        String key = p.getObjectKey() + ".preview.jpg";
+        c.storage().put(key, body, "image/jpeg");
+        pm.setThumbKey(pid, key);
+        e.response().json(200, pm.findById(pid));
+    }
     // ---------- 工具 ----------
 
     private record Body(JsonNode node) {
