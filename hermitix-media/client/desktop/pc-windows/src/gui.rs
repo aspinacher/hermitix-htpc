@@ -148,7 +148,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
 
     let stack = Stack::new();
     stack.set_vhomogeneous(false);
-    stack.set_hhomogeneous(false);
+    stack.set_hhomogeneous(true);
 
     let connect_btn = Button::with_label("扫码配对(备用)");
     let refresh_btn = Button::with_label("刷新列表");
@@ -201,10 +201,6 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     upload_btn.set_tooltip_text(Some("选择一个或多个视频上传到服务端（自动登记媒体库并触发转码）"));
 
 
-    let top = GtkBox::new(gtk::Orientation::Horizontal, 6);
-    top.append(&Label::new(Some("服务端")));
-    top.append(&server_entry);
-    top.append(&connect_btn);
 
     // 左侧分类树 + 右侧媒体列表（刷新按钮与播放/转码放同一行）
     let content = GtkBox::new(gtk::Orientation::Horizontal, 10);
@@ -217,7 +213,6 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     search_entry.set_placeholder_text(Some(&crate::i18n::tr("search_hint")));
     search_entry.set_hexpand(true);
     search_entry.set_size_request(200, -1);
-    actions.append(&search_entry);
     actions.append(&resume_btn);
     actions.append(&del_btn);
     actions.append(&upload_btn);
@@ -276,21 +271,14 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     pop_box.append(&logout_btn);
     account_pop.set_child(Some(&pop_box));
     account_btn.set_popover(Some(&account_pop));
-    actions.append(&account_btn);
     // 主界面（登录成功后显示；EN 重构：从 root 更名并移出登录控件）
     let root = GtkBox::new(gtk::Orientation::Vertical, 8);
     root.set_margin_top(10);
     root.set_margin_bottom(10);
     root.set_margin_start(10);
     root.set_margin_end(10);
-    root.append(&top);
     root.append(&status);
-    root.append(&pair_hint);
-    root.append(&qr_pic);
     root.append(&content);
-    root.append(&hint);
-    root.append(&actions);
-    root.append(&actions);
 
     // 登录页容器：卡片垂直居中
     // EN 重设计：全窗口左右分栏（左品牌区 55% + 右表单区 45%），替代居中小卡片
@@ -355,6 +343,15 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         .default_height(760)
         .child(&stack)
         .build();
+
+    // B-UI：菜单与标题栏合并（HeaderBar）——搜索/账号菜单入标题栏
+    let header = gtk::HeaderBar::new();
+    header.set_show_title_buttons(true);
+    window.set_titlebar(Some(&header));
+    header.pack_start(&search_entry);
+    header.pack_end(&account_btn);
+    header.pack_start(&search_entry);
+    header.pack_end(&account_btn);
 
     // ---------- 共享状态（仅主线程访问，短借用） ----------
     let items: Rc<RefCell<Vec<MediaItem>>> = Rc::new(RefCell::new(Vec::new()));
@@ -475,7 +472,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                 page_loop.set_placeholder(&crate::i18n::trf("no_match", &[&q]));
                             }
                         } else {
-                            page_loop.set_items(&titles);
+                            page_loop.set_items(&shown);
                         }
                         // items 保留全量（过滤仅影响展示）；旧列表随赋值整体释放
                         *items.borrow_mut() = list;
@@ -1139,7 +1136,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     page_w.set_placeholder(&crate::i18n::trf("no_match", &[&q]));
                 }
             } else {
-                page_w.set_items(&titles);
+                page_w.set_items(&shown);
             }
             play_w.set_sensitive(!shown.is_empty());
             tc_w.set_sensitive(!shown.is_empty());

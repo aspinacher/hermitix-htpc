@@ -40,20 +40,62 @@ impl LibraryPage {
     }
 
     /// 用新的标题列表替换全部行
-    pub fn set_items(&self, titles: &[String]) {
+    /// 用新的条目列表替换全部行（封面占位尺寸严格恒定 160x90 + 元数据行）
+    pub fn set_items(&self, items: &[crate::library::MediaItem]) {
         while let Some(child) = self.list.first_child() {
             self.list.remove(&child);
         }
-        for (i, title) in titles.iter().enumerate() {
+        for (i, item) in items.iter().enumerate() {
             let row = ListBoxRow::new();
-            let label = Label::new(Some(&format!("{}. {}", i + 1, title)));
+            let h = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
+            h.set_margin_top(6);
+            h.set_margin_bottom(6);
+            h.set_margin_start(8);
+            h.set_margin_end(8);
+            // 封面占位：尺寸严格恒定（无封面时显示占位图标）
+            let cover = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+            cover.set_size_request(160, 90);
+            cover.set_valign(gtk4::Align::Center);
+            cover.add_css_class("cover-placeholder");
+            let icon = Label::new(Some("🎬"));
+            icon.add_css_class("cover-icon");
+            icon.set_halign(gtk4::Align::Center);
+            icon.set_valign(gtk4::Align::Center);
+            cover.append(&icon);
+            h.append(&cover);
+            // 标题 + 元数据（时长/大小）
+            let v = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+            v.set_valign(gtk4::Align::Center);
+            v.set_hexpand(true);
+            let label = Label::new(Some(&format!("{}. {}", i + 1, item.title())));
             label.set_xalign(0.0);
             label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            label.set_margin_top(6);
-            label.set_margin_bottom(6);
-            label.set_margin_start(8);
-            label.set_margin_end(8);
-            row.set_child(Some(&label));
+            label.add_css_class("item-title");
+            v.append(&label);
+            let mut parts: Vec<String> = Vec::new();
+            if let Some(d) = item.duration {
+                if d > 0 {
+                    parts.push(format!("{}:{:02}", d / 60, d % 60));
+                }
+            }
+            if let Some(sz) = item.file_size {
+                if sz > 0 {
+                    let mb = sz as f64 / 1048576.0;
+                    if mb >= 1024.0 {
+                        parts.push(format!("{:.1} GB", mb / 1024.0));
+                    } else {
+                        parts.push(format!("{:.0} MB", mb));
+                    }
+                }
+            }
+            if !parts.is_empty() {
+                let meta = Label::new(Some(&parts.join(" · ")));
+                meta.set_xalign(0.0);
+                meta.add_css_class("item-meta");
+                v.append(&meta);
+            }
+            h.append(&v);
+            row.set_child(Some(&h));
             self.list.append(&row);
         }
     }
