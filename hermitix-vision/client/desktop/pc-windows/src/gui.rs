@@ -2658,6 +2658,17 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         if st_key.ui.entry.has_focus() && key != gdk::Key::Escape {
             return glib::Propagation::Proceed;
         }
+        // 自审：tag_entry 同样需守卫（打 r/f/Del/数字会误触旋转/全屏/删除/标分类）
+        if st_key.tag_entry.has_focus() {
+            if key == gdk::Key::Escape {
+                // Esc 在标签输入框=取消输入焦点（不关查看器，与批注输入取消语义对齐）
+                if let Some(w) = main_window(&st_key) {
+                    gtk4::prelude::GtkWindowExt::set_focus(&w, None::<&gtk::Widget>);
+                }
+                return glib::Propagation::Stop;
+            }
+            return glib::Propagation::Proceed;
+        }
         match key {
             gdk::Key::Escape => {
                 if st_key.viewer.borrow().immersive {
