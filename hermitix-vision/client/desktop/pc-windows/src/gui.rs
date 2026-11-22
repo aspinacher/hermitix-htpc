@@ -1462,6 +1462,24 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         });
     }
 
+    // 自审：滚轮缩放（图片查看器通用手势；此前仅 +/- 键）——viewer 可见时滚轮上=放大 下=缩小
+    {
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        let st_wz = st.clone();
+        scroll.connect_scroll(move |_c, _dx, dy| {
+            if st_wz.stack.visible_child_name().as_deref() != Some("viewer") {
+                return glib::Propagation::Proceed;
+            }
+            let factor = if dy > 0.0 { 1.0 / ZOOM_STEP } else { ZOOM_STEP };
+            st_wz.zoom(factor);
+            // 滚轮缩放后同步缩放标签（与 +/- 键一致）
+            let z = st_wz.viewer.borrow().zoom;
+            zoom_label_key.set_text(&format!("{}%", (z * 100.0) as i32));
+            glib::Propagation::Stop
+        });
+        pic_scroll.add_controller(scroll);
+    }
+
     // ---------- 消息循环 ----------
     let st_loop = st.clone();
     let login_status_loop = login_status.clone();
