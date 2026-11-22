@@ -2787,6 +2787,15 @@ fn cell_meta_markup(p: &Photo) -> String {
             out.push_str(&format!(" #{}", t));
         }
     }
+    // 自审：尺寸展示（width×height；半成品字段激活）
+    if let (Some(w), Some(h)) = (p.width, p.height) {
+        if w > 0 && h > 0 {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(&format!("{}×{}", w, h));
+        }
+    }
     let n = p.anno_count.unwrap_or(0);
     if n > 0 {
         if !out.is_empty() {
