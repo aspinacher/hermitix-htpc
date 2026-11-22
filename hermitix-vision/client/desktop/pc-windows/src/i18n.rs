@@ -201,6 +201,8 @@ pub fn init_table() {
         ("rotated_hint", ("已旋转 {}°", "已旋轉 {}°", "Rotated {}°")),
         ("upload_in_progress", ("已有上传任务进行中，请稍候", "已有上傳任務進行中，請稍候", "Upload already in progress")),
         ("load_failed", ("原图加载失败（网络或文件不可用）——Esc 返回后重进可重试", "原圖載入失敗（網路或檔案不可用）——Esc 返回後重進可重試", "Failed to load image (network or file unavailable) - go back and reopen to retry")),
+        ("tag_delete", ("删除标签", "刪除標籤", "Delete tag")),
+        ("tag_deleted", ("标签已删除", "標籤已刪除", "Tag deleted")),
         ("close_guard_title", ("有未保存的批注", "有未儲存的批註", "Unsaved annotations")),
         ("close_guard_detail", ("窗口关闭将丢失正在编辑的批注内容。确定关闭吗？", "視窗關閉將遺失正在編輯的批註內容。確定關閉嗎？", "Closing will discard the annotation being edited. Close anyway?")),
         ("close_anyway", ("仍然关闭", "仍然關閉", "Close anyway")),

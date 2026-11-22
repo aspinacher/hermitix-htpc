@@ -1616,6 +1616,26 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                             cur.tag_id = if cur.tag_id.as_deref() == Some(tid.as_str()) { None } else { Some(tid.clone()) };
                         });
                         tags_list_loop.append(&row);
+                        // VC-21: 右键删除标签（ctx 菜单=显式动作）
+                        let st_del = st_loop.clone();
+                        let tid_del = t.id.clone();
+                        let row_g = row.clone();
+                        let gesture = gtk::GestureClick::new();
+                        gesture.set_button(gdk::BUTTON_SECONDARY);
+                        gesture.set_propagation_phase(gtk::PropagationPhase::Capture);
+                        gesture.connect_pressed(move |g2, _n, x, y| {
+                            if g2.current_button() != gdk::BUTTON_SECONDARY {
+                                return;
+                            }
+                            let st_d = st_del.clone();
+                            let tid_d = tid_del.clone();
+                            let items = vec![ctx(tr("tag_delete"), move || {
+                                let gid2 = st_d.filter.borrow().gallery_id.clone().unwrap_or_default();
+                                delete_tag_by_id(&st_d, &gid2, &tid_d);
+                            })];
+                            show_ctx_menu(&row_g, x, y, items);
+                        });
+                        row.add_controller(gesture);
                     }
                     // v2.2 相册筛选区（点击行=切换相册过滤）
                     *st_loop.albums_state.borrow_mut() = albums.clone();
@@ -4099,6 +4119,32 @@ fn drag_state_end(st: &AppState, dx: f64, dy: f64) {
         ));
     }
     st.ui.entry.grab_focus();
+}
+
+/// VC-21: 删除图库标签（服务端级联；独立函数避免闭包嵌套地狱）
+fn delete_tag_by_id(st: &AppState, gallery_id: &str, tag_id: &str) {
+    let Some(client) = st.client.borrow().clone() else { return };
+    let filter = st.filter.borrow().clone();
+    let tx = st.tx.clone();
+    let gid = gallery_id.to_string();
+    let tid = tag_id.to_string();
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        rt.block_on(async move {
+            match client.delete_gallery_tag(&gid, &tid).await {
+                Ok(()) => {
+                    let _ = tx.try_send(UiMsg::LibraryStatus(tr("tag_deleted").to_string()));
+                    spawn_load_library(client, filter, tx);
+                }
+                Err(e) => {
+                    let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                }
+            }
+        });
+    });
 }
 
 #[cfg(test)]
