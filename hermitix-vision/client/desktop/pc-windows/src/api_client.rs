@@ -172,9 +172,13 @@ impl ApiClient {
         keyword: Option<&str>,
         tag_id: Option<&str>,
         album_id: Option<&str>,
+        offset: u32,
         limit: u32,
     ) -> Result<Vec<Photo>, String> {
         let mut q = format!("/api/vision/photos?limit={}", limit);
+        if offset > 0 {
+            q.push_str(&format!("&offset={}", offset));
+        }
         q.push_str(&format!("&galleryId={}", encodeURIComponent(gallery_id)));
         if let Some(cid) = category_id {
             q.push_str(&format!("&categoryId={}", cid));

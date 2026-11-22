@@ -150,6 +150,7 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
                     filter.q.as_deref(),
                     filter.tag_id.as_deref(),
                     filter.album_id.as_deref(),
+                    0,
                     PAGE_SIZE,
                 )
                 .await
@@ -161,6 +162,37 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
     });
 }
 
+/// 工作线程：滚动加载更多（offset 分页；结果追加，不重置网格）
+fn spawn_load_more(
+    client: ApiClient,
+    filter: Filter,
+    offset: u32,
+    tx: async_channel::Sender<UiMsg>,
+) {
+    std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        rt.block_on(async move {
+            let items = client
+                .timeline_filtered(
+                    filter.gallery_id.as_deref().unwrap_or(""),
+                    filter.category_id.as_deref(),
+                    filter.uncategorized,
+                    filter.date.as_deref(),
+                    filter.q.as_deref(),
+                    filter.tag_id.as_deref(),
+                    filter.album_id.as_deref(),
+                    offset,
+                    PAGE_SIZE,
+                )
+                .await
+                .unwrap_or_default();
+            let _ = tx.try_send(UiMsg::Photos { items, replace: false });
+        });
+    });
+}
 /// 工作线程：按代数装载缩略图（磁盘缓存命中即不出网；过滤切换后旧线程自动退出）
 fn spawn_thumb_loader(
     client: ApiClient,
@@ -239,6 +271,10 @@ struct AppState {
     view_cell_w: Rc<Cell<i32>>,
     view_mode: Rc<Cell<u8>>,
     list_box: ListBox,
+    // 分页状态（滚动加载更多；offset=下一页起点，has_more=上页满页判定）
+    next_offset: Rc<Cell<u32>>,
+    has_more: Rc<Cell<bool>>,
+    loading_more: Rc<Cell<bool>>,
     // 批量选择状态（选择模式/勾选集/筛选/目标分类/徽标与卡片映射/工具栏控件）
     sel_mode: Rc<Cell<bool>>,
     sel_set: Rc<RefCell<HashSet<String>>>,
@@ -1158,6 +1194,9 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         client: Rc::new(RefCell::new(None)),
         filter: Rc::new(RefCell::new(Filter::default())),
         photos: Rc::new(RefCell::new(Vec::new())),
+        next_offset: Rc::new(Cell::new(0)),
+        has_more: Rc::new(Cell::new(false)),
+        loading_more: Rc::new(Cell::new(false)),
         viewer: Rc::new(RefCell::new(Viewer::new())),
         gen: Arc::new(AtomicU64::new(0)),
         ui: ViewerUi {
@@ -1237,6 +1276,44 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         }
                     }
                 }
+            }
+        });
+    }
+
+    // 滚动加载更多（网格与列表两个滚动容器共享同一分页状态）
+    {
+        let st_gm = st.clone();
+        let adj = grid_scroll.vadjustment();
+        adj.connect_value_changed(move |a| {
+            let upper = a.upper();
+            let page = a.page_size();
+            let val = a.value();
+            let near_bottom = val + page >= upper - 400.0;
+            if near_bottom && st_gm.has_more.get() && !st_gm.loading_more.get() && upper > page {
+                st_gm.loading_more.set(true);
+                let Some(client) = st_gm.client.borrow().clone() else { return };
+                let filter = st_gm.filter.borrow().clone();
+                let tx = st_gm.tx.clone();
+                let off = st_gm.next_offset.get();
+                spawn_load_more(client, filter, off, tx);
+            }
+        });
+    }
+    {
+        let st_lm = st.clone();
+        let adj = list_scroll.vadjustment();
+        adj.connect_value_changed(move |a| {
+            let upper = a.upper();
+            let page = a.page_size();
+            let val = a.value();
+            let near_bottom = val + page >= upper - 400.0;
+            if near_bottom && st_lm.has_more.get() && !st_lm.loading_more.get() && upper > page {
+                st_lm.loading_more.set(true);
+                let Some(client) = st_lm.client.borrow().clone() else { return };
+                let filter = st_lm.filter.borrow().clone();
+                let tx = st_lm.tx.clone();
+                let off = st_lm.next_offset.get();
+                spawn_load_more(client, filter, off, tx);
             }
         });
     }
@@ -1525,6 +1602,17 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 }
                 UiMsg::Photos { items, replace } => {
                     log_app(&format!("photos received: {} items (replace={})", items.len(), replace));
+                    // 分页状态推进（滚动加载更多）
+                    if replace {
+                        st_loop.next_offset.set(items.len() as u32);
+                        st_loop.has_more.set(items.len() as u32 == PAGE_SIZE);
+                        st_loop.loading_more.set(false);
+                    } else {
+                        let prev = st_loop.next_offset.get();
+                        st_loop.next_offset.set(prev + items.len() as u32);
+                        st_loop.has_more.set(items.len() as u32 == PAGE_SIZE);
+                        st_loop.loading_more.set(false);
+                    }
                     if replace {
                         st_loop.gen.fetch_add(1, Ordering::SeqCst);
                         *st_loop.photos.borrow_mut() = items.clone();
