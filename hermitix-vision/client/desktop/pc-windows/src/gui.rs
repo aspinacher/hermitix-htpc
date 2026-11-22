@@ -102,6 +102,7 @@ enum UiMsg {
     PhotoTags { photo_id: String, items: Vec<ApiTag> },
     Photos { items: Vec<Photo>, replace: bool },
     Thumb { id: String, bytes: Vec<u8> },
+    ThumbFailed { id: String },
     Annotations { photo_id: String, items: Vec<Annotation> },
     AnnoSaved { a: Annotation },
     AnnoDone(String),
@@ -215,15 +216,34 @@ fn spawn_thumb_loader(
                     let _ = tx.try_send(UiMsg::Thumb { id, bytes });
                     continue;
                 }
-                match client.thumb_url(&id).await {
-                    Ok(url) => match client.download(&url).await {
-                        Ok(bytes) => {
-                            cache::put(&id, &bytes);
-                            let _ = tx.try_send(UiMsg::Thumb { id, bytes });
+                // 自审：加载失败重试 1 次（瞬时网络抖动），最终失败通知 UI（查看器不再无限停留在加载中）
+                let mut fetched: Option<Vec<u8>> = None;
+                for attempt in 0..2 {
+                    if gen_state.load(Ordering::SeqCst) != gen {
+                        return;
+                    }
+                    let got = async {
+                        match client.thumb_url(&id).await {
+                            Ok(url) => client.download(&url).await.ok(),
+                            Err(_) => None,
                         }
-                        Err(_) => continue,
-                    },
-                    Err(_) => continue,
+                    }.await;
+                    if let Some(bytes) = got {
+                        fetched = Some(bytes);
+                        break;
+                    }
+                    if attempt == 0 {
+                        std::thread::sleep(std::time::Duration::from_millis(1500));
+                    }
+                }
+                match fetched {
+                    Some(bytes) => {
+                        cache::put(&id, &bytes);
+                        let _ = tx.try_send(UiMsg::Thumb { id, bytes });
+                    }
+                    None => {
+                        let _ = tx.try_send(UiMsg::ThumbFailed { id });
+                    }
                 }
             }
         });
@@ -3464,7 +3484,12 @@ fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
                                             let _ = tx.try_send(UiMsg::LibraryStatus(tr("album_added").to_string()));
                                             spawn_load_library(client, filter, tx);
                                         }
-                                        Err(e) => {
+                UiMsg::ThumbFailed { id } => {
+                    // 自审：原图加载失败——查看器给出明确反馈（此前无限停留在加载中）
+                    if st_loop.viewer.borrow().current_id == id {
+                        st_loop.ui.hint.set_text(&tr("load_failed"));
+                    }
+                }                                        Err(e) => {
                                             let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
                                         }
                                     }
