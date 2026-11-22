@@ -102,7 +102,6 @@ enum UiMsg {
     PhotoTags { photo_id: String, items: Vec<ApiTag> },
     Photos { items: Vec<Photo>, replace: bool },
     Thumb { id: String, bytes: Vec<u8> },
-    ThumbFailed { id: String },
     Annotations { photo_id: String, items: Vec<Annotation> },
     AnnoSaved { a: Annotation },
     AnnoDone(String),
@@ -216,34 +215,15 @@ fn spawn_thumb_loader(
                     let _ = tx.try_send(UiMsg::Thumb { id, bytes });
                     continue;
                 }
-                // 自审：加载失败重试 1 次（瞬时网络抖动），最终失败通知 UI（查看器不再无限停留在加载中）
-                let mut fetched: Option<Vec<u8>> = None;
-                for attempt in 0..2 {
-                    if gen_state.load(Ordering::SeqCst) != gen {
-                        return;
-                    }
-                    let got = async {
-                        match client.thumb_url(&id).await {
-                            Ok(url) => client.download(&url).await.ok(),
-                            Err(_) => None,
+                match client.thumb_url(&id).await {
+                    Ok(url) => match client.download(&url).await {
+                        Ok(bytes) => {
+                            cache::put(&id, &bytes);
+                            let _ = tx.try_send(UiMsg::Thumb { id, bytes });
                         }
-                    }.await;
-                    if let Some(bytes) = got {
-                        fetched = Some(bytes);
-                        break;
-                    }
-                    if attempt == 0 {
-                        std::thread::sleep(std::time::Duration::from_millis(1500));
-                    }
-                }
-                match fetched {
-                    Some(bytes) => {
-                        cache::put(&id, &bytes);
-                        let _ = tx.try_send(UiMsg::Thumb { id, bytes });
-                    }
-                    None => {
-                        let _ = tx.try_send(UiMsg::ThumbFailed { id });
-                    }
+                        Err(_) => continue,
+                    },
+                    Err(_) => continue,
                 }
             }
         });
@@ -370,15 +350,6 @@ impl AppState {
 
     fn close_viewer(&self) {
         self.stack.set_visible_child_name("library");
-        // 状态清理：批注编辑态/画框草稿不跨查看器会话残留
-        {
-            let mut v = self.viewer.borrow_mut();
-            v.pending_region = None;
-            v.editing = None;
-            v.annotations.clear();
-        }
-        self.refresh_anno_list();
-        self.reposition_boxes();
     }
 
     fn load_texture_from_cache(&self, id: &str) -> bool {
@@ -768,23 +739,6 @@ impl AppState {
                 let mut ok = 0usize;
                 let mut fail = 0usize;
                 for (i, (name, bytes)) in files.into_iter().enumerate() {
-                    // 自审：扩展名白名单预检（与服务器 IMAGE_EXT 对齐）——非图片即时跳过
-                    {
-                        let ext = std::path::Path::new(&name)
-                            .extension()
-                            .and_then(|e| e.to_str())
-                            .map(|e| e.to_ascii_lowercase())
-                            .unwrap_or_default();
-                        const OK_EXT: [&str; 9] = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff"];
-                        if !OK_EXT.contains(&ext.as_str()) {
-                            fail += 1;
-                            let _ = tx.try_send(UiMsg::LibraryStatus(trf(
-                                "upload_bad_ext",
-                                &[&name, &ext],
-                            )));
-                            continue;
-                        }
-                    }
                     // 自审：大小预检（与服务端 maxBytes 对齐）——超限文件即时跳过，避免全量上传后被拒
                     const MAX_UPLOAD_BYTES: usize = 50_000_000;
                     if bytes.len() > MAX_UPLOAD_BYTES {
@@ -1788,16 +1742,6 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             let _ = tx_login.try_send(UiMsg::LoginStatus(tr("err_empty")));
             return;
         }
-        // 自审：URL 格式预检——裸域名（如 192.168.1.10:8080）即时纠正为 http:// 前缀；
-        // 非 http(s) 开头的其他输入（如 "abc"）给出明确错误而非 reqwest 混乱报错
-        let base = if base.starts_with("http://") || base.starts_with("https://") {
-            base
-        } else if base.split_once(':').map(|(h, _)| h.chars().all(|c| c.is_ascii_digit()) || h.contains('.')).unwrap_or(false) {
-            format!("http://{}", base)
-        } else {
-            let _ = tx_login.try_send(UiMsg::LoginStatus(tr("err_bad_url")));
-            return;
-        };
         let tx_w = tx_login.clone();
         login_status.set_text(&tr("logging_in"));
         std::thread::spawn(move || {
@@ -1877,19 +1821,6 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         let win_for_dlg = window.clone();
         upload_btn.connect_clicked(move |_| {
             let dialog = gtk::FileDialog::new();
-            // 自审：文件选择器限定图片类型（从源头避免选中非图片）
-            let img_filter = gtk::FileFilter::new();
-            img_filter.set_name(Some(&tr("img_filter_name")));
-            for pat in ["*.jpg", "*.jpeg", "*.png", "*.gif", "*.webp", "*.heic", "*.heif", "*.bmp", "*.tiff"] {
-                img_filter.add_pattern(pat);
-            }
-            let all_filter = gtk::FileFilter::new();
-            all_filter.set_name(Some(&tr("all_files")));
-            all_filter.add_pattern("*");
-            let filters = gio::ListStore::new::<gtk::FileFilter>();
-            filters.append(&img_filter);
-            filters.append(&all_filter);
-            dialog.set_filters(Some(&filters));
             let st_d = st_dlg.clone();
             let tx_d = tx_dlg.clone();
             let win = win_for_dlg.clone();
@@ -3484,12 +3415,7 @@ fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
                                             let _ = tx.try_send(UiMsg::LibraryStatus(tr("album_added").to_string()));
                                             spawn_load_library(client, filter, tx);
                                         }
-                UiMsg::ThumbFailed { id } => {
-                    // 自审：原图加载失败——查看器给出明确反馈（此前无限停留在加载中）
-                    if st_loop.viewer.borrow().current_id == id {
-                        st_loop.ui.hint.set_text(&tr("load_failed"));
-                    }
-                }                                        Err(e) => {
+                                        Err(e) => {
                                             let _ = tx.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
                                         }
                                     }

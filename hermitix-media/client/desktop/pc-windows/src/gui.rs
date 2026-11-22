@@ -617,12 +617,20 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     UiMsg::Refresh => refresh_btn.emit_clicked(),
                     UiMsg::PlayUrl(url, auth, start, media_id_play) => match player.borrow_mut().play(&url, auth.as_deref(), start) {
                         Ok(()) => {
-                            status.set_text(&crate::i18n::trf("playing_fmt", &[&url]));
+                            // 状态栏显示条目标题而非原始 URL（内部地址对用户是噪音；查不到标题时回退 URL）
+                            let play_title = items
+                                .borrow()
+                                .iter()
+                                .find(|m| m.id == media_id_play.as_str())
+                                .map(|m| m.title())
+                                .unwrap_or_else(|| url.clone());
+                            status.set_text(&crate::i18n::trf("playing_fmt", &[&play_title]));
                             // 周期上报播放位置（15s）：续播精度的进度记录；mpv 退出自动停（Break 前补报最终位置）
                             let player_rep = player.clone();
                             let media_rep = media_id_play.clone();
                             let token_rep = token.clone();
                             let base_rep = base_msg.clone();
+                            let status_rep = status.clone();
                             glib::timeout_add_local(std::time::Duration::from_secs(15), move || {
                                 let running = player_rep.borrow_mut().is_running();
                                 let pos_opt = player_rep.borrow().position();
@@ -642,6 +650,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                                             });
                                         }
                                     }
+                                    status_rep.set_text(&crate::i18n::tr("playback_ended"));
                                     return glib::ControlFlow::Break;
                                 }
                                 if let Some((pos, dur)) = pos_opt {
