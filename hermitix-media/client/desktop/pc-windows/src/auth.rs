@@ -8,7 +8,7 @@ use reqwest::Client;
 
 /// 请求配对，返回 (pair_id, 二维码内容)
 pub async fn request_pair(base_url: &str) -> Result<String, reqwest::Error> {
-    let client = Client::new();
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
     let resp = client
         .post(format!("{}/api/auth/pair", base_url))
         .send()
@@ -29,7 +29,7 @@ pub async fn bind_pair(
     pair_id: &str,
     bearer_token: &str,
 ) -> Result<Option<String>, reqwest::Error> {
-    let client = Client::new();
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
     let resp = client
         .post(format!("{}/api/auth/pair/{}/bind", base_url, pair_id))
         .header("Authorization", format!("Bearer {}", bearer_token))
@@ -46,7 +46,7 @@ pub async fn poll_pair(
     base_url: &str,
     pair_id: &str,
 ) -> Result<(String, Option<String>), reqwest::Error> {
-    let client = Client::new();
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
     let resp = client
         .get(format!("{}/api/auth/pair/{}", base_url, pair_id))
         .send()
@@ -67,13 +67,21 @@ pub async fn login(
     username: &str,
     password: &str,
 ) -> Result<String, String> {
-    let client = Client::new();
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
     let resp = client
         .post(format!("{}/api/auth/login", base_url))
         .json(&serde_json::json!({ "username": username, "password": password }))
         .send()
         .await
-        .map_err(|e| format!("请求失败：{}", e))?;
+        .map_err(|e| {
+            if e.is_connect() {
+                "无法连接服务端：请检查地址是否正确、服务端是否已启动".to_string()
+            } else if e.is_timeout() {
+                "连接超时：请检查网络后重试".to_string()
+            } else {
+                format!("网络请求失败：{}", e)
+            }
+        })?;
     let json: serde_json::Value = resp
         .json()
         .await

@@ -161,13 +161,13 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     status.set_selectable(true);
 
     let pair_hint = Label::new(Some("扫码登录：连接后这里会显示二维码，用手机 App 扫码绑定"));
+    pair_hint.set_height_request(48);
     pair_hint.set_xalign(0.0);
     pair_hint.set_wrap(true);
 
     let qr_pic = Picture::new();
     qr_pic.set_size_request(240, 240);
     qr_pic.set_halign(gtk::Align::Start);
-    qr_pic.set_visible(false);
 
     let page = LibraryPage::new();
     let list_handle = page.list().clone();
@@ -406,7 +406,6 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     UiMsg::Failed(err) => status.set_text(&format!("失败：{}", err)),
                     UiMsg::Token(value) => {
                         // 登录完成后二维码已完成使命：隐藏，避免误导（实测发现登录后 QR 仍挂界面）
-                        qr_pic.set_visible(false);
                         pair_hint.set_text("扫码登录已完成");
                         *token.borrow_mut() = Some(value.clone());
                         // B2 记住我：token/server 持久化，下次启动自动登录
@@ -418,7 +417,6 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                         // token 过期（401）：清凭据回登录页，提示重新登录（不自动重连）
                         cache::clear_token();
                         *token.borrow_mut() = None;
-                        qr_pic.set_visible(false);
                         pair_hint.set_text("");
                         login_status_loop.set_text("登录已过期，请重新登录");
                         stack_loop.set_visible_child_name("login");

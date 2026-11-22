@@ -115,7 +115,7 @@ pub fn flatten_categories(cats: &[Category]) -> Vec<CategoryNode> {
 
 /// 拉取分类列表
 pub async fn fetch_categories(base_url: &str, token: &str) -> Result<Vec<Category>, reqwest::Error> {
-    let client = Client::new();
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
     let resp = client
         .get(format!("{}/api/categories", base_url))
         .bearer_auth(token)
@@ -131,7 +131,7 @@ pub async fn fetch_media(
     token: &str,
     category_id: Option<&str>,
 ) -> Result<Vec<MediaItem>, reqwest::Error> {
-    let client = Client::new();
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
     let mut url = format!("{}/api/media?page=1&size=50", base_url);
     if let Some(cid) = category_id {
         url.push_str(&format!("&category_id={}", cid));

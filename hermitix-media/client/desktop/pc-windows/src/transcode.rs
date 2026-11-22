@@ -19,7 +19,7 @@ pub struct TranscodeTask {
 
 /// 提交 faststart 转码，返回 task_id
 pub async fn submit(base_url: &str, token: &str, item_id: &str) -> Result<String, reqwest::Error> {
-    let client = Client::new();
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
     let resp = client
         .post(format!("{}/api/transcode", base_url))
         .bearer_auth(token)
@@ -34,7 +34,7 @@ pub async fn submit(base_url: &str, token: &str, item_id: &str) -> Result<String
 
 /// 查询任务状态
 pub async fn status(base_url: &str, token: &str, task_id: &str) -> Result<TranscodeTask, reqwest::Error> {
-    let client = Client::new();
+    let client = Client::builder().no_proxy().build().expect("reqwest client init");
     let resp = client
         .get(format!("{}/api/transcode/{}", base_url, task_id))
         .bearer_auth(token)
