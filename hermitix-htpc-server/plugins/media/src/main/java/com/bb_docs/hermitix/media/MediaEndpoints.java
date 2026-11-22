@@ -281,6 +281,7 @@ final class MediaEndpoints {
         item.setObjectKey(objectKey);
         item.setTitleRaw(q.get("title"));
         item.setFileSize((long) body.length);
+        item.setCreatedAt(java.time.LocalDateTime.now());
         c.data().mapper(com.bb_docs.hermitix.media.mapper.MediaItemMapper.class).insert(item);
         MediaReply.json(e.response(), 201, item);
     }
@@ -306,6 +307,7 @@ final class MediaEndpoints {
         if (body.get("file_size") instanceof Number n) {
             item.setFileSize(n.longValue());
         }
+        item.setCreatedAt(java.time.LocalDateTime.now());
         c.data().mapper(MediaItemMapper.class).insert(item);
         MediaReply.json(e.response(), 201, item);
     }

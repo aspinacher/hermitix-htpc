@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -184,6 +185,31 @@ class MediaMigrationTest {
         assertEquals(Integer.valueOf(6), counts.get("agg-par"), "父计数应含子与孙");
         assertEquals(Integer.valueOf(5), counts.get("agg-kid"), "子计数应含孙");
         assertEquals(Integer.valueOf(3), counts.get("agg-grand"), "孙计数为直含数");
+    }
+
+    @Test
+    void listRecentOrderIsDeterministicWithSameAndNullTimestamps() {
+        com.bb_docs.hermitix.media.mapper.MediaItemMapper items = data.mapper(com.bb_docs.hermitix.media.mapper.MediaItemMapper.class);
+        java.util.function.BiConsumer<String, String> insert = (id, cat) -> {
+            com.bb_docs.hermitix.media.model.MediaItem m = new com.bb_docs.hermitix.media.model.MediaItem();
+            m.setId(id);
+            m.setUserId("local");
+            m.setObjectKey("media/" + id + ".mp4");
+            m.setCategoryId(cat);
+            // createdAt 不设置（NULL）——旧数据与上传路径的历史形态
+            items.insert(m);
+        };
+        insert.accept("ord-a", null);
+        insert.accept("ord-b", null);
+        List<com.bb_docs.hermitix.media.model.MediaItem> page1 = items.listRecent(1, 0);
+        List<com.bb_docs.hermitix.media.model.MediaItem> page2 = items.listRecent(1, 1);
+        assertEquals(1, page1.size());
+        assertEquals(1, page2.size());
+        assertNotEquals(page1.get(0).getId(), page2.get(0).getId(), "分页两页不得重复（需稳定次级排序键）");
+        // 再取一次：顺序必须完全一致（确定性）
+        List<com.bb_docs.hermitix.media.model.MediaItem> again = items.listRecent(2, 0);
+        assertEquals(page1.get(0).getId(), again.get(0).getId(), "排序应确定（id DESC 次级键）");
+        assertEquals(page2.get(0).getId(), again.get(1).getId(), "排序应确定（id DESC 次级键）");
     }
 
     @Test
