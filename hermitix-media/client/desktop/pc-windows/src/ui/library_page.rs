@@ -21,7 +21,8 @@ impl LibraryPage {
     pub fn new() -> Self {
         let list = ListBox::new();
         list.set_selection_mode(gtk4::SelectionMode::Single);
-        list.set_activate_on_single_click(true);
+        // 平台惯例：单击选中、双击/回车激活（激活 → 播放，gui 侧接线）
+        list.set_activate_on_single_click(false);
 
         let scroll = ScrolledWindow::builder()
             .vexpand(true)

@@ -101,7 +101,7 @@ pub fn init_table() {
         ("pair_backup_btn", ("扫码配对(备用)", "掃碼配對(備用)", "Scan-pair (backup)")),
         ("tip_refresh", ("重新拉取媒体列表（F5）", "重新拉取媒體列表（F5）", "Reload media list (F5)")),
         ("qr_placeholder", ("扫码登录：连接后这里会显示二维码，用手机 App 扫码绑定", "掃碼登入：連線後這裡會顯示二維碼，用手機 App 掃碼綁定", "Pairing: QR code appears here after connecting; scan it with the mobile app")),
-        ("hint_main", ("提示：选中条目后可播放（外部 mpv）或提交转码（720p 转码）。", "提示：選中條目後可播放（外部 mpv）或提交轉碼（720p 轉碼）。", "Tip: play selected item (external mpv) or submit 720p transcode.")),
+        ("hint_main", ("提示：双击条目直接播放（外部 mpv），或选中后提交转码（720p）。", "提示：雙擊條目直接播放（外部 mpv），或選中後提交轉碼（720p）。", "Tip: double-click an item to play it (external mpv), or select it and transcode (720p).")),
         ("tip_play", ("用 mpv 播放选中的视频；有转码产物时自动播 720p 流", "用 mpv 播放選中的影片；有轉碼產物時自動播 720p 流", "Play selected video with mpv; auto-plays 720p stream when available")),
         ("tip_transcode", ("提交 hls_720 转码任务：服务端 ffmpeg 自动转码，完成后播放走低码率流", "提交 hls_720 轉碼任務：伺服器 ffmpeg 自動轉碼，完成後播放走低碼率流", "Submit hls_720 transcode: server-side ffmpeg; playback uses low-bitrate stream when done")),
         ("resume_base", ("▶ 继续上次观看", "▶ 繼續上次觀看", "▶ Resume playback")),

@@ -1259,6 +1259,14 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         });
     }
 
+    // 双击/回车播放（平台惯例：单击选中、双击激活）——复用播放按钮路径（守卫一致）
+    {
+        let play_d = play_btn.clone();
+        page.list().connect_row_activated(move |_, _row| {
+            play_d.emit_clicked();
+        });
+    }
+
     // ---------- 删除选中条目（确认对话框 → 级联清理） ----------
     {
         let status = status.clone();
