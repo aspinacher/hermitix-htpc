@@ -425,6 +425,8 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
     let pending_parent: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     // 右键"重命名分类"暂存的目标 id（Some = 本次提交走重命名路径 PUT）
     let pending_rename: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+    // 当前正在播放的媒体 id：15s 上报循环据此判断自己是否仍属于当前播放（切条目后旧循环静默退出，防续播记录被交叉污染）
+    let now_playing: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     // 防重入标记：刷新 / 转码进行中忽略新的点击，避免线程堆积。
     // 用 Arc<AtomicBool> 而非 Rc<Cell<_>>：标记需要随回调进入工作线程（Rc/Label 均 !Send）
     let refreshing = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -459,6 +461,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
         let base_msg = base.clone();
         let tx_msg = tx.clone();
         let resume_id_msg = resume_id.clone();
+        let now_playing_msg = now_playing.clone();
         let resume_btn_msg = resume_btn.clone();
         glib::spawn_future_local(async move {
             // 所有发送方销毁后 recv 返回 Err，循环结束，无泄漏
@@ -617,6 +620,7 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                     UiMsg::Refresh => refresh_btn.emit_clicked(),
                     UiMsg::PlayUrl(url, auth, start, media_id_play) => match player.borrow_mut().play(&url, auth.as_deref(), start) {
                         Ok(()) => {
+                            *now_playing_msg.borrow_mut() = Some(media_id_play.clone());
                             // 状态栏显示条目标题而非原始 URL（内部地址对用户是噪音；查不到标题时回退 URL）
                             let play_title = items
                                 .borrow()
@@ -631,7 +635,12 @@ fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg>) {
                             let token_rep = token.clone();
                             let base_rep = base_msg.clone();
                             let status_rep = status.clone();
+                            let now_playing_rep = now_playing_msg.clone();
                             glib::timeout_add_local(std::time::Duration::from_secs(15), move || {
+                                // 已切换到其它条目：本循环作废，静默退出（不把新条目的进度写进旧条目的续播记录）
+                                if now_playing_rep.borrow().as_deref() != Some(media_rep.as_str()) {
+                                    return glib::ControlFlow::Break;
+                                }
                                 let running = player_rep.borrow_mut().is_running();
                                 let pos_opt = player_rep.borrow().position();
                                 if !running {
