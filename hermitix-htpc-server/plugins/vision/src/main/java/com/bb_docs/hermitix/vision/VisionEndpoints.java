@@ -78,6 +78,8 @@ final class VisionEndpoints {
         // 详情聚合 + 批注（VI-6/VI-7）
         router.get("/api/vision/photo/{id}", guard, e -> photoDetail(e, c));
         router.post("/api/vision/photo/{id}/annotations", guard, e -> createAnnotation(e, c));
+        // 自审：导出链路调用 GET /annotations（客户端 list_annotations）——此前仅有 POST，导出全失败（405）
+        router.get("/api/vision/photo/{id}/annotations", guard, e -> listAnnotations(e, c));
         router.post("/api/vision/photo/{id}/convert", guard, e -> convertPhoto(e, c));
         router.post("/api/vision/upload", guard, e -> uploadPhoto(e, c));
         router.post("/api/vision/photo/{photoId}/thumb-source", guard, e -> thumbSource(e, c));
@@ -866,6 +868,21 @@ final class VisionEndpoints {
         out.put("photo", p);
         out.put("categories", c.data().mapper(CategoryMapper.class).listByPhoto(id));
         out.put("annotations", c.data().mapper(AnnotationMapper.class).listByPhoto(id));
+        e.response().json(200, out);
+    }
+
+    /** 自审：列出照片批注（读隔离：图库成员 viewer+；导出链路调用点）。 */
+    private static void listAnnotations(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String photoId = e.request().pathVar("id");
+        requireNonBlank(photoId, "photo id");
+        Photo p = c.data().mapper(PhotoMapper.class).findById(photoId);
+        if (p == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + photoId);
+        }
+        requireRole(c.data().mapper(GalleryMapper.class), p.getGalleryId(), userId, "owner", "editor", "viewer");
+        java.util.Map<String, Object> out = new LinkedHashMap<>();
+        out.put("items", c.data().mapper(AnnotationMapper.class).listByPhoto(photoId));
         e.response().json(200, out);
     }
 
