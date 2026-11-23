@@ -46,6 +46,9 @@ public final class VisionConfig {
 
     public int scanMaxObjects() { return i("scan.max-objects", 2000); }
 
+    /** 上传大小上限（与 book/docs 的 upload.max-bytes 约定一致；此前键名 uploadMaxBytes 无法经 yml 覆盖） */
+    public long uploadMaxBytes() { return l("upload.max-bytes", 52428800L); }
+
     /** 照片库对象键前缀 */
     public String visionPrefix() { return str("vision.prefix", "photos/"); }
 

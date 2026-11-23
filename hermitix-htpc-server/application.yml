@@ -64,6 +64,7 @@ plugins:
   vision-plugin:
     auth.required: true
     scan.max-objects: 2000
+    upload.max-bytes: 52428800
     vision.prefix: photos/
     s3.endpoint: http://rustfs:9000
     s3.public-endpoint: http://127.0.0.1:19000
