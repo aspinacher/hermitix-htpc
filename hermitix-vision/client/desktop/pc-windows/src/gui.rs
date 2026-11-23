@@ -203,6 +203,7 @@ fn spawn_thumb_loader(
     gen: u64,
     gen_state: Arc<AtomicU64>,
     tx: async_channel::Sender<UiMsg>,
+    full: bool,
 ) {
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -214,7 +215,8 @@ fn spawn_thumb_loader(
                 if gen_state.load(Ordering::SeqCst) != gen {
                     return; // 代数失效：过滤已切换
                 }
-                if let Some(bytes) = cache::get(&id) {
+                let ck = if full { format!("{}:f", id) } else { format!("{}:t", id) };
+                if let Some(bytes) = cache::get(&ck) {
                     let _ = tx.try_send(UiMsg::Thumb { id, bytes });
                     continue;
                 }
@@ -225,7 +227,7 @@ fn spawn_thumb_loader(
                         return;
                     }
                     let got = async {
-                        match client.thumb_url(&id).await {
+                        match client.thumb_url_q(&id, full).await {
                             Ok(url) => client.download(&url).await.ok(),
                             Err(_) => None,
                         }
@@ -240,7 +242,7 @@ fn spawn_thumb_loader(
                 }
                 match fetched {
                     Some(bytes) => {
-                        cache::put(&id, &bytes);
+                        cache::put(&ck, &bytes);
                         let _ = tx.try_send(UiMsg::Thumb { id, bytes });
                     }
                     None => {
@@ -382,7 +384,7 @@ impl AppState {
         if cache::get(&photo.id).is_none() {
             if let Some(client) = self.client.borrow().clone() {
                 let gen = self.gen.load(Ordering::SeqCst);
-                spawn_thumb_loader(client, vec![photo.id.clone()], gen, self.gen.clone(), self.tx.clone());
+                spawn_thumb_loader(client, vec![photo.id.clone()], gen, self.gen.clone(), self.tx.clone(), true);
             }
         }
         self.refresh_anno_list();
@@ -425,7 +427,9 @@ impl AppState {
     }
 
     fn load_texture_from_cache(&self, id: &str) -> bool {
-        if let Some(bytes) = cache::get(id) {
+        // 自审：查看器读原图缓存键（:f）；无则回退缩略图键（:t，低清先行显示）
+        let full_key = format!("{}:f", id);
+        if let Some(bytes) = cache::get(&full_key).or_else(|| cache::get(&format!("{}:t", id))) {
             self.set_viewer_texture(id, bytes);
             return true;
         }
@@ -556,7 +560,7 @@ impl AppState {
                 self.ui.hint.set_text(&tr("loading_original"));
                 if let Some(client) = self.client.borrow().clone() {
                     let gen = self.gen.load(Ordering::SeqCst);
-                    spawn_thumb_loader(client, vec![photo.id.clone()], gen, self.gen.clone(), self.tx.clone());
+                    spawn_thumb_loader(client, vec![photo.id.clone()], gen, self.gen.clone(), self.tx.clone(), true);
                 }
             }
             if let Some(client) = self.client.borrow().clone() {
@@ -3224,7 +3228,7 @@ fn render_photos(st: &AppState, batch: &[Photo], replace: bool) {
             .map(|p| p.id.clone())
             .collect();
         let gen = st.gen.load(Ordering::SeqCst);
-        spawn_thumb_loader(client, ids, gen, st.gen.clone(), st.tx.clone());
+        spawn_thumb_loader(client, ids, gen, st.gen.clone(), st.tx.clone(), false);
     }
 }
 

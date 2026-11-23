@@ -283,8 +283,14 @@ impl ApiClient {
 
     /// 缩略图直链（预签名 URL，v1=原图）
     pub async fn thumb_url(&self, photo_id: &str) -> Result<String, String> {
+        self.thumb_url_q(photo_id, false).await
+    }
+
+    /// full=true 时服务端返回原图预签名（查看器画质），false 返回缩略图（网格）。
+    pub async fn thumb_url_q(&self, photo_id: &str, full: bool) -> Result<String, String> {
+        let suffix = if full { "?full=true" } else { "" };
         let data = self
-            .get_json(&format!("/api/vision/photo/{}/thumb", photo_id))
+            .get_json(&format!("/api/vision/photo/{}/thumb{}", photo_id, suffix))
             .await?;
         Ok(data["url"].as_str().unwrap_or_default().to_string())
     }
