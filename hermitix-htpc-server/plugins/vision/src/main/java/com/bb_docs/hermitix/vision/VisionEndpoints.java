@@ -1060,8 +1060,17 @@ final class VisionEndpoints {
             throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法写入预览");
         }
         String key = p.getObjectKey() + ".preview.jpg";
+        // 自审：换键前回收旧缩略图对象（否则旧 .thumb.jpg 成孤儿——确定性键本身覆盖幂等）
+        String staleThumb = p.getThumbKey();
         c.storage().put(key, body, "image/jpeg");
         pm.setThumbKey(pid, key);
+        if (staleThumb != null && !staleThumb.isBlank() && !staleThumb.equals(key)) {
+            try {
+                c.storage().deleteObject(staleThumb);
+            } catch (Exception staleFailure) {
+                // 旧对象清理失败不阻断（预览已生效）
+            }
+        }
         e.response().json(200, pm.findById(pid));
     }
     // ---------- 工具 ----------
