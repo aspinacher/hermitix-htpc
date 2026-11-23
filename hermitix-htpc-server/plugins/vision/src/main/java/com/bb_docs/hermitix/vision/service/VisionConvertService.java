@@ -60,19 +60,24 @@ public final class VisionConvertService {
         this.writer = writer;
     }
 
-    /** 派生 key：photos/2026/05/IMG_0001.jpg + jpg + q80 → photos/2026/05/IMG_0001-conv-q80.jpg */
-    static String derivedKey(String key, String target, Integer quality) {
+    /** 派生 key：photos/2026/05/IMG_0001.jpg + jpg + q80 → photos/2026/05/IMG_0001-conv-q80.jpg
+     *  自审：尺寸必须进键——否则 maxWidth=2048 的转换会复用 maxWidth=1024 的旧派生图（参数遗漏导致误复用） */
+    static String derivedKey(String key, String target, Integer quality, Integer maxWidth, Integer maxHeight) {
         int dot = key.lastIndexOf('.');
         String stem = dot > 0 ? key.substring(0, dot) : key;
         String suffix = "jpg".equals(target) && quality != null ? "-q" + quality : "";
-        return stem + "-conv" + suffix + "." + target;
+        String dims = "";
+        if (maxWidth != null || maxHeight != null) {
+            dims = "-" + (maxWidth == null ? "x" : maxWidth) + "x" + (maxHeight == null ? "x" : maxHeight);
+        }
+        return stem + "-conv" + suffix + dims + "." + target;
     }
 
     public Result convert(Photo src, String target, Integer quality, Integer maxWidth, Integer maxHeight) {
         if (!TARGETS.contains(target)) {
             throw new IllegalArgumentException("不支持的目标格式: " + target + "（支持 " + TARGETS + "）");
         }
-        String newKey = derivedKey(src.getObjectKey(), target, quality);
+        String newKey = derivedKey(src.getObjectKey(), target, quality, maxWidth, maxHeight);
         Photo existing = photos.findByKeys(List.of(newKey)).stream().findFirst().orElse(null);
         if (existing != null) {
             return new Result(existing, true);
