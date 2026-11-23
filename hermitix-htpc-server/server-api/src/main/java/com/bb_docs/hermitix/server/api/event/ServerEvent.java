@@ -5,7 +5,8 @@ import java.time.Instant;
 /** 平台事件根（sealed：事件集合封闭，新增事件须改 api 并升次版本）。 */
 public sealed interface ServerEvent
         permits ServerEvent.UserLoggedIn, ServerEvent.PluginStarted, ServerEvent.PluginStopped,
-        ServerEvent.ConfigChanged, ServerEvent.MediaUploaded {
+        ServerEvent.ConfigChanged, ServerEvent.MediaUploaded, ServerEvent.PhotoDeleted,
+        ServerEvent.GalleryDeleted, ServerEvent.TagDeleted, ServerEvent.AlbumDeleted {
 
     Instant occurredAt();
 
@@ -28,5 +29,21 @@ public sealed interface ServerEvent
     }
 
     record MediaUploaded(String objectKey, long size, String userId, Instant occurredAt) implements ServerEvent {
+    }
+
+    /** 照片删除（vision-plugin 发布，audit 消费；破坏性操作可追溯）。 */
+    record PhotoDeleted(String photoId, String actorUserId, Instant occurredAt) implements ServerEvent {
+    }
+
+    /** 图库删除（含级联；vision-plugin 发布，audit 消费）。 */
+    record GalleryDeleted(String galleryId, String actorUserId, Instant occurredAt) implements ServerEvent {
+    }
+
+    /** 标签删除（vision-plugin 发布，audit 消费）。 */
+    record TagDeleted(String tagId, String actorUserId, Instant occurredAt) implements ServerEvent {
+    }
+
+    /** 相册删除（vision-plugin 发布，audit 消费）。 */
+    record AlbumDeleted(String albumId, String actorUserId, Instant occurredAt) implements ServerEvent {
     }
 }

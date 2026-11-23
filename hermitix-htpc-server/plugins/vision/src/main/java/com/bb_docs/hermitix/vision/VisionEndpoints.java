@@ -45,7 +45,14 @@ final class VisionEndpoints {
 
     record Ctx(DataAccess data, VisionConfig cfg, VisionStorage storage,
                VisionScanService scan, VisionConvertService convert, VisionUploadService upload,
-               AuthService auth) {
+               AuthService auth, com.bb_docs.hermitix.server.api.event.EventBus events) {
+
+        /** 发布审计事件（events 可为 null——测试/无事件插件场景）。 */
+        void publish(com.bb_docs.hermitix.server.api.event.ServerEvent event) {
+            if (events != null) {
+                events.publish(event);
+            }
+        }
     }
 
     private VisionEndpoints() {
@@ -386,6 +393,7 @@ final class VisionEndpoints {
         requireRole(c.data().mapper(GalleryMapper.class), t.getGalleryId(), userId, "owner", "editor");
         tm.deletePhotoLinks(tagId);
         tm.delete(tagId);
+        c.publish(new com.bb_docs.hermitix.server.api.event.ServerEvent.TagDeleted(tagId, userId, java.time.Instant.now()));
         e.response().json(200, Map.of("deleted", tagId));
     }
 
@@ -521,6 +529,7 @@ final class VisionEndpoints {
         gm.deleteCategoriesByGallery(id);
         gm.deleteMembers(id);
         gm.delete(id);
+        c.publish(new com.bb_docs.hermitix.server.api.event.ServerEvent.GalleryDeleted(id, userId, java.time.Instant.now()));
         if (deleteFiles && g != null && !c.storage().isDegraded()) {
             try {
                 // 逐个删对象（覆盖 photos/upload/ 等前缀之外的键）+ 缩略图
@@ -691,6 +700,7 @@ final class VisionEndpoints {
         }
         mapper.deletePhotos(id);
         mapper.delete(id);
+        c.publish(new com.bb_docs.hermitix.server.api.event.ServerEvent.AlbumDeleted(id, userId, java.time.Instant.now()));
         e.response().noContent();
     }
 
@@ -1061,6 +1071,7 @@ final class VisionEndpoints {
         pm.deletePhotoTagLinksByPhoto(pid);
         c.data().mapper(AlbumMapper.class).deleteAlbumLinksByPhoto(pid);
         pm.deleteRow(pid);
+        c.publish(new com.bb_docs.hermitix.server.api.event.ServerEvent.PhotoDeleted(pid, userId, java.time.Instant.now()));
         e.response().json(200, java.util.Map.of("deleted", true));
     }
     /** VC-17：客户端上传 HEIC 预览 JPEG（WIC 转码），登记为该照片的缩略图源。 */

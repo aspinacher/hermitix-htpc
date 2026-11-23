@@ -41,6 +41,15 @@ public final class AuditPlugin implements Plugin {
 
         subscribe(ctx, ServerEvent.UserLoggedIn.class, event -> record("UserLoggedIn",
                 event.userId(), Map.of("device", String.valueOf(event.deviceId()))));
+        // 自审：vision 破坏性操作审计（轮 219——此前仅登录事件有痕迹）
+        subscribe(ctx, ServerEvent.PhotoDeleted.class, event -> record("PhotoDeleted",
+                event.actorUserId(), Map.of("photoId", event.photoId())));
+        subscribe(ctx, ServerEvent.GalleryDeleted.class, event -> record("GalleryDeleted",
+                event.actorUserId(), Map.of("galleryId", event.galleryId())));
+        subscribe(ctx, ServerEvent.TagDeleted.class, event -> record("TagDeleted",
+                event.actorUserId(), Map.of("tagId", event.tagId())));
+        subscribe(ctx, ServerEvent.AlbumDeleted.class, event -> record("AlbumDeleted",
+                event.actorUserId(), Map.of("albumId", event.albumId())));
         subscribe(ctx, ServerEvent.PluginStarted.class, event -> record("PluginStarted",
                 null, Map.of("pluginId", event.pluginId(), "version", String.valueOf(event.version()))));
         subscribe(ctx, ServerEvent.PluginStopped.class, event -> record("PluginStopped",
