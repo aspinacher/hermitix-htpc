@@ -1091,12 +1091,22 @@ final class VisionEndpoints {
             String rawUnc = q.get("uncategorized");
             Boolean uncategorized = rawUnc == null || rawUnc.isBlank() ? null : Boolean.valueOf(rawUnc.trim());
             return new Filters(blankToNull(q.get("categoryId")), uncategorized, blankToNull(q.get("from")),
-                    blankToNull(q.get("to")), blankToNull(q.get("format")), blankToNull(q.get("q")), blankToNull(q.get("tagId")), blankToNull(q.get("albumId")));
+                    blankToNull(q.get("to")), blankToNull(q.get("format")), escapeLike(blankToNull(q.get("q"))), blankToNull(q.get("tagId")), blankToNull(q.get("albumId")));
         }
 
         boolean any() {
             return categoryId != null || uncategorized != null || from != null || to != null || format != null || q != null || tagId != null || albumId != null;
         }
+    }
+
+    /** 自审：LIKE 通配符转义（用户搜 % 时此前匹配全部照片——语义错误）。
+     *  转义符取 #（H2 与 MySQL 双兼容：反斜杠在两者方言中解析不同）。
+     *  顺序：先转义转义符本体，再转义 % 与 _；XML 对应加 ESCAPE '#'。 */
+    private static String escapeLike(String q) {
+        if (q == null) {
+            return null;
+        }
+        return q.replace("#", "##").replace("%", "#%").replace("_", "#_");
     }
 
     private static Body textBody(HttpExchange e) {

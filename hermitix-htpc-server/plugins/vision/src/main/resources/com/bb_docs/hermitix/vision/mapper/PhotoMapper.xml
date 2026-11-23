@@ -48,9 +48,9 @@
         <if test="to != null and to != ''"> AND DATE(p.taken_at) &lt;= #{to} </if>
         <if test="format != null and format != ''"> AND p.format = #{format} </if>
         <if test="q != null and q != ''">
-            AND (p.object_key LIKE CONCAT('%', #{q}, '%')
+            AND (p.object_key LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
               OR EXISTS (SELECT 1 FROM vision_annotation an
-                  WHERE an.photo_id = p.id AND an.body LIKE CONCAT('%', #{q}, '%')))
+                  WHERE an.photo_id = p.id AND an.body LIKE CONCAT('%', #{q}, '%') ESCAPE '#'))
         </if>
         <if test="uncategorized != null and uncategorized">
             AND NOT EXISTS (SELECT 1 FROM vision_photo_category pc2 WHERE pc2.photo_id = p.id)
