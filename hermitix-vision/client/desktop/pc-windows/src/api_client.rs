@@ -296,25 +296,32 @@ impl ApiClient {
     }
 
     async fn send_json(&self, method: reqwest::Method, path: &str, body: serde_json::Value) -> Result<serde_json::Value, String> {
-        let resp = self
-            .http
-            .request(method, format!("{}{}", self.base, path))
-            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| format!("请求失败：{}", e))?;
-        let json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| format!("响应解析失败：{}", e))?;
-        if json["code"].as_str() != Some("ok") {
-                if json["code"].as_str() == Some("UNAUTHORIZED") {
-                    return Err("__SESSION_EXPIRED__".to_string());
+        for attempt in 0..2 {
+            let resp = self
+                .http
+                .request(method.clone(), format!("{}{}", self.base, path))
+                .header("Authorization", format!("Bearer {}", self.token_snapshot()))
+                .json(&body)
+                .send()
+                .await
+                .map_err(|e| format!("请求失败：{}", e))?;
+            let json: serde_json::Value = resp
+                .json()
+                .await
+                .map_err(|e| format!("响应解析失败：{}", e))?;
+            if json["code"].as_str() == Some("UNAUTHORIZED") {
+                // 自审：变更操作同样静默续期（401=未执行，续期后重试安全）
+                if attempt == 0 && self.try_refresh() {
+                    continue;
                 }
-            return Err(json["message"].as_str().unwrap_or("请求被拒绝").to_string());
+                return Err("__SESSION_EXPIRED__".to_string());
+            }
+            if json["code"].as_str() != Some("ok") {
+                return Err(json["message"].as_str().unwrap_or("请求被拒绝").to_string());
+            }
+            return Ok(json["data"].clone());
         }
-        Ok(json["data"].clone())
+        Err("请求循环异常".to_string())
     }
 
     /// 新增批注（VC-4）：region=Some((x,y,w,h)) 区域批注 / None 整图批注
