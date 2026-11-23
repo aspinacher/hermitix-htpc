@@ -116,12 +116,20 @@ public final class NettyHttpServer {
             }
         }
 
-        private void writeResponse(ChannelHandlerContext ctx, HttpExchangeImpl exchange, FullHttpRequest request) {
+        /** 自审：安全响应头（轮 222）——nosniff 防 MIME 嗅探（docs 编辑器等同源 HTML 面），
+     *  DENY 帧嵌套防点击劫持。LAN 部署下纵深防御的一层。 */
+    private static void addSecurityHeaders(io.netty.handler.codec.http.HttpResponse out) {
+        out.headers().set("X-Content-Type-Options", "nosniff");
+        out.headers().set("X-Frame-Options", "DENY");
+    }
+
+    private void writeResponse(ChannelHandlerContext ctx, HttpExchangeImpl exchange, FullHttpRequest request) {
             HttpResponseImpl resp = exchange.responseImpl();
             if (resp.isNoContent()) {
                 FullHttpResponse out = new DefaultFullHttpResponse(
                         io.netty.handler.codec.http.HttpVersion.HTTP_1_1, HttpResponseStatus.NO_CONTENT);
                 out.headers().set(HttpHeaderNames.CONTENT_LENGTH, 0);
+                addSecurityHeaders(out);
                 ctx.writeAndFlush(out);
                 return;
             }
@@ -134,6 +142,7 @@ public final class NettyHttpServer {
             out.headers().set(HttpHeaderNames.CONTENT_TYPE, resp.contentType());
             out.headers().set(HttpHeaderNames.CONTENT_LENGTH, head ? 0 : resp.body().length);
             out.headers().set("x-trace-id", exchange.traceId());
+            addSecurityHeaders(out);
             resp.headers().forEach((k, v) -> out.headers().set(k, v));
             boolean keepAlive = HttpUtil.isKeepAlive(request);
             HttpUtil.setKeepAlive(out, keepAlive);
