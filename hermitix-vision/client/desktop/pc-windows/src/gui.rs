@@ -884,11 +884,9 @@ impl AppState {
                         )));
                         continue;
                     }
-                    let _ = tx.try_send(UiMsg::LibraryStatus(format!(
-                        "上传中 {}/{}：{}",
-                        i + 1,
-                        total,
-                        name
+                    let _ = tx.try_send(UiMsg::LibraryStatus(trf(
+                        "uploading",
+                        &[&(i + 1).to_string(), &total.to_string(), &name]
                     )));
                     // VC-17 客户端半：HEIC/HEIF 先用 WIC 客户端转码 JPEG 预览（失败→None，走原流程静默降级）
                     #[cfg(windows)]
@@ -1033,14 +1031,14 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     user_label.add_css_class("field-label");
     user_label.set_xalign(0.0);
     let user_entry = Entry::new();
-    user_entry.set_placeholder_text(Some("账号"));
+    user_entry.set_placeholder_text(Some(&tr("user_ph")));
     user_entry.set_text("musictest");
 
     let pass_label = Label::with_mnemonic(&tr("password"));
     pass_label.add_css_class("field-label");
     pass_label.set_xalign(0.0);
     let pass_entry = Entry::new();
-    pass_entry.set_placeholder_text(Some("密码"));
+    pass_entry.set_placeholder_text(Some(&tr("pass_ph")));
     pass_entry.set_text("Music#2026pass");
     pass_entry.set_visibility(false);
 
@@ -2712,11 +2710,11 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     rt.block_on(async move {
                         match client.convert(&id, format, quality, maxw).await {
                             Ok((photo, reused)) => {
-                                let _ = tx_w.try_send(UiMsg::LibraryStatus(format!(
-                                    "{}派生图 {}",
-                                    if reused { "复用" } else { "已生成" },
-                                    photo.object_key
-                                )));
+                                let _ = tx_w.try_send(UiMsg::LibraryStatus(if reused {
+                                    trf("convert_reused", &[&photo.object_key])
+                                } else {
+                                    trf("convert_created", &[&photo.object_key])
+                                }));
                                 spawn_load_library(client, filter, tx_w);
                             }
                             Err(e) => {
@@ -4318,7 +4316,7 @@ fn confirm_delete_category(st: &AppState, c: Category) {
         .modal(true)
         .message(tr("delete"))
         .detail(&detail)
-        .buttons(["取消", "删除"])
+        .buttons([tr("cancel"), tr("del_photo_btn")])
         .build();
     let st_c = st.clone();
     let cid = c.id.clone();
@@ -4428,9 +4426,9 @@ fn drag_state_end(st: &AppState, dx: f64, dy: f64) {
         let region = (region.0.clamp(0.0, 1.0), region.1.clamp(0.0, 1.0), region.2.clamp(0.01, 1.0), region.3.clamp(0.01, 1.0));
         st.viewer.borrow_mut().pending_region = Some(region);
         st.viewer.borrow_mut().editing = None;
-        st.ui.hint.set_text(&format!(
-            "区域批注 {:.0}%×{:.0}%：输入内容后 Enter 保存",
-            region.2 * 100.0, region.3 * 100.0
+        st.ui.hint.set_text(&trf(
+            "region_anno_hint",
+            &[&format!("{:.0}", region.2 * 100.0), &format!("{:.0}", region.3 * 100.0)]
         ));
     }
     st.ui.entry.grab_focus();
