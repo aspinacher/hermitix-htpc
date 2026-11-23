@@ -1951,6 +1951,12 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     }
                 }
                 UiMsg::AnnoSaved { a } => {
+                    // 自审：保存飞行中导航的跨照片竞态——批注归属照片与当前查看照片不符时丢弃（UI 层）
+                    let current_ok = st_loop.viewer.borrow().current_id == a.photo_id;
+                    if !current_ok {
+                        st_loop.annos_dirty.set(true); // 数据已入库，仅 UI 不适用当前照片
+                        st_loop.anno_saving.set(false);
+                    } else {
                     {
                         let mut v = st_loop.viewer.borrow_mut();
                         if let Some(editing) = v.editing.clone() {
@@ -1969,6 +1975,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     st_loop.ui.hint.set_text(&tr("anno_saved"));
                     st_loop.reposition_boxes();
                     st_loop.refresh_anno_list();
+                    }
                 }
                 UiMsg::AnnoDone(id) => {
                     st_loop.viewer.borrow_mut().annotations.retain(|x| x.id != id);
