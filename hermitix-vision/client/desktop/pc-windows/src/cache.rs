@@ -62,7 +62,12 @@ pub fn retain_only(ids: &std::collections::HashSet<String>) -> usize {
                 continue;
             }
             let stem = p.file_stem().and_then(|x| x.to_str()).unwrap_or("").to_string();
-            if !ids.contains(&stem) {
+            // 自审：质量后缀键（id:f / id:t）剥离后比对——否则后缀键被误判孤儿清理
+            let base = stem
+                .strip_suffix(":f")
+                .or_else(|| stem.strip_suffix(":t"))
+                .unwrap_or(&stem);
+            if !ids.contains(base) {
                 if std::fs::remove_file(&p).is_ok() {
                     removed += 1;
                 }
