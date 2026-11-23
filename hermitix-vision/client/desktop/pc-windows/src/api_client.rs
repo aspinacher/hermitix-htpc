@@ -127,7 +127,8 @@ impl ApiClient {
             token: std::sync::Arc::new(std::sync::RwLock::new(token.to_string())),
             refresh: std::sync::Arc::new(std::sync::RwLock::new(String::new())),
             refresh_lock: std::sync::Arc::new(std::sync::Mutex::new(())),
-            http: Client::new(),
+            // 自审：30s 超时（默认无限——服务 hang 时后台线程永久阻塞）
+            http: Client::builder().timeout(std::time::Duration::from_secs(30)).build().expect("http client"),
         }
     }
 

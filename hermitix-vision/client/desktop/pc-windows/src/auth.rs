@@ -4,7 +4,8 @@ use reqwest::Client;
 
 /// 登录成功返回 access_token；失败携带服务端 message 便于界面提示。
 pub async fn login(base_url: &str, username: &str, password: &str) -> Result<String, String> {
-    let client = Client::new();
+    // 自审：30s 超时（默认无限——服务 hang 时线程永久阻塞）
+    let client = Client::builder().timeout(std::time::Duration::from_secs(30)).build().expect("http client");
     let resp = client
         .post(format!("{}/api/auth/login", base_url))
         .json(&serde_json::json!({ "username": username, "password": password }))
@@ -28,7 +29,8 @@ pub async fn login(base_url: &str, username: &str, password: &str) -> Result<Str
 
 /// 记忆登录（remember=true）：返回 (access, refresh)；refresh 持久化后供静默续期。
 pub async fn login_full(base_url: &str, username: &str, password: &str) -> Result<(String, String), String> {
-    let client = Client::new();
+    // 自审：30s 超时（默认无限——服务 hang 时线程永久阻塞）
+    let client = Client::builder().timeout(std::time::Duration::from_secs(30)).build().expect("http client");
     let resp = client
         .post(format!("{}/api/auth/login", base_url))
         .json(&serde_json::json!({ "username": username, "password": password, "remember": true }))
@@ -50,7 +52,8 @@ pub async fn login_full(base_url: &str, username: &str, password: &str) -> Resul
 
 /// 静默续期：refresh 令牌换新 token 对（轮换式——旧 refresh 失效，返回新对）。
 pub async fn refresh_session(base_url: &str, refresh_token: &str) -> Result<(String, String), String> {
-    let client = Client::new();
+    // 自审：30s 超时（默认无限——服务 hang 时线程永久阻塞）
+    let client = Client::builder().timeout(std::time::Duration::from_secs(30)).build().expect("http client");
     let resp = client
         .post(format!("{}/api/auth/refresh", base_url))
         .json(&serde_json::json!({ "refresh": refresh_token }))
