@@ -68,9 +68,6 @@ public final class VisionUploadService {
         }
 
 
-        String objectKey = "photos/upload/" + UUID.randomUUID() + "-" + safe;
-        writer.write(objectKey, body, contentType(ext));
-
         // v2：内容哈希（字节在手直接算）+ 归属图库（缺省回退用户默认图库）
         String contentHash;
         try {
@@ -82,12 +79,16 @@ public final class VisionUploadService {
         String effectiveGallery = (galleryId != null && !galleryId.isBlank())
                 ? galleryId : defaultGalleryId(userId);
         // VC-20：同图库内容哈希幂等去重（网络重试/双击上传不再产生重复照片）
+        // 自审：去重须先于写入——否则重复上传每次都落一个存储孤儿（无任何照片行引用，反复累积）
         if (contentHash != null) {
             java.util.Optional<Photo> dup = photos.findByGalleryAndHash(effectiveGallery, contentHash);
             if (dup.isPresent()) {
                 return dup.get();
             }
         }
+
+        String objectKey = "photos/upload/" + UUID.randomUUID() + "-" + safe;
+        writer.write(objectKey, body, contentType(ext));
 
         ExifMeta.Meta meta;
         try {
