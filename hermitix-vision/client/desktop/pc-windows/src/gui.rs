@@ -467,6 +467,8 @@ impl AppState {
                 }
             }
             self.apply_zoom_layout();
+            // 自审：缩放变更后批注框重定位（空批注时幂等；Thumb 臂此前漏调）
+            self.reposition_boxes();
             let _ = viewer_open;
         }
     }
