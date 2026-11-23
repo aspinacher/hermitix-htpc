@@ -75,9 +75,10 @@ class VisionGalleryTest {
 
     @Test
     @DisplayName("findDefault 返回最早成员的库")
-    void findDefault() {
+    void findDefault() throws InterruptedException {
         newGallery("alice", "第一库");
-        Thread.yield();
+        // 自审：yield 不足以分离毫秒级 created_at（闪失根因）——显式等待保证时间戳分离
+        Thread.sleep(50);
         newGallery("alice", "第二库");
         assertEquals("第一库", galleries.findDefault("alice").getName());
     }
