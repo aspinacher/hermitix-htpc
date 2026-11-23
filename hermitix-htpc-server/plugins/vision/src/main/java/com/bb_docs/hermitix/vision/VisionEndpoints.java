@@ -30,6 +30,7 @@ import com.bb_docs.hermitix.vision.service.VisionStorage;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -135,7 +136,8 @@ final class VisionEndpoints {
         Map<String, String> q = e.request().queryParams();
         int limit = clamp(intOf(q.get("limit"), 60), 1, 500);
         int offset = Math.max(0, intOf(q.get("offset"), 0));
-        String date = q.get("date");
+        // 自审：畸形日期此前直接进 SQL → 500（应 400）——统一格式校验 yyyy-MM-dd
+        String date = requireDate(q.get("date"));
         Filters f = Filters.of(e);
         String userId = VisionGuard.userIdOf(e, c.auth());
         String galleryId = VisionGuard.resolveGalleryId(c.data(), q.get("galleryId"), userId, c.cfg().visionPrefix());
@@ -1090,8 +1092,8 @@ final class VisionEndpoints {
             Map<String, String> q = e.request().queryParams();
             String rawUnc = q.get("uncategorized");
             Boolean uncategorized = rawUnc == null || rawUnc.isBlank() ? null : Boolean.valueOf(rawUnc.trim());
-            return new Filters(blankToNull(q.get("categoryId")), uncategorized, blankToNull(q.get("from")),
-                    blankToNull(q.get("to")), blankToNull(q.get("format")), escapeLike(blankToNull(q.get("q"))), blankToNull(q.get("tagId")), blankToNull(q.get("albumId")));
+            return new Filters(blankToNull(q.get("categoryId")), uncategorized, requireDate(blankToNull(q.get("from"))),
+                    requireDate(blankToNull(q.get("to"))), blankToNull(q.get("format")), escapeLike(blankToNull(q.get("q"))), blankToNull(q.get("tagId")), blankToNull(q.get("albumId")));
         }
 
         boolean any() {
@@ -1102,6 +1104,19 @@ final class VisionEndpoints {
     /** 自审：LIKE 通配符转义（用户搜 % 时此前匹配全部照片——语义错误）。
      *  转义符取 #（H2 与 MySQL 双兼容：反斜杠在两者方言中解析不同）。
      *  顺序：先转义转义符本体，再转义 % 与 _；XML 对应加 ESCAPE '#'。 */
+    /** 自审：日期参数格式校验（yyyy-MM-dd）——畸形值此前直达 SQL 比较触发 500。 */
+    private static String requireDate(String v) {
+        if (v == null || v.isBlank()) {
+            return null;
+        }
+        try {
+            LocalDate.parse(v.trim());
+        } catch (Exception e) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "日期格式须为 yyyy-MM-dd: " + v);
+        }
+        return v.trim();
+    }
+
     private static String escapeLike(String q) {
         if (q == null) {
             return null;
