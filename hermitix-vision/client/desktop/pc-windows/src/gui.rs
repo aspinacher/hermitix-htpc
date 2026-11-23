@@ -461,6 +461,8 @@ impl AppState {
                 let fit = (vw / f64::from(w)).min(vh / f64::from(h)).min(1.0);
                 if fit > 0.0 && fit < 1.0 {
                     self.viewer.borrow_mut().zoom = fit;
+                    // 自审：适配缩放的标签同步（cache 命中路径不经 Thumb 臂——此处直接刷）
+                    self.ui.zoom_label.set_text(&format!("{}%", (fit * 100.0) as i32));
                 }
             }
             self.apply_zoom_layout();
