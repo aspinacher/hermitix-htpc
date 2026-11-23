@@ -89,8 +89,10 @@ try {
     $renamed = @($listAfter2.items | Where-Object { $_.id -eq $newId }) | Select-Object -First 1
     $renameOk = ($null -ne $renamed) -and ($renamed.titleRaw -eq $newTitle)
     Check 'media.title.rename' 'True' "$renameOk"
-    # TODO(R40 重部署后恢复)：最新上传排第一的断言——现部署上传不设 createdAt
-    # （新条目按 DESC 沉底），该检查在重部署前会 FAIL；恢复即验证 R40 语义
+    # 最新上传排第一（R40 语义：上传设 createdAt + DESC；重部署后已验证生效）
+    $page1 = Invoke-RestMethod -Uri "$Base/api/media?page=1&size=1" -Headers $H -TimeoutSec 15
+    $newestFirst = (@($page1.items).Count -eq 1) -and ($page1.items[0].id -eq $newId)
+    Check 'media.upload.newest-first' 'True' "$newestFirst"
     try {
         Invoke-WebRequest -Uri "$Base/api/media/$newId" -Method Delete -Headers $H -TimeoutSec 15 | Out-Null
     } catch {
