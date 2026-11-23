@@ -121,6 +121,12 @@ public final class NettyHttpServer {
     private static void addSecurityHeaders(io.netty.handler.codec.http.HttpResponse out) {
         out.headers().set("X-Content-Type-Options", "nosniff");
         out.headers().set("X-Frame-Options", "DENY");
+        // 自审：CSP（轮 223）——默认 self；样式放行内联（BlockNote/React style 属性）；
+        // 图片放行 data:/blob:（编辑器图片插入）；禁外部脚本/框架/对象
+        out.headers().set("Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                        + "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+                        + "object-src 'none'; base-uri 'self'; form-action 'self'");
     }
 
     private void writeResponse(ChannelHandlerContext ctx, HttpExchangeImpl exchange, FullHttpRequest request) {
