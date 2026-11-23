@@ -210,7 +210,7 @@ function Editor(props: { docId: string | null; onBack: () => void }) {
     <div style={{ maxWidth: 900, margin: "24px auto", fontFamily: "system-ui, sans-serif" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
         <button onClick={props.onBack}>← 返回</button>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="文档标题" style={{ flex: 0, minWidth: 200, padding: "4px 8px", fontWeight: 600 }} />
+        <input value={title} onChange={(e) => { setTitle(e.target.value); (window as any).__docsDirty = true; }} placeholder="文档标题" style={{ flex: 0, minWidth: 200, padding: "4px 8px", fontWeight: 600 }} />
         <span style={{ color: "#16a34a", fontSize: 12 }}>{saved}</span>
         <span style={{ flex: 1 }} />
         <button
