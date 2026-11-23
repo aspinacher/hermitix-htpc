@@ -1916,8 +1916,17 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 UiMsg::Photos { items, replace } => {
                     log_app(&format!("photos received: {} items (replace={})", items.len(), replace));
                     // 空态提示：替换加载且结果为空 → 状态栏给出可操作指引
+                    // 自审：分流文案——过滤无结果（清过滤器）vs 空图库（去上传）此前混为一谈
                     if replace && items.is_empty() {
-                        let _ = st_loop.tx.try_send(UiMsg::LibraryStatus(tr("no_photos_hint").to_string()));
+                        let f = st_loop.filter.borrow().clone();
+                        let filtering = f.category_id.is_some() || f.tag_id.is_some() || f.album_id.is_some()
+                            || f.date.is_some() || f.q.is_some() || f.uncategorized;
+                        let msg = if filtering {
+                            tr("no_photos_hint").to_string()
+                        } else {
+                            tr("gallery_empty_hint").to_string()
+                        };
+                        let _ = st_loop.tx.try_send(UiMsg::LibraryStatus(msg));
                     }
                     // 分页状态推进（滚动加载更多）
                     if replace {
