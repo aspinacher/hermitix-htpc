@@ -915,6 +915,7 @@ final class VisionEndpoints {
         Body b = textBody(e);
         String body = b.pathOptional("body").orElse(null);
         requireNonBlank(body, "body");
+        requireAnnoBodySize(body);
         java.util.Optional<Double> rx = b.num("regionX");
         java.util.Optional<Double> ry = b.num("regionY");
         java.util.Optional<Double> rw = b.num("regionW");
@@ -960,6 +961,7 @@ final class VisionEndpoints {
         }
         String body = textBody(e).pathOptional("body").orElse(null);
         requireNonBlank(body, "body");
+        requireAnnoBodySize(body);
         mapper.updateBody(id, body);
         e.response().json(200, mapper.findById(id));
     }
@@ -1196,9 +1198,16 @@ final class VisionEndpoints {
         return v == null || v.isBlank() ? null : v.trim();
     }
 
-    private static void requireNonBlank(String v, String what) {
+    private static void requireNonBlank(String v, String what) {
         if (v == null || v.isBlank()) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "缺少 " + what);
+        }
+    }
+
+    /** 自审：批注正文字节上限（MySQL TEXT=65535；H2 无此限制测不出——超限曾直接 500） */
+    private static void requireAnnoBodySize(String body) {
+        if (body != null && body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 60000) {
+            throw new ApiException(ErrorCode.VALIDATION, "批注内容过长（最大 60000 字节）");
         }
     }
 
