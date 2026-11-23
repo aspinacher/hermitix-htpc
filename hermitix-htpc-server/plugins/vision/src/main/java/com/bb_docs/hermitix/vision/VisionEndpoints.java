@@ -591,13 +591,17 @@ final class VisionEndpoints {
 
 /** 缩略图直链（v1 = 原图预签名；真实缩略图生成后续排期） */
     private static void thumb(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "photo id");
         Photo p = c.data().mapper(PhotoMapper.class).findById(id);
         if (p == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + id);
         }
-        String key = p.getThumbKey() != null && !p.getThumbKey().isBlank() ? p.getThumbKey() : p.getObjectKey();
+        // 自审：读隔离（与 photoDetail 同款）+ full 参数（查看器原图画质，轮 113 缺口）
+        requireRole(c.data().mapper(GalleryMapper.class), p.getGalleryId(), userId, "owner", "editor", "viewer");
+        boolean full = "true".equals(e.request().queryParams().getOrDefault("full", "false"));
+        String key = full || p.getThumbKey() == null || p.getThumbKey().isBlank() ? p.getObjectKey() : p.getThumbKey();
         var presigned = c.storage().presign(key);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("photoId", p.getId());
