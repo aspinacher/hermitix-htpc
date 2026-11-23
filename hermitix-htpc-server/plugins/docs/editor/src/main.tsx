@@ -81,6 +81,7 @@ function DocList(props: { onOpen: (id: string) => void; onNew: () => void }) {
         <button onClick={load}>刷新</button>
       </div>
       {err && <p style={{ color: "#c0392b" }}>{err}</p>}
+      {docs.length === 0 && !err && <p style={{ color: "#64748b", padding: "20px 0" }}>暂无文档——点击「＋ 新建文档」创建第一个</p>}
       <ul style={{ listStyle: "none", padding: 0 }}>
         {docs.map((d) => (
           <li
