@@ -111,6 +111,8 @@ pub struct ApiClient {
     base: String,
     token: std::sync::Arc<std::sync::RwLock<String>>,
     refresh: std::sync::Arc<std::sync::RwLock<String>>,
+    /// 并发 401 时序列化续期（轮换式令牌——并行刷新会互踩失效）
+    refresh_lock: std::sync::Arc<std::sync::Mutex<()>>,
     http: Client,
 }
 
@@ -124,6 +126,7 @@ impl ApiClient {
             base: base_url(base),
             token: std::sync::Arc::new(std::sync::RwLock::new(token.to_string())),
             refresh: std::sync::Arc::new(std::sync::RwLock::new(String::new())),
+            refresh_lock: std::sync::Arc::new(std::sync::Mutex::new(())),
             http: Client::new(),
         }
     }
@@ -131,6 +134,17 @@ impl ApiClient {
     /// 设置 refresh token（登录/自动登录后注入）。
     /// 401 静默续期：refresh 换新对并更新自身 token；成功=true。
     fn try_refresh(&self) -> bool {
+        // 自审：并发 401 竞态——轮换式令牌下并行刷新互踩（后者持已轮换令牌被拒→误强制登出）。
+        // 互斥锁序列化 + 双重检查：拿到锁后若 token 已被他人刷新（快照不符）→ 直接复用新 token。
+        let stale_access = self.token_snapshot();
+        let _guard = match self.refresh_lock.lock() {
+            Ok(g) => g,
+            Err(_) => return false,
+        };
+        let current_access = self.token_snapshot();
+        if current_access != stale_access {
+            return true; // 他人已续期，复用新 token
+        }
         let refresh = self.refresh.read().map(|r| r.clone()).unwrap_or_default();
         if refresh.is_empty() {
             return false;
