@@ -1426,11 +1426,19 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         client.set_refresh(&r);
                     }
                 }
-                if client.dates(None).await.is_ok() {
-                    let _ = al_tx.try_send(UiMsg::LoggedIn { client });
-                } else {
-                    // 自审：auto-login 失败（token 过期/服务不可达）——登录页给出原因提示
-                    let _ = al_tx.try_send(UiMsg::LoginStatus(tr("session_expired").to_string()));
+                match client.dates(None).await {
+                    Ok(_) => {
+                        let _ = al_tx.try_send(UiMsg::LoggedIn { client });
+                    }
+                    Err(e) => {
+                        // 自审：失败原因区分——服务不可达≠token 过期（提示语误导修复）
+                        let msg = if e.contains("__SESSION_EXPIRED__") || e.contains("无效或已过期") {
+                            tr("session_expired").to_string()
+                        } else {
+                            format!("{}: {}", tr("server_unreachable"), e)
+                        };
+                        let _ = al_tx.try_send(UiMsg::LoginStatus(msg));
+                    }
                 }
             });
         });
