@@ -502,6 +502,8 @@ final class VisionEndpoints {
         // 用户指令（2026-11-22）：删库默认保留磁盘文件；deleteFiles=true 才物理清理前缀
         boolean deleteFiles = Boolean.parseBoolean(e.request().queryParams().getOrDefault("deleteFiles", "false"));
         Gallery g = gm.findById(id);
+        // 自审：删库前快照照片键（上传对象在 photos/upload/ 前缀之外——仅删前缀会留孤儿）
+        java.util.List<Photo> doomed = c.data().mapper(PhotoMapper.class).findByGallery(id);
         gm.deleteAnnotationsByGallery(id);
         gm.deletePhotoLinksByGallery(id);
         gm.deleteAlbumPhotosByGallery(id);
@@ -513,6 +515,17 @@ final class VisionEndpoints {
         gm.delete(id);
         if (deleteFiles && g != null && !c.storage().isDegraded()) {
             try {
+                // 逐个删对象（覆盖 photos/upload/ 等前缀之外的键）+ 缩略图
+                for (Photo dp : doomed) {
+                    try {
+                        c.storage().deleteObject(dp.getObjectKey());
+                        if (dp.getThumbKey() != null && !dp.getThumbKey().isBlank()) {
+                            c.storage().deleteObject(dp.getThumbKey());
+                        }
+                    } catch (Exception oneFailure) {
+                        // 单个对象失败不阻断（继续删其余）
+                    }
+                }
                 c.storage().deletePrefix(g.getPrefix());
             } catch (Exception cleanupFailure) {
                 // 物理清理失败不阻断（文件可后续重试清理）
