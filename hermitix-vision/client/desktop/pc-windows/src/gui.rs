@@ -91,6 +91,7 @@ struct ViewerUi {
     list: ListBox,
     entry: Entry,
     anno_title: Label,
+    zoom_label: Label,
 }
 
 /// 工作线程 → GTK 主线程的消息（全部为可 Send 的纯数据）
@@ -473,6 +474,7 @@ impl AppState {
         self.viewer.borrow_mut().zoom = 1.0;
         self.apply_zoom_layout();
         self.reposition_boxes();
+        self.ui.zoom_label.set_text("100%");
     }
 
     /// VC-3 收口：R 键旋转当前照片（90° 步进；从原始字节重解码，批注区域随旋转变换）
@@ -540,6 +542,8 @@ impl AppState {
             v.zoom = 1.0;
             next
         };
+        // 自审：缩放标签随重置同步（此前跨照片导航标签滞留旧百分比）
+        self.ui.zoom_label.set_text("100%");
         if let Some(photo) = self.photos.borrow().get(new_index).cloned() {
             self.viewer.borrow_mut().current_id = photo.id.clone();
             self.ui.file_label.set_text(photo.object_key.rsplit('/').next().unwrap_or(&photo.object_key));
@@ -1335,6 +1339,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             list: anno_list.clone(),
             entry: entry.clone(),
             anno_title: anno_title.clone(),
+            zoom_label: zoom_label.clone(),
         },
         anno_boxes: Rc::new(RefCell::new(Vec::new())),
         picture_map: Rc::new(RefCell::new(HashMap::new())),
