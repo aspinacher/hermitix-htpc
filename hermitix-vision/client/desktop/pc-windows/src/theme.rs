@@ -114,6 +114,12 @@ topbar, .topbar, .viewer-bar {{ background: {card}; }}
 .hv-sep {{ background: {border}; min-height: 1px; }}
 .hv-count {{ font-size: 12px; color: {count_ink}; }}
 .hv-key {{ min-width: 18px; height: 18px; border: 1px solid {key_border}; border-radius: 4px; font-size: 11px; color: {ink3}; }}
+
+.sel-on {{ background: {sel}; }}
+.sel-on .sel-badge {{ background: {accent}; color: #ffffff; }}
+.tag-chip {{ background: {cell_bg}; border: 1px solid {key_border}; border-radius: 10px; padding: 1px 7px; }}
+.tag-chip label {{ font-size: 11px; color: {ink}; }}
+.tag-chip:hover {{ background: {hover}; }}
 .hv-cell {{ background: {cell_bg}; border-radius: 8px; }}
 .hv-cell-name {{ font-size: 11px; color: {name_ink}; }}
 .hv-input {{ background: {input_bg}; border: 1px solid {input_border}; border-radius: 8px; padding: 8px 10px; color: {input_ink}; font-size: 14px; }}
