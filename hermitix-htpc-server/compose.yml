@@ -52,7 +52,7 @@ services:
       PLUGINS_MEDIA_PLUGIN_S3_BUCKET: hermitix-media
       PLUGINS_MEDIA_PLUGIN_S3_ACCESS_KEY: minioadmin
       PLUGINS_MEDIA_PLUGIN_S3_SECRET_KEY: minioadmin
-      PLUGINS_AUTH_PLUGIN_JWT_SECRET: hermitix-dev-secret-change-me-2026-0123456789abcdef
+      PLUGINS_AUTH_PLUGIN_JWT_SECRET: ${JWT_SECRET:-hermitix-dev-secret-change-me-2026-0123456789abcdef}
       PLUGINS_DATA_PLUGIN_JDBC_USERNAME: ${MYSQL_USER:-hermitix}
       PLUGINS_DATA_PLUGIN_JDBC_PASSWORD: ${MYSQL_ROOT_PASSWORD:-hermitix}
     depends_on:
