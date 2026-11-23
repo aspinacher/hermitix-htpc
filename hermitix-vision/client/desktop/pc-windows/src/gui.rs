@@ -2496,6 +2496,13 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
     // ---------- 标签：添加按钮（查看器内，一图多打） ----------
     {
         let st_tag_add = st.clone();
+        // 自审：Enter=添加标签（此前必须点按钮——输入习惯不一致）
+        {
+            let btn_e = tag_add_btn.clone();
+            tag_entry.connect_activate(move |_| {
+                btn_e.emit_clicked();
+            });
+        }
         tag_add_btn.connect_clicked(move |_| {
             let text = st_tag_add.tag_entry.text().trim().to_string();
             if text.is_empty() {
