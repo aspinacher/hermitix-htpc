@@ -205,6 +205,7 @@ pub fn init_table() {
         ("tag_deleted", ("标签已删除", "標籤已刪除", "Tag deleted")),
         ("session_expired", ("登录态已过期，请重新登录", "登入態已過期，請重新登入", "Session expired - please sign in again")),
         ("server_unreachable", ("无法连接服务器", "無法連線伺服器", "Cannot reach the server")),
+        ("lang_restart_hint", ("语言已切换——重启应用后全部界面更新", "語言已切換——重啟應用後全部介面更新", "Language switched - restart the app to update all labels")),
         ("del_anno_title", ("删除批注", "刪除批註", "Delete note")),
         ("del_anno_detail", ("批注删除后不可恢复。确定删除吗？", "批註刪除後不可恢復。確定刪除嗎？", "The note cannot be recovered after deletion. Delete it?")),
         ("close_guard_title", ("有未保存的批注", "有未儲存的批註", "Unsaved annotations")),
