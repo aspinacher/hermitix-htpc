@@ -92,6 +92,7 @@ struct ViewerUi {
     entry: Entry,
     anno_title: Label,
     zoom_label: Label,
+    pic_scroll: ScrolledWindow,
 }
 
 /// 工作线程 → GTK 主线程的消息（全部为可 Send 的纯数据）
@@ -452,9 +453,12 @@ impl AppState {
             }
             self.ui.pic.set_paintable(Some(&texture));
             // 自审：原图加载后大图初始缩放适配窗口（此前 zoom=1.0 显示局部巨图——质量升级的 UX 回归）
-            // 视口估算：窗口 1180x760 − 侧栏 260 − 批注面板 280 ≈ 860x620（get_allocated 需映射后才有值）
+            // 视口：pic_scroll 实际分配尺寸优先（已映射时精确，侧栏显隐自适应），未映射回退常量估算 860x620
             if w > 0 && h > 0 {
-                let fit = (860.0 / f64::from(w)).min(620.0 / f64::from(h)).min(1.0);
+                let aw = f64::from(self.ui.pic_scroll.width());
+                let ah = f64::from(self.ui.pic_scroll.height());
+                let (vw, vh) = if aw > 100.0 && ah > 100.0 { (aw, ah) } else { (860.0, 620.0) };
+                let fit = (vw / f64::from(w)).min(vh / f64::from(h)).min(1.0);
                 if fit > 0.0 && fit < 1.0 {
                     self.viewer.borrow_mut().zoom = fit;
                 }
@@ -1358,6 +1362,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             entry: entry.clone(),
             anno_title: anno_title.clone(),
             zoom_label: zoom_label.clone(),
+            pic_scroll: pic_scroll.clone(),
         },
         anno_boxes: Rc::new(RefCell::new(Vec::new())),
         picture_map: Rc::new(RefCell::new(HashMap::new())),
