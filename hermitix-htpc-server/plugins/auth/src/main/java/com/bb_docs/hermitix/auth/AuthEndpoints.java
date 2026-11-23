@@ -238,8 +238,13 @@ final class AuthEndpoints {
         if (body == null || body.length == 0) {
             return Map.of();
         }
-        return JSON.readValue(body, new TypeReference<Map<String, Object>>() {
-        });
+        try {
+            return JSON.readValue(body, new TypeReference<Map<String, Object>>() {
+            });
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            // 自审：畸形 JSON → 400 BAD_REQUEST（此前 500 INTERNAL——语义纠正）
+            throw new ApiException(ErrorCode.BAD_REQUEST, "请求体 JSON 格式错误");
+        }
     }
 
     private static String text(Object value) {
