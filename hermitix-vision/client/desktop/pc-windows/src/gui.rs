@@ -1387,6 +1387,11 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 .expect("tokio runtime");
             rt.block_on(async move {
                 let client = ApiClient::new(&srv, &tok);
+                if let Some(r) = config::get_setting("refresh") {
+                    if !r.is_empty() {
+                        client.set_refresh(&r);
+                    }
+                }
                 if client.dates(None).await.is_ok() {
                     let _ = al_tx.try_send(UiMsg::LoggedIn { client });
                 } else {
@@ -1965,11 +1970,13 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 .build()
                 .expect("tokio runtime");
             rt.block_on(async move {
-                match auth::login(&base, &user, &pass).await {
-                    Ok(token) => {
+                match auth::login_full(&base, &user, &pass).await {
+                    Ok((token, refresh)) => {
                         config::set_setting("token", &token);
+                        config::set_setting("refresh", &refresh);
                         config::set_setting("server", &base);
                         let client = ApiClient::new(&base, &token);
+                        client.set_refresh(&refresh);
                         let _ = tx_w.try_send(UiMsg::LoggedIn { client });
                     }
                     Err(e) => {
@@ -2354,6 +2361,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             }
             // 本地清理：持久化 token 清空（防重启自动登录回原账号）
             config::set_setting("token", "");
+            config::set_setting("refresh", "");
             *lo_client.borrow_mut() = None;
             lo_photos.borrow_mut().clear();
             lo_pmap.borrow_mut().clear();

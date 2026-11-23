@@ -109,7 +109,8 @@ pub struct ApiTag {
 #[derive(Clone)]
 pub struct ApiClient {
     base: String,
-    token: String,
+    token: std::sync::Arc<std::sync::RwLock<String>>,
+    refresh: std::sync::Arc<std::sync::RwLock<String>>,
     http: Client,
 }
 
@@ -121,8 +122,45 @@ impl ApiClient {
     pub fn new(base: &str, token: &str) -> Self {
         Self {
             base: base_url(base),
-            token: token.to_string(),
+            token: std::sync::Arc::new(std::sync::RwLock::new(token.to_string())),
+            refresh: std::sync::Arc::new(std::sync::RwLock::new(String::new())),
             http: Client::new(),
+        }
+    }
+
+    /// 设置 refresh token（登录/自动登录后注入）。
+    /// 401 静默续期：refresh 换新对并更新自身 token；成功=true。
+    fn try_refresh(&self) -> bool {
+        let refresh = self.refresh.read().map(|r| r.clone()).unwrap_or_default();
+        if refresh.is_empty() {
+            return false;
+        }
+        let base = self.base.clone();
+        let result = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(rt) => rt.block_on(async { crate::auth::refresh_session(&base, &refresh).await }),
+            Err(_) => Err("runtime 初始化失败".to_string()),
+        };
+        match result {
+            Ok((access, new_refresh)) => {
+                if let Ok(mut t) = self.token.write() { *t = access; }
+                if let Ok(mut r) = self.refresh.write() { *r = new_refresh.clone(); }
+                crate::config::set_setting("token", &self.token_snapshot());
+                crate::config::set_setting("refresh", &new_refresh.clone());
+                true
+            }
+            Err(_) => false,
+        }
+    }
+    /// 当前 access token 读取（RwLock 读锁快照）。
+    fn token_snapshot(&self) -> String {
+        self.token.read().map(|t| t.clone()).unwrap_or_default()
+    }
+    pub fn set_refresh(&self, refresh: &str) {
+        if let Ok(mut r) = self.refresh.write() {
+            *r = refresh.to_string();
         }
     }
 
@@ -132,24 +170,31 @@ impl ApiClient {
     }
 
     async fn get_json(&self, path: &str) -> Result<serde_json::Value, String> {
-        let resp = self
-            .http
-            .get(format!("{}{}", self.base, path))
-            .header("Authorization", format!("Bearer {}", self.token))
-            .send()
-            .await
-            .map_err(|e| format!("请求失败：{}", e))?;
-        let json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| format!("响应解析失败：{}", e))?;
-        if json["code"].as_str() != Some("ok") {
-                if json["code"].as_str() == Some("UNAUTHORIZED") {
-                    return Err("__SESSION_EXPIRED__".to_string());
+        for attempt in 0..2 {
+            let resp = self
+                .http
+                .get(format!("{}{}", self.base, path))
+                .header("Authorization", format!("Bearer {}", self.token_snapshot()))
+                .send()
+                .await
+                .map_err(|e| format!("请求失败：{}", e))?;
+            let json: serde_json::Value = resp
+                .json()
+                .await
+                .map_err(|e| format!("响应解析失败：{}", e))?;
+            if json["code"].as_str() == Some("UNAUTHORIZED") {
+                // 自审：401 静默续期——refresh 换新对后重试一次；续期失败才回退会话过期
+                if attempt == 0 && self.try_refresh() {
+                    continue;
                 }
-            return Err(json["message"].as_str().unwrap_or("请求被拒绝").to_string());
+                return Err("__SESSION_EXPIRED__".to_string());
+            }
+            if json["code"].as_str() != Some("ok") {
+                return Err(json["message"].as_str().unwrap_or("请求被拒绝").to_string());
+            }
+            return Ok(json["data"].clone());
         }
-        Ok(json["data"].clone())
+        Err("请求循环异常".to_string())
     }
 
     /// 有照片的日期清单（时间线分组头）
@@ -254,7 +299,7 @@ impl ApiClient {
         let resp = self
             .http
             .request(method, format!("{}{}", self.base, path))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .json(&body)
             .send()
             .await
@@ -326,7 +371,7 @@ impl ApiClient {
                 "{}/api/vision/categories/{}/photos/{}",
                 self.base, category_id, photo_id
             ))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
@@ -369,7 +414,7 @@ impl ApiClient {
         let resp = self
             .http
             .post(format!("{}/api/auth/logout", self.base))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
@@ -391,7 +436,7 @@ impl ApiClient {
         let resp = self
             .http
             .delete(format!("{}/api/vision/tag/{}", self.base, encodeURIComponent(tag_id)))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
@@ -426,7 +471,7 @@ impl ApiClient {
         let resp = self
             .http
             .delete(format!("{}/api/vision/albums/{}", self.base, encodeURIComponent(id)))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
@@ -482,7 +527,7 @@ impl ApiClient {
                 encodeURIComponent(album_id),
                 encodeURIComponent(photo_id)
             ))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
@@ -506,7 +551,7 @@ impl ApiClient {
                 self.base,
                 encodeURIComponent(id)
             ))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
@@ -525,7 +570,7 @@ impl ApiClient {
         let resp = self
             .http
             .delete(format!("{}/api/vision/categories/{}", self.base, id))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
@@ -581,7 +626,7 @@ impl ApiClient {
                 }
                 u
             })
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .header("Content-Type", "application/octet-stream")
             .body(bytes)
             .send()
@@ -609,7 +654,7 @@ impl ApiClient {
                 self.base,
                 encodeURIComponent(photo_id)
             ))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .header("Content-Type", "image/jpeg")
             .body(jpeg)
             .send()
@@ -643,7 +688,7 @@ impl ApiClient {
         let resp = self
             .http
             .delete(format!("{}/api/vision/annotation/{}", self.base, annotation_id))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
@@ -745,7 +790,7 @@ impl ApiClient {
                 encodeURIComponent(photo_id),
                 encodeURIComponent(tag_id)
             ))
-            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Authorization", format!("Bearer {}", self.token_snapshot()))
             .send()
             .await
             .map_err(|e| format!("请求失败：{}", e))?;
