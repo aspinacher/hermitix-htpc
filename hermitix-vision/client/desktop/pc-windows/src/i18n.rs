@@ -202,6 +202,7 @@ pub fn init_table() {
         ("upload_in_progress", ("已有上传任务进行中，请稍候", "已有上傳任務進行中，請稍候", "Upload already in progress")),
         ("load_failed", ("原图加载失败（网络或文件不可用）——Esc 返回后重进可重试", "原圖載入失敗（網路或檔案不可用）——Esc 返回後重進可重試", "Failed to load image (network or file unavailable) - go back and reopen to retry")),
         ("tag_delete", ("删除标签", "刪除標籤", "Delete tag")),
+        ("tag_delete_detail", ("将从全部照片移除该标签，不可恢复。", "將從全部照片移除該標籤，不可復原。", "Removes this tag from all photos. Cannot be undone.")),
         ("tag_deleted", ("标签已删除", "標籤已刪除", "Tag deleted")),
         ("session_expired", ("登录态已过期，请重新登录", "登入態已過期，請重新登入", "Session expired - please sign in again")),
         ("server_unreachable", ("无法连接服务器", "無法連線伺服器", "Cannot reach the server")),

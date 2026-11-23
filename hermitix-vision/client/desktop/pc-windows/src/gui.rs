@@ -1722,7 +1722,23 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                             let st_d = st_del.clone();
                             let tid_d = tid_del.clone();
                             let items = vec![ctx(tr("tag_delete"), move || {
-                                delete_tag_by_id(&st_d, &tid_d);
+                                // 自审：标签删除确认（移除自全部照片不可恢复——与批注/照片删除同级防护线）
+                                let Some(win_t) = main_window(&st_d) else { return };
+                                let ad_t = gtk::AlertDialog::builder()
+                                    .modal(true)
+                                    .message(tr("tag_delete"))
+                                    .detail(tr("tag_delete_detail"))
+                                    .buttons([tr("cancel"), tr("del_photo_btn")])
+                                    .cancel_button(0)
+                                    .default_button(0)
+                                    .build();
+                                let st_t = st_d.clone();
+                                let tid_t = tid_d.clone();
+                                ad_t.choose(Some(&win_t), gio::Cancellable::NONE, move |res_t| {
+                                    if matches!(res_t, Ok(1)) {
+                                        delete_tag_by_id(&st_t, &tid_t);
+                                    }
+                                });
                             })];
                             show_ctx_menu(&row_g, x, y, items);
                         });
