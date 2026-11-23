@@ -585,6 +585,8 @@ final class VisionEndpoints {
         String name = textBody(e).pathOptional("name").orElse(null);
         if (name != null) { name = name.trim(); }
         requireNonBlank(name, "name（body 字段）");
+        // 自审：相册名同款字符防护（与创建一致）
+        requireSafeTagName(name);
         c.data().mapper(AlbumMapper.class).update(id, name);
         e.response().json(200, c.data().mapper(AlbumMapper.class).findById(id));
     }
@@ -640,6 +642,8 @@ final class VisionEndpoints {
         String userId = VisionGuard.userIdOf(e, c.auth());
         String name = textBody(e).pathOptional("name").orElse(null);
         requireNonBlank(name, "name");
+        // 自审：相册名同款字符防护（;;| 会破坏导出聚合/解析；与标签/分类策略一致）
+        requireSafeTagName(name);
         Album a = new Album();
         a.setId(UUID.randomUUID().toString());
         a.setUserId(userId);
