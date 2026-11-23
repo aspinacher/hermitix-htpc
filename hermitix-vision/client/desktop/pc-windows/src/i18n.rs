@@ -115,7 +115,7 @@ pub fn init_table() {
         ("view_small", ("小", "小", "Small")),
         ("annotations_n", ("批注（{} 条）", "批註（{} 條）", "Notes ({} )")),
         ("back_esc", ("← 返回 (Esc)", "← 返回 (Esc)", "← Back (Esc)")),
-        ("viewer_hint", ("拖拽=区域批注 · N=整图批注 · Esc=返回 · ←/→=切换 · +/-/0=缩放 · R=旋转 · F=全屏 · Del=删除", "拖曳=區域批註 · N=整圖批註 · Esc=返回 · ←/→=切換 · +/-/0=縮放 · R=旋轉 · F=全螢幕 · Del=刪除", "Drag=region note · N=whole note · Esc=back · arrows=switch · zoom · R=rotate · F=fullscreen · Del=delete")),
+        ("viewer_hint", ("拖拽=区域批注 · N=整图批注 · Esc=返回 · ←/→=切换 · +/-/0=缩放 · R=旋转 · F=全屏 · Del=删除 · 1-9=标分类", "拖曳=區域批註 · N=整圖批註 · Esc=返回 · ←/→=切換 · +/-/0=縮放 · R=旋轉 · F=全螢幕 · Del=刪除 · 1-9=標分類", "Drag=region note · N=whole note · Esc=back · arrows=switch · zoom · R=rotate · F=fullscreen · Del=delete · 1-9=mark category")),
         ("annos_empty", ("无批注——N 键整图或拖拽图片添加", "無批註——N 鍵整圖或拖拽圖片添加", "No notes - press N or drag on image")),
         ("loading_original", ("原图加载中…", "原圖載入中…", "Loading original…")),
         ("anno_entry_ph", ("批注内容（支持 **粗体** *斜体* ~~删除~~ `代码`），Enter 保存", "批註內容（支援 **粗體** *斜體* ~~刪除~~ `程式碼`），Enter 儲存", "Note (**bold** *italic* ~~strike~~ `code`), Enter to save")),
