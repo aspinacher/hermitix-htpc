@@ -316,6 +316,12 @@ final class VisionEndpoints {
             throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法移动");
         }
         VisionSyncService.movePhoto(p, newKey, c.storage()::move, pm);
+        // 自审：逻辑联动——此前仅搬物理键（分类链接表未动，立即筛选不命中，须等扫描同步）；
+        // 移动=物理+逻辑一致：目标分类则替换链接，移回根部则清除链接
+        pm.deletePhotoLinksByPhoto(pid);
+        if (target != null) {
+            cm.insertPhotoLink(java.util.UUID.randomUUID().toString(), target.getId(), pid);
+        }
         e.response().json(200, pm.findById(pid));
     }
 
