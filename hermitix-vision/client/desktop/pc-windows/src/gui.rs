@@ -451,6 +451,14 @@ impl AppState {
                 v.tex_h = h as i32;
             }
             self.ui.pic.set_paintable(Some(&texture));
+            // 自审：原图加载后大图初始缩放适配窗口（此前 zoom=1.0 显示局部巨图——质量升级的 UX 回归）
+            // 视口估算：窗口 1180x760 − 侧栏 260 − 批注面板 280 ≈ 860x620（get_allocated 需映射后才有值）
+            if w > 0 && h > 0 {
+                let fit = (860.0 / f64::from(w)).min(620.0 / f64::from(h)).min(1.0);
+                if fit > 0.0 && fit < 1.0 {
+                    self.viewer.borrow_mut().zoom = fit;
+                }
+            }
             self.apply_zoom_layout();
             let _ = viewer_open;
         }
