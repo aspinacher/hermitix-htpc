@@ -459,8 +459,9 @@ impl AppState {
                 let ah = f64::from(self.ui.pic_scroll.height());
                 let (vw, vh) = if aw > 100.0 && ah > 100.0 { (aw, ah) } else { (860.0, 620.0) };
                 let fit = (vw / f64::from(w)).min(vh / f64::from(h)).min(1.0);
+                // 自审：fit 钳制到 0.1 下限（与 zoom() 一致——全景图 fit 可能 < 0.1，绕钳制会让后续放大跳变）
                 if fit > 0.0 && fit < 1.0 {
-                    self.viewer.borrow_mut().zoom = fit;
+                    self.viewer.borrow_mut().zoom = fit.clamp(0.1, 1.0);
                     // 自审：适配缩放的标签同步（cache 命中路径不经 Thumb 臂——此处直接刷）
                     self.ui.zoom_label.set_text(&format!("{}%", (fit * 100.0) as i32));
                 }
