@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -39,8 +40,8 @@ class VisionCategoryAnnotationTest {
         data.registerMappers(VisionMappers.all());
         VisionScanService scan = new VisionScanService(VisionConfig.empty(), data,
                 (prefix, limit) -> VisionScanServiceTest.objects(
-                        "photos/2026/05/IMG_0001.jpg",
-                        "photos/2026/06/IMG_0002.png"),
+                        "photos/IMG_0001.jpg",
+                        "photos/IMG_0002.png"),
                 key -> new ByteArrayInputStream(new byte[0]));
         scan.scan(null, "u1");
         photos = data.mapper(PhotoMapper.class);
@@ -66,8 +67,8 @@ class VisionCategoryAnnotationTest {
     @DisplayName("分类 CRUD：创建/列表计数/更新/删除解绑")
     void categoryLifecycle() {
         Category cat = newCategory("素材", "#4f8cff");
-        // v2：扫描会自动建「2026」分类，列表按名定位本测分类
-        assertEquals(2, cats.listByUser("u1").size());
+        // 自审：setup 用根级键（无子目录）→ 无自动分类；自动归分类行为由 scanLinksByDirectory 专项覆盖
+        assertEquals(1, cats.listByUser("u1").size());
         assertEquals(0, byCatName("素材").getPhotoCount());
         assertEquals("#4f8cff", byCatName("素材").getColor());
 
@@ -207,6 +208,34 @@ class VisionCategoryAnnotationTest {
         // 筛选条件下的日期清单与网格一致
         List<String> dates = photos.datesFiltered(gid(), cat.getId(), null, null, null, null, null, null, null);
         assertEquals(1, dates.size());
+    }
+
+    /** 自审：扫描自动归分类（前缀即归属）——子目录照片入库即链接到同名目录分类。 */
+    @Test
+    @DisplayName("扫描将子目录照片自动链接到目录分类（物理联动）")
+    void scanLinksByDirectory() {
+        VisionH2DataAccess data2 = VisionH2DataAccess.start();
+        data2.migrate(List.of(VisionH2DataAccess.MIGRATION_LOCATION), VisionH2DataAccess.HISTORY_TABLE);
+        data2.registerMappers(VisionMappers.all());
+        VisionScanService scan = new VisionScanService(VisionConfig.empty(), data2,
+                (prefix, limit) -> VisionScanServiceTest.objects(
+                        "photos/2026/05/IMG_0001.jpg"),
+                key -> new ByteArrayInputStream(new byte[0]));
+        scan.scan(null, "u1");
+        PhotoMapper photos2 = data2.mapper(PhotoMapper.class);
+        CategoryMapper cats2 = data2.mapper(CategoryMapper.class);
+        String gid2 = data2.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class).findDefault("u1").getId();
+        List<Photo> rows = photos2.timeline(gid2, null, 10, 0);
+        assertEquals(1, rows.size());
+        // 自动建分类 + 自动链接（此前只建分类不插链接——空壳分类）
+        Category auto = cats2.findByName(gid2, "2026");
+        assertNotNull(auto, "子目录应自动建分类");
+        List<Category> byPhoto = cats2.listByPhoto(rows.get(0).getId());
+        assertEquals(1, byPhoto.size(), "照片应自动链接到目录分类");
+        assertEquals(auto.getId(), byPhoto.get(0).getId());
+        // 分类筛选命中（此前不命中）
+        List<Photo> byCat = photos2.timelineFiltered(gid2, null, auto.getId(), null, null, null, null, null, null, null, 10, 0);
+        assertEquals(1, byCat.size());
     }
 
     /** v2：扫描自动创建的默认图库 id（图库作用域查询用） */

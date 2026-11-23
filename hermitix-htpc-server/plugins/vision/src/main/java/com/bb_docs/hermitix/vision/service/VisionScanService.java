@@ -220,6 +220,15 @@ public final class VisionScanService {
         // 5. 批量入库 + 缩略图 + 刷新
         if (!realInserts.isEmpty()) {
             photos.insertBatch(realInserts);
+            // 自审：链接新照片到目录分类（catIdByDir 此前只建分类不插链接——自动分类全是空壳，筛选不命中）
+            for (Photo p : realInserts) {
+                String pdir = dirOf(p.getObjectKey(), effectivePrefix);
+                if (pdir != null) {
+                    String cid = catIdByDir.computeIfAbsent(pdir, d -> findOrCreateCategory(cats, gid, p.getUserId(), d));
+                    cats.insertPhotoLink(java.util.UUID.randomUUID().toString(), cid, p.getId());
+                    LOG.info("扫描自动归分类: {} -> {}", p.getObjectKey(), pdir);
+                }
+            }
             if (writer != null) {
                 for (Photo p : realInserts) {
                     VisionThumbService.generate(p.getObjectKey(), reader::read, writer).ifPresent(
