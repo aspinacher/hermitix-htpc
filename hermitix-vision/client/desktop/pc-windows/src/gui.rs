@@ -3900,6 +3900,96 @@ fn attach_cell_menu(cell: &GtkBox, st: &AppState, pid: String) {
                 });
             }));
         }
+        // 半成品收尾：分类标记 UI（API/i18n 早已具备，此前 GUI 未接线——照片永远无法归入分类）
+        {
+            let st_m = st_c.clone();
+            let pid_m = pid.clone();
+            items.push(ctx(tr("mark_category"), move || {
+                let cats = st_m.categories_state.borrow().clone();
+                if cats.is_empty() {
+                    let _ = st_m.tx.try_send(UiMsg::LibraryStatus(tr("mark_no_category").to_string()));
+                    return;
+                }
+                let Some(win_m) = main_window(&st_m) else { return };
+                let pop = gtk::Popover::new();
+                pop.set_parent(&win_m);
+                let list = gtk::ListBox::new();
+                list.set_selection_mode(gtk::SelectionMode::None);
+                for c in &cats {
+                    let row = gtk::ListBoxRow::new();
+                    let l = Label::new(Some(&c.name));
+                    l.set_xalign(0.0);
+                    l.set_margin_start(10);
+                    l.set_margin_end(10);
+                    l.set_margin_top(6);
+                    l.set_margin_bottom(6);
+                    row.set_child(Some(&l));
+                    let st_p = st_m.clone();
+                    let pid_p = pid_m.clone();
+                    let cid_p = c.id.clone();
+                    let cname_p = c.name.clone();
+                    let pop_p = pop.clone();
+                    row.connect_activate(move |_| {
+                        if let Some(client) = st_p.client.borrow().clone() {
+                            let filter = st_p.filter.borrow().clone();
+                            let tx2 = st_p.tx.clone();
+                            let cid2 = cid_p.clone();
+                            let pid2 = pid_p.clone();
+                            let cname2 = cname_p.clone();
+                            std::thread::spawn(move || {
+                                let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
+                                rt.block_on(async move {
+                                    match client.mark(&cid2, std::slice::from_ref(&pid2)).await {
+                                        Ok((added, _dup, _keys)) => {
+                                            let _ = tx2.try_send(UiMsg::LibraryStatus(trf("mark_added", &[&cname2, &added.to_string()])));
+                                            spawn_load_library(client, filter, tx2);
+                                        }
+                                        Err(e) => {
+                                            let _ = tx2.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                                        }
+                                    }
+                                });
+                            });
+                        }
+                        pop_p.popdown();
+                        pop_p.unparent();
+                    });
+                    list.append(&row);
+                }
+                pop.set_child(Some(&list));
+                pop.popup();
+            }));
+            // 当前处于分类视图时——移出该分类
+            let cur_cat = st_c.filter.borrow().category_id.clone();
+            if let Some(cid) = cur_cat {
+                let cat_name = st_c.categories_state.borrow().iter().find(|c| c.id == cid).map(|c| c.name.clone()).unwrap_or_default();
+                let st_u = st_c.clone();
+                let pid_u = pid.clone();
+                items.push(ctx(tr("unmark_category"), move || {
+                    if let Some(client) = st_u.client.borrow().clone() {
+                        let filter = st_u.filter.borrow().clone();
+                        let tx2 = st_u.tx.clone();
+                        let cid2 = cid.clone();
+                        let pid2 = pid_u.clone();
+                        let cn2 = cat_name.clone();
+                        std::thread::spawn(move || {
+                            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
+                            rt.block_on(async move {
+                                match client.unmark(&cid2, &pid2).await {
+                                    Ok(()) => {
+                                        let _ = tx2.try_send(UiMsg::LibraryStatus(trf("mark_removed", &[&cn2, "1"])));
+                                        spawn_load_library(client, filter, tx2);
+                                    }
+                                    Err(e) => {
+                                        let _ = tx2.try_send(UiMsg::LibraryStatus(trf("anno_failed", &[&e])));
+                                    }
+                                }
+                            });
+                        });
+                    }
+                }));
+            }
+        }
         show_ctx_menu(&cell_c, x, y, items);
     });
     cell.add_controller(gesture);
