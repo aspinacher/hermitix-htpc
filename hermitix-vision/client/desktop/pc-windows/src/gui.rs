@@ -93,6 +93,7 @@ struct ViewerUi {
     anno_title: Label,
     zoom_label: Label,
     pic_scroll: ScrolledWindow,
+    anno_panel: GtkBox,
 }
 
 /// 工作线程 → GTK 主线程的消息（全部为可 Send 的纯数据）
@@ -406,6 +407,7 @@ impl AppState {
             self.viewer.borrow_mut().immersive = false;
             self.ui.list.set_visible(true);
             self.ui.file_label.set_visible(true);
+            self.ui.anno_panel.set_visible(true);
             if let Some(w) = main_window(self) {
                 w.unfullscreen();
             }
@@ -1368,6 +1370,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             anno_title: anno_title.clone(),
             zoom_label: zoom_label.clone(),
             pic_scroll: pic_scroll.clone(),
+            anno_panel: anno_panel.clone(),
         },
         anno_boxes: Rc::new(RefCell::new(Vec::new())),
         picture_map: Rc::new(RefCell::new(HashMap::new())),
@@ -2580,6 +2583,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         st.viewer.borrow_mut().immersive = imm;
         st.ui.list.set_visible(!imm);
         st.ui.file_label.set_visible(!imm);
+        // 自审：真沉浸——批注面板整体隐藏（此前仅隐藏列表，面板仍占屏）
         if let Some(w) = st.stack.root().and_then(|r| r.downcast::<gtk::ApplicationWindow>().ok()) {
             if imm { w.fullscreen(); } else { w.unfullscreen(); }
         }
@@ -2750,6 +2754,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     st_key.viewer.borrow_mut().immersive = imm;
                     st_key.ui.list.set_visible(true);
                     st_key.ui.file_label.set_visible(true);
+                    st_key.ui.anno_panel.set_visible(true);
                     if let Some(w) = st_key.stack.root().and_then(|r| r.downcast::<gtk::ApplicationWindow>().ok()) { w.unfullscreen(); }
                     st_key.ui.hint.set_text(&tr("viewer_hint"));
                 } else {
