@@ -2386,7 +2386,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             config::set_setting("lang", next.as_str());
             lp_lang.set_text(&format!("🌐 {}（{}）", tr("language"), next.label()));
             // 自审：静态标签（登录页/侧栏标题/头部按钮）不随切换更新——诚实提示重启
-            if let Some(client) = lp_client.borrow().clone() {
+            if lp_client.borrow().is_some() {
                 let _ = lp_tx.try_send(UiMsg::LibraryStatus(tr("lang_restart_hint").to_string()));
             }
             if let Some(client) = lp_client.borrow().clone() {
