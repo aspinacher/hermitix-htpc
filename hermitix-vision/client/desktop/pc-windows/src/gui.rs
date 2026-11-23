@@ -340,6 +340,7 @@ struct AppState {
     tag_entry: Entry,
     tag_chip_widgets: Rc<RefCell<Vec<gtk::Widget>>>,
     annos_dirty: Rc<Cell<bool>>,
+    anno_saving: Rc<Cell<bool>>,
     tx: async_channel::Sender<UiMsg>,
 }
 
@@ -697,8 +698,13 @@ impl AppState {
     }
 
     fn save_pending(&self) {
+        // 自审：保存防抖（双 Enter=重复批注——同上传防抖模式）
+        if self.anno_saving.replace(true) {
+            return;
+        }
         let body = self.ui.entry.text().trim().to_string();
         if body.is_empty() {
+            self.anno_saving.set(false);
             self.ui.hint.set_text(&tr("anno_empty"));
             return;
         }
@@ -1373,6 +1379,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         tag_entry: tag_entry.clone(),
         tag_chip_widgets: Rc::new(RefCell::new(Vec::new())),
         annos_dirty: Rc::new(Cell::new(false)),
+        anno_saving: Rc::new(Cell::new(false)),
         tx: {
             // 占位，稍后替换（tx 在下方创建）
             async_channel::unbounded::<UiMsg>().0
@@ -1935,6 +1942,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         v.pending_region = None;
                     }
                     st_loop.annos_dirty.set(true);
+                    st_loop.anno_saving.set(false);
                     st_loop.ui.entry.set_text("");
                     st_loop.ui.hint.set_text(&tr("anno_saved"));
                     st_loop.reposition_boxes();
@@ -1948,6 +1956,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     st_loop.refresh_anno_list();
                 }
                 UiMsg::AnnoFailed(e) => {
+                    st_loop.anno_saving.set(false);
                     st_loop.ui.hint.set_text(&trf("anno_failed", &[&e]));
                 }
             }
