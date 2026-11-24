@@ -135,18 +135,50 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
             .build()
             .expect("tokio runtime");
         rt.block_on(async move {
-            let dates = client.dates(filter.gallery_id.as_deref()).await.unwrap_or_default();
+            // 自审：会话过期传播——unwrap_or_default 曾静默吞错（用户看到「空图库」误导提示）；
+            // 错误经 LibraryStatus 上传，内含 __SESSION_EXPIRED__ 即触发强制登出（轮 240）
+            let dates = match client.dates(filter.gallery_id.as_deref()).await {
+                Ok(v) => v,
+                Err(e) => {
+                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                    return;
+                }
+            };
             let categories = match filter.gallery_id.as_deref() {
-                Some(g) => client.categories_gallery(g).await.unwrap_or_default(),
-                None => client.categories().await.unwrap_or_default(),
+                Some(g) => match client.categories_gallery(g).await {
+                    Ok(v) => v,
+                    Err(e) => {
+                        let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                        return;
+                    }
+                },
+                None => match client.categories().await {
+                    Ok(v) => v,
+                    Err(e) => {
+                        let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                        return;
+                    }
+                },
             };
             let tags = match filter.gallery_id.as_deref() {
-                Some(g) => client.gallery_tags(g).await.unwrap_or_default(),
+                Some(g) => match client.gallery_tags(g).await {
+                    Ok(v) => v,
+                    Err(e) => {
+                        let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                        return;
+                    }
+                },
                 None => Vec::new(),
             };
-            let albums = client.albums().await.unwrap_or_default();
+            let albums = match client.albums().await {
+                Ok(v) => v,
+                Err(e) => {
+                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                    return;
+                }
+            };
             let _ = tx.try_send(UiMsg::Library { dates, categories, tags, albums });
-            let items = client
+            let items = match client
                 .timeline_filtered(
                     filter.gallery_id.as_deref().unwrap_or(""),
                     filter.category_id.as_deref(),
@@ -159,7 +191,13 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
                     PAGE_SIZE,
                 )
                 .await
-                .unwrap_or_default();
+            {
+                Ok(v) => v,
+                Err(e) => {
+                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                    return;
+                }
+            };
             let n = items.len();
             let _ = tx.try_send(UiMsg::Photos { items, replace: true });
             log_app(&format!("library loaded: {} photos", n));
@@ -180,7 +218,8 @@ fn spawn_load_more(
             .build()
             .expect("tokio runtime");
         rt.block_on(async move {
-            let items = client
+            // 自审：同上——加载更多的失败也要传播（轮 240）
+            let items = match client
                 .timeline_filtered(
                     filter.gallery_id.as_deref().unwrap_or(""),
                     filter.category_id.as_deref(),
@@ -193,7 +232,13 @@ fn spawn_load_more(
                     PAGE_SIZE,
                 )
                 .await
-                .unwrap_or_default();
+            {
+                Ok(v) => v,
+                Err(e) => {
+                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                    return;
+                }
+            };
             let _ = tx.try_send(UiMsg::Photos { items, replace: false });
         });
     });
@@ -412,7 +457,7 @@ impl AppState {
             }
         }
         self.stack.set_visible_child_name("library");
-        // 自审：批注变更后网格卡片 anno_count 陈旧——脏标记触发轻量重载（一次性）（轮 21 交付，恢复点回退丢失后重应用）
+        // 自审：批注面板关闭时清空查看态（批注变更的网格刷新见各变更点，轮 238 已改为库刷新）
         {
             let mut v = self.viewer.borrow_mut();
             v.pending_region = None;
