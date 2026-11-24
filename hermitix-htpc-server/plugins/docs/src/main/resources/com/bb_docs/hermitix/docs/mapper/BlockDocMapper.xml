@@ -19,7 +19,7 @@
         SELECT * FROM docs_block_doc
         WHERE user_id = #{userId}
         <if test="q != null and q != ''">
-            AND title LIKE CONCAT('%', #{q}, '%')
+            AND title LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
         </if>
         ORDER BY updated_at DESC
     </select>

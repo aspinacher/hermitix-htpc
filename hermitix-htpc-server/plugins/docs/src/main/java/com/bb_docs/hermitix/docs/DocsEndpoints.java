@@ -213,7 +213,10 @@ final class DocsEndpoints {
         String userId = DocsGuard.userIdOf(e, c.auth());
         // 自审：q 过滤（编辑器搜索框，轮 232——此前文档一多只能滚动翻）
         String q = e.request().queryParams().get("q");
-        String kw = (q == null || q.isBlank()) ? null : q.trim();
+        // 自审：LIKE 通配符转义（轮 233——q=% 曾匹配全部文档；与 vision 轮 192 同款）
+        String kw = (q == null || q.isBlank())
+                ? null
+                : q.trim().replace("#", "##").replace("%", "#%").replace("_", "#_");
         List<Map<String, Object>> items = new ArrayList<>();
         for (BlockDoc d : c.data().mapper(BlockDocMapper.class).searchByUser(userId, kw)) {
             items.add(blockApi(d, false));
