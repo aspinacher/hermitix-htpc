@@ -102,6 +102,10 @@ final class DocsEndpoints {
             for (String raw : tags.split(",")) {
                 String tag = raw.trim();
                 if (!tag.isEmpty()) {
+                    // 自审：标签列宽（VARCHAR(64)；H2 测不出 MySQL 截断——超长曾 500）
+                    if (tag.length() > 64) {
+                        throw new ApiException(ErrorCode.VALIDATION, "标签过长（最大 64 字符）: " + tag);
+                    }
                     mapper.insertTag(UUID.randomUUID().toString(), d.getId(), tag);
                 }
             }
