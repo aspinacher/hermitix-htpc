@@ -4523,7 +4523,7 @@ mod md_tests {
     fn rotation_region_roundtrip() {
         // 正逆往返：region_to_rotated 后 region_from_rotated 应回到原值（90/180/270 全角度）
         let cases = [(0.1, 0.2, 0.3, 0.25), (0.0, 0.0, 1.0, 1.0), (0.5, 0.5, 0.1, 0.1)];
-        for rot in [90u32, 180, 270] {
+        for rot in [0u32, 90, 180, 270] {
             for &(x, y, w, h) in &cases {
                 let (dx, dy, dw, dh) = region_to_rotated(rot, x, y, w, h);
                 let (bx, by, bw, bh) = region_from_rotated(rot, dx, dy, dw, dh);
