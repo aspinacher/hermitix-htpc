@@ -1665,6 +1665,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 }
                 UiMsg::LoggedIn { client } => {
                     *st_loop.client.borrow_mut() = Some(client.clone());
+                    // 自审：清空过期提示（强制登出的「会话过期」曾残留到重新登录后——轮 246）
+                    st_loop.ui.hint.set_text("");
                     st_loop.stack.set_visible_child_name("library");
                     // v2：先拉图库列表（Galleries 消息里选库并触发加载）
                     let cl = client.clone();
