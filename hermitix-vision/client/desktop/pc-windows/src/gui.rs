@@ -343,7 +343,6 @@ struct AppState {
     tag_chips: GtkBox,
     tag_entry: Entry,
     tag_chip_widgets: Rc<RefCell<Vec<gtk::Widget>>>,
-    annos_dirty: Rc<Cell<bool>>,
     anno_saving: Rc<Cell<bool>>,
     tx: async_channel::Sender<UiMsg>,
 }
@@ -1408,7 +1407,6 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         tag_chips: tag_chips.clone(),
         tag_entry: tag_entry.clone(),
         tag_chip_widgets: Rc::new(RefCell::new(Vec::new())),
-        annos_dirty: Rc::new(Cell::new(false)),
         anno_saving: Rc::new(Cell::new(false)),
         tx: {
             // 占位，稍后替换（tx 在下方创建）
@@ -1899,7 +1897,12 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                                     let pid = pid_cur.clone();
                                     let tid2 = tid.clone();
                                     // 自审：标签删除影响网格 tags_csv——UI 线程置脏（Rc 不跨线程）
-                                    st_x.annos_dirty.set(true);
+                                    // 自审：标签删除影响网格 tags_csv——库刷新（原 annos_dirty 只 set 不 get 是死代码，轮 238）
+                                    if let Some(c) = st_x.client.borrow().clone() {
+                                        let f = st_x.filter.borrow().clone();
+                                        let t = st_x.tx.clone();
+                                        spawn_load_library(c, f, t);
+                                    }
                                     std::thread::spawn(move || {
                                         let rt = tokio::runtime::Builder::new_current_thread()
                                             .enable_all()
@@ -2009,7 +2012,12 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     // 自审：保存飞行中导航的跨照片竞态——批注归属照片与当前查看照片不符时丢弃（UI 层）
                     let current_ok = st_loop.viewer.borrow().current_id == a.photo_id;
                     if !current_ok {
-                        st_loop.annos_dirty.set(true); // 数据已入库，仅 UI 不适用当前照片
+                        // 自审：批注变更影响网格 anno_count——库刷新（原 annos_dirty 是死代码，轮 238） // 数据已入库，UI 不适用当前照片
+                        if let Some(c) = st_loop.client.borrow().clone() {
+                            let f = st_loop.filter.borrow().clone();
+                            let t = st_loop.tx.clone();
+                            spawn_load_library(c, f, t);
+                        }
                         st_loop.anno_saving.set(false);
                     } else {
                     {
@@ -2024,7 +2032,12 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         }
                         v.pending_region = None;
                     }
-                    st_loop.annos_dirty.set(true);
+                    // 自审：批注变更影响网格 anno_count——库刷新（原 annos_dirty 是死代码，轮 238）
+                    if let Some(c) = st_loop.client.borrow().clone() {
+                        let f = st_loop.filter.borrow().clone();
+                        let t = st_loop.tx.clone();
+                        spawn_load_library(c, f, t);
+                    }
                     st_loop.anno_saving.set(false);
                     st_loop.ui.entry.set_text("");
                     st_loop.ui.hint.set_text(&tr("anno_saved"));
@@ -2034,7 +2047,12 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 }
                 UiMsg::AnnoDone(id) => {
                     st_loop.viewer.borrow_mut().annotations.retain(|x| x.id != id);
-                    st_loop.annos_dirty.set(true);
+                    // 自审：批注变更影响网格 anno_count——库刷新（原 annos_dirty 是死代码，轮 238）
+                    if let Some(c) = st_loop.client.borrow().clone() {
+                        let f = st_loop.filter.borrow().clone();
+                        let t = st_loop.tx.clone();
+                        spawn_load_library(c, f, t);
+                    }
                     st_loop.ui.hint.set_text(&tr("anno_deleted"));
                     st_loop.reposition_boxes();
                     st_loop.refresh_anno_list();
@@ -2604,7 +2622,12 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             if let Some(client) = st_tag_add.client.borrow().clone() {
                 let tx = st_tag_add.tx.clone();
                 // 自审：标签变更影响网格 tags_csv——UI 线程置脏（Rc 不跨线程）
-                st_tag_add.annos_dirty.set(true);
+                // 自审：标签变更影响网格 tags_csv——库刷新（原 annos_dirty 是死代码，轮 238）
+                if let Some(c) = st_tag_add.client.borrow().clone() {
+                    let f = st_tag_add.filter.borrow().clone();
+                    let t = st_tag_add.tx.clone();
+                    spawn_load_library(c, f, t);
+                }
                 std::thread::spawn(move || {
                     let rt = tokio::runtime::Builder::new_current_thread()
                         .enable_all()
