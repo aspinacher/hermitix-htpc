@@ -352,6 +352,7 @@ final class VisionEndpoints {
         String name = textBody(e).pathOptional("name").orElse(null);
         requireNonBlank(name, "name");
         requireSafeTagName(name);
+        requireNameLen(name, "标签名", 64);
         TagMapper tm = c.data().mapper(TagMapper.class);
         Tag existing = tm.findByName(gid, name);
         if (existing != null) {
@@ -470,6 +471,7 @@ final class VisionEndpoints {
         String name = textBody(e).pathOptional("name").orElse(null);
         requireNonBlank(name, "name");
         requireSafeGalleryName(name);
+        requireNameLen(name, "图库名", 255);
         GalleryMapper gm = c.data().mapper(GalleryMapper.class);
         if (gm.countByName(userId, name) > 0) {
             throw new ApiException(ErrorCode.CONFLICT, "同名图库已存在: " + name);
@@ -504,7 +506,8 @@ final class VisionEndpoints {
         if (name == null || name.isBlank()) {
             throw new ApiException(ErrorCode.VALIDATION, "name 必填（v2 物理联动：图库名=父文件夹名）");
         }
-        requireSafeGalleryName(name); // 物理联动防护（同创建）
+        requireSafeGalleryName(name);
+        requireNameLen(name, "图库名", 255); // 物理联动防护（同创建）
         gm.update(id, name, null);
         e.response().json(200, gm.findById(id));
     }
@@ -617,6 +620,7 @@ final class VisionEndpoints {
         String name = textBody(e).pathOptional("name").orElse(null);
         if (name != null) { name = name.trim(); }
         requireNonBlank(name, "name（body 字段）");
+        requireNameLen(name, "相册名", 255);
         // 自审：相册名同款字符防护（与创建一致）
         requireSafeTagName(name);
         c.data().mapper(AlbumMapper.class).update(id, name);
@@ -674,6 +678,7 @@ final class VisionEndpoints {
         String userId = VisionGuard.userIdOf(e, c.auth());
         String name = textBody(e).pathOptional("name").orElse(null);
         requireNonBlank(name, "name");
+        requireNameLen(name, "相册名", 255);
         // 自审：相册名同款字符防护（;;| 会破坏导出聚合/解析；与标签/分类策略一致）
         requireSafeTagName(name);
         Album a = new Album();
@@ -761,6 +766,7 @@ final class VisionEndpoints {
         Body b = textBody(e);
         String name = b.pathOptional("name").orElse(null);
         requireNonBlank(name, "name");
+        requireNameLen(name, "分类名", 255);
         Category cat = new Category();
         cat.setId(UUID.randomUUID().toString());
         cat.setUserId(userId);
@@ -790,6 +796,7 @@ final class VisionEndpoints {
         if (name == null && color == null) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "无可更新字段（name/color）");
         }
+        if (name != null) { requireNameLen(name, "分类名", 255); }
         mapper.update(id, name, color, null);
         e.response().json(200, mapper.findById(id));
     }
@@ -1208,6 +1215,13 @@ final class VisionEndpoints {
     private static void requireAnnoBodySize(String body) {
         if (body != null && body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 60000) {
             throw new ApiException(ErrorCode.VALIDATION, "批注内容过长（最大 60000 字节）");
+        }
+    }
+
+    /** 自审：名称列宽校验（VARCHAR 上限，H2 测不出 MySQL 截断——超长曾 500） */
+    private static void requireNameLen(String v, String what, int max) {
+        if (v != null && v.length() > max) {
+            throw new ApiException(ErrorCode.VALIDATION, what + "过长（最大 " + max + " 字符）");
         }
     }
 

@@ -49,6 +49,10 @@ public final class VisionUploadService {
         if (safe.isBlank() || safe.startsWith(".")) {
             throw new IllegalArgumentException("文件名非法: " + filename);
         }
+        // 自审：文件名长度上限（object_key=前缀+UUID+safe ≤ VARCHAR(500)；超长曾触发 500）
+        if (safe.length() > 380) {
+            throw new IllegalArgumentException("文件名过长（最大 380 字符）");
+        }
         int dot = safe.lastIndexOf('.');
         if (dot < 0 || dot == safe.length() - 1) {
             throw new IllegalArgumentException("缺少扩展名: " + safe);

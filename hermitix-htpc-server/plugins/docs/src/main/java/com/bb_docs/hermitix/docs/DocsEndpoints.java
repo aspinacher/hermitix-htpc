@@ -64,8 +64,8 @@ final class DocsEndpoints {
         Map<String, String> q = e.request().queryParams();
         String title = q.get("title");
         requireNonBlank(title, "title");
-        if (title.length() > 500) {
-            throw new ApiException(ErrorCode.VALIDATION, "标题过长（最大 500 字符）");
+        if (title.length() > 255) {
+            throw new ApiException(ErrorCode.VALIDATION, "标题过长（最大 255 字符，数据库列宽）");
         }
         String format = normalizeFormat(q.get("format"));
         requireNonBlank(format, "format（pdf/md）");
@@ -187,8 +187,8 @@ final class DocsEndpoints {
         Map<String, Object> body = readJsonBody(e);
         String title = stringOf(body.get("title"));
         requireNonBlank(title, "title");
-        if (title.length() > 500) {
-            throw new ApiException(ErrorCode.VALIDATION, "标题过长（最大 500 字符）");
+        if (title.length() > 255) {
+            throw new ApiException(ErrorCode.VALIDATION, "标题过长（最大 255 字符，数据库列宽）");
         }
         requireBlocks(body);
         String userId = DocsGuard.userIdOf(e, c.auth());
@@ -228,8 +228,8 @@ final class DocsEndpoints {
         }
         String title = body.get("title") == null ? existing.getTitle() : stringOf(body.get("title"));
         requireNonBlank(title, "title");
-        if (title.length() > 500) {
-            throw new ApiException(ErrorCode.VALIDATION, "标题过长（最大 500 字符）");
+        if (title.length() > 255) {
+            throw new ApiException(ErrorCode.VALIDATION, "标题过长（最大 255 字符，数据库列宽）");
         }
         Object blocks = body.get("blocks") != null ? body.get("blocks") : parseBlocks(existing.getBlocksJson());
         BlockDoc d = new BlockDoc();
