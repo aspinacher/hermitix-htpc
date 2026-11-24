@@ -105,8 +105,8 @@ enum UiMsg {
     Galleries { items: Vec<Gallery> },
     PhotoTags { photo_id: String, items: Vec<ApiTag> },
     Photos { items: Vec<Photo>, replace: bool },
-    Thumb { id: String, bytes: Vec<u8> },
-    ThumbFailed { id: String },
+    Thumb { id: String, bytes: Vec<u8>, full: bool },
+    ThumbFailed { id: String, full: bool },
     Annotations { photo_id: String, items: Vec<Annotation> },
     AnnoSaved { a: Annotation },
     AnnoDone(String),
@@ -219,7 +219,7 @@ fn spawn_thumb_loader(
                 }
                 let ck = if full { format!("{}:f", id) } else { format!("{}:t", id) };
                 if let Some(bytes) = cache::get(&ck) {
-                    let _ = tx.try_send(UiMsg::Thumb { id, bytes });
+                    let _ = tx.try_send(UiMsg::Thumb { id, bytes, full });
                     continue;
                 }
                 // 自审：加载失败重试 1 次（瞬时网络抖动），最终失败通知 UI（查看器不再无限停留在加载中）
@@ -245,10 +245,10 @@ fn spawn_thumb_loader(
                 match fetched {
                     Some(bytes) => {
                         cache::put(&ck, &bytes);
-                        let _ = tx.try_send(UiMsg::Thumb { id, bytes });
+                        let _ = tx.try_send(UiMsg::Thumb { id, bytes, full });
                     }
                     None => {
-                        let _ = tx.try_send(UiMsg::ThumbFailed { id });
+                        let _ = tx.try_send(UiMsg::ThumbFailed { id, full });
                     }
                 }
             }
@@ -430,9 +430,16 @@ impl AppState {
     }
 
     fn load_texture_from_cache(&self, id: &str) -> bool {
-        // 自审：查看器读原图缓存键（:f）；无则回退缩略图键（:t，低清先行显示）
+        // 自审：查看器读原图缓存键（:f）——但须验证可解码（webp/tiff 原图入缓存后，
+        // 再次打开会直接喂给 gdk-pixbuf 失败 → 查看器空白）；解码测试失败则回退 :t 缩略图
         let full_key = format!("{}:f", id);
-        if let Some(bytes) = cache::get(&full_key).or_else(|| cache::get(&format!("{}:t", id))) {
+        if let Some(bytes) = cache::get(&full_key) {
+            if gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes.clone())).is_ok() {
+                self.set_viewer_texture(id, bytes);
+                return true;
+            }
+        }
+        if let Some(bytes) = cache::get(&format!("{}:t", id)) {
             self.set_viewer_texture(id, bytes);
             return true;
         }
@@ -1956,23 +1963,37 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     }
                     render_photos(&st_loop, &items, replace);
                 }
-                UiMsg::Thumb { id, bytes } => {
+                UiMsg::Thumb { id, bytes, full } => {
                     // 网格单元
-                    if let Ok(texture) = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes.clone())) {
-                        if let Some(pic) = st_loop.picture_map.borrow().get(&id) {
-                            pic.set_paintable(Some(&texture));
+                    match gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes.clone())) {
+                        Ok(texture) => {
+                            if let Some(pic) = st_loop.picture_map.borrow().get(&id) {
+                                pic.set_paintable(Some(&texture));
+                            }
+                            // 查看器同步回填
+                            let viewer_id = st_loop.viewer.borrow().current_id.clone();
+                            if viewer_id == id {
+                                st_loop.set_viewer_texture(&id, bytes);
+                                zoom_label_loop.set_text(&format!("{}%", (st_loop.viewer.borrow().zoom * 100.0) as i32));
+                            }
                         }
-                        // 查看器同步回填
-                        let viewer_id = st_loop.viewer.borrow().current_id.clone();
-                        if viewer_id == id {
-                            st_loop.set_viewer_texture(&id, bytes);
-                            zoom_label_loop.set_text(&format!("{}%", (st_loop.viewer.borrow().zoom * 100.0) as i32));
+                        Err(_) => {
+                            // 自审：原图解码失败（webp/tiff/heic 等 gdk-pixbuf 不支持的格式）——轮 114 全画质的回归面：
+                            // 原图能下载但解码不了 → 回退到缩略图（服务端生成的 JPEG，必定可解码）
+                            let _ = st_loop.tx.try_send(UiMsg::ThumbFailed { id: id.clone(), full });
+                            if full && st_loop.viewer.borrow().current_id == id {
+                                if let Some(client) = st_loop.client.borrow().clone() {
+                                    let gen = st_loop.gen.load(Ordering::SeqCst);
+                                    spawn_thumb_loader(client, vec![id.clone()], gen, st_loop.gen.clone(), st_loop.tx.clone(), false);
+                                }
+                            }
                         }
                     }
                 }
-                UiMsg::ThumbFailed { id } => {
-                    // 自审：原图加载失败——查看器给出明确反馈（此前无限停留在加载中）
-                    if st_loop.viewer.borrow().current_id == id {
+                UiMsg::ThumbFailed { id, full } => {
+                    // 自审：加载失败——查看器给出明确反馈（此前无限停留在加载中）；
+                    // full 模式的失败不应立刻打扰用户（已触发缩略图回退，回退也失败才提示）
+                    if st_loop.viewer.borrow().current_id == id && !full {
                         st_loop.ui.hint.set_text(&tr("load_failed"));
                     }
                 }
