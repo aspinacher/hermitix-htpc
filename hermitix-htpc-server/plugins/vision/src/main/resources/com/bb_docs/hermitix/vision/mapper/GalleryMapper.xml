@@ -50,6 +50,12 @@
         VALUES (#{galleryId}, #{userId}, #{role})
     </insert>
 
+    <update id="updateMemberRole">
+        UPDATE vision_gallery_member
+        SET role = #{role}
+        WHERE gallery_id = #{galleryId} AND user_id = #{userId}
+    </update>
+
     <delete id="deleteMember">
         DELETE FROM vision_gallery_member
         WHERE gallery_id = #{galleryId} AND user_id = #{userId}

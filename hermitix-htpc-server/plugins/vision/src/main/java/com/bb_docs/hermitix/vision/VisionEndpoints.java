@@ -574,7 +574,13 @@ final class VisionEndpoints {
             throw new ApiException(ErrorCode.VALIDATION, "role 仅支持 owner/editor/viewer");
         }
         requireRole(c.data().mapper(GalleryMapper.class), id, userId, "owner");
-        c.data().mapper(GalleryMapper.class).insertMember(id, member, role);
+        // 自审：幂等添加（重复 add 曾撞 PK 500——已存在则改角色）
+        GalleryMapper gm2 = c.data().mapper(GalleryMapper.class);
+        if (gm2.roleOf(id, member) != null) {
+            gm2.updateMemberRole(id, member, role);
+        } else {
+            gm2.insertMember(id, member, role);
+        }
         e.response().json(200, Map.of("galleryId", id, "userId", member, "role", role));
     }
 

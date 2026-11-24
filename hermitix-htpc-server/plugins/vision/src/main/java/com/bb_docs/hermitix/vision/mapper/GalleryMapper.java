@@ -28,6 +28,9 @@ public interface GalleryMapper {
 
     int insertMember(@Param("galleryId") String galleryId, @Param("userId") String userId, @Param("role") String role);
 
+    /** 自审：成员角色更新（重复添加幂等——裸 INSERT 曾撞 PK 返回 500） */
+    int updateMemberRole(@Param("galleryId") String galleryId, @Param("userId") String userId, @Param("role") String role);
+
     int deleteMember(@Param("galleryId") String galleryId, @Param("userId") String userId);
 
     List<GalleryMember> listMembers(@Param("galleryId") String galleryId);
