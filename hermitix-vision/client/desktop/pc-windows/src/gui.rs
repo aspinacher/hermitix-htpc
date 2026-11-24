@@ -113,6 +113,10 @@ enum UiMsg {
     AnnoFailed(String),
 }
 
+/// 自审：错误留痕（轮 245）——此前变更失败仅 UI 提示，app.log 无迹可寻（报障诊断盲区）
+fn log_err(what: &str, e: &str) {
+    crate::log_app(&format!("ERROR {}: {}", what, e));
+}
 /// 跨进程唤起消息（第二实例经 TCP 锁发来）
 #[derive(Debug)]
 pub enum ExternalMsg {
@@ -140,6 +144,7 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
             let dates = match client.dates(filter.gallery_id.as_deref()).await {
                 Ok(v) => v,
                 Err(e) => {
+                    log_err("api", &e);
                     let _ = tx.try_send(UiMsg::LibraryStatus(e));
                     return;
                 }
@@ -148,14 +153,16 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
                 Some(g) => match client.categories_gallery(g).await {
                     Ok(v) => v,
                     Err(e) => {
-                        let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                        log_err("api", &e);
+                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
                         return;
                     }
                 },
                 None => match client.categories().await {
                     Ok(v) => v,
                     Err(e) => {
-                        let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                        log_err("api", &e);
+                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
                         return;
                     }
                 },
@@ -164,7 +171,8 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
                 Some(g) => match client.gallery_tags(g).await {
                     Ok(v) => v,
                     Err(e) => {
-                        let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                        log_err("api", &e);
+                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
                         return;
                     }
                 },
@@ -173,6 +181,7 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
             let albums = match client.albums().await {
                 Ok(v) => v,
                 Err(e) => {
+                    log_err("api", &e);
                     let _ = tx.try_send(UiMsg::LibraryStatus(e));
                     return;
                 }
@@ -194,6 +203,7 @@ fn spawn_load_library(client: ApiClient, filter: Filter, tx: async_channel::Send
             {
                 Ok(v) => v,
                 Err(e) => {
+                    log_err("api", &e);
                     let _ = tx.try_send(UiMsg::LibraryStatus(e));
                     return;
                 }
@@ -235,6 +245,7 @@ fn spawn_load_more(
             {
                 Ok(v) => v,
                 Err(e) => {
+                    log_err("api", &e);
                     let _ = tx.try_send(UiMsg::LibraryStatus(e));
                     return;
                 }
@@ -1668,6 +1679,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             let items = match cl.galleries().await {
                 Ok(v) => v,
                 Err(e) => {
+                    log_err("api", &e);
                     let _ = txg.try_send(UiMsg::LibraryStatus(e));
                     Vec::new()
                 }
@@ -1963,7 +1975,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                                                     let items = match client.photo_tags(&pid).await {
                                                         Ok(v) => v,
                                                         Err(e) => {
-                                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                                    log_err("api", &e);
+                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
                                     Vec::new()
                                                         }
                                                     };
@@ -1974,7 +1987,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                                                     }
                                                 }
                                                 Err(e) => {
-                                                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                                                    log_err("api", &e);
+                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
                                                 }
                                             }
                                         });
@@ -2122,6 +2136,7 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                     st_loop.refresh_anno_list();
                 }
                 UiMsg::AnnoFailed(e) => {
+                    log_err("anno_save", &e);
                     st_loop.anno_saving.set(false);
                     st_loop.ui.hint.set_text(&trf("anno_failed", &[&e]));
                 }
@@ -2704,7 +2719,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                                 }
                             }
                             Err(e) => {
-                                let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                                log_err("api", &e);
+                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
                             }
                         }
                     });
@@ -3636,7 +3652,8 @@ fn spawn_photo_tags(client: ApiClient, photo_id: String, tx: async_channel::Send
                         Ok(v) => v,
                         Err(e) => {
                             crate::log_app(&format!("photo tags load failed ({}): {}", photo_id, first));
-                            let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                            log_err("api", &e);
+                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
                             Vec::new()
                         }
                     }
@@ -3769,6 +3786,7 @@ fn open_gallery_dialog(st: &AppState) {
             let items = match cl.galleries().await {
                 Ok(v) => v,
                 Err(e) => {
+                    log_err("api", &e);
                     let _ = st_c.tx.try_send(UiMsg::LibraryStatus(e));
                     Vec::new()
                 }
