@@ -122,13 +122,21 @@ final class DocsEndpoints {
         String query = q.get("q");
         String tag = q.get("tag");
         DocMapper mapper = c.data().mapper(DocMapper.class);
+        // 自审：fulltext 查询内的 LIKE 子句需转义值（MATCH 用原值——两套语义，轮 234）
+        String qLike = query == null || query.isBlank()
+                ? null
+                : query.trim().replace("#", "##").replace("%", "#%").replace("_", "#_");
         List<DocItem> items = c.mysqlFulltext()
                 ? mapper.searchFulltext(
                         query == null || query.isBlank() ? null : query.trim(),
+                        qLike,
                         tag == null || tag.isBlank() ? null : tag.trim(),
                         limit, offset)
                 : mapper.search(
-                        query == null || query.isBlank() ? null : query.trim(),
+                        // 自审：LIKE 路径需转义通配符（fulltext 的 MATCH 不需——两路径语义差异）
+                        query == null || query.isBlank()
+                                ? null
+                                : query.trim().replace("#", "##").replace("%", "#%").replace("_", "#_"),
                         tag == null || tag.isBlank() ? null : tag.trim(),
                         limit, offset);
         Map<String, Object> out = new LinkedHashMap<>();

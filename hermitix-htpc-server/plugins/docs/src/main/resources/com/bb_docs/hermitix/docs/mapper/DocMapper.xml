@@ -18,9 +18,9 @@
         <include refid="docWithTags"/>
         <where>
             <if test="q != null and q != ''">
-                d.title LIKE CONCAT('%', #{q}, '%')
-                OR d.content_text LIKE CONCAT('%', #{q}, '%')
-                OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{q}, '%'))
+                d.title LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
+                OR d.content_text LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
+                OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{q}, '%') ESCAPE '#')
             </if>
             <if test="tag != null and tag != ''">
                 AND EXISTS (SELECT 1 FROM docs_doc_tag t3 WHERE t3.doc_id = d.id AND t3.tag = #{tag})
@@ -36,8 +36,8 @@
         <where>
             <if test="q != null and q != ''">
                 MATCH(d.title, d.content_text) AGAINST(#{q} IN BOOLEAN MODE)
-                OR d.title LIKE CONCAT('%', #{q}, '%')
-                OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{q}, '%'))
+                OR d.title LIKE CONCAT('%', #{qLike}, '%') ESCAPE '#'
+                OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{qLike}, '%') ESCAPE '#')
             </if>
             <if test="tag != null and tag != ''">
                 AND EXISTS (SELECT 1 FROM docs_doc_tag t3 WHERE t3.doc_id = d.id AND t3.tag = #{tag})

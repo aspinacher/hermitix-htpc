@@ -15,7 +15,7 @@ public interface DocMapper {
                          @Param("limit") int limit, @Param("offset") int offset);
 
     /** ngram 全文检索（MySQL FULLTEXT MATCH...AGAINST；EN-1） */
-    List<DocItem> searchFulltext(@Param("q") String q, @Param("tag") String tag,
+    List<DocItem> searchFulltext(@Param("q") String q, @Param("qLike") String qLike, @Param("tag") String tag,
                                  @Param("limit") int limit, @Param("offset") int offset);
 
     long count();
