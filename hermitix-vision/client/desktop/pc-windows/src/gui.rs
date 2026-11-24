@@ -2883,6 +2883,43 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             return glib::Propagation::Stop;
         }
         let in_viewer = st_key.stack.visible_child_name().as_deref() == Some("viewer");
+        // 自审：Ctrl+A 全选与数字键标记前置处理（轮 248）——原分支位于 in_viewer 早退之后，
+        // 图库视图内全部落空（Ctrl+A 与网格数字标记是未接线的半成品）
+        let entry_focused = st_key.ui.entry.has_focus() || st_key.tag_entry.has_focus();
+        let digit_key = matches!(key,
+            gdk::Key::_1 | gdk::Key::_2 | gdk::Key::_3 | gdk::Key::_4 | gdk::Key::_5
+                | gdk::Key::_6 | gdk::Key::_7 | gdk::Key::_8 | gdk::Key::_9
+                | gdk::Key::KP_1 | gdk::Key::KP_2 | gdk::Key::KP_3 | gdk::Key::KP_4
+                | gdk::Key::KP_5 | gdk::Key::KP_6 | gdk::Key::KP_7 | gdk::Key::KP_8 | gdk::Key::KP_9);
+        if !entry_focused
+            && (digit_key
+                || (key == gdk::Key::a && state.contains(gdk::ModifierType::CONTROL_MASK) && !in_viewer))
+        {
+            if key == gdk::Key::a {
+                st_key.grid.select_all();
+                return glib::Propagation::Stop;
+            }
+            let digit = match key {
+                gdk::Key::_1 | gdk::Key::KP_1 => '1', gdk::Key::_2 | gdk::Key::KP_2 => '2',
+                gdk::Key::_3 | gdk::Key::KP_3 => '3', gdk::Key::_4 | gdk::Key::KP_4 => '4',
+                gdk::Key::_5 | gdk::Key::KP_5 => '5', gdk::Key::_6 | gdk::Key::KP_6 => '6',
+                gdk::Key::_7 | gdk::Key::KP_7 => '7', gdk::Key::_8 | gdk::Key::KP_8 => '8',
+                _ => '9',
+            };
+            let add = !state.contains(gdk::ModifierType::SHIFT_MASK);
+            let ids: Vec<String> = if in_viewer {
+                let id = st_key.viewer.borrow().current_id.clone();
+                if id.is_empty() { Vec::new() } else { vec![id] }
+            } else {
+                st_key.grid.selected_children().iter()
+                    .filter_map(|c| st_key.photos.borrow().get(c.index() as usize).map(|p| p.id.clone()))
+                    .collect()
+            };
+            if !ids.is_empty() {
+                st_key.mark_keys(digit, add, ids);
+            }
+            return glib::Propagation::Stop;
+        }
         if !in_viewer {
             return glib::Propagation::Proceed;
         }
@@ -3005,37 +3042,6 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                 st_key.ui.entry.grab_focus();
                 st_key.ui.hint.set_text(&tr("whole_anno_hint"));
                 glib::Propagation::Stop
-            }
-            gdk::Key::_1 | gdk::Key::_2 | gdk::Key::_3 | gdk::Key::_4 | gdk::Key::_5
-            | gdk::Key::_6 | gdk::Key::_7 | gdk::Key::_8 | gdk::Key::_9 => {
-                // 输入框聚焦时不抢数字键
-                let entry_focused = st_key.ui.entry.has_focus();
-                if entry_focused {
-                    return glib::Propagation::Proceed;
-                }
-                let digit = match key {
-                    gdk::Key::_1 => '1', gdk::Key::_2 => '2', gdk::Key::_3 => '3',
-                    gdk::Key::_4 => '4', gdk::Key::_5 => '5', gdk::Key::_6 => '6',
-                    gdk::Key::_7 => '7', gdk::Key::_8 => '8', _ => '9',
-                };
-                let add = !state.contains(gdk::ModifierType::SHIFT_MASK);
-                let ids: Vec<String> = if in_viewer {
-                    let id = st_key.viewer.borrow().current_id.clone();
-                    if id.is_empty() { Vec::new() } else { vec![id] }
-                } else {
-                    st_key.grid.selected_children().iter()
-                        .filter_map(|c| st_key.photos.borrow().get(c.index() as usize).map(|p| p.id.clone()))
-                        .collect()
-                };
-                st_key.mark_keys(digit, add, ids);
-                glib::Propagation::Stop
-            }
-            gdk::Key::a => {
-                if state.contains(gdk::ModifierType::CONTROL_MASK) && !in_viewer {
-                    st_key.grid.select_all();
-                    return glib::Propagation::Stop;
-                }
-                glib::Propagation::Proceed
             }
             _ => glib::Propagation::Proceed,
         }
