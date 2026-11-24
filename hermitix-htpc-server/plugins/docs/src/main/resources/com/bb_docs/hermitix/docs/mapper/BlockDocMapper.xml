@@ -15,6 +15,15 @@
         SELECT * FROM docs_block_doc WHERE user_id = #{userId} ORDER BY updated_at DESC
     </select>
 
+    <select id="searchByUser" resultType="com.bb_docs.hermitix.docs.model.BlockDoc">
+        SELECT * FROM docs_block_doc
+        WHERE user_id = #{userId}
+        <if test="q != null and q != ''">
+            AND title LIKE CONCAT('%', #{q}, '%')
+        </if>
+        ORDER BY updated_at DESC
+    </select>
+
     <!-- 乐观锁：version 不匹配 0 行（端点层转 409）；命中则 version+1 -->
     <update id="update">
         UPDATE docs_block_doc

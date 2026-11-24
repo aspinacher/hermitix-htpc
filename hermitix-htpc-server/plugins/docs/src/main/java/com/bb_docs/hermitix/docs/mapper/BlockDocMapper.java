@@ -15,6 +15,9 @@ public interface BlockDocMapper {
     /** 当前用户全部块式文档，updated_at 倒序（最近编辑在前） */
     List<BlockDoc> listByUser(@Param("userId") String userId);
 
+    /** 自审：按标题过滤（q 为空时等同全量；UI 搜索框，轮 232）。 */
+    List<BlockDoc> searchByUser(@Param("userId") String userId, @Param("q") String q);
+
     /** 乐观锁更新：WHERE id=? AND version=?，SET version=version+1；0 行=版本冲突（端点层转 409） */
     int update(BlockDoc doc);
 

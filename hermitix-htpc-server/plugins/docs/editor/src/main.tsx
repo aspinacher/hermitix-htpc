@@ -78,10 +78,16 @@ function DocList(props: { onOpen: (id: string) => void; onNew: () => void }) {
       <h1 style={{ fontSize: 22 }}>Hermitix Docs · 块式文档</h1>
       <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
         <button onClick={props.onNew}>＋ 新建文档</button>
-        <button onClick={load}>刷新</button>
+        <button onClick={() => load()}>刷新</button>
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="搜索标题…"
+          style={{ padding: "6px 10px", border: "1px solid #cbd5e1", borderRadius: 6, minWidth: 200 }}
+        />
       </div>
       {err && <p style={{ color: "#c0392b" }}>{err}</p>}
-      {docs.length === 0 && !err && <p style={{ color: "#64748b", padding: "20px 0" }}>暂无文档——点击「＋ 新建文档」创建第一个</p>}
+      {docs.length === 0 && !err && <p style={{ color: "#64748b", padding: "20px 0" }}>{q.trim() ? "没有匹配「" + q.trim() + "」的文档" : "暂无文档——点击「＋ 新建文档」创建第一个"}</p>}
       <ul style={{ listStyle: "none", padding: 0 }}>
         {docs.map((d) => (
           <li

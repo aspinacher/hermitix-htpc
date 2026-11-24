@@ -211,8 +211,11 @@ final class DocsEndpoints {
 
     private static void listBlockDocs(HttpExchange e, Ctx c) {
         String userId = DocsGuard.userIdOf(e, c.auth());
+        // 自审：q 过滤（编辑器搜索框，轮 232——此前文档一多只能滚动翻）
+        String q = e.request().queryParams().get("q");
+        String kw = (q == null || q.isBlank()) ? null : q.trim();
         List<Map<String, Object>> items = new ArrayList<>();
-        for (BlockDoc d : c.data().mapper(BlockDocMapper.class).listByUser(userId)) {
+        for (BlockDoc d : c.data().mapper(BlockDocMapper.class).searchByUser(userId, kw)) {
             items.add(blockApi(d, false));
         }
         e.response().json(200, Map.of("items", items));
