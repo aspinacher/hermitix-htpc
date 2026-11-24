@@ -1664,7 +1664,14 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                             .build()
                             .expect("tokio runtime");
                         rt.block_on(async move {
-                            let items = cl.galleries().await.unwrap_or_default();
+                            // 自审：错误传播（静默吞错曾让图库列表/对话框空渲染——轮 240 同款）
+            let items = match cl.galleries().await {
+                Ok(v) => v,
+                Err(e) => {
+                    let _ = txg.try_send(UiMsg::LibraryStatus(e));
+                    Vec::new()
+                }
+            };
                             let _ = txg.try_send(UiMsg::Galleries { items });
                         });
                     });
@@ -1955,7 +1962,14 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                                             .expect("tokio runtime");
                                         rt.block_on(async move {
                                             let _ = client.remove_photo_tag(&pid, &tid2).await;
-                                            let items = client.photo_tags(&pid).await.unwrap_or_default();
+                                            // 自审：错误传播（轮 241）
+                    let items = match client.photo_tags(&pid).await {
+                        Ok(v) => v,
+                        Err(e) => {
+                            let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                            Vec::new()
+                        }
+                    };
                                             let _ = tx.try_send(UiMsg::PhotoTags { photo_id: pid, items });
 
                                         });
@@ -2680,7 +2694,14 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                         .expect("tokio runtime");
                     rt.block_on(async move {
                         let _ = client.set_photo_tags(&pid, &[text]).await;
-                        let items = client.photo_tags(&pid).await.unwrap_or_default();
+                        // 自审：错误传播（轮 241）
+                    let items = match client.photo_tags(&pid).await {
+                        Ok(v) => v,
+                        Err(e) => {
+                            let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                            Vec::new()
+                        }
+                    };
                         let _ = tx.try_send(UiMsg::PhotoTags { photo_id: pid, items });
                     });
                 });
@@ -2688,7 +2709,8 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
         });
     }
 
-    // ---------- 全屏（F 键 / 沉浸模式） ----------
+    // 轮 241 recompile probe
+// ---------- 全屏（F 键 / 沉浸模式） ----------
     #[allow(dead_code)]
     fn toggle_immersive(st: &AppState) {
         let imm = !st.viewer.borrow().immersive;
@@ -3601,15 +3623,22 @@ fn spawn_photo_tags(client: ApiClient, photo_id: String, tx: async_channel::Send
             .build()
             .expect("tokio runtime");
         rt.block_on(async move {
-            // 自审：加载失败重试 1 次（同 annotations 口径）
-            let mut items = client.photo_tags(&photo_id).await.unwrap_or_default();
-            if items.is_empty() {
-                std::thread::sleep(std::time::Duration::from_millis(1200));
-                items = client.photo_tags(&photo_id).await.unwrap_or_default();
-                if items.is_empty() {
-                    crate::log_app(&format!("photo tags load failed or empty: {}", photo_id));
+            // 自审：错误与真空分流（轮 241）——此前失败也当空结果静默重试（自掩蔽）；
+            // 现在：仅错误重试 1 次，「无标签」是合法状态不重试；最终失败经 LibraryStatus 上传
+            let items = match client.photo_tags(&photo_id).await {
+                Ok(v) => v,
+                Err(first) => {
+                    std::thread::sleep(std::time::Duration::from_millis(1200));
+                    match client.photo_tags(&photo_id).await {
+                        Ok(v) => v,
+                        Err(e) => {
+                            crate::log_app(&format!("photo tags load failed ({}): {}", photo_id, first));
+                            let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                            Vec::new()
+                        }
+                    }
                 }
-            }
+            };
             let _ = tx.try_send(UiMsg::PhotoTags { photo_id, items });
         });
     });
@@ -3733,7 +3762,14 @@ fn open_gallery_dialog(st: &AppState) {
                 rt.block_on(async move {
                     match cl.create_gallery(&name_c).await {
                         Ok(g) => {
-                            let items = cl.galleries().await.unwrap_or_default();
+                            // 自审：错误传播（静默吞错曾让图库列表/对话框空渲染——轮 240 同款）
+            let items = match cl.galleries().await {
+                Ok(v) => v,
+                Err(e) => {
+                    let _ = st_c.tx.try_send(UiMsg::LibraryStatus(e));
+                    Vec::new()
+                }
+            };
                             let _ = st_c.tx.try_send(UiMsg::Galleries { items });
                             let _ = st_c.tx.try_send(UiMsg::LibraryStatus(trf("gallery_created", &[&g.name])));
                         }
