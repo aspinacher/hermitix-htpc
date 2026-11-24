@@ -738,8 +738,12 @@ final class VisionEndpoints {
         if (c.data().mapper(PhotoMapper.class).findById(photoId) == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "照片不存在: " + photoId);
         }
-        mapper.insertPhoto(UUID.randomUUID().toString(), id, photoId);
-        e.response().json(200, Map.of("albumId", id, "photoId", photoId));
+        // 自审：幂等添加（uk_vision_album_photo 唯一索引——重复添加曾 500）
+        boolean linked = mapper.listPhotos(id).stream().anyMatch(x -> x.getId().equals(photoId));
+        if (!linked) {
+            mapper.insertPhoto(UUID.randomUUID().toString(), id, photoId);
+        }
+        e.response().json(200, Map.of("albumId", id, "photoId", photoId, "alreadyLinked", linked));
     }
 
     private static void removeAlbumPhoto(HttpExchange e, Ctx c) {
