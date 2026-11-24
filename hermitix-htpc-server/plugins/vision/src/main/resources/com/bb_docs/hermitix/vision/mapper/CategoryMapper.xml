@@ -65,7 +65,7 @@
                (SELECT COUNT(*) FROM vision_photo p
                  JOIN vision_gallery g ON g.id = p.gallery_id
                  WHERE p.gallery_id = c.gallery_id
-                   AND p.object_key LIKE CONCAT(g.prefix, c.name, '/%')) AS photo_count
+                   AND SUBSTRING(p.object_key, 1, CHAR_LENGTH(g.prefix) + CHAR_LENGTH(c.name) + 1) = CONCAT(g.prefix, c.name, '/')) AS photo_count
         FROM vision_category c
         WHERE c.gallery_id = #{galleryId}
         ORDER BY c.sort, c.created_at
