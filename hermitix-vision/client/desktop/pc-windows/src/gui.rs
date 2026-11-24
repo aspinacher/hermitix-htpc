@@ -1948,33 +1948,38 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
                                     let tx = st_x.tx.clone();
                                     let pid = pid_cur.clone();
                                     let tid2 = tid.clone();
-                                    // 自审：标签删除影响网格 tags_csv——UI 线程置脏（Rc 不跨线程）
-                                    // 自审：标签删除影响网格 tags_csv——库刷新（原 annos_dirty 只 set 不 get 是死代码，轮 238）
-                                    if let Some(c) = st_x.client.borrow().clone() {
-                                        let f = st_x.filter.borrow().clone();
-                                        let t = st_x.tx.clone();
-                                        spawn_load_library(c, f, t);
-                                    }
+                                    // 自审：刷新用的 Send 值在进线程前提取（Rc 不可跨线程）
+                                    let client_after = st_x.client.borrow().clone();
+                                    let f_after = st_x.filter.borrow().clone();
                                     std::thread::spawn(move || {
                                         let rt = tokio::runtime::Builder::new_current_thread()
                                             .enable_all()
                                             .build()
                                             .expect("tokio runtime");
                                         rt.block_on(async move {
-                                            let _ = client.remove_photo_tag(&pid, &tid2).await;
-                                            // 自审：错误传播（轮 241）
-                    let items = match client.photo_tags(&pid).await {
-                        Ok(v) => v,
-                        Err(e) => {
-                            let _ = tx.try_send(UiMsg::LibraryStatus(e));
-                            Vec::new()
-                        }
-                    };
-                                            let _ = tx.try_send(UiMsg::PhotoTags { photo_id: pid, items });
-
+                                            match client.remove_photo_tag(&pid, &tid2).await {
+                                                Ok(()) => {
+                                                    // 自审：错误传播（轮 241）
+                                                    let items = match client.photo_tags(&pid).await {
+                                                        Ok(v) => v,
+                                                        Err(e) => {
+                                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                                    Vec::new()
+                                                        }
+                                                    };
+                                                    let _ = tx.try_send(UiMsg::PhotoTags { photo_id: pid, items });
+                                                    // 自审：库刷新移到变更成功之后（轮 238 曾置于请求前——刷到的是变更前数据，轮 242 重排）
+                                                    if let Some(c) = client_after {
+                                                        spawn_load_library(c, f_after, tx.clone());
+                                                    }
+                                                }
+                                                Err(e) => {
+                                                    let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                                                }
+                                            }
                                         });
                                     });
-                                }
+                            }
                             });
                             chip.append(&x);
                             chips.append(&chip);
@@ -2680,36 +2685,34 @@ pub fn build_ui(app: &Application, external: async_channel::Receiver<ExternalMsg
             }
             if let Some(client) = st_tag_add.client.borrow().clone() {
                 let tx = st_tag_add.tx.clone();
-                // 自审：标签变更影响网格 tags_csv——UI 线程置脏（Rc 不跨线程）
-                // 自审：标签变更影响网格 tags_csv——库刷新（原 annos_dirty 是死代码，轮 238）
-                if let Some(c) = st_tag_add.client.borrow().clone() {
-                    let f = st_tag_add.filter.borrow().clone();
-                    let t = st_tag_add.tx.clone();
-                    spawn_load_library(c, f, t);
-                }
+                // 自审：刷新用的 Send 值在进线程前提取（Rc 不可跨线程）
+                let client_after = st_tag_add.client.borrow().clone();
+                let f_after = st_tag_add.filter.borrow().clone();
                 std::thread::spawn(move || {
                     let rt = tokio::runtime::Builder::new_current_thread()
                         .enable_all()
                         .build()
                         .expect("tokio runtime");
                     rt.block_on(async move {
-                        let _ = client.set_photo_tags(&pid, &[text]).await;
-                        // 自审：错误传播（轮 241）
-                    let items = match client.photo_tags(&pid).await {
-                        Ok(v) => v,
-                        Err(e) => {
-                            let _ = tx.try_send(UiMsg::LibraryStatus(e));
-                            Vec::new()
+                        match client.set_photo_tags(&pid, &[text]).await {
+                            // set_photo_tags 直接返回新标签集（无需回查）
+                            Ok(items) => {
+                                let _ = tx.try_send(UiMsg::PhotoTags { photo_id: pid, items });
+                                // 自审：库刷新移到变更成功之后（轮 238 曾置于请求前——刷到的是变更前数据，轮 242 重排）
+                                if let Some(c) = client_after {
+                                    spawn_load_library(c, f_after, tx.clone());
+                                }
+                            }
+                            Err(e) => {
+                                let _ = tx.try_send(UiMsg::LibraryStatus(e));
+                            }
                         }
-                    };
-                        let _ = tx.try_send(UiMsg::PhotoTags { photo_id: pid, items });
                     });
                 });
             }
         });
     }
 
-    // 轮 241 recompile probe
 // ---------- 全屏（F 键 / 沉浸模式） ----------
     #[allow(dead_code)]
     fn toggle_immersive(st: &AppState) {
