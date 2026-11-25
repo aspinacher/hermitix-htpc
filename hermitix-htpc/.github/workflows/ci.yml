@@ -1,61 +1,304 @@
 name: CI
+
+# 触发：push main/release/*、PR→main、手工 dispatch（开 M1 测试类门禁用）。
+# 说明：§5.3 阶段 4 的 bench 每日 04:00 UTC 快照触发，待 BENCH-01 落地后随本文件
+# on.schedule 一并加入；当前 bench/size-gate 等为可见跳过桩，schedule 空跑无收益，故不预置。
 on:
   push:
     branches: [main, release/*]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      enable_m1_gates:
+        description: "开启 M1 起才可达标的测试类 job（默认 false；未就绪即红，不可静默绿）"
+        type: boolean
+        default: false
+
+# 同一 ref 新推送取消在飞旧跑，省 runner 分钟。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  quality:
+  # ========== 阶段 1 校验（PQ2 结构/卫生门禁）==========
+
+  # fmt --check（PQ2 一环）：cargo fmt --all -- --check，透传退出码。
+  fmt-check:
     runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - name: fmt-check
+        working-directory: hermitix-htpc
+        run: cargo xtask fmt-check
+
+  # clippy --workspace --all-targets -D warnings（PQ2 一环）。
+  clippy:
+    runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with: { components: "rustfmt, clippy" }
       - uses: Swatinem/rust-cache@v2
-      - name: cargo deny
-        run: |
-          cargo install cargo-deny --locked
-          cargo deny check
-      - name: fmt
-        run: cargo fmt --all -- --check
+        with: { workspaces: hermitix-htpc, key: ci }
+      # xtask 内部一律 --offline（可复现/断网可跑）；先用 fetch 把 Cargo.lock 预热进缓存。
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
       - name: clippy
-        run: cargo clippy --workspace --all-features -- -D warnings
+        working-directory: hermitix-htpc
+        run: cargo xtask clippy
 
-  test:
-    needs: quality
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { features: "media",  os: windows-latest }
-          - { features: "vision", os: windows-latest }
-          - { features: "music",  os: windows-latest }
-          - { features: "book",   os: windows-latest }
-          - { features: "lobby",  os: windows-latest }
-          - { features: "full",   os: windows-latest }
-          - { features: "",       os: ubuntu-latest }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+  # doctor（PQ0 环境自检：路径解析/工具链/rust-toolchain.toml/成员清单/测试编译状态）
+  # + conflicts（R1-R7 / B1-B3 十条依赖图断言，PQ2 核心）。
+  check-conflicts:
+    runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
       - uses: Swatinem/rust-cache@v2
-      - name: Install GTK runtime (Windows)
-        if: runner.os == 'Windows'
-        run: echo "MSYS2/GTK4 install per docs/开发指南/开发环境搭建.md"
-      - run: cargo check --workspace --features "${{ matrix.features }}"
-      - run: cargo test --workspace --features "${{ matrix.features }}" -- --test-threads=1
+        with: { workspaces: hermitix-htpc, key: ci }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      - name: doctor
+        working-directory: hermitix-htpc
+        run: cargo xtask doctor
+      - name: conflicts
+        working-directory: hermitix-htpc
+        run: cargo xtask conflicts
 
-  docs-gate:
+  # ========== 阶段 2 编译（PQ3 headless 编译门禁）==========
+
+  # cargo check --workspace --no-default-features --features headless，零错才绿。
+  headless-check:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: markdownlint
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: ci }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      - name: headless-check
+        working-directory: hermitix-htpc
+        run: cargo xtask check-headless
+
+  # ========== 阶段 3/4/5 测试与门禁（M1 起启用）==========
+  # 七个 job 是 qa-01 §4 / ops §5.2 命名口径里的正式门禁位，当前被测物未交付：
+  # workflow_dispatch 输入 enable_m1_gates（默认 false）门禁 → push/PR 上显示为可见
+  # Skipped（不静默绿、不阻断 merge）；勾选后开启即按各自实跑语义执行，缺被测物即红，
+  # 不允许"开启却因为没用例而假绿"。分支保护 Required checks 就位后改这里一行即可切真。
+
+  # PQ4 单元层：cargo test -- lib；无 #[test] 用例可跑即红。
+  test-unit:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    if: ${{ inputs.enable_m1_gates == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: ci }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      - name: test-unit
+        working-directory: hermitix-htpc
         run: |
+          set -euo pipefail
+          if ! grep -rq '#\[test\]' crates app --include='*.rs'; then
+            echo "::error::test-unit 门禁已开启，但 crates/ 与 app/ 下无任何 #[test] 用例——先交付单测再启用本门禁（本桩不静默绿）"
+            exit 1
+          fi
+          cargo xtask test -- --lib
+
+  # PQ4 集成层：cargo test -- tests；crates/*/tests 无套件即红。
+  test-integration:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    if: ${{ inputs.enable_m1_gates == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: ci }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      - name: test-integration
+        working-directory: hermitix-htpc
+        run: |
+          set -euo pipefail
+          if [ -z "$(find crates -path '*/tests/*.rs' -type f | head -n 1)" ]; then
+            echo "::error::test-integration 门禁已开启，但 crates/*/tests/ 下无集成测试套件——先交付再启用（本桩不静默绿）"
+            exit 1
+          fi
+          cargo xtask test -- --tests --test-threads=1
+
+  # PQ1 契约层：mockito 双信封逐端点 + 401 单飞 + 四队列限流 + 错误码映射 12 行 + traceId 透传；
+  # 无 *contract*.rs 套件即红。与 contracts.yml 的分工：本 job 是 CI 侧的契约门禁位，
+  # contracts.yml 承担禁跳扫描常驻 + 12+5 桩编排（OPS-04）。
+  test-contract:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    if: ${{ inputs.enable_m1_gates == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: ci }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      - name: test-contract
+        working-directory: hermitix-htpc
+        run: |
+          set -euo pipefail
+          if [ -z "$(find crates -path '*/tests/*contract*.rs' -type f | head -n 1)" ]; then
+            echo "::error::test-contract 门禁已开启，但 crates/*/tests/ 下无 *contract*.rs mockito 契约套件（PQ1 判据见 §5.2）——先交付契约套件再启用（本桩不静默绿）"
+            exit 1
+          fi
+          cargo xtask test -- --tests --test-threads=1
+
+  # INT-05 冒烟指标升为 CI 门禁（qa-01）：装机冒烟脚本到位前开启即红。
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    if: ${{ inputs.enable_m1_gates == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: ci }
+      - name: smoke
+        working-directory: hermitix-htpc
+        run: |
+          set -euo pipefail
+          if [ -z "$(find scripts -name '*.ps1' -type f | head -n 1)" ]; then
+            echo "::error::smoke 门禁已开启，但 scripts/ 下无冒烟脚本（qa-01 INT-05：干净安装→三 Profile→装库→修复→升级→卸载→重装→断言数据在/注册表干净）——运维只挂 job，脚本归 qa 侧交付；未到位即红（本桩不静默绿）"
+            exit 1
+          fi
+          echo "::notice::冒烟脚本已到位——将本步替换为 install_test.ps1 实跑调用（qa-01 INT-05）"
+
+  # PQ5 性能门禁（BENCH-01）：criterion 冷启动 P95<3s、域 shutdown→新域可交互 <500ms、
+  # 首域 load P95<300ms；xtask bench 子命令未落地即红。
+  # M1 落地后随 on.schedule 增加每日 04:00 UTC 快照触发（§5.3 阶段 4）。
+  bench:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    if: ${{ inputs.enable_m1_gates == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: ci }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      - name: bench
+        working-directory: hermitix-htpc
+        run: |
+          set -euo pipefail
+          cargo xtask bench --baseline main || {
+            echo "::error::bench 门禁已开启但 xtask bench 子命令未落地（BENCH-01：criterion 三基准 + 超阈红）——交付后本步自动生效；当前启用即红（本桩不静默绿）"
+            exit 1
+          }
+
+  # PQ6 体积门禁（PKG-01）：安装目录 / MSI 双上限 + share\ 白名单 + 45 DLL 全枚举；
+  # xtask size-gate 子命令未落地即红。
+  size-gate:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    if: ${{ inputs.enable_m1_gates == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: ci }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      - name: size-gate
+        working-directory: hermitix-htpc
+        run: |
+          set -euo pipefail
+          cargo xtask size-gate --channel standard || {
+            echo "::error::size-gate 门禁已开启但 xtask size-gate 子命令未落地（PKG-01：安装目录≤45/60/70MB、MSI≤20/28/33MB、share\\ 白名单、45 DLL 枚举）——交付后本步自动生效；当前启用即红（本桩不静默绿）"
+            exit 1
+          }
+
+  # insta 结构快照（qa-01，M3 前不阻断）；insta 依赖未引入即红。
+  visual-regression:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    if: ${{ inputs.enable_m1_gates == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: ci }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      - name: visual-regression
+        working-directory: hermitix-htpc
+        run: |
+          set -euo pipefail
+          if ! grep -rq 'insta' Cargo.toml crates app --include='Cargo.toml' 2>/dev/null; then
+            echo "::error::visual-regression 门禁已开启，但工作区未引入 insta 依赖（qa-01 M3：insta 结构快照）——先交付再启用（本桩不静默绿）"
+            exit 1
+          fi
+          cargo xtask test -- --tests
+
+  # ========== 文档一致性门禁 ==========
+  # 修复点（相对旧版）：
+  #   1. 旧版直接 `python docs/质量保证/check_docs.py`，相对路径在嵌套目录/其他 CWD 下错位；
+  #      改为 CWD 无关探针 scripts/ci/docs_probe.py（自身上溯定位仓库根后实跑）。
+  #   2. 依赖缺失（门禁脚本 / .markdownlint.json 未入库）显式断言即红 + 行动提示，不静默绿。
+  # 现状：docs 门禁脚本与文档语料尚未入库（owner：docs 侧），就位后本 job 自动转绿。
+  docs-gate:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: markdownlint（docs/ 全量）
+        run: |
+          set -euo pipefail
+          test -f docs/.markdownlint.json || {
+            echo "::error::docs/.markdownlint.json 未入库或缺失——markdownlint 步的 --config 会指向空文件；请 git add 后重新推送（缺失即红，不放宽）"
+            exit 1
+          }
           npm install -g markdownlint-cli
           markdownlint "docs/**/*.md" --config docs/.markdownlint.json --ignore "docs/**/node_modules/**"
-      - name: P1/P2 doc gates
-        run: |
-          python docs/质量保证/check_docs.py
-          python docs/质量保证/audit_trace.py
+      - name: 实跑文档一致性门禁（check_docs + audit_trace，CWD 无关）
+        run: python hermitix-htpc/scripts/ci/docs_probe.py

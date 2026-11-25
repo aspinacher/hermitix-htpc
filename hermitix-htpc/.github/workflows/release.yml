@@ -1,37 +1,125 @@
 name: Release
+
+# 发布链（§5.3 阶段 6：validate→build→sign→package→create-release→post-release-smoke）。
+# 触发 = push tag v*（文档口径）+ workflow_dispatch（手工指定 channel/version）。
+# 适配说明（相对旧版）：
+#   1. 旧版所有 `cargo xtask ...` 步都没有 working-directory——本仓库根是 monorepo 根，
+#      Cargo workspace 在嵌套目录 hermitix-htpc/ 下，且 .cargo/config.toml 的 xtask 别名
+#      只对嵌套目录内生效（cargo 从 CWD 向上找 config，找不到就无别名）→ 旧版必败。
+#      本版所有 cargo 步一律 working-directory: hermitix-htpc + cargo fetch --locked 预热。
+#   2. deploy job 在 ubuntu 上跑 cargo xtask update-manifest，需自备工具链与离线缓存预热。
+#   3. validate 前置：tag 前重跑四个常驻门禁（fmt-check/conflicts/headless-check + doctor），
+#      对应 §5.3 阶段 6 第 1 步；build/sign/package/update-manifest 四个子命令由 PKG-02/03
+#      交付，落地前执行即红（xtask 未知子命令 exit 2）——不静默跳、不假装绿。
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
-      channel: { type: choice, options: [stable, beta, minimal], required: true }
-      version: { type: string, required: true, description: "如 1.2.3" }
+      channel:
+        type: choice
+        options: [stable, beta, minimal]
+        required: true
+      version:
+        type: string
+        required: true
+        description: "如 1.2.3"
 
 permissions: { contents: write }
 
+env:
+  CARGO_TERM_COLOR: always
+  CHANNEL: ${{ inputs.channel || 'stable' }}
+  VERSION: ${{ inputs.version || github.ref_name }}
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  # ========== 阶段 6-1 校验（tag 前重跑常驻门禁，全绿才放行发布）==========
+
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: release }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      - name: doctor
+        working-directory: hermitix-htpc
+        run: cargo xtask doctor
+      - name: fmt-check
+        working-directory: hermitix-htpc
+        run: cargo xtask fmt-check
+      - name: conflicts
+        working-directory: hermitix-htpc
+        run: cargo xtask conflicts
+      - name: headless-check
+        working-directory: hermitix-htpc
+        run: cargo xtask check-headless
+
+  # ========== 阶段 6-2 构建 / 签名 / 打包（PKG-02/03 交付后生效）==========
+
   build:
+    needs: validate
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: release }
+      - name: 归一化渠道/版本（tag 推送时从 ref 派生，剥掉 v 前缀）
+        run: |
+          echo "CHANNEL=${CHANNEL}" >> "$GITHUB_ENV"
+          echo "VERSION=${VERSION#v}" >> "$GITHUB_ENV"
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
       - name: Build
-        run: cargo xtask build --channel ${{ inputs.channel }} --version ${{ inputs.version }}
+        working-directory: hermitix-htpc
+        run: cargo xtask build --channel "$CHANNEL" --version "$VERSION"
       - name: Sign
+        working-directory: hermitix-htpc
         env:
           CERT_PFX: ${{ secrets.CERT_PFX }}
           CERT_PASS: ${{ secrets.CERT_PASS }}
-        run: cargo xtask sign --channel ${{ inputs.channel }}
+        run: cargo xtask sign --channel "$CHANNEL"
       - name: Package
-        run: cargo xtask package --channel ${{ inputs.channel }}
+        working-directory: hermitix-htpc
+        run: cargo xtask package --channel "$CHANNEL"
       - uses: actions/upload-artifact@v4
         with:
-          name: hermitix-htpc-${{ inputs.channel }}-${{ inputs.version }}
-          path: dist/
+          name: hermitix-htpc-${{ env.CHANNEL }}-${{ env.VERSION }}
+          path: hermitix-htpc/dist/
+
+  # ========== 阶段 6-3 AppInstaller 清单生成（PKG-02/03 交付后生效）==========
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
+        with:
+          name: hermitix-htpc-${{ env.CHANNEL }}-${{ env.VERSION }}
+          path: dist
+      - uses: dtolnay/rust-toolchain@stable
+      - name: 归一化渠道/版本（tag 推送时从 ref 派生，剥掉 v 前缀）
+        run: |
+          echo "CHANNEL=${CHANNEL}" >> "$GITHUB_ENV"
+          echo "VERSION=${VERSION#v}" >> "$GITHUB_ENV"
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
       - name: Generate AppInstaller
-        run: cargo xtask update-manifest --channel ${{ inputs.channel }} --version ${{ inputs.version }}
+        working-directory: hermitix-htpc
+        run: cargo xtask update-manifest --channel "$CHANNEL" --version "$VERSION"

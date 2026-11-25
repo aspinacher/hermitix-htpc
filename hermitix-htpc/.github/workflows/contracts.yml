@@ -1,0 +1,148 @@
+name: Contracts
+
+# 契约门禁专属作业（OPS-04 / PQ1）。与 ci.yml 的分工：
+#   - ci.yml 的 test-contract = CI 侧契约门禁位（enable_m1_gates 门禁）；
+#   - 本文件承担两件 ci.yml 放不下的东西：
+#     a) contract-gates 常驻：禁跳扫描（服务端不可达必须红，不静默跳过）+ 契约基线/套件清点；
+#     b) 12+5 桩编排：be-01 §2.2 错误码映射 12 行 + qa-01 五个 mockito 契约套件，
+#        由 workflow_dispatch 输入 enable_contract_gates（默认 false）门禁——
+#        push/PR 上显示为可见 Skipped（不静默绿、不阻断 merge）；勾选后缺被测物即红。
+on:
+  push:
+    branches: [main, release/*]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      enable_contract_gates:
+        description: "开启 12+5 契约桩实跑校验（默认 false；被测物未到位即红，不可静默绿）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # ========== OPS-04 常驻骨架（不受 enable_contract_gates 门禁）==========
+
+  contract-gates:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: contracts }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      # S1 教训固化：禁跳扫描常态红。测试源码出现 ignore / skip-on-network 模式即 exit 1，
+      # 从机制上消灭"服务端不可达就静默跳过"。
+      - name: 禁跳扫描（服务端不可达必须红，禁止静默跳过）
+        working-directory: hermitix-htpc
+        run: cargo xtask test --skip-gated
+      # 契约基线文件位声明（现状报告，不阻断）：基线快照未归档时给 warning 并点名 owner，
+      # 因为它是后端在飞交付物，运维不替他提前扛红；enable_contract_gates 打开后由 12+5 桩
+      # 以"缺被测物即红"承接刚性。
+      - name: 契约基线与 mockito 套件清点
+        working-directory: hermitix-htpc
+        run: |
+          set -euo pipefail
+          baselines=$(find contracts -name '*baseline*' -type f 2>/dev/null | wc -l)
+          suites=$(find crates app -path '*/tests/*.rs' -type f 2>/dev/null | wc -l)
+          inv=$(find docs -name '契约盘点.md' -type f 2>/dev/null | wc -l)
+          echo "契约基线快照：${baselines} 个；契约测试套件文件：${suites} 个；契约盘点文档：${inv} 个"
+          {
+            echo "### Contracts 常驻清点"
+            echo "- 契约基线快照（contracts/*baseline.txt）：${baselines} 个"
+            echo "- 契约测试套件（crates/*/tests/*.rs）：${suites} 个"
+            echo "- 契约盘点文档（docs/**/契约盘点.md）：${inv} 个"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$baselines" -eq 0 ]; then
+            echo "::warning::契约基线快照（contracts/*baseline.txt）尚未归档（owner：backend-engineer-2，S1.5 门禁基线 v1）——PQ1 契约门禁开启前必须到位"
+          fi
+
+  # ========== 错误码映射 12 行桩（be-01 §2.2，enable_contract_gates 门禁）==========
+
+  contract-error-mapping:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    if: ${{ inputs.enable_contract_gates == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: ERR-01, code: UNAUTHORIZED, http: "401", behavior: "单飞续期→失败 LogoutRequired", probe: "UNAUTHORIZED" }
+          - { id: ERR-02, code: FORBIDDEN, http: "403", behavior: "无权限/分级拦截，提示不重试", probe: "FORBIDDEN" }
+          - { id: ERR-03, code: NOT_FOUND, http: "404", behavior: "资源不存在，空态提示", probe: "NOT_FOUND" }
+          - { id: ERR-04, code: CONFLICT, http: "409", behavior: "lobby 冲突中心/刷新重试", probe: "CONFLICT" }
+          - { id: ERR-05, code: GONE, http: "410", behavior: "pair 过期，重建配对（§3.2）", probe: "GONE" }
+          - { id: ERR-06, code: RANGE_NOT_SATISFIABLE, http: "416", behavior: "Range 越界，下载重算偏移", probe: "RANGE_NOT_SATISFIABLE" }
+          - { id: ERR-07, code: RATE_LIMITED, http: "429", behavior: "读 Retry-After 头退避", probe: "RATE_LIMITED" }
+          - { id: ERR-08, code: "VALIDATION/BAD_REQUEST", http: "422/400", behavior: "参数错误，表单级透传 message", probe: "VALIDATION" }
+          - { id: ERR-09, code: "unknown entity", http: "400", behavior: "sync 实体名单数形误判（S1 阻断项 §3.4）", probe: "unknown entity" }
+          - { id: ERR-10, code: EXTERNAL, http: "502", behavior: "外部依赖失败，降级提示", probe: "EXTERNAL" }
+          - { id: ERR-11, code: INTERNAL, http: "500", behavior: "兜底提示 + traceId 上报", probe: "INTERNAL" }
+          - { id: ERR-12, code: "（无 status）连接失败/超时/非 JSON", http: "—", behavior: "无法连接服务端/连接超时/响应解析失败", probe: "无法连接服务端" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: contracts }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      - name: "错误码映射桩 ${{ matrix.id }} ${{ matrix.code }} → ${{ matrix.http }}"
+        working-directory: hermitix-htpc
+        run: |
+          set -euo pipefail
+          echo "契约桩（be-01 §2.2 错误码映射 12 行之一）：${{ matrix.id }} ${{ matrix.code }} → HTTP ${{ matrix.http }}；客户端行为：${{ matrix.behavior }}"
+          if ! grep -rq "${{ matrix.probe }}" crates app --include='*.rs'; then
+            echo "::error::${{ matrix.id }}（${{ matrix.code }}）桩已开启，但 crates/ 与 app/ 源码中无「${{ matrix.probe }}」引用——hermitix-net 错误码映射未交付或未接线；先交付再启用（本桩不静默绿）"
+            exit 1
+          fi
+          echo "::notice::${{ matrix.probe }} 在源码中在位——本桩当前只验「在位」，非 mockito 实跑断言；套件交付后替换为对应实跑（qa-01 §4 契约层）"
+
+  # ========== mockito 契约套件 5 桩（qa-01，enable_contract_gates 门禁）==========
+
+  contract-mockito-suites:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    if: ${{ inputs.enable_contract_gates == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: SUITE-01, name: "信封双形态（Host/Raw）逐端点", probe: "mockito" }
+          - { id: SUITE-02, name: "401 单飞续期序列（双路识别 + 原请求重试一次）", probe: "单飞" }
+          - { id: SUITE-03, name: "四队列限流配额 + Retry-After 退避", probe: "RATE_LIMITED|rate_limit" }
+          - { id: SUITE-04, name: "traceId 透传与日志留痕", probe: "trace_id|traceId" }
+          - { id: SUITE-05, name: "错误码映射 12 行（be-01 §2.2）", probe: "ERROR_CODE|ErrorCode|error_code" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: hermitix-htpc, key: contracts }
+      - name: 预热 cargo 离线缓存
+        working-directory: hermitix-htpc
+        run: cargo fetch --locked
+      - name: "mockito 套件桩 ${{ matrix.id }} ${{ matrix.name }}"
+        working-directory: hermitix-htpc
+        run: |
+          set -euo pipefail
+          echo "契约桩（qa-01 §4 契约层五套件之一）：${{ matrix.id }} ${{ matrix.name }}"
+          if ! grep -rqE "${{ matrix.probe }}" crates app --include='*.rs'; then
+            echo "::error::${{ matrix.id }}（${{ matrix.name }}）桩已开启，但源码/测试中无「${{ matrix.probe }}」实现痕迹——mockito 契约套件未交付；先交付再启用（本桩不静默绿）"
+            exit 1
+          fi
+          echo "::notice::${{ matrix.name }} 在位——本桩当前只验「在位」，非实跑断言；套件交付后替换为 cargo xtask test 实跑调用"
