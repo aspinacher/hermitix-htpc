@@ -15,6 +15,23 @@ use std::process::Command;
 
 use workspace::DEFAULT_TOOLCHAIN;
 
+/// cargo test 的「窄口径」标志：出现任一即视为用户显式收敛范围。
+///
+/// 此时不再追加 `--workspace`——实测 `cargo test --workspace --test X` 会**静默忽略** --test
+/// 跑全量（exit 101 也不告诉你范围没收敛），是个陷阱；对 devops 将来切「只跑指定 test target」
+/// 的真门禁尤其致命。
+const NARROWING_FLAGS: [&str; 9] = [
+    "-p",
+    "--package",
+    "--test",
+    "--lib",
+    "--bin",
+    "--bins",
+    "--tests",
+    "--manifest-path",
+    "--exclude",
+];
+
 /// 程序入口：返回退出码。
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -51,7 +68,9 @@ fn print_usage() {
          \x20 fmt-check       在 WS 跑 cargo fmt --all -- --check，透传退出码\n\
          \x20 clippy          在 WS 跑 cargo clippy --workspace --all-targets -- -D warnings，透传退出码\n\
          \x20 doctor          环境自检（工具链 / rust-toolchain.toml / 路径解析 / 成员清单），exit 0 或 1\n\
-         \x20 test            在 WS 跑 cargo test --workspace（`--` 之后原样转发），透传退出码\n\
+         \x20 test [-p <crate>|--test <name>|-- <libtest args>]\n\
+         \x20                 在 WS 跑 cargo test --workspace；`--` 之后原样转给 libtest，`--` 之前的参数原样转给 cargo；\n\
+         \x20                 出现窄口径标志（-p/--package/--test/--lib/--bin/--bins/--tests/--manifest-path/--exclude）时自动去掉 --workspace\n\
          \x20 test --skip-gated [--path <dir>]\n\
          \x20                 禁跳扫描：扫描测试源码中的 ignore/skip-on-network 模式，命中即红 exit 1"
     );
@@ -306,7 +325,10 @@ fn cmd_doctor() -> i32 {
 fn cmd_test(args: &[String]) -> i32 {
     let mut scan = false;
     let mut custom_path: Option<String> = None;
-    let mut forward: Vec<String> = Vec::new();
+    // cargo 级参数（`--` 之前）：原样转给 cargo，不再静默丢弃。
+    let mut cargo_args: Vec<String> = Vec::new();
+    // `--` 及其后的 libtest 参数：原样转发。
+    let mut harness_args: Vec<String> = Vec::new();
 
     let mut idx = 0usize;
     while idx < args.len() {
@@ -324,10 +346,10 @@ fn cmd_test(args: &[String]) -> i32 {
             }
             "--" => {
                 // 原样转发（保留 `--` 分隔符）。
-                forward = args[idx - 1..].to_vec();
+                harness_args = args[idx - 1..].to_vec();
                 break;
             }
-            other => eprintln!("test: 忽略未知参数：{}", other),
+            other => cargo_args.push(other.to_string()),
         }
     }
 
@@ -335,9 +357,24 @@ fn cmd_test(args: &[String]) -> i32 {
         cmd_skip_gated(custom_path.as_deref())
     } else {
         let root = workspace::workspace_root();
-        let mut extra: Vec<&str> = vec!["test", "--workspace", "--offline"];
-        for f in &forward {
-            extra.push(f.as_str());
+        // 用户显式收敛范围（-p/--test/--bin/...）时不再追加 `--workspace`：
+        // 实测 `cargo test --workspace --test X` 会静默忽略 --test 跑全量，是个陷阱。
+        let narrowed = cargo_args.iter().any(|a| {
+            NARROWING_FLAGS.contains(&a.as_str())
+                || NARROWING_FLAGS
+                    .iter()
+                    .any(|f| a.starts_with(&format!("{}=", f)))
+        });
+        let mut extra: Vec<&str> = vec!["test"];
+        if !narrowed {
+            extra.push("--workspace");
+        }
+        extra.push("--offline");
+        for a in &cargo_args {
+            extra.push(a.as_str());
+        }
+        for a in &harness_args {
+            extra.push(a.as_str());
         }
         run_cargo(&root, "test", &extra)
     }
