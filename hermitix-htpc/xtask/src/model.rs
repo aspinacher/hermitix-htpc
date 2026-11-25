@@ -1,0 +1,696 @@
+//! 成员模型与门禁断言的纯函数求值。
+//!
+//! 铁律：断言只吃「成员模型」，绝不直接读文件；文件读取全部前移到 `workspace` 模块。
+//! 因此每个规则都是 `fn(&[Member]) -> Vec<Violation>` 的纯函数，可被单测注入假象验证。
+
+use crate::manifest::Dep;
+
+/// 成员分类（架构裁决：Shared=core/net/cache/ui/settings；Domain=media/vision/music/book/lobby；App=app）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Shared,
+    Domain,
+    App,
+}
+
+impl Kind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::Shared => "Shared",
+            Kind::Domain => "Domain",
+            Kind::App => "App",
+        }
+    }
+
+    /// 按成员名分类（规格硬定，未知名返回 None，由发现阶段 fail-closed）。
+    pub fn from_member_name(name: &str) -> Option<Kind> {
+        match name {
+            "hermitix-app" => Some(Kind::App),
+            "hermitix-media" | "hermitix-vision" | "hermitix-music" | "hermitix-book"
+            | "hermitix-lobby" => Some(Kind::Domain),
+            "hermitix-core" | "hermitix-net" | "hermitix-cache" | "hermitix-ui"
+            | "hermitix-settings" => Some(Kind::Shared),
+            _ => None,
+        }
+    }
+}
+
+/// R7：十成员（10 crate，不含 app）必须全套声明的特性集。
+pub const REQUIRED_FEATURES: [&str; 6] = ["media", "vision", "music", "book", "lobby", "headless"];
+
+pub const CORE: &str = "hermitix-core";
+pub const NET: &str = "hermitix-net";
+pub const CACHE: &str = "hermitix-cache";
+pub const UI: &str = "hermitix-ui";
+pub const SETTINGS: &str = "hermitix-settings";
+pub const APP: &str = "hermitix-app";
+pub const LOBBY: &str = "hermitix-lobby";
+
+/// R2：域 path 依赖只准指向这五个 Shared 成员。
+const DOMAIN_PATH_TARGETS: [&str; 5] = [CORE, NET, CACHE, UI, SETTINGS];
+
+/// R3：基础设施 path 依赖只准 core；ui 额外豁免 net。
+const INFRA_PATH_TARGETS: [&str; 1] = [CORE];
+const UI_PATH_TARGETS: [&str; 2] = [CORE, NET];
+
+/// R2：域 registry 依赖白名单（20 项）。
+const DOMAIN_REGISTRY_OK: [&str; 20] = [
+    "gtk4",
+    "libadwaita",
+    "glib",
+    "gio",
+    "gdk_pixbuf",
+    "serde",
+    "serde_json",
+    "thiserror",
+    "anyhow",
+    "tracing",
+    "once_cell",
+    "parking_lot",
+    "async_channel",
+    "futures",
+    "uuid",
+    "chrono",
+    "url",
+    "dirs",
+    "toml",
+    "clap",
+];
+
+/// R3：net/cache/ui/settings 的 registry 依赖白名单（28 项）。
+const INFRA_REGISTRY_OK: [&str; 28] = [
+    "reqwest",
+    "tokio",
+    "tokio_tungstenite",
+    "rusqlite",
+    "r2d2",
+    "r2d2_sqlite",
+    "notify",
+    "serde",
+    "serde_json",
+    "thiserror",
+    "anyhow",
+    "tracing",
+    "tracing_subscriber",
+    "once_cell",
+    "parking_lot",
+    "async_channel",
+    "futures",
+    "uuid",
+    "chrono",
+    "url",
+    "dirs",
+    "toml",
+    "clap",
+    "gtk4",
+    "libadwaita",
+    "glib",
+    "gio",
+    "gdk_pixbuf",
+];
+
+/// R4：core 的 registry 依赖白名单（13 项）。
+const CORE_REGISTRY_OK: [&str; 13] = [
+    "serde",
+    "serde_json",
+    "thiserror",
+    "anyhow",
+    "tracing",
+    "once_cell",
+    "parking_lot",
+    "uuid",
+    "chrono",
+    "url",
+    "dirs",
+    "toml",
+    "clap",
+];
+
+/// B1：域成员禁依赖（4 项）。
+const DOMAIN_FORBIDDEN: [&str; 4] = ["reqwest", "mdns_sd", "tungstenite", "libmpv"];
+
+/// B2：core 禁依赖（3 项）。
+const CORE_FORBIDDEN: [&str; 3] = ["tungstenite", "libmpv", "gstreamer"];
+
+/// B3：全成员禁依赖（2 项）+ sqlx 例外白名单成员。
+const GLOBAL_FORBIDDEN: [&str; 2] = ["async_std", "mdns"];
+const SQLX: &str = "sqlx";
+const SQLX_EXEMPT_MEMBER: &str = LOBBY;
+
+/// R6：源码禁 UI 导入的扫描对象（workspace 模块据此决定扫描谁）。
+pub const UI_SCAN_MEMBERS: [&str; 3] = [CORE, NET, CACHE];
+
+/// R5：app 入口行数上限。
+const APP_MAIN_LIMIT: usize = 300;
+
+/// 依赖名归一化：crate 名允许 `-` / `_` 两种写法，比较时统一成 `_`。
+fn norm(name: &str) -> String {
+    name.replace('-', "_")
+}
+
+fn in_list(list: &[&str], name: &str) -> bool {
+    let key = norm(name);
+    list.iter().any(|t| norm(t) == key)
+}
+
+/// 工作区成员模型（只由 workspace 模块构造）。
+#[derive(Debug, Clone)]
+pub struct Member {
+    pub name: String,
+    pub kind: Kind,
+    pub manifest_path: String,
+    pub deps: Vec<Dep>,
+    pub features: Vec<String>,
+    /// src/main.rs 或 src/lib.rs 的行数（R5 用；app 优先 main.rs）。
+    pub main_rs_lines: usize,
+    /// R6：src 下被禁的 UI 导入命中，格式 `相对路径:行号: 内容`。
+    pub ui_import_hits: Vec<String>,
+}
+
+/// 一条违规。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Violation {
+    pub rule: &'static str,
+    pub member: String,
+    /// 触发对象：依赖名 / 特性名 / 源文件命中。
+    pub subject: String,
+    pub reason: String,
+}
+
+fn v(rule: &'static str, member: &Member, subject: &str, reason: String) -> Violation {
+    Violation {
+        rule,
+        member: member.name.clone(),
+        subject: subject.to_string(),
+        reason,
+    }
+}
+
+/// 解析依赖目标成员的分类：先在成员表里找，找不到再按名字规则兜底。
+fn resolve_kind(members: &[Member], name: &str) -> Option<Kind> {
+    members
+        .iter()
+        .find(|m| m.name == name)
+        .map(|m| m.kind)
+        .or_else(|| Kind::from_member_name(name))
+}
+
+/// R1：域间零依赖边——任一 Domain 的 path 依赖不得指向另一 Domain。
+pub fn rule_r1(members: &[Member]) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for m in members.iter().filter(|m| m.kind == Kind::Domain) {
+        for d in &m.deps {
+            if !d.is_path() {
+                continue;
+            }
+            if resolve_kind(members, &d.name) == Some(Kind::Domain) && d.name != m.name {
+                out.push(v(
+                    "R1",
+                    m,
+                    &d.name,
+                    format!(
+                        "域成员 {} 的 path 依赖指向另一域成员（path={}）",
+                        m.name,
+                        d.path_target().unwrap_or("-")
+                    ),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// R2：域依赖白名单——path 只准 Shared 五成员；registry 只准白名单。
+pub fn rule_r2(_members: &[Member]) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for m in _members.iter().filter(|m| m.kind == Kind::Domain) {
+        for d in &m.deps {
+            if d.is_path() {
+                if !in_list(&DOMAIN_PATH_TARGETS, &d.name) {
+                    out.push(v(
+                        "R2",
+                        m,
+                        &d.name,
+                        format!(
+                            "域 path 依赖只准指向 Shared 五成员（core/net/cache/ui/settings），实际指向 {}",
+                            d.name
+                        ),
+                    ));
+                }
+            } else if !in_list(&DOMAIN_REGISTRY_OK, &d.name) {
+                out.push(v(
+                    "R2",
+                    m,
+                    &d.name,
+                    format!("域 registry 依赖不在白名单内：{}", d.name),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// R3：net/cache/ui/settings 依赖白名单——path 只准 core（ui 豁免 net）。
+pub fn rule_r3(members: &[Member]) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for m in members
+        .iter()
+        .filter(|m| m.kind == Kind::Shared && m.name != CORE)
+    {
+        let allowed: &[&str] = if m.name == UI {
+            &UI_PATH_TARGETS
+        } else {
+            &INFRA_PATH_TARGETS
+        };
+        for d in &m.deps {
+            if d.is_path() {
+                if !in_list(allowed, &d.name) {
+                    out.push(v(
+                        "R3",
+                        m,
+                        &d.name,
+                        format!(
+                            "{} 的 path 依赖只准 {}，实际 {}",
+                            m.name,
+                            allowed.join("/"),
+                            d.name
+                        ),
+                    ));
+                }
+            } else if !in_list(&INFRA_REGISTRY_OK, &d.name) {
+                out.push(v(
+                    "R3",
+                    m,
+                    &d.name,
+                    format!("{} 的 registry 依赖不在白名单内：{}", m.name, d.name),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// R4：core 零 path 依赖；registry 只准白名单。
+pub fn rule_r4(members: &[Member]) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for m in members.iter().filter(|m| m.name == CORE) {
+        for d in &m.deps {
+            if d.is_path() {
+                out.push(v(
+                    "R4",
+                    m,
+                    &d.name,
+                    format!("core 禁止 path 依赖（必须零工作区依赖），实际 {}", d.name),
+                ));
+            } else if !in_list(&CORE_REGISTRY_OK, &d.name) {
+                out.push(v(
+                    "R4",
+                    m,
+                    &d.name,
+                    format!("core 的 registry 依赖不在白名单内：{}", d.name),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// R5：WS/app/src/main.rs ≤ 300 行。
+pub fn rule_r5(members: &[Member]) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for m in members.iter().filter(|m| m.name == APP) {
+        if m.main_rs_lines > APP_MAIN_LIMIT {
+            out.push(v(
+                "R5",
+                m,
+                "src/main.rs",
+                format!(
+                    "app 入口行数 {} 超过上限 {}（外壳必须薄，逻辑下沉到 Service 层）",
+                    m.main_rs_lines, APP_MAIN_LIMIT
+                ),
+            ));
+        }
+    }
+    out
+}
+
+/// R6：core/net/cache 的 src 禁出现 `use gtk` / `use gtk4` / `use libadwaita`。
+pub fn rule_r6(members: &[Member]) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for m in members
+        .iter()
+        .filter(|m| UI_SCAN_MEMBERS.contains(&m.name.as_str()))
+    {
+        for hit in &m.ui_import_hits {
+            out.push(v(
+                "R6",
+                m,
+                hit,
+                "core/net/cache 禁止出现 use gtk / use gtk4 / use libadwaita（UI 只准在 ui 域）"
+                    .to_string(),
+            ));
+        }
+    }
+    out
+}
+
+/// B1：Domain 依赖禁 {reqwest, mdns_sd, tungstenite, libmpv}。
+pub fn rule_b1(members: &[Member]) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for m in members.iter().filter(|m| m.kind == Kind::Domain) {
+        for d in &m.deps {
+            if in_list(&DOMAIN_FORBIDDEN, &d.name) {
+                out.push(v(
+                    "B1",
+                    m,
+                    &d.name,
+                    format!(
+                        "域成员禁止依赖 {}（网络/mDNS/播放内核由 infra 层或服务端负责）",
+                        d.name
+                    ),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// B2：core 依赖禁 {tungstenite, libmpv, gstreamer}。
+pub fn rule_b2(members: &[Member]) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for m in members.iter().filter(|m| m.name == CORE) {
+        for d in &m.deps {
+            if in_list(&CORE_FORBIDDEN, &d.name) {
+                out.push(v(
+                    "B2",
+                    m,
+                    &d.name,
+                    format!("core 禁止依赖 {}（协议/内核不属于内核层）", d.name),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// B3：全成员禁 {async-std, mdns}；sqlx 禁但例外 hermitix-lobby。
+pub fn rule_b3(members: &[Member]) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for m in members {
+        for d in &m.deps {
+            if in_list(&GLOBAL_FORBIDDEN, &d.name) {
+                out.push(v(
+                    "B3",
+                    m,
+                    &d.name,
+                    format!("全成员禁止依赖 {}（运行时选型统一）", d.name),
+                ));
+            } else if norm(&d.name) == norm(SQLX) && m.name != SQLX_EXEMPT_MEMBER {
+                out.push(v(
+                    "B3",
+                    m,
+                    &d.name,
+                    format!(
+                        "sqlx 仅 {} 首发例外（架构裁决：藏 trait LobbyDb，W4+ rusqlite 重写），{} 不得使用",
+                        SQLX_EXEMPT_MEMBER, m.name
+                    ),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// R7：十成员（10 crate，不含 app）每个都必须声明特性集全套，漏一即红。
+pub fn rule_r7(members: &[Member]) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for m in members.iter().filter(|m| m.kind != Kind::App) {
+        for f in REQUIRED_FEATURES {
+            if !m.features.iter().any(|x| x == f) {
+                out.push(v(
+                    "R7",
+                    m,
+                    f,
+                    format!("{} 未声明同名空 passthrough 特性 {}", m.name, f),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// 规则函数签名。
+type RuleFn = fn(&[Member]) -> Vec<Violation>;
+
+/// 一条规则的报告（含标题，用于人读输出）。
+#[derive(Debug, Clone)]
+pub struct RuleReport {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub violations: Vec<Violation>,
+}
+
+impl RuleReport {
+    pub fn passed(&self) -> bool {
+        self.violations.is_empty()
+    }
+}
+
+/// 逐规则求值（纯函数，可单测）。
+pub fn rule_reports(members: &[Member]) -> Vec<RuleReport> {
+    let defs: [(&'static str, &'static str, RuleFn); 10] = [
+        ("R1", "域间零依赖边", rule_r1),
+        (
+            "R2",
+            "域依赖白名单（path 仅 Shared / registry 20 项）",
+            rule_r2,
+        ),
+        (
+            "R3",
+            "net/cache/ui/settings 依赖白名单（path 仅 core，ui 豁免 net）",
+            rule_r3,
+        ),
+        ("R4", "core 零 path 依赖 + registry 13 项白名单", rule_r4),
+        ("R5", "app/src/main.rs ≤ 300 行", rule_r5),
+        ("R6", "core/net/cache 禁 use gtk/gtk4/libadwaita", rule_r6),
+        (
+            "R7",
+            "十成员全套特性声明（media/vision/music/book/lobby/headless）",
+            rule_r7,
+        ),
+        ("B1", "域禁 reqwest/mdns_sd/tungstenite/libmpv", rule_b1),
+        ("B2", "core 禁 tungstenite/libmpv/gstreamer", rule_b2),
+        ("B3", "全成员禁 async-std/mdns，sqlx 仅 lobby 例外", rule_b3),
+    ];
+    defs.iter()
+        .map(|(id, title, f)| RuleReport {
+            id,
+            title,
+            violations: f(members),
+        })
+        .collect()
+}
+
+/// 平坦违规列表（测试与退出码判定用）。
+pub fn evaluate(members: &[Member]) -> Vec<Violation> {
+    rule_reports(members)
+        .into_iter()
+        .flat_map(|r| r.violations)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn member(name: &str, deps: Vec<Dep>, features: Vec<&str>) -> Member {
+        Member {
+            name: name.to_string(),
+            kind: Kind::from_member_name(name).unwrap_or(Kind::App),
+            manifest_path: format!("ws/{}/Cargo.toml", name),
+            deps,
+            features: features.into_iter().map(str::to_string).collect(),
+            main_rs_lines: 10,
+            ui_import_hits: Vec::new(),
+        }
+    }
+
+    fn dep(name: &str) -> Dep {
+        Dep {
+            name: name.to_string(),
+            path: None,
+            optional: false,
+        }
+    }
+
+    fn path_dep(name: &str, path: &str) -> Dep {
+        Dep {
+            name: name.to_string(),
+            path: Some(path.to_string()),
+            optional: false,
+        }
+    }
+
+    fn rules_hit(out: &[Violation], rule: &str) -> bool {
+        out.iter().any(|x| x.rule == rule)
+    }
+
+    /// 破坏用例①：假域间边（media 的 path 依赖指向 vision）→ R1 红。
+    #[test]
+    fn r1_fake_domain_to_domain_edge_is_red() {
+        let members = vec![
+            member(
+                "hermitix-media",
+                vec![path_dep("hermitix-vision", "../crates/hermitix-vision")],
+                REQUIRED_FEATURES.to_vec(),
+            ),
+            member("hermitix-vision", vec![], REQUIRED_FEATURES.to_vec()),
+        ];
+        let out = evaluate(&members);
+        assert!(!out.is_empty(), "应至少一条违规：{:?}", out);
+        assert!(rules_hit(&out, "R1"), "应触发 R1：{:?}", out);
+    }
+
+    /// 破坏用例②：域假 reqwest（media 依赖 reqwest）→ R2 / B1 红。
+    #[test]
+    fn r2_b1_fake_domain_reqwest_is_red() {
+        let members = vec![member(
+            "hermitix-media",
+            vec![dep("reqwest")],
+            REQUIRED_FEATURES.to_vec(),
+        )];
+        let out = evaluate(&members);
+        assert!(!out.is_empty(), "应至少一条违规：{:?}", out);
+        assert!(rules_hit(&out, "R2"), "应触发 R2：{:?}", out);
+        assert!(rules_hit(&out, "B1"), "应触发 B1：{:?}", out);
+    }
+
+    /// 破坏用例③：漏 headless 特性（某成员 features 删 headless）→ R7 红。
+    #[test]
+    fn r7_missing_headless_feature_is_red() {
+        let members = vec![member(
+            "hermitix-music",
+            vec![],
+            vec!["media", "vision", "music", "book", "lobby"],
+        )];
+        let out = evaluate(&members);
+        assert!(!out.is_empty(), "应至少一条违规：{:?}", out);
+        assert!(rules_hit(&out, "R7"), "应触发 R7：{:?}", out);
+    }
+
+    /// 当前真树全绿：解析真实工作区成员，断言零违规。
+    #[test]
+    fn real_workspace_tree_is_green() {
+        let root = crate::workspace::workspace_root();
+        let members = crate::workspace::build_model(&root).expect("真实工作区成员模型应可构建");
+        assert_eq!(
+            members.len(),
+            11,
+            "当前工作区应为 11 个成员，实际 {}",
+            members.len()
+        );
+        let out = evaluate(&members);
+        assert!(out.is_empty(), "真实树应全绿，实际违规：{:#?}", out);
+    }
+}
+
+#[cfg(test)]
+mod extra_breaks {
+    use super::*;
+
+    fn member(name: &str, deps: Vec<Dep>, features: Vec<&str>) -> Member {
+        Member {
+            name: name.to_string(),
+            kind: Kind::from_member_name(name).unwrap_or(Kind::App),
+            manifest_path: format!("ws/{}/Cargo.toml", name),
+            deps,
+            features: features.into_iter().map(str::to_string).collect(),
+            main_rs_lines: 10,
+            ui_import_hits: Vec::new(),
+        }
+    }
+
+    fn dep(name: &str) -> Dep {
+        Dep {
+            name: name.to_string(),
+            path: None,
+            optional: false,
+        }
+    }
+
+    fn path_dep(name: &str, path: &str) -> Dep {
+        Dep {
+            name: name.to_string(),
+            path: Some(path.to_string()),
+            optional: false,
+        }
+    }
+
+    fn rules_hit(out: &[Violation], rule: &str) -> bool {
+        out.iter().any(|x| x.rule == rule)
+    }
+
+    /// 追加破坏用例：net 的 path 依赖指向 ui（R3 红）、core 有 path 依赖（R4 红）、
+    /// 非 lobby 成员用 sqlx（B3 红）。
+    #[test]
+    fn r3_r4_b3_extra_breaks_are_red() {
+        let members = vec![
+            member(
+                "hermitix-net",
+                vec![path_dep("hermitix-ui", "../crates/hermitix-ui")],
+                REQUIRED_FEATURES.to_vec(),
+            ),
+            member(
+                "hermitix-core",
+                vec![path_dep("hermitix-net", "../crates/hermitix-net")],
+                REQUIRED_FEATURES.to_vec(),
+            ),
+            member(
+                "hermitix-settings",
+                vec![dep("sqlx")],
+                REQUIRED_FEATURES.to_vec(),
+            ),
+        ];
+        let out = evaluate(&members);
+        assert!(rules_hit(&out, "R3"), "应触发 R3：{:?}", out);
+        assert!(rules_hit(&out, "R4"), "应触发 R4：{:?}", out);
+        assert!(rules_hit(&out, "B3"), "应触发 B3：{:?}", out);
+    }
+
+    /// 追加破坏用例：app 入口超 300 行（R5 红）、core 源码出现 use gtk（R6 红）。
+    #[test]
+    fn r5_r6_extra_breaks_are_red() {
+        let mut app = member("hermitix-app", vec![], vec![]);
+        app.main_rs_lines = 301;
+        let mut core = member("hermitix-core", vec![], REQUIRED_FEATURES.to_vec());
+        core.ui_import_hits = vec!["src/lib.rs:3: use gtk4::prelude::*;".to_string()];
+        let members = vec![app, core];
+        let out = evaluate(&members);
+        assert!(rules_hit(&out, "R5"), "应触发 R5：{:?}", out);
+        assert!(rules_hit(&out, "R6"), "应触发 R6：{:?}", out);
+    }
+
+    /// sqlx 白名单反向验证：hermitix-lobby 用 sqlx 不触发 B3。
+    #[test]
+    fn lobby_sqlx_is_exempt() {
+        let members = vec![member(
+            "hermitix-lobby",
+            vec![dep("sqlx")],
+            REQUIRED_FEATURES.to_vec(),
+        )];
+        let out = evaluate(&members);
+        assert!(!rules_hit(&out, "B3"), "lobby 的 sqlx 应被豁免：{:?}", out);
+    }
+
+    /// 域 path 依赖指向 Shared 成员（合法）不触发 R1/R2。
+    #[test]
+    fn domain_path_dep_on_shared_is_clean() {
+        let members = vec![member(
+            "hermitix-media",
+            vec![path_dep("hermitix-core", "../crates/hermitix-core")],
+            REQUIRED_FEATURES.to_vec(),
+        )];
+        let out = evaluate(&members);
+        assert!(out.is_empty(), "合法 path 依赖应全绿：{:?}", out);
+    }
+}

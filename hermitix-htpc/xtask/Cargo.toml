@@ -1,0 +1,21 @@
+# hermitix-xtask：M0 门禁工具（conflicts 九断言 / check-headless / fmt-check / clippy / doctor）
+# 硬约束：零外部依赖（离线环境 crates.io 不可达，toml crate 无法离线解析）。
+# 因此 [dependencies] 必须保持为空；TOML 解析见 src/manifest.rs 的手写极小解析器。
+
+[workspace]
+
+[package]
+name = "hermitix-xtask"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["hermitix team"]
+description = "hermitix-xtask：M0 门禁工具（conflicts / check-headless / fmt-check / clippy / doctor）"
+repository = "https://github.com/hermitix/htpc"
+publish = false
+
+[[bin]]
+name = "hermitix-xtask"
+path = "src/main.rs"
+
+[dependencies]

@@ -1,0 +1,7 @@
+# hermitix-htpc 客户端 workspace 的 cargo 配置
+# 注意：本文件已随 .gitignore 解禁入库（可复现构建，架构裁决）。
+
+[alias]
+# M0 门禁工具：cargo xtask <conflicts|check-headless|fmt-check|clippy|doctor>
+# xtask 是独立 workspace（父 Cargo.toml 已 exclude=["xtask"]），故必须用 --manifest-path 指向。
+xtask = "run --manifest-path xtask/Cargo.toml --"
