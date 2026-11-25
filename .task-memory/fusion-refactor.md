@@ -1,0 +1,91 @@
+# 任务档案：fusion-refactor
+
+> 本文件由 task-memory-guard 技能维护，是对抗长任务失忆的唯一事实来源。
+> 规则：任何关于本任务的事实以本档案为准，不以对话记忆为准。
+
+- 档案创建时间：2026-11-25 01:22
+- 任务来源：用户（产品经理）：「重构当前项目的方案」——经 Phase 0 确认为：整个仓库 / 五域融合；动机=重新梳理功能点 + 架构重构；产出=完整可执行方案；人力=单人 + AI agents
+
+## 任务概述
+
+对 hermitix-htpc 仓库按 docs/ 五域融合方案做一次「功能点重新梳理 + 架构重构」，由全栈架构交付专家团分四阶段产出，最终汇编成单人 + AI agents 可执行的完整《项目交付方案》。
+
+## 任务计划
+
+1. Phase 0：需求确认（主理人）——已完成。确认：对象=整个仓库/五域融合；动机=功能点重梳+架构重构；产出=完整可执行方案；人力=单人+AI agents。
+2. Phase 1：并行调度 scenario-product-manager（功能点梳理）+ system-architect（架构重构方案）。
+3. Phase 2：并行调度 data-engineer + frontend-engineer + backend-engineer（消费 Phase 1 产出）。不涉及大模型/智能体，**不调度** agent-app-engineer。
+4. Phase 3：并行调度 devops-engineer + qa-engineer（消费 Phase 1+2 产出）。
+5. Phase 4：主理人汇编《项目交付方案》（10 节结构），写入 docs/，present_files 交付，同步 workspace memory。
+
+## 验收标准
+
+- [ ] 交付物包含专家团规定的 10 节：一句话定义与成功标准 / 需求范围（MVP+后续）/ 架构图+选型表 / 数据库设计摘要 / 前后端实现要点 / 里程碑排期（含人力假设）/ 部署上线 / 测试验收清单 / 风险四列表 / 决策与权衡（含被否决方案）
+- [ ] 功能点梳理覆盖 docs 107 项：给出保留/合并/裁剪/新增/延后结论与优先级，不凭空编造
+- [ ] 架构方案对 docs/ 现有 8 个 ADR 逐条给出采纳/修正/否决及理由
+- [ ] 技术选型至少给出 1 个被否决备选及理由
+- [ ] 排期含人力假设与关键路径，标注【待确认】处不编造
+- [ ] 交付方案写入仓库 docs/ 并 present_files
+
+## 发现与决策
+
+- 2026-11-25 01:22 仓库是 monorepo「Hermitix 项目簇」：已落地 media(~15k 行)/vision(~12k 行)/lobby(~20k 行) 三个 Rust+GTK4 客户端；服务端已合并为 hermitix-htpc-server（Java 25+Netty+MyBatis+Flyway+MySQL 插件化）；music/book/learn/docs/vision-docs 为规划空目录。
+- 2026-11-25 01:22 docs/（未跟踪，157 文件）= 五域融合统一客户端方案 v0.2：107 功能点、23 业务流程、54 API、ADR×8、80 任务卡；hermitix-htpc/ 仅有脚手架（Cargo.toml 列 10 个 crate 但 crates/ 不存在），代码未开工。
+- 2026-11-25 01:22 决策：不涉及大模型/智能体，按 SOP 跳过 agent-app-engineer 调度。
+- 2026-11-25 01:22 决策：用户已清理游离文件 workspacehermitix-htpcdocsRELEASE.md；scripts/ 两个同步脚本删除 + README 改动尚未提交，收尾时提示用户处理 git 状态，不擅自动 git。
+- 2026-11-25 02:55 通信故障与解法：成员 SendMessage 正文与 Write 工具写盘均未送达（怀疑收件人 fullstack-architects-team-lead 不匹配 + 中文路径）；解法=只用 Bash heredoc + 单引号分隔符 + 纯 ASCII 文件名 + 自验 wc -l + 回信收件人固定 team-lead。此后全部成员产出正常落盘 .task-memory/phase1/。
+- 2026-11-25 03:40 Phase 1 完成，产出 11 份全文在 .task-memory/phase1/（pm-01~04 + arch-01~07）。
+- 2026-11-25 03:40 主理人裁决 1（lobby DB）：~~采信架构师 rusqlite 主线，吸纳 PM 护栏，否决「保留独立 sqlx 层」~~——**04:10 修订**：两位成员在 arch-08 §8.2 收敛为两步走，主理人正式采纳——目标态 rusqlite 主线不变；hermitix-lobby 首发实现用 sqlx 0.8 置于域内 trait LobbyDb 适配层后（域专属依赖合法，依据新域接入指南 §2.1；需澄清 代码结构.md R2 措辞）；rusqlite 重写移 W4+ backlog，以 hermit-db 5 个测试文件全绿为红线。理由：把最大风险域移出关键路径 + 功能不回归 + 双 SQLite 链接体积代价有监控兜底。
+- 2026-11-25 04:10 主理人采纳 arch-08 四项裁决：①契约基线=服务端实测契约唯一基线（docs 54 端点降级参考稿，W0 插入契约盘点门禁 S1.5）；②DB 两步走（见上）；③mDNS 终裁 `_hermitix._tcp.local.`（服务端 DiscoveryAnnouncement.java:13 源码钦定，关闭待确认 #1）；④reqwest 统一 0.12 + net::download 为全域唯一下载实现（写入域边界契约）。
+- 2026-11-25 04:55 **铁律固化（踩坑第二次后）**：所有成员任务书必须内置写入规约——禁 Write 工具、只用 Bash heredoc（单引号分隔符）、纯 ASCII 文件名、逐文件 wc -l 自验、回信收件人 team-lead。Phase 2 首批任务书漏了此段，导致 frontend-engineer 空跑 32 分钟；已补发修正，Phase 3 任务书不得再漏。
+- 2026-11-25 03:40 主理人裁决 2（mDNS 服务类型）：采信 PM 结论，默认统一 `_hermitix._tcp.local.`（服务端+media 现状值），标注【待确认】由产品主人终签。
+- 2026-11-25 03:40 主理人裁决 3（渠道）：采信 PM 新增 standard 渠道（media+vision+lobby）作为 stable，βeta=full 承载 ADR-007 可见性开关；修正架构师 arch-02 #10 的「stable=full」表述。
+- 2026-11-25 03:40 主理人裁决 4（排期）：架构师否决「3 周 P0」成立；以 PM 的 M0~M6 为主干排期，M0~M2（P0 对等段）按架构师 5 周目标+1 周缓冲执行。
+- 2026-11-25 03:40 主理人裁决 5（域间依赖检查）：采信架构师「cargo-deny 不可靠检查 workspace 内部 path 依赖」，以 xtask conflicts（cargo metadata 图断言）为主 + cargo-deny 管外部许可/安全。
+- 2026-11-25 03:40 主理人裁决 6（文档口径）：PM 脚本实证结论全部采信——API 54、流程 23、P0=48、场景 11 行、链 15；documented corrections 纳入 M0 勘误（含 ADR-001~004 缺失、3 个文件 H1 错标、终审材料包重出）。
+- 2026-11-25 03:40 主理人裁决 7（hermitix-learn）：本次重构排除（同 muse 待遇），标【待确认】。
+
+- 2026-11-25 05:40 Phase 2 进度：已交付并已由主理人通读 4 份——fe-01-ia-pages.md（344 行，UiShell 三层 IA + Route/RouteGuard 类型定义 + 39 页全量地图 + 全局五态 + 快捷键入口 + F1~F6 待确认）；db-01-model.md（274 行，五大裁决：每 Profile 6 个 SQLite 文件 meta+5 域库、启动只开 meta.db 懒 ATTACH、r2d2 0.8 池 rusqlite 0.29 bundled、每域库暴露 items 视图契约供 COM-04 统一搜索、meta.db 唯一跨域存储、WAL/NORMAL/busy_timeout=5000 基线、token 不入库落 tokens.json 0600）；db-02-schema-ddl.md（559 行，meta/media/vision/music/book 五库 v1 DDL + lobby 14 表 1:1 保留 hermit-db 0001~0006 + sync_state 新表替 app_settings 标量游标 + 4 个新索引；修正任务书口径——服务端播放进度唯一键是 (user_id,item_id) 非 (media_id,device_id)）；be-01-net-stack.md（227 行，核心发现=**media-plugin 绕过宿主信封**（MediaReply 平铺直出+小写下划线错误码），立双信封模式铁律 Host/Raw；401 单飞续期移植 vision api_client.rs:109-152；错误码→HermitErrorKind 双命名映射表；DomainLimiter 四队列 Interactive20QPS/Background5/Heartbeat10(单飞)/Auth5(互斥)；headless 复用边界=契约配置/信封纯函数/映射表/TokenStore/下载任务模型 100% 共用）；be-02-auth-token.md（161 行，服务端 auth 契约逐端点实测表：refresh 轮换式旧即时失效、access JWT 30min/refresh 14 天/remember 30 天、pair 过期=HTTP 410 非 status 字符串、/api/devices 是空壳必须走 /api/auth/sessions；tokens.json 0600 + Phase2 DPAPI；三条改旧客户端行为硬事实：deviceName→device、refreshToken→refresh、设备列表走 sessions）。
+- 2026-11-25 05:45 基础设施瞬时故障（第二次）+ 解法：data-engineer 与 backend-engineer 相继报 `Empty stream: upstream gateway sent only placeholder chunks (chunks=0, bytes=0)`——非内容故障，已各自 SendMessage 唤醒重试（附已落盘清单 + 最小重建上下文 + heredoc 写入规约）；backend 的 be-02 在中断前已落盘（161 行）。教训：大 heredoc 输出更易触发网关截断，任务书已要求拆 2-3 次有序追加。
+- 2026-11-25 05:50 Phase 3 启动：并行调度 devops-engineer（ops-01 开发环境与单 CI/ops-02 MSI 打包与体积门禁/ops-03 Flag 渠道分层+灰度回滚+监控日志）与 qa-engineer（qa-01 测试策略与分层/qa-02 用例集/qa-03 验收清单与缺陷分级），任务书均内置 heredoc 写入规约 + 先读清单（phase1 全部 + phase2 已交付件 + docs/质量保证/质量门禁.md）。
+- 2026-11-25 06:10 主理人裁决 8（三条架构缺口，system-architect 于 06:10 回函裁决，均附实测证据）：①**WS 库选 tokio-tungstenite**——实测 reqwest 0.12.28  cargo add --dry-run 报 no package/feature（0.12.x 无 websocket），arch-05「新增依赖=无」口径修订为 +tokio-tungstenite，net crate 得 1 新依赖；②**删除 async-std**——workspace.dependencies 中 async-std 1.13(tokio1) 为遗留占位，旧消费方仅 hermitix-media discovery.rs 一处且将被 mdns-sd 替换，M0 删行并进 xtask conflicts B3 断言（与 ops-01 §2.3/4.3 撞期一致，互为印证）；③**F12 裁决 BackgroundAudioSession 收敛在 app 层**（变体①）——音乐播放句柄/进度/Heartbeat-Auth 队列存续由 app 级 session 持有，域 shutdown 语义不变；arch-02 §2.5 追加「域 shutdown 释放域能力、不没收已交柄的活动会话」，「域切换 <500ms」限定为「域 shutdown 至新域可交互」并明示会话移交不计时；NFR 0006 接受 music 域非 active 但后台存活语义，常驻内存预算复核 +20MB（W1 实测），04:10 DB 两步走裁决带来的 sqlx+rusqlite 双链体积代价由同一监控兜底（账面推定 ≤25MB，待 ops-02 体积表修订）。
+- 2026-11-25 06:10 Phase 3 运维线关键事实（ops-01 实测取证，已通读采纳）：①.github/workflows/{ci.yml,release.yml} 已存在但为骨架（GTK 安装步是 echo 占位、release.yml 引用不存在的 cargo xtask build/sign/package/update-manifest）；②远端只有 gitee（gitee.com/aspinacher/hermitix-htpc.git），GitHub Actions 无触发源——**需增 GitHub 镜像仓（主理人/用户提供 push 权限），此为 CI 唯一阻塞项**，Phase 4 汇编将写入待用户决策项；③根 .gitignore `**/Cargo.lock` 与 `**/.cargo/` 对二进制 app 有害，需加白名单例外；④工具链裁决 stable-gnu 唯一 triple x86_64-pc-windows-gnu、GTK 运行时用 MSYS2 UCRT64 预编译包（否决 gvsbuild，单人不可维护两套来源）；⑤xtask 独立小 workspace，conflicts 规则 R1~R6+B1~B3（含 async-std/mdns/sqlx 防回潮），R7=headless 空 feature 全员声明断言；⑥app 为唯一 feature hub。
+- 2026-11-25 06:10 Phase 2 大部分完成：phase2/ 现有 9 份 2114 行（fe-01~05 中 fe-05 在写、db-01/02、be-01~03 中 be-04 在写）；phase3/ 现有 ops-01（171 行）+ qa-01（167 行，已通读采纳：六层金字塔 60/20/10/5/3/2、criterion 硬断言、mockito 401 单飞 expect(1)、tempfile Profile 隔离、时钟注入点闭环 be-02 §7 风险、覆盖率 core/net/cache ≥70%/域逻辑 ≥60%/UI 不追行覆盖改结构快照、CI 门禁映射表含 flaky 三级处置）。**落盘延迟教训（第二次踩坑）**：成员完成通知早于文件落盘生效（qa 三份 140s sed 规范化期间 ls 为空），凡「通知完成但 ls 不见」先按在写处理、隔 3~5 分钟复检再发纠正；证据协议（w​c -l+ls+head -3 真实输出贴回）证明有效，qa 已按一轮一文件执行。
+- 2026-11-25 06:15 **Phase 2 数据线完结 + 主理人独立通读 db-03/db-04 完毕**（汇编前亲自核验）。db-03（194 行）：迁移对象清单（每域旧客户端本地数据→新表，附真实路径与行号）+ 四导入通道（A 服务端分页/B 旧客户端文件只读 VACUUM INTO/C QR 配对仅凭据/D ZIP 仅备份）+ migration_ledger 全量台账 + dry-run（SAVEPOINT 零写入）+ 行对账/抽样哈希/快照回滚 + lobby sqlx→rusqlite 两步走（对齐 04:10 裁决）+ 13 项非机械清单（#3 push.rs epoch-millis 与 games_ui ISO 双格式混列同列、#9 outbox 无重试预算永卡 500 行批次、#10 apply_change `let _=` 静默吞错）+ **S1 sync 协议缺陷实证**：统一服务端要单数实体名+读 entity_id、回 {applied,rejected,rejects}，旧客户端 hermit-sync 发复数+读 accepted，当前每次 push 被判 unknown entity 且响应反序列化即失败，唯一测试 dual_device.rs 服务端不可达即自跳过、CI 从未捕获 → LOB-27 阻塞，待后端+PM 裁决（a 服务端恢复旧线/b 客户端适配器+flag）。**修正主理人任务书两处错误前提**：①不存在单一 unified hermitix.db——实为每 Profile 6 文件（meta+5 域库）懒 ATTACH；②arch-05 并未裁定「便携 ZIP 优先」——原文恰为**被否备选**（自动更新/签名/渠道管理全要重建），渠道维持 MSI/AppInstaller，ZIP 只作导出/备份制品。db-04（120 行）：物理隔离对比表（单库+profile_id 行隔离 vs 每 Profile 文件，选后者）+ 隔离边界表 + 端口公式与 legacy 冲突（vision 占 47830/media 占 47831，建议新基线 47850 待签）+ **profile_registry.db 新表（根级、不在 Profile 内）**+ kid 管控（PIN 建议放服务端 argon2id——arch-05 冻结依赖下 P0 无 KDF crate，客户端只缓存 kid_unlock_until）+ 五级缓存配额（缩略图 512M/vision 录制 2G/下载 20G/lobby 缓存 1G/日志 10M×2 代）+ 三实例并行零串话四层断言 + **keyring 串号风险实证**：OS keyring 按 Windows 用户而非 Profile 隔离，服务名 hermitix-lobby 会使 dad/kid/mom 共用一个 token → F5 导入期命名空间化 hermitix-htpc/<profile> 或迁移 tokens.json 0600+DPAPI。
+- 2026-11-25 06:15 Phase 2 全部 13 份到齐并经主理人逐份通读（3119 行：db-01~04 1147 / be-01~04 654 / fe-01~05 868）。跨文档交叉核验结论（汇编必带，共 5 条）：①**be-04 M6 口径不足**——只写「改读新字段」，实际请求体也错（复数实体名 games→game、id→entity_id），以 db-03 §6.4/T1 为权威，LOB-27 阻塞待裁；②**fe-05 §3.2 本地 argon2id PIN vs db-04 §4 服务端 PIN 建议冲突**——config.example.toml 有 [parental].pin_hash 字段但 arch-05 §5.3 冻结新增依赖，汇编列为待 PM 裁决项（P0 走服务端 PIN，本地哈希 Phase2+ADR）；③fe-03 F12（music 后台播放）与 be-03 §2.3（WS 库缺口）已由 06:10 架构裁决⑧①③闭环，两份前置文档按旧状态表述，汇编以裁决为准（BackgroundAudioSession 收敛 app 层；tokio-tungstenite，arch-05「新增依赖=无」修订为 +1）；④ops-03 §6.2「db-03 未交付」已解除，L3 数据回退对齐 db-03 §4 快照闸；⑤qa-01 §3 端口公式引旧基线 47830，与 db-04 §3「避开 47830/47831 段」相左，汇编统一为 47850+hash%1000（待签）。
+- 2026-11-25 06:50 **Phase 3 完结 + Phase 4 汇编完成**。qa-02-cases.md（06:33 落盘，~380 行：122 条用例=FM-US 12 + FM-WK 11 + FM-功能 59 + FM-BD 边界故障 30，P0=104/P1=18；覆盖任务书点名 8 类边界+keyring 串号回归+401 轮换互踩；§6-1 自述「db-04 未落盘」已被现实解除，回补口径已由主理人在汇编时并入）与 qa-03-acceptance-checklist.md（06:40 落盘，151 行：PQ0~P5 六门可执行清单每门=自检+AI 复核双记录、D1/D2 升级门细则、NFR 实测表 12 项、缺陷四级 SLA+模板、里程碑↔门禁↔用例集映射表、验收记录落盘规范）均经主理人通读核验。**主理人汇编《项目交付方案》v1.0 写入 docs/方案总览/项目交付方案.md（474 行，10 节+附录 A）**：一句话定义与成功标准（11 项可度量）/需求范围（107=P0 48+P1 44+P2 15、M0~M6、Out of Scope）/架构图+选型表（22 项各附被否备选）/数据库设计摘要（6 文件/Profile+8 张 meta 核心表+四导入通道+隔离端口配额）/前后端实现要点（壳层/主题/组件/拆分三切线/双信封/401 单飞/发现/WS/下载/契约基线化 S1.5）/里程碑排期（人力假设 25~30h 周+AI 闭环率≥70%、关键路径、双闸）/部署上线（渠道矩阵、WiX v5 per-user MSI、CI ≤25min、灰度 T0/T1/T2+熔断+L1/L2/L3 回滚、监控日志）/测试验收清单（六层金字塔+122 用例+PQ0~P5+缺陷分级+NFR 实测）/风险四列表（11 条登记册+S1~S11 专项+12 项待确认汇总）/决策与权衡（D1~D10+A1~A8 裁决台账含被否方案+8 ADR 逐条处置表）/附录 A 执行入口（30 分钟环境+xtask 命令+第一周清单）。docs/README.md 已加索引。present_files 已交付。git 状态待用户处置提示见「当前状态」。
+- 2026-11-25 06:15 **Phase 2 数据线完结 + 主理人独立通读 db-03/db-04 完毕**（汇编前亲自核验）。db-03（194 行）：迁移对象清单（每域旧客户端本地数据→新表，附真实路径与行号）+ 四导入通道（A 服务端分页/B 旧客户端文件只读 VACUUM INTO/C QR 配对仅凭据/D ZIP 仅备份）+ migration_ledger 全量台账 + dry-run（SAVEPOINT 零写入）+ 行对账/抽样哈希/快照回滚 + lobby sqlx→rusqlite 两步走（对齐 04:10 裁决）+ 13 项非机械清单（#3 push.rs epoch-millis 与 games_ui ISO 双格式混列同列、#9 outbox 无重试预算永卡 500 行批次、#10 apply_change `let _=` 静默吞错）+ **S1 sync 协议缺陷实证**：统一服务端要单数实体名+读 entity_id、回 {applied,rejected,rejects}，旧客户端 hermit-sync 发复数+读 accepted，当前每次 push 被判 unknown entity 且响应反序列化即失败，唯一测试 dual_device.rs 服务端不可达即自跳过、CI 从未捕获 → LOB-27 阻塞，待后端+PM 裁决（a 服务端恢复旧线/b 客户端适配器+flag）。**修正主理人任务书两处错误前提**：①不存在单一 unified hermitix.db——实为每 Profile 6 文件（meta+5 域库）懒 ATTACH；②arch-05 并未裁定「便携 ZIP 优先」——原文恰为**被否备选**（自动更新/签名/渠道管理全要重建），渠道维持 MSI/AppInstaller，ZIP 只作导出/备份制品。db-04（120 行）：物理隔离对比表（单库+profile_id 行隔离 vs 每 Profile 文件，选后者）+ 隔离边界表 + 端口公式与 legacy 冲突（vision 占 47830/media 占 47831，建议新基线 47850 待签）+ **profile_registry.db 新表（根级、不在 Profile 内）**+ kid 管控（PIN 建议放服务端 argon2id——arch-05 冻结依赖下 P0 无 KDF crate，客户端只缓存 kid_unlock_until）+ 五级缓存配额（缩略图 512M/vision 录制 2G/下载 20G/lobby 缓存 1G/日志 10M×2 代）+ 三实例并行零串话四层断言 + **keyring 串号风险实证**：OS keyring 按 Windows 用户而非 Profile 隔离，服务名 hermitix-lobby 会使 dad/kid/mom 共用一个 token → F5 导入期命名空间化 hermitix-htpc/<profile> 或迁移 tokens.json 0600+DPAPI。
+- 2026-11-25 06:15 Phase 2 全部 13 份到齐并经主理人逐份通读（3119 行：db-01~04 1147 / be-01~04 654 / fe-01~05 868）。跨文档交叉核验结论（汇编必带，共 5 条）：①**be-04 M6 口径不足**——只写「改读新字段」，实际请求体也错（复数实体名 games→game、id→entity_id），以 db-03 §6.4/T1 为权威，LOB-27 阻塞待裁；②**fe-05 §3.2 本地 argon2id PIN vs db-04 §4 服务端 PIN 建议冲突**——config.example.toml 有 [parental].pin_hash 字段但 arch-05 §5.3 冻结新增依赖，汇编列为待 PM 裁决项（P0 走服务端 PIN，本地哈希 Phase2+ADR）；③fe-03 F12（music 后台播放）与 be-03 §2.3（WS 库缺口）已由 06:10 架构裁决⑧①③闭环，两份前置文档按旧状态表述，汇编以裁决为准（BackgroundAudioSession 收敛 app 层；tokio-tungstenite，arch-05「新增依赖=无」修订为 +1）；④ops-03 §6.2「db-03 未交付」已解除，L3 数据回退对齐 db-03 §4 快照闸；⑤qa-01 §3 端口公式引旧基线 47830，与 db-04 §3「避开 47830/47831 段」相左，汇编统一为 47850+hash%1000（待签）。
+
+## 执行进度
+
+### [2026-11-25 01:22] 步骤0：Phase 0 需求确认
+- 做了什么：盘点仓库结构、git 历史、docs 融合方案、vision 247 轮修复史；一次性提问对齐 4 项缺口。
+- 结果：用户确认——对象=整个仓库/五域融合；动机=功能点重梳+架构重构；产出=完整可执行方案；人力=单人+AI agents。
+- 发现/决策：见上。
+
+### [2026-11-25 03:40] 步骤1：Phase 1 需求与架构完成
+- 做了什么：并行调度许可研（功能点梳理 pm-01~04）与梁承宇（架构重构 arch-01~07）；修复成员通信故障（改 Bash heredoc + ASCII 文件名 + 收件人 team-lead）；主理人对 7 组冲突逐条裁决。
+- 结果：11 份产出全文落盘 .task-memory/phase1/，均含代码坐标/脚本实证引用；关键结论——实测代码 23.6k 行（文档口径高估 2 倍）、ADR-001~004 缺失、API/流程/优先级口径以脚本实证为准、3 周排期否决改 M0~M6。
+- 发现/决策：见「发现与决策」2026-11-25 03:40 七条裁决。
+
+### [2026-11-25 05:00] 步骤2：Phase 2 数据/前端/后端并行（进行中）
+- 做了什么：调度储海量（数据）、颜可心（前端）、程不宕（后端）；主理人通读已交付 4 份（db-01/db-02/be-01/be-02）并交叉核验引用路径；对两次基础设施瞬时故障执行重试。
+- 结果：.task-memory/phase2/ 现有 5 份共 1565 行；待补 db-03/db-04、be-03/be-04、fe-02/fe-04。
+- 发现/决策：见「发现与决策」2026-11-25 05:40/05:45/05:50 三条。
+
+### [2026-11-25 05:50] 步骤3：Phase 3 运维与测试并行（进行中）
+- 做了什么：调度 devops-engineer 与 qa-engineer，任务书内置 heredoc 规约与先读清单。
+- 结果：等待 6 份产出落盘 .task-memory/phase3/。
+
+### [2026-11-25 06:15] 步骤2 收尾：Phase 2 全部 13 份到齐并经主理人逐份独立通读
+- 做了什么：通读 db-03/db-04（本次）+ be-03/be-04、fe-02~05、ops-01~03、qa-01（补读，此前仅通读 fe-01/db-01/db-02/be-01/be-02）；对 db-03 修正任务书两处错误前提、db-04 keyring 串号风险逐条核验属实；产出 5 条跨文档交叉结论（见「发现与决策」06:15 第二条）。
+- 结果：phase2 13 份共 3119 行全部核验完毕；phase3 已落盘 ops-01~03 + qa-01 共 615 行（已通读），qa-02/qa-03 待落盘（06:12 已发唤醒重试，附断点续写指引）。
+- 发现/决策：见「发现与决策」2026-11-25 06:15 两条。
+
+## 当前状态
+
+- 状态：**全部四阶段完成，交付物已 present_files**（待用户对 12 项待确认事项与 git 状态做处置）
+- 已交付：docs/方案总览/项目交付方案.md（v1.0，474 行，10 节+附录 A）+ docs/README.md 索引更新；30 份过程交付件在 .task-memory/phase1~3/ 留档可回溯。
+- 下一步（用户侧）：① 审阅《项目交付方案》；② 对 §9.3 十二项待确认逐项签判（最优先：GitHub 镜像仓权限、LOB-27 sync 协议、PIN 存储、端口基线 47850）；③ git 处置——docs/ 与 hermitix-htpc/ 未跟踪、scripts/ 两个同步脚本删除未提交、README 改动（**不擅自动 git，由用户决定提交范围**）；④ M0 启动（附录 A.3 第一周清单）。
+- 未解决问题：见「发现与决策」06:15 跨文档结论与交付方案 §9.3（12 项待确认汇总）。ADR-001~004 补写与 3 个 H1 错标修正列 M0 勘误（不阻塞）。
