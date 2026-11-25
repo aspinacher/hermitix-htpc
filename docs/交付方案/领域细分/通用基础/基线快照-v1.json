@@ -1,0 +1,360 @@
+{
+  "version": "1",
+  "domain": "auth",
+  "domain_dir": "通用基础",
+  "generated_at": "2026-11-26T03:20:59+0800",
+  "baseline_source": "hermitix-htpc-server/plugins/auth/src/main/java/com/bb_docs/hermitix/auth/AuthEndpoints.java:32-50（17 条路由注册实测）+ AuthServiceImpl.java（行为语义）",
+  "envelope": "Host",
+  "endpoint_count": 17,
+  "endpoints": [
+    {
+      "id": "AUTH-01",
+      "method": "POST",
+      "path": "/api/auth/register",
+      "response_form": "Host",
+      "entity_naming": "snake_case 请求体（username/password/email）；data.user 用 userId/username/email/status/roles",
+      "error_codes": [
+        "400",
+        "403",
+        "409",
+        "422",
+        "429"
+      ],
+      "auth": "None",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:32",
+      "legacy_client_ref": "—",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-02",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "response_form": "Host",
+      "entity_naming": "snake_case 请求体（username/password/device/remember）；data 平铺 access/refresh/expires_in/token_type + data.user",
+      "error_codes": [
+        "400",
+        "401",
+        "403",
+        "422",
+        "429"
+      ],
+      "auth": "None",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:33",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:72；hermitix-vision/client/desktop/pc-windows/src/auth.rs:10",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-03",
+      "method": "POST",
+      "path": "/api/auth/refresh",
+      "response_form": "Host",
+      "entity_naming": "snake_case 请求体（refresh 或 remember）；data 轮换后新 token 对",
+      "error_codes": [
+        "400",
+        "401",
+        "422"
+      ],
+      "auth": "None",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:34",
+      "legacy_client_ref": "hermitix-vision/client/desktop/pc-windows/src/auth.rs:33",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-04",
+      "method": "POST",
+      "path": "/api/auth/pair",
+      "response_form": "Host",
+      "entity_naming": "snake_case（pair_id/qr_code_data/expires_in）；QR 内容 hermitix://pair/{id}/expires_in={ttl}",
+      "error_codes": [
+        "429"
+      ],
+      "auth": "None",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:35",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:13",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-05",
+      "method": "GET",
+      "path": "/api/auth/pair/{id}",
+      "response_form": "Host",
+      "entity_naming": "snake_case（status/access/refresh/expires_in/token_type）；三态 pending/bound/HTTP 410",
+      "error_codes": [
+        "404",
+        "410"
+      ],
+      "auth": "None",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:36",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:51",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-06",
+      "method": "POST",
+      "path": "/api/auth/pair/{id}/bind",
+      "response_form": "Host",
+      "entity_naming": "snake_case；data 为 tokenPayload（access/refresh/expires_in/token_type/user）",
+      "error_codes": [
+        "401",
+        "404",
+        "409",
+        "410"
+      ],
+      "auth": "Bearer",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:38",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:34",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-07",
+      "method": "POST",
+      "path": "/api/auth/login_remember",
+      "response_form": "Host",
+      "entity_naming": "snake_case 请求体（remember：selector:validator）；data 为 tokenPayload",
+      "error_codes": [
+        "401",
+        "422"
+      ],
+      "auth": "None",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:39",
+      "legacy_client_ref": "—",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-08",
+      "method": "POST",
+      "path": "/api/auth/auto_login",
+      "response_form": "Host",
+      "entity_naming": "与 login_remember 共用 handler（AuthEndpoints.java:40 注册同一函数）",
+      "error_codes": [
+        "401",
+        "422"
+      ],
+      "auth": "None",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:40",
+      "legacy_client_ref": "—",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-09",
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "response_form": "Host",
+      "entity_naming": "snake_case（ok/userId）",
+      "error_codes": [
+        "401"
+      ],
+      "auth": "Bearer",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:42",
+      "legacy_client_ref": "hermitix-vision/client/desktop/pc-windows/src/api_client.rs:441",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-10",
+      "method": "POST",
+      "path": "/api/auth/password",
+      "response_form": "Host",
+      "entity_naming": "snake_case 请求体（oldPassword/newPassword）；data 仅 ok",
+      "error_codes": [
+        "401",
+        "422"
+      ],
+      "auth": "Bearer",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:43",
+      "legacy_client_ref": "—",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-11",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "response_form": "Host",
+      "entity_naming": "snake_case；data.user 含 roles（家长控制/管理入口判定源）",
+      "error_codes": [
+        "401"
+      ],
+      "auth": "Bearer",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:44",
+      "legacy_client_ref": "—",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-12",
+      "method": "GET",
+      "path": "/api/auth/sessions",
+      "response_form": "Host",
+      "entity_naming": "snake_case（sessions[]：id/device/createdAt/expiresAt/active）",
+      "error_codes": [
+        "401"
+      ],
+      "auth": "Bearer",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:45",
+      "legacy_client_ref": "—",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-13",
+      "method": "DELETE",
+      "path": "/api/auth/sessions",
+      "response_form": "Host",
+      "entity_naming": "snake_case（ok）",
+      "error_codes": [
+        "401"
+      ],
+      "auth": "Bearer",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:46",
+      "legacy_client_ref": "—",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-14",
+      "method": "DELETE",
+      "path": "/api/auth/sessions/{id}",
+      "response_form": "Host",
+      "entity_naming": "snake_case（ok）",
+      "error_codes": [
+        "401",
+        "404"
+      ],
+      "auth": "Bearer",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:47",
+      "legacy_client_ref": "—",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-15",
+      "method": "PUT",
+      "path": "/api/auth/users/{id}/role",
+      "response_form": "Host",
+      "entity_naming": "snake_case 请求体（role）；data 仅 ok",
+      "error_codes": [
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "auth": "Bearer",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:48",
+      "legacy_client_ref": "—",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-16",
+      "method": "PUT",
+      "path": "/api/auth/users/{id}/disabled",
+      "response_form": "Host",
+      "entity_naming": "snake_case 请求体（disabled：bool 或可解析串）；data 仅 ok",
+      "error_codes": [
+        "401",
+        "403",
+        "404"
+      ],
+      "auth": "Bearer",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:49",
+      "legacy_client_ref": "—",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "AUTH-17",
+      "method": "POST",
+      "path": "/api/auth/users/{id}/reset-password",
+      "response_form": "Host",
+      "entity_naming": "snake_case 请求体（newPassword）；data 仅 ok",
+      "error_codes": [
+        "401",
+        "403",
+        "404",
+        "422"
+      ],
+      "auth": "Bearer",
+      "pagination": "none",
+      "server_ref": "AuthEndpoints.java:50",
+      "legacy_client_ref": "—",
+      "diff_ids": [],
+      "status": "verified",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    }
+  ]
+}

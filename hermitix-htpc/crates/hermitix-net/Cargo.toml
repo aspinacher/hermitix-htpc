@@ -17,3 +17,8 @@ lobby = []
 headless = []
 
 [dependencies]
+
+[dev-dependencies]
+# S1.5 契约盘点门禁测试解析 基线快照-v1.json 用（crates/hermitix-net/tests/s15_contract_gate.rs）；
+# 非网络依赖，CI test-unit job 实跑。M1 net client 落地后再引入 mockito 进程内回归。
+serde_json = "1"
