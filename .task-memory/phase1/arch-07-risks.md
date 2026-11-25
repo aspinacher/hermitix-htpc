@@ -32,7 +32,7 @@
 
 ## 7.3 对团队成员的依赖
 
-- **scenario-product-manager（需求范围）**：①实测规模表（arch-01 §1.1）回写 docs  §1.1；②P0 范围与排期冲突按 arch-04 §4.6 对齐；③音乐/书籍域 capabilities 降级口径（待确认 #9）；④ADR-001~004 补写（待确认 #8）。
+- **scenario-product-manager（需求范围）**：①实测规模表（arch-01 §1.1）回写 docs  §1.1；②P0 范围与排期冲突按 arch-04 §4.6 对齐；③音乐/书籍领域 capabilities 降级口径（待确认 #9）；④ADR-001~004 补写（待确认 #8）。
 - **服务端（hermitix-htpc-server，非本团队成员但强依赖）**：待确认 #1（服务类型）、#2（信封 vs 裸 JSON）。迁移期要求：**服务端协议冻结不变**，共存期唯一前提。
 - **team-lead**：本文件即架构侧完整交卷；后续如需把 xtask conflicts 脚本规格展开为实施任务卡，可在 W0 排期内追加。
 

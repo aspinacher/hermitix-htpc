@@ -94,7 +94,7 @@ pub struct MediaSession { domain: Option<DomainId>, state: PlayState, title, cov
 pub enum PlayState { Playing, Paused, Buffering, Ended }
 ```
 
-- **唯一性**：同时仅一个 MediaSession（音频/视频播放互斥由 AudioExclusiveGuard/GpuExclusiveGuard 仲裁，arch-02 §2.3，UI 层只展示仲裁结果）；音乐域常驻迷你播放器（界面交互 §2.5：底部 96px）与视频全屏播放器**不并存**——后者抢占时迷你条折叠为 StatusBar 曲目条。
+- **唯一性**：同时仅一个 MediaSession（音频/视频播放互斥由 AudioExclusiveGuard/GpuExclusiveGuard 仲裁，arch-02 §2.3，UI 层只展示仲裁结果）；音乐领域常驻迷你播放器（界面交互 §2.5：底部 96px）与视频全屏播放器**不并存**——后者抢占时迷你条折叠为 StatusBar 曲目条。
 - **状态机**：Playing ⇄ Paused（Space/单击/媒体键）；Buffering 显示转圈（暂停时缓冲区满也显示）；Ended → 队列有下一项自动续播 + Toast「已播放下一项」。
 - **跨域交互**：在 vision 时代码听音乐=迷你条保持播放；切走 music 域时音乐会话**继续**（播放不随域 shutdown 中断——音乐后台播放需 music 域注册 background 播放任务 + AbortHandle 存域实例；此条涉及域 shutdown 语义，**待确认 F12**：music 域 shutdown 是否放行后台播放，建议 music 特判「非 active 但后台存活」，与 arch-02 §2.5 单实例域冲突，需架构师裁决）。
 - **心跳与进度上报**：播放中 tokio 定时心跳（流程F/G 复合键语义，服务端 schema 已落实，pm-04 风险：续播 <5s 精度）；退出播放（关闭守卫确认）时最后位置 flush 上报。

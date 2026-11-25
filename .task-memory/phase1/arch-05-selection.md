@@ -8,7 +8,7 @@
 
 | 领域 | 主选方案 | 备选（被否决） | 否决理由 | 适用前提 |
 |---|---|---|---|---|
-| GUI 框架 | **GTK4 0.11 + libadwaita 0.7（保持）** | Iced 0.13 / Tauri 2 / slint | Iced：23.6k 行 GTK 资产全部作废，单人维护两套 UI 范式，丢失 gvsbuild/MSYS2 GTK 运行时分发与既有排障经验；Tauri：WebView 运行时体积/安全面/打包链全部重建，现有 Rust+GTK 前端推倒重来；slint：生态最小、无 GTK 集成资产、游戏域（lobby）所需的平台嵌入能力最弱 | 服务端 D-5 已钦定 Rust+GTK4（docs/03-架构方案.md）；三客户端已验证；团队成员唯一 |
+| GUI 框架 | **GTK4 0.11 + libadwaita 0.7（保持）** | Iced 0.13 / Tauri 2 / slint | Iced：23.6k 行 GTK 资产全部作废，单人维护两套 UI 范式，丢失 gvsbuild/MSYS2 GTK 运行时分发与既有排障经验；Tauri：WebView 运行时体积/安全面/打包链全部重建，现有 Rust+GTK 前端推倒重来；slint：生态最小、无 GTK 集成资产、游戏领域（lobby）所需的平台嵌入能力最弱 | 服务端 D-5 已钦定 Rust+GTK4（docs/03-架构方案.md）；三客户端已验证；团队成员唯一 |
 | GUI 组件范式 | **GTK4 基座 + adw 仅用于系统明暗绑定与设置窗 + media CSS 皮肤全域** | 全面 libadwaita 化重写 media/vision | media 纯 GTK 自绘 CSS 已生产打磨（theme.rs 三源同构）、lobby 已是 adw——重写两个已上线界面 = 零业务收益 + 全量回归；adw 组件与 media 皮肤 Palette 混用会双轨制 | 组件提升遵守 ADR-006「第二个域需要才提升」 |
 | 本地存储 | **rusqlite 0.29(bundled) + r2d2 0.8 + r2d2_sqlite 0.23** | sled / redb / sqlx 全栈统一 | sled/redb：无 SQL 检索能力，三客户端全部查询依赖 SQL（媒体库/时间线/游戏库），重写查询层代价远超收益；sqlx 统一：编译期宏检查对单人无净收益（离线元数据 dataset、query 缓存增加构建复杂度），且 hermit-db 1,115 行 SQL 约 90% 可平移至 rusqlite——坚持 Cargo.toml 已锁主线，lobby 迁移时 sqlx 整体移除 | bundled 消除系统 SQLite 分发，利好 MSI 单人打包；SQL 平移属机械工作 |
 | 网络层 | **统一 async：tokio + reqwest 0.12 async 主线；blocking 特性仅保留给 headless CLI 与 lobby 既有 actor 线程（spawn_blocking 隔离）** | ①全量 blocking ②再引 async-std stack | ①lobby 现状是 blocking——UI 线程 schema 阻塞风险，与「前台永不卡顿」硬指标直接矛盾（lobby main.rs 内联大量阻塞调用）；②media discovery 用 async-std block_on 驱动 mdns crate 是历史包袱——换 mdns-sd 同步 receiver（lobby discovery 已用）后 async-std 依赖可整个消失，纯瘦身而非新增 | reqwest 0.11→0.12 升级仅影响 media/vision（语义兼容，CI 验证） |

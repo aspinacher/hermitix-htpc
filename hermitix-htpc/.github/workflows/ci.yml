@@ -57,5 +57,5 @@ jobs:
           markdownlint "docs/**/*.md" --config docs/.markdownlint.json --ignore "docs/**/node_modules/**"
       - name: P1/P2 doc gates
         run: |
-          python docs/质量保证/工具/check_docs.py
-          python docs/质量保证/工具/audit_trace.py
+          python docs/质量保证/check_docs.py
+          python docs/质量保证/audit_trace.py

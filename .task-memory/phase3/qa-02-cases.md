@@ -141,7 +141,7 @@
 | FM-BD-03 | 401 轮换式互踩 | refresh 端点为轮换式（旧 refresh 即时失效）；第一波刷新成功后旧 token 仍在途中 | 同 FM-BD-02 后立即追发第二批并发请求 | 第二批命中「已续期」双重检查分支直接放行；refresh 最终失败（服务端拒旧 refresh）时广播 LogoutRequired 且仅一次，不进入「持已轮换令牌被拒→误强制登出」死循环（be-01 §3.3 踩坑复现用例） | P0 | PQ3 |
 | FM-BD-04 | Guard·GpuExclusive | media.player 4K 硬解播放中 | Ctrl+Tab 切到 vision.timeline | try_acquire 非阻塞失败→广播请求→旧域 500ms 宽限内 shutdown（abort_all+Drop RAII，毫秒级）→重试成功→新域首帧 <500ms；4K→相册→4K 循环 100 次零死锁零回归 | P0 | PQ3 |
 | FM-BD-05 | Guard·GpuExclusive 极端 | 播放中抢资源导致 5s 宽限内仍拿不到 | 同上但人为拖慢旧域释放 | 5s 超时不 panic，走降级路径（4K 软解或共享音频）+ error 日志 + Toast（arch-02 §2.3，禁 panic 铁律）；进程未退出 | P0 | PQ3 |
-| FM-BD-06 | Guard·AudioExclusive | music.player 播放中 | 启动 lobby.launch（需独占音频） | 声音不重叠：AudioExclusive 广播→音乐域暂停并保持进度（非双流、非静音丢失）→游戏退出后音乐可续播；QoS 降级（共享音频）时有明确提示 | P0 | PQ3 |
+| FM-BD-06 | Guard·AudioExclusive | music.player 播放中 | 启动 lobby.launch（需独占音频） | 声音不重叠：AudioExclusive 广播→音乐领域暂停并保持进度（非双流、非静音丢失）→游戏退出后音乐可续播；QoS 降级（共享音频）时有明确提示 | P0 | PQ3 |
 | FM-BD-07 | Guard·Fullscreen | vision.slideshow 或 media.player 全屏中 | 切域/F11/Esc/切页面 | FullscreenGuard 退出全屏无残留置顶窗口；Esc=退出全屏而非退出应用；F11=切换全屏 | P0 | PQ3 |
 | FM-BD-08 | Guard·IoPriority | 后台扫库+刮削+缩略图进行中 | 前台 media.library 滚动/翻页 + media.player 播放 | 后台任务全走 Background 队列（5 QPS/在飞 2）且套 IoPriorityGuard::low()；前台不掉帧（帧时间方差 <10%）、StatusBar 后台指示可见；空闲期不反抢前台带宽 | P0 | PQ3 |
 | FM-BD-09 | Profile 切换隔离 | dad 实例正常运行（含 token 与 db） | 以 --profile kid 启动第二实例并登录另一账号 | dad/kid 的 config/cache/db/tokens/panic.log 完全分离（目录树快照比对）；30min 运行互不影响（三实例 dad/kid/mom 并行同此口径） | P0 | PQ3 |
