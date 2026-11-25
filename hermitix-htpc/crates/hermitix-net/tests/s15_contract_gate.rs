@@ -38,13 +38,14 @@ struct DomainSpec {
     gate: &'static str,
 }
 
-/// 行数下限 = 文档口径（auth 16 / media 42 / lobby 38；vision/music/book 为 L2 实测预留）。
+/// 行数下限 = 文档口径（auth 17 / media 42 / lobby 38；vision/music/book 为 L2 实测预留）。
+/// auth 17 = S1.5 实测复核（AuthEndpoints.java L32-50 实注册 17 处，修正 be-04 估计值 16）。
 /// 域主信封（04 §2.1）：media=Raw，auth/lobby/vision/music/book=Host。
 const DOMAINS: &[DomainSpec] = &[
     DomainSpec {
         dir: "通用基础",
         key: "auth",
-        min_rows: 16,
+        min_rows: 17,
         envelope: "Host",
         gate: "M0",
     },
