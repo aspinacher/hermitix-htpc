@@ -1,0 +1,61 @@
+name: CI
+on:
+  push:
+    branches: [main, release/*]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo deny
+        run: |
+          cargo install cargo-deny --locked
+          cargo deny check
+      - name: fmt
+        run: cargo fmt --all -- --check
+      - name: clippy
+        run: cargo clippy --workspace --all-features -- -D warnings
+
+  test:
+    needs: quality
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { features: "media",  os: windows-latest }
+          - { features: "vision", os: windows-latest }
+          - { features: "music",  os: windows-latest }
+          - { features: "book",   os: windows-latest }
+          - { features: "lobby",  os: windows-latest }
+          - { features: "full",   os: windows-latest }
+          - { features: "",       os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install GTK runtime (Windows)
+        if: runner.os == 'Windows'
+        run: echo "MSYS2/GTK4 install per docs/开发指南/开发环境搭建.md"
+      - run: cargo check --workspace --features "${{ matrix.features }}"
+      - run: cargo test --workspace --features "${{ matrix.features }}" -- --test-threads=1
+
+  docs-gate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: markdownlint
+        run: |
+          npm install -g markdownlint-cli
+          markdownlint "docs/**/*.md" --config docs/.markdownlint.json --ignore "docs/**/node_modules/**"
+      - name: P1/P2 doc gates
+        run: |
+          python docs/质量保证/工具/check_docs.py
+          python docs/质量保证/工具/audit_trace.py

@@ -1,0 +1,37 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      channel: { type: choice, options: [stable, beta, minimal], required: true }
+      version: { type: string, required: true, description: "如 1.2.3" }
+
+permissions: { contents: write }
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo xtask build --channel ${{ inputs.channel }} --version ${{ inputs.version }}
+      - name: Sign
+        env:
+          CERT_PFX: ${{ secrets.CERT_PFX }}
+          CERT_PASS: ${{ secrets.CERT_PASS }}
+        run: cargo xtask sign --channel ${{ inputs.channel }}
+      - name: Package
+        run: cargo xtask package --channel ${{ inputs.channel }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hermitix-htpc-${{ inputs.channel }}-${{ inputs.version }}
+          path: dist/
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Generate AppInstaller
+        run: cargo xtask update-manifest --channel ${{ inputs.channel }} --version ${{ inputs.version }}

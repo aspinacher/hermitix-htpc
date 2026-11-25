@@ -7,6 +7,7 @@ Hermitix 项目簇工作空间（monorepo）：多个独立 CS 项目共存于�
 | 目录 | 说明 | 技术栈 |
 |---|---|---|
 | `hermitix-htpc-server/` | **插件化合并服务端**（各项目服务端合并后的统一后端） | Java 25 + Netty + MyBatis + Flyway + MySQL，容器化 |
+| `hermitix-htpc/` | **统一客户端**（五域融合：视频/图片/音乐/书籍/游戏，单可执行文件）| Rust + GTK4（方案见 docs/，代码待 P5 冻结后开工）|
 | `hermitix-lobby/` | 游戏大厅（客户端 + 服务端） | Rust + GTK4 桌面端；Java 服务端（迁入 hermitix-htpc-server） |
 | `hermitix-media/` | 媒体库（客户端 + 服务端） | Rust 桌面端；Java 服务端（迁入 hermitix-htpc-server） |
 | `hermitix-book/` | 图书项目（规划中） | 待定 |
@@ -14,14 +15,16 @@ Hermitix 项目簇工作空间（monorepo）：多个独立 CS 项目共存于�
 | `hermitix-music/` | 音乐项目（规划中） | 待定 |
 | `hermitix-vision/` | 视觉项目（规划中） | 待定 |
 | `hermitix-docs/` | 文档项目（规划中） | 待定 |
+| `hermitix-muse/` | **独立创作灵感抽卡项目**（独立服务端，非 HTPC 插件） | Rust + GTK4；Java 25 + Netty + H2/MySQL |
 
 ## 架构要点
 
-所有项目的服务端合并进 **hermitix-htpc-server** 插件化后端：
+除 **hermitix-muse** 外，其他项目的服务端合并进 **hermitix-htpc-server** 插件化后端：
 
 - 宿主（`server-host`）负责插件加载、路由分发、统一信封、traceId、健康聚合
 - 每个业务域一个插件 jar（lobby / media / …），公共能力也是独立插件（config / data / health / auth）
 - 客户端保持各自技术栈（Rust + GTK4），通过 HTTP/WS 与统一后端交互
+- `hermitix-muse` 为完全独立的 CS 项目，自带 `hermitix-muse/server`，不注册为 HTPC 插件，也不复用 docs 业务代码
 
 详见 `hermitix-htpc-server/docs/`（方案 00~08 + 调研 inputs/）。
 

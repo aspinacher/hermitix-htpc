@@ -1,0 +1,98 @@
+# hermitix-htpc 配置示例
+# 位置：%LOCALAPPDATA%/hermitix-htpc/<profile>/config.toml
+# 完整字段说明见 docs/02-架构设计/架构设计文档.md §5
+
+version = 4
+language = "zh-CN"
+
+[theme]
+mode = "Dark"                    # Dark/Light/Ocean/System
+accent_color = "#0ea5e9"
+font_scale = 1.0                 # 0.875~1.25（老人大字调 1.25）
+compact_mode = false
+
+[network]
+server_url = "http://192.168.1.100:8080"
+discovery_timeout_ms = 5000
+request_timeout_ms = 30000
+bandwidth_limit_kbps = 0         # 0=不限速
+# proxy = { type = "socks5", host = "127.0.0.1", port = 1080 }
+
+[cache]
+max_size_mb = 2048
+thumbnail_max_mb = 512
+metadata_ttl_hours = 168         # 7 天
+auto_cleanup = true
+
+[media]
+hardware_decode = true
+preferred_decode = "Auto"        # Hardware/Software/Auto
+cinema_mode = false
+subtitle_font_size = 18
+subtitle_color = "#ffffff"
+auto_skip_intro = false          # MED-25 自动跳片头
+transcode_profile = "1080p_hevc"
+
+[vision]
+auto_rotate = true
+thumbnail_quality = 80
+heic_convert_quality = 90
+max_viewer_zoom = 8.0
+
+[vision.slideshow]               # VIS-16 幻灯片放映
+interval_sec = 5                 # 1~60
+transition = "fade"              # fade/slide/none
+order = "sequential"             # sequential/shuffle
+loop = true
+end_action = "stop"              # stop/exit/loop
+start_immersive = true
+caption_enabled = true           # 歌词式解说
+caption_mode = "paced"           # paced=逐行节奏 / whole=整段
+caption_pace_sec = 0             # 0=自动(间隔/行数)
+ken_burns = false
+
+[vision.slideshow.music]         # VIS-37 放映背景音乐
+playlist_id = ""
+align_beat = false
+duck_for_caption = true          # 解说时音乐降到 30%
+
+[music]
+normalize_volume = true
+crossfade_ms = 2000
+lyrics_auto_fetch = true
+visualizer_enabled = true
+
+[book]
+default_font = "Noto Serif SC"
+font_size = 16
+line_height = 1.6
+margin_ratio = 0.1
+theme = "sepia"                  # light/dark/sepia
+whispersync_enabled = true
+
+[lobby]
+auto_scan_on_start = true
+emulator_prefer_retroarch = true
+steam_integration = true
+conflict_auto_resolve = false
+
+[parental]
+enabled = false
+pin_hash = ""                    # argon2id
+max_daily_minutes = 120
+blocked_categories = []          # ["18+", "Horror"]
+allowed_domains = ["media", "vision", "music", "book"]
+
+[updater]
+channel = "stable"               # stable/beta/minimal/nightly
+auto_check = true
+auto_download = false
+auto_install = false
+
+[home]                           # COM-11 首页聚合
+sections = ["continue", "recent", "favorites"]  # 可排序/删除
+as_default = true                # 登录后默认进 Home
+
+[experiments]                    # ADR-007 功能可见性开关
+music_enabled = false            # beta 默认 true
+book_enabled = false
