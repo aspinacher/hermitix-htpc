@@ -7,6 +7,10 @@ name: Contracts
 #     b) 12+5 桩编排：be-01 §2.2 错误码映射 12 行 + qa-01 五个 mockito 契约套件，
 #        由 workflow_dispatch 输入 enable_contract_gates（默认 false）门禁——
 #        push/PR 上显示为可见 Skipped（不静默绿、不阻断 merge）；勾选后缺被测物即红。
+# 桩→实跑替换时的窄口径（避坑）：用 `cargo xtask test -p hermitix-net --test <同名测试>` 精确点杀。
+# 坑位（backend-engineer-2 在 xtask 5cf6efb 中修复）：`cargo test --workspace --test X` 会静默
+# 忽略 --test 跑全量（不报错、exit 101 也不提示范围没收敛）；修复后 xtask test 子命令 --
+# 之前的参数原样转 cargo 并自动去掉 --workspace，存量红（S1.5 未归档批次）不会卡住定点门禁。
 on:
   push:
     branches: [main, release/*]
@@ -49,25 +53,40 @@ jobs:
       - name: 禁跳扫描（服务端不可达必须红，禁止静默跳过）
         working-directory: hermitix-htpc
         run: cargo xtask test --skip-gated
-      # 契约基线文件位声明（现状报告，不阻断）：基线快照未归档时给 warning 并点名 owner，
-      # 因为它是后端在飞交付物，运维不替他提前扛红；enable_contract_gates 打开后由 12+5 桩
-      # 以"缺被测物即红"承接刚性。
+      # 契约基线文件位声明（现状报告，不阻断）。真实产物路径口径：
+      # docs/交付方案/领域细分/<域>/基线快照-v1.json（本仓库没有顶层 contracts/ 目录——
+      # 早期版本按 contracts/*baseline* 清点是恒 0 的错误 glob，基线落到正确路径也看不见，
+      # 已对齐修正）；期望集 = M0 硬批三域（通用基础/视频领域/游戏领域，口径见
+      # hermitix-htpc/crates/hermitix-net/tests/s15_contract_gate.rs，vision/music/book 为预留域不计）。
+      # 缺失只 warning：这是在飞交付物，运维不替他人提前扛红阻断 main；刚性由打开
+      # enable_contract_gates 后的 12+5 桩以「缺被测物即红」承接。
+      # 本步纯 shell 统计、不需要 cargo，故不设 working-directory：在仓库根执行，
+      # docs/ 与 hermitix-htpc/ 同级——嵌套 monorepo 的路径陷阱再次印证。
       - name: 契约基线与 mockito 套件清点
-        working-directory: hermitix-htpc
         run: |
           set -euo pipefail
-          baselines=$(find contracts -name '*baseline*' -type f 2>/dev/null | wc -l)
-          suites=$(find crates app -path '*/tests/*.rs' -type f 2>/dev/null | wc -l)
-          inv=$(find docs -name '契约盘点.md' -type f 2>/dev/null | wc -l)
-          echo "契约基线快照：${baselines} 个；契约测试套件文件：${suites} 个；契约盘点文档：${inv} 个"
+          baselines=$(find docs/交付方案/领域细分 -name '基线快照-v1.json' -type f 2>/dev/null)
+          suites=$(find hermitix-htpc/crates hermitix-htpc/app -path '*/tests/*.rs' -type f 2>/dev/null | wc -l)
+          inv=$(find docs -name '契约盘点.md' -type f 2>/dev/null)
+          nbase=$(printf '%s\n' "$baselines" | grep -c . || true)
+          ninv=$(printf '%s\n' "$inv" | grep -c . || true)
           {
-            echo "### Contracts 常驻清点"
-            echo "- 契约基线快照（contracts/*baseline.txt）：${baselines} 个"
-            echo "- 契约测试套件（crates/*/tests/*.rs）：${suites} 个"
-            echo "- 契约盘点文档（docs/**/契约盘点.md）：${inv} 个"
+            echo "### Contracts 常驻清点（路径口径：docs/交付方案/领域细分/<域>/基线快照-v1.json）"
+            echo "- 基线快照在位：${nbase} 个"
+            for f in $baselines; do echo "  - ${f}"; done
+            echo "- 契约盘点文档在位：${ninv} 个"
+            for f in $inv; do echo "  - ${f}"; done
+            echo "- 契约测试套件（hermitix-htpc/crates/**/tests/*.rs）：${suites} 个"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$baselines" -eq 0 ]; then
-            echo "::warning::契约基线快照（contracts/*baseline.txt）尚未归档（owner：backend-engineer-2，S1.5 门禁基线 v1）——PQ1 契约门禁开启前必须到位"
+          missing=""
+          for d in 通用基础 视频领域 游戏领域; do
+            [ -f "docs/交付方案/领域细分/$d/基线快照-v1.json" ] || missing="$missing $d"
+          done
+          echo "基线快照：${nbase} 个；契约盘点：${ninv} 个；契约测试套件：${suites} 个"
+          if [ -n "${missing// /}" ]; then
+            echo "::warning::S1.5 M0 硬批三域基线快照（docs/交付方案/领域细分/<域>/基线快照-v1.json）尚缺：${missing# }——PQ1 契约门禁开启前必须归档（vision/music/book 为预留域，不计入）"
+          else
+            echo "::notice::S1.5 M0 硬批三域基线快照全部在位"
           fi
 
   # ========== 错误码映射 12 行桩（be-01 §2.2，enable_contract_gates 门禁）==========

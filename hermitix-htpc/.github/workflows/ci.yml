@@ -160,6 +160,8 @@ jobs:
   # PQ1 契约层：mockito 双信封逐端点 + 401 单飞 + 四队列限流 + 错误码映射 12 行 + traceId 透传；
   # 无 *contract*.rs 套件即红。与 contracts.yml 的分工：本 job 是 CI 侧的契约门禁位，
   # contracts.yml 承担禁跳扫描常驻 + 12+5 桩编排（OPS-04）。
+  # 实跑替换时的窄口径（避坑，backend-engineer-2 xtask 5cf6efb）：用
+  # `cargo xtask test -p hermitix-net --test <同名测试>` 定点跑，避免 --workspace 全量被存量红卡住。
   test-contract:
     runs-on: windows-latest
     timeout-minutes: 30
