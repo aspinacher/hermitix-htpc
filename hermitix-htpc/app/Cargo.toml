@@ -1,0 +1,34 @@
+[package]
+name = "hermitix-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "hermitix-app：应用外壳，唯一 feature hub（渠道由编译期常量注入，运行期 experiments 选 feed）"
+repository.workspace = true
+
+[features]
+default = ["standard"]
+# 域特性：仅 app 映射到可选域 crate 依赖（R7 同名空 passthrough 的接线端）
+media = ["dep:hermitix-media"]
+vision = ["dep:hermitix-vision"]
+music = ["dep:hermitix-music"]
+book = ["dep:hermitix-book"]
+lobby = ["dep:hermitix-lobby"]
+headless = []
+# 渠道特性（D-v2-3：standard=media+vision+lobby 为 stable 基线；minimal 仅为体积红线演练）
+minimal = ["media"]
+standard = ["media", "vision", "lobby"]
+full = ["media", "vision", "music", "book", "lobby"]
+
+[dependencies]
+hermitix-core = { path = "../crates/hermitix-core" }
+hermitix-net = { path = "../crates/hermitix-net" }
+hermitix-cache = { path = "../crates/hermitix-cache" }
+hermitix-ui = { path = "../crates/hermitix-ui" }
+hermitix-settings = { path = "../crates/hermitix-settings" }
+hermitix-media = { path = "../crates/hermitix-media", optional = true }
+hermitix-vision = { path = "../crates/hermitix-vision", optional = true }
+hermitix-music = { path = "../crates/hermitix-music", optional = true }
+hermitix-book = { path = "../crates/hermitix-book", optional = true }
+hermitix-lobby = { path = "../crates/hermitix-lobby", optional = true }

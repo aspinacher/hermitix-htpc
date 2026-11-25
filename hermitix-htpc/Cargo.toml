@@ -20,41 +20,40 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 authors = ["hermitix team"]
-description = "hermitix-htpc: 家庭多媒体统一客户端"
 repository = "https://github.com/hermitix/htpc"
 
-[workspace.dependencies]
+# [workspace.dependencies] M0 骨架期零使用（预声明池）：
+# [workspace.dependencies]
 # 核心依赖版本统一管理
-gtk4 = { version = "0.11", features = ["v4_12"] }
-libadwaita = { version = "0.7", features = ["v1_5"] }
-async-channel = "2"
-reqwest = { version = "0.12", features = ["json", "rustls-tls", "blocking"] }
-tokio = { version = "1", features = ["full", "rt-multi-thread", "macros"] }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-thiserror = "1.0"
-anyhow = "1.0"
-tracing = { version = "0.1", features = ["std"] }
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
-chrono = { version = "0.4", features = ["serde"] }
-uuid = { version = "1.0", features = ["serde", "v4"] }
-url = "2.5"
-mdns-sd = "3.0"
-qrencode = "0.14"
-rusqlite = { version = "0.29", features = ["bundled"] }
-r2d2 = "0.8"
-r2d2_sqlite = "0.23"
-async-std = { version = "1.13", features = ["tokio1"] }
-futures = "0.3"
-parking_lot = "0.12"
-once_cell = "1.19"
-dirs = "5.0"
-clap = { version = "4.5", features = ["derive", "env"] }
-toml = "0.8"
-notify = "6.1"
-gdk-pixbuf = "0.20"
-gio = "0.20"
-glib = "0.20"
+# gtk4 = { version = "0.11", features = ["v4_12"] }
+# libadwaita = { version = "0.7", features = ["v1_5"] }
+# async-channel = "2"
+# reqwest = { version = "0.12", features = ["json", "rustls-tls", "blocking"] }
+# tokio = { version = "1", features = ["full", "rt-multi-thread", "macros"] }
+# serde = { version = "1.0", features = ["derive"] }
+# serde_json = "1.0"
+# thiserror = "1.0"
+# anyhow = "1.0"
+# tracing = { version = "0.1", features = ["std"] }
+# tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+# chrono = { version = "0.4", features = ["serde"] }
+# uuid = { version = "1.0", features = ["serde", "v4"] }
+# url = "2.5"
+# mdns-sd = "3.0"
+# qrencode = "0.14"
+# rusqlite = { version = "0.29", features = ["bundled"] }
+# r2d2 = "0.8"
+# r2d2_sqlite = "0.23"
+# futures = "0.3"
+# parking_lot = "0.12"
+# once_cell = "1.19"
+# dirs = "5.0"
+# clap = { version = "4.5", features = ["derive", "env"] }
+# toml = "0.8"
+# notify = "6.1"
+# gdk-pixbuf = "0.20"
+# gio = "0.20"
+# glib = "0.20"
 
 [profile.release]
 strip = true
@@ -64,11 +63,9 @@ codegen-units = 1
 panic = "abort"
 
 [profile.release-lto]
-strip = true
+inherits = "release"
 lto = "fat"
 opt-level = 3
-codegen-units = 1
-panic = "abort"
 
 [profile.dev]
 opt-level = 0

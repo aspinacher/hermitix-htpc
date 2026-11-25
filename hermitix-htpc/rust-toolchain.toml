@@ -1,0 +1,4 @@
+# 工具链钉 stable + clippy/rustfmt 组件；不钉 host triple（避免破坏 ubuntu headless CI job）
+[toolchain]
+channel = "stable"
+components = ["clippy", "rustfmt"]

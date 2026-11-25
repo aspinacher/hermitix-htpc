@@ -1,0 +1,19 @@
+[package]
+name = "hermitix-book"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "hermitix-book：书籍域客户端（规划域）"
+repository.workspace = true
+
+[features]
+# R7：十成员同名空 passthrough features 不漏声明（xtask conflicts 断言）
+media = []
+vision = []
+music = []
+book = []
+lobby = []
+headless = []
+
+[dependencies]

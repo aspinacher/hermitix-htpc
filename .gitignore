@@ -28,8 +28,12 @@ Cargo.lock.orig
 dependency-reduced-pom.xml
 
 # Rust / Cargo
-**/Cargo.lock          # 二进制项目锁定版本不进库（库项目可按需保留）
-**/.cargo/
+# 客户端 hermitix-htpc 是二进制应用：Cargo.lock 与 .cargo/ 解禁入库（可复现构建，架构裁决）
+**/Cargo.lock
+!hermitix-htpc/Cargo.lock
+!hermitix-htpc/xtask/Cargo.lock
+**/.cargo/**
+!hermitix-htpc/.cargo/**
 
 # Android
 *.apk
