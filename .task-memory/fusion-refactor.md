@@ -85,7 +85,15 @@
 
 ## 当前状态
 
-- 状态：**全部四阶段完成，交付物已 present_files**（待用户对 12 项待确认事项与 git 状态做处置）
-- 已交付：docs/方案总览/项目交付方案.md（v1.0，474 行，10 节+附录 A）+ docs/README.md 索引更新；30 份过程交付件在 .task-memory/phase1~3/ 留档可回溯。
-- 下一步（用户侧）：① 审阅《项目交付方案》；② 对 §9.3 十二项待确认逐项签判（最优先：GitHub 镜像仓权限、LOB-27 sync 协议、PIN 存储、端口基线 47850）；③ git 处置——docs/ 与 hermitix-htpc/ 未跟踪、scripts/ 两个同步脚本删除未提交、README 改动（**不擅自动 git，由用户决定提交范围**）；④ M0 启动（附录 A.3 第一周清单）。
-- 未解决问题：见「发现与决策」06:15 跨文档结论与交付方案 §9.3（12 项待确认汇总）。ADR-001~004 补写与 3 个 H1 错标修正列 M0 勘误（不阻塞）。
+- 状态：**v2 八卷已定稿并重组交付；M0（门禁先于代码）进行中**——11 成员空骨架已提交验证，xtask 门禁引擎与 CI 重建由两名成员并行落实中，S1.5 mockito 骨架待启。
+- 已交付：docs/交付方案/ 八卷（专题分册+领域细分两级树，四字中文目录）；M0 骨架 commit 476558e（验证命令清单见执行记录）；docs 门禁双脚本 PASS；.task-memory/phase1~3/ 30 份过程件留档。
+- git：main 五笔未 push（3c51c4c v2 八卷 / 3b7c29d 骨架+README+scripts 删除 / 49ab5a3 §10.4 git 同步 / 338b889 docs 重组+门禁修补 / 476558e M0 骨架）；push 待 B-13 GitHub 镜像仓权限；docs/ 旧材料与 .workbuddy/ 仍未跟踪（由用户决定是否入库）。
+- 下一步：①xtask/CI 交付物集成验证后提交；②S1.5 契约盘点门禁挂载（mockito 不可跳过骨架 + 领域细分/<域>/ 归档路径已定）；③ADR-001~004 补写与 3 个 H1 错标修正（M0 勘误，不阻塞）；④M1 开工以 S1.5 出口为闸。
+- 未解决：Q1~Q10 + B-11~B-21 待裁（最优先 B-13 镜像仓权限、B-16 LOB-27、B-17 PIN、B-11 端口 47850）；legacy docs 未跟踪待用户定。
+## v2 汇编与 M0 记录（2026-11-25 下午~晚间，主理人）
+
+- 2026-11-25 下午 **v2 八卷定稿**（推翻 v1.0 汇编重来）：docs/交付方案/ 八卷 5005 行（00 主文档 535/01 743/02 589/03 750/04 519/05 589/06 508/07 772）；功能点口径 112+1=Must 55/Should 28/Could 21/Won't 8（D-v2-1 主体定级）；主理人裁决归档 D-v2-1~7；跨卷对账表 X1~X14；待裁 Q1~Q10 + B-11~B-21。v1.0（docs/方案总览/项目交付方案.md 474 行）降级参考稿，README 已标注。
+- 2026-11-25 下午 **docs 重组（用户指令）**：①目录名一律四字中文（docs/ 全树机器校验零违规；英文强制项除外=crates/app/xtask/.github/.cargo/.task-memory/phaseN 与服务端仓）；②交付方案树两级=8 个专题分册（总体方案/需求功能/系统架构/数据模型/接口契约/前端实现/实施运维/测试验收）+ 领域细分/（视频/图片/音乐/书籍/游戏领域+通用基础，收每域 S1.5 契约盘点.md+基线快照-v1.json，路径口径 00 §5.4）；③legacy 整改：功能点全景重梳→功能全景、功能点规格→功能规格、X域→X领域、详情→详情说明、评审检查单→评审清单；④门禁脚本同步修补（check_docs SPLIT_CHARS 补【】、PLANNED 补 4 条 planned 路径、FP/DOMAINS 同步）→ check_docs PASS 0 违规（173 篇）/audit_trace PASS 0 问题（107 卡）；ci.yml docs-gate 路径修正为 docs/质量保证/（原 工具/ 子路径失效）。
+- 2026-11-25 晚间 **M0 骨架落地（commit 476558e）**：11 成员空 workspace 就位；10 crate=R7 同名空 passthrough（media/vision/music/book/lobby/headless）+ CRATE_NAME 常量、零依赖；app=唯一 feature hub（minimal/standard/full/headless，standard=media+vision+lobby 为 baseline，main.rs 35 行<R5 300）；验证全绿：cargo check/clippy -D warnings/fmt --check（0 warning）、四渠道特性矩阵、PQ3 `check --workspace --no-default-features --features headless`、cargo run 三渠道输出正确。基建：.gitignore 解禁 hermitix-htpc/Cargo.lock+xtask/Cargo.lock+.cargo/；rust-toolchain.toml（stable+clippy/rustfmt，不钉 triple）；删 async-std（裁决⑧②）；release-lto 补 inherits（cargo 1.100 硬性）；workspace.dependencies 预声明池注释留底（M1+ 逐条解禁）。
+- 2026-11-25 晚间 **本地环境坑（固化）**：rustup 镜像对 stable-gnu 的 clippy/rustfmt 组件 404（dist 2026-10-01/clippy 1.99.0 缺失）→ 本地 cargo 一律 `RUSTUP_TOOLCHAIN=stable-x86_64-pc-windows-msvc` + `--offline`；toml crate 离线不可解析（实测）→ xtask 定零依赖手写 TOML 子集解析。勿试图修镜像、勿改 rust-toolchain.toml。
+- 2026-11-25 晚间 **M0 进行中**：backend-engineer-2 建 xtask（conflicts 九断言 R1~R7+B1~B3，B3 带 lobby sqlx 例外；破坏用例 3 条单测；check-headless/fmt-check/clippy/doctor 子命令；.cargo/config.toml alias）；devops-engineer-2 重建 ci.yml（qa-01 口径 12 job：fmt-check/clippy/check-conflicts/headless-check/test-unit/docs-gate 实跑 + test-integration/test-contract/bench/visual-regression/size-gate/pkg-smoke 占位）。S1.5 mockito 契约测试骨架（#13）待启。git 五笔未 push（B-13 镜像仓权限仍是唯一推送阻塞）。
