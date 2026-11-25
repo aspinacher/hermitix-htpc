@@ -3,6 +3,7 @@
 //! 零外部依赖：argv 手写解析，TOML 手写解析（见 `manifest`）。
 //! 用法：`cargo xtask <subcommand>`（别名定义见 WS/.cargo/config.toml）。
 
+mod doctor;
 mod manifest;
 mod model;
 mod report;
@@ -105,6 +106,16 @@ fn run_cargo(root: &Path, label: &str, args: &[&str]) -> i32 {
             1
         }
     }
+}
+
+/// 在 WS 跑一条 cargo 命令并捕获输出（doctor 的红灯归类用）。
+fn run_capture(root: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {
+    let mut cmd = Command::new("cargo");
+    cmd.args(args).current_dir(root);
+    if std::env::var_os("RUSTUP_TOOLCHAIN").is_none() {
+        cmd.env("RUSTUP_TOOLCHAIN", DEFAULT_TOOLCHAIN);
+    }
+    cmd.output()
 }
 
 fn cmd_check_headless() -> i32 {
@@ -237,17 +248,42 @@ fn cmd_doctor() -> i32 {
                     .join(m.manifest_path.trim_end_matches("Cargo.toml"))
                     .join("src");
                 if src.is_dir() {
+                    let dev = m.deps.iter().filter(|d| d.is_dev).count();
                     lines.push(format!(
-                        "[OK] {}（{}）src 存在，入口 {} 行，特性 {} 个，依赖 {} 条",
+                        "[OK] {}（{}）src 存在，入口 {} 行，特性 {} 个，依赖 {} 条（dev {} 条）",
                         m.name,
                         m.kind.label(),
                         m.main_rs_lines,
                         m.features.len(),
-                        m.deps.len()
+                        m.deps.len(),
+                        dev
                     ));
                 } else {
                     ok = false;
                     lines.push(format!("[FAIL] {} src 目录缺失：{}", m.name, src.display()));
+                }
+            }
+        }
+    }
+
+    // 5) 测试代码编译状态：编译干净时不做任何额外输出（维持既有 doc-scan 输出）；
+    //    编译失败时归类为「测试代码编译失败」，给 target 名 + 诊断 + 行动提示。
+    match run_capture(&root, &["test", "--workspace", "--no-run", "--offline"]) {
+        Err(e) => {
+            ok = false;
+            lines.push(format!("[FAIL] 无法启动 cargo test --no-run：{}", e));
+        }
+        Ok(out) => {
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            match doctor::classify_compile_failure(&text) {
+                None => {}
+                Some(f) => {
+                    ok = false;
+                    lines.push(doctor::render_test_compile_failure(&f));
                 }
             }
         }

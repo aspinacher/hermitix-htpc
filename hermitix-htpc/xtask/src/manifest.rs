@@ -18,6 +18,11 @@ pub struct Dep {
     pub path: Option<String>,
     /// 是否声明 `optional = true`。
     pub optional: bool,
+    /// 是否来自 `[dev-dependencies]`（含 target-specific dev-deps）。
+    ///
+    /// 门禁对 dev-dep 与正式依赖执行同一套断言（R2/R3/R4/B1/B2/B3），否则
+    /// 「给域成员加 dev-dep tungstenite」即可绕过 B1，等于门禁开侧门。
+    pub is_dev: bool,
 }
 
 impl Dep {
@@ -40,13 +45,58 @@ pub struct ManifestView {
     pub features: Vec<String>,
 }
 
-/// 当前所处的节。
+/// 当前所处的节（`Dependencies(bool)` 的 bool = 是否 dev-dependencies）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Section {
     Package,
-    Dependencies,
+    Dependencies(bool),
     Features,
     Other,
+}
+
+/// 识别依赖类表：`[dependencies]` / `[dev-dependencies]` 及其子表，
+/// 以及 target-specific 形式 `[target.'cfg(...)'.dependencies]` 等。
+///
+/// 返回 `(子表依赖名或 None, 是否 dev)`；非依赖类表返回 None
+/// （`[workspace.dependencies]`、`[build-dependencies]` 均不纳入：前者不是成员依赖，后者本次规格未列）。
+fn dep_section(table: &str) -> Option<(Option<String>, bool)> {
+    let t = table.trim();
+    let first = t.split('.').next().unwrap_or("");
+    let last = t.rsplit('.').next().unwrap_or("");
+
+    // 1) 裸整表
+    if !t.contains('.') {
+        return match t {
+            "dependencies" => Some((None, false)),
+            "dev-dependencies" => Some((None, true)),
+            _ => None,
+        };
+    }
+    // 2) target 前缀的整表：target.'cfg(unix)'.dev-dependencies
+    if first == "target" && (last == "dependencies" || last == "dev-dependencies") {
+        return Some((None, last == "dev-dependencies"));
+    }
+    // 3) 子表：[dependencies.<name>] / [dev-dependencies.<name>]
+    for (prefix, dev) in [("dependencies.", false), ("dev-dependencies.", true)] {
+        if let Some(rest) = t.strip_prefix(prefix) {
+            let name = unquote(rest.trim());
+            if !name.is_empty() && !name.contains('.') {
+                return Some((Some(name), dev));
+            }
+        }
+    }
+    // 4) target 前缀的子表：target.'cfg(unix)'.dev-dependencies.<name>
+    if first == "target" {
+        for (mid, dev) in [(".dependencies.", false), (".dev-dependencies.", true)] {
+            if let Some(pos) = t.find(mid) {
+                let name = unquote(t[pos + mid.len()..].trim());
+                if !name.is_empty() && !name.contains('.') {
+                    return Some((Some(name), dev));
+                }
+            }
+        }
+    }
+    None
 }
 
 /// 去掉行内注释：`#` 位于引号外时截断。
@@ -140,7 +190,7 @@ fn split_top_level_commas(text: &str) -> Vec<String> {
 }
 
 /// 用已累积的行内表文本生成 Dep。
-fn finalize_dep(name: &str, body: &str) -> Dep {
+fn finalize_dep(name: &str, body: &str, is_dev: bool) -> Dep {
     let inner = body.trim();
     let inner = inner
         .strip_prefix('{')
@@ -150,6 +200,7 @@ fn finalize_dep(name: &str, body: &str) -> Dep {
         name: name.to_string(),
         path: None,
         optional: false,
+        is_dev,
     };
     for part in split_top_level_commas(inner) {
         let part = part.trim();
@@ -167,13 +218,14 @@ fn finalize_dep(name: &str, body: &str) -> Dep {
     dep
 }
 
-/// 收尾一个 `[dependencies.<name>]` 子表。
-fn flush_sub(sub: &mut Option<(String, Option<String>, bool)>, out: &mut ManifestView) {
-    if let Some((name, path, optional)) = sub.take() {
+/// 收尾一个 `[dependencies.<name>]` / `[dev-dependencies.<name>]` 子表。
+fn flush_sub(sub: &mut Option<(String, Option<String>, bool, bool)>, out: &mut ManifestView) {
+    if let Some((name, path, optional, is_dev)) = sub.take() {
         out.deps.push(Dep {
             name,
             path,
             optional,
+            is_dev,
         });
     }
 }
@@ -182,10 +234,10 @@ fn flush_sub(sub: &mut Option<(String, Option<String>, bool)>, out: &mut Manifes
 pub fn parse_manifest(text: &str) -> ManifestView {
     let mut out = ManifestView::default();
     let mut section = Section::Other;
-    // `[dependencies.<name>]` 子表累积状态：(name, path, optional)。
-    let mut sub: Option<(String, Option<String>, bool)> = None;
-    // `[dependencies]` 中跨行行内表累积状态：(name, 已累积文本)。
-    let mut pending: Option<(String, String)> = None;
+    // 子表累积状态：(name, path, optional, is_dev)。
+    let mut sub: Option<(String, Option<String>, bool, bool)> = None;
+    // 跨行行内表累积状态：(name, 已累积文本, is_dev)。
+    let mut pending: Option<(String, String, bool)> = None;
 
     for raw in text.lines() {
         let line = strip_comment(raw).trim();
@@ -197,24 +249,22 @@ pub fn parse_manifest(text: &str) -> ManifestView {
             flush_sub(&mut sub, &mut out);
             pending = None;
             let table = table.trim();
-            section = match table {
-                "package" => Section::Package,
-                "dependencies" => Section::Dependencies,
-                "features" => Section::Features,
-                _ => {
-                    if let Some(rest) = table.strip_prefix("dependencies.") {
-                        let name = unquote(rest.trim());
-                        if !name.is_empty() && !name.contains('.') {
-                            sub = Some((name, None, false));
-                        }
-                    }
-                    Section::Other
+            match dep_section(table) {
+                Some((Some(name), dev)) => {
+                    sub = Some((name, None, false, dev));
+                    section = Section::Other;
                 }
-            };
+                Some((None, dev)) => section = Section::Dependencies(dev),
+                None => match table {
+                    "package" => section = Section::Package,
+                    "features" => section = Section::Features,
+                    _ => section = Section::Other,
+                },
+            }
             continue;
         }
 
-        if let Some((_name, path, optional)) = sub.as_mut() {
+        if let Some((_name, path, optional, _is_dev)) = sub.as_mut() {
             if let Some((k, val)) = split_kv(line) {
                 match k.as_str() {
                     "path" => *path = Some(unquote(&val)),
@@ -233,21 +283,21 @@ pub fn parse_manifest(text: &str) -> ManifestView {
                     }
                 }
             }
-            Section::Dependencies => {
-                if let Some((name, body)) = pending.as_mut() {
+            Section::Dependencies(is_dev) => {
+                if let Some((name, body, dev)) = pending.as_mut() {
                     body.push(' ');
                     body.push_str(line);
                     if braces_closed(body) {
-                        out.deps.push(finalize_dep(name, body));
+                        out.deps.push(finalize_dep(name, body, *dev));
                         pending = None;
                     }
                     continue;
                 }
                 if let Some((k, val)) = split_kv(line) {
                     if val.starts_with('{') && !braces_closed(&val) {
-                        pending = Some((k, val));
+                        pending = Some((k, val, is_dev));
                     } else {
-                        out.deps.push(finalize_dep(&k, &val));
+                        out.deps.push(finalize_dep(&k, &val, is_dev));
                     }
                 }
             }
@@ -260,8 +310,8 @@ pub fn parse_manifest(text: &str) -> ManifestView {
         }
     }
 
-    if let Some((name, body)) = pending {
-        out.deps.push(finalize_dep(&name, &body));
+    if let Some((name, body, is_dev)) = pending {
+        out.deps.push(finalize_dep(&name, &body, is_dev));
     }
     flush_sub(&mut sub, &mut out);
     out
@@ -334,5 +384,38 @@ mod tests {
         assert_eq!(view.deps.len(), 1);
         assert_eq!(view.deps[0].name, "foo");
         assert!(!view.deps[0].is_path());
+    }
+}
+
+#[cfg(test)]
+mod dev_dep_tests {
+    use super::*;
+
+    /// dev-dependencies / target-specific dev-deps / [dev-dependencies.<name>] 子表均应入列且 is_dev=true。
+    #[test]
+    fn parses_dev_dependencies_forms() {
+        let text = "[dependencies]\nserde = \"1\"\n\n[dev-dependencies]\ntungstenite = \"0.24\"\n\n[target.'cfg(unix)'.dev-dependencies]\ntempfile = \"3\"\n\n[dev-dependencies.sub]\npath = \"../sub\"\n";
+        let view = parse_manifest(text);
+        assert_eq!(view.deps.len(), 4, "{:?}", view.deps);
+        assert_eq!(view.deps[0].name, "serde");
+        assert!(!view.deps[0].is_dev);
+        assert_eq!(view.deps[1].name, "tungstenite");
+        assert!(view.deps[1].is_dev);
+        assert_eq!(view.deps[2].name, "tempfile");
+        assert!(view.deps[2].is_dev);
+        assert_eq!(view.deps[3].name, "sub");
+        assert!(view.deps[3].is_dev);
+        assert_eq!(view.deps[3].path_target(), Some("../sub"));
+    }
+
+    /// `[workspace.dependencies]` 与 `[build-dependencies]` 不纳入成员依赖。
+    #[test]
+    fn skips_workspace_and_build_dependencies() {
+        let text = "[workspace.dependencies]\nserde = \"1\"\n\n[package]\nname = \"demo\"\n\n[build-dependencies]\ncc = \"1\"\n\n[dependencies]\nanyhow = \"1\"\n";
+        let view = parse_manifest(text);
+        assert_eq!(view.deps.len(), 1, "{:?}", view.deps);
+        assert_eq!(view.deps[0].name, "anyhow");
+        assert!(!view.deps[0].is_dev);
+        assert_eq!(view.package_name.as_deref(), Some("demo"));
     }
 }

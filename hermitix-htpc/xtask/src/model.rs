@@ -177,6 +177,15 @@ pub struct Violation {
     pub reason: String,
 }
 
+/// 违例对象名：dev-dependency 违例统一带 `[dev]` 前缀，便于与正式依赖区分。
+fn subject_of(dep: &Dep) -> String {
+    if dep.is_dev {
+        format!("[dev] {}", dep.name)
+    } else {
+        dep.name.clone()
+    }
+}
+
 fn v(rule: &'static str, member: &Member, subject: &str, reason: String) -> Violation {
     Violation {
         rule,
@@ -207,7 +216,7 @@ pub fn rule_r1(members: &[Member]) -> Vec<Violation> {
                 out.push(v(
                     "R1",
                     m,
-                    &d.name,
+                    &subject_of(d),
                     format!(
                         "域成员 {} 的 path 依赖指向另一域成员（path={}）",
                         m.name,
@@ -230,7 +239,7 @@ pub fn rule_r2(_members: &[Member]) -> Vec<Violation> {
                     out.push(v(
                         "R2",
                         m,
-                        &d.name,
+                        &subject_of(d),
                         format!(
                             "域 path 依赖只准指向 Shared 五成员（core/net/cache/ui/settings），实际指向 {}",
                             d.name
@@ -268,7 +277,7 @@ pub fn rule_r3(members: &[Member]) -> Vec<Violation> {
                     out.push(v(
                         "R3",
                         m,
-                        &d.name,
+                        &subject_of(d),
                         format!(
                             "{} 的 path 依赖只准 {}，实际 {}",
                             m.name,
@@ -299,14 +308,14 @@ pub fn rule_r4(members: &[Member]) -> Vec<Violation> {
                 out.push(v(
                     "R4",
                     m,
-                    &d.name,
+                    &subject_of(d),
                     format!("core 禁止 path 依赖（必须零工作区依赖），实际 {}", d.name),
                 ));
             } else if !in_list(&CORE_REGISTRY_OK, &d.name) {
                 out.push(v(
                     "R4",
                     m,
-                    &d.name,
+                    &subject_of(d),
                     format!("core 的 registry 依赖不在白名单内：{}", d.name),
                 ));
             }
@@ -363,7 +372,7 @@ pub fn rule_b1(members: &[Member]) -> Vec<Violation> {
                 out.push(v(
                     "B1",
                     m,
-                    &d.name,
+                    &subject_of(d),
                     format!(
                         "域成员禁止依赖 {}（网络/mDNS/播放内核由 infra 层或服务端负责）",
                         d.name
@@ -384,7 +393,7 @@ pub fn rule_b2(members: &[Member]) -> Vec<Violation> {
                 out.push(v(
                     "B2",
                     m,
-                    &d.name,
+                    &subject_of(d),
                     format!("core 禁止依赖 {}（协议/内核不属于内核层）", d.name),
                 ));
             }
@@ -402,14 +411,14 @@ pub fn rule_b3(members: &[Member]) -> Vec<Violation> {
                 out.push(v(
                     "B3",
                     m,
-                    &d.name,
+                    &subject_of(d),
                     format!("全成员禁止依赖 {}（运行时选型统一）", d.name),
                 ));
             } else if norm(&d.name) == norm(SQLX) && m.name != SQLX_EXEMPT_MEMBER {
                 out.push(v(
                     "B3",
                     m,
-                    &d.name,
+                    &subject_of(d),
                     format!(
                         "sqlx 仅 {} 首发例外（架构裁决：藏 trait LobbyDb，W4+ rusqlite 重写），{} 不得使用",
                         SQLX_EXEMPT_MEMBER, m.name
@@ -520,6 +529,7 @@ mod tests {
             name: name.to_string(),
             path: None,
             optional: false,
+            is_dev: false,
         }
     }
 
@@ -528,6 +538,7 @@ mod tests {
             name: name.to_string(),
             path: Some(path.to_string()),
             optional: false,
+            is_dev: false,
         }
     }
 
@@ -615,6 +626,7 @@ mod extra_breaks {
             name: name.to_string(),
             path: None,
             optional: false,
+            is_dev: false,
         }
     }
 
@@ -623,6 +635,7 @@ mod extra_breaks {
             name: name.to_string(),
             path: Some(path.to_string()),
             optional: false,
+            is_dev: false,
         }
     }
 
@@ -692,5 +705,57 @@ mod extra_breaks {
         )];
         let out = evaluate(&members);
         assert!(out.is_empty(), "合法 path 依赖应全绿：{:?}", out);
+    }
+}
+
+#[cfg(test)]
+mod dev_dep_breaks {
+    use super::*;
+
+    fn member_from_manifest(text: &str, name: &str) -> Member {
+        let view = crate::manifest::parse_manifest(text);
+        Member {
+            name: name.to_string(),
+            kind: Kind::from_member_name(name).unwrap_or(Kind::App),
+            manifest_path: format!("ws/{}/Cargo.toml", name),
+            deps: view.deps.clone(),
+            features: REQUIRED_FEATURES.iter().map(|s| s.to_string()).collect(),
+            main_rs_lines: 10,
+            ui_import_hits: Vec::new(),
+        }
+    }
+
+    /// 破坏用例：合成域成员 manifest，dev-dependencies 含 tungstenite → 报违且带 `[dev]` 前缀。
+    ///
+    /// 这是 dev-deps 纳入断言的核心回归：若不纳入，「域成员加 dev-dep tungstenite」即可绕过 B1。
+    #[test]
+    fn dev_dependency_of_forbidden_crate_is_flagged_with_dev_prefix() {
+        let text = "[package]\nname = \"hermitix-media\"\nversion.workspace = true\n\n[dependencies]\n\n[dev-dependencies]\ntungstenite = \"0.24\"\n";
+        let view = crate::manifest::parse_manifest(text);
+        assert_eq!(view.deps.len(), 1, "{:?}", view.deps);
+        assert!(view.deps[0].is_dev, "应识别为 dev-dependency");
+
+        let member = member_from_manifest(text, "hermitix-media");
+        let out = evaluate(&[member]);
+        assert!(!out.is_empty(), "dev-dep tungstenite 应有违例");
+        assert!(out.iter().any(|v| v.rule == "B1"), "应触发 B1：{:?}", out);
+        assert!(
+            out.iter()
+                .any(|v| v.rule == "B1" && v.subject.starts_with("[dev]")),
+            "dev-dep 违例应带 [dev] 前缀：{:?}",
+            out
+        );
+    }
+
+    /// 单测：域白名单内的 dev-dep（serde_json）不报违。
+    ///
+    /// 注意：域 dev-dep 引白名单外 crate（如 L3 集成测试要用的 mockito / tempfile / wiremock）
+    /// 会触发 R2，届时按 07 §7 spec-listed-prong 白名单三步走，不得直接放宽默认白名单。
+    #[test]
+    fn whitelisted_dev_dependency_is_clean() {
+        let text = "[package]\nname = \"hermitix-media\"\nversion.workspace = true\n\n[dependencies]\n\n[dev-dependencies]\nserde_json = \"1\"\n";
+        let member = member_from_manifest(text, "hermitix-media");
+        let out = evaluate(&[member]);
+        assert!(out.is_empty(), "白名单内 dev-dep 应全绿：{:?}", out);
     }
 }
