@@ -38,9 +38,11 @@ struct DomainSpec {
     gate: &'static str,
 }
 
-/// 行数下限 = 文档口径（auth 17 / media 42 / lobby 38；vision/music/book 为 L2 实测预留）。
+/// 行数下限 = 文档口径（auth 17 / media 42 / lobby 38 / office 11；vision/music/book 为 L2 实测预留）。
 /// auth 17 = S1.5 实测复核（AuthEndpoints.java L32-50 实注册 17 处，修正 be-04 估计值 16）。
-/// 域主信封（04 §2.1）：media=Raw，auth/lobby/vision/music/book=Host。
+/// office 11 = docs-plugin 注册 15 路由中客户端契约面 11 条（JSON API，Host 信封）；
+///   另 4 条编辑器静态路由走 raw() 无信封且为浏览器 SPA 资产，不入门禁契约面（盘点 md §4 T-OFFICE-01 留证）。
+/// 域主信封（04 §2.1）：media=Raw，auth/lobby/office/vision/music/book=Host。
 const DOMAINS: &[DomainSpec] = &[
     DomainSpec {
         dir: "通用基础",
@@ -60,6 +62,13 @@ const DOMAINS: &[DomainSpec] = &[
         dir: "游戏领域",
         key: "lobby",
         min_rows: 38,
+        envelope: "Host",
+        gate: "M0",
+    },
+    DomainSpec {
+        dir: "办公领域",
+        key: "office",
+        min_rows: 11,
         envelope: "Host",
         gate: "M0",
     },
@@ -418,7 +427,7 @@ fn s15_m0_batches_archived() {
     }
     assert!(
         problems.is_empty(),
-        "S1.5 门禁未过（M0 出口硬条件，auth/media/lobby 三批必须归档）：\n{}",
+        "S1.5 门禁未过（M0 出口硬条件，auth/media/lobby/office 四批必须归档）：\n{}",
         problems.join("\n")
     );
 }
