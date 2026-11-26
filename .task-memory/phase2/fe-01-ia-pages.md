@@ -122,6 +122,7 @@ pub struct Route {
 | 家长 PIN 验证 | shell.pin | PIN 输入弹层（锁定延长/受限内容放行） | kid/PIN | COM-12 |
 | 关于与更新 | shell.about | 版本/更新检查/日志导出/诊断报告 | 登录 | COM-07/08 |
 | 媒体库 | media.library | 分类树 + 网格/列表 + 搜索过滤 + 批量操作 + 扫码入口 | 登录+分级过滤 | MED-01~04/06；media gui.rs:313-318 |
+| 媒体详情 | media.detail | 元数据信息 + 收藏/标记 + 多版本/分集切换 + 章节/书签（v2 新增页，legacy 客户端无对应，PaneKind::Detail 的「媒体信息」载体） | 登录+分级过滤 | MED-05/06/15 |
 | 播放器 | media.player | mpv 硬解播放 + OSD 控制栏 + 片头尾跳过 + 进度心跳 | 登录+Guard(GPU/Audio) | 视频故事/MED-11~14/25 |
 | 转码任务 | media.transcode | 转码提交/轮询进度/取消 | 登录 | MED-23（档位归服务端，只读+跳转） |
 | 观看历史 | media.history | 全量播放记录 + 继续观看 | 登录 | MED-24 |
