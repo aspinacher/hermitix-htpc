@@ -6,6 +6,11 @@
   "baseline_source": "服务端 9 插件（auth/media/vision/music/book/lobby/docs/learn/audit）全量检索零 file 端点（无 /api/file、FileEndpoints、FileService，grep 实证 0 命中）；参照系证据：docs 插件 upload 仅 pdf/md 服务端代理通道（DocsEndpoints.java:42-58、DocsConfig.java:37 上限 50MB、DocsStorage.put）+ media 域预签名上传路径（MEDIA-G01/G02 已登记）+ 宿主 HttpResponseImpl.java:26-44（Host 信封与 raw() 双形态实证）",
   "envelope": "Host",
   "endpoint_count": 0,
+  "status_summary": {
+    "verified": 0,
+    "diff": 0,
+    "gap": 0
+  },
   "endpoints": [],
   "greenfield": true,
   "greenfield_note": "本域为绿地需求域：服务端无任何 file 端点，全部端点为缺口设计（见领域模型与契约缺口.md §FM-4 端点族草案 + §FM-5 gap 清单 FM-G01~G10）。endpoint_count=0 为实测事实而非缺登记；file 插件交付（Q-FM-1 排期）后端点全量进 s15 门禁（key files、信封 Host、min_rows 由实测定）。",
