@@ -6,6 +6,11 @@
   "baseline_source": "hermitix-htpc-server/plugins/music/src/main/java/com/bb_docs/hermitix/music/MusicEndpoints.java:44-60（register 逐条注册 14 条路由全量实测：scan/artists/artists-albums/albums-tracks/tracks/track-stream/favorites×3/playlists×5）+ MusicGuard.java:22-38（Authorization 头或 ?token= 双通道鉴权）+ MusicGuard.java:41-47（user_id 取 Principal，缺省 local）+ MusicScanService.java:60-138（MU-1 扫描：路径三级解析、分块 IN 判重、幂等补齐）+ MusicConfig.java:45-64（scan.max-objects 默认 2000、music.prefix 默认 music/、s3.presign-ttl-seconds 默认 900）+ MusicStorage.java:113-124（presign GetObject 直链）+ TrackMapper.xml:13-15/26-35（findById/search 无 user_id 过滤）+ ArtistMapper.xml:5-7 + AlbumMapper.xml:5-7（findAll/findByArtist 无 user_id 过滤）+ PlaylistMapper.xml:9-11/25-28/30-32/34-36/38-46（findById 无属主校验、insertTrack 不判重、deleteTrack 一次删全部同曲目行、maxPosition+1、listTracks 已实现未曝露）+ FavoriteMapper.xml:5-13（listByUser 按 user_id）+ V1__music_schema.sql:5-62（artist/album/track/favorite/playlist/playlist_track 六表，playlist_track 无唯一索引）+ Track/Artist/Album/Playlist model 类直读（camelCase，无 rating/tags/cover/duration 写入源）+ HttpResponseImpl.java:25-32（json() 恒包 Envelope.ok）+ Envelope.java:6-16（record {code,message,data,traceId}，NON_NULL）+ MusicPlugin.java:31-55（Flyway 独立 history 表 flyway_schema_history_music_plugin、存储降级不阻断）",
   "envelope": "Host",
   "endpoint_count": 15,
+  "status_summary": {
+    "verified": 6,
+    "diff": 8,
+    "gap": 1
+  },
   "planned_endpoint_count": 5,
   "endpoints": [
     {

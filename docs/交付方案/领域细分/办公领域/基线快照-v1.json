@@ -6,6 +6,11 @@
   "baseline_source": "hermitix-htpc-server/plugins/docs/src/main/java/com/bb_docs/hermitix/docs/DocsEndpoints.java:42-58（15 条路由注册实测：JSON API 11 条 Host 信封 + 编辑器静态 4 条 raw 无信封，后者为浏览器 SPA 资产不入门禁契约面，见契约盘点.md §4 T-OFFICE-01）+ DocsGuard.java（Bearer/?token 双通道）+ DocsConfig.java/DocsStorage.java（S3 预签名与降级）+ db/migration/V1__V2 两稿（docs_document/docs_doc_tag/docs_block_doc）+ 宿主 HttpResponseImpl.java:26-44（json() 包 Envelope.ok、raw() 直写字节实证）",
   "envelope": "Host",
   "endpoint_count": 11,
+  "status_summary": {
+    "verified": 11,
+    "diff": 0,
+    "gap": 0
+  },
   "endpoints": [
     {
       "id": "OFFICE-01",

@@ -6,6 +6,11 @@
   "baseline_source": "hermitix-htpc-server/plugins/learn/src/main/java/com/bb_docs/hermitix/learn/LearnEndpoints.java:44-63（11 条路由注册实测，含 G16 SEV-1 修复后归属校验）+ LearnGuard.java:19-35（Authorization 头或 ?token= 双通道鉴权）+ Sm2.java:24-49（grade 0~3；ease 初始 250/下限 130/上限 350）+ CardMapper.xml/DeckMapper.xml/ReviewLogMapper.xml（G16 修复后查询与写全部按 user_id 过滤，非属主统一 404）+ V1__learn_schema.sql（learn_deck/learn_card/learn_review_log 三表，纯结构化只进 MySQL 不进 S3）+ HttpResponseImpl.java:25-31（json() 恒包 Envelope.ok，Host 信封 {code,message,data,traceId}）+ LearnPlugin.java:29-40（Flyway 独立 history 表 flyway_schema_history_learn_plugin）",
   "envelope": "Host",
   "endpoint_count": 11,
+  "status_summary": {
+    "verified": 5,
+    "diff": 6,
+    "gap": 0
+  },
   "planned_endpoint_count": 18,
   "endpoints": [
     {

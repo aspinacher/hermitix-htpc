@@ -6,6 +6,11 @@
   "baseline_source": "hermitix-htpc-server/plugins/vision/src/main/java/com/bb_docs/hermitix/vision/VisionEndpoints.java:64-118（register 实注册 45 条路由逐条实测，VisionPlugin.java:55 单次装配）+ VisionGuard.java:19-36（Authorization 头或 ?token= 双通道鉴权，userIdOf L38-44，resolveGalleryId L50-78 成员/角色校验）+ VisionEndpoints.java:144-166（timeline limit clamp 1..500 默认 60 + offset 默认 0，响应 {items,date,limit,offset,filter?} 无 total）+ PhotoMapper.xml:24-33/69-79（timeline LIMIT/OFFSET，ORDER BY taken_at DESC）+ model/Photo.java（{id,userId,objectKey,fileSize,width,height,format,takenAt,createdAt,thumbKey,galleryId,contentHash,categoriesCsv,tagsCsv,annoCount} 驼峰映射；无 camera/lens/iso/aperture/shutter/gps 字段）+ V1~V6 migration（vision_photo/vision_album/vision_album_photo/vision_category/vision_photo_category/vision_annotation/vision_gallery/vision_gallery_member/vision_tag/vision_photo_tag 十表；无 deleted_at/软删/回收站字段）+ VisionEndpoints.java:1070-1095（deletePhoto 硬删 deleteObject+deleteRow 级联）+ VisionEndpoints.java:515-555（deleteGallery 级联硬删，deleteFiles 查询参数）+ VisionUploadService.java:36-138（raw body 上传，uploadMaxBytes 默认 50MB，IMAGE_EXT 白名单 9 种，sha256 同图库幂等去重）+ VisionThumbService.java:22-92（ImageIO 512px 缩略图，HEIC 不可解码走客户端 WIC 转码+thumb-source 登记）+ VisionScanService.java:52/81-244（同步扫描 Result 计数，DEFAULT_LIMIT=2000）+ VisionConfig.java:50/53/67（uploadMaxBytes 50MB / visionPrefix photos/ / s3PresignTtl 900s）+ server-host HttpResponseImpl.java:25-31（json() 恒包 Envelope.ok，Host 信封 {code,message,data,traceId}；raw() L40-44 绕过信封仅 photo/{id}/original 用）+ server-api Envelope.java:7-15 + ErrorCode.java:5-16（12 项错误码枚举及 HTTP 映射）+ 旧客户端 hermitix-vision/client/desktop/pc-windows/src/api_client.rs（31 处 api/vision 消费点行号实测）",
   "envelope": "Host",
   "endpoint_count": 45,
+  "status_summary": {
+    "verified": 42,
+    "diff": 3,
+    "gap": 0
+  },
   "planned_endpoint_count": 8,
   "endpoints": [
     {

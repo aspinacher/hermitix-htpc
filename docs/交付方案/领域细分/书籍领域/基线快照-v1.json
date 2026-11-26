@@ -6,6 +6,11 @@
   "baseline_source": "hermitix-htpc-server/plugins/book/src/main/java/com/bb_docs/hermitix/book/BookEndpoints.java:44-49（register 块 6 路由注册实测：upload L44/shelf L45/getBook L46/read L47/getProgress L48/saveProgress L49）+ BookGuard.java:19-36（Authorization 头或 ?token= 双通道鉴权）+ Book.java:7-14 与 ReadingProgress.java:7-12（实体字段级直读）+ BookMapper.xml:5-22（findById/search 均无 user_id 过滤）+ ProgressMapper.xml:5-18（find/insert/update 全部按 user_id+book_id）+ V1__book_schema.sql:4-27（book/book_progress 两表，user_id 列存在）+ BookConfig.java:38/54（uploadMaxBytes 默认 100MB、presign TTL 默认 900s）+ server-host/src/main/java/com/bb_docs/hermitix/server/host/http/HttpResponseImpl.java:24-32（json() 恒包 Envelope.ok，Host 信封）+ server-api/src/main/java/com/bb_docs/hermitix/server/api/http/Envelope.java:7-16（Envelope record 四字段）+ BookPlugin.java:29-52（Flyway 独立 history 表 flyway_schema_history_book_plugin）",
   "envelope": "Host",
   "endpoint_count": 6,
+  "status_summary": {
+    "verified": 2,
+    "diff": 4,
+    "gap": 0
+  },
   "planned_endpoint_count": 12,
   "endpoints": [
     {
@@ -119,5 +124,5 @@
     {"id": "BOO-G07", "summary": "书架分页无 total、LIKE 前缀查询不走 idx_book_title 索引（T-BOO-05，容量类，客户端滚动分页兜底）"},
     {"id": "BOO-G08", "summary": "BOO-24 阅读统计与 BOO-05 OCR/全文搜索服务端零承载（T-BOO-08，客户端本地聚合兜底）"}
   ],
-  "notes": "绿地声明：book 插件在役 6 条路由（upload/shelf/getBook/read/getProgress/saveProgress，register L44-49）为本批全部端点，与 04 §4.4「book 6 路由，L2 实测；Host 信封；M5 契约基线化」记载一致；功能点预期而服务端未提供的端点不占本批 12 列契约行，planned_endpoint_count=12 = annotations 4（BOO-04 书签/笔记）+ bookmarks 3 + 想读清单 3（BOO-24）+ 书籍 PUT/DELETE 2（BOO-01 契约基线化后），书库主体（BOO-02 刮削/系列/封面）大面积为服务端先行扩展，客户端不做无服务端假闭环。diff 2 条（BOO-G01 读路径无属主隔离 / BOO-G02 上传 dedup 跨用户误冲突），开放事项 6 条见 gaps。"
+  "notes": "绿地声明：book 插件在役 6 条路由（upload/shelf/getBook/read/getProgress/saveProgress，register L44-49）为本批全部端点，与 04 §4.4「book 6 路由，L2 实测；Host 信封；M5 契约基线化」记载一致；功能点预期而服务端未提供的端点不占本批 12 列契约行，planned_endpoint_count=12 = annotations 4（BOO-04 书签/笔记）+ bookmarks 3 + 想读清单 3（BOO-24）+ 书籍 PUT/DELETE 2（BOO-01 契约基线化后），书库主体（BOO-02 刮削/系列/封面）大面积为服务端先行扩展，客户端不做无服务端假闭环。diff 4 行（读路径 3 行 BOO-G01 属主隔离缺失 + 上传 1 行 BOO-G02 dedup 跨用户误冲突，对应 2 个差异条目），开放事项 6 条见 gaps。"
 }
