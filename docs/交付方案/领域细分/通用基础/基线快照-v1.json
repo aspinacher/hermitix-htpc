@@ -2,359 +2,494 @@
   "version": "1",
   "domain": "auth",
   "domain_dir": "通用基础",
-  "generated_at": "2026-11-26T03:20:59+0800",
-  "baseline_source": "hermitix-htpc-server/plugins/auth/src/main/java/com/bb_docs/hermitix/auth/AuthEndpoints.java:32-50（17 条路由注册实测）+ AuthServiceImpl.java（行为语义）",
   "envelope": "Host",
+  "baseline_source": "L2 实测：hermitix-htpc-server/plugins/auth/src/main/java/com/bb_docs/hermitix/auth/AuthEndpoints.java:32-50（17 条 router.* 注册）+ AuthServiceImpl.java:174-510（错误码/状态机/限流 TTL 语义）+ server-api Envelope.java:9-15 与 ErrorCode.java:5-16（Host 信封与状态映射）+ AuthPluginConfig.java:36-44（限流/TTL 默认值）；宿主错误出口 NettyHttpServer.java:109-114 实证无 Retry-After。旧客户端迁移追溯：hermitix-lobby/crates/hermit-client/src/lib.rs、hermitix-media/client/desktop/pc-windows/src/{auth.rs,api_client.rs}、hermitix-vision/client/desktop/pc-windows/src/{auth.rs,api_client.rs}。",
+  "generated_at": "2026-11-26",
+  "authority": "contract-authority=04-接口契约详设.md §1.6/§3.1；功能点权威=01-需求与功能点详设.md §4 + 04 §1.5 降级矩阵；endpoint×功能点映射以 04 §3 各域表（含功能点列）为权威。",
+  "status_semantics": "verified=服务端契约与该域功能点设计预期一致且无差异条目；diff=命中 04 §9 待盘点清单条目（diff_ids 非空，逐条对应）；gap=功能点需要但服务端契约未提供（01 §4 + 04 §1.5）。本域 gap=0：04 §1.5 六项缺失能力无一落在 auth。",
   "endpoint_count": 17,
+  "status_summary": {
+    "verified": 14,
+    "diff": 3,
+    "gap": 0
+  },
+  "doc_row_count_note": "04 §3.1 与门禁下限写 16 条，漏 AuthEndpoints.java:40 的 auto_login（与 login_remember 同一 handler）；本快照按源码实测 17 条。",
   "endpoints": [
     {
       "id": "AUTH-01",
-      "method": "POST",
       "path": "/api/auth/register",
+      "method": "POST",
       "response_form": "Host",
-      "entity_naming": "snake_case 请求体（username/password/email）；data.user 用 userId/username/email/status/roles",
+      "entity_naming": "snake_case 请求体 username/password/email；data.user 为 userId/username/email/status/roles",
       "error_codes": [
-        "400",
-        "403",
-        "409",
-        "422",
-        "429"
+        "BAD_REQUEST",
+        "FORBIDDEN",
+        "CONFLICT",
+        "VALIDATION",
+        "RATE_LIMITED"
       ],
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:32",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/lib.rs:149",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-8"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:55-60",
+      "service_ref": "AuthServiceImpl.java:174-196",
+      "auth_detail": "公开（无 Bearer）",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "register 限流 5 次/分/IP（CFG:43 register-rate-limit）与 login/pair 同走 RATE_LIMITED 缺失 Retry-After 路径，故同登 04§9-8。首用户得 admin（SVC:173）。"
     },
     {
       "id": "AUTH-02",
-      "method": "POST",
       "path": "/api/auth/login",
+      "method": "POST",
       "response_form": "Host",
-      "entity_naming": "snake_case 请求体（username/password/device/remember）；data 平铺 access/refresh/expires_in/token_type + data.user",
+      "entity_naming": "snake_case 请求体 username/password/device/remember；data 平铺 access/refresh/expires_in/token_type/remember + data.user",
       "error_codes": [
-        "400",
-        "401",
-        "403",
-        "422",
-        "429"
+        "BAD_REQUEST",
+        "UNAUTHORIZED",
+        "FORBIDDEN",
+        "VALIDATION",
+        "RATE_LIMITED"
       ],
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:33",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:72；hermitix-vision/client/desktop/pc-windows/src/auth.rs:10",
-      "diff_ids": [],
-      "status": "verified",
+      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/lib.rs:160",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-8"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:62-78",
+      "service_ref": "AuthServiceImpl.java:225-250",
+      "auth_detail": "公开（rememberToken 或 username+password 二选一）",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "login 限流 20 次/分/IP（CFG:42 login-rate-limit）。旧客户端 deviceName→device、tokenPair→平铺 token 的代差见 md OBS-01。"
     },
     {
       "id": "AUTH-03",
-      "method": "POST",
       "path": "/api/auth/refresh",
+      "method": "POST",
       "response_form": "Host",
-      "entity_naming": "snake_case 请求体（refresh 或 remember）；data 轮换后新 token 对",
+      "entity_naming": "snake_case 请求体 refresh 或 remember；data 为轮换后新 token 对",
       "error_codes": [
-        "400",
-        "401",
-        "422"
+        "BAD_REQUEST",
+        "UNAUTHORIZED",
+        "VALIDATION"
       ],
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:34",
       "legacy_client_ref": "hermitix-vision/client/desktop/pc-windows/src/auth.rs:33",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:91-105",
+      "service_ref": "AuthServiceImpl.java:266-296",
+      "auth_detail": "公开（body 带 refresh 或 remember）",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "单次轮换：旧 refresh 用后即废（SVC:285）。旧客户端发 refreshToken 恒 422（md OBS-01）。"
     },
     {
       "id": "AUTH-04",
-      "method": "POST",
       "path": "/api/auth/pair",
+      "method": "POST",
       "response_form": "Host",
-      "entity_naming": "snake_case（pair_id/qr_code_data/expires_in）；QR 内容 hermitix://pair/{id}/expires_in={ttl}",
+      "entity_naming": "snake_case pair_id/qr_code_data/expires_in；QR 负载 hermitix://pair/{id}/expires_in={ttl}",
       "error_codes": [
-        "429"
+        "RATE_LIMITED"
       ],
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:35",
       "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:13",
-      "diff_ids": [],
-      "status": "verified",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-8"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:180-187",
+      "service_ref": "AuthServiceImpl.java:413-424",
+      "auth_detail": "公开",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "pair 限流 10 次/分/IP（CFG:41 pair-rate-limit）；TTL 60s（CFG:39 pair-ttl-seconds）。"
     },
     {
       "id": "AUTH-05",
-      "method": "GET",
       "path": "/api/auth/pair/{id}",
+      "method": "GET",
       "response_form": "Host",
-      "entity_naming": "snake_case（status/access/refresh/expires_in/token_type）；三态 pending/bound/HTTP 410",
+      "entity_naming": "snake_case status/access/refresh/expires_in/token_type；pending|bound 二态，过期为 HTTP 410",
       "error_codes": [
-        "404",
-        "410"
+        "NOT_FOUND",
+        "GONE"
       ],
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:36",
       "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:51",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:189-200",
+      "service_ref": "AuthServiceImpl.java:426-440",
+      "auth_detail": "公开（pair_id 本身即信道）",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "过期显式 GONE(410)，不返回 status:expired（SVC:436/442/455）。"
     },
     {
       "id": "AUTH-06",
-      "method": "POST",
       "path": "/api/auth/pair/{id}/bind",
+      "method": "POST",
       "response_form": "Host",
       "entity_naming": "snake_case；data 为 tokenPayload（access/refresh/expires_in/token_type/user）",
       "error_codes": [
-        "401",
-        "404",
-        "409",
-        "410"
+        "UNAUTHORIZED",
+        "NOT_FOUND",
+        "CONFLICT",
+        "GONE"
       ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:38",
       "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:34",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:202-207",
+      "service_ref": "AuthServiceImpl.java:447-460",
+      "auth_detail": "Bearer（guard 中间件，取 principal.userId）",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "重复绑定→409（SVC:459）。旧客户端该函数为 #[allow(dead_code)] 预留位。"
     },
     {
       "id": "AUTH-07",
-      "method": "POST",
       "path": "/api/auth/login_remember",
+      "method": "POST",
       "response_form": "Host",
-      "entity_naming": "snake_case 请求体（remember：selector:validator）；data 为 tokenPayload",
+      "entity_naming": "snake_case 请求体 remember=selector:validator；data 为 tokenPayload",
       "error_codes": [
-        "401",
-        "422"
+        "UNAUTHORIZED",
+        "VALIDATION"
       ],
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:39",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:80-89",
+      "service_ref": "AuthServiceImpl.java:478-510",
+      "auth_detail": "公开（body 带 remember）",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "remember 30 天（CFG:44 remember-days）；用后轮换（SVC:500）。无旧客户端消费点（迁移追溯）。"
     },
     {
       "id": "AUTH-08",
-      "method": "POST",
       "path": "/api/auth/auto_login",
+      "method": "POST",
       "response_form": "Host",
-      "entity_naming": "与 login_remember 共用 handler（AuthEndpoints.java:40 注册同一函数）",
+      "entity_naming": "与 login_remember 完全同形（共用 handler）",
       "error_codes": [
-        "401",
-        "422"
+        "UNAUTHORIZED",
+        "VALIDATION"
       ],
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:40",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:80-89",
+      "service_ref": "AuthServiceImpl.java:478-510",
+      "auth_detail": "公开（body 带 remember）",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "与 AUTH-07 同一 handler 引用；注册行 :40 是 04 §3.1/门禁下限 16 条漏计的那一条。"
     },
     {
       "id": "AUTH-09",
-      "method": "POST",
       "path": "/api/auth/logout",
+      "method": "POST",
       "response_form": "Host",
-      "entity_naming": "snake_case（ok/userId）",
+      "entity_naming": "snake_case ok/userId",
       "error_codes": [
-        "401"
+        "UNAUTHORIZED"
       ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:42",
       "legacy_client_ref": "hermitix-vision/client/desktop/pc-windows/src/api_client.rs:441",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:107-112",
+      "service_ref": "AuthServiceImpl.java:140-168",
+      "auth_detail": "Bearer（Authorization 头须 Bearer 方案）",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "best-effort 吊销；旧客户端不校 code==ok（md OBS-04）。"
     },
     {
       "id": "AUTH-10",
-      "method": "POST",
       "path": "/api/auth/password",
+      "method": "POST",
       "response_form": "Host",
-      "entity_naming": "snake_case 请求体（oldPassword/newPassword）；data 仅 ok",
+      "entity_naming": "snake_case 请求体 oldPassword/newPassword；data 仅 ok",
       "error_codes": [
-        "401",
-        "422"
+        "UNAUTHORIZED",
+        "VALIDATION"
       ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:43",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-03"
+      ],
+      "handler_ref": "AuthEndpoints.java:114-119",
+      "service_ref": "AuthServiceImpl.java:314-323",
+      "auth_detail": "Bearer",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "新密码 6-128 位校验（SVC:329）。旧客户端无改密 UI（迁移追溯）。"
     },
     {
       "id": "AUTH-11",
-      "method": "GET",
       "path": "/api/auth/me",
+      "method": "GET",
       "response_form": "Host",
-      "entity_naming": "snake_case；data.user 含 roles（家长控制/管理入口判定源）",
+      "entity_naming": "snake_case；data.user 含 userId/username/email/status/roles",
       "error_codes": [
-        "401"
+        "UNAUTHORIZED"
       ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:44",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-03",
+        "COM-12"
+      ],
+      "handler_ref": "AuthEndpoints.java:121-125",
+      "service_ref": "AuthServiceImpl.java:138-148",
+      "auth_detail": "Bearer",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "roles 是家长控制/管理入口判定源（04 §3.1 功能点列 COM-12）。"
     },
     {
       "id": "AUTH-12",
-      "method": "GET",
       "path": "/api/auth/sessions",
+      "method": "GET",
       "response_form": "Host",
-      "entity_naming": "snake_case（sessions[]：id/device/createdAt/expiresAt/active）",
+      "entity_naming": "snake_case sessions[]：id/device/createdAt/expiresAt/active",
       "error_codes": [
-        "401"
+        "UNAUTHORIZED"
       ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:45",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:129-132",
+      "service_ref": "AuthServiceImpl.java:360-382",
+      "auth_detail": "Bearer",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "04 §3.1：真实设备列表唯一来源；/api/devices 为 stub。"
     },
     {
       "id": "AUTH-13",
-      "method": "DELETE",
       "path": "/api/auth/sessions",
+      "method": "DELETE",
       "response_form": "Host",
-      "entity_naming": "snake_case（ok）",
+      "entity_naming": "snake_case ok",
       "error_codes": [
-        "401"
+        "UNAUTHORIZED"
       ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:46",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:134-138",
+      "service_ref": "AuthServiceImpl.java:386-398",
+      "auth_detail": "Bearer",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "本会话一并失效。"
     },
     {
       "id": "AUTH-14",
-      "method": "DELETE",
       "path": "/api/auth/sessions/{id}",
+      "method": "DELETE",
       "response_form": "Host",
-      "entity_naming": "snake_case（ok）",
+      "entity_naming": "snake_case ok",
       "error_codes": [
-        "401",
-        "404"
+        "UNAUTHORIZED",
+        "NOT_FOUND"
       ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:47",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:140-147",
+      "service_ref": "AuthServiceImpl.java:386-398",
+      "auth_detail": "Bearer",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "非本人/不存在→404（SVC:451 notFound 同类语义）。"
     },
     {
       "id": "AUTH-15",
-      "method": "PUT",
       "path": "/api/auth/users/{id}/role",
+      "method": "PUT",
       "response_form": "Host",
-      "entity_naming": "snake_case 请求体（role）；data 仅 ok",
+      "entity_naming": "snake_case 请求体 role；data 仅 ok",
       "error_codes": [
-        "401",
-        "403",
-        "404",
-        "422"
+        "UNAUTHORIZED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "VALIDATION"
       ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:48",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-12"
+      ],
+      "handler_ref": "AuthEndpoints.java:151-157",
+      "service_ref": "AuthServiceImpl.java:344-360",
+      "auth_detail": "Bearer + requirePermission(auth:user:manage)",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "角色不存在→422（SVC:357）。lobby-plugin 有同后缀重复路由（LobbyEndpoints.java:100），LOBBY-D08。"
     },
     {
       "id": "AUTH-16",
-      "method": "PUT",
       "path": "/api/auth/users/{id}/disabled",
+      "method": "PUT",
       "response_form": "Host",
-      "entity_naming": "snake_case 请求体（disabled：bool 或可解析串）；data 仅 ok",
+      "entity_naming": "snake_case 请求体 disabled（bool 或可解析串）；data 仅 ok",
       "error_codes": [
-        "401",
-        "403",
-        "404"
+        "UNAUTHORIZED",
+        "FORBIDDEN",
+        "NOT_FOUND"
       ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:49",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-12"
+      ],
+      "handler_ref": "AuthEndpoints.java:159-168",
+      "service_ref": "AuthServiceImpl.java:384",
+      "auth_detail": "Bearer + requirePermission(auth:user:manage)",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "lobby-plugin 同后缀重复路由（LobbyEndpoints.java:101），LOBBY-D08。"
     },
     {
       "id": "AUTH-17",
-      "method": "POST",
       "path": "/api/auth/users/{id}/reset-password",
+      "method": "POST",
       "response_form": "Host",
-      "entity_naming": "snake_case 请求体（newPassword）；data 仅 ok",
+      "entity_naming": "snake_case 请求体 newPassword；data 仅 ok",
       "error_codes": [
-        "401",
-        "403",
-        "404",
-        "422"
+        "UNAUTHORIZED",
+        "FORBIDDEN",
+        "NOT_FOUND",
+        "VALIDATION"
       ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:50",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-01",
+        "COM-12"
+      ],
+      "handler_ref": "AuthEndpoints.java:170-176",
+      "service_ref": "AuthServiceImpl.java:329-339",
+      "auth_detail": "Bearer + requirePermission(auth:user:manage)",
       "sample_status": "pending-live-capture",
       "sample_request": null,
-      "sample_response": null
+      "sample_response": null,
+      "notes": "auth 读 newPassword，lobby-plugin 同后缀读 password（LobbyEndpoints.java:102），LOBBY-D08。"
     }
   ]
 }

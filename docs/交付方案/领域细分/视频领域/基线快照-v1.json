@@ -2,721 +2,1177 @@
   "version": "1",
   "domain": "media",
   "domain_dir": "视频领域",
-  "generated_at": "2026-11-26T03:20:59+0800",
-  "baseline_source": "hermitix-media/server/src/main/java/com/bb_docs/hermitix/media/net/HttpRouter.java（39 条路由实测）+ hermitix-htpc-server/contracts/media-contract-baseline.txt（冻结基线 42 条，3 条未实现按 gap 收口）",
   "envelope": "Raw",
-  "endpoint_count": 42,
+  "baseline_source": "L2 实测：hermitix-htpc-server/plugins/media/src/main/java/com/bb_docs/hermitix/media/MediaEndpoints.java:68-114（34 条 router.* 注册）+ MediaReply.java:11-16,53-79（Raw 平铺信封与 {code,message} 错误码）+ AuthFlow.java:32-49（Bearer 或 ?token= 双通道 guard）+ RangeSpec.java（Range 语法）+ service/StorageService.java（presignGet TTL）；L1 冻结基线 hermitix-htpc-server/contracts/media-contract-baseline.txt 行 4-45（42 条，与 L2 双向 diff 见 md §3 D-MEDIA-01）。旧客户端迁移追溯：hermitix-media/client/desktop/pc-windows/src/{auth.rs,api_client.rs,library.rs,transcode.rs}。",
+  "generated_at": "2026-11-26",
+  "authority": "服务端契约事实一律取 merged host L2（MediaEndpoints.java）；旧独立服务端 hermitix-media/server/.../HttpRouter.java 仅作迁移追溯素材。功能点权威=01-需求与功能点详设.md §4.2 + 04 §1.5 降级矩阵；endpoint×功能点映射以 04 §3 各域表（含功能点列）为权威。",
+  "status_semantics": "verified=服务端契约与该域功能点设计预期一致且无差异条目；diff=命中 04 §9 差异条目（diff_ids 非空，逐条对应）；gap=功能点需要但服务端契约未提供（01 §4 + 04 §1.5）。本批 0 gap。",
+  "row_composition": "43 = L2 实测 34（含 L1 无的 GET /favicon.svg）+ auth 兼容组 9（已迁 auth-plugin，按裁决留本域表）；门禁下限 42。",
+  "endpoint_count": 43,
+  "status_summary": {
+    "verified": 24,
+    "diff": 19,
+    "gap": 0
+  },
   "endpoints": [
     {
       "id": "MEDIA-01",
-      "method": "GET",
       "path": "/",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "内置播放页 HTML（WebPage.index()）",
-      "error_codes": ["404"],
+      "live_response_form": "Raw",
+      "entity_naming": "内置播放页 HTML（WebResources.index() 裸字节）",
+      "error_codes": [
+        "404"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:103-105",
+      "server_ref": "MediaEndpoints.java:70",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "—（浏览器内置页）"
+      ],
+      "handler_ref": "MediaEndpoints.java:118-122",
+      "notes": "WebResources.index() 为空时 404；非 JSON 契约面。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-02",
-      "method": "GET",
       "path": "/index.html",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "内置播放页 HTML（同上入口）",
-      "error_codes": ["404"],
+      "live_response_form": "Raw",
+      "entity_naming": "内置播放页 HTML（同上入口别名）",
+      "error_codes": [
+        "404"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:103-105",
+      "server_ref": "MediaEndpoints.java:71",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "—（浏览器内置页）"
+      ],
+      "handler_ref": "MediaEndpoints.java:118-122",
+      "notes": "与 `/` 同 handler。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-03",
-      "method": "GET",
       "path": "/static/hls.min.js",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "离线托管 hls.js（未放置回落 CDN）",
-      "error_codes": ["404"],
+      "live_response_form": "Raw",
+      "entity_naming": "离线托管 hls.min.js（application/javascript 裸字节）",
+      "error_codes": [
+        "404"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:107-109",
+      "server_ref": "MediaEndpoints.java:72",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-11/MED-12（HLS 播放底座）"
+      ],
+      "handler_ref": "MediaEndpoints.java:124-128",
+      "notes": "HLS 转码产物播放的前端库；资源缺失回落 404。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-04",
+      "path": "/favicon.svg",
       "method": "GET",
-      "path": "/api/discover",
       "response_form": "Raw",
-      "entity_naming": "snake_case（service/version/api/storage）",
-      "error_codes": ["404"],
+      "live_response_form": "Raw",
+      "entity_naming": "MediaReply.notFound（占位，压制 404 探针噪音）",
+      "error_codes": [
+        "404"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:110-116",
+      "server_ref": "MediaEndpoints.java:75",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "—（浏览器资产）"
+      ],
+      "handler_ref": "MediaEndpoints.java:75",
+      "notes": "**L1 冻结基线无此路由**（L2 新增，见 §3 基线双向 diff D-MEDIA-01）。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-05",
+      "path": "/api/discover",
       "method": "GET",
-      "path": "/api/health",
       "response_form": "Raw",
-      "entity_naming": "snake_case（status/media/categories/activeTranscodeJobs/tmdbConfigured）",
-      "error_codes": ["404"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case（service/version/api/storage.endpoint/storage.bucket）",
+      "error_codes": [
+        "404"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:157-159",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
+      "server_ref": "MediaEndpoints.java:73",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:51",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-16",
+        "COM-02"
+      ],
+      "handler_ref": "MediaEndpoints.java:130-140",
+      "notes": "04 §1.4：capabilities 改从 mDNS TXT + plugins 清单读，参考稿 capabilities 数组作废。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-06",
-      "method": "POST",
-      "path": "/api/auth/pair",
+      "path": "/api/health",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "snake_case（pair_id/qr_code_data/expires_in）",
-      "error_codes": ["429"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case（status/service/storage）",
+      "error_codes": [
+        "404"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:251-260",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:13",
-      "diff_ids": [],
+      "server_ref": "MediaEndpoints.java:74",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:109",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-02"
+      ],
+      "handler_ref": "MediaEndpoints.java:142-149",
+      "notes": "探测顺序 /healthz → /api/health（04 §3.3）。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-07",
-      "method": "GET",
-      "path": "/api/auth/pair/{id}",
+      "path": "/api/auth/pair",
+      "method": "POST",
       "response_form": "Raw",
-      "entity_naming": "snake_case（status/access_token）；pending/bound 两态",
-      "error_codes": ["410"],
+      "live_response_form": "Host",
+      "entity_naming": "snake_case（pair_id/qr_code_data/expires_in）；QR 负载 hermitix://pair/{id}/expires_in={ttl}",
+      "error_codes": [
+        "RATE_LIMITED"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:129-131",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:51",
-      "diff_ids": [],
-      "status": "verified",
+      "server_ref": "MediaEndpoints.java:35",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:13",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-12"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:35",
+      "notes": "auth 兼容组：L1 基线内由旧 media 服务端自实现（Raw 平铺）；L2 已迁 auth-plugin（Host 信封），本体见 通用基础 批次。MediaEndpoints.java:35 为 merged media-plugin 侧对照注册位。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-08",
-      "method": "POST",
-      "path": "/api/auth/pair/{id}/bind",
+      "path": "/api/auth/pair/{id}",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "snake_case（access_token/expires_in_days）",
-      "error_codes": ["410", "429"],
+      "live_response_form": "Host",
+      "entity_naming": "snake_case（status/access/refresh/expires_in/token_type）；pending|bound 二态",
+      "error_codes": [
+        "NOT_FOUND",
+        "GONE"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:261-271",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:34",
-      "diff_ids": [],
-      "status": "verified",
+      "server_ref": "MediaEndpoints.java:36",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:51",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-12"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:36",
+      "notes": "auth 兼容组：L1 基线内由旧 media 服务端自实现（Raw 平铺）；L2 已迁 auth-plugin（Host 信封），本体见 通用基础 批次。MediaEndpoints.java:36 为 merged media-plugin 侧对照注册位。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-09",
+      "path": "/api/auth/pair/{id}/bind",
       "method": "POST",
-      "path": "/api/auth/register",
       "response_form": "Raw",
-      "entity_naming": "snake_case（user_id/username）",
-      "error_codes": ["400", "409"],
-      "auth": "None",
+      "live_response_form": "Host",
+      "entity_naming": "snake_case；data 为 tokenPayload（access/refresh/expires_in/token_type/user）",
+      "error_codes": [
+        "UNAUTHORIZED",
+        "NOT_FOUND",
+        "CONFLICT",
+        "GONE"
+      ],
+      "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:445-481",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "server_ref": "MediaEndpoints.java:38",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:34",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-12"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:38",
+      "notes": "auth 兼容组：L1 基线内由旧 media 服务端自实现（Raw 平铺）；L2 已迁 auth-plugin（Host 信封），本体见 通用基础 批次。MediaEndpoints.java:38 为 merged media-plugin 侧对照注册位。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-10",
+      "path": "/api/auth/register",
       "method": "POST",
-      "path": "/api/auth/login",
       "response_form": "Raw",
-      "entity_naming": "snake_case（access_token/token_type/expires_in）",
-      "error_codes": ["400", "401"],
+      "live_response_form": "Host",
+      "entity_naming": "snake_case 请求体 username/password/email；data.user 为 userId/username/email/status/roles",
+      "error_codes": [
+        "BAD_REQUEST",
+        "FORBIDDEN",
+        "CONFLICT",
+        "VALIDATION",
+        "RATE_LIMITED"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:335-349",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:72",
-      "diff_ids": [],
-      "status": "verified",
+      "server_ref": "MediaEndpoints.java:32",
+      "legacy_client_ref": "—",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-12"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:32",
+      "notes": "auth 兼容组：L1 基线内由旧 media 服务端自实现（Raw 平铺）；L2 已迁 auth-plugin（Host 信封），本体见 通用基础 批次。MediaEndpoints.java:32 为 merged media-plugin 侧对照注册位。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-11",
+      "path": "/api/auth/login",
       "method": "POST",
-      "path": "/api/auth/login_remember",
       "response_form": "Raw",
-      "entity_naming": "snake_case（access_token/remember_token/token_type/expires_in）",
-      "error_codes": ["400", "401"],
+      "live_response_form": "Host",
+      "entity_naming": "snake_case 请求体 username/password/device/remember；data 平铺 access/refresh/expires_in/token_type + data.user",
+      "error_codes": [
+        "BAD_REQUEST",
+        "UNAUTHORIZED",
+        "FORBIDDEN",
+        "VALIDATION",
+        "RATE_LIMITED"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:351-370",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "server_ref": "MediaEndpoints.java:33",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:72",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-12"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:33",
+      "notes": "auth 兼容组：L1 基线内由旧 media 服务端自实现（Raw 平铺）；L2 已迁 auth-plugin（Host 信封），本体见 通用基础 批次。MediaEndpoints.java:33 为 merged media-plugin 侧对照注册位。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-12",
+      "path": "/api/auth/login_remember",
       "method": "POST",
-      "path": "/api/auth/refresh",
       "response_form": "Raw",
-      "entity_naming": "snake_case（access_token/token_type/expires_in；remember_token 换取）",
-      "error_codes": ["400", "401"],
+      "live_response_form": "Host",
+      "entity_naming": "snake_case 请求体 remember=selector:validator；data 为 tokenPayload",
+      "error_codes": [
+        "UNAUTHORIZED",
+        "VALIDATION"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:372-385",
+      "server_ref": "MediaEndpoints.java:39",
       "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-12"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:39",
+      "notes": "auth 兼容组：L1 基线内由旧 media 服务端自实现（Raw 平铺）；L2 已迁 auth-plugin（Host 信封），本体见 通用基础 批次。MediaEndpoints.java:39 为 merged media-plugin 侧对照注册位。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-13",
+      "path": "/api/auth/refresh",
       "method": "POST",
-      "path": "/api/auth/logout",
       "response_form": "Raw",
-      "entity_naming": "snake_case（status；body token 或 Header/Cookie 双通道）",
-      "error_codes": ["200"],
+      "live_response_form": "Host",
+      "entity_naming": "snake_case 请求体 refresh 或 remember；data 为轮换后新 token 对",
+      "error_codes": [
+        "BAD_REQUEST",
+        "UNAUTHORIZED",
+        "VALIDATION"
+      ],
       "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:387-417",
+      "server_ref": "MediaEndpoints.java:34",
       "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-12"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:34",
+      "notes": "auth 兼容组：L1 基线内由旧 media 服务端自实现（Raw 平铺）；L2 已迁 auth-plugin（Host 信封），本体见 通用基础 批次。MediaEndpoints.java:34 为 merged media-plugin 侧对照注册位。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-14",
+      "path": "/api/auth/logout",
       "method": "POST",
-      "path": "/api/auth/auto_login",
       "response_form": "Raw",
-      "entity_naming": "snake_case（access_token/token_type/expires_in；Cookie/body remember_token）",
-      "error_codes": ["401"],
-      "auth": "None",
+      "live_response_form": "Host",
+      "entity_naming": "snake_case ok/userId",
+      "error_codes": [
+        "UNAUTHORIZED"
+      ],
+      "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:419-443",
+      "server_ref": "MediaEndpoints.java:42",
       "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-12"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:42",
+      "notes": "auth 兼容组：L1 基线内由旧 media 服务端自实现（Raw 平铺）；L2 已迁 auth-plugin（Host 信封），本体见 通用基础 批次。MediaEndpoints.java:42 为 merged media-plugin 侧对照注册位。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-15",
-      "method": "GET",
-      "path": "/api/libraries",
+      "path": "/api/auth/auto_login",
+      "method": "POST",
       "response_form": "Raw",
-      "entity_naming": "MediaLibrary 实体平铺（snake_case 字段）",
-      "error_codes": ["401"],
-      "auth": "Bearer",
+      "live_response_form": "Host",
+      "entity_naming": "与 login_remember 完全同形（共用 handler）",
+      "error_codes": [
+        "UNAUTHORIZED",
+        "VALIDATION"
+      ],
+      "auth": "None",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:120-122",
+      "server_ref": "MediaEndpoints.java:40",
       "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-12"
+      ],
+      "functional_points": [
+        "COM-01"
+      ],
+      "handler_ref": "AuthEndpoints.java:40",
+      "notes": "auth 兼容组：L1 基线内由旧 media 服务端自实现（Raw 平铺）；L2 已迁 auth-plugin（Host 信封），本体见 通用基础 批次。MediaEndpoints.java:40 为 merged media-plugin 侧对照注册位。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-16",
-      "method": "POST",
       "path": "/api/libraries",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "MediaLibrary 实体平铺",
-      "error_codes": ["400", "401"],
+      "live_response_form": "Raw",
+      "entity_naming": "MediaLibrary 实体平铺（数组直出，无信封）",
+      "error_codes": [
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:278-280",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
+      "server_ref": "MediaEndpoints.java:80",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:194",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-01"
+      ],
+      "handler_ref": "MediaEndpoints.java:153-155",
+      "notes": "整表返回，无分页参数。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-17",
+      "path": "/api/libraries",
       "method": "POST",
-      "path": "/api/libraries/{id}/scan",
       "response_form": "Raw",
-      "entity_naming": "snake_case（status/library_id/prefix/scanned/added/refreshed/skipped）",
-      "error_codes": ["404", "503"],
+      "live_response_form": "Raw",
+      "entity_naming": "MediaLibrary 实体平铺（201）",
+      "error_codes": [
+        "400",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:287-289",
+      "server_ref": "MediaEndpoints.java:81",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-01"
+      ],
+      "handler_ref": "MediaEndpoints.java:157-167",
+      "notes": "body name/type/storage_path；userId 取 Principal。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-18",
-      "method": "GET",
-      "path": "/api/media",
+      "path": "/api/libraries/{id}/scan",
+      "method": "POST",
       "response_form": "Raw",
-      "entity_naming": "MediaItem 列表平铺（page/size/total/items）",
-      "error_codes": ["401"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case（prefix/scanned/added/refreshed/skipped）",
+      "error_codes": [
+        "404",
+        "503"
+      ],
       "auth": "Bearer",
-      "pagination": "page",
-      "server_ref": "HttpRouter.java:123-125",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
+      "pagination": "none",
+      "server_ref": "MediaEndpoints.java:82",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:229",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-02"
+      ],
+      "handler_ref": "MediaEndpoints.java:169-181",
+      "notes": "同步扫描，扫完返回计数；body 可带 prefix。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-19",
-      "method": "POST",
       "path": "/api/media",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "MediaItem 实体平铺",
-      "error_codes": ["400", "409"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case 分页信封 page/size/total/items（MediaItem 平铺）",
+      "error_codes": [
+        "401"
+      ],
       "auth": "Bearer",
-      "pagination": "none",
-      "server_ref": "HttpRouter.java:272-274",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
+      "pagination": "page",
+      "server_ref": "MediaEndpoints.java:84",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:299",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-01"
+      ],
+      "handler_ref": "MediaEndpoints.java:185-211",
+      "notes": "**page+size**（非 limit+offset）：size 默认 50、page 默认 1（MediaEndpoints.java:186-188）；非数字静默回落默认值，不报 400。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-20",
+      "path": "/api/media",
       "method": "POST",
-      "path": "/api/media/upload-url",
       "response_form": "Raw",
-      "entity_naming": "预签名上传 URL（冻结基线要求）",
-      "error_codes": [],
+      "live_response_form": "Raw",
+      "entity_naming": "MediaItem 实体平铺（201）",
+      "error_codes": [
+        "400",
+        "409"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:53-77",
+      "server_ref": "MediaEndpoints.java:85",
       "legacy_client_ref": "—",
+      "status": "verified",
       "diff_ids": [],
-      "status": "gap",
+      "functional_points": [
+        "MED-02"
+      ],
+      "handler_ref": "MediaEndpoints.java:289-313",
+      "notes": "body object_key/library_id/file_path/title/file_size；object_key 重复→ 409。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-21",
+      "path": "/api/media/upload-url",
       "method": "POST",
-      "path": "/api/media/upload",
       "response_form": "Raw",
-      "entity_naming": "服务端代理上传（冻结基线要求）",
-      "error_codes": [],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case（object_key/url/expires_in）",
+      "error_codes": [
+        "400",
+        "409"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:53-77",
+      "server_ref": "MediaEndpoints.java:87",
       "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "gap",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-16"
+      ],
+      "functional_points": [
+        "MED-02"
+      ],
+      "handler_ref": "MediaEndpoints.java:214-245",
+      "notes": "客户端拿 PUT 预签名直传对象存储；object_key 限 media/ 前缀、>2GB 拒 400。§9-16：media upload-url 与 vision/books 上传的字段名/多部分形态并列待盘点。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-22",
-      "method": "GET",
-      "path": "/api/media/{id}",
+      "path": "/api/media/upload",
+      "method": "POST",
       "response_form": "Raw",
-      "entity_naming": "MediaItem 实体平铺",
-      "error_codes": ["401", "404"],
+      "live_response_form": "Raw",
+      "entity_naming": "MediaItem 实体平铺（201）",
+      "error_codes": [
+        "400",
+        "409"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:138-142",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "server_ref": "MediaEndpoints.java:89",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:202",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-16"
+      ],
+      "functional_points": [
+        "MED-02"
+      ],
+      "handler_ref": "MediaEndpoints.java:248-287",
+      "notes": "**query 传参 + raw octet-stream body**（非 multipart）：object_key/title/content_type 走 query，body 为文件字节；重复 object_key→ 409。§9-16 同条待盘点。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-23",
-      "method": "PUT",
       "path": "/api/media/{id}",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "MediaItem 实体平铺（title_raw/category_id 局部更新）",
-      "error_codes": ["400", "404"],
+      "live_response_form": "Raw",
+      "entity_naming": "MediaItem 实体平铺",
+      "error_codes": [
+        "401",
+        "404"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:680-706",
+      "server_ref": "MediaEndpoints.java:90",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-01",
+        "MED-13"
+      ],
+      "handler_ref": "MediaEndpoints.java:315-322",
+      "notes": "404「媒体不存在」。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-24",
-      "method": "DELETE",
       "path": "/api/media/{id}",
+      "method": "PUT",
       "response_form": "Raw",
-      "entity_naming": "snake_case（status/media_id/object_purged；purge_object 可选清对象）",
-      "error_codes": ["401", "404"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case 状态对象 status=updated/media_id",
+      "error_codes": [
+        "400",
+        "404"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:731-751",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
+      "server_ref": "MediaEndpoints.java:91",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:183",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-03"
+      ],
+      "handler_ref": "MediaEndpoints.java:324-339",
+      "notes": "**局部更新只认 title/category_id 两字段**（MediaEndpoints.java:332-333），其余元数据不生效；返回状态对象而非实体（订正 04 §4.1 旧表述）。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-25",
-      "method": "POST",
-      "path": "/api/media/{id}/play",
+      "path": "/api/media/{id}",
+      "method": "DELETE",
       "response_form": "Raw",
-      "entity_naming": "snake_case（media_id/object_key/size/url/proxy_url/expires_at）",
-      "error_codes": ["401", "404"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case（status=deleted/media_id/purged）",
+      "error_codes": [
+        "401",
+        "404",
+        "403"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:281-283",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
+      "server_ref": "MediaEndpoints.java:92",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:167",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-03"
+      ],
+      "handler_ref": "MediaEndpoints.java:341-366",
+      "notes": "归属者或 admin 才可删（canDelete :369-378）→ 否则 403；?purge_object=true 才删真实对象与转码产物。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-26",
-      "method": "GET",
-      "path": "/api/media/{id}/stream",
+      "path": "/api/media/{id}/play",
+      "method": "POST",
       "response_form": "Raw",
-      "entity_naming": "二进制视频流（Accept-Ranges/Content-Range/Content-Type）",
-      "error_codes": ["401", "404", "416"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case（media_id/object_key/url/proxy_url/expires_at + transcode_available/transcode_profile）",
+      "error_codes": [
+        "401",
+        "404"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:132-134",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "server_ref": "MediaEndpoints.java:93",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:60",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-13"
+      ],
+      "functional_points": [
+        "MED-11/MED-12/MED-21"
+      ],
+      "handler_ref": "MediaEndpoints.java:380-407",
+      "notes": "预签名直链 + 服务端代理；mpv 无法带 Bearer→ proxy_url 拼 ?token=（AuthFlow.java:40-46）。§9-13：presign TTL 与过期重取握手待联调实证。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-27",
+      "path": "/api/media/{id}/stream",
       "method": "GET",
-      "path": "/api/media/{id}/metadata",
       "response_form": "Raw",
-      "entity_naming": "snake_case（found/metadata 或 item_id/found=false）",
-      "error_codes": ["401"],
+      "live_response_form": "Raw",
+      "entity_naming": "二进制流（Accept-Ranges/Content-Range/Content-Type/Content-Length）",
+      "error_codes": [
+        "401",
+        "404",
+        "416",
+        "400"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:135-137",
+      "server_ref": "MediaEndpoints.java:94",
       "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-13"
+      ],
+      "functional_points": [
+        "MED-11"
+      ],
+      "handler_ref": "MediaEndpoints.java:409-499",
+      "notes": "Range 全语法（RangeSpec）+ HLS 转码产物（?profile= 回写 m3u8、?seg= 中转分片）；?seg= 禁目录穿越→ 400。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-28",
-      "method": "POST",
-      "path": "/api/media/{id}/metadata/refresh",
+      "path": "/api/media/{id}/metadata",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "snake_case（item_id/updated/metadata/reason）",
-      "error_codes": ["401", "404", "503"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case 包装（found/metadata）",
+      "error_codes": [
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:284-286",
+      "server_ref": "MediaEndpoints.java:95",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-02"
+      ],
+      "handler_ref": "MediaEndpoints.java:503-509",
+      "notes": "found=false 时 metadata=null。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-29",
-      "method": "GET",
-      "path": "/api/categories",
+      "path": "/api/media/{id}/metadata/refresh",
+      "method": "POST",
       "response_form": "Raw",
-      "entity_naming": "Category 实体平铺",
-      "error_codes": ["401"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case（media_id/configured/found/metadata）",
+      "error_codes": [
+        "401",
+        "404",
+        "502"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:117-119",
+      "server_ref": "MediaEndpoints.java:96",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-02"
+      ],
+      "handler_ref": "MediaEndpoints.java:511-527",
+      "notes": "body 可带 q 覆盖刮削关键词，缺省取 titleRaw；TMDB 未配置→ configured=false。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-30",
-      "method": "POST",
       "path": "/api/categories",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "Category 实体平铺",
-      "error_codes": ["400", "401"],
+      "live_response_form": "Raw",
+      "entity_naming": "Category 实体平铺数组（子树计数已合入 item_count）",
+      "error_codes": [
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:275-277",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
+      "server_ref": "MediaEndpoints.java:98",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:140",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-03"
+      ],
+      "handler_ref": "MediaEndpoints.java:529-537",
+      "notes": "父分类 item_count 含全部子孙（subtreeCounts :566-595）。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-31",
-      "method": "PUT",
-      "path": "/api/categories/{id}",
+      "path": "/api/categories",
+      "method": "POST",
       "response_form": "Raw",
-      "entity_naming": "Category 实体平铺（冻结基线要求）",
-      "error_codes": [],
+      "live_response_form": "Raw",
+      "entity_naming": "Category 实体平铺（201）",
+      "error_codes": [
+        "400",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:659-706",
-      "legacy_client_ref": "—",
+      "server_ref": "MediaEndpoints.java:99",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:163",
+      "status": "verified",
       "diff_ids": [],
-      "status": "gap",
+      "functional_points": [
+        "MED-03"
+      ],
+      "handler_ref": "MediaEndpoints.java:597-605",
+      "notes": "body name/parent_id。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-32",
-      "method": "DELETE",
       "path": "/api/categories/{id}",
+      "method": "PUT",
       "response_form": "Raw",
-      "entity_naming": "204 空响应（先解除媒体条目归属）",
-      "error_codes": ["401", "404"],
+      "live_response_form": "Raw",
+      "entity_naming": "Category 实体平铺（200 更新后实体）",
+      "error_codes": [
+        "400",
+        "401",
+        "404"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:721-730",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
+      "server_ref": "MediaEndpoints.java:101",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:277",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-03"
+      ],
+      "handler_ref": "MediaEndpoints.java:618-634",
+      "notes": "name 空串→ 400；返回更新后实体而非 {ok}。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-33",
-      "method": "GET",
-      "path": "/api/transcode/profiles",
+      "path": "/api/categories/{id}",
+      "method": "DELETE",
       "response_form": "Raw",
-      "entity_naming": "TranscodeProfile 列表平铺",
-      "error_codes": ["401"],
+      "live_response_form": "Raw",
+      "entity_naming": "204 空响应（无 body）",
+      "error_codes": [
+        "401",
+        "404"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:144-146",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
+      "server_ref": "MediaEndpoints.java:100",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:176",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-03"
+      ],
+      "handler_ref": "MediaEndpoints.java:607-616",
+      "notes": "先清 MediaItem.category_id 再删分类；**204 无响应体**（非 {ok}）。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-34",
-      "method": "POST",
       "path": "/api/transcode/profiles",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "TranscodeProfile 实体平铺",
-      "error_codes": ["400", "409"],
+      "live_response_form": "Raw",
+      "entity_naming": "TranscodeProfile 列表平铺",
+      "error_codes": [
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:291-309",
+      "server_ref": "MediaEndpoints.java:103",
       "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-4"
+      ],
+      "functional_points": [
+        "MED-23"
+      ],
+      "handler_ref": "MediaEndpoints.java:636-638",
+      "notes": "§9-4：MED-23 档位归属（服务端 vs 客户端）未裁，决定 profile CRUD UI 做不做。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-35",
-      "method": "PUT",
-      "path": "/api/transcode/profiles/{id}",
+      "path": "/api/transcode/profiles",
+      "method": "POST",
       "response_form": "Raw",
-      "entity_naming": "TranscodeProfile 实体平铺（args/container_args/output_path）",
-      "error_codes": ["400", "404"],
+      "live_response_form": "Raw",
+      "entity_naming": "TranscodeProfile 实体平铺（201）",
+      "error_codes": [
+        "400",
+        "409",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:662-679",
+      "server_ref": "MediaEndpoints.java:104",
       "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-4"
+      ],
+      "functional_points": [
+        "MED-23"
+      ],
+      "handler_ref": "MediaEndpoints.java:640-649",
+      "notes": "body name/type/args/container_args/output_path；重名或类型无效→ 409。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-36",
-      "method": "DELETE",
       "path": "/api/transcode/profiles/{id}",
+      "method": "PUT",
       "response_form": "Raw",
-      "entity_naming": "204 空响应（内置 profile 拒删）",
-      "error_codes": ["401", "404", "409"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case 状态对象 status=updated/id",
+      "error_codes": [
+        "400",
+        "404",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:711-720",
+      "server_ref": "MediaEndpoints.java:105",
       "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-4"
+      ],
+      "functional_points": [
+        "MED-23"
+      ],
+      "handler_ref": "MediaEndpoints.java:651-668",
+      "notes": "只更新 args/container_args/output_path；内置 profile 可调参。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-37",
-      "method": "POST",
-      "path": "/api/transcode",
+      "path": "/api/transcode/profiles/{id}",
+      "method": "DELETE",
       "response_form": "Raw",
-      "entity_naming": "snake_case（task_id/profile）",
-      "error_codes": ["400", "404"],
+      "live_response_form": "Raw",
+      "entity_naming": "204 空响应（无 body）",
+      "error_codes": [
+        "401",
+        "404",
+        "400"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:310-325",
+      "server_ref": "MediaEndpoints.java:106",
       "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-4"
+      ],
+      "functional_points": [
+        "MED-23"
+      ],
+      "handler_ref": "MediaEndpoints.java:670-683",
+      "notes": "内置 profile 拒删→ 400。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-38",
-      "method": "GET",
-      "path": "/api/transcode/{taskId}",
+      "path": "/api/transcode",
+      "method": "POST",
       "response_form": "Raw",
-      "entity_naming": "TranscodeTask 实体平铺",
-      "error_codes": ["401", "404"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case（task_id/profile/status，201）",
+      "error_codes": [
+        "400",
+        "404",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:147-151",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
+      "server_ref": "MediaEndpoints.java:107",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/transcode.rs:24",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-21"
+      ],
+      "handler_ref": "MediaEndpoints.java:685-706",
+      "notes": "**body 字段为 item_id + profile**（订正 04 §4.1 旧表述 media_id/profile_id）；profile 缺省 universal-mp4。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-39",
+      "path": "/api/transcode/{taskId}",
       "method": "GET",
-      "path": "/api/metadata/search",
       "response_form": "Raw",
-      "entity_naming": "snake_case（results/configured，未配置 TMDB 时空结果）",
-      "error_codes": ["400", "401"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case（task_id/item_id/profile/status/progress/output_key/error_msg）",
+      "error_codes": [
+        "401",
+        "404"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:126-128",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
+      "server_ref": "MediaEndpoints.java:108",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/transcode.rs:39",
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-21"
+      ],
+      "handler_ref": "MediaEndpoints.java:708-723",
+      "notes": "进度轮询对象；无 eta 字段（订正 04 §4.1 旧表述 eta_sec）。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-40",
-      "method": "POST",
-      "path": "/api/playback/record",
+      "path": "/api/metadata/search",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "PlaybackRecord 实体平铺（position_seconds/duration_seconds）",
-      "error_codes": ["400", "401"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case 包装（configured/found/result）",
+      "error_codes": [
+        "400",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:326-328",
+      "server_ref": "MediaEndpoints.java:110",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "MED-02"
+      ],
+      "handler_ref": "MediaEndpoints.java:725-737",
+      "notes": "q 必填→ 空则 400。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-41",
-      "method": "GET",
-      "path": "/api/playback/history",
+      "path": "/api/playback/record",
+      "method": "POST",
       "response_form": "Raw",
-      "entity_naming": "PlaybackRecord 列表（user_id/limit 查询参数）",
-      "error_codes": ["401"],
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case 状态对象 status=ok/media_id",
+      "error_codes": [
+        "400",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:152-156",
-      "legacy_client_ref": "—",
-      "diff_ids": [],
-      "status": "verified",
+      "server_ref": "MediaEndpoints.java:111",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:94",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-6"
+      ],
+      "functional_points": [
+        "MED-04"
+      ],
+      "handler_ref": "MediaEndpoints.java:739-756",
+      "notes": "**双命名兼容 media_id / item_id**（:741-744）；upsert 唯一键 user+item。§9-6：是否加 device 维度待裁。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
     },
     {
       "id": "MEDIA-42",
-      "method": "POST",
-      "path": "/api/feedback",
+      "path": "/api/playback/history",
+      "method": "GET",
       "response_form": "Raw",
-      "entity_naming": "snake_case（status；内容落日志）",
-      "error_codes": ["200"],
+      "live_response_form": "Raw",
+      "entity_naming": "PlaybackRecord 列表平铺（数组直出）",
+      "error_codes": [
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "HttpRouter.java:329-333",
+      "server_ref": "MediaEndpoints.java:112",
+      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:119",
+      "status": "diff",
+      "diff_ids": [
+        "04§9-6"
+      ],
+      "functional_points": [
+        "MED-24"
+      ],
+      "handler_ref": "MediaEndpoints.java:758-761",
+      "notes": "**limit 语义（默认 50）而非 page+size**——与 /api/media 分页口径不一致（域内双轨）；§9-6 同条。",
+      "sample_status": "pending-live-capture",
+      "sample_request": null,
+      "sample_response": null
+    },
+    {
+      "id": "MEDIA-43",
+      "path": "/api/feedback",
+      "method": "POST",
+      "response_form": "Raw",
+      "live_response_form": "Raw",
+      "entity_naming": "snake_case 状态对象 status=received",
+      "error_codes": [
+        "400",
+        "401"
+      ],
+      "auth": "Bearer",
+      "pagination": "none",
+      "server_ref": "MediaEndpoints.java:113",
       "legacy_client_ref": "—",
-      "diff_ids": [],
       "status": "verified",
+      "diff_ids": [],
+      "functional_points": [
+        "COM-03（关于/反馈入口）"
+      ],
+      "handler_ref": "MediaEndpoints.java:763-770",
+      "notes": "仅落 tracing 日志，不落库；body media_id/message。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
