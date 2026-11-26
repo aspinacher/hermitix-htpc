@@ -83,7 +83,7 @@ class LearnDeckReviewTest {
             c.setCreatedAt(now);
             cards.insert(c);
         }
-        assertEquals(3, cards.countByDeck(d.getId()));
+        assertEquals(3, cards.countByDeck(d.getId(), "u1"));
         List<Card> due = cards.dueQueue("u1", now, 10);
         assertEquals(3, due.size());
         assertEquals("front-2", due.get(0).getFront(), "按 due_at 升序：最早到期的先出");
@@ -92,7 +92,7 @@ class LearnDeckReviewTest {
         // 评级后卡片到期时间推后 → 队列缩短
         Card first = due.get(0);
         Sm2.Schedule s = Sm2.next(first.getEase(), first.getIntervalDays(), 2, now);
-        cards.updateSchedule(first.getId(), s.ease(), s.intervalDays(), s.dueAt());
+        cards.updateSchedule(first.getId(), "u1", s.ease(), s.intervalDays(), s.dueAt());
         assertEquals(2, cards.dueQueue("u1", now, 10).size());
     }
 }

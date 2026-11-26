@@ -2,12 +2,14 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.bb_docs.hermitix.learn.mapper.CardMapper">
 
+    <!-- G16：卡片列表按 deck_id + user_id 双过滤（嵌套访问经 deck 归属校验后再按属主过滤） -->
     <select id="listByDeck" resultType="com.bb_docs.hermitix.learn.model.Card">
-        SELECT * FROM learn_card WHERE deck_id = #{deckId} ORDER BY created_at
+        SELECT * FROM learn_card WHERE deck_id = #{deckId} AND user_id = #{userId} ORDER BY created_at
     </select>
 
+    <!-- G16：按 id 查询必须带 user_id 过滤，非属主视为不存在（统一 404，不泄露存在性） -->
     <select id="findById" resultType="com.bb_docs.hermitix.learn.model.Card">
-        SELECT * FROM learn_card WHERE id = #{id} LIMIT 1
+        SELECT * FROM learn_card WHERE id = #{id} AND user_id = #{userId} LIMIT 1
     </select>
 
     <select id="dueQueue" resultType="com.bb_docs.hermitix.learn.model.Card">
@@ -16,7 +18,8 @@
     </select>
 
     <update id="updateSchedule">
-        UPDATE learn_card SET ease = #{ease}, interval_days = #{intervalDays}, due_at = #{dueAt} WHERE id = #{id}
+        UPDATE learn_card SET ease = #{ease}, interval_days = #{intervalDays}, due_at = #{dueAt}
+        WHERE id = #{id} AND user_id = #{userId}
     </update>
 
     <insert id="insert">
@@ -25,14 +28,14 @@
     </insert>
 
     <update id="update">
-        UPDATE learn_card SET front = #{front}, back = #{back} WHERE id = #{id}
+        UPDATE learn_card SET front = #{front}, back = #{back} WHERE id = #{id} AND user_id = #{userId}
     </update>
 
     <delete id="delete">
-        DELETE FROM learn_card WHERE id = #{id}
+        DELETE FROM learn_card WHERE id = #{id} AND user_id = #{userId}
     </delete>
 
     <select id="countByDeck" resultType="long">
-        SELECT COUNT(*) FROM learn_card WHERE deck_id = #{deckId}
+        SELECT COUNT(*) FROM learn_card WHERE deck_id = #{deckId} AND user_id = #{userId}
     </select>
 </mapper>

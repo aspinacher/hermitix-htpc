@@ -6,8 +6,9 @@
         SELECT * FROM learn_deck WHERE user_id = #{userId} ORDER BY created_at DESC
     </select>
 
-    <select id="findById" resultType="com.bb_docs.hermitix.learn.model.Deck">
-        SELECT * FROM learn_deck WHERE id = #{id} LIMIT 1
+    <!-- G16：按 id 查询必须带 user_id 过滤，非属主视为不存在（统一 404，不泄露存在性） -->
+    <select id="findByOwner" resultType="com.bb_docs.hermitix.learn.model.Deck">
+        SELECT * FROM learn_deck WHERE id = #{id} AND user_id = #{userId} LIMIT 1
     </select>
 
     <insert id="insert">
@@ -15,14 +16,14 @@
     </insert>
 
     <update id="update">
-        UPDATE learn_deck SET name = #{name} WHERE id = #{id}
+        UPDATE learn_deck SET name = #{name} WHERE id = #{id} AND user_id = #{userId}
     </update>
 
     <delete id="delete">
-        DELETE FROM learn_deck WHERE id = #{id}
+        DELETE FROM learn_deck WHERE id = #{id} AND user_id = #{userId}
     </delete>
 
     <delete id="deleteCards">
-        DELETE FROM learn_card WHERE deck_id = #{deckId}
+        DELETE FROM learn_card WHERE deck_id = #{deckId} AND user_id = #{userId}
     </delete>
 </mapper>

@@ -5,25 +5,28 @@ import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
-/** 卡片；SQL 见同包 CardMapper.xml。 */
+/** 卡片；SQL 见同包 CardMapper.xml。G16 修复：全部按 id 的查询/写一律带 userId 归属过滤。 */
 public interface CardMapper {
 
-    List<Card> listByDeck(@Param("deckId") String deckId);
+    /** 卡组内卡片列表：同时校验 deck 归属与卡片归属（deck_id + user_id 双过滤）。 */
+    List<Card> listByDeck(@Param("deckId") String deckId, @Param("userId") String userId);
 
-    Card findById(@Param("id") String id);
+    /** 按 id + 属主查询；非属主（或不存在）返回 null，调用方统一 404，不泄露存在性。 */
+    Card findById(@Param("id") String id, @Param("userId") String userId);
 
     int insert(Card card);
 
-    int update(@Param("id") String id, @Param("front") String front, @Param("back") String back);
+    int update(@Param("id") String id, @Param("userId") String userId,
+               @Param("front") String front, @Param("back") String back);
 
-    int delete(@Param("id") String id);
+    int delete(@Param("id") String id, @Param("userId") String userId);
 
     /** 复习队列：该用户全部到期卡片（due_at <= now），按到期时间升序 */
     List<Card> dueQueue(@Param("userId") String userId, @Param("now") java.time.LocalDateTime now, @Param("limit") int limit);
 
-    /** 调度更新（SM-2 简化） */
-    int updateSchedule(@Param("id") String id, @Param("ease") int ease,
+    /** 调度更新（SM-2 简化）；带 userId 归属过滤，非属主更新 0 行。 */
+    int updateSchedule(@Param("id") String id, @Param("userId") String userId, @Param("ease") int ease,
                        @Param("intervalDays") int intervalDays, @Param("dueAt") java.time.LocalDateTime dueAt);
 
-    long countByDeck(@Param("deckId") String deckId);
+    long countByDeck(@Param("deckId") String deckId, @Param("userId") String userId);
 }

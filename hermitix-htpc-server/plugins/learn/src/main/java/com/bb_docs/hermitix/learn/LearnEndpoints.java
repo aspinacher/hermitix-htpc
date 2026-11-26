@@ -24,7 +24,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** learn 端点装配（M4，docs/05 LE-1~3）：宿主统一信封（json() 只写 data）。 */
+/** learn 端点装配（M4，docs/05 LE-1~3）：宿主统一信封（json() 只写 data）。
+ *
+ * <p>G16 修复（SEV-1 越权）：11 条路由在按 id 访问资源前一律先做属主校验；
+ * mapper 查询/写全部按 userId 过滤（禁止「查出再判断」）；嵌套访问（卡片经卡组）
+ * 先校验卡组归属。越权语义全路由统一：非属主资源等价于「不存在」→ 404 NOT_FOUND，
+ * 不泄露资源存在性（FORBIDDEN 会告诉攻击者 id 有效，故不采用）。
+ */
 final class LearnEndpoints {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -77,35 +83,39 @@ final class LearnEndpoints {
     }
 
     private static void renameDeck(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "deck id");
         String name = jsonBody(e).path("name").asText(null);
         requireNonBlank(name, "name");
-        requireDeck(c, id);
-        c.data().mapper(DeckMapper.class).update(id, name);
+        requireDeck(c, userId, id);
+        c.data().mapper(DeckMapper.class).update(id, userId, name);
         e.response().json(200, Map.of("id", id, "name", name));
     }
 
     private static void deleteDeck(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "deck id");
-        requireDeck(c, id);
-        c.data().mapper(DeckMapper.class).deleteCards(id);
-        c.data().mapper(DeckMapper.class).delete(id);
+        requireDeck(c, userId, id);
+        c.data().mapper(DeckMapper.class).deleteCards(id, userId);
+        c.data().mapper(DeckMapper.class).delete(id, userId);
         e.response().noContent();
     }
 
     private static void listCards(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
         String deckId = e.request().pathVar("id");
         requireNonBlank(deckId, "deck id");
-        e.response().json(200, c.data().mapper(CardMapper.class).listByDeck(deckId));
+        requireDeck(c, userId, deckId);
+        e.response().json(200, c.data().mapper(CardMapper.class).listByDeck(deckId, userId));
     }
 
     private static void createCard(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
         String deckId = e.request().pathVar("id");
         requireNonBlank(deckId, "deck id");
-        requireDeck(c, deckId);
-        String userId = LearnGuard.userIdOf(e, c.auth());
+        requireDeck(c, userId, deckId);
         JsonNode node = jsonBody(e);
         String front = node.path("front").asText(null);
         String back = node.path("back").asText(null);
@@ -126,6 +136,7 @@ final class LearnEndpoints {
     }
 
     private static void updateCard(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "card id");
         JsonNode node = jsonBody(e);
@@ -133,16 +144,17 @@ final class LearnEndpoints {
         String back = node.path("back").asText(null);
         requireNonBlank(front, "front");
         requireNonBlank(back, "back");
-        requireCard(c, id);
-        c.data().mapper(CardMapper.class).update(id, front, back);
+        requireCard(c, userId, id);
+        c.data().mapper(CardMapper.class).update(id, userId, front, back);
         e.response().json(200, Map.of("id", id, "updated", true));
     }
 
     private static void deleteCard(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "card id");
-        requireCard(c, id);
-        c.data().mapper(CardMapper.class).delete(id);
+        requireCard(c, userId, id);
+        c.data().mapper(CardMapper.class).delete(id, userId);
         e.response().noContent();
     }
 
@@ -167,12 +179,12 @@ final class LearnEndpoints {
         if (grade < 0 || grade > 3) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "grade 须为 0~3");
         }
-        Card card = c.data().mapper(CardMapper.class).findById(cardId);
+        Card card = c.data().mapper(CardMapper.class).findById(cardId, userId);
         if (card == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "卡片不存在: " + cardId);
         }
         Sm2.Schedule s = Sm2.next(card.getEase(), card.getIntervalDays(), grade, LocalDateTime.now());
-        c.data().mapper(CardMapper.class).updateSchedule(cardId, s.ease(), s.intervalDays(), s.dueAt());
+        c.data().mapper(CardMapper.class).updateSchedule(cardId, userId, s.ease(), s.intervalDays(), s.dueAt());
         ReviewLog log = new ReviewLog();
         log.setId(UUID.randomUUID().toString());
         log.setCardId(cardId);
@@ -203,14 +215,17 @@ final class LearnEndpoints {
 
     // ---------- 工具 ----------
 
-    private static void requireDeck(Ctx c, String id) {
-        if (c.data().mapper(DeckMapper.class).findById(id) == null) {
+    /** 卡组归属校验（G16）：findByOwner 即按 user_id 过滤，非属主/不存在一律 404 NOT_FOUND。 */
+    private static void requireDeck(Ctx c, String userId, String id) {
+        if (c.data().mapper(DeckMapper.class).findByOwner(id, userId) == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "卡组不存在: " + id);
         }
     }
 
-    private static void requireCard(Ctx c, String id) {
-        if (c.data().mapper(CardMapper.class).findById(id) == null) {
+    /** 卡片归属校验（G16）：卡片自带 user_id，按 user_id 过滤；嵌套访问（卡片经卡组）的上层
+     *  路由已先过 requireDeck。非属主/不存在一律 404 NOT_FOUND。 */
+    private static void requireCard(Ctx c, String userId, String id) {
+        if (c.data().mapper(CardMapper.class).findById(id, userId) == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "卡片不存在: " + id);
         }
     }
