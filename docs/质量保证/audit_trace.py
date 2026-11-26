@@ -17,15 +17,18 @@ except Exception:
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
-FP = DOCS / "架构设计" / "功能规格"
+# 旧版本文档归档目录（2026-11-26 用户裁决：v2 之前的旧文献移入备份目录）；
+# 本审计巡检对象为归档件，路径口径随之调整，规则不变。
+ARCHIVE = ROOT / "备份" / "旧文档-20261126"
+FP = ARCHIVE / "架构设计" / "功能规格"
 
 issues = []
 def add(rule, where, msg):
     issues.append({"rule": rule, "where": where, "msg": msg})
 
-flow_doc = (DOCS / "架构设计" / "业务流程.md").read_text(encoding="utf-8", errors="ignore")
-api_doc = (DOCS / "架构设计" / "接口契约.md").read_text(encoding="utf-8", errors="ignore")
-exec_doc = (DOCS / "任务规划" / "执行计划.md").read_text(encoding="utf-8", errors="ignore")
+flow_doc = (ARCHIVE / "架构设计" / "业务流程.md").read_text(encoding="utf-8", errors="ignore")
+api_doc = (ARCHIVE / "架构设计" / "接口契约.md").read_text(encoding="utf-8", errors="ignore")
+exec_doc = (ARCHIVE / "任务规划" / "执行计划.md").read_text(encoding="utf-8", errors="ignore")
 index_doc = (FP / "功能点索引.md").read_text(encoding="utf-8", errors="ignore")
 
 # 流程字母集合（标题行 "流程 X："）
