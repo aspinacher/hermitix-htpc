@@ -776,7 +776,7 @@
   ],
   "gaps": [
     {"id": "T-VIS-01", "summary": "04 卷 §4.2 vision 段字段级记载系统性不符（分页/EXIF 字段/thumb 回包/upload 体/region 形态/scan·convert·move 响应），汇编期按本盘点修正"},
-    {"id": "T-VIS-02", "summary": "vision 路由计数 04 记 46 实测 45（§1.2/§4.2/§8-15 合计 164→163）"},
+    {"id": "T-VIS-02", "summary": "vision 路由计数 04 记 46 实测 45（§1.2/§4.2/§8-15 合计 164→163→164：163 为中间态，media 42→43 复核回填后回到 164）"},
     {"id": "T-VIS-03", "summary": "timeline 无 total、offset 深翻页性能（客户端 offset 翻页可用，服务端补 count/keyset P1）"},
     {"id": "T-VIS-04", "summary": "EXIF 详表字段服务端不承载（VIS-31 走 vision.db 本地完整读写兜底，P2 增强）"},
     {"id": "T-VIS-05", "summary": "captions/slideshow-config 端点缺失（VIS-16 客户端兜底 photo/{id} annotations 拼接，04 §1.5 已显式接受无缝降级）"},
