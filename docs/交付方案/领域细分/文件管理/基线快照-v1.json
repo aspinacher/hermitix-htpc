@@ -13,7 +13,7 @@
   },
   "endpoints": [],
   "greenfield": true,
-  "greenfield_note": "本域为绿地需求域：服务端无任何 file 端点，全部端点为缺口设计（见领域模型与契约缺口.md §FM-4 端点族草案 + §FM-5 gap 清单 FM-G01~G10）。endpoint_count=0 为实测事实而非缺登记；file 插件交付（Q-FM-1 排期）后端点全量进 s15 门禁（key files、信封 Host、min_rows 由实测定）。",
+  "greenfield_note": "本域为绿地需求域：服务端无任何 file 端点，全部端点为缺口设计（见领域模型与契约缺口.md §FM-4 端点族草案 + §FM-5 gap 清单 FM-G01~G11）。endpoint_count=0 为实测事实而非缺登记；file 插件交付（Q-FM-1 排期）后端点全量进 s15 门禁（key files、信封 Host、min_rows 由实测定）。",
   "planned_endpoint_count": 18,
   "planned_endpoints_note": "草案 18 端点（/api/file/buckets、objects、object/{key}/meta、upload-url、upload-complete、download-url、rename、move、object DELETE、recycle、restore、purge、usage、dedup-check、ref、refs、acl GET/POST、capabilities），全部 Bearer + Host 信封 + marker 分页，404 越权口径；定稿以 file 插件实测为准。",
   "gaps": [
@@ -26,6 +26,7 @@
     {"id": "FM-G07", "title": "重复检测端点缺失（sha256）", "level": "greenfield-Should"},
     {"id": "FM-G08", "title": "跨域引用登记/反查端点缺失", "level": "greenfield-Must"},
     {"id": "FM-G09", "title": "前缀 ACL 端点缺失（kid 受管）", "level": "greenfield-Must"},
-    {"id": "FM-G10", "title": "越权响应口径（绿地即立规=404）", "level": "greenfield-Must"}
+    {"id": "FM-G10", "title": "越权响应口径（绿地即立规=404）", "level": "greenfield-Must"},
+    {"id": "FM-G11", "title": "GB 级大文件可靠直传", "level": "greenfield-Must"}
   ]
 }
