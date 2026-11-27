@@ -42,7 +42,7 @@
 ### 🔧 质量保证（门禁与审计）
 
 [质量门禁](质量保证/质量门禁.md) — PQ0~P5 六道门 + 问题分级 + 冻结条件
-机器校验：[check_docs.py](质量保证/check_docs.py)（R-ref/R-id/R-count/R-term/R-struct/R-pri）· [audit_trace.py](质量保证/audit_trace.py)（T1~T5 追溯矩阵）；Rust 侧 `s15_contract_gate`（服务端契约门禁）见 hermitix-htpc 仓
+机器校验：[check_docs.py](质量保证/check_docs.py)（R-ref/R-id/R-count/R-term/R-struct/R-pri/R-dir）· [audit_trace.py](质量保证/audit_trace.py)（T1~T5 追溯矩阵）· 原型三件套：[proto_check.py](质量保证/proto_check.py)（类名↔CSS/图标/tabs 配对/goto/占位符）· [proto_layout_check.py](质量保证/proto_layout_check.py)（布局越界/标题口径/图表无障碍）· [proto_contract_check.py](质量保证/proto_contract_check.py)（原型 39 页 ↔ 05 §1.4 路由 1:1 + 页名白名单 + 编号在 01 卷定义）；Rust 侧 `s15_contract_gate`（服务端契约门禁）见 hermitix-htpc 仓
 审计与评审：[机器校验](质量保证/审计报告/机器校验.json) · [追溯审计](质量保证/审计报告/追溯审计.json) · [追溯审计报告](质量保证/审计报告/追溯审计.md) · [场景演练](质量保证/审计报告/场景演练.md) · [终审材料](质量保证/审计报告/终审材料.md) · [评审清单](质量保证/评审清单/)
 
 ---
