@@ -1,0 +1,23 @@
+# Hermitix 家庭媒体中心 · 高保真原型
+
+批次：B1（12 页主线 + 封面导览，共 14 个 section）· 默认主题：hermitix-dark（深色）· 默认模式：hifi
+
+> 令牌源：docs/交付方案/前端实现/05-前端实现详设.md §5.1（结构色 / ink / 语义色 / 圆角 / 间距 / 动效 / 焦点环 / font_scale 四旋钮）。
+> 交互引擎：hifi.js（声明式 data-*，零业务 JS、零外部依赖，断网可用）。
+> 页面清单与路由：05 卷 §1.4 页面地图（39 页全量口径）；余 27 页按域分 B2~B4 批次交付。
+
+## 速查
+- 打开 index.html；顶部舞台条可切 桌面/平板/手机、三套项目主题（深色/浅色/海洋）、高保真/线框模式（两模式结构与交互 API 一致）
+- 跳转：`data-goto="页面id"`；返回：`data-back`
+- 弹窗：`data-modal-open="#id"`；抽屉：`data-drawer-open="#id"`；底部面板：`data-sheet-open="#id"`；关闭：`data-close`（或 Esc / 点遮罩）
+- 下拉菜单：`data-menu-open="#id"`；轻提示：`data-toast="文案"`（`data-toast-type="success|error|warn`）
+- 表单校验：`<form data-validate>` + `data-required / data-type / data-min / data-msg`
+- 标签页：容器 `[data-tabs]` 内 `.tab[data-tab=k]` + `.tab-panel[data-panel=k]`
+- 分段：容器 `[data-seg]` 内 `.seg-item[data-seg-key]`
+- 数字滚动：`data-count-to="1280"`；进度：`data-progress="72"`；加载态：`data-loading`
+- 图标：`data-icon="名称"`（内置 70+ 线性图标，ICONS 清单见 hifi-prototype 技能的组件规范文档）
+- 骨架屏 / 占位：`.skeleton` / `.ph`（零外链图片）
+
+## 目录约定
+- 本目录位于 docs/交付方案/界面原型/hermitix-hifi/（四字中文目录名，符合 docs 目录命名硬规则）
+- HTML/CSS/JS 非 md 文件，不计入 docs 门禁的 md 计数；README 为唯一入口说明

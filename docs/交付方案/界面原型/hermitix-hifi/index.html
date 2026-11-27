@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hermitix 家庭媒体中心 · 高保真原型</title>
+<link rel="stylesheet" href="hifi.css">
+</head>
+<body>
+<div class="stage" data-device="desktop">
+
+  <!-- 舞台条：项目名 / 设备 / 主题 / 当前页 -->
+  <div class="stage-bar">
+    <div class="stage-brand"><span class="dot"></span></div>
+    <span class="stage-name">Hermitix 家庭媒体中心</span>
+    <span class="stage-sub">高保真原型</span>
+    <span class="stage-mode-tag">线框模式</span>
+    <span class="stage-spacer"></span>
+    <span class="stage-sub stage-page">P1 · 页面名</span>
+    <div class="stage-seg">
+      <button type="button" data-device-btn="desktop" class="is-on">桌面</button>
+      <button type="button" data-device-btn="tablet">平板</button>
+      <button type="button" data-device-btn="mobile">手机</button>
+    </div>
+    <div class="theme-dots">
+      <button type="button" class="theme-dot is-on" data-theme-dot="hermitix-dark"><span class="tip">深色（默认）</span></button>
+      <button type="button" class="theme-dot" data-theme-dot="hermitix-light"><span class="tip">浅色</span></button>
+      <button type="button" class="theme-dot" data-theme-dot="hermitix-ocean"><span class="tip">海洋蓝绿</span></button>
+    </div>
+    <div class="stage-seg">
+      <button type="button" data-mode-btn="hifi" class="is-on">高保真</button>
+      <button type="button" data-mode-btn="wireframe">线框</button>
+    </div>
+  </div>
+
+  <div class="stage-body">
+    <div class="stage-frame">
+      <div class="app" data-theme="hermitix-dark">
+
+      <!-- ============ P0 · 流程总览 ============ -->
+      <section class="page is-active" id="cover">
+        <div class="content">
+          <div class="content-inner stack-lg">
+            <div>
+              <h1 class="h1">Hermitix 家庭媒体中心</h1>
+              <p class="sub" style="margin-top:8px">高保真原型 B1 批次（12 页主线 + 封面导览；余 27 页按域分 B2~B4 交付）· 顶部可切设备（桌面/平板/手机）、项目三主题（深色/浅色/海洋）与高保真/线框双模式。</p>
+            </div>
+            <div class="grid">
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p0" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="layers"></span><span class="tag tag-brand">P0</span></div>
+                  <div class="h4">流程总览</div>
+                  <p class="xs">主流程 + 12 页索引 + 舞台能力说明</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p1" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="lock"></span><span class="tag tag-brand">P1</span></div>
+                  <div class="h4">登录配对</div>
+                  <p class="xs">扫码 / 账密 / 自动发现 / 手动兜底</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p2" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="home"></span><span class="tag tag-brand">P2</span></div>
+                  <div class="h4">跨域首页</div>
+                  <p class="xs">continue 混排 + 域磁贴 + 账号菜单</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p3" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="search"></span><span class="tag tag-brand">P3</span></div>
+                  <div class="h4">全局搜索</div>
+                  <p class="xs">Ctrl+K 唤起，跨五域分区结果</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p4" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="settings"></span><span class="tag tag-brand">P4</span></div>
+                  <div class="h4">设置中心</div>
+                  <p class="xs">八类 Section + experiments + 家长治理</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p5" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="shield"></span><span class="tag tag-brand">P5</span></div>
+                  <div class="h4">家长 PIN</div>
+                  <p class="xs">PIN 键盘模态 / 锁定延长 / 越权放行</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p6" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="grid"></span><span class="tag tag-brand">P6</span></div>
+                  <div class="h4">媒体库</div>
+                  <p class="xs">分类树 + 海报墙 + 筛选批量</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p7" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="info"></span><span class="tag tag-brand">P7</span></div>
+                  <div class="h4">媒体详情</div>
+                  <p class="xs">元数据 / 收藏 / 分集切换</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p8" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="play"></span><span class="tag tag-brand">P8</span></div>
+                  <div class="h4">播放器</div>
+                  <p class="xs">mpv + OSD + 投屏入口</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p9" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="calendar"></span><span class="tag tag-brand">P9</span></div>
+                  <div class="h4">图片时间线</div>
+                  <p class="xs">年月分组网格 + 多选批量</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p10" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="image"></span><span class="tag tag-brand">P10</span></div>
+                  <div class="h4">图片查看器</div>
+                  <p class="xs">缩放平移 / 旋转 / 批注 / 信息面板</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p11" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="headphones"></span><span class="tag tag-brand">P11</span></div>
+                  <div class="h4">音乐播放器</div>
+                  <p class="xs">迷你条 + 全屏歌词 + 设备切换</p>
+                </div>
+              </div></div>
+              <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p12" style="height:100%">
+                <div class="card-bd stack">
+                  <div class="row"><span class="stat-icon" data-icon="bookmark"></span><span class="tag tag-brand">P12</span></div>
+                  <div class="h4">阅读器</div>
+                  <p class="xs">EPUB/CBZ + 排版四旋钮 + 书签笔记</p>
+                </div>
+              </div></div>
+            </div>
+            <div class="card">
+              <div class="card-hd"><span class="card-title">核心任务流</span><span class="spacer"></span><span class="tag tag-outline">v1.0 · B1</span></div>
+              <div class="card-bd">
+                <div class="steps">
+                  <div class="step done"><div class="pt"><span data-icon="check"></span></div><div class="st-name">流程总览</div></div>
+                  <div class="step done"><div class="pt"><span data-icon="check"></span></div><div class="st-name">登录配对</div></div>
+                  <div class="step current"><div class="pt">3</div><div class="st-name">跨域首页</div></div>
+                  <div class="step"><div class="pt">4</div><div class="st-name">全局搜索</div></div>
+                  <div class="step"><div class="pt">5</div><div class="st-name">设置中心</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ P0 · 流程总览 ============ -->
+      <section class="page" id="p0" data-pid="P0" data-title="流程总览">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item is-active" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">流程总览</span>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" data-icon="info" data-toast="原型 B1 批次：12 页主线，B2~B4 交付余 27 页">关于本批</button>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <h1 class="h1">流程总览</h1>
+                  <p class="sub" style="margin-top:8px">本批为 39 页中的 12 页主线（其余 27 页按域分 B2~B4 批次交付）。顶部舞台条可切设备（桌面/平板/手机）、主题（深色/浅色/海洋，令牌源 05 §5.1）与模式（高保真 ⇄ 线框，两模式结构一致）。</p>
+                </div>
+
+                <div class="card">
+                  <div class="card-hd"><span class="title">主交互流程（dad 完整视角）</span><span class="tag tag-outline">SC-01~08</span></div>
+                  <div class="card-bd">
+                    <div class="steps">
+                      <div class="step done"><span class="pt" data-icon="lock"></span><span class="st-name">登录配对</span></div>
+                      <div class="step done"><span class="pt" data-icon="home"></span><span class="st-name">跨域首页</span></div>
+                      <div class="step current"><span class="pt" data-icon="grid"></span><span class="st-name">域内消费</span></div>
+                      <div class="step"><span class="pt" data-icon="play"></span><span class="st-name">播放 / 阅读 / 游玩</span></div>
+                      <div class="step"><span class="pt" data-icon="settings"></span><span class="st-name">设置治理</span></div>
+                    </div>
+                    <p class="sub" style="margin-top:12px">首页 continue 卡片 → 域页 → 播放器/阅读器；家长管控走 P4 设置 → P5 PIN 验证。music/book 两域随 experiments 默认隐藏（beta 可见），本原型按 dad Profile 呈现全部入口。</p>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="row-between" style="margin-bottom:10px"><span class="title">本批页面索引（12 页）</span><span class="sub">点击卡片进入</span></div>
+                  <div class="grid">
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p1" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="lock"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">登录配对</span>
+                          <span class="sub xs">扫码 / 账密 / 自动发现 / 手动兜底</span>
+                        </div>
+                        <span class="tag tag-outline">公共</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p2" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="home"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">跨域首页</span>
+                          <span class="sub xs">continue 混排 + 域磁贴</span>
+                        </div>
+                        <span class="tag tag-outline">公共</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p3" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="search"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">全局搜索</span>
+                          <span class="sub xs">Ctrl+K 跨五域分区</span>
+                        </div>
+                        <span class="tag tag-outline">公共</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p4" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="settings"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">设置中心</span>
+                          <span class="sub xs">八类 Section + experiments</span>
+                        </div>
+                        <span class="tag tag-outline">公共</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p5" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="shield"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">家长 PIN</span>
+                          <span class="sub xs">PIN 键盘模态 / 越权放行</span>
+                        </div>
+                        <span class="tag tag-outline">公共</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p6" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="grid"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">媒体库</span>
+                          <span class="sub xs">分类树 + 海报墙 + 批量</span>
+                        </div>
+                        <span class="tag tag-outline">视频</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p7" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="info"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">媒体详情</span>
+                          <span class="sub xs">元数据 / 分集 / 章节书签</span>
+                        </div>
+                        <span class="tag tag-outline">视频</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p8" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="play"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">播放器</span>
+                          <span class="sub xs">mpv + OSD + 投屏入口</span>
+                        </div>
+                        <span class="tag tag-outline">视频</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p9" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="calendar"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">图片时间线</span>
+                          <span class="sub xs">年月分组 + 多选批量</span>
+                        </div>
+                        <span class="tag tag-outline">图片</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p10" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="image"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">图片查看器</span>
+                          <span class="sub xs">缩放平移 / 批注 / 信息面板</span>
+                        </div>
+                        <span class="tag tag-outline">图片</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p11" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="headphones"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">音乐播放器</span>
+                          <span class="sub xs">迷你条 + 歌词 + 设备切换</span>
+                        </div>
+                        <span class="tag tag-outline">音乐</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p12" style="height:100%">
+                    <div class="card-bd">
+                      <div class="row" style="gap:12px">
+                        <span class="stat-icon" data-icon="bookmark"></span>
+                        <div class="stack-sm" style="flex:1">
+                          <span class="body strong ellipsis">阅读器</span>
+                          <span class="sub xs">EPUB/CBZ + 排版四旋钮</span>
+                        </div>
+                        <span class="tag tag-outline">书籍</span>
+                      </div>
+                    </div>
+                  </div></div>
+                  </div>
+                </div>
+
+                <div class="grid">
+                  <div class="col-6 col-sm-12"><div class="card"><div class="card-bd">
+                    <span class="title strong">舞台能力</span>
+                    <div class="row-wrap" style="margin-top:10px">
+                      <span class="tag tag-outline">设备 桌面 / 平板 / 手机</span>
+                      <span class="tag tag-outline">主题 深色 / 浅色 / 海洋</span>
+                      <span class="tag tag-outline">模式 高保真 ⇄ 线框</span>
+                      <span class="tag tag-outline">字号四旋钮 0.9~1.5</span>
+                    </div>
+                    <p class="sub" style="margin-top:10px">动效令牌 instant/fast/normal/slow/slower + standard/spring；焦点环常显 2px primary；遥控热区 ≥48px。</p>
+                  </div></div></div>
+                  <div class="col-6 col-sm-12"><div class="card"><div class="card-bd">
+                    <span class="title strong">页面五态口径</span>
+                    <p class="sub" style="margin-top:10px">加载 / 空 / 错误 / 离线 / 正常的规格见 05 §6.1；本原型以骨架屏与空态组件示意加载态与实验域空态，正式渲染规则以组件规范与 05 卷为准。</p>
+                    <div class="row-wrap" style="margin-top:10px">
+                      <span class="skeleton sk-line" style="width:120px"></span>
+                      <span class="skeleton sk-line" style="width:80px"></span>
+                    </div>
+                  </div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ P1 · 登录配对 ============ -->
+      <section class="page" id="p1" data-pid="P1" data-title="登录配对">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item is-active" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">登录配对</span>
+              <span class="spacer"></span>
+              <span class="sub">未登录态 · 登录后才见侧栏域名</span>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <h1 class="h1">登录配对</h1>
+                  <p class="sub" style="margin-top:8px">shell.login · 四种入口：扫码配对 / 账号密码 / 服务端自动发现 / 手动地址兜底（SC-01 / COM-01/02）。</p>
+                </div>
+
+                <div class="grid">
+                  <div class="col-6 col-sm-12">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">扫码配对</span><span class="tag">未登录可见</span></div>
+                      <div class="card-bd">
+                        <div class="row" style="gap:20px;align-items:flex-start">
+                          <div class="ph center" style="width:180px;height:180px;border-radius:var(--radius-md)"><span class="sub">配对二维码占位</span></div>
+                          <div class="stack-sm" style="flex:1">
+                            <span class="body strong">手机相机扫码，加入家庭组</span>
+                            <span class="sub xs">配对码 6 位，10 分钟有效；扫码后由已在座成员（dad/mom）确认授权后下发 tokenPair。</span>
+                            <span class="tag tag-outline">注册语义并入本页注册分支（lobby.login 不设独立路由）</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col-6 col-sm-12">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">账号密码登录</span></div>
+                      <div class="card-bd">
+                        <form data-validate class="stack">
+                          <div class="field">
+                            <label class="field-label">家庭账号<span class="req">*</span></label>
+                            <div class="input-icon"><span class="lead" data-icon="user"></span>
+                              <input class="input" data-required data-min="3" data-msg="请输入至少 3 位账号"></div>
+                          </div>
+                          <div class="field">
+                            <label class="field-label">密码<span class="req">*</span></label>
+                            <div class="input-icon"><span class="lead" data-icon="lock"></span>
+                              <input class="input" type="password" data-required data-min="6" data-msg="密码至少 6 位"></div>
+                            <span class="field-hint">首登强制改密；token 落盘 profiles/&lt;p&gt;/tokens.json（0600），不入库</span>
+                          </div>
+                          <div class="row-between">
+                            <label class="row" style="gap:8px"><span class="check"></span><span class="sub">记住本机</span></label>
+                            <button type="button" class="btn btn-ghost btn-sm" data-toast="原型演示：重置链接已发送">忘记密码</button>
+                          </div>
+                          <button type="submit" class="btn btn-primary" data-loading="1200" data-loading-done="已登录（原型演示）">登录</button>
+                          <button type="button" class="btn btn-secondary" data-goto="p2">注册新家庭</button>
+                        </form>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-hd"><span class="title">服务端自动发现</span><span class="tag tag-outline"><span data-icon="scan"></span> mDNS _hermitix._tcp.local._</span></div>
+                  <div class="card-bd">
+                    <div class="cell-group">
+                      <div class="cell"><div class="cell-main"><div class="body strong">家庭服务器 · 书房</div><div class="sub xs">hermitix.local:47850 · v1.4.2 · 延迟 3ms</div></div><span class="cell-value tag">已认证</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">家庭服务器 · 客厅</div><div class="sub xs">hermitix-tv.local:47850 · v1.4.2 · 延迟 8ms</div></div><span class="cell-value tag tag-outline">可用</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                    </div>
+                  </div>
+                  <div class="card-ft"><span class="sub">未发现服务端？</span><span class="spacer"></span><button class="btn btn-ghost btn-sm" data-toast="原型演示：展开手动地址输入">手动输入地址兜底</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ P2 · 跨域首页 ============ -->
+      <section class="page" id="p2" data-pid="P2" data-title="跨域首页">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item is-active" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">跨域首页</span>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-icon btn-sm" data-goto="p3" data-icon="search"></button>
+              <div style="position:relative">
+                <button class="btn btn-ghost btn-icon btn-sm" data-icon="bell" data-toast="原型演示：通知中心（三级通知/专注模式）在 B2 批次"></button>
+              </div>
+              <div style="position:relative">
+                <button class="btn btn-ghost btn-icon btn-sm" data-menu-open="#home-menu" data-icon="user"></button>
+                <div class="menu" id="home-menu">
+                  <div class="menu-title">dad · 家庭管理员</div>
+                  <button class="menu-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+                  <button class="menu-item" data-toast="原型演示：切换 Profile（四 Profile 矩阵见 05 §2）"><span data-icon="users"></span>切换 Profile</button>
+                  <div class="menu-divider"></div>
+                  <button class="menu-item danger" data-goto="p1"><span data-icon="log-out"></span>退出登录</button>
+                </div>
+              </div>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <h1 class="h2">晚上好，dad</h1>
+                  <p class="sub" style="margin-top:6px">跨域首页 · continue_items 混排 + 域磁贴（05 §6.1）；四 Profile 内容差异见 05 §2.1。</p>
+                </div>
+
+                <div>
+                  <div class="row-between" style="margin-bottom:10px"><span class="title">继续</span><button class="btn btn-ghost btn-sm" data-toast="原型演示：continue 全量入口">全部</button></div>
+                  <div class="grid">
+                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p8" style="height:100%">
+                      <div class="card-bd">
+                        <div class="row" style="gap:12px">
+                          <div class="ph" style="width:52px;height:52px;border-radius:var(--radius-sm)"></div>
+                          <div class="stack-sm" style="flex:1">
+                            <span class="body strong ellipsis">沙丘 3 · S02E04</span>
+                            <span class="sub xs">视频 · 剩余 18 分钟</span>
+                            <div class="progress progress-thin"><div class="progress-bar" data-progress="72"></div></div>
+                          </div>
+                          <span class="tag">72%</span>
+                        </div>
+                      </div>
+                    </div></div>
+                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p12" style="height:100%">
+                      <div class="card-bd">
+                        <div class="row" style="gap:12px">
+                          <div class="ph" style="width:52px;height:52px;border-radius:var(--radius-sm)"></div>
+                          <div class="stack-sm" style="flex:1">
+                            <span class="body strong ellipsis">三体 · 第 3 部</span>
+                            <span class="sub xs">书籍 · 书签 cfi 已恢复</span>
+                            <div class="progress progress-thin"><div class="progress-bar" data-progress="46"></div></div>
+                          </div>
+                          <span class="tag">46%</span>
+                        </div>
+                      </div>
+                    </div></div>
+                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" style="height:100%" data-toast="原型演示：游戏域 13 页在 B3 批次">
+                      <div class="card-bd">
+                        <div class="row" style="gap:12px">
+                          <div class="ph" style="width:52px;height:52px;border-radius:var(--radius-sm)"></div>
+                          <div class="stack-sm" style="flex:1">
+                            <span class="body strong ellipsis">塞尔达传说 · 王国之泪</span>
+                            <span class="sub xs">游戏 · 本周已玩 6.5h</span>
+                            <div class="progress progress-thin"><div class="progress-bar" data-progress="38"></div></div>
+                          </div>
+                          <span class="tag tag-outline">lobby</span>
+                        </div>
+                      </div>
+                    </div></div>
+                    <div class="col-4 col-sm-12"><div class="card" style="height:100%;border-style:dashed">
+                      <div class="card-bd center">
+                        <span class="sub">回忆区块槽位 · P2 未排期，预留 DOM 位置不渲染</span>
+                      </div>
+                    </div></div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="row-between" style="margin-bottom:10px"><span class="title">最近添加</span><span class="sub">按域分组，各域上限 20</span></div>
+                  <div class="list">
+                    <div class="list-item"><div class="li-main"><div class="li-title">沙丘 3（2026）</div><div class="li-desc">视频 · 4K 原盘 · 2h36m · 2 小时前入库</div></div><div class="li-meta"><span class="tag tag-outline">media</span><button class="btn btn-ghost btn-sm" data-goto="p7">详情</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">露营相册 · 2026 春</div><div class="li-desc">图片 · 128 张 · 今天上传</div></div><div class="li-meta"><span class="tag tag-outline">vision</span><button class="btn btn-ghost btn-sm" data-goto="p10">查看</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">海边的卡夫卡 · EPUB</div><div class="li-desc">书籍 · 12 章 · 昨天添加</div></div><div class="li-meta"><span class="tag tag-outline">book</span><button class="btn btn-ghost btn-sm" data-goto="p12">阅读</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">夏日回响 · FLAC</div><div class="li-desc">音乐 · experiment 未开启，仅 dad 预览可见</div></div><div class="li-meta"><span class="tag">experiment</span><button class="btn btn-ghost btn-sm" data-goto="p11">播放</button></div></div>
+                  </div>
+                </div>
+
+                <div>
+                  <span class="title">全部域入口</span>
+                  <p class="sub" style="margin:6px 0 10px">未勾选域 / 裁剪域不渲染（不展示必然失败的页面）。</p>
+                  <div class="grid">
+                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p6" style="height:100%"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="play"></span><div class="stack-sm"><span class="body strong">视频</span><span class="sub xs">媒体库 / 播放 / 转码</span></div></div></div></div></div>
+                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p9" style="height:100%"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="image"></span><div class="stack-sm"><span class="body strong">图片</span><span class="sub xs">时间线 / 相册 / 上传</span></div></div></div></div></div>
+                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" style="height:100%" data-toast="原型演示：游戏库首页在 B3 批次"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="target"></span><div class="stack-sm"><span class="body strong">游戏</span><span class="sub xs">最近游玩 / 启动 / 模拟器</span></div></div></div></div></div>
+                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p11" style="height:100%"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="headphones"></span><div class="stack-sm"><span class="body strong">音乐</span><span class="sub xs">experiment · beta 可见</span></div></div></div></div></div>
+                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p12" style="height:100%"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="bookmark"></span><div class="stack-sm"><span class="body strong">书籍</span><span class="sub xs">experiment · beta 可见</span></div></div></div></div></div>
+                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p4" style="height:100%"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="shield"></span><div class="stack-sm"><span class="body strong">家长</span><span class="sub xs">PIN / 分级 / 治理</span></div></div></div></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ P3 · 全局搜索 ============ -->
+      <section class="page" id="p3" data-pid="P3" data-title="全局搜索">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item is-active" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">全局搜索</span>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" data-icon="filter" data-toast="原型演示：高级筛选抽屉">筛选</button>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <h1 class="h1">全局搜索</h1>
+                  <p class="sub" style="margin-top:8px">shell.search · Ctrl+K 唤起，分区结果跨五域（SC-02/04 / COM-04）；支持域名限定与筛选 chip。</p>
+                </div>
+
+                <div class="card">
+                  <div class="card-bd">
+                    <div class="field" style="margin:0">
+                      <div class="input-icon"><span class="lead" data-icon="search"></span>
+                        <input class="input" value="沙丘" data-toast="原型演示：输入即搜（防抖 300ms）"></div>
+                    </div>
+                    <div class="row-wrap" style="margin-top:10px">
+                      <span class="chip">Ctrl+K 唤起</span>
+                      <span class="chip">域名限定 video:</span>
+                      <span class="chip">年份 2024+</span>
+                      <span class="chip">仅未观看</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div data-tabs>
+                  <div class="tabs">
+                    <button class="tab is-on" data-tab="all">全部<span class="tab-badge">7</span></button>
+                    <button class="tab" data-tab="media">视频<span class="tab-badge">3</span></button>
+                    <button class="tab" data-tab="vision">图片<span class="tab-badge">2</span></button>
+                    <button class="tab" data-tab="music">音乐<span class="tab-badge">0</span></button>
+                    <button class="tab" data-tab="book">书籍<span class="tab-badge">1</span></button>
+                    <button class="tab" data-tab="lobby">游戏<span class="tab-badge">1</span></button>
+                  </div>
+                  <div class="tab-panels">
+                    <div class="tab-panel is-on" data-panel="all">
+                      <div class="list">
+                    <div class="list-item"><div class="li-main"><div class="li-title">沙丘 3（2026）</div><div class="li-desc">视频 · 4K 原盘 · 2h36m · SC-02 continue 命中</div></div><div class="li-meta"><span class="tag tag-outline">media</span><button class="btn btn-ghost btn-sm" data-goto="p7">详情</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">沙丘 2（2024）</div><div class="li-desc">视频 · 1080p · 2h51m</div></div><div class="li-meta"><span class="tag tag-outline">media</span><button class="btn btn-ghost btn-sm" data-goto="p7">详情</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">沙丘原著设定集</div><div class="li-desc">图片 · 42 张 · 2026 导入</div></div><div class="li-meta"><span class="tag tag-outline">vision</span><button class="btn btn-ghost btn-sm" data-goto="p10">详情</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">露营相册 · 2026 春</div><div class="li-desc">图片 · 128 张 · 今天上传</div></div><div class="li-meta"><span class="tag tag-outline">vision</span><button class="btn btn-ghost btn-sm" data-goto="p10">详情</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">三体 · 第 3 部</div><div class="li-desc">书籍 · EPUB · 12 章</div></div><div class="li-meta"><span class="tag tag-outline">book</span><button class="btn btn-ghost btn-sm" data-goto="p12">详情</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">塞尔达传说 · 王国之泪</div><div class="li-desc">游戏 · Switch · 已安装</div></div><div class="li-meta"><span class="tag tag-outline">lobby</span><button class="btn btn-ghost btn-sm" data-toast="游戏详情在 B3 批次">原型演示</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">夏日回响</div><div class="li-desc">音乐 · FLAC · experiment 未开启</div></div><div class="li-meta"><span class="tag tag-outline">music</span><button class="btn btn-ghost btn-sm" data-toast="音乐库在 B2 批次">原型演示</button></div></div>
+                      </div>
+                    </div>
+                    <div class="tab-panel" data-panel="media">
+                      <div class="list">
+                    <div class="list-item"><div class="li-main"><div class="li-title">沙丘 3（2026）</div><div class="li-desc">视频 · 4K 原盘 · 2h36m</div></div><div class="li-meta"><span class="tag tag-outline">media</span><button class="btn btn-ghost btn-sm" data-goto="p7">详情</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">沙丘 2（2024）</div><div class="li-desc">视频 · 1080p · 2h51m</div></div><div class="li-meta"><span class="tag tag-outline">media</span><button class="btn btn-ghost btn-sm" data-goto="p7">详情</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">沙丘：预言 · 剧集</div><div class="li-desc">视频 · S01 全 6 集</div></div><div class="li-meta"><span class="tag tag-outline">media</span><button class="btn btn-ghost btn-sm" data-goto="p7">详情</button></div></div>
+                      </div>
+                    </div>
+                    <div class="tab-panel" data-panel="vision">
+                      <div class="list">
+                    <div class="list-item"><div class="li-main"><div class="li-title">沙丘原著设定集</div><div class="li-desc">图片 · 42 张 · 2026 导入</div></div><div class="li-meta"><span class="tag tag-outline">vision</span><button class="btn btn-ghost btn-sm" data-goto="p10">详情</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">露营相册 · 2026 春</div><div class="li-desc">图片 · 128 张 · 今天上传</div></div><div class="li-meta"><span class="tag tag-outline">vision</span><button class="btn btn-ghost btn-sm" data-goto="p10">详情</button></div></div>
+                      </div>
+                    </div>
+                    <div class="tab-panel" data-panel="music">
+                      <div class="empty">
+                        <span class="empty-illus" data-icon="headphones"></span>
+                        <div class="empty-title">音乐域未启用</div>
+                        <div class="empty-desc">该域随 experiments 默认隐藏（beta 可见）；开启后本分区才会返回结果。</div>
+                        <button class="btn btn-secondary btn-sm" data-goto="p4">去设置开启</button>
+                      </div>
+                    </div>
+                    <div class="tab-panel" data-panel="book">
+                      <div class="list">
+                    <div class="list-item"><div class="li-main"><div class="li-title">三体 · 第 3 部</div><div class="li-desc">书籍 · EPUB · 12 章 · 想读清单</div></div><div class="li-meta"><span class="tag tag-outline">book</span><button class="btn btn-ghost btn-sm" data-goto="p12">详情</button></div></div>
+                      </div>
+                    </div>
+                    <div class="tab-panel" data-panel="lobby">
+                      <div class="list">
+                    <div class="list-item"><div class="li-main"><div class="li-title">塞尔达传说 · 王国之泪</div><div class="li-desc">游戏 · Switch · 已安装</div></div><div class="li-meta"><span class="tag tag-outline">lobby</span><button class="btn btn-ghost btn-sm" data-toast="游戏详情在 B3 批次">原型演示</button></div></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ P4 · 设置中心 ============ -->
+      <section class="page" id="p4" data-pid="P4" data-title="设置中心">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item is-active" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">设置中心</span>
+              <span class="spacer"></span>
+              <button class="btn btn-primary btn-sm" data-toast="原型演示：设置已保存">完成</button>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <h1 class="h1">设置中心</h1>
+                  <p class="sub" style="margin-top:8px">shell.settings · 八类 Section + 域专属 + experiments（SC-08/14 / COM-03/07/12）；家长区块受 PIN 保护。</p>
+                </div>
+
+                <div class="grid">
+                  <div class="col-8 col-sm-12">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">通用</span><span class="tag tag-outline">八类 Section</span></div>
+                      <div class="card-bd">
+                        <div class="cell-group">
+                      <div class="cell"><div class="cell-main"><div class="body strong">账号与家庭</div><div class="sub xs">Profile / 成员 / 授权</div></div><span class="cell-value tag tag-outline">3 人</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">播放</div><div class="sub xs">默认音轨字幕 / 倍速 / GPU 解码</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">下载</div><div class="sub xs">限速 / 并发 / 离线目录</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">图片</div><div class="sub xs">缩略图缓存 / 原图质量</div></div><span class="cell-value tag tag-outline">512MB 上限</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">通知与专注</div><div class="sub xs">三级通知 / 分组 / 专注模式</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">系统与更新</div><div class="sub xs">更新渠道 / 端口 47850 / 日志导出</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">关于与诊断</div><div class="sub xs">版本 / 更新检查 / 诊断报告</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">隐私与安全</div><div class="sub xs">token 落盘策略 / 遥测关闭</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="card" style="margin-top:16px">
+                      <div class="card-hd"><span class="title">域专属</span></div>
+                      <div class="card-bd">
+                        <div class="cell-group">
+                      <div class="cell"><div class="cell-main"><div class="body strong">音乐</div><div class="sub xs">曲库扫描 / 歌词源 / 播放设备</div></div><span class="cell-value tag tag-outline">experiment</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">书籍</div><div class="sub xs">书架同步 / 排版默认值 / 朗读音色</div></div><span class="cell-value tag tag-outline">experiment</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="card" style="margin-top:16px">
+                      <div class="card-hd"><span class="title">家长治理</span><span class="tag tag-outline">dad 专属</span></div>
+                      <div class="card-bd">
+                        <div class="cell-group">
+                          <div class="cell"><div class="cell-main"><div class="body strong">家长 PIN</div><div class="sub xs">锁定延长 / 越权放行时输入</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">kid 内容分级</div><div class="sub xs">COM-12 三受限交互 + 域名勾选</div></div><span class="cell-value tag">已启用</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">注册开关</div><div class="sub xs">lobby.admin 接管，本机仅状态展示</div></div><span class="cell-value tag tag-outline">管理员可见</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                        </div>
+                        <button class="btn btn-primary btn-sm" style="margin-top:12px" data-goto="p5">验证 PIN</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="col-4 col-sm-12">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">Experiments</span><span class="tag tag-outline">编译期渠道 + 运行期</span></div>
+                      <div class="card-bd stack">
+                    <div class="row-between"><div class="stack-sm"><span class="body strong">音乐域</span><span class="sub xs">beta · 默认关闭</span></div><span class="switch"><input type="checkbox" ><span class="track"></span><span class="thumb"></span></span></div>
+                    <div class="row-between"><div class="stack-sm"><span class="body strong">书籍域</span><span class="sub xs">beta · 默认关闭</span></div><span class="switch"><input type="checkbox" ><span class="track"></span><span class="thumb"></span></span></div>
+                        <div class="divider"></div>
+                        <span class="sub xs">开关只影响导航可见性（sidebar Tab 不渲染而非置灰——不展示必然失败的页面）。</span>
+                      </div>
+                    </div>
+
+                    <div class="card" style="margin-top:16px">
+                      <div class="card-hd"><span class="title">字号四旋钮</span></div>
+                      <div class="card-bd">
+                        <div data-seg>
+                          <div class="seg">
+                            <span class="seg-thumb"></span>
+                            <button class="seg-item" data-seg-key="09">0.9×</button>
+                            <button class="seg-item is-on" data-seg-key="10">1.0×</button>
+                            <button class="seg-item" data-seg-key="125">1.25×</button>
+                            <button class="seg-item" data-seg-key="15">1.5×</button>
+                          </div>
+                        </div>
+                        <span class="sub xs" style="display:block;margin-top:10px">grandpa 预置 ≥1.25；与主题 / 模式正交（05 §5.1 font_scale）。</span>
+                      </div>
+                    </div>
+
+                    <div class="card" style="margin-top:16px">
+                      <div class="card-hd"><span class="title">账号</span></div>
+                      <div class="card-bd">
+                        <div class="row" style="gap:12px">
+                          <span class="avatar avatar-lg"><span data-icon="user"></span></span>
+                          <div class="stack-sm" style="flex:1">
+                            <span class="body strong">dad</span>
+                            <span class="sub xs">家庭管理员 · 本机 Profile</span>
+                          </div>
+                        </div>
+                        <div class="divider" style="margin:12px 0"></div>
+                        <button class="btn btn-secondary btn-sm" data-goto="p1">切换账号</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ P5 · 家长PIN ============ -->
+      <section class="page" id="p5" data-pid="P5" data-title="家长 PIN 验证">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item is-active" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">家长 PIN 验证</span>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" data-icon="shield" data-toast="原型演示：审计列表在家长治理区">放行记录</button>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <h1 class="h1">家长 PIN 验证</h1>
+                  <p class="sub" style="margin-top:8px">shell.pin · PIN 键盘模态（SC-06 / COM-12）。两类触发场景：锁定延长与越权放行；验证在本地完成，错误计数与锁定态落本地凭据文件。</p>
+                </div>
+
+                <div class="grid">
+                  <div class="col-6 col-sm-12">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">锁定延长</span><span class="tag tag-outline">COM-12 ①</span></div>
+                      <div class="card-bd">
+                        <div class="row" style="gap:16px;align-items:flex-start">
+                          <span class="stat-icon" data-icon="clock"></span>
+                          <div class="stack-sm" style="flex:1">
+                            <span class="sub">kid 观看时长达到日上限前 10 分钟弹模态，输入 PIN 延长 30 分钟；延长次数与总量由家长在设置中约束。</span>
+                            <span class="tag tag-outline">今日已延长 1 次（上限 2）</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="card-ft"><span class="spacer"></span><button class="btn btn-primary btn-sm" data-modal-open="#pin-lock">打开 PIN 键盘</button></div>
+                    </div>
+                  </div>
+                  <div class="col-6 col-sm-12">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">越权放行</span><span class="tag tag-outline">COM-12 ②</span></div>
+                      <div class="card-bd">
+                        <div class="row" style="gap:16px;align-items:flex-start">
+                          <span class="stat-icon" data-icon="shield"></span>
+                          <div class="stack-sm" style="flex:1">
+                            <span class="sub">kid 访问越级内容（分级超过其档位）时单次放行；放行记录进入家长治理可见的审计列表。</span>
+                            <span class="tag tag-outline">目标：沙丘 3 · R15+</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="card-ft"><span class="spacer"></span><button class="btn btn-primary btn-sm" data-modal-open="#pin-override">打开 PIN 键盘</button></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card">
+                  <div class="card-hd"><span class="title">状态与约束</span><span class="tag tag-outline">原型演示态</span></div>
+                  <div class="card-bd">
+                    <div class="cell-group">
+                      <div class="cell"><div class="cell-main"><div class="body strong">输入进度</div><div class="sub xs">4 / 6 位（演示固定态，产品态由本地校验器驱动）</div></div><span class="cell-value tag">进行中</span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">错误计数</div><div class="sub xs">0 / 5 · 锁定 5 分钟</div></div><span class="cell-value tag">正常</span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">PIN 重置</div><div class="sub xs">走服务端管理后台（lobby.admin · dad），客户端不提供本地重置</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal" id="pin-lock">
+          <div class="modal-hd"><span class="title">锁定延长</span><button class="btn btn-ghost btn-icon btn-sm" data-close data-icon="x"></button></div>
+          <div class="modal-bd">
+            <p class="sub center">输入家长 PIN，为 kid 延长今日观看 30 分钟。</p>
+                      <div class="row" style="gap:14px;justify-content:center;margin:14px 0"><span style="width:14px;height:14px;border-radius:var(--radius-full);background:var(--brand-500)"></span><span style="width:14px;height:14px;border-radius:var(--radius-full);background:var(--brand-500)"></span><span style="width:14px;height:14px;border-radius:var(--radius-full);background:var(--brand-500)"></span><span style="width:14px;height:14px;border-radius:var(--radius-full);background:var(--brand-500)"></span><span style="width:14px;height:14px;border-radius:var(--radius-full);border:1px solid var(--border-strong)"></span><span style="width:14px;height:14px;border-radius:var(--radius-full);border:1px solid var(--border-strong)"></span></div>
+            <div class="grid">
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">1</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">2</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">3</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">4</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">5</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">6</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">7</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">8</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">9</button></div>
+                      <div class="col-4"><button class="btn btn-ghost btn-sm" style="width:100%%;height:var(--h-lg)" data-toast="原型演示：已清空输入">清空</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%%;height:var(--h-lg);font-size:var(--fs-lg)">0</button></div>
+                      <div class="col-4"><button class="btn btn-ghost btn-sm" style="width:100%%;height:var(--h-lg)" data-toast="原型演示：退格一位">删除</button></div>
+            </div>
+            <p class="xs muted center" style="margin-top:10px">PIN 本地校验，不入库（ADR：profiles/&lt;p&gt;/ 下本地凭据）；连续 5 次错误锁定 5 分钟。</p>
+          </div>
+          <div class="modal-ft"><span class="sub">场景：kid · 日上限剩 10 分钟</span><span class="spacer"></span><button class="btn btn-secondary btn-sm" data-close>取消</button><button class="btn btn-primary btn-sm" data-loading="900" data-loading-done="已放行（原型演示）">确认</button></div>
+        </div>
+
+        <div class="modal" id="pin-override">
+          <div class="modal-hd"><span class="title">越权放行</span><button class="btn btn-ghost btn-icon btn-sm" data-close data-icon="x"></button></div>
+          <div class="modal-bd">
+            <p class="sub center">输入家长 PIN，单次放行越级内容「沙丘 3」。</p>
+                      <div class="row" style="gap:14px;justify-content:center;margin:14px 0"><span style="width:14px;height:14px;border-radius:var(--radius-full);background:var(--brand-500)"></span><span style="width:14px;height:14px;border-radius:var(--radius-full);background:var(--brand-500)"></span><span style="width:14px;height:14px;border-radius:var(--radius-full);background:var(--brand-500)"></span><span style="width:14px;height:14px;border-radius:var(--radius-full);background:var(--brand-500)"></span><span style="width:14px;height:14px;border-radius:var(--radius-full);border:1px solid var(--border-strong)"></span><span style="width:14px;height:14px;border-radius:var(--radius-full);border:1px solid var(--border-strong)"></span></div>
+            <div class="grid">
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">1</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">2</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">3</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">4</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">5</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">6</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">7</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">8</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%;height:var(--h-lg);font-size:var(--fs-lg)">9</button></div>
+                      <div class="col-4"><button class="btn btn-ghost btn-sm" style="width:100%%;height:var(--h-lg)" data-toast="原型演示：已清空输入">清空</button></div>
+                      <div class="col-4"><button class="btn btn-ghost" style="width:100%%;height:var(--h-lg);font-size:var(--fs-lg)">0</button></div>
+                      <div class="col-4"><button class="btn btn-ghost btn-sm" style="width:100%%;height:var(--h-lg)" data-toast="原型演示：退格一位">删除</button></div>
+            </div>
+            <p class="xs muted center" style="margin-top:10px">PIN 本地校验，不入库（ADR：profiles/&lt;p&gt;/ 下本地凭据）；连续 5 次错误锁定 5 分钟。</p>
+          </div>
+          <div class="modal-ft"><span class="sub">场景：越级访问 · 单次放行</span><span class="spacer"></span><button class="btn btn-secondary btn-sm" data-close>取消</button><button class="btn btn-primary btn-sm" data-loading="900" data-loading-done="已放行（原型演示）">确认</button></div>
+        </div>
+
+      </section>
+
+      <!-- ============ P6 · 媒体库 ============ -->
+      <section class="page" id="p6" data-pid="P6" data-title="媒体库">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item is-active" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">媒体库</span>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" data-icon="search" data-goto="p3">搜索</button>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <h1 class="h1">媒体库</h1>
+                  <p class="sub" style="margin-top:8px">media.library · 分类树 + 海报墙/列表 + 筛选 + 批量（SC-02/08 · MED-01/03）；内容按 Profile 分级过滤。</p>
+                </div>
+
+                <div class="grid">
+                  <div class="col-3 col-sm-12">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">分类树</span><span class="tag tag-outline">服务端只读</span></div>
+                      <div class="card-bd">
+                        <div class="cell-group">
+                          <div class="cell"><div class="cell-main"><div class="body strong">全部</div></div><span class="cell-value tag">128</span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">电影</div></div><span class="cell-value tag">64</span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">剧集</div></div><span class="cell-value tag">41</span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">动画</div></div><span class="cell-value tag">15</span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">儿童适龄</div><div class="sub xs">kid 档位过滤后</div></div><span class="cell-value tag">8</span></div>
+                        </div>
+                      </div>
+                      <div class="card-ft"><span class="sub xs">写操作（新增分类）为契约 gap：upload/PUT categories 未提供，本原型不渲染上传入口。</span></div>
+                    </div>
+                  </div>
+
+                  <div class="col-9 col-sm-12">
+                    <div class="row-between" style="flex-wrap:wrap;gap:10px">
+                      <div data-seg>
+                        <div class="seg">
+                          <span class="seg-thumb"></span>
+                          <button class="seg-item is-on" data-seg-key="poster">海报墙</button>
+                          <button class="seg-item" data-seg-key="list">列表</button>
+                        </div>
+                      </div>
+                      <div class="row-wrap">
+                        <span class="chip">全部</span>
+                        <span class="chip">未观看</span>
+                        <span class="chip">4K</span>
+                        <span class="chip">2026</span>
+                      </div>
+                      <button class="btn btn-secondary btn-sm" data-icon="check" data-toast="原型演示：进入批量选择态">批量</button>
+                    </div>
+
+                    <div class="grid" style="margin-top:14px">
+                    <div class="col-3 col-sm-6"><div class="card card-hover" style="height:100%">
+                      <div class="ph" style="aspect-ratio:2/3;border-radius:var(--radius-md) var(--radius-md) 0 0"></div>
+                      <div class="card-bd stack-sm">
+                        <span class="body strong ellipsis">沙丘 3（2026）</span>
+                        <span class="sub xs">电影 · 4K 原盘 · 2h36m</span>
+                        <div class="progress progress-thin"><div class="progress-bar" data-progress="0"></div></div> 
+                        <span class="tag tag-outline">R15+</span>
+                      </div>
+                    </div></div>
+                    <div class="col-3 col-sm-6"><div class="card card-hover" style="height:100%">
+                      <div class="ph" style="aspect-ratio:2/3;border-radius:var(--radius-md) var(--radius-md) 0 0"></div>
+                      <div class="card-bd stack-sm">
+                        <span class="body strong ellipsis">沙丘 2（2024）</span>
+                        <span class="sub xs">电影 · 1080p · 2h51m</span>
+                        <div class="progress progress-thin"><div class="progress-bar" data-progress="72"></div></div> 
+                        <span class="tag tag-outline">R15+</span>
+                      </div>
+                    </div></div>
+                    <div class="col-3 col-sm-6"><div class="card card-hover" style="height:100%">
+                      <div class="ph" style="aspect-ratio:2/3;border-radius:var(--radius-md) var(--radius-md) 0 0"></div>
+                      <div class="card-bd stack-sm">
+                        <span class="body strong ellipsis">沙丘：预言</span>
+                        <span class="sub xs">剧集 · S01 全 6 集</span>
+                        
+                        <span class="tag tag-outline">R12+</span>
+                      </div>
+                    </div></div>
+                    <div class="col-3 col-sm-6"><div class="card card-hover" style="height:100%">
+                      <div class="ph" style="aspect-ratio:2/3;border-radius:var(--radius-md) var(--radius-md) 0 0"></div>
+                      <div class="card-bd stack-sm">
+                        <span class="body strong ellipsis">荒野机器人</span>
+                        <span class="sub xs">动画 · 4K · 1h42m</span>
+                        <div class="progress progress-thin"><div class="progress-bar" data-progress="100"></div></div> 
+                        <span class="tag tag-outline">全年龄</span>
+                      </div>
+                    </div></div>
+                    <div class="col-3 col-sm-6"><div class="card card-hover" style="height:100%">
+                      <div class="ph" style="aspect-ratio:2/3;border-radius:var(--radius-md) var(--radius-md) 0 0"></div>
+                      <div class="card-bd stack-sm">
+                        <span class="body strong ellipsis">蓝色星球 II</span>
+                        <span class="sub xs">纪录片 · 4K · 7 集</span>
+                        
+                        <span class="tag tag-outline">全年龄</span>
+                      </div>
+                    </div></div>
+                    <div class="col-3 col-sm-6"><div class="card card-hover" style="height:100%">
+                      <div class="ph" style="aspect-ratio:2/3;border-radius:var(--radius-md) var(--radius-md) 0 0"></div>
+                      <div class="card-bd stack-sm">
+                        <span class="body strong ellipsis">夏日故乡</span>
+                        <span class="sub xs">电影 · 1080p · 1h58m</span>
+                        
+                        <span class="tag tag-outline">R12+</span>
+                      </div>
+                    </div></div>
+                    <div class="col-3 col-sm-6"><div class="card card-hover" style="height:100%">
+                      <div class="ph" style="aspect-ratio:2/3;border-radius:var(--radius-md) var(--radius-md) 0 0"></div>
+                      <div class="card-bd stack-sm">
+                        <span class="body strong ellipsis">星际穿越</span>
+                        <span class="sub xs">电影 · 4K · 2h49m</span>
+                        <div class="progress progress-thin"><div class="progress-bar" data-progress="38"></div></div> 
+                        <span class="tag tag-outline">R15+</span>
+                      </div>
+                    </div></div>
+                    <div class="col-3 col-sm-6"><div class="card card-hover" style="height:100%">
+                      <div class="ph" style="aspect-ratio:2/3;border-radius:var(--radius-md) var(--radius-md) 0 0"></div>
+                      <div class="card-bd stack-sm">
+                        <span class="body strong ellipsis">猫和老鼠</span>
+                        <span class="sub xs">动画 · 合集 · 儿童适龄</span>
+                        
+                        <span class="tag tag-outline">全年龄</span>
+                      </div>
+                    </div></div>
+                    </div>
+
+                    <div class="row-between" style="margin-top:14px">
+                      <span class="sub">已选 3 项 · 合计 62.4GB</span>
+                      <div class="row-wrap">
+                        <button class="btn btn-ghost btn-sm" data-toast="原型演示：批量收藏 3 项"><span data-icon="heart"></span>收藏</button>
+                        <button class="btn btn-ghost btn-sm" data-toast="原型演示：批量标记已看"><span data-icon="check"></span>标记</button>
+                        <button class="btn btn-ghost btn-sm" data-toast="原型演示：加入播放队列"><span data-icon="list"></span>队列</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============ P7 · 媒体详情 ============ -->
+      <section class="page" id="p7" data-pid="P7" data-title="媒体详情">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item is-active" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">媒体详情</span>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" data-icon="share" data-toast="原型演示：分享链接">分享</button>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div class="grid">
+                  <div class="col-3 col-sm-12">
+                    <div class="ph" style="aspect-ratio:2/3;border-radius:var(--radius-md)"></div>
+                    <button class="btn btn-primary" style="width:100%;margin-top:12px" data-goto="p8"><span data-icon="play"></span>播放</button>
+                    <div class="row" style="gap:8px;margin-top:8px">
+                      <button class="btn btn-secondary btn-sm" style="flex:1" data-toast="原型演示：已收藏"><span data-icon="heart"></span>收藏</button>
+                      <button class="btn btn-secondary btn-sm" style="flex:1" data-toast="原型演示：已标记"><span data-icon="star"></span>标记</button>
+                    </div>
+                  </div>
+
+                  <div class="col-9 col-sm-12 stack-lg">
+                    <div>
+                      <div class="row" style="gap:10px;flex-wrap:wrap">
+                        <h1 class="h2">沙丘 3</h1>
+                        <span class="tag">R15+</span>
+                        <span class="tag tag-outline">4K HDR</span>
+                      </div>
+                      <p class="sub" style="margin-top:6px">2026 · 科幻 / 冒险 · 2h36m · 导演：示例 · 主演：示例 A / B / C</p>
+                    </div>
+
+                    <div class="card">
+                      <div class="card-hd"><span class="title">剧情简介</span></div>
+                      <div class="card-bd"><p class="sub">占位简介：保罗与契妮的弗雷曼战线在香料战争中迎来终局。原型态文案，正式稿以服务端元数据为准。</p></div>
+                    </div>
+
+                    <div data-tabs>
+                      <div class="tabs">
+                        <button class="tab is-on" data-tab="eps">剧集</button>
+                        <button class="tab" data-tab="ver">版本</button>
+                        <button class="tab" data-tab="ch">章节</button>
+                        <button class="tab" data-tab="bm">书签</button>
+                      </div>
+                      <div class="tab-panels">
+                        <div class="tab-panel is-on" data-panel="eps">
+                          <div class="cell-group">
+                      <div class="cell"><div class="cell-main"><div class="body strong ellipsis">S02E01 沙漠之 seed</div><div class="sub xs">58 分钟</div></div><div class="row" style="gap:8px"><span class="tag tag-outline">已看</span></div></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong ellipsis">S02E02 皇帝的棋局</div><div class="sub xs">55 分钟</div></div><div class="row" style="gap:8px"><span class="tag tag-outline">已看</span></div></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong ellipsis">S02E03 弗雷曼防线</div><div class="sub xs">61 分钟</div></div><div class="row" style="gap:8px"><span class="tag">上次看到 12:30</span></div></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong ellipsis">S02E04 香料之战</div><div class="sub xs">57 分钟</div></div><div class="row" style="gap:8px"><button class="btn btn-ghost btn-sm" data-goto="p8">播放</button></div></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong ellipsis">S02E05 终局（下）</div><div class="sub xs">63 分钟</div></div><div class="row" style="gap:8px"><button class="btn btn-ghost btn-sm" data-goto="p8">播放</button></div></div>
+                          </div>
+                        </div>
+                        <div class="tab-panel" data-panel="ver">
+                          <div class="cell-group">
+                            <div class="cell"><div class="cell-main"><div class="body strong">4K 原盘 · REMUX</div><div class="sub xs">62.4GB · HDR10 · TrueHD 7.1</div></div><span class="cell-value tag">当前</span></div>
+                            <div class="cell"><div class="cell-main"><div class="body strong">1080p · x265</div><div class="sub xs">8.2GB · AAC 5.1</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                            <div class="cell"><div class="cell-main"><div class="body strong">720p · 移动流量档</div><div class="sub xs">2.1GB · 离线默认</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                          </div>
+                        </div>
+                        <div class="tab-panel" data-panel="ch">
+                          <div class="list">
+                            <div class="list-item"><div class="li-main"><div class="li-title">章节 1 · 厄拉科斯黎明</div><div class="li-desc">00:00 - 00:18</div></div><div class="li-meta"><button class="btn btn-ghost btn-sm" data-toast="原型演示：从章节起播">起播</button></div></div>
+                            <div class="list-item"><div class="li-main"><div class="li-title">章节 2 · 香料之战</div><div class="li-desc">00:18 - 01:04</div></div><div class="li-meta"><button class="btn btn-ghost btn-sm" data-toast="原型演示：从章节起播">起播</button></div></div>
+                            <div class="list-item"><div class="li-main"><div class="li-title">章节 3 · 终局</div><div class="li-desc">01:04 - 02:36</div></div><div class="li-meta"><button class="btn btn-ghost btn-sm" data-toast="原型演示：从章节起播">起播</button></div></div>
+                          </div>
+                        </div>
+                        <div class="tab-panel" data-panel="bm">
+                          <div class="list">
+                            <div class="list-item"><div class="li-main"><div class="li-title">01:22:08 · 沙虫初现</div><div class="li-desc">用户书签 · 昨天创建</div></div><div class="li-meta"><button class="btn btn-ghost btn-sm" data-toast="原型演示：删除书签">删除</button></div></div>
+                          </div>
+                          <button class="btn btn-secondary btn-sm" style="margin-top:10px" data-toast="原型演示：在播放器内添加书签"><span data-icon="plus"></span>添加书签</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============ P8 · 播放器 ============ -->
+      <section class="page" id="p8" data-pid="P8" data-title="播放器">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item is-active" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">播放器</span>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" data-icon="sliders" data-toast="原型演示：OSD 设置抽屉">OSD</button>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <h1 class="h1">播放器</h1>
+                  <p class="sub" style="margin-top:8px">media.player · mpv 播放 + OSD（倍速 / 跳片头 / 字幕 / 转码态 / 投屏入口）；依赖 Guard(GPU/Audio) 与 mpv 可用性。</p>
+                </div>
+
+                <div class="card">
+                  <div class="card-bd">
+                    <div class="ph center" style="aspect-ratio:16/9;border-radius:var(--radius-md)">
+                      <div class="stack-sm" style="align-items:center">
+                        <span class="stat-icon" data-icon="play" style="width:48px;height:48px"></span>
+                        <span class="sub">沙丘 3 · 4K 原盘 · GPU 解码已启用</span>
+                      </div>
+                    </div>
+
+                    <div class="row" style="gap:10px;margin-top:12px;flex-wrap:wrap">
+                      <button class="btn btn-ghost btn-icon btn-sm" data-icon="play" data-toast="原型演示：播放/暂停"></button>
+                      <div class="progress" style="flex:1;min-width:120px"><div class="progress-bar" data-progress="42"></div></div>
+                      <span class="sub num">01:05 / 02:36</span>
+                      <div class="row-wrap">
+                        <span class="chip">1.0×</span>
+                        <span class="chip">跳过片头 90s</span>
+                        <span class="chip">字幕 · 简体中文</span>
+                        <span class="chip" data-toast="原型演示：投屏设备发现">投屏</span>
+                        <span class="chip">音轨 · TrueHD 7.1</span>
+                      </div>
+                    </div>
+
+                    <div class="row-wrap" style="margin-top:10px">
+                      <span class="tag">转码态：源流直出</span>
+                      <span class="tag tag-outline">Guard：GPU 可用 · Audio 可用</span>
+                      <span class="tag tag-outline">后台播放 = app 层 BackgroundAudioSession 持有</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="grid">
+                  <div class="col-8 col-sm-12">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">剧集列表</span><span class="tag tag-outline">S02 · 共 5 集</span></div>
+                      <div class="card-bd">
+                        <div class="cell-group">
+                          <div class="cell"><div class="cell-main"><div class="body strong">S02E04 香料之战</div><div class="sub xs">播放中 · 42%</div></div><span class="cell-value tag">当前</span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">S02E05 终局（下）</div><div class="sub xs">63 分钟</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col-4 col-sm-12">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">迷你条</span><span class="tag tag-outline">96px</span></div>
+                      <div class="card-bd">
+                        <div class="row" style="gap:10px">
+                          <div class="ph" style="width:56px;height:56px;border-radius:var(--radius-sm)"></div>
+                          <div class="stack-sm" style="flex:1">
+                            <span class="body strong ellipsis">沙丘 3 · S02E04</span>
+                            <div class="progress progress-thin"><div class="progress-bar" data-progress="42"></div></div>
+                          </div>
+                          <button class="btn btn-ghost btn-icon btn-sm" data-icon="play"></button>
+                        </div>
+                        <p class="sub xs" style="margin-top:10px">切页后迷你条常驻（footer 32px 之上）；音乐后台播放同样由 app 层会话持有。</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============ P9 · 图片时间线 ============ -->
+      <section class="page" id="p9" data-pid="P9" data-title="图片时间线">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item is-active" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">图片时间线</span>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" data-icon="image" data-goto="p10">查看器</button>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <h1 class="h1">时间线</h1>
+                  <p class="sub" style="margin-top:8px">vision.timeline · 年月分组网格 + 筛选 + 多选批量（SC-04/05 · VIS-01/02/23）；内容按 Profile 分级过滤。</p>
+                </div>
+
+                <div class="row-between" style="flex-wrap:wrap;gap:10px">
+                  <div class="row-wrap">
+                    <span class="chip">全部</span>
+                    <span class="chip">相册</span>
+                    <span class="chip">收藏</span>
+                    <span class="chip">截屏</span>
+                    <span class="chip">2026</span>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" data-icon="check" data-toast="原型演示：进入多选批量态">多选</button>
+                </div>
+
+                <div class="grid">
+                  <div class="col-3 col-sm-12">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">年份</span></div>
+                      <div class="card-bd">
+                        <div class="cell-group">
+                          <div class="cell"><div class="cell-main"><div class="body strong">2026</div></div><span class="cell-value tag">3,142</span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">2025</div></div><span class="cell-value tag">2,806</span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">2024</div></div><span class="cell-value tag">1,970</span></div>
+                        </div>
+                      </div>
+                      <div class="card-ft"><span class="sub xs">滚动跟随年月；批量操作对跨月选择同样生效。</span></div>
+                    </div>
+                  </div>
+                  <div class="col-9 col-sm-12">
+                    <div class="row-between" style="margin:16px 0 10px"><span class="title">2026 年 3 月</span><span class="tag tag-outline">露营相册 · 128 张</span></div>
+                    <div class="grid">
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                    </div>
+                    <div class="row-between" style="margin:16px 0 10px"><span class="title">2026 年 2 月</span><span class="tag tag-outline">春节 · 86 张</span></div>
+                    <div class="grid">
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                    </div>
+                    <div class="row-between" style="margin:16px 0 10px"><span class="title">2026 年 1 月</span><span class="tag tag-outline">日常 · 42 张</span></div>
+                    <div class="grid">
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                      <div class="col-4"><div class="card card-hover" style="height:100%%" data-toast="原型演示：查看大图（P10）"><div class="card-bd" style="padding:8px"><div class="ph" style="aspect-ratio:1;border-radius:var(--radius-sm)"></div></div></div></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="row-between">
+                  <span class="sub">已选 7 项 · 跨 2 个月份</span>
+                  <div class="row-wrap">
+                    <button class="btn btn-ghost btn-sm" data-toast="原型演示：加入相册"><span data-icon="folder"></span>相册</button>
+                    <button class="btn btn-ghost btn-sm" data-toast="原型演示：批量收藏"><span data-icon="heart"></span>收藏</button>
+                    <button class="btn btn-ghost btn-sm" data-toast="原型演示：移入回收站（30 天软删）"><span data-icon="trash"></span>回收站</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============ P10 · 图片查看器 ============ -->
+      <section class="page" id="p10" data-pid="P10" data-title="图片查看器">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item is-active" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">图片查看器</span>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" data-icon="calendar" data-goto="p9">回时间线</button>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <h1 class="h1">查看器</h1>
+                  <p class="sub" style="margin-top:8px">vision.viewer · 缩放 / 平移 / 旋转 / 批注 / 信息面板（SC-04 · VIS-11/12/21/22）。</p>
+                </div>
+
+                <div class="grid">
+                  <div class="col-8 col-sm-12">
+                    <div class="card">
+                      <div class="card-bd">
+                        <div class="ph center" style="aspect-ratio:4/3;border-radius:var(--radius-md)">
+                          <span class="sub">IMG_20260315_ camp.jpg · 4032×3024</span>
+                        </div>
+                        <div class="row-between" style="margin-top:12px">
+                          <div class="row-wrap">
+                            <button class="btn btn-ghost btn-icon btn-sm" data-icon="arrow-left" data-toast="原型演示：上一张"></button>
+                            <button class="btn btn-ghost btn-icon btn-sm" data-icon="arrow-right" data-toast="原型演示：下一张"></button>
+                          </div>
+                          <div class="row-wrap">
+                            <button class="btn btn-ghost btn-icon btn-sm" data-icon="plus" data-toast="原型演示：放大"></button>
+                            <button class="btn btn-ghost btn-icon btn-sm" data-icon="minus" data-toast="原型演示：缩小"></button>
+                            <button class="btn btn-ghost btn-icon btn-sm" data-icon="refresh" data-toast="原型演示：旋转 90°"></button>
+                            <button class="btn btn-ghost btn-icon btn-sm" data-icon="edit" data-toast="原型演示：进入批注模式"></button>
+                            <button class="btn btn-ghost btn-icon btn-sm" data-icon="heart" data-toast="原型演示：收藏"></button>
+                            <button class="btn btn-ghost btn-icon btn-sm" data-icon="info" data-toast="原型演示：切换信息面板"></button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="col-4 col-sm-12 stack">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">信息面板</span><span class="tag tag-outline">EXIF</span></div>
+                      <div class="card-bd">
+                        <div class="cell-group">
+                          <div class="cell"><div class="cell-main"><div class="sub xs">相机</div></div><span class="cell-value sub">示例机型</span></div>
+                          <div class="cell"><div class="cell-main"><div class="sub xs">镜头</div></div><span class="cell-value sub">24mm f/1.8</span></div>
+                          <div class="cell"><div class="cell-main"><div class="sub xs">参数</div></div><span class="cell-value sub">ISO100 · 1/500s</span></div>
+                          <div class="cell"><div class="cell-main"><div class="sub xs">位置</div></div><span class="cell-value sub">示例露营地</span></div>
+                          <div class="cell"><div class="cell-main"><div class="sub xs">分类</div></div><span class="cell-value sub">露营相册</span></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="card">
+                      <div class="card-hd"><span class="title">批注</span><span class="tag tag-outline">原型态</span></div>
+                      <div class="card-bd">
+                        <span class="sub xs">批注层以矢量笔触存储，不动原图（VIS-22）。</span>
+                        <button class="btn btn-secondary btn-sm" style="margin-top:10px" data-toast="原型演示：新建批注"><span data-icon="plus"></span>新建批注</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============ P11 · 音乐播放器 ============ -->
+      <section class="page" id="p11" data-pid="P11" data-title="音乐播放器">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item is-active" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">音乐播放器</span>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" data-icon="list" data-toast="原型演示：歌单页在 B2 批次">歌单</button>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <div class="row" style="gap:10px;flex-wrap:wrap">
+                    <h1 class="h1">夏日回响</h1>
+                    <span class="tag tag-outline">experiment · beta</span>
+                  </div>
+                  <p class="sub" style="margin-top:6px">艺人：示例乐队 · 专辑：海边的卡夫卡 · FLAC 44.1kHz</p>
+                </div>
+
+                <div class="grid">
+                  <div class="col-6 col-sm-12">
+                    <div class="ph" style="aspect-ratio:1;border-radius:var(--radius-lg)"></div>
+                    <div class="row-between" style="margin-top:12px">
+                      <div class="row-wrap">
+                        <button class="btn btn-ghost btn-icon btn-sm" data-icon="arrow-left" data-toast="原型演示：上一首"></button>
+                        <button class="btn btn-primary btn-icon" data-icon="play" data-toast="原型演示：播放/暂停"></button>
+                        <button class="btn btn-ghost btn-icon btn-sm" data-icon="arrow-right" data-toast="原型演示：下一首"></button>
+                      </div>
+                      <div class="row-wrap">
+                        <button class="btn btn-ghost btn-icon btn-sm" data-icon="refresh" data-toast="原型演示：随机"></button>
+                        <button class="btn btn-ghost btn-icon btn-sm" data-icon="more-h" data-toast="原型演示：单曲循环"></button>
+                      </div>
+                    </div>
+                    <div class="row" style="gap:10px;margin-top:10px">
+                      <div class="progress" style="flex:1"><div class="progress-bar" data-progress="34"></div></div>
+                      <span class="sub num">01:12 / 03:28</span>
+                    </div>
+                  </div>
+
+                  <div class="col-6 col-sm-12 stack">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">歌词</span><span class="tag tag-outline">当前行高亮跟读</span></div>
+                      <div class="card-bd stack-sm" style="padding-top:20px;padding-bottom:20px">
+                      <div class="sub">晚风穿过窗台</div>
+                      <div class="title strong" style="color:var(--brand-500)">把 today 折成纸船</div>
+                      <div class="sub">海那边的灯塔</div>
+                      <div class="sub">亮了三秒钟</div>
+                      <div class="sub">—— 间奏 ——</div>
+                      </div>
+                    </div>
+
+                    <div class="card">
+                      <div class="card-hd"><span class="title">播放设备</span><span class="tag tag-outline">本地</span></div>
+                      <div class="card-bd">
+                        <div class="cell-group">
+                          <div class="cell"><div class="cell-main"><div class="body strong">本机扬声器</div><div class="sub xs">默认输出</div></div><span class="cell-value tag">当前</span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">客厅音响</div><div class="sub xs">mDNS 发现 · AirPlay</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                        </div>
+                      </div>
+                      <div class="card-ft"><span class="sub xs">后台播放由 app 层 BackgroundAudioSession 持有，客户端静音不中断（02 卷裁决）。</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ============ P12 · 阅读器 ============ -->
+      <section class="page" id="p12" data-pid="P12" data-title="阅读器">
+        <div class="shell">
+        <aside class="sidebar">
+
+            <div class="side-logo"><span class="mark"><span data-icon="sparkles" class="ico-sm"></span></span><span class="name">Hermitix 家庭媒体中心</span></div>
+            <button class="nav-item" data-goto="p0"><span data-icon="layers"></span>流程总览</button>
+            <button class="nav-item" data-goto="p1"><span data-icon="lock"></span>登录配对</button>
+            <button class="nav-item" data-goto="p2"><span data-icon="home"></span>跨域首页</button>
+            <button class="nav-item" data-goto="p3"><span data-icon="search"></span>全局搜索</button>
+            <button class="nav-item" data-goto="p4"><span data-icon="settings"></span>设置中心</button>
+            <button class="nav-item" data-goto="p5"><span data-icon="shield"></span>家长PIN</button>
+            <button class="nav-item" data-goto="p6"><span data-icon="grid"></span>媒体库</button>
+            <button class="nav-item" data-goto="p7"><span data-icon="info"></span>媒体详情</button>
+            <button class="nav-item" data-goto="p8"><span data-icon="play"></span>播放器</button>
+            <button class="nav-item" data-goto="p9"><span data-icon="calendar"></span>图片时间线</button>
+            <button class="nav-item" data-goto="p10"><span data-icon="image"></span>图片查看器</button>
+            <button class="nav-item" data-goto="p11"><span data-icon="headphones"></span>音乐播放器</button>
+            <button class="nav-item is-active" data-goto="p12"><span data-icon="bookmark"></span>阅读器</button>
+
+          </aside>
+          <div class="main">
+
+            <header class="topbar">
+              <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
+              <span class="topbar-title">阅读器</span>
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" data-icon="bookmark" data-toast="原型演示：书库页在 B2 批次">书架</button>
+            </header>
+
+            <div class="content">
+              <div class="content-inner stack-lg">
+                <div>
+                  <div class="row" style="gap:10px;flex-wrap:wrap">
+                    <h1 class="h1">三体 · 第 3 部</h1>
+                    <span class="tag tag-outline">experiment · beta</span>
+                    <span class="tag tag-outline">EPUB</span>
+                  </div>
+                  <p class="sub" style="margin-top:6px">book.reader · EPUB/CBZ 渲染 + 排版四旋钮 + 书签笔记（SC-08/10 · BOO-04/11/12/13）。</p>
+                </div>
+
+                <div class="grid">
+                  <div class="col-9 col-sm-12">
+                    <div class="card">
+                      <div class="card-bd">
+                        <div class="ph" style="min-height:280px;border-radius:var(--radius-md);padding:24px">
+                          <div class="stack-sm" style="align-items:flex-start">
+                            <span class="h4">第三章 · 死神永生</span>
+                            <span class="sub">占位正文段一：云天明送给程心的星星被证实是一颗真实的恒星，它的光芒穿越了三百年的时间到达这里。</span>
+                            <span class="sub">占位正文段二：在太阳系末日的语境下，人类第一次握有了超越维度的选择权，而代价是整个二维化的画卷。</span>
+                            <span class="sub">占位正文段三：原型态仅示意排版节奏（字号 / 行距 / 边距 / 主题四旋钮），正式稿以 EPUB 渲染引擎为准。</span>
+                          </div>
+                        </div>
+                        <div class="row-between" style="margin-top:12px">
+                          <span class="sub">第 1 / 12 章 · 46%</span>
+                          <div class="row-wrap">
+                            <button class="btn btn-ghost btn-icon btn-sm" data-icon="arrow-left" data-toast="原型演示：上一页"></button>
+                            <button class="btn btn-ghost btn-icon btn-sm" data-icon="arrow-right" data-toast="原型演示：下一页"></button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="col-3 col-sm-12 stack">
+                    <div class="card">
+                      <div class="card-hd"><span class="title">排版四旋钮</span></div>
+                      <div class="card-bd stack">
+                        <div class="stack-sm"><span class="sub xs">字号</span><div data-seg><div class="seg"><span class="seg-thumb"></span><button class="seg-item" data-seg-key="s">小</button><button class="seg-item is-on" data-seg-key="m">中</button><button class="seg-item" data-seg-key="l">大</button></div></div></div>
+                        <div class="stack-sm"><span class="sub xs">行距</span><div data-seg><div class="seg"><span class="seg-thumb"></span><button class="seg-item" data-seg-key="t">紧</button><button class="seg-item is-on" data-seg-key="n">中</button><button class="seg-item" data-seg-key="w">松</button></div></div></div>
+                        <div class="stack-sm"><span class="sub xs">边距</span><div data-seg><div class="seg"><span class="seg-thumb"></span><button class="seg-item" data-seg-key="n2">窄</button><button class="seg-item is-on" data-seg-key="m2">中</button><button class="seg-item" data-seg-key="w2">宽</button></div></div></div>
+                        <div class="stack-sm"><span class="sub xs">主题</span><div data-seg><div class="seg"><span class="seg-thumb"></span><button class="seg-item is-on" data-seg-key="paper">纸</button><button class="seg-item" data-seg-key="sepia">褐</button><button class="seg-item" data-seg-key="dark">夜</button></div></div></div>
+                      </div>
+                    </div>
+
+                    <div class="card">
+                      <div class="card-hd"><span class="title">书签笔记</span></div>
+                      <div class="card-bd">
+                        <div class="list">
+                          <div class="list-item"><div class="li-main"><div class="li-title">cfi 书签 · 第三章</div><div class="li-desc">昨天 22:14</div></div><div class="li-meta"><button class="btn btn-ghost btn-sm" data-toast="原型演示：跳转书签">跳转</button></div></div>
+                          <div class="list-item"><div class="li-main"><div class="li-title">笔记 · 星星的寓意</div><div class="li-desc">划词选句 2 处</div></div><div class="li-meta"><button class="btn btn-ghost btn-sm" data-toast="原型演示：查看笔记">查看</button></div></div>
+                        </div>
+                      </div>
+                      <div class="card-ft"><button class="btn btn-secondary btn-sm" data-toast="原型演示：朗读入口（book.tts）在 B2 批次"><span data-icon="message"></span>朗读</button></div>
+                    </div>
+
+                    <div class="card">
+                      <div class="card-hd"><span class="title">目录</span></div>
+                      <div class="card-bd">
+                        <div class="cell-group">
+                          <div class="cell"><div class="cell-main"><div class="body strong">第一章</div></div><span class="cell-value sub">42 页</span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">第二章</div></div><span class="cell-value sub">38 页</span></div>
+                          <div class="cell"><div class="cell-main"><div class="body strong">第三章</div></div><span class="cell-value tag">当前</span></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      </div><!-- /app -->
+    </div>
+  </div>
+</div>
+<script src="hifi.js"></script>
+</body>
+</html>
+
+<!-- PROBE2 -->
