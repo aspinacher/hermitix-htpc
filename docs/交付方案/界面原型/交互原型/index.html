@@ -676,7 +676,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">登录配对</h1>
-                  <p class="sub" style="margin-top:8px">shell.login · 四种入口：扫码配对 / 账号密码 / 服务端自动发现 / 手动地址兜底（SC-01 / COM-01/02）。</p>
+                  <p class="sub" style="margin-top:8px">shell.login · 四种入口：扫码配对 / 账号密码 / 服务端自动发现 / 手动地址兜底（SC-01 / COM-01/02/16）；版本不匹配给升级提示而非白屏（SC-01 步 6 / SC-14 步 7）。</p>
                 </div>
 
                 <div class="grid">
@@ -729,7 +729,9 @@
                     <div class="cell-group">
                       <div class="cell"><div class="cell-main"><div class="body strong">家庭服务器 · 书房</div><div class="sub xs">hermitix.local:47850 · v1.4.2 · 延迟 3ms</div></div><span class="cell-value tag">已认证</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
                       <div class="cell"><div class="cell-main"><div class="body strong">家庭服务器 · 客厅</div><div class="sub xs">hermitix-tv.local:47850 · v1.4.2 · 延迟 8ms</div></div><span class="cell-value tag tag-outline">可用</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">家庭服务器 · 旧机房</div><div class="sub xs">hermitix-old.local:47850 · v1.2.8 · 版本过低</div></div><span class="cell-value tag tag-warning">需更新服务端</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
                     </div>
+                    <span class="sub xs" style="display:block;margin-top:10px">服务端版本低于客户端兼容窗口时给升级提示而非白屏（COM-16 · SC-01 步 6 / SC-14 步 7）。</span>
                   </div>
                   <div class="card-ft"><span class="sub">未发现服务端？</span><span class="spacer"></span><button class="btn btn-ghost btn-sm" data-toast="原型演示：展开手动地址输入">手动输入地址兜底</button></div>
                 </div>
@@ -819,7 +821,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h2">晚上好，dad</h1>
-                  <p class="sub" style="margin-top:6px">shell.home · continue_items 混排 + 域磁贴（05 §6.1）；四 Profile 内容差异见 05 §2.1。</p>
+                  <p class="sub" style="margin-top:6px">shell.home · continue_items 混排 + 域磁贴（SC-02 · COM-11；Profile 切换 ≤2 次操作 = COM-06）；四 Profile 内容差异见 05 §2.1。</p>
                 </div>
 
                 <div>
@@ -1112,45 +1114,52 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">设置中心</h1>
-                  <p class="sub" style="margin-top:8px">shell.settings · 八类 Section + 域专属 + experiments（SC-08/14 / COM-03/07/12）；家长区块受 PIN 保护。</p>
+                  <p class="sub" style="margin-top:8px">shell.settings · 八类 Section（账号/存储/网络/外观/家长控制/关于·诊断/系统与客厅/域专属）+ experiments（05 §6.7 · SC-08/14 / COM-03/06/07/09/10/12/13/14/16）；家长区块受 PIN 保护。</p>
                 </div>
 
                 <div class="grid">
                   <div class="col-8 col-sm-12">
                     <div class="card">
-                      <div class="card-hd"><span class="title">通用</span><span class="tag tag-outline">八类 Section</span></div>
+                      <div class="card-hd"><span class="title">通用</span><span class="tag tag-outline">05 §6.7 七类 + 通知补充</span></div>
                       <div class="card-bd">
                         <div class="cell-group">
-                      <div class="cell"><div class="cell-main"><div class="body strong">账号与家庭</div><div class="sub xs">Profile / 成员 / 授权</div></div><span class="cell-value tag tag-outline">3 人</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
-                      <div class="cell"><div class="cell-main"><div class="body strong">播放</div><div class="sub xs">默认音轨字幕 / 倍速 / GPU 解码</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
-                      <div class="cell"><div class="cell-main"><div class="body strong">下载</div><div class="sub xs">限速 / 并发 / 离线目录</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
-                      <div class="cell"><div class="cell-main"><div class="body strong">图片</div><div class="sub xs">缩略图缓存 / 原图质量</div></div><span class="cell-value tag tag-outline">512MB 上限</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
-                      <div class="cell"><div class="cell-main"><div class="body strong">通知与专注</div><div class="sub xs">三级通知 / 分组 / 专注模式</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
-                      <div class="cell"><div class="cell-main"><div class="body strong">系统与更新</div><div class="sub xs">更新渠道 / 端口 47850 / 日志导出</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
-                      <div class="cell"><div class="cell-main"><div class="body strong">关于与诊断</div><div class="sub xs">版本 / 更新检查 / 诊断报告</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
-                      <div class="cell"><div class="cell-main"><div class="body strong">隐私与安全</div><div class="sub xs">token 落盘策略 / 遥测关闭</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">账号</div><div class="sub xs">当前成员 / 登录状态 / 配对设备 / 退出与切换（≤2 次操作）· token 落盘策略 / 遥测关闭</div></div><span class="cell-value tag tag-outline">COM-06</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">存储</div><div class="sub xs">缓存清理 / 下载管理（限速 / 并发）/ 配额只读视图 + 超 80% 阈值通知</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">网络</div><div class="sub xs">下载方式 / 带宽限制 / 离线包管理 / 发现超时 / 服务器多候选（端口 47850）</div></div><span class="cell-value tag tag-outline">COM-16</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">外观</div><div class="sub xs">主题 / 强调色 / 字体大小（四旋钮）/ 高对比度 / 紧凑模式 / <b>语言</b></div></div><span class="cell-value tag tag-outline">COM-09/10</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">家长控制</div><div class="sub xs">总开关 + 4~6 位 PIN / 分级 / 允许的域 / 时长 / 时段（需 PIN 进入；默认关闭 + 首进引导）</div></div><span class="cell-value tag tag-outline">COM-12</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">关于·诊断</div><div class="sub xs">版本 / 渠道 / 检查更新 / 更新历史 / 日志导出 / 诊断报告（SC-14 出口）</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">系统与客厅</div><div class="sub xs">开机自启 / 全屏启动 / 托盘 / 电源联动 / <b>屏保（范围+时长）</b> / 按键说明</div></div><span class="cell-value tag tag-outline">COM-13/14</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">通知与专注</div><div class="sub xs">三级通知 / 分组 / 专注模式（与通知中心页同源，设置入口归并于此）</div></div><span class="cell-value tag tag-outline">COM-05</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
                         </div>
+                      </div>
+                        <span class="sub xs" style="display:block;margin-top:10px">「通知与专注」为 05 §6.7 八类之外的本页补充项（与 P21 通知中心同源）；其余七类与 05 §6.7 一一对齐。</span>
+                    </div>
+
+                    
+<div class="card" style="margin-top:16px">
+                      <div class="card-hd"><span class="title">域专属 + experiments</span><span class="tag tag-outline">05 §6.7 第八类</span></div>
+                      <div class="card-bd">
+                        <div class="cell-group">
+                      <div class="cell"><div class="cell-main"><div class="body strong">视频 media</div><div class="sub xs">硬解 / 影院 / 字幕 / 转码档位只读 / 投屏</div></div><span class="cell-value tag tag-outline">MED-11/16/18</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">图片 vision</div><div class="sub xs">缩略图质量 / <b>HEIC 转换</b> / 自动旋转 / 专业格式渲染</div></div><span class="cell-value tag tag-outline">VIS-15/24</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">音乐 music</div><div class="sub xs">曲库扫描 / 歌词源 / 播放设备 / <b>淡入淡出 / 均衡器 / 频谱可视化</b></div></div><span class="cell-value tag tag-outline">MUS-02/11/13/14</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">书籍 book</div><div class="sub xs">书架同步 / 排版默认值 / 朗读音色</div></div><span class="cell-value tag tag-outline">experiment</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">游戏 lobby</div><div class="sub xs">核心管理 / 手柄布局 / Steam</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                        </div>
+                        <span class="sub xs" style="display:block;margin-top:10px">音乐 / 书籍两行默认随 experiments 隐藏（sidebar Tab 不渲染而非置灰）；HEIC 转换 / 均衡器 / 频谱为对应功能点的设置载体（05 §6.7）。</span>
                       </div>
                     </div>
 
                     <div class="card" style="margin-top:16px">
-                      <div class="card-hd"><span class="title">域专属</span></div>
-                      <div class="card-bd">
-                        <div class="cell-group">
-                      <div class="cell"><div class="cell-main"><div class="body strong">音乐</div><div class="sub xs">曲库扫描 / 歌词源 / 播放设备</div></div><span class="cell-value tag tag-outline">experiment</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
-                      <div class="cell"><div class="cell-main"><div class="body strong">书籍</div><div class="sub xs">书架同步 / 排版默认值 / 朗读音色</div></div><span class="cell-value tag tag-outline">experiment</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="card" style="margin-top:16px">
-                      <div class="card-hd"><span class="title">家长治理</span><span class="tag tag-outline">dad 专属</span></div>
+                      <div class="card-hd"><span class="title">家长控制</span><span class="tag tag-outline">dad 专属 · 需 PIN</span></div>
                       <div class="card-bd">
                         <div class="cell-group">
                           <div class="cell"><div class="cell-main"><div class="body strong">家长 PIN</div><div class="sub xs">锁定延长 / 越权放行时输入</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
                           <div class="cell"><div class="cell-main"><div class="body strong">kid 内容分级</div><div class="sub xs">COM-12 三受限交互 + 域名勾选</div></div><span class="cell-value tag">已启用</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
                           <div class="cell"><div class="cell-main"><div class="body strong">注册开关</div><div class="sub xs">lobby.admin 接管，本机仅状态展示</div></div><span class="cell-value tag tag-outline">管理员可见</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
                         </div>
+                        <span class="sub xs" style="display:block;margin-top:10px">总开关 + 4~6 位 PIN / 分级 / 允许的域 / 时长 / 时段；默认关闭 + 首进引导（Q9 待产品终裁，不阻塞实现）。</span>
                         <button class="btn btn-primary btn-sm" style="margin-top:12px" data-goto="p5">验证 PIN</button>
                       </div>
                     </div>
@@ -1272,7 +1281,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">家长 PIN 验证</h1>
-                  <p class="sub" style="margin-top:8px">shell.pin · PIN 键盘模态（SC-06 / COM-12）。两类触发场景：锁定延长与越权放行；校验走服务端 argon2id（B-17：P0 口径，本地化 Phase 2 需 ADR），错误计数与锁定态落本地凭据文件。</p>
+                  <p class="sub" style="margin-top:8px">shell.pin · PIN 键盘模态（SC-06 / COM-12）。触发场景：锁定延长 / 越权放行 / 时段外 kid 登录（提示暂不可用，不进任何域）；校验走服务端 argon2id（B-17：P0 口径，本地化 Phase 2 需 ADR），错误计数与锁定态落本地凭据文件。</p>
                 </div>
 
                 <div class="grid">
@@ -1439,7 +1448,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">媒体库</h1>
-                  <p class="sub" style="margin-top:8px">media.library · 分类树 + 海报墙/列表 + 筛选 + 批量（SC-02/08 · MED-01/03）；内容按 Profile 分级过滤。</p>
+                  <p class="sub" style="margin-top:8px">media.library · 分类树 + 海报墙/列表 + 筛选 + 批量（SC-02/08 · MED-01/03/08；分级过滤 = MED-08 投影）；内容按 Profile 分级过滤。</p>
                 </div>
 
                 <div class="grid">
@@ -1455,7 +1464,8 @@
                           <div class="cell"><div class="cell-main"><div class="body strong">儿童适龄</div><div class="sub xs">kid 档位过滤后</div></div><span class="cell-value tag">8</span></div>
                         </div>
                       </div>
-                      <div class="card-ft"><span class="sub xs">写操作（新增分类）为契约 gap：upload/PUT categories 未提供，本原型不渲染上传入口。</span></div>
+                      <div class="card-ft"><span class="sub xs">写操作（新增分类）为契约 gap：upload/PUT categories 未提供，本原型不渲染上传入口。</span>
+                      <span class="sub xs" style="display:block;margin-top:6px">增量扫库由服务端任务驱动（MED-02）：新入库发 normal 通知，客户端不持有扫描引擎。</span></div>
                     </div>
                   </div>
 
@@ -1775,7 +1785,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">播放器</h1>
-                  <p class="sub" style="margin-top:8px">media.player · mpv 播放 + OSD（倍速 / 跳片头 / 字幕 / 转码态 / 投屏入口）；依赖 Guard(GPU/Audio) 与 mpv 可用性。</p>
+                  <p class="sub" style="margin-top:8px">media.player · mpv 播放 + OSD（倍速 / 跳片头 / 画面 / 影院 / 字幕 / 音轨 / 转码态 / 投屏入口）（SC-03 · MED-11~14/16~18/21/25/28）；依赖 Guard(GPU/Audio) 与 mpv 可用性。</p>
                 </div>
 
                 <div class="card">
@@ -1794,6 +1804,8 @@
                       <div class="row-wrap">
                         <span class="chip">1.0×</span>
                         <span class="chip">跳过片头 90s</span>
+                        <span class="chip" data-toast="原型演示：画面调节面板（亮度 / 对比度 / 饱和度）">画面</span>
+                        <span class="chip" data-toast="原型演示：影院模式（全屏 + 熄灯遮罩 + 字幕 +2，音乐让位）">影院</span>
                         <span class="chip">字幕 · 简体中文</span>
                         <span class="chip" data-toast="原型演示：投屏设备发现">投屏</span>
                         <span class="chip">音轨 · TrueHD 7.1</span>
@@ -1803,6 +1815,9 @@
                     <div class="row-wrap" style="margin-top:10px">
                       <span class="tag">转码态：源流直出</span>
                       <span class="tag tag-outline">Guard：GPU 可用 · Audio 可用</span>
+                      <span class="tag tag-outline">画面调节：亮度 / 对比度 / 饱和度（MED-16，播放中 ≤1s 生效）</span>
+                      <span class="tag tag-outline">影院模式：全屏 + 熄灯遮罩 + 字幕自动 +2（MED-18；音乐让位见 05 §4.1）</span>
+                      <span class="tag tag-outline">跳过片头无标记时降级为手动跳过点记忆（MED-25 降级链）</span>
                       <span class="tag tag-outline">后台播放 = app 层 BackgroundAudioSession 持有</span>
                     </div>
                   </div>
@@ -1936,7 +1951,7 @@
                           <div class="cell"><div class="cell-main"><div class="body strong">2024</div></div><span class="cell-value tag">1,970</span></div>
                         </div>
                       </div>
-                      <div class="card-ft"><span class="sub xs">滚动跟随年月；批量操作对跨月选择同样生效。</span></div>
+                      <div class="card-ft"><span class="sub xs">滚动跟随年月；批量操作对跨月选择同样生效。按地点（VIS-04）/ 按人物（VIS-33）维度见图库相册智能分组。</span></div>
                     </div>
                   </div>
                   <div class="col-9 col-sm-12">
@@ -2047,7 +2062,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">图片查看器</h1>
-                  <p class="sub" style="margin-top:8px">vision.viewer · 缩放 / 平移 / 旋转 / 批注 / 信息面板（SC-04 · VIS-11/12/21/22）。</p>
+                  <p class="sub" style="margin-top:8px">vision.viewer · 缩放 / 平移 / 旋转 / 批注 / 信息面板（SC-04 · VIS-11/12/15/21/22/31；HEIC/AVIF/JXL 直开 = VIS-15 Must，GPS 位置 = VIS-04）。</p>
                 </div>
 
                 <div class="grid">
@@ -2055,7 +2070,7 @@
                     <div class="card">
                       <div class="card-bd">
                         <div class="ph center" style="aspect-ratio:4/3;border-radius:var(--radius-md)">
-                          <span class="sub">IMG_20260315_ camp.jpg · 4032×3024</span>
+                          <span class="sub">IMG_20260315_camp.HEIC · 4032×3024 · 直开 ✓ ｜ IMG_20260316_night.jpg · 4032×3024</span>
                         </div>
                         <div class="row-between" style="margin-top:12px">
                           <div class="row-wrap">
@@ -2085,6 +2100,7 @@
                           <div class="cell"><div class="cell-main"><div class="sub xs">参数</div></div><span class="cell-value sub">ISO100 · 1/500s</span></div>
                           <div class="cell"><div class="cell-main"><div class="sub xs">位置</div></div><span class="cell-value sub">示例露营地</span></div>
                           <div class="cell"><div class="cell-main"><div class="sub xs">分类</div></div><span class="cell-value sub">露营相册</span></div>
+                          <div class="cell"><div class="cell-main"><div class="sub xs">格式</div></div><span class="cell-value sub">HEIC · 12.4MB</span><button class="btn btn-ghost btn-sm" data-toast="原型演示：转为 JPEG（VIS-24，分批任务）">转为 JPEG</button></div>
                         </div>
                       </div>
                     </div>
@@ -2170,7 +2186,7 @@
 
             <div class="content">
               <div class="content-inner stack-lg">
-                <p class="sub" style="margin:0">music.player · 迷你条 + 全屏歌词 + 设备切换（05 §1.4 · SC-09/MUS-15/16；experiment beta 渠道可见）。</p>
+                <p class="sub" style="margin:0">music.player · 迷你条 + 全屏歌词 + 设备切换 + 均衡器 / 频谱（05 §1.4 · SC-09/MUS-11/13/14/15/16；experiment beta 渠道可见）。</p>
                 <div>
                   <div class="row" style="gap:10px;flex-wrap:wrap">
                     <h1 class="h2">夏日回响</h1>
@@ -2219,7 +2235,7 @@
                           <div class="cell" data-toast="原型演示：切换至客厅音响输出"><div class="cell-main"><div class="body strong">客厅音响</div><div class="sub xs">mDNS 发现 · AirPlay</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
                         </div>
                       </div>
-                      <div class="card-ft"><span class="sub xs">后台播放由 app 层 BackgroundAudioSession 持有，客户端静音不中断（02 卷裁决）。</span></div>
+                      <div class="card-ft"><div class="stack-sm"><div class="row-wrap"><span class="chip" data-toast="原型演示：淡入淡出 3s（MUS-11，实验性）">淡入淡出 3s</span><span class="chip" data-toast="原型演示：均衡器预设（MUS-13）">均衡器</span><span class="chip" data-toast="原型演示：频谱可视化（MUS-14）">频谱</span></div><span class="sub xs">预设：流行 / 人声 / 古典 / 重低音；频谱为纯 CSS 示意条。</span><span class="sub xs">后台播放由 app 层 BackgroundAudioSession 持有，客户端静音不中断（02 卷裁决）。</span></div></div>
                     </div>
                   </div>
                 </div>
@@ -2301,7 +2317,7 @@
                     <span class="tag tag-outline">experiment · beta</span>
                     <span class="tag tag-outline">EPUB</span>
                   </div>
-                  <p class="sub" style="margin-top:6px">book.reader · EPUB/CBZ 渲染 + 排版四旋钮 + 书签笔记（SC-08/10 · BOO-04/11/12/13）。</p>
+                  <p class="sub" style="margin-top:6px">book.reader · EPUB/CBZ 渲染 + 排版四旋钮 + 书签笔记 + 划词批注（SC-08/10 · BOO-04/11/12/13/16；CBZ 固定版式 = BOO-15，划词选句 = BOO-16）。</p>
                 </div>
 
                 <div class="grid">
@@ -2548,7 +2564,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">观看历史</h1>
-                  <p class="sub" style="margin-top:8px">media.history · 全量记录 + 继续观看（SC-02 · MED-24）；按 Profile 隔离，kid 历史受家长治理可见范围约束。</p>
+                  <p class="sub" style="margin-top:8px">media.history · 全量记录 + 继续观看（SC-02 · MED-04/24；「继续观看」与首页 continue 同源）；按 Profile 隔离，kid 历史受家长治理可见范围约束。</p>
                 </div>
 
                 <div class="row-wrap">
@@ -2654,7 +2670,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">离线下载</h1>
-                  <p class="sub" style="margin-top:8px">media.downloads · 下载队列 / 进度 / 暂停恢复 / 限速（SC-11 · MED-22）；全域唯一实现为 net::download（02 卷裁决）。</p>
+                  <p class="sub" style="margin-top:8px">media.downloads · 下载队列 / 进度 / 暂停恢复 / 限速（SC-11 · MED-22/BOO-25）；**全域下载统一入口**（视频 / 书籍同页同队列，全域唯一实现 = net::download，02 卷裁决）。</p>
                 </div>
 
                 <div class="grid">
@@ -2774,7 +2790,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">幻灯片放映</h1>
-                  <p class="sub" style="margin-top:8px">vision.slideshow · 沉浸放映 + 歌词式解说 + 配置抽屉（SC-05/08/12 · VIS-16）；解说为既有文本朗读，非生成。</p>
+                  <p class="sub" style="margin-top:8px">vision.slideshow · 沉浸放映 + 歌词式解说 + 配置抽屉（SC-05/08/12 · VIS-16/37）；解说为既有文本朗读，非生成。</p>
                 </div>
 
                 <div class="card">
@@ -2822,6 +2838,7 @@
             <div class="row-between"><div class="stack-sm"><span class="body strong">解说朗读</span><span class="sub xs">既有文本朗读，非生成</span></div><span class="switch"><input type="checkbox" checked><span class="track"></span><span class="thumb"></span></span></div>
             <div class="row-between"><div class="stack-sm"><span class="body strong">循环放映</span><span class="sub xs">末张后回到首张</span></div><span class="switch"><input type="checkbox"><span class="track"></span><span class="thumb"></span></span></div>
             <div class="row-between"><div class="stack-sm"><span class="body strong">随机顺序</span><span class="sub xs">相册内打乱</span></div><span class="switch"><input type="checkbox"><span class="track"></span><span class="thumb"></span></span></div>
+            <div class="row-between"><div class="stack-sm"><span class="body strong">背景音乐</span><span class="sub xs">相册配乐（VIS-37）；与位完美输出互斥时静默降级（MUS-16）</span></div><span class="switch"><input type="checkbox"><span class="track"></span><span class="thumb"></span></span></div>
             <div class="divider"></div>
             <span class="sub xs">专注模式下不弹通知（SC-12）；放映中 kid 分级过滤继续生效。</span>
           </div>
@@ -2895,7 +2912,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">图库相册</h1>
-                  <p class="sub" style="margin-top:8px">vision.albums · 相册 / 智能分组 / 连拍浏览与管理（SC-04/05 · VIS-03/05）。</p>
+                  <p class="sub" style="margin-top:8px">vision.albums · 相册 / 智能分组 / 连拍浏览与管理（SC-04/05 · VIS-03/05/33；按地点聚类 = VIS-04，按人物分组 = VIS-33）。</p>
                 </div>
 
                 <div data-tabs>
@@ -3541,7 +3558,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">曲库</h1>
-                  <p class="sub" style="margin-top:8px">music.library · 曲目 / 艺人 / 专辑 / 歌单 / 收藏（本地曲库索引与服务端 music 库合并展示；播放由音乐播放器承担）。</p>
+                  <p class="sub" style="margin-top:8px">music.library · 曲目 / 艺人 / 专辑 / 歌单 / 收藏（SC-09 · MUS-01/02/04/05/22；扫描 = MUS-02 契约基线化，FLAC 徽标 = MUS-05，艺人 / 专辑分组 = MUS-22）。</p>
                 </div>
 
                 <div class="row-wrap" style="justify-content:flex-end">
@@ -3661,7 +3678,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">歌单</h1>
-                  <p class="sub" style="margin-top:8px">music.playlists · 持久歌单（增删排序，随 music 库同步）+ 运行时队列（内存态，不入库）。</p>
+                  <p class="sub" style="margin-top:8px">music.playlists · 持久歌单（增删排序，随 music 库同步）+ 运行时队列（内存态，不入库）（SC-09 · MUS-03/25；家庭共建歌单 = MUS-24 并入 MUS-03 的口径）。</p>
                 </div>
 
                 <div class="grid">
@@ -3785,7 +3802,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">书库</h1>
-                  <p class="sub" style="margin-top:8px">book.library · 书架 / 作者 / 系列 + 想读清单；EPUB 与 CBZ 双容器，阅读进度按分册记录。</p>
+                  <p class="sub" style="margin-top:8px">book.library · 书架 / 作者 / 系列 + 想读清单（SC-10 · BOO-01/02/03/24；元数据由服务端刮削回填 = BOO-02 契约基线化，系列视图 = BOO-03）；EPUB 与 CBZ 双容器，阅读进度按分册记录。</p>
                 </div>
 
                 <div class="row-wrap" style="justify-content:flex-end">
@@ -3902,7 +3919,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">朗读</h1>
-                  <p class="sub" style="margin-top:8px">book.tts · 当前页高亮跟读；播放既有音频（本地合成缓存 / 服务端预生成音频流），不生成新内容。</p>
+                  <p class="sub" style="margin-top:8px">book.tts · 当前页高亮跟读 + 有声书接力（SC-10 · BOO-14/21/22；播放既有音频：本地合成缓存 / 服务端预生成音频流，不生成新内容）。</p>
                 </div>
 
                 <div class="grid">
@@ -3945,7 +3962,8 @@
                     </div>
                     <div class="card">
                       <div class="card-hd"><span class="title">播放非生成</span><span class="tag tag-outline">口径</span></div>
-                      <div class="card-bd"><span class="sub xs">朗读播放的是既有音频：本地 TTS 合成结果缓存或服务端预生成音频流，随书籍离线包下载；原型不含内容生成能力，切到无音频的书籍时提示「该书籍暂无朗读音频」。</span></div>
+                      <div class="card-bd"><span class="sub xs">朗读播放的是既有音频：本地 TTS 合成结果缓存或服务端预生成音频流，随书籍离线包下载；原型不含内容生成能力，切到无音频的书籍时提示「该书籍暂无朗读音频」。</span>
+                        <span class="sub xs" style="display:block;margin-top:6px">有声书接力（BOO-21/22）：章节末尾自动接续，电子书与有声书两边位置一致；冲突时按 cfi 靠后胜 + 弹跳转提示（05 §6.5）。</span></div>
                     </div>
                   </div>
                 </div>
@@ -4135,7 +4153,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">游戏库</h1>
-                  <p class="sub" style="margin-top:8px">lobby.library · 游戏墙网格 + 平台 / 年份筛选 + 大字视图（LOB-23，grandpa 友好）；ROM 放入目录自动扫描。</p>
+                  <p class="sub" style="margin-top:8px">lobby.library · 游戏墙网格 + 平台 / 年份筛选 + 大字视图（SC-07/08 · LOB-01/02/23；ROM 放入目录自动增量扫描 = LOB-02）。</p>
                 </div>
 
                 <div class="row-between" style="flex-wrap:wrap;gap:10px">
@@ -4526,7 +4544,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">模拟器管理</h1>
-                  <p class="sub" style="margin-top:8px">lobby.emulators · 核心 / BIOS / 固件三 Tab + 一键下载（SC-07/LOB-24；模板由服务端 /api/emulators/templates 下发）。</p>
+                  <p class="sub" style="margin-top:8px">lobby.emulators · 核心 / BIOS / 固件三 Tab + 一键下载（SC-07 · LOB-11/12/24；核心下载与管理 = LOB-11，独立模拟器（手动放入 / 自带目录）= LOB-12，模板由服务端 /api/emulators/templates 下发）。</p>
                 </div>
 
                 <div data-tabs>
@@ -5405,7 +5423,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">截图与录制</h1>
-                  <p class="sub" style="margin-top:8px">lobby.screenshots · 截图 / 录制管理（LOB-28 · M6 未排期）。</p>
+                  <p class="sub" style="margin-top:8px">lobby.screenshots · 截图 / 录制管理（LOB-28 · M6 规划中，键位预留不发入口）。</p>
                 </div>
 
                 <div class="card">
