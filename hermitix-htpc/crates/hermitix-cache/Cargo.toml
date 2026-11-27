@@ -8,12 +8,13 @@ description = "hermitix-cache"
 repository.workspace = true
 
 [features]
-# R7：十成员同名空 passthrough features 不漏声明（xtask conflicts 断言）
+# R7：十一成员同名空 passthrough features 不漏声明（xtask conflicts 断言）
 media = []
 vision = []
 music = []
 book = []
 lobby = []
+office = []
 headless = []
 
 [dependencies]

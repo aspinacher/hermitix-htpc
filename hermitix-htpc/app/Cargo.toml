@@ -15,11 +15,12 @@ vision = ["dep:hermitix-vision"]
 music = ["dep:hermitix-music"]
 book = ["dep:hermitix-book"]
 lobby = ["dep:hermitix-lobby"]
+office = ["dep:hermitix-office"]
 headless = []
 # 渠道特性（D-v2-3：standard=media+vision+lobby 为 stable 基线；minimal 仅为体积红线演练）
 minimal = ["media"]
 standard = ["media", "vision", "lobby"]
-full = ["media", "vision", "music", "book", "lobby"]
+full = ["media", "vision", "music", "book", "lobby", "office"]
 
 [dependencies]
 hermitix-core = { path = "../crates/hermitix-core" }
@@ -32,3 +33,4 @@ hermitix-vision = { path = "../crates/hermitix-vision", optional = true }
 hermitix-music = { path = "../crates/hermitix-music", optional = true }
 hermitix-book = { path = "../crates/hermitix-book", optional = true }
 hermitix-lobby = { path = "../crates/hermitix-lobby", optional = true }
+hermitix-office = { path = "../crates/hermitix-office", optional = true }

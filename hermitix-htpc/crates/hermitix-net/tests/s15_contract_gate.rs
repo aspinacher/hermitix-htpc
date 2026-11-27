@@ -36,13 +36,19 @@ struct DomainSpec {
     min_rows: usize,
     envelope: &'static str,
     gate: &'static str,
+    /// 域主信封例外端点（04 §2.1 订正实证）：`(端点 id, 期望 response_form)`。
+    /// 用途：个别端点服务端走 `raw()` 直写（裸字节），与域主信封不同但均已源码实证，
+    /// 逐 id 白名单豁免，不破坏域级均匀信封判定。依据：00 §10.5 解冻批 A2。
+    envelope_exceptions: &'static [(&'static str, &'static str)],
 }
 
-/// 行数下限 = 文档口径（auth 17 / media 42 / lobby 38 / office 11；vision/music/book 为 L2 实测预留）。
+/// 行数下限 = 文档口径（auth 17 / media 42 / lobby 38 / office 11 / learn 11；vision 45、music/book 为 L2 实测预留；files 绿地 0）。
 /// auth 17 = S1.5 实测复核（AuthEndpoints.java L32-50 实注册 17 处，修正 be-04 估计值 16）。
 /// office 11 = docs-plugin 注册 15 路由中客户端契约面 11 条（JSON API，Host 信封）；
 ///   另 4 条编辑器静态路由走 raw() 无信封且为浏览器 SPA 资产，不入门禁契约面（盘点 md §4 T-OFFICE-01 留证）。
-/// 域主信封（04 §2.1）：media=Raw，auth/lobby/office/vision/music/book=Host。
+/// learn 11 = LearnEndpoints.java:44-63 实测注册 11 条（G16 SEV-1 修复后属主校验全量）。
+/// files 绿地 = 服务端零 file 端点实证（9 插件全量检索零命中），endpoint_count=0、不走行数下限。
+/// 域主信封（04 §2.1）：media=Raw，auth/lobby/office/vision/music/book/learn/files=Host。
 const DOMAINS: &[DomainSpec] = &[
     DomainSpec {
         dir: "通用基础",
@@ -50,6 +56,7 @@ const DOMAINS: &[DomainSpec] = &[
         min_rows: 17,
         envelope: "Host",
         gate: "M0",
+        envelope_exceptions: &[],
     },
     DomainSpec {
         dir: "视频领域",
@@ -57,6 +64,7 @@ const DOMAINS: &[DomainSpec] = &[
         min_rows: 42,
         envelope: "Raw",
         gate: "M0",
+        envelope_exceptions: &[],
     },
     DomainSpec {
         dir: "游戏领域",
@@ -64,6 +72,7 @@ const DOMAINS: &[DomainSpec] = &[
         min_rows: 38,
         envelope: "Host",
         gate: "M0",
+        envelope_exceptions: &[],
     },
     DomainSpec {
         dir: "办公领域",
@@ -71,13 +80,23 @@ const DOMAINS: &[DomainSpec] = &[
         min_rows: 11,
         envelope: "Host",
         gate: "M0",
+        envelope_exceptions: &[],
+    },
+    DomainSpec {
+        dir: "学习领域",
+        key: "learn",
+        min_rows: 11,
+        envelope: "Host",
+        gate: "M0",
+        envelope_exceptions: &[],
     },
     DomainSpec {
         dir: "图片领域",
         key: "vision",
-        min_rows: 46,
+        min_rows: 45,
         envelope: "Host",
         gate: "M2",
+        envelope_exceptions: &[("VISION-05", "Raw")],
     },
     DomainSpec {
         dir: "音乐领域",
@@ -85,6 +104,7 @@ const DOMAINS: &[DomainSpec] = &[
         min_rows: 15,
         envelope: "Host",
         gate: "M4",
+        envelope_exceptions: &[],
     },
     DomainSpec {
         dir: "书籍领域",
@@ -92,6 +112,15 @@ const DOMAINS: &[DomainSpec] = &[
         min_rows: 6,
         envelope: "Host",
         gate: "M5",
+        envelope_exceptions: &[],
+    },
+    DomainSpec {
+        dir: "文件管理",
+        key: "files",
+        min_rows: 0,
+        envelope: "Host",
+        gate: "M7",
+        envelope_exceptions: &[],
     },
 ];
 
@@ -240,10 +269,25 @@ fn validate_domain(spec: &DomainSpec, md: &str, json_text: &str, hard: bool) -> 
             .get("response_form")
             .and_then(|x| x.as_str())
             .unwrap_or("");
-        if form != spec.envelope {
+        // 域主信封逐端点判定；例外端点（如 VISION-05 原图裸字节，服务端 raw() 实证，
+        // VisionEndpoints.java:661-677 + HttpResponseImpl.java:40-44）按白名单改判 Raw。
+        let want_form = spec
+            .envelope_exceptions
+            .iter()
+            .find(|(eid, _)| *eid == id)
+            .map(|(_, form)| *form)
+            .unwrap_or(spec.envelope);
+        if form != want_form {
+            let basis = if want_form == spec.envelope {
+                "04 §2.1 域主信封".to_string()
+            } else {
+                format!(
+                    "04 §2.1 信封例外端点（服务端 raw() 实证，豁免依据 00 §10.5 A2）= {want_form}"
+                )
+            };
             problems.push(format!(
-                "[{}] {id} response_form 期望 {}（04 §2.1 域主信封），实际 {form:?}",
-                spec.key, spec.envelope
+                "[{}] {id} response_form 期望 {basis}，实际 {form:?}",
+                spec.key
             ));
         }
         if ep
@@ -427,7 +471,7 @@ fn s15_m0_batches_archived() {
     }
     assert!(
         problems.is_empty(),
-        "S1.5 门禁未过（M0 出口硬条件，auth/media/lobby/office 四批必须归档）：\n{}",
+        "S1.5 门禁未过（M0 出口硬条件，auth/media/lobby/office/learn 五批必须归档）：\n{}",
         problems.join("\n")
     );
 }
@@ -457,7 +501,7 @@ fn s15_later_batches_schema_if_landed() {
     }
     assert!(
         problems.is_empty(),
-        "S1.5 预留批次（vision/music/book）schema 不合规：\n{}",
+        "S1.5 预留批次（vision/music/book/files）schema 不合规：\n{}",
         problems.join("\n")
     );
 }

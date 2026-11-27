@@ -5,7 +5,7 @@
 
 use crate::manifest::Dep;
 
-/// 成员分类（架构裁决：Shared=core/net/cache/ui/settings；Domain=media/vision/music/book/lobby；App=app）。
+/// 成员分类（架构裁决：Shared=core/net/cache/ui/settings；Domain=media/vision/music/book/lobby/office；App=app）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Shared,
@@ -27,7 +27,7 @@ impl Kind {
         match name {
             "hermitix-app" => Some(Kind::App),
             "hermitix-media" | "hermitix-vision" | "hermitix-music" | "hermitix-book"
-            | "hermitix-lobby" => Some(Kind::Domain),
+            | "hermitix-lobby" | "hermitix-office" => Some(Kind::Domain),
             "hermitix-core" | "hermitix-net" | "hermitix-cache" | "hermitix-ui"
             | "hermitix-settings" => Some(Kind::Shared),
             _ => None,
@@ -35,8 +35,16 @@ impl Kind {
     }
 }
 
-/// R7：十成员（10 crate，不含 app）必须全套声明的特性集。
-pub const REQUIRED_FEATURES: [&str; 6] = ["media", "vision", "music", "book", "lobby", "headless"];
+/// R7：十一成员（11 crate，不含 app）必须全套声明的特性集。
+pub const REQUIRED_FEATURES: [&str; 7] = [
+    "media",
+    "vision",
+    "music",
+    "book",
+    "lobby",
+    "office",
+    "headless",
+];
 
 pub const CORE: &str = "hermitix-core";
 pub const NET: &str = "hermitix-net";
@@ -45,6 +53,7 @@ pub const UI: &str = "hermitix-ui";
 pub const SETTINGS: &str = "hermitix-settings";
 pub const APP: &str = "hermitix-app";
 pub const LOBBY: &str = "hermitix-lobby";
+pub const OFFICE: &str = "hermitix-office";
 
 /// R2：域 path 依赖只准指向这五个 Shared 成员。
 const DOMAIN_PATH_TARGETS: [&str; 5] = [CORE, NET, CACHE, UI, SETTINGS];
@@ -430,7 +439,7 @@ pub fn rule_b3(members: &[Member]) -> Vec<Violation> {
     out
 }
 
-/// R7：十成员（10 crate，不含 app）每个都必须声明特性集全套，漏一即红。
+/// R7：十一成员（11 crate，不含 app）每个都必须声明特性集全套，漏一即红。
 pub fn rule_r7(members: &[Member]) -> Vec<Violation> {
     let mut out = Vec::new();
     for m in members.iter().filter(|m| m.kind != Kind::App) {
@@ -484,7 +493,7 @@ pub fn rule_reports(members: &[Member]) -> Vec<RuleReport> {
         ("R6", "core/net/cache 禁 use gtk/gtk4/libadwaita", rule_r6),
         (
             "R7",
-            "十成员全套特性声明（media/vision/music/book/lobby/headless）",
+            "十一成员全套特性声明（media/vision/music/book/lobby/office/headless）",
             rule_r7,
         ),
         ("B1", "域禁 reqwest/mdns_sd/tungstenite/libmpv", rule_b1),
@@ -589,6 +598,28 @@ mod tests {
         assert!(rules_hit(&out, "R7"), "应触发 R7：{:?}", out);
     }
 
+    /// 新域注册：hermitix-office 识别为 Domain 且宣称全套 7 特性 → 全绿。
+    #[test]
+    fn office_member_is_domain_and_green() {
+        let m = member("hermitix-office", vec![], REQUIRED_FEATURES.to_vec());
+        assert_eq!(m.kind, Kind::Domain, "hermitix-office 应识别为 Domain");
+        let out = evaluate(std::slice::from_ref(&m));
+        assert!(out.is_empty(), "hermitix-office 应全绿：{:#?}", out);
+    }
+
+    /// 破坏用例④：hermitix-office 漏声明 office passthrough 特性 → R7 红。
+    #[test]
+    fn r7_office_missing_office_feature_is_red() {
+        let members = vec![member(
+            "hermitix-office",
+            vec![],
+            vec!["media", "vision", "music", "book", "lobby", "headless"],
+        )];
+        let out = evaluate(&members);
+        assert!(!out.is_empty(), "应至少一条违规：{:?}", out);
+        assert!(rules_hit(&out, "R7"), "应触发 R7：{:?}", out);
+    }
+
     /// 当前真树全绿：解析真实工作区成员，断言零违规。
     #[test]
     fn real_workspace_tree_is_green() {
@@ -596,8 +627,8 @@ mod tests {
         let members = crate::workspace::build_model(&root).expect("真实工作区成员模型应可构建");
         assert_eq!(
             members.len(),
-            11,
-            "当前工作区应为 11 个成员，实际 {}",
+            12,
+            "当前工作区应为 12 个成员（11 crate + app），实际 {}",
             members.len()
         );
         let out = evaluate(&members);

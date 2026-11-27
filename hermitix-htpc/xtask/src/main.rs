@@ -63,7 +63,7 @@ fn print_usage() {
         "用法：cargo xtask <子命令>\n\
          \n\
          子命令：\n\
-         \x20 conflicts       对 11 个成员求值十条门禁断言（R1-R7 / B1-B3），人读报告；全过 exit 0，任一不过 exit 1\n\
+         \x20 conflicts       对 12 个成员求值十条门禁断言（R1-R7 / B1-B3），人读报告；全过 exit 0，任一不过 exit 1\n\
          \x20 check-headless  在 WS 跑 cargo check --workspace --no-default-features --features headless，透传退出码\n\
          \x20 fmt-check       在 WS 跑 cargo fmt --all -- --check，透传退出码\n\
          \x20 clippy          在 WS 跑 cargo clippy --workspace --all-targets -- -D warnings，透传退出码\n\
@@ -256,11 +256,11 @@ fn cmd_doctor() -> i32 {
                 "[OK] 成员 Cargo.toml 全部可解析：{} 个",
                 members.len()
             ));
-            if members.len() == 11 {
-                lines.push("[OK] 成员数量 = 11（10 crate + app）".to_string());
+            if members.len() == 12 {
+                lines.push("[OK] 成员数量 = 12（11 crate + app）".to_string());
             } else {
                 ok = false;
-                lines.push(format!("[FAIL] 成员数量 = {}，期望 11", members.len()));
+                lines.push(format!("[FAIL] 成员数量 = {}，期望 12", members.len()));
             }
             for m in &members {
                 let src = root
