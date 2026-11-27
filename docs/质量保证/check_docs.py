@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """check_docs.py - 方案文档机器一致性校验（质量门禁 P1）
-规则: R-ref R-id R-count R-term R-struct R-pri
+规则: R-ref R-id R-count R-term R-struct R-pri R-dir
 用法: python docs/质量保证/check_docs.py
 退出码: 0=全绿 1=违规；报告写入同目录 机器校验.json
 """
@@ -216,6 +216,18 @@ for doc in STRUCT_REQ:
     for s in STRUCT_REQ[doc]:
         if s not in t:
             add("R-struct", doc, "缺章节关键词: " + s)
+
+# ---------- R-dir ----------
+# 用户硬规则（2026-11-25）：docs/ 全树目录名一律四字中文；英文强制项均在 docs/ 外
+# （crates/app/xtask/.github/.cargo/.task-memory/phaseN 与服务端仓），docs/ 内零例外。
+DIR_WHITELIST = {"phaseN", "phase3-acceptance", "研发流程"}
+for _dp, _dirs, _files in os.walk(DOCS):
+    for _d in _dirs:
+        _rel = str((Path(_dp) / _d).relative_to(DOCS)).replace(os.sep, "/")
+        if _rel in DIR_WHITELIST or any(seg in DIR_WHITELIST for seg in _rel.split("/")):
+            continue
+        if not (len(_d) == 4 and all("\u4e00" <= c <= "\u9fff" for c in _d)):
+            add("R-dir", _rel, "目录名非四字中文（用户 2026-11-25 硬规则）: " + _d)
 
 report = {
     "total_docs": len(MD_FILES),

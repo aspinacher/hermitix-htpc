@@ -19,5 +19,5 @@
 - 骨架屏 / 占位：`.skeleton` / `.ph`（零外链图片）
 
 ## 目录约定
-- 本目录位于 docs/交付方案/界面原型/hermitix-hifi/（四字中文目录名，符合 docs 目录命名硬规则）
+- 本目录位于 docs/交付方案/界面原型/交互原型/（四字中文目录名，符合 docs 目录命名硬规则；原 hermitix-hifi 英文名已于 2026-11-27 勘误改名）
 - HTML/CSS/JS 非 md 文件，不计入 docs 门禁的 md 计数；README 为唯一入口说明
