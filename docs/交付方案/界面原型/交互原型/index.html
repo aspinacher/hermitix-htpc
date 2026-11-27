@@ -417,6 +417,7 @@
                 <div>
                   <h1 class="h1">流程总览</h1>
                   <p class="sub" style="margin-top:8px">39 页已全量交付（B1 主线 12 + B2 媒体/图片扩展 8 + B3 壳/音乐/书籍 6 + B4 游戏域 13），本页为导览总览。顶部舞台条可切设备（桌面/平板/手机）、主题（深色/浅色/海洋，令牌源 05 §5.1）与模式（高保真 ⇄ 线框，两模式结构一致）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：app · 壳框架 + 39 页路由总览（05 §1.4）｜ 各页实现锚点（crate · src 模块 · 04 端点组 · 03 库表 · Guard/通道）见各页标注行，`.task-memory/phase5/proto-anchor-*.json` 为机读源</p>
                 </div>
 
                 <div class="card">
@@ -677,6 +678,7 @@
                 <div>
                   <h1 class="h1">登录配对</h1>
                   <p class="sub" style="margin-top:8px">shell.login · 四种入口：扫码配对 / 账号密码 / 服务端自动发现 / 手动地址兜底（SC-01 / COM-01/02/16）；版本不匹配给升级提示而非白屏（SC-01 步 6 / SC-14 步 7）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：app · shell/login.rs ｜ 端点：04 §3.1 auth 组（POST /api/auth/login、login_remember、auto_login、refresh、register、pair、GET /api/auth/pair/{id} 轮询、logout） / 04 §3.3 发现组（GET /api/discover、/healthz、/health、/api/health） ｜ 表：meta.db settings ｜ 配对轮询三态机 pending/bound，HTTP 410 自动重建配对（≤1 次/分，04 §3.2）；发现顺序=mDNS _hermitix._tcp.local._→/healthz 子网兜底→手动地址（04 §6.4）；注册分支并入本页、lobby.login 不设独立路由（05 §1.4 注）；token 落 net::token_store，凭据永不随缓存库重建清空（03 §9）；手动地址/服务端名习得态写 meta.db settings（net.server_url/net.server_name，03 §3.1 已知键）。</p>
                 </div>
 
                 <div class="grid">
@@ -822,6 +824,7 @@
                 <div>
                   <h1 class="h2">晚上好，dad</h1>
                   <p class="sub" style="margin-top:6px">shell.home · continue_items 混排 + 域磁贴（SC-02 · COM-11；Profile 切换 ≤2 次操作 = COM-06）；四 Profile 内容差异见 05 §2.1。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：app · shell/home.rs ｜ 端点：—（本机） ｜ 表：meta.db continue_items ｜ continue_items 混排+域磁贴走 02 §4.2 DomainLifecycle::continue_items 进程内钩子回写 meta.db，无专属 HTTP 端点；跨域数据仅 HomeCard 一条通道（02 §4.2/05 §6.1）；kid 续播与最近添加受家长策略过滤（COM-12）；回忆区块 P2 未排期仅预留 DOM 不渲染；未勾选域/裁剪域不渲染。</p>
                 </div>
 
                 <div>
@@ -970,6 +973,7 @@
                 <div>
                   <h1 class="h1">全局搜索</h1>
                   <p class="sub" style="margin-top:8px">shell.search · Ctrl+K 唤起，分区结果跨五域（SC-02/04 / COM-04）；支持域名限定与筛选 chip。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：app · shell/search.rs ｜ 端点：—（本机） ｜ 表：media.db items VIEW / meta.db continue_items ｜ Ctrl+K 本地聚合：DomainLifecycle::search_items 钩子+各域 items 视图（ATTACH 后 SELECT，域未 load=空态），无 HTTP 端点；media.db items 为 04 §4.6 /items 统一搜索视图·本地读路径契约（六列 id/title/domain/cover_thumb_id/updated_at/deleted）；聚合排序=本地精确命中&gt;各域 limit×N&gt;远端候选，不做跨域统一打分（04 §4.6）；输入防抖 300ms；music 分区随 experiments 默认隐藏（05 §1.4 注）。</p>
                 </div>
 
                 <div class="card">
@@ -1115,6 +1119,7 @@
                 <div>
                   <h1 class="h1">设置中心</h1>
                   <p class="sub" style="margin-top:8px">shell.settings · 八类 Section（账号/存储/网络/外观/家长控制/关于·诊断/系统与客厅/域专属）+ experiments（05 §6.7 · SC-08/14 / COM-03/06/07/09/10/12/13/14/16）；家长区块受 PIN 保护。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：app · shell/settings.rs ｜ 端点：04 §3.1 auth 组（GET /api/auth/me、GET /api/auth/sessions、POST /api/auth/password、POST /api/auth/logout） ｜ 表：meta.db settings / meta.db experiments ｜ 账号 Section 成员/配对设备/改密/退出走 auth 组（sessions=真实设备列表唯一来源，04 §3.1）；八类 Section 经 hermitix-settings::section 工厂注册（设计稿 §3）；家长控制区块入口经 shell.pin 校验（服务端 argon2id，B-17 已终签）；存储 Section 媒体库路径管理只跳转服务端 web-console（05 §6.7）；font_scale 四旋钮全局生效。；关于·诊断 Section 含意见反馈（POST /api/feedback 仅 tracing 不落库，盘点 MEDIA-43 归 COM-03 关于区，2026-11-28 补规格+原型入口）</p>
                 </div>
 
                 <div class="grid">
@@ -1128,7 +1133,7 @@
                       <div class="cell"><div class="cell-main"><div class="body strong">网络</div><div class="sub xs">下载方式 / 带宽限制 / 离线包管理 / 发现超时 / 服务器多候选（端口 47850）</div></div><span class="cell-value tag tag-outline">COM-16</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
                       <div class="cell"><div class="cell-main"><div class="body strong">外观</div><div class="sub xs">主题 / 强调色 / 字体大小（四旋钮）/ 高对比度 / 紧凑模式 / <b>语言</b></div></div><span class="cell-value tag tag-outline">COM-09/10</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
                       <div class="cell"><div class="cell-main"><div class="body strong">家长控制</div><div class="sub xs">总开关 + 4~6 位 PIN / 分级 / 允许的域 / 时长 / 时段（需 PIN 进入；默认关闭 + 首进引导）</div></div><span class="cell-value tag tag-outline">COM-12</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
-                      <div class="cell"><div class="cell-main"><div class="body strong">关于·诊断</div><div class="sub xs">版本 / 渠道 / 检查更新 / 更新历史 / 日志导出 / 诊断报告（SC-14 出口）</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">关于·诊断</div><div class="sub xs">版本 / 渠道 / 检查更新 / 更新历史 / 日志导出 / 诊断报告 / <b>意见反馈</b>（SC-14 出口）</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
                       <div class="cell"><div class="cell-main"><div class="body strong">系统与客厅</div><div class="sub xs">开机自启 / 全屏启动 / 托盘 / 电源联动 / <b>屏保（范围+时长）</b> / 按键说明</div></div><span class="cell-value tag tag-outline">COM-13/14</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
                       <div class="cell"><div class="cell-main"><div class="body strong">通知与专注</div><div class="sub xs">三级通知 / 分组 / 专注模式（与通知中心页同源，设置入口归并于此）</div></div><span class="cell-value tag tag-outline">COM-05</span><span class="cell-arrow" data-icon="chevron-right"></span></div>
                         </div>
@@ -1282,6 +1287,7 @@
                 <div>
                   <h1 class="h1">家长 PIN 验证</h1>
                   <p class="sub" style="margin-top:8px">shell.pin · PIN 键盘模态（SC-06 / COM-12）。触发场景：锁定延长 / 越权放行 / 时段外 kid 登录（提示暂不可用，不进任何域）；校验走服务端 argon2id（B-17：P0 口径，本地化 Phase 2 需 ADR），错误计数与锁定态落本地凭据文件。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：app · shell/pin.rs ｜ 端点：—（本机） ｜ 表：meta.db settings / meta.db parental_events ｜ PIN 校验走服务端 argon2id（B-17 已终签：P0 走服务端，本地 argon2id Phase 2 需 ADR，02 §5.5）；04 §3.1 auth 17 路由尚无 PIN 校验端点登记（03 §11 待契约清单已列 kid PIN 项），端点落地前不得臆造路径；DB 不存 PIN，仅 settings.parental.kid_unlock_until 时间戳（03 §9/§1672 行）；错误计数与锁定态落本地凭据文件（原型页注）；放行/拦截审计落 parental_events（unlock_ok/unlock_fail）。</p>
                 </div>
 
                 <div class="grid">
@@ -1449,6 +1455,7 @@
                 <div>
                   <h1 class="h1">媒体库</h1>
                   <p class="sub" style="margin-top:8px">media.library · 分类树 + 海报墙/列表 + 筛选 + 批量（SC-02/08 · MED-01/03/08；分级过滤 = MED-08 投影）；内容按 Profile 分级过滤。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-media · library.rs ｜ 端点：04 §4.1 media 组（GET /api/media、GET /api/libraries、GET /api/categories） ｜ 表：media.db media_items / media.db media_categories / media.db items VIEW ｜ 分页 page+size+library_id/category_id，选父分类=含子树（04 §4.1）；分类树为客户端只读投影（03 §4.1 media_categories 表注：域内树由服务端保证）；内容按 Profile 分级过滤（media_items.rating 查询层，COM-12）；media_items 是纯投影、服务端为真相源，watched/last_position 为服务端→客户端反向冗余。</p>
                 </div>
 
                 <div class="grid">
@@ -1663,6 +1670,7 @@
                         <span class="tag tag-outline">4K HDR</span>
                       </div>
                       <p class="sub" style="margin-top:6px">2026 · 科幻 / 冒险 · 2h36m · 导演：示例 · 主演：示例 A / B / C</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-media · detail.rs ｜ 端点：04 §4.1 media 组（GET /api/media/{id}、GET /api/media/{id}/metadata、POST /api/media/{id}/metadata/refresh） ｜ 表：media.db media_items / media.db media_marks ｜ 收藏/标记与章节/书签无服务端点（PUT /api/media/{id} 只认 title/category_id，契约盘点 MEDIA-24）且 03 §4.1 无专表，本地存储形态待补；chapters 端点缺失→MED-15 手动书签降级、落 media_marks（04 §1.5 降级矩阵）；多版本/分集列契约基线未定（versions/episodes，03 §4.1 演进注意）。</p>
                     </div>
 
                     <div class="card">
@@ -1786,6 +1794,7 @@
                 <div>
                   <h1 class="h1">播放器</h1>
                   <p class="sub" style="margin-top:8px">media.player · mpv 播放 + OSD（倍速 / 跳片头 / 画面 / 影院 / 字幕 / 音轨 / 转码态 / 投屏入口）（SC-03 · MED-11~14/16~18/21/25/28）；依赖 Guard(GPU/Audio) 与 mpv 可用性。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-media · player.rs/guard.rs ｜ 端点：04 §4.1 media 组（POST /api/media/{id}/play、GET /api/media/{id}/stream） / 04 §4.1 playback 组（POST /api/playback/record） ｜ 表：meta.db playback_progress / meta.db presign_urls / media.db media_transcode_tasks / media.db media_marks ｜ mpv 无法带 Bearer→play 回 proxy_url 拼 ?token=（04 §4.1/AuthFlow）；播放路径不经 download、Range/seek 服务端承担（04 §6.3 边界）；投屏仅 MED-17 DLNA 入口（AirPlay/Chromecast 置灰，04 §8 #13 投屏指令无服务端实现已作废）；影院模式 MED-18 走 Audio force_acquire Guard（05 §4.1）；转码态 10s 内起转码兜底、WS 无结构化推送→降级 3s 轮询（04 §5.3）；心跳 15s 节流+暂停/退出终报落 playback_progress。</p>
                 </div>
 
                 <div class="card">
@@ -1927,6 +1936,7 @@
                 <div>
                   <h1 class="h1">图片时间线</h1>
                   <p class="sub" style="margin-top:8px">vision.timeline · 年月分组网格 + 筛选 + 多选批量（SC-04/05 · VIS-01/02/23）；内容按 Profile 分级过滤。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-vision · timeline.rs/lib.rs ｜ 端点：04 §4.2 photos 列表组（GET /api/vision/photos，limit+offset 无 total）+ GET /api/vision/dates ｜ 表：vision.db photos（taken_at 排序键+软删三列过滤） / vision.db vision_categories/vision_tags（投影） ｜ VIS-01/02/23；组合筛选 ≤1s；分组标题吸顶+LQIP 渐显；服务端键=(user_id,item_id)</p>
                 </div>
 
                 <div class="row-between" style="flex-wrap:wrap;gap:10px">
@@ -2063,6 +2073,7 @@
                 <div>
                   <h1 class="h1">图片查看器</h1>
                   <p class="sub" style="margin-top:8px">vision.viewer · 缩放 / 平移 / 旋转 / 批注 / 信息面板（SC-04 · VIS-11/12/15/21/22/31；HEIC/AVIF/JXL 直开 = VIS-15 Must，GPS 位置 = VIS-04）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-vision · viewer.rs/lib.rs ｜ 端点：04 §4.2 photo/{id} 详情组（thumb/original/thumb-source） / 04 §4.2 批注 4 路由 / 04 §4.2 POST photo/{id}/convert（VIS-24） ｜ 表：vision.db photos / vision.db annotations（VIS-21/22 投影，VIS-16 解说源之一） ｜ VIS-11/12/15/21/22/31；HEIC/AVIF/JXL Must、RAW Could M6；original=裸字节非 presign（B8 订正）；缩放 100%~400% reflow；无批注放映读 description</p>
                 </div>
 
                 <div class="grid">
@@ -2193,6 +2204,7 @@
                     <span class="tag tag-outline">experiment · beta</span>
                   </div>
                   <p class="sub" style="margin-top:6px">艺人：示例乐队 · 专辑：海边的卡夫卡 · FLAC 44.1kHz</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-music · player.rs/lib.rs ｜ 端点：04 §4.3 GET /api/music/track/{id}/stream（presign） / （MUS-15 歌词端点服务端 gap→§1.5 降级=LRC 本地兜底） ｜ 表：music.db lyrics_cache / music.db music_play_queues / music.db music_track_cache（镜像） / meta.db playback_progress（跨域） ｜ MUS-15/16；D-MUS-01 读路由无 user_id 过滤（服务端 P0）；MUS-16=输出设备切换 ≤3s 同进度续播（WASAPI 独占 Won'）；后台播放=app 层 BackgroundAudioSession；07 FM-WK-SC05 配乐静默降级不抢前台</p>
                 </div>
 
                 <div class="grid">
@@ -2318,6 +2330,7 @@
                     <span class="tag tag-outline">EPUB</span>
                   </div>
                   <p class="sub" style="margin-top:6px">book.reader · EPUB/CBZ 渲染 + 排版四旋钮 + 书签笔记 + 划词批注（SC-08/10 · BOO-04/11/12/13/16；CBZ 固定版式 = BOO-15，划词选句 = BOO-16）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-book · reader.rs/lib.rs ｜ 端点：04 §4.4 GET /api/books/{id}/read（presign） / 04 §4.4 GET/PUT /api/books/{id}/progress ｜ 表：book.db books / book.db bookmarks（kind bookmark/note，position 不透明串原样存取） / book.db book_wants / meta.db reading_progress ｜ BOO-04/11/12/13/16；progress={position,percent} 无 cfi/chapter 字段；annotations/bookmarks 端点 planned 12 端点族→本地累积；PDF 直开/EPUB epubjs 在线；CBZ 固定版式</p>
                 </div>
 
                 <div class="grid">
@@ -2451,6 +2464,7 @@
                 <div>
                   <h1 class="h1">转码任务</h1>
                   <p class="sub" style="margin-top:8px">media.transcode · 提交 / 进度 / 取消 / 档位只读（SC-03 · MED-21/23）；转码档位由服务端策略下发，客户端只读。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-media · transcode.rs ｜ 端点：04 §4.1 transcode 组（POST /api/transcode、GET /api/transcode/{taskId}、GET /api/transcode/profiles） ｜ 表：media.db media_transcode_tasks ｜ 档位只读：§9-4/MED-23 归属未裁期间客户端只列 GET profiles、不提供 CRUD UI（04 §1.5/D-MEDIA-05，服务端管理）；进度轮询（WS 无推送→降级 3s，04 §5.3）；页面「取消」动作在 media 43 路由中无对应端点（布局稿 §4.1 transcode.rs 载「取消」但 04 卷/契约盘点 43 行未登记，实现需服务端补契约）；POST /api/transcode body 字段订正为 item_id+profile（契约盘点 MEDIA-38）。</p>
                 </div>
 
                 <div class="grid">
@@ -2565,6 +2579,7 @@
                 <div>
                   <h1 class="h1">观看历史</h1>
                   <p class="sub" style="margin-top:8px">media.history · 全量记录 + 继续观看（SC-02 · MED-04/24；「继续观看」与首页 continue 同源）；按 Profile 隔离，kid 历史受家长治理可见范围约束。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-media · history.rs ｜ 端点：04 §4.1 playback 组（GET /api/playback/history） ｜ 表：meta.db playback_progress / media.db media_items ｜ history 用 limit（默认 50）非 page+size——域内分页双轨，net 层按端点分流（契约盘点 D-MEDIA-04/§9-6）；record upsert 唯一键 user+item 无 device 维度；继续观看与首页 continue 同源（05 §1.4）；服务端 30 天滚动上限（原型页注）；「清空全部历史」原型演示态、43 路由无 clear-history 端点。</p>
                 </div>
 
                 <div class="row-wrap">
@@ -2671,6 +2686,7 @@
                 <div>
                   <h1 class="h1">离线下载</h1>
                   <p class="sub" style="margin-top:8px">media.downloads · 下载队列 / 进度 / 暂停恢复 / 限速（SC-11 · MED-22/BOO-25）；**全域下载统一入口**（视频 / 书籍同页同队列，全域唯一实现 = net::download，02 卷裁决）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-media · downloads.rs ｜ 端点：—（本机） ｜ 表：meta.db presign_urls ｜ 队列/进度/暂停恢复/限速/断点续传/sha256 校验全由 net::download 本地承担（04 §6.3 全域唯一实现，禁第二套引擎同 lobby 纪律）；URL 复用 04 §4.1 POST /api/media/{id}/play 的 presign/proxy_url，presign 缓存 meta.db presign_urls 到期前重取；书籍同页同队列=全域下载统一入口（05 §1.4）；任务态落 .part/.part.meta 文件非库表；播放直链优先让位提示一次。</p>
                 </div>
 
                 <div class="grid">
@@ -2791,6 +2807,7 @@
                 <div>
                   <h1 class="h1">幻灯片放映</h1>
                   <p class="sub" style="margin-top:8px">vision.slideshow · 沉浸放映 + 歌词式解说 + 配置抽屉（SC-05/08/12 · VIS-16/37）；解说为既有文本朗读，非生成。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-vision · slideshow.rs/lib.rs ｜ 端点：—（本机） ｜ 表：vision.db photos / vision.db annotations（解说源之一） ｜ VIS-16（M/M3，SC-05/08/12）；captions/slideshow-config 服务端 planned（参考稿作废）→M4 服务端/M3 兜底（Q7 已终签）；COM-14 屏保复用本引擎只读子集；VIS-37 背景音乐音频独占按 05 §4.1 后到者胜（MED-18 影院 vs 音乐，降级共享+通知、退出恢复无爆音）；位完美=MUS-12 已 Q3 裁剪仅存插桩点</p>
                 </div>
 
                 <div class="card">
@@ -2838,7 +2855,7 @@
             <div class="row-between"><div class="stack-sm"><span class="body strong">解说朗读</span><span class="sub xs">既有文本朗读，非生成</span></div><span class="switch"><input type="checkbox" checked><span class="track"></span><span class="thumb"></span></span></div>
             <div class="row-between"><div class="stack-sm"><span class="body strong">循环放映</span><span class="sub xs">末张后回到首张</span></div><span class="switch"><input type="checkbox"><span class="track"></span><span class="thumb"></span></span></div>
             <div class="row-between"><div class="stack-sm"><span class="body strong">随机顺序</span><span class="sub xs">相册内打乱</span></div><span class="switch"><input type="checkbox"><span class="track"></span><span class="thumb"></span></span></div>
-            <div class="row-between"><div class="stack-sm"><span class="body strong">背景音乐</span><span class="sub xs">相册配乐（VIS-37）；与位完美输出互斥时静默降级（MUS-16）</span></div><span class="switch"><input type="checkbox"><span class="track"></span><span class="thumb"></span></span></div>
+            <div class="row-between"><div class="stack-sm"><span class="body strong">背景音乐</span><span class="sub xs">相册配乐（VIS-37）；音频独占按 05 §4.1 后到者胜——影院模式（MED-18）入场则音乐降级共享并通知，退出恢复无爆音</span></div><span class="switch"><input type="checkbox"><span class="track"></span><span class="thumb"></span></span></div>
             <div class="divider"></div>
             <span class="sub xs">专注模式下不弹通知（SC-12）；放映中 kid 分级过滤继续生效。</span>
           </div>
@@ -2913,6 +2930,7 @@
                 <div>
                   <h1 class="h1">图库相册</h1>
                   <p class="sub" style="margin-top:8px">vision.albums · 相册 / 智能分组 / 连拍浏览与管理（SC-04/05 · VIS-03/05/33；按地点聚类 = VIS-04，按人物分组 = VIS-33）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-vision · albums.rs/lib.rs ｜ 端点：04 §4.2 相册 7 路由（albums CRUD + albums/{id}/photos） / 04 §4.2 图库 11 路由（gallery 成员+物理目录分类） / 04 §4.2 POST /api/vision/scan（VIS-02 扫库） ｜ 表：vision.db vision_albums（投影） / vision.db photo_categories / vision.db photos ｜ VIS-03/05；图库=多用户共享+物理目录（改名=目录迁移+object_key/thumb_key 回写，非空 422）；scan 同步返回 started，另异步态</p>
                 </div>
 
                 <div data-tabs>
@@ -3032,6 +3050,7 @@
                 <div>
                   <h1 class="h1">分类管理</h1>
                   <p class="sub" style="margin-top:8px">vision.categories · 分类树增删改 + 打标（SC-04 · VIS-21/32）；与媒体域分类写操作的契约 gap 相独立——本页为图片域实测支持的分类写能力。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-vision · categories.rs/lib.rs ｜ 端点：04 §4.2 分类 6 路由（categories CRUD + categories/{id}/photos） / 04 §4.2 photos 的 category/tag 查询参数 ｜ 表：vision.db vision_categories（投影） / vision.db photo_categories / vision.db photo_tags ｜ VIS-02/21/32；分类={name,color}；打标走 photos 查询参数过滤（无独立 tag CRUD 端点）</p>
                 </div>
 
                 <div class="grid">
@@ -3139,6 +3158,7 @@
                 <div>
                   <h1 class="h1">回收站</h1>
                   <p class="sub" style="margin-top:8px">vision.trash · 30 天软删 / 单张+批量还原 / 到期通知（SC-04/14 · VIS-35）；到期由服务端清理，客户端只读倒计时。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-vision · trash.rs/lib.rs ｜ 端点：04 §4.2 DELETE /api/vision/photo/{photoId}（服务端硬删实证） ｜ 表：vision.db photos（deleted/deleted_at/purge_after=本地回收站镜像） ｜ VIS-35（M/M3，SC-04/14）；D-VIS-01：deleteObject+deleteRow 级联、V1~V6 无 deleted_at→客户端本地镜像承接 30 天/批量还原/到期清理；删除 100% 入回收站非真删（Destructive 二次确认）</p>
                 </div>
 
                 <div class="card">
@@ -3237,6 +3257,7 @@
                 <div>
                   <h1 class="h1">上传队列</h1>
                   <p class="sub" style="margin-top:8px">vision.upload · 进度 / 暂停 / 失败重试 / 断点续传（SC-04/05/14 · VIS-36）；分片上传与断点信息由服务端持有。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-vision · upload.rs/lib.rs ｜ 端点：04 §4.2 POST /api/vision/upload（raw octet-stream + ?filename） ｜ 表：vision.db vision_uploads（队列持久化=崩溃可恢复） / vision.db sync_outbox ｜ VIS-36（M/M3，SC-04/05/14）；本域唯一需要 outbox 的写路径（失败/排队可见）；断点续传不重复上传（FM-VIS-36）；扫码上传 ≤3 步</p>
                 </div>
 
                 <div class="grid">
@@ -3331,6 +3352,7 @@
                 <div>
                   <h1 class="h1">通知中心</h1>
                   <p class="sub" style="margin-top:8px">shell.notifications · 三级通知 + 分组 + 专注模式（SC-05/12 · COM-05）；kid 通知经家长过滤后展示。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：app · shell/notifications.rs ｜ 端点：04 §5.1 WS /ws/sync（04 §5.3 Notification 变体·服务端广播 relay） ｜ 表：meta.db notifications ｜ 推送源=WS /ws/sync relay（透传无结构化 event schema，已知 type 走域处理器、未知记日志不抛错，04 §5.2）；断连降级=通知转本地事件、长任务进度转 3s 轮询，仅黄点提示不弹错误框（04 §5.5）；三级语义 critical 打断/normal 入列/info 静默入库；kid 通知经家长过滤后展示；专注模式为本地开关落 meta.db settings。</p>
                 </div>
 
                 <div class="row-wrap" style="justify-content:flex-end">
@@ -3443,6 +3465,7 @@
                 <div>
                   <h1 class="h1">关于与更新</h1>
                   <p class="sub" style="margin-top:8px">shell.about · 版本 / 更新检查 / 日志导出 / 诊断报告（SC-12/14 · COM-07/08/15）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：app · shell/about.rs ｜ 端点：04 §3.3 GET /api/meta/version（服务端版本展示，低于 MIN_SERVER_VERSION 横幅提示不阻塞） ｜ 表：meta.db update_state / meta.db crash_records ｜ 客户端更新检查走 core::updater 渠道常量（CHANNEL/FEED 编译期注入，ADR-008），非服务端端点；更新包 EV 证书校验 B-14 已终签降级态（无证书走自签通道）；诊断报告导出前过脱敏过滤器（路径/token/URL query 抹除，05 §6.8）；DB 自愈结果来自 hermitix-cache quick_check/rebuild（03 §6.3 韧性唯一实现）；失败时通知中心+关于页给手动下载入口（SC-14 步 3）。</p>
                 </div>
 
                 <div class="grid">
@@ -3559,6 +3582,7 @@
                 <div>
                   <h1 class="h1">曲库</h1>
                   <p class="sub" style="margin-top:8px">music.library · 曲目 / 艺人 / 专辑 / 歌单 / 收藏（SC-09 · MUS-01/02/04/05/22；扫描 = MUS-02 契约基线化，FLAC 徽标 = MUS-05，艺人 / 专辑分组 = MUS-22）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-music · library.rs/lib.rs ｜ 端点：04 §4.3 tracks/artists/artists/{id}/albums/albums/{id}/tracks 读组 / 04 §4.3 favorites 组 3 路由 / 04 §4.3 POST /api/music/scan（MUS-02） ｜ 表：music.db music_track_cache（12 字段，duration 秒） / music.db music_artist_cache / music.db music_album_cache / music.db music_favorites / music.db music_scan_state / music.db items（VIEW，COM-04 六列契约） ｜ MUS-01/03/04；scan 响应即含计数无独立同步对象；封面 key 本地派生 T-MUS-07；分页 limit+offset 无 total</p>
                 </div>
 
                 <div class="row-wrap" style="justify-content:flex-end">
@@ -3679,6 +3703,7 @@
                 <div>
                   <h1 class="h1">歌单</h1>
                   <p class="sub" style="margin-top:8px">music.playlists · 持久歌单（增删排序，随 music 库同步）+ 运行时队列（内存态，不入库）（SC-09 · MUS-03/25；家庭共建歌单 = MUS-24 并入 MUS-03 的口径）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-music · playlists.rs/lib.rs ｜ 端点：04 §4.3 playlists 组 5 路由 ｜ 表：music.db music_playlists（镜像+LWW，shared=MUS-03 家庭共建） / music.db music_playlist_tracks（本地累积，T-MUS-03 无读取端点 planned） / music.db music_play_queues（运行时队列快照） ｜ MUS-03/25；D-MUS-03 可重复入队→不建 (playlist_id,track_id) 唯一索引；D-MUS-02 客户端不做越权兜底（服务端 P0）；MUS-25 边界=运行时队列 vs 持久歌单</p>
                 </div>
 
                 <div class="grid">
@@ -3803,6 +3828,7 @@
                 <div>
                   <h1 class="h1">书库</h1>
                   <p class="sub" style="margin-top:8px">book.library · 书架 / 作者 / 系列 + 想读清单（SC-10 · BOO-01/02/03/24；元数据由服务端刮削回填 = BOO-02 契约基线化，系列视图 = BOO-03）；EPUB 与 CBZ 双容器，阅读进度按分册记录。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-book · library.rs/lib.rs ｜ 端点：04 §4.4 GET /api/books + /api/books/{id}（复数 books） / 04 §4.4 POST /api/books/upload（query 元数据+octet-stream raw，限 pdf/epub） ｜ 表：book.db books（8 字段+offline 标记） / book.db book_wants / book.db book_downloads / book.db v_books_by_author（VIEW） / meta.db reading_progress ｜ BOO-01/24/25；BOO-24 想读清单 planned→本地表 (user_id,book_id) 唯一；BOO-25 下载复用同一下载实现断点续传；作者=普通字符串列无 authors 实体</p>
                 </div>
 
                 <div class="row-wrap" style="justify-content:flex-end">
@@ -3920,6 +3946,7 @@
                 <div>
                   <h1 class="h1">朗读</h1>
                   <p class="sub" style="margin-top:8px">book.tts · 当前页高亮跟读 + 有声书接力（SC-10 · BOO-14/21/22；播放既有音频：本地合成缓存 / 服务端预生成音频流，不生成新内容）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-book · tts.rs/lib.rs ｜ 端点：—（本机） ｜ 表：book.db books / meta.db reading_progress ｜ BOO-14（M/M5，SC-09/13）；纯本地管线：当前页高亮跟读、播放非生成；无服务端端点；与音乐播放共享音频会话（AudioExclusiveGuard 裁决）</p>
                 </div>
 
                 <div class="grid">
@@ -4040,6 +4067,7 @@
                 <div>
                   <h1 class="h1">游戏库首页</h1>
                   <p class="sub" style="margin-top:8px">lobby.home · 最近游玩 / 收藏 / 快捷入口（SC-07/LOB-21）；kid Profile 经分级过滤后展示。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · lib.rs/home.rs ｜ 端点：—（本机） ｜ 表：lobby.db games / lobby.db favorites / lobby.db play_sessions ｜ 最近游玩/收藏/快捷入口=本地聚合；今日游戏时长配额进度落 meta.db；kid Profile 按 rating 分级过滤（03 §9 域查询层）；跨域继续播走进程内 DomainLifecycle continue_items 钩子（COM-11，非 HTTP 端点）。</p>
                 </div>
 
                 <div>
@@ -4154,6 +4182,7 @@
                 <div>
                   <h1 class="h1">游戏库</h1>
                   <p class="sub" style="margin-top:8px">lobby.library · 游戏墙网格 + 平台 / 年份筛选 + 大字视图（SC-07/08 · LOB-01/02/23；ROM 放入目录自动增量扫描 = LOB-02）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · library.rs ｜ 端点：04 §4.5 游戏 4 路由（GET/POST /api/admin/games、PUT /api/admin/games/{id}、POST /api/admin/games:batch；LOBBY-12~15→LOB-01/03） / 04 §4.5 管理-刮削 6 路由（/api/admin/scrape/settings、/scrape/match、/api/admin/scrape/batch、/scrape/batch/cancel；LOBBY-24~29→LOB-02/03） ｜ 表：lobby.db games / lobby.db library_items / lobby.db rom_files / lobby.db favorites / lobby.db play_sessions / lobby.db scan_jobs ｜ 布局稿 §4.5 简称「games 端点组」=04 §4.5「游戏 4 路由」行；墙数据主体=本机 ROM 扫描（scan_jobs，完成发 normal 通知）；大字视图 LOB-23（grandpa 友好）；缺核心非阻断跳冲突中心。</p>
                 </div>
 
                 <div class="row-between" style="flex-wrap:wrap;gap:10px">
@@ -4256,6 +4285,7 @@
                 <div>
                   <h1 class="h1">游戏详情</h1>
                   <p class="sub" style="margin-top:8px">lobby.detail · 元数据 / 成就 / 时长 / 多版本切换（SC-07/LOB-03/04/21）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · detail.rs ｜ 端点：04 §4.5 管理-刮削 6 路由（GET /api/admin/scrape/match 元数据匹配；LOBBY-26→LOB-02/03，旧客户端 detail_page.rs:130 消费点） ｜ 表：lobby.db games / lobby.db game_identities / lobby.db metadata_cache / lobby.db play_sessions ｜ 04 §4.5 无 achievements/durations 端点组（布局稿 §4.5 detail.rs 锚点词，全文实证缺失）；成就无库表承载（LOB-21 Could 未排期）；时长=play_sessions 本地；多版本身份=game_identities(source_type+external_id)。</p>
                 </div>
 
                 <div class="grid">
@@ -4400,6 +4430,7 @@
                 <div>
                   <h1 class="h1">启动与运行</h1>
                   <p class="sub" style="margin-top:8px">lobby.launch · 启动遮罩 → 就绪检查 → 拉起全屏（Guard GPU/Audio · LOB-13/15/22）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · launch.rs ｜ 端点：—（本机） ｜ 表：lobby.db rom_files / lobby.db emulator_profiles / lobby.db core_mappings ｜ 本机进程拉起+Guard(GPU/Audio)；就绪检查读 rom_files/core_mappings；旧 /api/lobby/games/{id}/launch 已作废（04 §4.5：扫描/启动/存档均在客户端本地完成）；校验失败不发启动。</p>
                 </div>
 
                 <div class="card">
@@ -4545,6 +4576,7 @@
                 <div>
                   <h1 class="h1">模拟器管理</h1>
                   <p class="sub" style="margin-top:8px">lobby.emulators · 核心 / BIOS / 固件三 Tab + 一键下载（SC-07 · LOB-11/12/24；核心下载与管理 = LOB-11，独立模拟器（手动放入 / 自带目录）= LOB-12，模板由服务端 /api/emulators/templates 下发）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · emulators.rs ｜ 端点：04 §4.5 GET /api/emulators/templates（LOBBY-03→LOB-24，模板由服务端下发） ｜ 表：lobby.db emulator_profiles / lobby.db core_mappings / lobby.db rom_files ｜ 核心/BIOS/固件三 Tab；一键下载走 net::download（02 选型 #14：hermitix-net::download 为全域唯一下载实现，hermit-sync downloader 删除）；失败降级[打开目录放入]。</p>
                 </div>
 
                 <div data-tabs>
@@ -4654,6 +4686,7 @@
                 <div>
                   <h1 class="h1">Steam 集成</h1>
                   <p class="sub" style="margin-top:8px">lobby.steam · 库扫描 + steam:// 深链（SC-07/LOB-05）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · steam.rs ｜ 端点：04 §4.5 GET /api/steam/appdetails/{appid}（LOBBY-20→LOB-05，服务端代理；错误码订正 502→500 见 D-LOBBY-07） ｜ 表：lobby.db games / lobby.db game_identities / lobby.db platform_accounts ｜ 库扫描只读 Steam 本地清单（不修改、不下载游戏文件）；steam:// 深链未命中留当前页；appdetails 失败降级为本地名+管理后台 scrape 批次（原型页实证）；不读 Steam 云（LOB-05 裁）。</p>
                 </div>
 
                 <div class="card">
@@ -4765,6 +4798,7 @@
                 <div>
                   <h1 class="h1">来源管理</h1>
                   <p class="sub" style="margin-top:8px">lobby.sources · 库来源增删 + 单源重扫（SC-07/LOB-01/02）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · sources.rs ｜ 端点：—（本机） ｜ 表：lobby.db library_sources / lobby.db scan_jobs ｜ 04 §4.5 无「sources 端点组」（布局稿 §4.5 sources.rs 锚点词，04 卷实证缺失）；来源增删+单源重扫=本机；原型页「服务端元数据库（管理后台维护 admin 面）」= admin 面维护跨 Profile 共享元数据，非 HTTP 目录服务（2026-11-28 订正：旧文案「服务端游戏库·目录服务 hermitix.local」无契约承载已改）</p>
                 </div>
 
                 <div class="card">
@@ -4772,7 +4806,7 @@
                   <div class="card-bd"><div class="list">
                     <div class="list-item"><div class="li-main"><div class="li-title">本地 ROM 目录</div><div class="li-desc">Switch / PS2 / FC / 街机 · 128 款</div></div><div class="li-meta"><span class="tag tag-outline">已启用</span><button class="btn btn-secondary btn-sm" data-icon="refresh" data-loading="1500" data-loading-done="重扫完成（原型演示）">重扫</button><button class="btn btn-ghost btn-icon btn-sm" data-icon="edit" data-toast="原型演示：编辑来源（路径/过滤规则）"></button></div></div>
                     <div class="list-item"><div class="li-main"><div class="li-title">Steam 库</div><div class="li-desc">本机客户端清单 · 128 款</div></div><div class="li-meta"><span class="tag tag-brand">已连接</span><button class="btn btn-secondary btn-sm" data-icon="refresh" data-loading="1500" data-loading-done="重扫完成（原型演示）">重扫</button><button class="btn btn-ghost btn-icon btn-sm" data-icon="edit" data-toast="原型演示：编辑来源（路径/过滤规则）"></button></div></div>
-                    <div class="list-item"><div class="li-main"><div class="li-title">服务端游戏库</div><div class="li-desc">目录服务 hermitix.local · 42 款（跨 Profile 共享）</div></div><div class="li-meta"><span class="tag tag-brand">已连接</span><button class="btn btn-secondary btn-sm" data-icon="refresh" data-loading="1500" data-loading-done="重扫完成（原型演示）">重扫</button><button class="btn btn-ghost btn-icon btn-sm" data-icon="edit" data-toast="原型演示：编辑来源（路径/过滤规则）"></button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">服务端元数据库</div><div class="li-desc">管理后台维护（admin 面）· 42 款（跨 Profile 共享）</div></div><div class="li-meta"><span class="tag tag-brand">已镜像</span><button class="btn btn-secondary btn-sm" data-icon="refresh" data-loading="1500" data-loading-done="重扫完成（原型演示）">重扫</button><button class="btn btn-ghost btn-icon btn-sm" data-icon="edit" data-toast="原型演示：编辑来源（路径/过滤规则）"></button></div></div>
                     <div class="list-item"><div class="li-main"><div class="li-title">光盘镜像目录</div><div class="li-desc">暂未登记 · 重扫时跳过</div></div><div class="li-meta"><span class="tag tag-outline">未启用</span><button class="btn btn-secondary btn-sm" data-icon="refresh" data-loading="1500" data-loading-done="重扫完成（原型演示）">重扫</button><button class="btn btn-ghost btn-icon btn-sm" data-icon="edit" data-toast="原型演示：编辑来源（路径/过滤规则）"></button></div></div>
                   </div></div>
                   <div class="card-ft"><span class="sub xs">ROM 放入已登记目录即自动增量扫描；新来源接入先全量扫描再纳入游戏墙。</span></div>
@@ -4796,7 +4830,7 @@
                         <div class="row-wrap">
                           <button class="btn btn-secondary btn-sm" data-icon="plus" data-toast="原型演示：选择本地目录作为 ROM 来源">添加目录</button>
                           <button class="btn btn-secondary btn-sm" data-icon="link" data-goto="p32">连接 Steam</button>
-                          <button class="btn btn-secondary btn-sm" data-icon="refresh" data-toast="原型演示：连接服务端游戏库（hermitix.local）">连接服务端库</button>
+                          <button class="btn btn-secondary btn-sm" data-icon="refresh" data-toast="原型演示：刷新服务端元数据镜像（admin 面维护）">连接服务端库</button>
                         </div>
                         <span class="sub xs">每个来源可单独过滤平台 / 文件类型；关闭来源不清空已索引元数据，重扫时跳过。</span>
                       </div>
@@ -4876,6 +4910,7 @@
                 <div>
                   <h1 class="h1">冲突中心</h1>
                   <p class="sub" style="margin-top:8px">lobby.conflicts · 缺核心 / BIOS 一键修复 + 校验 + 自动续启（SC-07/LOB-22/24）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · conflicts.rs ｜ 端点：—（本机） ｜ 表：lobby.db sync_conflicts / lobby.db rom_files / lobby.db core_mappings / lobby.db emulator_profiles ｜ 缺核心/BIOS 一键下载走 net::download+sha256 校验（失败不发启动，成功自动续启回 launch 流程）；sync_conflicts 不可合并项人工选边（03 §8.6 #5）；核心模板复用 p31 的 GET /api/emulators/templates。</p>
                 </div>
 
                 <div data-tabs>
@@ -4984,6 +5019,7 @@
                 <div>
                   <h1 class="h1">云同步</h1>
                   <p class="sub" style="margin-top:8px">lobby.sync · outbox 状态 / 游标 / 手动触发 / 冲突裁决（SC-11/13/LOB-27）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · sync.rs ｜ 端点：04 §4.5 GET /api/sync/pull / POST /api/sync/push（LOBBY-06/07→LOB-27） / 04 §4.5 WS /ws/sync（LOBBY-34→LOB-27） ｜ 表：lobby.db sync_outbox / lobby.db sync_state / lobby.db sync_conflicts ｜ B-16 已终签（客户端适配器单数 entity_id+flag；outbox 上传+游标增量拉取）；WS 仅触发信号、真相以 cursor pull 为准；push 幂等键 batch_id 服务端未消费（D-LOBBY-02）。</p>
                 </div>
 
                 <div class="card">
@@ -5100,6 +5136,7 @@
                 <div>
                   <h1 class="h1">统计</h1>
                   <p class="sub" style="margin-top:8px">lobby.stats · 各游戏时长统计（SC-07/LOB-21）；数据含云同步回填的多设备时长。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · stats.rs ｜ 端点：—（本机） ｜ 表：lobby.db play_sessions ｜ 本地聚合（03 §4.5：play_sessions 服务端无此表、不同步）；playtime_stats GROUP BY substr(started_at,1,10) 依赖 ISO 单格式；多设备时长经云同步回填。</p>
                 </div>
 
                 <div class="card">
@@ -5219,6 +5256,7 @@
                 <div>
                   <h1 class="h1">目录中心</h1>
                   <p class="sub" style="margin-top:8px">lobby.catalog · 插件 / 包目录浏览安装（SC-07/LOB-25 · M6 规划中）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · catalog.rs ｜ 端点：04 §4.5 目录中心：GET /api/catalog/packages、GET /api/catalog/download/{releaseId}、GET /api/catalog/covers/{file}（LOBBY-04/05/21→LOB-25） ｜ 表：lobby.db package_installations ｜ ADR-011：单一权威=服务端 Package Registry（catalog 插件），客户端纯消费 /api/catalog/*、缓存仅镜像；管理-包归服务端管理台；M6 规划中、不做无排期入口。</p>
                 </div>
 
                 <div class="card">
@@ -5316,6 +5354,7 @@
                 <div>
                   <h1 class="h1">管理后台</h1>
                   <p class="sub" style="margin-top:8px">lobby.admin · 用户 / 角色 / 注册开关 / PIN 重置（SC-13/LOB-26 · 仅管理员 dad 可见）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · admin.rs ｜ 端点：04 §4.5 管理-用户 4 路由：GET /api/admin/users、PUT /users/{id}/role、PUT /users/{id}/disabled、POST /users/{id}/reset-password（LOBBY-30~33→LOB-26） / 04 §4.5 GET/PUT /api/admin/settings（LOBBY-10/11→LOB-26） ｜ 表：— ｜ 仅 dad 可见；reset-password 仅登录密码（LOBBY-D08：lobby-plugin 读 body.password / auth-plugin 读 body.newPassword，M6 前收口，客户端按 04 §3.1 统一发 newPassword）；PIN 重置按 B-17 走家长流程、不承诺服务端端点；注册语义并入 shell.login（lobby.login 不设独立路由）。</p>
                 </div>
 
                 <div class="card">
@@ -5424,6 +5463,7 @@
                 <div>
                   <h1 class="h1">截图与录制</h1>
                   <p class="sub" style="margin-top:8px">lobby.screenshots · 截图 / 录制管理（LOB-28 · M6 规划中，键位预留不发入口）。</p>
+<p class="sub xs" style="margin-top:4px">实现锚点：hermitix-lobby · screenshots.rs ｜ 端点：—（本机） ｜ 表：— ｜ 本机媒体面；M6 键位预留不发入口（布局稿 §4.5+原型 sub 行）；04/03 卷均无端点/库表承载。</p>
                 </div>
 
                 <div class="card">

@@ -1,0 +1,177 @@
+{
+  "p1": {
+    "crate": "app",
+    "modules": [
+      "shell/login.rs"
+    ],
+    "endpoints": [
+      "04 §3.1 auth 组（POST /api/auth/login、login_remember、auto_login、refresh、register、pair、GET /api/auth/pair/{id} 轮询、logout）",
+      "04 §3.3 发现组（GET /api/discover、/healthz、/health、/api/health）"
+    ],
+    "tables": [
+      "meta.db settings"
+    ],
+    "notes": "配对轮询三态机 pending/bound，HTTP 410 自动重建配对（≤1 次/分，04 §3.2）；发现顺序=mDNS _hermitix._tcp.local._→/healthz 子网兜底→手动地址（04 §6.4）；注册分支并入本页、lobby.login 不设独立路由（05 §1.4 注）；token 落 net::token_store，凭据永不随缓存库重建清空（03 §9）；手动地址/服务端名习得态写 meta.db settings（net.server_url/net.server_name，03 §3.1 已知键）。"
+  },
+  "p2": {
+    "crate": "app",
+    "modules": [
+      "shell/home.rs"
+    ],
+    "endpoints": [],
+    "tables": [
+      "meta.db continue_items"
+    ],
+    "notes": "continue_items 混排+域磁贴走 02 §4.2 DomainLifecycle::continue_items 进程内钩子回写 meta.db，无专属 HTTP 端点；跨域数据仅 HomeCard 一条通道（02 §4.2/05 §6.1）；kid 续播与最近添加受家长策略过滤（COM-12）；回忆区块 P2 未排期仅预留 DOM 不渲染；未勾选域/裁剪域不渲染。"
+  },
+  "p3": {
+    "crate": "app",
+    "modules": [
+      "shell/search.rs"
+    ],
+    "endpoints": [],
+    "tables": [
+      "media.db items VIEW",
+      "meta.db continue_items"
+    ],
+    "notes": "Ctrl+K 本地聚合：DomainLifecycle::search_items 钩子+各域 items 视图（ATTACH 后 SELECT，域未 load=空态），无 HTTP 端点；media.db items 为 04 §4.6 /items 统一搜索视图·本地读路径契约（六列 id/title/domain/cover_thumb_id/updated_at/deleted）；聚合排序=本地精确命中>各域 limit×N>远端候选，不做跨域统一打分（04 §4.6）；输入防抖 300ms；music 分区随 experiments 默认隐藏（05 §1.4 注）。"
+  },
+  "p4": {
+    "crate": "app",
+    "modules": [
+      "shell/settings.rs"
+    ],
+    "endpoints": [
+      "04 §3.1 auth 组（GET /api/auth/me、GET /api/auth/sessions、POST /api/auth/password、POST /api/auth/logout）"
+    ],
+    "tables": [
+      "meta.db settings",
+      "meta.db experiments"
+    ],
+    "notes": "账号 Section 成员/配对设备/改密/退出走 auth 组（sessions=真实设备列表唯一来源，04 §3.1）；八类 Section 经 hermitix-settings::section 工厂注册（设计稿 §3）；家长控制区块入口经 shell.pin 校验（服务端 argon2id，B-17 已终签）；存储 Section 媒体库路径管理只跳转服务端 web-console（05 §6.7）；font_scale 四旋钮全局生效。；关于·诊断 Section 含意见反馈（POST /api/feedback 仅 tracing 不落库，盘点 MEDIA-43 归 COM-03 关于区，2026-11-28 补规格+原型入口）"
+  },
+  "p5": {
+    "crate": "app",
+    "modules": [
+      "shell/pin.rs"
+    ],
+    "endpoints": [],
+    "tables": [
+      "meta.db settings",
+      "meta.db parental_events"
+    ],
+    "notes": "PIN 校验走服务端 argon2id（B-17 已终签：P0 走服务端，本地 argon2id Phase 2 需 ADR，02 §5.5）；04 §3.1 auth 17 路由尚无 PIN 校验端点登记（03 §11 待契约清单已列 kid PIN 项），端点落地前不得臆造路径；DB 不存 PIN，仅 settings.parental.kid_unlock_until 时间戳（03 §9/§1672 行）；错误计数与锁定态落本地凭据文件（原型页注）；放行/拦截审计落 parental_events（unlock_ok/unlock_fail）。"
+  },
+  "p6": {
+    "crate": "hermitix-media",
+    "modules": [
+      "library.rs"
+    ],
+    "endpoints": [
+      "04 §4.1 media 组（GET /api/media、GET /api/libraries、GET /api/categories）"
+    ],
+    "tables": [
+      "media.db media_items",
+      "media.db media_categories",
+      "media.db items VIEW"
+    ],
+    "notes": "分页 page+size+library_id/category_id，选父分类=含子树（04 §4.1）；分类树为客户端只读投影（03 §4.1 media_categories 表注：域内树由服务端保证）；内容按 Profile 分级过滤（media_items.rating 查询层，COM-12）；media_items 是纯投影、服务端为真相源，watched/last_position 为服务端→客户端反向冗余。"
+  },
+  "p7": {
+    "crate": "hermitix-media",
+    "modules": [
+      "detail.rs"
+    ],
+    "endpoints": [
+      "04 §4.1 media 组（GET /api/media/{id}、GET /api/media/{id}/metadata、POST /api/media/{id}/metadata/refresh）"
+    ],
+    "tables": [
+      "media.db media_items",
+      "media.db media_marks"
+    ],
+    "notes": "收藏/标记与章节/书签无服务端点（PUT /api/media/{id} 只认 title/category_id，契约盘点 MEDIA-24）且 03 §4.1 无专表，本地存储形态待补；chapters 端点缺失→MED-15 手动书签降级、落 media_marks（04 §1.5 降级矩阵）；多版本/分集列契约基线未定（versions/episodes，03 §4.1 演进注意）。"
+  },
+  "p8": {
+    "crate": "hermitix-media",
+    "modules": [
+      "player.rs",
+      "guard.rs"
+    ],
+    "endpoints": [
+      "04 §4.1 media 组（POST /api/media/{id}/play、GET /api/media/{id}/stream）",
+      "04 §4.1 playback 组（POST /api/playback/record）"
+    ],
+    "tables": [
+      "meta.db playback_progress",
+      "meta.db presign_urls",
+      "media.db media_transcode_tasks",
+      "media.db media_marks"
+    ],
+    "notes": "mpv 无法带 Bearer→play 回 proxy_url 拼 ?token=（04 §4.1/AuthFlow）；播放路径不经 download、Range/seek 服务端承担（04 §6.3 边界）；投屏仅 MED-17 DLNA 入口（AirPlay/Chromecast 置灰，04 §8 #13 投屏指令无服务端实现已作废）；影院模式 MED-18 走 Audio force_acquire Guard（05 §4.1）；转码态 10s 内起转码兜底、WS 无结构化推送→降级 3s 轮询（04 §5.3）；心跳 15s 节流+暂停/退出终报落 playback_progress。"
+  },
+  "p13": {
+    "crate": "hermitix-media",
+    "modules": [
+      "transcode.rs"
+    ],
+    "endpoints": [
+      "04 §4.1 transcode 组（POST /api/transcode、GET /api/transcode/{taskId}、GET /api/transcode/profiles）"
+    ],
+    "tables": [
+      "media.db media_transcode_tasks"
+    ],
+    "notes": "档位只读：§9-4/MED-23 归属未裁期间客户端只列 GET profiles、不提供 CRUD UI（04 §1.5/D-MEDIA-05，服务端管理）；进度轮询（WS 无推送→降级 3s，04 §5.3）；页面「取消」动作在 media 43 路由中无对应端点（布局稿 §4.1 transcode.rs 载「取消」但 04 卷/契约盘点 43 行未登记，实现需服务端补契约）；POST /api/transcode body 字段订正为 item_id+profile（契约盘点 MEDIA-38）。"
+  },
+  "p14": {
+    "crate": "hermitix-media",
+    "modules": [
+      "history.rs"
+    ],
+    "endpoints": [
+      "04 §4.1 playback 组（GET /api/playback/history）"
+    ],
+    "tables": [
+      "meta.db playback_progress",
+      "media.db media_items"
+    ],
+    "notes": "history 用 limit（默认 50）非 page+size——域内分页双轨，net 层按端点分流（契约盘点 D-MEDIA-04/§9-6）；record upsert 唯一键 user+item 无 device 维度；继续观看与首页 continue 同源（05 §1.4）；服务端 30 天滚动上限（原型页注）；「清空全部历史」原型演示态、43 路由无 clear-history 端点。"
+  },
+  "p15": {
+    "crate": "hermitix-media",
+    "modules": [
+      "downloads.rs"
+    ],
+    "endpoints": [],
+    "tables": [
+      "meta.db presign_urls"
+    ],
+    "notes": "队列/进度/暂停恢复/限速/断点续传/sha256 校验全由 net::download 本地承担（04 §6.3 全域唯一实现，禁第二套引擎同 lobby 纪律）；URL 复用 04 §4.1 POST /api/media/{id}/play 的 presign/proxy_url，presign 缓存 meta.db presign_urls 到期前重取；书籍同页同队列=全域下载统一入口（05 §1.4）；任务态落 .part/.part.meta 文件非库表；播放直链优先让位提示一次。"
+  },
+  "p21": {
+    "crate": "app",
+    "modules": [
+      "shell/notifications.rs"
+    ],
+    "endpoints": [
+      "04 §5.1 WS /ws/sync（04 §5.3 Notification 变体·服务端广播 relay）"
+    ],
+    "tables": [
+      "meta.db notifications"
+    ],
+    "notes": "推送源=WS /ws/sync relay（透传无结构化 event schema，已知 type 走域处理器、未知记日志不抛错，04 §5.2）；断连降级=通知转本地事件、长任务进度转 3s 轮询，仅黄点提示不弹错误框（04 §5.5）；三级语义 critical 打断/normal 入列/info 静默入库；kid 通知经家长过滤后展示；专注模式为本地开关落 meta.db settings。"
+  },
+  "p22": {
+    "crate": "app",
+    "modules": [
+      "shell/about.rs"
+    ],
+    "endpoints": [
+      "04 §3.3 GET /api/meta/version（服务端版本展示，低于 MIN_SERVER_VERSION 横幅提示不阻塞）"
+    ],
+    "tables": [
+      "meta.db update_state",
+      "meta.db crash_records"
+    ],
+    "notes": "客户端更新检查走 core::updater 渠道常量（CHANNEL/FEED 编译期注入，ADR-008），非服务端端点；更新包 EV 证书校验 B-14 已终签降级态（无证书走自签通道）；诊断报告导出前过脱敏过滤器（路径/token/URL query 抹除，05 §6.8）；DB 自愈结果来自 hermitix-cache quick_check/rebuild（03 §6.3 韧性唯一实现）；失败时通知中心+关于页给手动下载入口（SC-14 步 3）。"
+  }
+}

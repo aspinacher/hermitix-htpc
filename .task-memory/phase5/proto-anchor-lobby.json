@@ -1,0 +1,181 @@
+{
+  "p27": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "lib.rs",
+      "home.rs"
+    ],
+    "endpoints": [],
+    "tables": [
+      "lobby.db games",
+      "lobby.db favorites",
+      "lobby.db play_sessions"
+    ],
+    "notes": "最近游玩/收藏/快捷入口=本地聚合；今日游戏时长配额进度落 meta.db；kid Profile 按 rating 分级过滤（03 §9 域查询层）；跨域继续播走进程内 DomainLifecycle continue_items 钩子（COM-11，非 HTTP 端点）。"
+  },
+  "p28": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "library.rs"
+    ],
+    "endpoints": [
+      "04 §4.5 游戏 4 路由（GET/POST /api/admin/games、PUT /api/admin/games/{id}、POST /api/admin/games:batch；LOBBY-12~15→LOB-01/03）",
+      "04 §4.5 管理-刮削 6 路由（/api/admin/scrape/settings、/scrape/match、/api/admin/scrape/batch、/scrape/batch/cancel；LOBBY-24~29→LOB-02/03）"
+    ],
+    "tables": [
+      "lobby.db games",
+      "lobby.db library_items",
+      "lobby.db rom_files",
+      "lobby.db favorites",
+      "lobby.db play_sessions",
+      "lobby.db scan_jobs"
+    ],
+    "notes": "布局稿 §4.5 简称「games 端点组」=04 §4.5「游戏 4 路由」行；墙数据主体=本机 ROM 扫描（scan_jobs，完成发 normal 通知）；大字视图 LOB-23（grandpa 友好）；缺核心非阻断跳冲突中心。"
+  },
+  "p29": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "detail.rs"
+    ],
+    "endpoints": [
+      "04 §4.5 管理-刮削 6 路由（GET /api/admin/scrape/match 元数据匹配；LOBBY-26→LOB-02/03，旧客户端 detail_page.rs:130 消费点）"
+    ],
+    "tables": [
+      "lobby.db games",
+      "lobby.db game_identities",
+      "lobby.db metadata_cache",
+      "lobby.db play_sessions"
+    ],
+    "notes": "04 §4.5 无 achievements/durations 端点组（布局稿 §4.5 detail.rs 锚点词，全文实证缺失）；成就无库表承载（LOB-21 Could 未排期）；时长=play_sessions 本地；多版本身份=game_identities(source_type+external_id)。"
+  },
+  "p30": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "launch.rs"
+    ],
+    "endpoints": [],
+    "tables": [
+      "lobby.db rom_files",
+      "lobby.db emulator_profiles",
+      "lobby.db core_mappings"
+    ],
+    "notes": "本机进程拉起+Guard(GPU/Audio)；就绪检查读 rom_files/core_mappings；旧 /api/lobby/games/{id}/launch 已作废（04 §4.5：扫描/启动/存档均在客户端本地完成）；校验失败不发启动。"
+  },
+  "p31": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "emulators.rs"
+    ],
+    "endpoints": [
+      "04 §4.5 GET /api/emulators/templates（LOBBY-03→LOB-24，模板由服务端下发）"
+    ],
+    "tables": [
+      "lobby.db emulator_profiles",
+      "lobby.db core_mappings",
+      "lobby.db rom_files"
+    ],
+    "notes": "核心/BIOS/固件三 Tab；一键下载走 net::download（02 选型 #14：hermitix-net::download 为全域唯一下载实现，hermit-sync downloader 删除）；失败降级[打开目录放入]。"
+  },
+  "p32": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "steam.rs"
+    ],
+    "endpoints": [
+      "04 §4.5 GET /api/steam/appdetails/{appid}（LOBBY-20→LOB-05，服务端代理；错误码订正 502→500 见 D-LOBBY-07）"
+    ],
+    "tables": [
+      "lobby.db games",
+      "lobby.db game_identities",
+      "lobby.db platform_accounts"
+    ],
+    "notes": "库扫描只读 Steam 本地清单（不修改、不下载游戏文件）；steam:// 深链未命中留当前页；appdetails 失败降级为本地名+管理后台 scrape 批次（原型页实证）；不读 Steam 云（LOB-05 裁）。"
+  },
+  "p33": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "sources.rs"
+    ],
+    "endpoints": [],
+    "tables": [
+      "lobby.db library_sources",
+      "lobby.db scan_jobs"
+    ],
+    "notes": "04 §4.5 无「sources 端点组」（布局稿 §4.5 sources.rs 锚点词，04 卷实证缺失）；来源增删+单源重扫=本机；原型页「服务端元数据库（管理后台维护 admin 面）」= admin 面维护跨 Profile 共享元数据，非 HTTP 目录服务（2026-11-28 订正：旧文案「服务端游戏库·目录服务 hermitix.local」无契约承载已改）"
+  },
+  "p34": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "conflicts.rs"
+    ],
+    "endpoints": [],
+    "tables": [
+      "lobby.db sync_conflicts",
+      "lobby.db rom_files",
+      "lobby.db core_mappings",
+      "lobby.db emulator_profiles"
+    ],
+    "notes": "缺核心/BIOS 一键下载走 net::download+sha256 校验（失败不发启动，成功自动续启回 launch 流程）；sync_conflicts 不可合并项人工选边（03 §8.6 #5）；核心模板复用 p31 的 GET /api/emulators/templates。"
+  },
+  "p35": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "sync.rs"
+    ],
+    "endpoints": [
+      "04 §4.5 GET /api/sync/pull / POST /api/sync/push（LOBBY-06/07→LOB-27）",
+      "04 §4.5 WS /ws/sync（LOBBY-34→LOB-27）"
+    ],
+    "tables": [
+      "lobby.db sync_outbox",
+      "lobby.db sync_state",
+      "lobby.db sync_conflicts"
+    ],
+    "notes": "B-16 已终签（客户端适配器单数 entity_id+flag；outbox 上传+游标增量拉取）；WS 仅触发信号、真相以 cursor pull 为准；push 幂等键 batch_id 服务端未消费（D-LOBBY-02）。"
+  },
+  "p36": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "stats.rs"
+    ],
+    "endpoints": [],
+    "tables": [
+      "lobby.db play_sessions"
+    ],
+    "notes": "本地聚合（03 §4.5：play_sessions 服务端无此表、不同步）；playtime_stats GROUP BY substr(started_at,1,10) 依赖 ISO 单格式；多设备时长经云同步回填。"
+  },
+  "p37": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "catalog.rs"
+    ],
+    "endpoints": [
+      "04 §4.5 目录中心：GET /api/catalog/packages、GET /api/catalog/download/{releaseId}、GET /api/catalog/covers/{file}（LOBBY-04/05/21→LOB-25）"
+    ],
+    "tables": [
+      "lobby.db package_installations"
+    ],
+    "notes": "ADR-011：单一权威=服务端 Package Registry（catalog 插件），客户端纯消费 /api/catalog/*、缓存仅镜像；管理-包归服务端管理台；M6 规划中、不做无排期入口。"
+  },
+  "p38": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "admin.rs"
+    ],
+    "endpoints": [
+      "04 §4.5 管理-用户 4 路由：GET /api/admin/users、PUT /users/{id}/role、PUT /users/{id}/disabled、POST /users/{id}/reset-password（LOBBY-30~33→LOB-26）",
+      "04 §4.5 GET/PUT /api/admin/settings（LOBBY-10/11→LOB-26）"
+    ],
+    "tables": [],
+    "notes": "仅 dad 可见；reset-password 仅登录密码（LOBBY-D08：lobby-plugin 读 body.password / auth-plugin 读 body.newPassword，M6 前收口，客户端按 04 §3.1 统一发 newPassword）；PIN 重置按 B-17 走家长流程、不承诺服务端端点；注册语义并入 shell.login（lobby.login 不设独立路由）。"
+  },
+  "p39": {
+    "crate": "hermitix-lobby",
+    "modules": [
+      "screenshots.rs"
+    ],
+    "endpoints": [],
+    "tables": [],
+    "notes": "本机媒体面；M6 键位预留不发入口（布局稿 §4.5+原型 sub 行）；04/03 卷均无端点/库表承载。"
+  }
+}

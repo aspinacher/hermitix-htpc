@@ -1,0 +1,93 @@
+{
+  "p9": {
+    "crate": "hermitix-vision",
+    "modules": ["timeline.rs", "lib.rs"],
+    "endpoints": ["04 §4.2 photos 列表组（GET /api/vision/photos，limit+offset 无 total）+ GET /api/vision/dates"],
+    "tables": ["vision.db photos（taken_at 排序键+软删三列过滤）", "vision.db vision_categories/vision_tags（投影）"],
+    "notes": "VIS-01/02/23；组合筛选 ≤1s；分组标题吸顶+LQIP 渐显；服务端键=(user_id,item_id)"
+  },
+  "p10": {
+    "crate": "hermitix-vision",
+    "modules": ["viewer.rs", "lib.rs"],
+    "endpoints": ["04 §4.2 photo/{id} 详情组（thumb/original/thumb-source）", "04 §4.2 批注 4 路由", "04 §4.2 POST photo/{id}/convert（VIS-24）"],
+    "tables": ["vision.db photos", "vision.db annotations（VIS-21/22 投影，VIS-16 解说源之一）"],
+    "notes": "VIS-11/12/15/21/22/31；HEIC/AVIF/JXL Must、RAW Could M6；original=裸字节非 presign（B8 订正）；缩放 100%~400% reflow；无批注放映读 description"
+  },
+  "p11": {
+    "crate": "hermitix-music",
+    "modules": ["player.rs", "lib.rs"],
+    "endpoints": ["04 §4.3 GET /api/music/track/{id}/stream（presign）", "（MUS-15 歌词端点服务端 gap→§1.5 降级=LRC 本地兜底）"],
+    "tables": ["music.db lyrics_cache", "music.db music_play_queues", "music.db music_track_cache（镜像）", "meta.db playback_progress（跨域）"],
+    "notes": "MUS-15/16；D-MUS-01 读路由无 user_id 过滤（服务端 P0）；MUS-16=输出设备切换 ≤3s 同进度续播（WASAPI 独占 Won'）；后台播放=app 层 BackgroundAudioSession；07 FM-WK-SC05 配乐静默降级不抢前台"
+  },
+  "p12": {
+    "crate": "hermitix-book",
+    "modules": ["reader.rs", "lib.rs"],
+    "endpoints": ["04 §4.4 GET /api/books/{id}/read（presign）", "04 §4.4 GET/PUT /api/books/{id}/progress"],
+    "tables": ["book.db books", "book.db bookmarks（kind bookmark/note，position 不透明串原样存取）", "book.db book_wants", "meta.db reading_progress"],
+    "notes": "BOO-04/11/12/13/16；progress={position,percent} 无 cfi/chapter 字段；annotations/bookmarks 端点 planned 12 端点族→本地累积；PDF 直开/EPUB epubjs 在线；CBZ 固定版式"
+  },
+  "p16": {
+    "crate": "hermitix-vision",
+    "modules": ["slideshow.rs", "lib.rs"],
+    "endpoints": [],
+    "tables": ["vision.db photos", "vision.db annotations（解说源之一）"],
+    "notes": "VIS-16（M/M3，SC-05/08/12）；captions/slideshow-config 服务端 planned（参考稿作废）→M4 服务端/M3 兜底（Q7 已终签）；COM-14 屏保复用本引擎只读子集；VIS-37 背景音乐音频独占按 05 §4.1 后到者胜（MED-18 影院 vs 音乐，降级共享+通知、退出恢复无爆音）；位完美=MUS-12 已 Q3 裁剪仅存插桩点"
+  },
+  "p17": {
+    "crate": "hermitix-vision",
+    "modules": ["albums.rs", "lib.rs"],
+    "endpoints": ["04 §4.2 相册 7 路由（albums CRUD + albums/{id}/photos）", "04 §4.2 图库 11 路由（gallery 成员+物理目录分类）", "04 §4.2 POST /api/vision/scan（VIS-02 扫库）"],
+    "tables": ["vision.db vision_albums（投影）", "vision.db photo_categories", "vision.db photos"],
+    "notes": "VIS-03/05；图库=多用户共享+物理目录（改名=目录迁移+object_key/thumb_key 回写，非空 422）；scan 同步返回 started，另异步态"
+  },
+  "p18": {
+    "crate": "hermitix-vision",
+    "modules": ["categories.rs", "lib.rs"],
+    "endpoints": ["04 §4.2 分类 6 路由（categories CRUD + categories/{id}/photos）", "04 §4.2 photos 的 category/tag 查询参数"],
+    "tables": ["vision.db vision_categories（投影）", "vision.db photo_categories", "vision.db photo_tags"],
+    "notes": "VIS-02/21/32；分类={name,color}；打标走 photos 查询参数过滤（无独立 tag CRUD 端点）"
+  },
+  "p19": {
+    "crate": "hermitix-vision",
+    "modules": ["trash.rs", "lib.rs"],
+    "endpoints": ["04 §4.2 DELETE /api/vision/photo/{photoId}（服务端硬删实证）"],
+    "tables": ["vision.db photos（deleted/deleted_at/purge_after=本地回收站镜像）"],
+    "notes": "VIS-35（M/M3，SC-04/14）；D-VIS-01：deleteObject+deleteRow 级联、V1~V6 无 deleted_at→客户端本地镜像承接 30 天/批量还原/到期清理；删除 100% 入回收站非真删（Destructive 二次确认）"
+  },
+  "p20": {
+    "crate": "hermitix-vision",
+    "modules": ["upload.rs", "lib.rs"],
+    "endpoints": ["04 §4.2 POST /api/vision/upload（raw octet-stream + ?filename）"],
+    "tables": ["vision.db vision_uploads（队列持久化=崩溃可恢复）", "vision.db sync_outbox"],
+    "notes": "VIS-36（M/M3，SC-04/05/14）；本域唯一需要 outbox 的写路径（失败/排队可见）；断点续传不重复上传（FM-VIS-36）；扫码上传 ≤3 步"
+  },
+  "p23": {
+    "crate": "hermitix-music",
+    "modules": ["library.rs", "lib.rs"],
+    "endpoints": ["04 §4.3 tracks/artists/artists/{id}/albums/albums/{id}/tracks 读组", "04 §4.3 favorites 组 3 路由", "04 §4.3 POST /api/music/scan（MUS-02）"],
+    "tables": ["music.db music_track_cache（12 字段，duration 秒）", "music.db music_artist_cache", "music.db music_album_cache", "music.db music_favorites", "music.db music_scan_state", "music.db items（VIEW，COM-04 六列契约）"],
+    "notes": "MUS-01/03/04；scan 响应即含计数无独立同步对象；封面 key 本地派生 T-MUS-07；分页 limit+offset 无 total"
+  },
+  "p24": {
+    "crate": "hermitix-music",
+    "modules": ["playlists.rs", "lib.rs"],
+    "endpoints": ["04 §4.3 playlists 组 5 路由"],
+    "tables": ["music.db music_playlists（镜像+LWW，shared=MUS-03 家庭共建）", "music.db music_playlist_tracks（本地累积，T-MUS-03 无读取端点 planned）", "music.db music_play_queues（运行时队列快照）"],
+    "notes": "MUS-03/25；D-MUS-03 可重复入队→不建 (playlist_id,track_id) 唯一索引；D-MUS-02 客户端不做越权兜底（服务端 P0）；MUS-25 边界=运行时队列 vs 持久歌单"
+  },
+  "p25": {
+    "crate": "hermitix-book",
+    "modules": ["library.rs", "lib.rs"],
+    "endpoints": ["04 §4.4 GET /api/books + /api/books/{id}（复数 books）", "04 §4.4 POST /api/books/upload（query 元数据+octet-stream raw，限 pdf/epub）"],
+    "tables": ["book.db books（8 字段+offline 标记）", "book.db book_wants", "book.db book_downloads", "book.db v_books_by_author（VIEW）", "meta.db reading_progress"],
+    "notes": "BOO-01/24/25；BOO-24 想读清单 planned→本地表 (user_id,book_id) 唯一；BOO-25 下载复用同一下载实现断点续传；作者=普通字符串列无 authors 实体"
+  },
+  "p26": {
+    "crate": "hermitix-book",
+    "modules": ["tts.rs", "lib.rs"],
+    "endpoints": [],
+    "tables": ["book.db books", "meta.db reading_progress"],
+    "notes": "BOO-14（M/M5，SC-09/13）；纯本地管线：当前页高亮跟读、播放非生成；无服务端端点；与音乐播放共享音频会话（AudioExclusiveGuard 裁决）"
+  }
+}
