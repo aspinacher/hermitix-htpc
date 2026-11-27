@@ -104,7 +104,7 @@
 | T4 | mDNS 服务类型 | 统一 `_hermitix._tcp.local.`（服务端 DiscoveryAnnouncement.java:13 钦定，类注释明载「合并旧 lobby/media 两个类型」）；lobby discovery 的 mdns_sd 实现/兜底/单测整体保留，仅改 SERVICE_TYPE 值 | COM-02 可在 M2 正常验收；R10.5 kiosk 链无阻塞 |
 | T12 | reqwest 版本 | 统一 0.12 维持（融合方案 §1.1「已对齐」失实已被举证） | M1 迁移含 media/vision 网络层适配，工时计入 |
 | T13 | lobby DB 栈 | 两步走：目标 rusqlite 主线不变（消除双 SQLite 链接），但首发为域内 `trait LobbyDb` 适配层 + sqlx 实现（域内专属依赖合法，接入指南 §2.1 明许，不违反 R1/R2），rusqlite 实现移 W4+ backlog；以 hermit-db 现有 5 个测试文件为验收红线 | LOB-27 同步与 LOB-15 存档不受影响；M2 lobby 迁移范围从「重写 4~5 天」降为「适配层抽取 3~4 天」 |
-| T1 | API 契约口径 | docs 54 端点降级「参考稿」；唯一实现基线 = contracts/{media,lobby}-contract-baseline.txt + 各插件路由源码 + hermitix-lobby/contracts/openapi.json；W0(S1.5) 插入「契约盘点」任务卡，每端点记录路径/方法/信封形态/实体命名/错误码，作为 S2 net 动工前置门禁 | pm-01 所有「契约基线化」标注与该裁决一致；M4/M5 music/book 契约差异清单按同一格式产出 |
+| T1 | API 契约口径 | docs 54 端点降级「参考稿」；唯一实现基线 = contracts/{media,lobby}-contract-baseline.txt + 各插件路由源码 + 备份/旧项目-20261127/hermitix-lobby/contracts/openapi.json；W0(S1.5) 插入「契约盘点」任务卡，每端点记录路径/方法/信封形态/实体命名/错误码，作为 S2 net 动工前置门禁 | pm-01 所有「契约基线化」标注与该裁决一致；M4/M5 music/book 契约差异清单按同一格式产出 |
 | — | 架构设计 §3.3「同模式」占位 | 确认为 S1 级缺口，并入契约盘点一并向 system-architect 补齐 | pm-01 中三域「契约缺失」结论闭环，无需需求侧另行处理 |
 | — | crates/ 不存在 | 已知 S0 骨架任务（架构侧处理），非需求侧缺口 | 需求侧不再单列风险 |
 | — | 域边界归属 | scanner/steam/emulator/metadata 归并入 hermitix-lobby 内部子模块，与 arch-02/arch-04 一致 | pm-04 §1 建议被采纳，维持不变 |

@@ -3,9 +3,9 @@
   "domain": "lobby",
   "domain_dir": "游戏领域",
   "envelope": "Host",
-  "baseline_source": "L2 实测：hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:53-104（33 HTTP + 1 WS 共 34 条 router.* 注册）+ LobbySyncService.java:49,62,70-99,250-275（实体白名单/推拉结果）+ LobbyWsHandler.java:336-398（WS 握手鉴权与 relay）+ SteamProxyService.java:28-77（代理超时）+ server-host/http/NettyHttpServer.java:104-116（ApiException/未捕获异常信封出口）+ Envelope.java:7 / ErrorCode.java:5-16（Host 信封与错误码枚举）；L1 冻结基线 hermitix-htpc-server/contracts/lobby-contract-baseline.txt 行 4-41（38 条含 WS，含 4 条 auth 兼容组）作双向 diff 对照；auth 兼容组 4 条服务端实现取 hermitix-htpc-server/plugins/auth/.../AuthEndpoints.java:32-42。旧客户端迁移追溯：hermitix-lobby/crates/hermit-client/src/{lib.rs,admin.rs,emu_templates.rs}、crates/hermit-sync/src/{lib.rs,catalog.rs}、apps/desktop/src/{main.rs,detail_page.rs}。",
+  "baseline_source": "L2 实测：hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:53-104（33 HTTP + 1 WS 共 34 条 router.* 注册）+ LobbySyncService.java:49,62,70-99,250-275（实体白名单/推拉结果）+ LobbyWsHandler.java:336-398（WS 握手鉴权与 relay）+ SteamProxyService.java:28-77（代理超时）+ server-host/http/NettyHttpServer.java:104-116（ApiException/未捕获异常信封出口）+ Envelope.java:7 / ErrorCode.java:5-16（Host 信封与错误码枚举）；L1 冻结基线 hermitix-htpc-server/contracts/lobby-contract-baseline.txt 行 4-41（38 条含 WS，含 4 条 auth 兼容组）作双向 diff 对照；auth 兼容组 4 条服务端实现取 hermitix-htpc-server/plugins/auth/.../AuthEndpoints.java:32-42。旧客户端迁移追溯：备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/{lib.rs,admin.rs,emu_templates.rs}、crates/hermit-sync/src/{lib.rs,catalog.rs}、apps/desktop/src/{main.rs,detail_page.rs}。",
   "generated_at": "2026-11-26",
-  "authority": "服务端契约事实一律取 merged host L2（LobbyEndpoints.java + LobbyWsHandler.java）；旧独立服务端 hermitix-lobby/server/.../web/{Routes,AdminRoutes,AuthRoutes}.java 仅作迁移追溯素材，不驱动目标态判定。功能点权威=01-需求与功能点详设.md §4.2 + 04 §1.5 降级矩阵；端点×功能点映射以 04 §3 各域表（含功能点列）为权威。",
+  "authority": "服务端契约事实一律取 merged host L2（LobbyEndpoints.java + LobbyWsHandler.java）；旧独立服务端 备份/旧项目-20261127/hermitix-lobby/server/.../web/{Routes,AdminRoutes,AuthRoutes}.java 仅作迁移追溯素材，不驱动目标态判定。功能点权威=01-需求与功能点详设.md §4.2 + 04 §1.5 降级矩阵；端点×功能点映射以 04 §3 各域表（含功能点列）为权威。",
   "status_semantics": "verified=服务端契约与该域功能点设计预期一致且无差异条目；diff=命中 04 §9 差异条目或本域登记冲突项（diff_ids 非空，逐条对应）；gap=功能点需要但服务端契约未提供（01 §4 + 04 §1.5）。本批 0 gap。",
   "row_composition": "38 = L2 实测 34（33 HTTP + 1 WS）+ auth 兼容组 4（register/login/refresh/logout，L1 基线内 lobby 自实现，L2 已迁 auth-plugin，Host=Host 无跨信封迁移，按裁决留本域表）；门禁下限 38。",
   "endpoint_count": 38,
@@ -28,7 +28,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:53",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/lib.rs:142",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/lib.rs:142",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -53,7 +53,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:54",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/lib.rs:103",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/lib.rs:103",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -78,7 +78,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:55",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/emu_templates.rs:54",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/emu_templates.rs:54",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -103,7 +103,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:58",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-sync/src/catalog.rs:61",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-sync/src/catalog.rs:61",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -156,7 +156,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:62",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-sync/src/lib.rs:269",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-sync/src/lib.rs:269",
       "status": "diff",
       "diff_ids": [
         "04§9-3",
@@ -185,7 +185,7 @@
       "auth": "Bearer",
       "pagination": "cursor",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:63",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-sync/src/lib.rs:333",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-sync/src/lib.rs:333",
       "status": "diff",
       "diff_ids": [
         "04§9-3"
@@ -212,7 +212,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:66",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/lib.rs:182",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/lib.rs:182",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -237,7 +237,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:67",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/lib.rs:194",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/lib.rs:194",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -263,7 +263,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:76",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/admin.rs:42",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/admin.rs:42",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -290,7 +290,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:77",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/admin.rs:49",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/admin.rs:49",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -316,7 +316,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:78",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/admin.rs:150",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/admin.rs:150",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -345,7 +345,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:79",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/admin.rs:156",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/admin.rs:156",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -375,7 +375,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:80",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/admin.rs:161",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/admin.rs:161",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -403,7 +403,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:81",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/admin.rs:167",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/admin.rs:167",
       "status": "diff",
       "diff_ids": [
         "04§9-15"
@@ -567,7 +567,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:90",
-      "legacy_client_ref": "hermitix-lobby/apps/desktop/src/main.rs:664",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/apps/desktop/src/main.rs:664",
       "status": "diff",
       "diff_ids": [
         "04§9-7"
@@ -706,7 +706,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:95",
-      "legacy_client_ref": "hermitix-lobby/apps/desktop/src/detail_page.rs:130",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/apps/desktop/src/detail_page.rs:130",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -734,7 +734,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:96",
-      "legacy_client_ref": "hermitix-lobby/apps/desktop/src/main.rs:1992",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/apps/desktop/src/main.rs:1992",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -762,7 +762,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:97",
-      "legacy_client_ref": "hermitix-lobby/apps/desktop/src/main.rs:2018",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/apps/desktop/src/main.rs:2018",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -790,7 +790,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:98",
-      "legacy_client_ref": "hermitix-lobby/apps/desktop/src/main.rs:2057",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/apps/desktop/src/main.rs:2057",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -817,7 +817,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:99",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/admin.rs:55",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/admin.rs:55",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -845,7 +845,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:100",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/admin.rs:83",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/admin.rs:83",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -873,7 +873,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:101",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/admin.rs:89",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/admin.rs:89",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -901,7 +901,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:102",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/admin.rs:95",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/admin.rs:95",
       "status": "diff",
       "diff_ids": [
         "LOBBY-D08"
@@ -928,7 +928,7 @@
       "auth": "Optional",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/lobby/src/main/java/com/bb_docs/hermitix/lobby/LobbyEndpoints.java:104",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-sync/src/lib.rs:189",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-sync/src/lib.rs:189",
       "status": "diff",
       "diff_ids": [
         "04§9-10"
@@ -959,7 +959,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/auth/src/main/java/com/bb_docs/hermitix/auth/AuthEndpoints.java:32",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/lib.rs:149",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/lib.rs:149",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -988,7 +988,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/auth/src/main/java/com/bb_docs/hermitix/auth/AuthEndpoints.java:33",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/lib.rs:160",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/lib.rs:160",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -1015,7 +1015,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "hermitix-htpc-server/plugins/auth/src/main/java/com/bb_docs/hermitix/auth/AuthEndpoints.java:34",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/lib.rs:171",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/lib.rs:171",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [

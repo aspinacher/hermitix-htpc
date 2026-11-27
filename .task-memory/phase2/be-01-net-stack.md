@@ -17,9 +17,9 @@
 | F3 | vision/lobby/music/book/auth 插件一律走宿主信封 | VisionEndpoints.java:128+（`e.response().json(...)`）；LobbyEndpoints.java:109-114；AuthEndpoints.java:59,77,104 |
 | F4 | 鉴权两种形态：Bearer 头（auth.guard）或 `?token=` 查询参数（media 播放器直链兼容） | `plugins/media/.../service/AuthFlow.java:47-63`；类注释「04 §2.1 鉴权头 = Bearer 或 ?token=」 |
 | F5 | 401 语义：信封模式 code="UNAUTHORIZED"；平铺模式 HTTP 401 + 平铺错误体 | Envelope.java:13；MediaReply.unauthorized() |
-| F6 | 旧 vision 已实现唯一正确的并发 401 单飞续期（RwLock 快照 + Mutex 单飞 + 双重检查） | `hermitix-vision/client/desktop/pc-windows/src/api_client.rs:109-152,200-206,330-336` |
-| F7 | 旧 media 信封/HTTP 双轨：`check_status/error_message` 按 HTTP status + `{code,message}` 提 message | `hermitix-media/client/desktop/pc-windows/src/api_client.rs:232-252` |
-| F8 | 旧 lobby 是裸 JSON 无信封（旧 standalone 服务器契约），对统一服务端已失效 | `hermitix-lobby/crates/hermit-client/src/lib.rs:31-35,159-200`；详见 be-04 |
+| F6 | 旧 vision 已实现唯一正确的并发 401 单飞续期（RwLock 快照 + Mutex 单飞 + 双重检查） | `备份/旧项目-20261127/hermitix-vision/client/desktop/pc-windows/src/api_client.rs:109-152,200-206,330-336` |
+| F7 | 旧 media 信封/HTTP 双轨：`check_status/error_message` 按 HTTP status + `{code,message}` 提 message | `备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/api_client.rs:232-252` |
+| F8 | 旧 lobby 是裸 JSON 无信封（旧 standalone 服务器契约），对统一服务端已失效 | `备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/lib.rs:31-35,159-200`；详见 be-04 |
 | F9 | workspace 已锁 reqwest 0.12（json/rustls-tls/blocking）、tokio full、mdns-sd 3.0、qrencode 0.14、futures 0.3；**无 WS 客户端库** | `hermitix-htpc/Cargo.toml:31-52`（WS 依赖缺口见 be-03 §WS） |
 | F10 | 服务端限流：pair 10 次/分/IP、login 20 次/分、register 5 次/分 | `plugins/auth/.../AuthPluginConfig.java:39-42` |
 
@@ -190,7 +190,7 @@ async fn ensure_token_fresh(&self, stale_snapshot: &str) -> Result<bool, NetErro
 
 - `NetStack::new_headless(profile) -> HeadlessNet`：返回 blocking ApiClient + 同一 auth/download/limiter。
 - 复用边界：**契约配置、信封解析纯函数（§3.2）、错误映射表（§3.4）、TokenStore、DownloadEngine 任务模型 100% 共用**；只有 IO 层双实现（async reqwest vs blocking reqwest，blocking feature 已锁但只在 headless/lobby actor 线程内使用，arch-05）。
-- headless 入口的既有范式沿袭 media cli.rs（D:/workspace/hermitix-htpc/hermitix-media/client/desktop/pc-windows/src/cli.rs:49-68）：本地缓存 → 发现 → HERMIT_SERVER → 手动地址。
+- headless 入口的既有范式沿袭 media cli.rs（D:/workspace/hermitix-htpc/备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/cli.rs:49-68）：本地缓存 → 发现 → HERMIT_SERVER → 手动地址。
 - `spawn_blocking` 隔离：blocking client 的内部 runtime 不得跨 await 边界存活（旧 lobby SyncEngine lib.rs:96-104 的同款注释为证）。
 
 ### 3.7 DomainLimiter 四队列

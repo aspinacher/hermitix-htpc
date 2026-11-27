@@ -6,10 +6,10 @@
 
 | 项 | 实测 | 证据 |
 |---|---|---|
-| 旧 Windows 打包 | hermitix-lobby 是 **ZIP 平铺**：copy exe + 10 个 GTK DLL（ucrt64/bin）→ Compress-Archive，无 MSI 无签名 | hermitix-lobby/scripts/package-windows.ps1 |
+| 旧 Windows 打包 | hermitix-lobby 是 **ZIP 平铺**：copy exe + 10 个 GTK DLL（ucrt64/bin）→ Compress-Archive，无 MSI 无签名 | 备份/旧项目-20261127/hermitix-lobby/scripts/package-windows.ps1 |
 | 打包选型 | 发布流程 §4.2 已钦定 **WiX 模板**（Product/UpgradeCode/MajorUpgrade/Feature/ComponentGroup/Shortcut/ProtocolHandler）+ AppInstaller 自动更新 + EV 签名维持 | docs/发布流程/发布流程.md:139-144, §5.2 |
 | xtask package | **不存在**（release.yml 空引用） | hermitix-htpc/.github/workflows/release.yml |
-| hermitix-vision/dist | 手工 dist 目录（exe+bat+config.json），无安装程序 | hermitix-vision/dist/hermitix-vision-pc-windows/ |
+| 备份/旧项目-20261127/hermitix-vision/dist | 手工 dist 目录（exe+bat+config.json），无安装程序 | 备份/旧项目-20261127/hermitix-vision/dist/hermitix-vision-pc-windows/ |
 
 ## 2. 打包技术选型
 
@@ -49,12 +49,12 @@
 | `lib\gdk-pixbuf-2.0\2.10.0\loaders\` | **必带 loaders.cache + png/jpeg loader DLL**（缩略图/封面渲染，不带则图片空白） |
 | Glade/.glade、GIR typelib、开发头、.a | **不声明分发**——四客户端 UI 全部代码构建（无 .glade），typ elib 仅开发期 |
 | sqlite3 DLL | **禁止分发**：rusqlite bundled 静态链入，禁带系统 sqlite3-0.dll 防版本漂移（arch-05 §5.1 bundled 红利） |
-| HEIC | 零分发：vision 走 Windows WIC（hermitix-vision/.../heic_preview.rs，arch-06「windows WIC crate」） |
+| HEIC | 零分发：vision 走 Windows WIC（备份/旧项目-20261127/hermitix-vision/.../heic_preview.rs，arch-06「windows WIC crate」） |
 | 模板/GIR 生成物 | xtask package 时按 `share\{glib-2.0,icons,locale}` 白名单枚举，杜绝整目录误拷 |
 
 ### 3.4 mpv 处置（外挂二进制的发现与降级）
 
-mpv **不打包**（arch-06 §进程模型 豁免声明）。运行时发现顺序（沿用 hermitix-media/client/desktop/pc-windows/src/player.rs:13-15 实证）：`HERMIT_MPV` 环境变量 → winget/shichiro.mpv 常见安装路径 → PATH。缺失降级链（写死，不「视情况」）：① 播放入口置灰 + 引导条（一键 winget install shinchiro.mpv）→ ② 服务端转码地址可用则转码播（media transcode.rs 既有）→ ③ 均不可：播放请求拒绝 + app.log 留痕（禁止静默失败）。首次安装向导提示 mpv 为可选组件。
+mpv **不打包**（arch-06 §进程模型 豁免声明）。运行时发现顺序（沿用 备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/player.rs:13-15 实证）：`HERMIT_MPV` 环境变量 → winget/shichiro.mpv 常见安装路径 → PATH。缺失降级链（写死，不「视情况」）：① 播放入口置灰 + 引导条（一键 winget install shinchiro.mpv）→ ② 服务端转码地址可用则转码播（media transcode.rs 既有）→ ③ 均不可：播放请求拒绝 + app.log 留痕（禁止静默失败）。首次安装向导提示 mpv 为可选组件。
 
 ## 4. 渠道体积预算表
 

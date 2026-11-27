@@ -7,7 +7,7 @@
 ## 8.1 API 契约基线：裁决「以服务端实测契约为唯一基线重建，docs 接口契约降级为参考稿」
 
 - **事实**：PM 举证 docs 接口契约 §2 的 54 端点与服务端实现系统性不符（media 实为 `GET /api/media`、`POST /api/playback/record|history`、`/api/transcode(+/{taskId})`；music 无 lyrics 端点；vision 为 `/api/vision/photo/{id}` 单数形态且无 captions/slideshow-config；book 无 annotations 端点）。**架构侧影响巨大**：net::client 与各域 api.rs 门面的 URL/信封/实体形态若按 docs 写，= 系统性返工。
-- **可复用资产（已抽验存在）**：`hermitix-htpc-server/contracts/media-contract-baseline.txt`（P1-09 冻结契约基线，含信封 {code,message}、实体平铺、Range 语义约定）与 `contracts/lobby-contract-baseline.txt`；另有 `hermitix-lobby/contracts/openapi.json`。
+- **可复用资产（已抽验存在）**：`hermitix-htpc-server/contracts/media-contract-baseline.txt`（P1-09 冻结契约基线，含信封 {code,message}、实体平铺、Range 语义约定）与 `contracts/lobby-contract-baseline.txt`；另有 `备份/旧项目-20261127/hermitix-lobby/contracts/openapi.json`。
 - **裁决**：
   1. **基线来源**：以服务端 contracts/*baseline + 各插件路由源码 + lobby/contracts/openapi.json 为唯一实现基线；docs/架构设计/接口契约.md 的 54 端点表标注「参考稿，实现以服务端契约为准」（文档侧修订由 PM 落）。
   2. **插入契约盘点任务（S1.5，排入 W0）**：产出「端点核对表」——每端点记录 路径/方法/信封形态（{code,data} vs 平铺）/实体命名（camelCase vs 平铺）/错误码，由域 api 门面消费。这是 S2 net 动工的前置门禁。
@@ -20,7 +20,7 @@
 - **裁决（修订 arch-03 ADR-004「重写」与 arch-04 W3「rusqlite 重写」的排期表述）**：
   1. **目标态维持 rusqlite 主线**：workspace 共用层（hermitix-cache）仍为 rusqlite+r2d2；长期消除双 SQLite 链接（sqlx sqlite 与 rusqlite bundled 各链一份 libsqlite3-sys，体积与构建时间双输）——此理由不变。
   2. **迁移策略采纳 PM 的适配层方案**：hermitix-lobby 内 hermit-db 重写为「域内 DB 适配层」——`trait LobbyDb`（games/sync/stats/covers/steam-items 各仓储方法），首发实现用 sqlx（**域内专属依赖合法**：接入指南/新域接入.md §2.1 明许「域专属依赖」，不违反 R1/R2 白名单——R1/R2 只管 crate 间方向，不管域 crate 自选依赖）， rusqlite 实现作为 W4+ 迭代项在同一 trait 后重写。
-  3. **安全网**：hermit-db 现有 5 个测试文件（games_ui_test/steam_items_test/tags_test/local_cover_test/stats_test）先随搬迁落到 hermitix-lobby/tests/，作为 rusqlite 重写的验收红线。
+  3. **安全网**：hermit-db 现有 5 个测试文件（games_ui_test/steam_items_test/tags_test/local_cover_test/stats_test）先随搬迁落到 备份/旧项目-20261127/hermitix-lobby/tests/，作为 rusqlite 重写的验收红线。
   4. **排期影响**：arch-04 W3「rusqlite 重写 4~5 天」降级为「适配层抽取 3~4 天（sqlx 首发可用）」；rusqlite 重写移入 W4+ backlog，不与发布门禁挂钩。功能不回归优先。
 - 被否备选不变：sled/redb（无 SQL 检索）、sqlx 上收入共用层（违背 R3：net/cache/ui/settings 只准依赖 core 的设计，且把域级依赖泄漏进共用层）。
 

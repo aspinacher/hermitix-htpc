@@ -2,7 +2,7 @@
 
 > 作者：颜可心（前端体验工程师，fusion-refactor 团队）
 > 输入：phase1 的 pm-01~04（功能点/分期/故事验收/边界与风险）、arch-01~08（诊断/目标态/ADR/迁移/选型/NFR/风险/契约基线）
-> 代码坐标：hermitix-media/client/desktop/pc-windows/src/{gui.rs(2350 行),ui/library_page.rs,ui/player_page.rs,theme.rs}、hermitix-vision/client/desktop/pc-windows/src/gui.rs(4700 行)、hermitix-lobby/apps/desktop/src/{main.rs(3114 行),games_page.rs,detail_page.rs,stats_page.rs,admin_page.rs}
+> 代码坐标：备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/{gui.rs(2350 行),ui/library_page.rs,ui/player_page.rs,theme.rs}、备份/旧项目-20261127/hermitix-vision/client/desktop/pc-windows/src/gui.rs(4700 行)、备份/旧项目-20261127/hermitix-lobby/apps/desktop/src/{main.rs(3114 行),games_page.rs,detail_page.rs,stats_page.rs,admin_page.rs}
 > 目标态落点：hermitix-ui/{shell.rs,router.rs,shortcut.rs,notification.rs,media_session.rs} + app/src/routes.rs（代码结构.md §2.4/§2.5）
 > **数据口径（arch-08 §8.1）**：本文件的页面按「域功能点」组织；各页数据来源写「服务端契约域」而非具体 URL，接口路径/字段一律以服务端实测契约基线（contracts/*baseline + 插件路由源码 + W0 契约盘点表 S1.5）为准，**不得照抄 docs 接口契约 §2 的 54 端点表**（该表已裁决降级为参考稿）。
 

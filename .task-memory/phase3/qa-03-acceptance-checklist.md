@@ -20,7 +20,7 @@
 - 责任人：自检=开发者；AI 复核=跑一遍命令贴退出码，不允许口头确认。
 
 ### PQ1 机器一致 + 共用层固化（契约/单元/集成绿）
-- 准入：PQ0 绿；契约盘点清单已归档（pm-02 §5：`contracts/{media,lobby}-contract-baseline.txt` + 插件路由源码 + `hermitix-lobby/contracts/openapi.json`）。
+- 准入：PQ0 绿；契约盘点清单已归档（pm-02 §5：`contracts/{media,lobby}-contract-baseline.txt` + 插件路由源码 + `备份/旧项目-20261127/hermitix-lobby/contracts/openapi.json`）。
 - 检查项：
   - [ ] check_docs.py 0 违规且 R-id/R-count 收敛到 **15/23/22/16/16/15 与 48/44/15**（pm-03 §4 D1）
   - [ ] **R-api-server 规则已入脚本**：docs 端点 ↔ 服务端实测端点差异数=0（D1 新增强制规则，M4/M5 域交付时为 0）

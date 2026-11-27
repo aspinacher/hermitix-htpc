@@ -77,7 +77,7 @@ vision 其余端点（批注/相册/标签/图库成员）旧客户端与服务�
 
 ## 8. 契约基线化流程与 docs 54 处置
 
-- 基线资产：`hermitix-htpc-server/contracts/{media,lobby}-contract-baseline.txt`（冻结）+ 各插件路由源码（实测提取）+ `hermitix-lobby/contracts/openapi.json`（**旧 standalone 服务器历史参考，非统一服务端基线**）。
+- 基线资产：`hermitix-htpc-server/contracts/{media,lobby}-contract-baseline.txt`（冻结）+ 各插件路由源码（实测提取）+ `备份/旧项目-20261127/hermitix-lobby/contracts/openapi.json`（**旧 standalone 服务器历史参考，非统一服务端基线**）。
 - 每域交付前：`inventory 表 + 路由源码 + 基线文件` 三方 diff，产出《契约 diff 归档》（新增/变更/删除 + 客户端适配说明），CI 增 R-api-server 门禁（pm-04 §4）。
 - docs 54 端点处置：①可直接复用——盘点后与路由源码一致的条目（如 media 平铺组、auth 组大部分路径）；②必须重写——信封形态/字段名/路径形态描述（M1~M12 全部触达行）；③删除——music lyrics、vision captions/slideshow-config、vision 复数路径、投屏/房间状态机/60fps 游标等无服务端实现的条目（参考稿保留但标注「作废」，PM 侧落文档修订）。
 

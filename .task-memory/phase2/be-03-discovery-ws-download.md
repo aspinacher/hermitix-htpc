@@ -84,7 +84,7 @@ workspace.dependencies（hermitix-htpc/Cargo.toml:26-57）**没有 WS 客户端�
 ### 3.1 素材真相（纠偏）
 
 - arch-04「素材取 hermit-sync downloader 1,469 行改造」与实测不符：`hermit-sync/src/downloader.rs` **实测 91 行**（ whole-file 读进内存 `Vec::with_capacity(total)` + sha256 校验 + AtomicBool 取消 + 进度回调，downloader.rs:29-61），hermit-sync/src 合计 1,557 行。**可复用的是校验/取消/进度三件套与调用点模式；分片/断点/限速/暂停全部新写**（CORE-03 的 1469 行口径按实测修订为 ~90 行可搬）。
-- 现存调用点（改调 net::download）：`hermitix-lobby/apps/desktop/src/main.rs:666,1811`（`download_and_verify_auth`，lobby 包/更新包下载）。裁决：hermitix-lobby 不得保留第二套下载引擎（arch-08 §8.4）。
+- 现存调用点（改调 net::download）：`备份/旧项目-20261127/hermitix-lobby/apps/desktop/src/main.rs:666,1811`（`download_and_verify_auth`，lobby 包/更新包下载）。裁决：hermitix-lobby 不得保留第二套下载引擎（arch-08 §8.4）。
 
 ### 3.2 设计
 

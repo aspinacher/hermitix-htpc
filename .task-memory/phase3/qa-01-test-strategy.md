@@ -117,7 +117,7 @@ async fn host_envelope_and_401_single_flight() {
 |---|---|
 | Profile 隔离 | 每测试 `tempfile::tempdir()`，经 `ProfileResolver::resolve(dir)` 写入；断言 `profiles/<name>/{config.toml,tokens.json,db/,cache/}` 树；三 Profile 并行用例交叉断言互不影响（arch-06 多 Profile 行） |
 | 端口 | 单实例锁端口 47830+hash(profile)%1000：单测固定三 fixture profile 名算期望端口，断言公式实现；集成用例用 high port range（如 47830+900）避让真实实例 |
-| 种子 DB | 源＝服务端迁移脚本 `hermitix-htpc-server/plugins/*/db/migration/V1__*.sql`（lobby 域亦可对照 hermitix-lobby/crates/hermit-db/migrations/sqlite/0001..0006）；做法：把 SQL 灌入 tmpdir 的 `<domain>.db` 作为 fixture，客户端 migration 单测反向断言「跑同一 SQL 后 user_version 与必备表/列一致」（db-01 §5 迁移规则） |
+| 种子 DB | 源＝服务端迁移脚本 `hermitix-htpc-server/plugins/*/db/migration/V1__*.sql`（lobby 域亦可对照 备份/旧项目-20261127/hermitix-lobby/crates/hermit-db/migrations/sqlite/0001..0006）；做法：把 SQL 灌入 tmpdir 的 `<domain>.db` 作为 fixture，客户端 migration 单测反向断言「跑同一 SQL 后 user_version 与必备表/列一致」（db-01 §5 迁移规则） |
 | Token fixture | tokens.json 0600 + access/refresh 两态 fixture（valid / 5s 内过期 / 已轮换失效三组）；**不造明文 token 常量以外的假数据**，refresh 轮换后旧 token 失效场景必须有专用 fixture |
 | 时钟注入 | core 提供 `Clock` trait + `now()` 注入点；预刷新窗口（TTL-margin）边界测试注入 now=expire-59s/-61s 两个边界值。**be-02 §7 风险（时钟不准→预刷新误判）由本注入点闭环，缺注入点即该用例判 P1 缺陷** |
 | 时间戳格式 | 单条 ISO-8601 UTC 毫秒（`2026-11-18T00:00:00.000Z`，db-01 §2），给错误格式 fixture 断言迁移器拒绝 |

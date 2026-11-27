@@ -158,7 +158,7 @@ tx (set_game_tags, games_ui.rs:367-379); (6) replace error type sqlx::Error with
      lib.rs:110-122) -> our SchemaMigrator lock makes this moot.
 
 6.4 SYNC PROTOCOL DEFECT (S1, must be resolved before LOB-27 can be claimed):
-- Old lobby server (hermitix-lobby/server/.../SyncRoutes.java) returns
+- Old lobby server (备份/旧项目-20261127/hermitix-lobby/server/.../SyncRoutes.java) returns
   {accepted, conflicts, nextCursor} with PLURAL entities {games, favorites, game_tags,
   emulator_profiles, tags, play_sessions, emulator_profile_templates} (SyncService.java
   applyOne switch) - this is what hermit-sync expects (lib.rs:27-48) and what

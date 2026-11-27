@@ -21,7 +21,7 @@
 | 项 | 裁决 | 理由（含取证） |
 |---|---|---|
 | Rust | stable（rustup，1.78+），禁用 nightly | 环境搭建.md §1 已定 1.78+；xtask/CI 全部门禁无 nightly 特性需求，引入 nightly 只会让 AI agents 多一条 drift 来源 |
-| 目标 triple | `x86_64-pc-windows-gnu` 唯一 | hermitix-lobby/scripts/package-windows.ps1 实证使用 `stable-x86_64-pc-windows-gnu` + `D:/tools/msys64/ucrt64/bin`；不为 msvc 建第二套工具链（单人不可维护） |
+| 目标 triple | `x86_64-pc-windows-gnu` 唯一 | 备份/旧项目-20261127/hermitix-lobby/scripts/package-windows.ps1 实证使用 `stable-x86_64-pc-windows-gnu` + `D:/tools/msys64/ucrt64/bin`；不为 msvc 建第二套工具链（单人不可维护） |
 | GTK 运行时 | **MSYS2 UCRT64 预编译包**（否决 gvsbuild） | gvsbuild 需 MSVC Build Tools + 数小时从源码编译 GTK/GStreamer，单人维护两套 GTK 来源必漂移；lobby 既有打包脚本直接复制 ucrt64 DLL 清单，沿用同源最省 |
 | gtk4 crate 版本 | 0.11 + `v4_12` feature（编译期版本下限 GTK 4.12） | hermitix-htpc/Cargo.toml workspace.dependencies 已锁；MSYS2 `mingw-w64-ucrt-x86_64-gtk4` 当前 ≥4.12 满足 |
 | rusqlite | 0.29 **bundled**，禁依赖系统 sqlite3 | arch-05 §5.1：bundled 消除系统 SQLite 分发，利好单人打包 |
@@ -41,7 +41,7 @@ pacman -S mingw-w64-ucrt-x86_64-gtk4 mingw-w64-ucrt-x86_64-libadwaita \
 
 - **环境变量（系统级，VS Code 与 cargo 都要）**：PATH 前部 `%MSYS2_ROOT%\ucrt64\bin`；兜底 `PKG_CONFIG_PATH=%MSYS2_ROOT%\ucrt64\lib\pkgconfig`。
 - **补正环境搭建.md 的遗漏**：adwaita-icon-theme（libadwaita 图标渲染必需）与 gsettings-desktop-schemas（GTK4 应用读取 gsettings 必需）原文档未列，不装则运行期图标空白/主题读取失败。
-- **gtk4 crate 在 Windows 的硬要求**：① UCRT64 gcc + pkgconf 供 `gtk4.pc` 给构建脚本；② GNU 运行时 4 DLL（libgcc_s_seh-1/libstdc++-6/libwinpthread-1/libintl-8）随产物分发（清单见 ops-02 §3）；③ `#![cfg_attr(not(debug_assertions), windows_subsystem="windows")]` 已由 vision 实证（hermitix-vision/client/desktop/pc-windows/src/main.rs:1）——统一客户端 app/main.rs 沿用。
+- **gtk4 crate 在 Windows 的硬要求**：① UCRT64 gcc + pkgconf 供 `gtk4.pc` 给构建脚本；② GNU 运行时 4 DLL（libgcc_s_seh-1/libstdc++-6/libwinpthread-1/libintl-8）随产物分发（清单见 ops-02 §3）；③ `#![cfg_attr(not(debug_assertions), windows_subsystem="windows")]` 已由 vision 实证（备份/旧项目-20261127/hermitix-vision/client/desktop/pc-windows/src/main.rs:1）——统一客户端 app/main.rs 沿用。
 
 ### 1.3 新成员 30 分钟搭环境清单
 

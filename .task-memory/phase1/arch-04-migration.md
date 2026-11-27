@@ -2,7 +2,7 @@
 
 ## 4.1 分支策略（git 现状与单人现实）
 
-**现状取证**：仓库当前只有 `main` 一个分支，远端 `gitee/main`；`docs/` 未跟踪（git status 显示 `?? docs/`）、README.md 已修改未提交；统一客户端脚手架 hermitix-htpc/ 与三个生产客户端是**兄弟目录**（hermitix-media/、hermitix-vision/、hermitix-lobby/），天然物理隔离。
+**现状取证**：仓库当前只有 `main` 一个分支，远端 `gitee/main`；`docs/` 未跟踪（git status 显示 `?? docs/`）、README.md 已修改未提交；统一客户端脚手架 hermitix-htpc/ 与三个生产客户端是**兄弟目录**（备份/旧项目-20261127/hermitix-media/、备份/旧项目-20261127/hermitix-vision/、备份/旧项目-20261127/hermitix-lobby/），天然物理隔离。
 
 **裁决：主干直接演进 + 里程碑 tag 回退点，否决长命 feature 分支。**
 

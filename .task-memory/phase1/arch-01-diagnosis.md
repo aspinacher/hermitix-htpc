@@ -10,9 +10,9 @@
 
 | 客户端 | 代码位置 | 实测 Rust 行数 | 文件数 | 巨石文件 | docs 口径 | 偏差 |
 |---|---|---|---|---|---|---|
-| hermitix-media | hermitix-media/client/desktop/pc-windows/src/ | **4,493** | 17 | gui.rs 2,350 / library.rs 453 | ~15k 行 | 文档高估 3 倍以上 |
-| hermitix-vision | hermitix-vision/client/desktop/pc-windows/src/ | **6,397** | 9 | gui.rs 4,700 / api_client.rs 847 | ~12k 行 | 文档高估约 2 倍 |
-| hermitix-lobby | hermitix-lobby/apps/desktop/src + crates/hermit-*/ | **12,761**（desktop 6,482 + 9 crate 6,279） | 10 模块 + 9 crate | apps/desktop/src/main.rs 约占 desktop 一半；hermit-sync 1,692 | ~20k 行 | 文档高估约 1.6 倍 |
+| hermitix-media | 备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/ | **4,493** | 17 | gui.rs 2,350 / library.rs 453 | ~15k 行 | 文档高估 3 倍以上 |
+| hermitix-vision | 备份/旧项目-20261127/hermitix-vision/client/desktop/pc-windows/src/ | **6,397** | 9 | gui.rs 4,700 / api_client.rs 847 | ~12k 行 | 文档高估约 2 倍 |
+| hermitix-lobby | 备份/旧项目-20261127/hermitix-lobby/apps/desktop/src + crates/hermit-*/ | **12,761**（desktop 6,482 + 9 crate 6,279） | 10 模块 + 9 crate | apps/desktop/src/main.rs 约占 desktop 一半；hermit-sync 1,692 | ~20k 行 | 文档高估约 1.6 倍 |
 | 合计 | — | **23,651** | — | — | ~47k | **文档总量口径约为实测 2 倍** |
 
 lobby 9 个内部 crate 实测：hermit-sync 1,692 / hermit-db 1,115 / hermit-client 910 / hermit-emulator 841 / hermit-steam 615 / hermit-core 591 / hermit-scanner 401 / hermit-platform 110 / hermit-metadata 4。
@@ -22,8 +22,8 @@ lobby 9 个内部 crate 实测：hermit-sync 1,692 / hermit-db 1,115 / hermit-cl
 ## 1.2 共性能力（真实存在、有代码证据的可复用资产）
 
 1. **主题/皮肤系统（三份同构）**
-   - hermitix-media/client/desktop/pc-windows/src/theme.rs（117 行）：`Theme{Dark,Light,Ocean}` + `css_for_theme()` + `apply_theme()`（gtk::CssProvider 注入）。
-   - hermitix-lobby/apps/desktop/src/theme.rs（100 行）：注释明写「色板与 media/theme.rs 完全一致（B5 拉齐口径）」——两份 Palette 常量（`#0b1220` 等）逐字节相同；lobby 版改为 adw::StyleManager 强制明暗 + CSS 叠加。
+   - 备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/theme.rs（117 行）：`Theme{Dark,Light,Ocean}` + `css_for_theme()` + `apply_theme()`（gtk::CssProvider 注入）。
+   - 备份/旧项目-20261127/hermitix-lobby/apps/desktop/src/theme.rs（100 行）：注释明写「色板与 media/theme.rs 完全一致（B5 拉齐口径）」——两份 Palette 常量（`#0b1220` 等）逐字节相同；lobby 版改为 adw::StyleManager 强制明暗 + CSS 叠加。
    - vision/src/theme.rs（182 行）同构。
    - 复用方式：三合一为 hermitix-ui::theme，预计 150 行，消灭 ~400 行重复。
 

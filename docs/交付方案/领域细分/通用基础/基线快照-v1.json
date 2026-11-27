@@ -3,7 +3,7 @@
   "domain": "auth",
   "domain_dir": "通用基础",
   "envelope": "Host",
-  "baseline_source": "L2 实测：hermitix-htpc-server/plugins/auth/src/main/java/com/bb_docs/hermitix/auth/AuthEndpoints.java:32-50（17 条 router.* 注册）+ AuthServiceImpl.java:174-510（错误码/状态机/限流 TTL 语义）+ server-api Envelope.java:9-15 与 ErrorCode.java:5-16（Host 信封与状态映射）+ AuthPluginConfig.java:36-44（限流/TTL 默认值）；宿主错误出口 NettyHttpServer.java:109-114 实证无 Retry-After。旧客户端迁移追溯：hermitix-lobby/crates/hermit-client/src/lib.rs、hermitix-media/client/desktop/pc-windows/src/{auth.rs,api_client.rs}、hermitix-vision/client/desktop/pc-windows/src/{auth.rs,api_client.rs}。",
+  "baseline_source": "L2 实测：hermitix-htpc-server/plugins/auth/src/main/java/com/bb_docs/hermitix/auth/AuthEndpoints.java:32-50（17 条 router.* 注册）+ AuthServiceImpl.java:174-510（错误码/状态机/限流 TTL 语义）+ server-api Envelope.java:9-15 与 ErrorCode.java:5-16（Host 信封与状态映射）+ AuthPluginConfig.java:36-44（限流/TTL 默认值）；宿主错误出口 NettyHttpServer.java:109-114 实证无 Retry-After。旧客户端迁移追溯：备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/lib.rs、备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/{auth.rs,api_client.rs}、备份/旧项目-20261127/hermitix-vision/client/desktop/pc-windows/src/{auth.rs,api_client.rs}。",
   "generated_at": "2026-11-26",
   "authority": "contract-authority=04-接口契约详设.md §1.6/§3.1；功能点权威=01-需求与功能点详设.md §4 + 04 §1.5 降级矩阵；endpoint×功能点映射以 04 §3 各域表（含功能点列）为权威。",
   "status_semantics": "verified=服务端契约与该域功能点设计预期一致且无差异条目；diff=命中 04 §9 待盘点清单条目（diff_ids 非空，逐条对应）；gap=功能点需要但服务端契约未提供（01 §4 + 04 §1.5）。本域 gap=0：04 §1.5 六项缺失能力无一落在 auth。",
@@ -31,7 +31,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:32",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/lib.rs:149",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/lib.rs:149",
       "status": "diff",
       "diff_ids": [
         "04§9-8"
@@ -63,7 +63,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:33",
-      "legacy_client_ref": "hermitix-lobby/crates/hermit-client/src/lib.rs:160",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-lobby/crates/hermit-client/src/lib.rs:160",
       "status": "diff",
       "diff_ids": [
         "04§9-8"
@@ -93,7 +93,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:34",
-      "legacy_client_ref": "hermitix-vision/client/desktop/pc-windows/src/auth.rs:33",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-vision/client/desktop/pc-windows/src/auth.rs:33",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -119,7 +119,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:35",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:13",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/auth.rs:13",
       "status": "diff",
       "diff_ids": [
         "04§9-8"
@@ -148,7 +148,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:36",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:51",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/auth.rs:51",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -177,7 +177,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:38",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:34",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/auth.rs:34",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -257,7 +257,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "AuthEndpoints.java:42",
-      "legacy_client_ref": "hermitix-vision/client/desktop/pc-windows/src/api_client.rs:441",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-vision/client/desktop/pc-windows/src/api_client.rs:441",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [

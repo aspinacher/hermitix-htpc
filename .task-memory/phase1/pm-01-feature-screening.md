@@ -9,7 +9,7 @@
 
 | 编号 | 结论 | MoSCoW（原 P） | 理由 / 冲突依据 |
 |---|---|---|---|
-| COM-01 统一登录/配对登录 | 保留 | Must（P0） | 已在 media 实现（src/qr.rs + auth.rs）。冲突：lobby 有「首用户=管理员 + 管理员开关注册」语义（hermitix-lobby/README.md），docs COM-01 未含注册/授权流程 → 规格缺口 |
+| COM-01 统一登录/配对登录 | 保留 | Must（P0） | 已在 media 实现（src/qr.rs + auth.rs）。冲突：lobby 有「首用户=管理员 + 管理员开关注册」语义（备份/旧项目-20261127/hermitix-lobby/README.md），docs COM-01 未含注册/授权流程 → 规格缺口 |
 | COM-02 服务端自动发现 | 保留（修文档） | Must（P0） | S1 冲突：融合方案 §3.2 写 `_hermitix-htpc._tcp.local.`；服务端 DiscoveryAnnouncement.java 与 media src/discovery.rs 实为 `_hermitix._tcp.local.`；lobby crates/hermit-client/src/discovery.rs 实为 `_hermitix-lobby._tcp.local.` → 三套并存 |
 | COM-03 统一设置中心 | 保留 | Must（P0） | 媒体库路径管理归属服务端 web-console（需求走查 §1 分类修正 2），客户端仅跳转+只读 |
 | COM-04 全局搜索 | 保留 | Should（P1） | lobby 已有 Ctrl+K 实现（apps/desktop）可复用；依赖各域 search_items |

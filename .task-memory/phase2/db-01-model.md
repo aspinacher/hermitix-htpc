@@ -3,8 +3,8 @@
 > Author: 储海量 (data-model engineer), team fusion-refactor. Phase 2 deliverable 1/4.
 > Inputs: .task-memory/phase1/{arch-02-target-arch.md §2.2-8, arch-05-selection.md §5.1,
 > arch-08-contract-conflicts.md §8.1-8.2, arch-04-migration.md §4.3-S3, arch-01-diagnosis.md §1.2-4/§1.3-T4}.docs/架构设计/代码结构.md §2.3, docs/接入指南/新域接入.md step 8.
-> Real old-code evidence: hermitix-media/client/desktop/pc-windows/src/cache.rs (101 lines),
-> hermitix-vision/client/desktop/pc-windows/src/{cache.rs,config.rs}, hermitix-lobby/crates/hermit-db/*
+> Real old-code evidence: 备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/cache.rs (101 lines),
+> 备份/旧项目-20261127/hermitix-vision/client/desktop/pc-windows/src/{cache.rs,config.rs}, 备份/旧项目-20261127/hermitix-lobby/crates/hermit-db/*
 > (824 lines + 6 migration files), hermitix-htpc-server/plugins/*/db/migration/V1__*.sql.
 > NOTE ON LANGUAGE: this file is written in pure ASCII (English) per the team-lead gateway
 > instruction to avoid transfer corruption. Table/column names are ASCII by design; Chinese

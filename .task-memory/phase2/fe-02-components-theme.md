@@ -17,7 +17,7 @@
 | Palette 字段 | 14 字段（bg/pane/card/hover/border/ink/ink2/ink3/accent_soft/accent_btn/input_bg/input_border/input_ink） | **与 media 逐字节相同**（注释「B5 拉齐口径」，arch-01 §1.2-1 实证） | 19 字段（+pane_bg/sel/accent/cell_bg/name_ink/count_ink/key_border） |
 | CSS 生成 | format! 模板 ~50 行类 | @bg@ replace **仅 6 条基础类**（其余靠 adw 原生） | format! 模板 ~110 行类（.hv-*/.photo-card/.sel-badge/.tag-chip/.anno-box/.viewer-bar） |
 | 明暗机制 | 纯 CSS Palette | **adw::StyleManager 强制明暗 + CSS 叠加** | 纯 CSS Palette |
-| 持久化 | cache.rs KV pref("theme") | %APPDATA%/hermitix-lobby/theme.txt | config.json key |
+| 持久化 | cache.rs KV pref("theme") | %APPDATA%/备份/旧项目-20261127/hermitix-lobby/theme.txt | config.json key |
 | 已知缺陷 | apply_theme 对同一 provider 先 add+remove 再 add（结果对、语义乱，arch-01 T8） | 无 i18n label | 同 T8 |
 
 ### 1.2 合并后的 hermitix-ui::theme（单一事实源）

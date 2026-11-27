@@ -6,8 +6,8 @@
 
 | 资产 | 现状（可复用模式） | 证据路径 |
 |---|---|---|
-| 日志轮转 | `LOG_ROTATE_BYTES = 5MB`，超限 rename 为 app.log.old 保留一代，落 %LOCALAPPDATA%\<app>\ | hermitix-media/client/desktop/pc-windows/src/library.rs:5-20 |
-| panic 落盘 | `install_panic_logger()` 写 panic.log + backtrace | hermitix-vision/client/desktop/pc-windows/src/main.rs:21-46 |
+| 日志轮转 | `LOG_ROTATE_BYTES = 5MB`，超限 rename 为 app.log.old 保留一代，落 %LOCALAPPDATA%\<app>\ | 备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/library.rs:5-20 |
+| panic 落盘 | `install_panic_logger()` 写 panic.log + backtrace | 备份/旧项目-20261127/hermitix-vision/client/desktop/pc-windows/src/main.rs:21-46 |
 | 运行期域启停雏形 | `[experiments] music_enabled/book_enabled` 默认 false | hermitix-htpc/config.example.toml（version=4） |
 | 渠道词表冲突 | `[updater] channel="stable"`，词表 stable/beta/minimal/nightly——**无 standard，且把编译期 headless 与运行期 channel 混列** | 同上 + pm-02 §1 |
 

@@ -84,7 +84,7 @@ docs 现定义（融合方案 §7 / 发布流程 §1.2）：`default = ["media",
 
 ## 5. arch-08 裁决对分期的修正（2026-11-25）
 
-- **M0 出口准则新增**：契约盘点清单归档（对应 system-architect 的 W0/S1.5 任务卡）——以 `hermitix-htpc-server/contracts/{media,lobby}-contract-baseline.txt` + 各插件路由源码 + `hermitix-lobby/contracts/openapi.json` 为唯一实现基线，逐端点记录路径/方法/信封形态/实体命名/错误码；此清单为 net 层（S2）动工的前置门禁，未归档不得进入 M1。docs 接口契约 54 端点定位为「参考稿」，不作为验收依据。
+- **M0 出口准则新增**：契约盘点清单归档（对应 system-architect 的 W0/S1.5 任务卡）——以 `hermitix-htpc-server/contracts/{media,lobby}-contract-baseline.txt` + 各插件路由源码 + `备份/旧项目-20261127/hermitix-lobby/contracts/openapi.json` 为唯一实现基线，逐端点记录路径/方法/信封形态/实体命名/错误码；此清单为 net 层（S2）动工的前置门禁，未归档不得进入 M1。docs 接口契约 54 端点定位为「参考稿」，不作为验收依据。
 - **M2 范围修正**：lobby 迁移由「重写 hermit-db 为 rusqlite」改为「抽取域内 `trait LobbyDb` 适配层 + sqlx 实现」， rusqlite 实现移 W4+ backlog；验收红线沿用 hermit-db 现有 5 个测试文件；排期从 4~5 人日降为 3~4 人日，释放的 1~2 人日用于 COM-11 提前落位（原 docs 排期错位已修正）。
 - **M2 前置条件确认**：mDNS 服务类型统一为 `_hermitix._tcp.local.`（服务端钦定值），lobby 仅改常量不改实现——COM-02 与 S15 链可正常验收。
 - **不变项**：M1 reqwest 统一 0.12；M4/M5 music/book 契约差异清单格式与契约盘点一致；MED-22/BOO-25/LOB-25 共用 `hermitix-net::download` 唯一下载实现（红线：cargo deny + 评审禁重复）。

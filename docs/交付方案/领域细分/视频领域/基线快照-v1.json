@@ -3,9 +3,9 @@
   "domain": "media",
   "domain_dir": "视频领域",
   "envelope": "Raw",
-  "baseline_source": "L2 实测：hermitix-htpc-server/plugins/media/src/main/java/com/bb_docs/hermitix/media/MediaEndpoints.java:68-114（34 条 router.* 注册）+ MediaReply.java:11-16,53-79（Raw 平铺信封与 {code,message} 错误码）+ AuthFlow.java:32-49（Bearer 或 ?token= 双通道 guard）+ RangeSpec.java（Range 语法）+ service/StorageService.java（presignGet TTL）；L1 冻结基线 hermitix-htpc-server/contracts/media-contract-baseline.txt 行 4-45（42 条，与 L2 双向 diff 见 md §3 D-MEDIA-01）。旧客户端迁移追溯：hermitix-media/client/desktop/pc-windows/src/{auth.rs,api_client.rs,library.rs,transcode.rs}。",
+  "baseline_source": "L2 实测：hermitix-htpc-server/plugins/media/src/main/java/com/bb_docs/hermitix/media/MediaEndpoints.java:68-114（34 条 router.* 注册）+ MediaReply.java:11-16,53-79（Raw 平铺信封与 {code,message} 错误码）+ AuthFlow.java:32-49（Bearer 或 ?token= 双通道 guard）+ RangeSpec.java（Range 语法）+ service/StorageService.java（presignGet TTL）；L1 冻结基线 hermitix-htpc-server/contracts/media-contract-baseline.txt 行 4-45（42 条，与 L2 双向 diff 见 md §3 D-MEDIA-01）。旧客户端迁移追溯：备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/{auth.rs,api_client.rs,library.rs,transcode.rs}。",
   "generated_at": "2026-11-26",
-  "authority": "服务端契约事实一律取 merged host L2（MediaEndpoints.java）；旧独立服务端 hermitix-media/server/.../HttpRouter.java 仅作迁移追溯素材。功能点权威=01-需求与功能点详设.md §4.2 + 04 §1.5 降级矩阵；endpoint×功能点映射以 04 §3 各域表（含功能点列）为权威。",
+  "authority": "服务端契约事实一律取 merged host L2（MediaEndpoints.java）；旧独立服务端 备份/旧项目-20261127/hermitix-media/server/.../HttpRouter.java 仅作迁移追溯素材。功能点权威=01-需求与功能点详设.md §4.2 + 04 §1.5 降级矩阵；endpoint×功能点映射以 04 §3 各域表（含功能点列）为权威。",
   "status_semantics": "verified=服务端契约与该域功能点设计预期一致且无差异条目；diff=命中 04 §9 差异条目（diff_ids 非空，逐条对应）；gap=功能点需要但服务端契约未提供（01 §4 + 04 §1.5）。本批 0 gap。",
   "row_composition": "43 = L2 实测 34（含 L1 无的 GET /favicon.svg）+ auth 兼容组 9（已迁 auth-plugin，按裁决留本域表）；门禁下限 42。",
   "endpoint_count": 43,
@@ -128,7 +128,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:73",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:51",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/api_client.rs:51",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -154,7 +154,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:74",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:109",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/api_client.rs:109",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -179,7 +179,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:35",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:13",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/auth.rs:13",
       "status": "diff",
       "diff_ids": [
         "04§9-12"
@@ -207,7 +207,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:36",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:51",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/auth.rs:51",
       "status": "diff",
       "diff_ids": [
         "04§9-12"
@@ -237,7 +237,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:38",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:34",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/auth.rs:34",
       "status": "diff",
       "diff_ids": [
         "04§9-12"
@@ -299,7 +299,7 @@
       "auth": "None",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:33",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/auth.rs:72",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/auth.rs:72",
       "status": "diff",
       "diff_ids": [
         "04§9-12"
@@ -438,7 +438,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:80",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:194",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/library.rs:194",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -490,7 +490,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:82",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:229",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/library.rs:229",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -515,7 +515,7 @@
       "auth": "Bearer",
       "pagination": "page",
       "server_ref": "MediaEndpoints.java:84",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:299",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/library.rs:299",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -595,7 +595,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:89",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:202",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/api_client.rs:202",
       "status": "diff",
       "diff_ids": [
         "04§9-16"
@@ -650,7 +650,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:91",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:183",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/api_client.rs:183",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -677,7 +677,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:92",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:167",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/api_client.rs:167",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -703,7 +703,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:93",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:60",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/api_client.rs:60",
       "status": "diff",
       "diff_ids": [
         "04§9-13"
@@ -812,7 +812,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:98",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:140",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/library.rs:140",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -838,7 +838,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:99",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:163",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/library.rs:163",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -865,7 +865,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:101",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:277",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/library.rs:277",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -891,7 +891,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:100",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/library.rs:176",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/library.rs:176",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -1032,7 +1032,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:107",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/transcode.rs:24",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/transcode.rs:24",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -1058,7 +1058,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:108",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/transcode.rs:39",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/transcode.rs:39",
       "status": "verified",
       "diff_ids": [],
       "functional_points": [
@@ -1110,7 +1110,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:111",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:94",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/api_client.rs:94",
       "status": "diff",
       "diff_ids": [
         "04§9-6"
@@ -1137,7 +1137,7 @@
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MediaEndpoints.java:112",
-      "legacy_client_ref": "hermitix-media/client/desktop/pc-windows/src/api_client.rs:119",
+      "legacy_client_ref": "备份/旧项目-20261127/hermitix-media/client/desktop/pc-windows/src/api_client.rs:119",
       "status": "diff",
       "diff_ids": [
         "04§9-6"
