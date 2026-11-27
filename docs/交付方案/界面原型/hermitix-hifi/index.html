@@ -409,14 +409,14 @@
               <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
               <span class="topbar-title">流程总览</span>
               <span class="spacer"></span>
-              <button class="btn btn-ghost btn-sm" data-icon="info" data-toast="原型 B1 批次：12 页主线，B2~B4 交付余 27 页">关于本批</button>
+              <button class="btn btn-ghost btn-sm" data-icon="info" data-toast="原型 39 页已全量交付：B1 主线 12 / B2 媒体图片 8 / B3 壳音乐书籍 6 / B4 游戏域 13">关于本批</button>
             </header>
 
             <div class="content">
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">流程总览</h1>
-                  <p class="sub" style="margin-top:8px">本批为 39 页中的 12 页主线（其余 27 页按域分 B2~B4 批次交付）。顶部舞台条可切设备（桌面/平板/手机）、主题（深色/浅色/海洋，令牌源 05 §5.1）与模式（高保真 ⇄ 线框，两模式结构一致）。</p>
+                  <p class="sub" style="margin-top:8px">39 页已全量交付（B1 主线 12 + B2 媒体/图片扩展 8 + B3 壳/音乐/书籍 6 + B4 游戏域 13），本页为导览总览。顶部舞台条可切设备（桌面/平板/手机）、主题（深色/浅色/海洋，令牌源 05 §5.1）与模式（高保真 ⇄ 线框，两模式结构一致）。</p>
                 </div>
 
                 <div class="card">
@@ -434,7 +434,7 @@
                 </div>
 
                 <div>
-                  <div class="row-between" style="margin-bottom:10px"><span class="title">本批页面索引（12 页）</span><span class="sub">点击卡片进入</span></div>
+                  <div class="row-between" style="margin-bottom:10px"><span class="title">主线页面索引（12 页 · 全量 39 页见左侧导航）</span><span class="sub">点击卡片进入</span></div>
                   <div class="grid">
                   <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p1" style="height:100%">
                     <div class="card-bd">
@@ -801,7 +801,7 @@
               <span class="spacer"></span>
               <button class="btn btn-ghost btn-icon btn-sm" data-goto="p3" data-icon="search"></button>
               <div style="position:relative">
-                <button class="btn btn-ghost btn-icon btn-sm" data-icon="bell" data-toast="原型演示：通知中心（三级通知/专注模式）在 B2 批次"></button>
+                <button class="btn btn-ghost btn-icon btn-sm" data-icon="bell" data-goto="p21"></button>
               </div>
               <div style="position:relative">
                 <button class="btn btn-ghost btn-icon btn-sm" data-menu-open="#home-menu" data-icon="user"></button>
@@ -851,7 +851,7 @@
                         </div>
                       </div>
                     </div></div>
-                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" style="height:100%" data-toast="原型演示：游戏域 13 页在 B3 批次">
+                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" style="height:100%" data-goto="p29">
                       <div class="card-bd">
                         <div class="row" style="gap:12px">
                           <div class="ph" style="width:52px;height:52px;border-radius:var(--radius-sm)"></div>
@@ -888,7 +888,7 @@
                   <div class="grid">
                     <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p6" style="height:100%"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="play"></span><div class="stack-sm"><span class="body strong">视频</span><span class="sub xs">媒体库 / 播放 / 转码</span></div></div></div></div></div>
                     <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p9" style="height:100%"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="image"></span><div class="stack-sm"><span class="body strong">图片</span><span class="sub xs">时间线 / 相册 / 上传</span></div></div></div></div></div>
-                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" style="height:100%" data-toast="原型演示：游戏库首页在 B3 批次"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="target"></span><div class="stack-sm"><span class="body strong">游戏</span><span class="sub xs">最近游玩 / 启动 / 模拟器</span></div></div></div></div></div>
+                    <div class="col-4 col-sm-12"><div class="card card-hover card-click" style="height:100%" data-goto="p27"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="target"></span><div class="stack-sm"><span class="body strong">游戏</span><span class="sub xs">最近游玩 / 启动 / 模拟器</span></div></div></div></div></div>
                     <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p11" style="height:100%"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="headphones"></span><div class="stack-sm"><span class="body strong">音乐</span><span class="sub xs">experiment · beta 可见</span></div></div></div></div></div>
                     <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p12" style="height:100%"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="bookmark"></span><div class="stack-sm"><span class="body strong">书籍</span><span class="sub xs">experiment · beta 可见</span></div></div></div></div></div>
                     <div class="col-4 col-sm-12"><div class="card card-hover card-click" data-goto="p4" style="height:100%"><div class="card-bd"><div class="row" style="gap:12px"><span class="stat-icon" data-icon="shield"></span><div class="stack-sm"><span class="body strong">家长</span><span class="sub xs">PIN / 分级 / 治理</span></div></div></div></div></div>
@@ -1002,8 +1002,8 @@
                     <div class="list-item"><div class="li-main"><div class="li-title">沙丘原著设定集</div><div class="li-desc">图片 · 42 张 · 2026 导入</div></div><div class="li-meta"><span class="tag tag-outline">vision</span><button class="btn btn-ghost btn-sm" data-goto="p10">详情</button></div></div>
                     <div class="list-item"><div class="li-main"><div class="li-title">露营相册 · 2026 春</div><div class="li-desc">图片 · 128 张 · 今天上传</div></div><div class="li-meta"><span class="tag tag-outline">vision</span><button class="btn btn-ghost btn-sm" data-goto="p10">详情</button></div></div>
                     <div class="list-item"><div class="li-main"><div class="li-title">三体 · 第 3 部</div><div class="li-desc">书籍 · EPUB · 12 章</div></div><div class="li-meta"><span class="tag tag-outline">book</span><button class="btn btn-ghost btn-sm" data-goto="p12">详情</button></div></div>
-                    <div class="list-item"><div class="li-main"><div class="li-title">塞尔达传说 · 王国之泪</div><div class="li-desc">游戏 · Switch · 已安装</div></div><div class="li-meta"><span class="tag tag-outline">lobby</span><button class="btn btn-ghost btn-sm" data-toast="游戏详情在 B3 批次">原型演示</button></div></div>
-                    <div class="list-item"><div class="li-main"><div class="li-title">夏日回响</div><div class="li-desc">音乐 · FLAC · experiment 未开启</div></div><div class="li-meta"><span class="tag tag-outline">music</span><button class="btn btn-ghost btn-sm" data-toast="音乐库在 B2 批次">原型演示</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">塞尔达传说 · 王国之泪</div><div class="li-desc">游戏 · Switch · 已安装</div></div><div class="li-meta"><span class="tag tag-outline">lobby</span><button class="btn btn-ghost btn-sm" data-goto="p29">详情</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">夏日回响</div><div class="li-desc">音乐 · FLAC · experiment 未开启</div></div><div class="li-meta"><span class="tag tag-outline">music</span><button class="btn btn-ghost btn-sm" data-goto="p23">详情</button></div></div>
                       </div>
                     </div>
                     <div class="tab-panel" data-panel="media">
@@ -1034,7 +1034,7 @@
                     </div>
                     <div class="tab-panel" data-panel="lobby">
                       <div class="list">
-                    <div class="list-item"><div class="li-main"><div class="li-title">塞尔达传说 · 王国之泪</div><div class="li-desc">游戏 · Switch · 已安装</div></div><div class="li-meta"><span class="tag tag-outline">lobby</span><button class="btn btn-ghost btn-sm" data-toast="游戏详情在 B3 批次">原型演示</button></div></div>
+                    <div class="list-item"><div class="li-main"><div class="li-title">塞尔达传说 · 王国之泪</div><div class="li-desc">游戏 · Switch · 已安装</div></div><div class="li-meta"><span class="tag tag-outline">lobby</span><button class="btn btn-ghost btn-sm" data-goto="p29">详情</button></div></div>
                       </div>
                     </div>
                   </div>
@@ -1272,7 +1272,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">家长 PIN 验证</h1>
-                  <p class="sub" style="margin-top:8px">shell.pin · PIN 键盘模态（SC-06 / COM-12）。两类触发场景：锁定延长与越权放行；验证在本地完成，错误计数与锁定态落本地凭据文件。</p>
+                  <p class="sub" style="margin-top:8px">shell.pin · PIN 键盘模态（SC-06 / COM-12）。两类触发场景：锁定延长与越权放行；校验走服务端 argon2id（B-17：P0 口径，本地化 Phase 2 需 ADR），错误计数与锁定态落本地凭据文件。</p>
                 </div>
 
                 <div class="grid">
@@ -1312,7 +1312,7 @@
                   <div class="card-hd"><span class="title">状态与约束</span><span class="tag tag-outline">原型演示态</span></div>
                   <div class="card-bd">
                     <div class="cell-group">
-                      <div class="cell"><div class="cell-main"><div class="body strong">输入进度</div><div class="sub xs">4 / 6 位（演示固定态，产品态由本地校验器驱动）</div></div><span class="cell-value tag">进行中</span></div>
+                      <div class="cell"><div class="cell-main"><div class="body strong">输入进度</div><div class="sub xs">4 / 6 位（演示固定态，产品态由服务端校验驱动）</div></div><span class="cell-value tag">进行中</span></div>
                       <div class="cell"><div class="cell-main"><div class="body strong">错误计数</div><div class="sub xs">0 / 5 · 锁定 5 分钟</div></div><span class="cell-value tag">正常</span></div>
                       <div class="cell"><div class="cell-main"><div class="body strong">PIN 重置</div><div class="sub xs">走服务端管理后台（lobby.admin · dad），客户端不提供本地重置</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
                     </div>
@@ -1341,7 +1341,7 @@
                       <div class="col-4"><button class="btn btn-ghost" style="width:100%%;height:var(--h-lg);font-size:var(--fs-lg)">0</button></div>
                       <div class="col-4"><button class="btn btn-ghost btn-sm" style="width:100%%;height:var(--h-lg)" data-toast="原型演示：退格一位">删除</button></div>
             </div>
-            <p class="xs muted center" style="margin-top:10px">PIN 本地校验，不入库（ADR：profiles/&lt;p&gt;/ 下本地凭据）；连续 5 次错误锁定 5 分钟。</p>
+            <p class="xs muted center" style="margin-top:10px">PIN 校验走服务端（B-17：P0 argon2id；本地化 Phase 2 需 ADR），不入库；连续 5 次错误锁定 5 分钟。</p>
           </div>
           <div class="modal-ft"><span class="sub">场景：kid · 日上限剩 10 分钟</span><span class="spacer"></span><button class="btn btn-secondary btn-sm" data-close>取消</button><button class="btn btn-primary btn-sm" data-loading="900" data-loading-done="已放行（原型演示）">确认</button></div>
         </div>
@@ -1365,7 +1365,7 @@
                       <div class="col-4"><button class="btn btn-ghost" style="width:100%%;height:var(--h-lg);font-size:var(--fs-lg)">0</button></div>
                       <div class="col-4"><button class="btn btn-ghost btn-sm" style="width:100%%;height:var(--h-lg)" data-toast="原型演示：退格一位">删除</button></div>
             </div>
-            <p class="xs muted center" style="margin-top:10px">PIN 本地校验，不入库（ADR：profiles/&lt;p&gt;/ 下本地凭据）；连续 5 次错误锁定 5 分钟。</p>
+            <p class="xs muted center" style="margin-top:10px">PIN 校验走服务端（B-17：P0 argon2id；本地化 Phase 2 需 ADR），不入库；连续 5 次错误锁定 5 分钟。</p>
           </div>
           <div class="modal-ft"><span class="sub">场景：越级访问 · 单次放行</span><span class="spacer"></span><button class="btn btn-secondary btn-sm" data-close>取消</button><button class="btn btn-primary btn-sm" data-loading="900" data-loading-done="已放行（原型演示）">确认</button></div>
         </div>
@@ -1909,7 +1909,7 @@
             <div class="content">
               <div class="content-inner stack-lg">
                 <div>
-                  <h1 class="h1">时间线</h1>
+                  <h1 class="h1">图片时间线</h1>
                   <p class="sub" style="margin-top:8px">vision.timeline · 年月分组网格 + 筛选 + 多选批量（SC-04/05 · VIS-01/02/23）；内容按 Profile 分级过滤。</p>
                 </div>
 
@@ -2045,7 +2045,7 @@
             <div class="content">
               <div class="content-inner stack-lg">
                 <div>
-                  <h1 class="h1">查看器</h1>
+                  <h1 class="h1">图片查看器</h1>
                   <p class="sub" style="margin-top:8px">vision.viewer · 缩放 / 平移 / 旋转 / 批注 / 信息面板（SC-04 · VIS-11/12/21/22）。</p>
                 </div>
 
@@ -2164,14 +2164,14 @@
               <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
               <span class="topbar-title">音乐播放器</span>
               <span class="spacer"></span>
-              <button class="btn btn-ghost btn-sm" data-icon="list" data-toast="原型演示：歌单页在 B2 批次">歌单</button>
+              <button class="btn btn-ghost btn-sm" data-icon="list" data-goto="p23">曲库</button><button class="btn btn-ghost btn-sm" data-icon="menu" data-goto="p24">歌单</button>
             </header>
 
             <div class="content">
               <div class="content-inner stack-lg">
                 <div>
                   <div class="row" style="gap:10px;flex-wrap:wrap">
-                    <h1 class="h1">夏日回响</h1>
+                    <h1 class="h2">夏日回响</h1>
                     <span class="tag tag-outline">experiment · beta</span>
                   </div>
                   <p class="sub" style="margin-top:6px">艺人：示例乐队 · 专辑：海边的卡夫卡 · FLAC 44.1kHz</p>
@@ -2214,7 +2214,7 @@
                       <div class="card-bd">
                         <div class="cell-group">
                           <div class="cell"><div class="cell-main"><div class="body strong">本机扬声器</div><div class="sub xs">默认输出</div></div><span class="cell-value tag">当前</span></div>
-                          <div class="cell"><div class="cell-main"><div class="body strong">客厅音响</div><div class="sub xs">mDNS 发现 · AirPlay</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
+                          <div class="cell" data-toast="原型演示：切换至客厅音响输出"><div class="cell-main"><div class="body strong">客厅音响</div><div class="sub xs">mDNS 发现 · AirPlay</div></div><span class="cell-arrow" data-icon="chevron-right"></span></div>
                         </div>
                       </div>
                       <div class="card-ft"><span class="sub xs">后台播放由 app 层 BackgroundAudioSession 持有，客户端静音不中断（02 卷裁决）。</span></div>
@@ -2288,14 +2288,14 @@
               <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
               <span class="topbar-title">阅读器</span>
               <span class="spacer"></span>
-              <button class="btn btn-ghost btn-sm" data-icon="bookmark" data-toast="原型演示：书库页在 B2 批次">书架</button>
+              <button class="btn btn-ghost btn-sm" data-icon="bookmark" data-goto="p25">书架</button>
             </header>
 
             <div class="content">
               <div class="content-inner stack-lg">
                 <div>
                   <div class="row" style="gap:10px;flex-wrap:wrap">
-                    <h1 class="h1">三体 · 第 3 部</h1>
+                    <h1 class="h2">三体 · 第 3 部</h1>
                     <span class="tag tag-outline">experiment · beta</span>
                     <span class="tag tag-outline">EPUB</span>
                   </div>
@@ -2344,7 +2344,7 @@
                           <div class="list-item"><div class="li-main"><div class="li-title">笔记 · 星星的寓意</div><div class="li-desc">划词选句 2 处</div></div><div class="li-meta"><button class="btn btn-ghost btn-sm" data-toast="原型演示：查看笔记">查看</button></div></div>
                         </div>
                       </div>
-                      <div class="card-ft"><button class="btn btn-secondary btn-sm" data-toast="原型演示：朗读入口（book.tts）在 B2 批次"><span data-icon="message"></span>朗读</button></div>
+                      <div class="card-ft"><button class="btn btn-secondary btn-sm" data-goto="p26"><span data-icon="message"></span>朗读</button></div>
                     </div>
 
                     <div class="card">
@@ -2779,9 +2779,9 @@
                   <div class="card-bd">
                     <div class="ph center" style="aspect-ratio:16/9;border-radius:var(--radius-md)">
                       <div class="stack-sm" style="align-items:center;position:relative;width:100%;height:100%;justify-content:flex-end;padding:20px">
-                        <div class="stack-sm" style="align-items:center;background:rgba(11,18,32,.6);padding:10px 18px;border-radius:var(--radius-md)">
-                          <span class="sub" style="color:var(--text-2)">解说 · 露营相册 2026 春</span>
-                          <span class="title strong" style="color:var(--brand-500)">露营地还睡着</span>
+                        <div class="stack-sm" style="align-items:center;background:var(--mask);padding:10px 18px;border-radius:var(--radius-md)">
+                          <span class="sub" style="color:var(--on-brand)">解说 · 露营相册 2026 春</span>
+                          <span class="title strong" style="color:var(--brand-300)">露营地还睡着</span>
                         </div>
                       </div>
                     </div>
@@ -3443,7 +3443,7 @@
                     <div class="card">
                       <div class="card-hd"><span class="title">更新</span><span class="tag">v1.5.0 可用</span></div>
                       <div class="card-bd">
-                        <p class="sub">含播放器修复与图片域体验改进；更新包经 EV 证书校验（B-20 已终签降级态：自签通道可用）。</p>
+                        <p class="sub">含播放器修复与图片域体验改进；更新包经 EV 证书校验（B-14 已终签降级态：无证书走自签通道，采购 / 时间戳外部待确认）。</p>
                         <div class="row-wrap" style="margin-top:10px">
                           <button class="btn btn-primary btn-sm" data-loading="1500" data-loading-done="已是最新（原型演示）">检查更新</button>
                           <button class="btn btn-secondary btn-sm" data-toast="原型演示：下载并安装（MSI/AppInstaller 通道）">下载并安装</button>
@@ -3659,7 +3659,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">歌单</h1>
-                  <p class="sub" style="margin-top:8px">music.playlist · 持久歌单（增删排序，随 music 库同步）+ 运行时队列（内存态，不入库）。</p>
+                  <p class="sub" style="margin-top:8px">music.playlists · 持久歌单（增删排序，随 music 库同步）+ 运行时队列（内存态，不入库）。</p>
                 </div>
 
                 <div class="grid">
@@ -3900,7 +3900,7 @@
               <div class="content-inner stack-lg">
                 <div>
                   <h1 class="h1">朗读</h1>
-                  <p class="sub" style="margin-top:8px">book.readaloud · 当前页高亮跟读；播放既有音频（本地合成缓存 / 服务端预生成音频流），不生成新内容。</p>
+                  <p class="sub" style="margin-top:8px">book.tts · 当前页高亮跟读；播放既有音频（本地合成缓存 / 服务端预生成音频流），不生成新内容。</p>
                 </div>
 
                 <div class="grid">
@@ -4059,7 +4059,7 @@
                       <div class="progress"><div class="progress-bar" style="width:47%"></div></div>
                     </div>
                   </div>
-                  <div class="card-ft"><span class="sub xs">到点（max_daily_minutes / 时段窗口耗尽）弹全窗锁定遮罩，唯一出口为 [PIN 延长]（见家长 PIN 页）；进度已落 meta.db。</span></div>
+                  <div class="card-ft"><span class="sub xs">到点（max_daily_minutes / 时段窗口耗尽）弹全窗锁定遮罩（焦点陷阱），唯一出口为遮罩内 [PIN 延长]（家长 PIN 校验，见 P5）；进度已落 meta.db。</span></div>
                 </div>
               </div>
             </div>
@@ -4139,7 +4139,7 @@
                 <div class="row-between" style="flex-wrap:wrap;gap:10px">
                   <div class="row-wrap"><span class="chip">全部</span><span class="chip">Switch</span><span class="chip">PS2</span><span class="chip">PC</span><span class="chip">街机</span><span class="chip">FC</span></div>
                   <div class="row-wrap"><span class="chip">全部年份</span><span class="chip">2020s</span><span class="chip">2010s</span><span class="chip">2000s</span><span class="chip">经典</span></div>
-                  <div class="row-wrap"><span class="body strong">大字视图</span><span class="switch"><input type="checkbox"><span class="track"></span><span class="thumb"></span></span></div>
+                  <div class="row-wrap"><span class="body strong">大字视图</span><span class="sub xs">SC-08 / LOB-23</span><span class="switch"><input type="checkbox"><span class="track"></span><span class="thumb"></span></span></div>
                 </div>
 
                 <div class="grid">
@@ -4155,11 +4155,11 @@
                 </div>
 
                 <div class="card">
-                  <div class="card-hd"><span class="title">ROM 自动扫描</span><span class="tag tag-outline">LOB-01/02</span></div>
+                  <div class="card-hd"><span class="title">ROM 自动扫描</span><span class="tag tag-outline">LOB-01/02 · SC-07</span></div>
                   <div class="card-bd">
                     <div class="row-between"><div class="stack-sm"><span class="body strong">本地 ROM 目录</span><span class="sub xs">上次扫描 12 分钟前 · 新增 2 款 · 共 128 款</span></div><button class="btn btn-secondary btn-sm" data-icon="refresh" data-loading="1500" data-loading-done="扫描完成（原型演示）">立即重扫</button></div>
                     <div class="divider" style="margin:12px 0"></div>
-                    <div class="row-between"><div class="stack-sm"><span class="body strong">大字视图 LOB-23</span><span class="sub xs">开启后封面与标题字号放大约 1.5 倍，grid 两列变一列</span></div><span class="switch"><input type="checkbox"><span class="track"></span><span class="thumb"></span></span></div>
+                    <div class="row-between"><div class="stack-sm"><span class="body strong">大字视图 · SC-08 / LOB-23</span><span class="sub xs">开启后封面与标题字号放大约 1.5 倍，grid 两列变一列</span></div><span class="switch"><input type="checkbox"><span class="track"></span><span class="thumb"></span></span></div>
                   </div>
                   <div class="card-ft"><span class="sub xs">扫描范围为「来源管理」登记的库来源；扫描完成发 normal 级通知（不打断游戏）。</span></div>
                 </div>
@@ -4303,7 +4303,7 @@
                           <div class="ph" style="width:64px;height:40px;border-radius:var(--radius-sm)"></div>
                         </div>
                       </div>
-                      <div class="card-ft"><button class="btn btn-link" data-goto="p39">前往截图与录制管理</button></div>
+                      <div class="card-ft"><span class="sub xs">截图与录制（LOB-28）为 M6 未排期设计预览：键位预留、不发入口。</span></div>
                     </div>
                   </div>
                 </div>
@@ -5002,8 +5002,8 @@
                       <div class="card-ft"><button class="btn btn-link" data-goto="p34">前往冲突中心</button></div>
                     </div>
                     <div class="card">
-                      <div class="card-hd"><span class="title">协议状态</span><span class="tag tag-outline">待终签</span></div>
-                      <div class="card-bd"><span class="sub xs">LOB-27 sync 协议未终签（服务端恢复旧线 vs 客户端适配器，B-16）；原型按 outbox + 游标双通道演示，终签后回调本页口径。</span></div>
+                      <div class="card-hd"><span class="title">协议状态</span><span class="tag tag-brand">已终签 B-16</span></div>
+                      <div class="card-bd"><span class="sub xs">LOB-27 sync 协议已终签（B-16：客户端适配器）：客户端以 outbox 上传 + 游标增量拉取适配服务端 /ws/sync，M3 按 04 卷客户端适配器口径落地。</span></div>
                     </div>
                   </div>
                 </div>
@@ -5085,7 +5085,7 @@
                 <div class="card">
                   <div class="card-hd"><span class="title">本周每日时长</span><span class="tag tag-outline">合计 6.0 小时</span></div>
                   <div class="card-bd">
-                    <div class="chart-bars">
+                    <div class="chart-bars" role="img" aria-label="本周每日游戏时长柱状图：周一 0.6 小时、周二 1.2、周三 0.4、周四 1.6、周五 0.7、周六 1.3、周日 0.2；详细数据见下方时长排行">
                       <div class="chart-bar"><div class="bar" style="height:24px"></div><span class="bv">0.6h</span><span class="bl">一</span></div>
                       <div class="chart-bar"><div class="bar" style="height:48px"></div><span class="bv">1.2h</span><span class="bl">二</span></div>
                       <div class="chart-bar"><div class="bar" style="height:18px"></div><span class="bv">0.4h</span><span class="bl">三</span></div>
@@ -5191,7 +5191,7 @@
               <button class="btn btn-ghost btn-icon btn-sm topbar-menu-btn" data-sidebar-toggle data-icon="menu"></button>
               <span class="topbar-title">目录中心</span>
               <span class="spacer"></span>
-              <button class="btn btn-ghost btn-sm" data-icon="box" data-toast="原型演示：按分类筛选（核心/元数据/插件）">分类</button><button class="btn btn-primary btn-sm" data-icon="download" data-loading="1800" data-loading-done="安装并校验中（原型演示）">安装所选</button>
+              <button class="btn btn-ghost btn-sm" data-icon="box" data-toast="原型演示：按分类筛选（核心/元数据/插件）">分类</button><button class="btn btn-ghost btn-sm" data-icon="download" data-toast="原型演示：安装所选（M6 排期后开放）">安装所选</button>
             </header>
 
             <div class="content">
@@ -5306,7 +5306,7 @@
                     <div class="list-item"><div class="li-main"><div class="li-title">kid</div><div class="li-desc">儿童 · 分级过滤 + 时长配额</div></div><div class="li-meta"><span class="tag tag-outline">儿童</span><button class="btn btn-ghost btn-icon btn-sm" data-icon="users" data-toast="原型演示：变更角色（需 PIN）"></button><button class="btn btn-ghost btn-icon btn-sm" data-icon="x" data-toast="原型演示：禁用/启用账号"></button><button class="btn btn-ghost btn-icon btn-sm" data-icon="shield" data-toast="原型演示：重置 PIN（需 PIN）"></button></div></div>
                     <div class="list-item"><div class="li-main"><div class="li-title">grandpa</div><div class="li-desc">老人 · 大字视图默认开</div></div><div class="li-meta"><span class="tag tag-outline">老人</span><button class="btn btn-ghost btn-icon btn-sm" data-icon="users" data-toast="原型演示：变更角色（需 PIN）"></button><button class="btn btn-ghost btn-icon btn-sm" data-icon="x" data-toast="原型演示：禁用/启用账号"></button><button class="btn btn-ghost btn-icon btn-sm" data-icon="shield" data-toast="原型演示：重置 PIN（需 PIN）"></button></div></div>
                   </div></div>
-                  <div class="card-ft"><span class="sub xs">角色变更 / 禁用 / PIN 重置均需家长 PIN 二次确认；操作走服务端 admin 端点（Bearer + FORBIDDEN 校验）。</span></div>
+                  <div class="card-ft"><span class="sub xs">角色变更 / 禁用 / 登录密码重置走服务端 admin 端点（Bearer + FORBIDDEN 校验；reset-password 仅限登录密码）；PIN 重置按 B-17 校验口径在家长流程内完成，不承诺服务端端点。</span></div>
                 </div>
 
                 <div class="grid">
@@ -5408,7 +5408,7 @@
 
                 <div class="card">
                   <div class="card-hd"><span class="title">批次状态</span><span class="tag tag-outline">M6 未排期</span></div>
-                  <div class="card-bd"><span class="sub xs">键位预留（F12 截图 / F10 录制）但不发入口——不做无排期入口；用户手册 §5.6 已标缺口。本页为设计预览：正式排期后按本结构开放截取 / 回放入口。</span></div>
+                  <div class="card-bd"><span class="sub xs">键位预留（F12 截图 / F10 录制）但不发入口——不做无排期入口；用户手册 §5.6 已标缺口（用户手册随正式版发布）。本页为设计预览：正式排期后按本结构开放截取 / 回放入口。</span></div>
                 </div>
 
                 <div class="card">
