@@ -11,7 +11,8 @@
   "endpoint_count": 38,
   "status_summary": {
     "verified": 32,
-    "diff": 6
+    "diff": 6,
+    "gap": 0
   },
   "endpoints": [
     {

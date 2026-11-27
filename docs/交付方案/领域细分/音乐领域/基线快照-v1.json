@@ -14,7 +14,7 @@
   "planned_endpoint_count": 5,
   "endpoints": [
     {
-      "id": "MUS-01",
+      "id": "MUSIC-01",
       "method": "GET",
       "path": "/api/music/tracks",
       "response_form": "Host",
@@ -31,7 +31,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-02",
+      "id": "MUSIC-02",
       "method": "GET",
       "path": "/api/music/artists",
       "response_form": "Host",
@@ -48,7 +48,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-03",
+      "id": "MUSIC-03",
       "method": "GET",
       "path": "/api/music/artists/{id}/albums",
       "response_form": "Host",
@@ -65,7 +65,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-04",
+      "id": "MUSIC-04",
       "method": "GET",
       "path": "/api/music/albums/{id}/tracks",
       "response_form": "Host",
@@ -82,7 +82,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-05",
+      "id": "MUSIC-05",
       "method": "GET",
       "path": "/api/music/track/{id}/stream",
       "response_form": "Host",
@@ -99,7 +99,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-06",
+      "id": "MUSIC-06",
       "method": "GET",
       "path": "/api/music/favorites",
       "response_form": "Host",
@@ -116,7 +116,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-07",
+      "id": "MUSIC-07",
       "method": "POST",
       "path": "/api/music/favorites",
       "response_form": "Host",
@@ -133,7 +133,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-08",
+      "id": "MUSIC-08",
       "method": "DELETE",
       "path": "/api/music/favorites/{trackId}",
       "response_form": "Host",
@@ -150,7 +150,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-09",
+      "id": "MUSIC-09",
       "method": "GET",
       "path": "/api/music/playlists",
       "response_form": "Host",
@@ -167,7 +167,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-10",
+      "id": "MUSIC-10",
       "method": "POST",
       "path": "/api/music/playlists",
       "response_form": "Host",
@@ -184,7 +184,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-11",
+      "id": "MUSIC-11",
       "method": "DELETE",
       "path": "/api/music/playlists/{id}",
       "response_form": "Host",
@@ -201,7 +201,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-12",
+      "id": "MUSIC-12",
       "method": "POST",
       "path": "/api/music/playlists/{id}/tracks",
       "response_form": "Host",
@@ -218,7 +218,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-13",
+      "id": "MUSIC-13",
       "method": "DELETE",
       "path": "/api/music/playlists/{id}/tracks/{trackId}",
       "response_form": "Host",
@@ -235,7 +235,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-14",
+      "id": "MUSIC-14",
       "method": "POST",
       "path": "/api/music/scan",
       "response_form": "Host",
@@ -252,7 +252,7 @@
       "sample_response": null
     },
     {
-      "id": "MUS-15",
+      "id": "MUSIC-15",
       "method": "GET",
       "path": "/api/music/tracks/{id}/lyrics",
       "response_form": "Host",
