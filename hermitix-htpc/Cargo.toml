@@ -23,29 +23,31 @@ license = "MIT"
 authors = ["hermitix team"]
 repository = "https://github.com/hermitix/htpc"
 
-# [workspace.dependencies] M0 骨架期零使用（预声明池）：
-# [workspace.dependencies]
+# [workspace.dependencies] M1 起启用（net client + mockito 契约回归子集；GTK/rusqlite 等按里程碑分批激活，
+# 预声明全量清单见 系统架构/代码目录与文件布局.md §1 与 02 §2.3 选型）。
+# 禁 crate 私钉第三方版本：一律 workspace = true 或本池引用（R2/R3/xtask conflicts 机校）。
+[workspace.dependencies]
 # 核心依赖版本统一管理
 # gtk4 = { version = "0.11", features = ["v4_12"] }
 # libadwaita = { version = "0.7", features = ["v1_5"] }
 # async-channel = "2"
-# reqwest = { version = "0.12", features = ["json", "rustls-tls", "blocking"] }
-# tokio = { version = "1", features = ["full", "rt-multi-thread", "macros"] }
-# serde = { version = "1.0", features = ["derive"] }
-# serde_json = "1.0"
-# thiserror = "1.0"
+reqwest = { version = "0.12", features = ["json", "rustls-tls", "stream"] }
+tokio = { version = "1", features = ["rt", "macros", "sync", "time", "fs", "io-util"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
 # anyhow = "1.0"
-# tracing = { version = "0.1", features = ["std"] }
+tracing = { version = "0.1", features = ["std"] }
 # tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
-# chrono = { version = "0.4", features = ["serde"] }
-# uuid = { version = "1.0", features = ["serde", "v4"] }
-# url = "2.5"
-# mdns-sd = "3.0"
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1.0", features = ["serde", "v4"] }
+url = "2.5"
+mdns-sd = "3.0"
 # qrencode = "0.14"
 # rusqlite = { version = "0.29", features = ["bundled"] }
 # r2d2 = "0.8"
 # r2d2_sqlite = "0.23"
-# futures = "0.3"
+futures-util = "0.3"
 # parking_lot = "0.12"
 # once_cell = "1.19"
 # dirs = "5.0"
@@ -55,6 +57,11 @@ repository = "https://github.com/hermitix/htpc"
 # gdk-pixbuf = "0.20"
 # gio = "0.20"
 # glib = "0.20"
+tokio-tungstenite = "0.24"
+sha2 = "0.10"
+# dev-dependencies 池（07 §7：mockito/tempfile 落 Shared 成员 dev-dep，xtask R1/R2/R3 机校口径内）
+mockito = { version = "1.2" }
+tempfile = "3"
 
 [profile.release]
 strip = true
