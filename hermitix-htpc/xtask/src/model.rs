@@ -37,13 +37,7 @@ impl Kind {
 
 /// R7：十一成员（11 crate，不含 app）必须全套声明的特性集。
 pub const REQUIRED_FEATURES: [&str; 7] = [
-    "media",
-    "vision",
-    "music",
-    "book",
-    "lobby",
-    "office",
-    "headless",
+    "media", "vision", "music", "book", "lobby", "office", "headless",
 ];
 
 pub const CORE: &str = "hermitix-core";
@@ -53,6 +47,8 @@ pub const UI: &str = "hermitix-ui";
 pub const SETTINGS: &str = "hermitix-settings";
 pub const APP: &str = "hermitix-app";
 pub const LOBBY: &str = "hermitix-lobby";
+/// 成员名常量（不禁用：office 域 M7 窗口 parser 特判时启用）。
+#[allow(dead_code)]
 pub const OFFICE: &str = "hermitix-office";
 
 /// R2：域 path 依赖只准指向这五个 Shared 成员。
@@ -86,8 +82,14 @@ const DOMAIN_REGISTRY_OK: [&str; 20] = [
     "clap",
 ];
 
-/// R3：net/cache/ui/settings 的 registry 依赖白名单（28 项）。
-const INFRA_REGISTRY_OK: [&str; 28] = [
+/// R3：net/cache/ui/settings 的 registry 依赖白名单（32 项）。
+///
+/// M1 扩列 4 项（07 §7 spec-listed-prong 白名单三步走，逐项有实现依据）：
+/// - futures-util：ws 模块流式读帧辅助（tokio-tungstenite Stream 适配）
+/// - sha2：download 模块下载完整性 sha256 校验（04 §6.3）
+/// - mockito：契约回归进程内 mock server（test_envelope/test_ws_sync/test_download_resume）
+/// - tempfile：上述测试临时目录隔离
+const INFRA_REGISTRY_OK: [&str; 32] = [
     "reqwest",
     "tokio",
     "tokio_tungstenite",
@@ -116,6 +118,10 @@ const INFRA_REGISTRY_OK: [&str; 28] = [
     "glib",
     "gio",
     "gdk_pixbuf",
+    "futures-util",
+    "sha2",
+    "mockito",
+    "tempfile",
 ];
 
 /// R4：core 的 registry 依赖白名单（13 项）。

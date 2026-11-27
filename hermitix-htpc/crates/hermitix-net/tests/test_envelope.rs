@@ -22,10 +22,6 @@ use hermitix_net::{
 use reqwest::Method;
 use serde_json::{json, Value};
 
-fn ok_host(body: &str) -> (u16, &'static str, String) {
-    (200, "application/json", body.to_string())
-}
-
 async fn make_client(base: &str, tokens: Arc<TokenStore>) -> ApiClient {
     ApiClient::new(
         base.parse().expect("base url"),
