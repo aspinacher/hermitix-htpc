@@ -15,6 +15,8 @@
 //! - 媒体上传链路：POST /api/media/upload query 传参 + raw octet-stream body
 //!   （201 Raw 平铺回实体；body 与 query 逐项 mockito 匹配）
 //! - presign 直传 PUT：2xx=Ok（无令牌也传，签名自带权限）/ 403=Forbidden
+//! - DELETE 204 无体（Raw 路径）：空 2xx 体 → Value::Null（G1 修复回归：
+//!   media DELETE /api/media/{id} 与 categories 204 均走此路径，不再误判 Decode）
 
 use std::sync::Arc;
 
@@ -521,4 +523,46 @@ async fn presign_put_success_and_forbidden() {
     assert_eq!(e, NetError::Forbidden);
     ok.assert_async().await;
     denied.assert_async().await;
+}
+
+// ---------- DELETE 204 无体（G1 修复回归） ----------
+
+#[tokio::test]
+async fn media_delete_204_empty_body_resolves_null() {
+    let mut server = mockito::Server::new_async().await;
+    // Raw 路径（/api/media*）：DELETE 成功 204 无响应体（categories 同款 204）。
+    let m = server
+        .mock("DELETE", "/api/media/m1")
+        .with_status(204)
+        .expect(1)
+        .create_async()
+        .await;
+
+    let tokens = Arc::new(TokenStore::new());
+    let client = make_client(&server.url(), Arc::clone(&tokens)).await;
+    let data = client
+        .request(RequestOpts::new(
+            Method::DELETE,
+            "/api/media/m1",
+            Queue::Interactive,
+        ))
+        .await
+        .expect("204 无体是成功语义，不应报 Decode");
+    assert!(data.is_null(), "空 2xx 体 → Value::Null（G1 修复）");
+    m.assert_async().await;
+
+    // 回归护栏：非空 2xx 仍按 JSON 解析（修复不许把有体响应吞成 Null）。
+    let ok = server
+        .mock("GET", "/api/media/m2")
+        .with_status(200)
+        .with_header("content-type", "application/json")
+        .with_body(r#"{"id":"m2","titleRaw":"有体"}"#)
+        .create_async()
+        .await;
+    let data = client
+        .request(opts("/api/media/m2", Queue::Interactive))
+        .await
+        .expect("有体 2xx 仍走 JSON");
+    assert_eq!(data["id"], "m2");
+    ok.assert_async().await;
 }

@@ -467,12 +467,18 @@ pub fn parse_host_envelope(
 }
 
 /// Raw 平铺解析纯函数（04 §2.1）：2xx 实体直出顶层；失败 `{code,message}` 小写下划线。
+/// 2xx 空体（204 No Content / 空 200，如 media DELETE /api/categories/{id} 实测 204
+/// 无响应体 MEDIA-33）= `Ok(Value::Null)`——调用方据 null 判「无体」，与真解码失败
+/// （非空体非法 JSON）区分，DELETE 双形态（有体实体/204 无体）由此可辨。
 pub fn parse_raw_envelope(
     status: u16,
     bytes: &[u8],
     retry_after: Option<u64>,
 ) -> Result<Value, NetError> {
     if (200..300).contains(&status) {
+        if bytes.iter().all(u8::is_ascii_whitespace) {
+            return Ok(Value::Null);
+        }
         return serde_json::from_slice(bytes).map_err(|_| NetError::Decode);
     }
     if status == 401 {
