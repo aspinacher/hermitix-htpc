@@ -48,6 +48,9 @@ pub const SETTINGS: &str = "hermitix-settings";
 pub const APP: &str = "hermitix-app";
 pub const LOBBY: &str = "hermitix-lobby";
 pub const MEDIA: &str = "hermitix-media";
+/// 成员名常量（不禁用：vision 域 M4 首发 sqlx 豁免 + 后续 parser 特判时启用）。
+#[allow(dead_code)]
+pub const VISION: &str = "hermitix-vision";
 /// 成员名常量（不禁用：office 域 M7 窗口 parser 特判时启用）。
 #[allow(dead_code)]
 pub const OFFICE: &str = "hermitix-office";
@@ -166,12 +169,13 @@ const DOMAIN_FORBIDDEN: [&str; 4] = ["reqwest", "mdns_sd", "tungstenite", "libmp
 /// B2：core 禁依赖（3 项）。
 const CORE_FORBIDDEN: [&str; 3] = ["tungstenite", "libmpv", "gstreamer"];
 
-/// B3：全成员禁依赖（2 项）+ sqlx 例外白名单成员（M3 media 第二首发域同款两步走）。
+/// B3：全成员禁依赖（2 项）+ sqlx 例外白名单成员（M3 media 第二首发域同款两步走；
+/// M4 vision 第三首发域同款）。
 const GLOBAL_FORBIDDEN: [&str; 2] = ["async_std", "mdns"];
 const SQLX: &str = "sqlx";
-/// 两步走裁决（02 选型表行 6）首发域白名单：lobby（M2）+ media（M3）藏 trait 首发，
-/// music/book/vision 等后续域同款进入时同批扩列；W4+ rusqlite 重写后整族删除。
-const SQLX_EXEMPT_MEMBERS: [&str; 2] = [LOBBY, MEDIA];
+/// 两步走裁决（02 选型表行 6）首发域白名单：lobby（M2）/ media（M3）/ vision（M4）
+/// 藏 trait 首发，music/book 等后续域同款进入时同批扩列；W4+ rusqlite 重写后整族删除。
+const SQLX_EXEMPT_MEMBERS: [&str; 3] = [LOBBY, MEDIA, VISION];
 
 /// R6：源码禁 UI 导入的扫描对象（workspace 模块据此决定扫描谁）。
 pub const UI_SCAN_MEMBERS: [&str; 3] = [CORE, NET, CACHE];
@@ -438,7 +442,7 @@ pub fn rule_b2(members: &[Member]) -> Vec<Violation> {
     out
 }
 
-/// B3：全成员禁 {async-std, mdns}；sqlx 禁但例外 hermitix-lobby/hermitix-media（两步走首发域）。
+/// B3：全成员禁 {async-std, mdns}；sqlx 禁但例外 hermitix-lobby/hermitix-media/hermitix-vision（两步走首发域）。
 pub fn rule_b3(members: &[Member]) -> Vec<Violation> {
     let mut out = Vec::new();
     for m in members {
@@ -527,7 +531,7 @@ pub fn rule_reports(members: &[Member]) -> Vec<RuleReport> {
         ),
         ("B1", "域禁 reqwest/mdns_sd/tungstenite/libmpv", rule_b1),
         ("B2", "core 禁 tungstenite/libmpv/gstreamer", rule_b2),
-        ("B3", "全成员禁 async-std/mdns，sqlx 仅 lobby/media 例外", rule_b3),
+        ("B3", "全成员禁 async-std/mdns，sqlx 仅 lobby/media/vision 例外", rule_b3),
     ];
     defs.iter()
         .map(|(id, title, f)| RuleReport {
