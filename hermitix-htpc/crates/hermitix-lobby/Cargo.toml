@@ -21,6 +21,9 @@ headless = []
 # M2 lobby 两步走首发（02 选型表行 6）：sqlx 藏 trait LobbyDb，W4+ rusqlite 重写后删除；
 # xtask B3「sqlx 仅 lobby 例外」+ R2 域白名单 27 项（M2 扩列）机校口径内。
 sqlx = { workspace = true }
+# Wave 2 网络通道：B1 禁 reqwest/tungstenite/mdns_sd 直依赖，一律经 hermitix-net
+# （net 为 M1 已落地 workspace 成员：ApiClient+TokenStore+DomainLimiter/ws/discovery/download 四模块）。
+hermitix-net = { path = "../hermitix-net" }
 # lobby 七模块拍平依赖面（02 §2.3 修订行）：scanner=walkdir/crc32fast、emulator=进程/平台探测、
 # steam=封面与清单、sync=sha2/chrono；reqwest/mdns-sd/tungstenite 按 B1 禁，一律经 hermitix-net（Wave 2 client 适配层）。
 serde = { workspace = true }
@@ -31,11 +34,10 @@ thiserror = { workspace = true }  # M2 core 折入（旧 hermit-core 依赖面�
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time", "fs"] }
 walkdir = { workspace = true }
 crc32fast = { workspace = true }
-# M2-b Wave 2 预注释：zip/sysinfo 为旧 hermit-sync/installer.rs 依赖面（Wave 2 对象，
-# zip 40 处+sysinfo 1 处全在 installer.rs），Wave 1 五模块零引用故注释消 unused 告警；
-# sync 拍平工人落 installer 时打开注释即可（R2 域白名单 27 项在册，无需再扩）。
-# zip = { workspace = true }
-# sysinfo = { workspace = true }
+# Wave 2 sync 拍平依赖面（旧 hermit-sync Cargo.toml）：installer.rs zip 40 处+sysinfo 1 处；
+# R2 域白名单 27 项在册，xtask 机校口径内。
+zip = { workspace = true }
+sysinfo = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]
