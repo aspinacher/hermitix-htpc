@@ -179,4 +179,24 @@ mod tests {
         fake_heic[4..8].copy_from_slice(b"ftyp");
         let _ = try_make_jpeg_preview(&fake_heic);
     }
+
+    /// 容器自检：JPEG 头（FFD8…JFIF）4..8 非 `ftyp` → None（跨平台可测，不触 COM）。
+    #[test]
+    fn rejects_jpeg_header_container() {
+        let mut jpeg = vec![0u8; 32];
+        jpeg[0] = 0xFF;
+        jpeg[1] = 0xD8;
+        jpeg[4..8].copy_from_slice(b"JFIF");
+        assert!(try_make_jpeg_preview(&jpeg).is_none());
+    }
+
+    /// 容器自检：ftyp 在但品牌非 heic/heif（如 `ftypmp42`）→ 跨平台 None
+    /// （Windows 侧 WIC 亦无法为 mp42 容器找到解码器；不进本域转码 happy path）。
+    #[test]
+    fn rejects_non_heic_brand_container() {
+        let mut ftyp_mp42 = vec![0u8; 32];
+        ftyp_mp42[4..8].copy_from_slice(b"ftyp");
+        ftyp_mp42[8..12].copy_from_slice(b"mp42");
+        assert!(try_make_jpeg_preview(&ftyp_mp42).is_none());
+    }
 }

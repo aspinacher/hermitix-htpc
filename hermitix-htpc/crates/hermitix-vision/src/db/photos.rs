@@ -243,6 +243,29 @@ where
     Ok(res.rows_affected())
 }
 
+/// VIS-35 回收站清单（M4-c 授权增量，D-VIS-01 客户端本地镜像兜底读口）：
+/// deleted=1 全列回读（SELECT 列表同 get_photo），deleted_at 倒序=后删在前，
+/// limit/offset 分页（回收站驻留量=本地软删镜像规模，默认上限由调用方给）。
+pub async fn list_deleted<'e, E>(
+    executor: E,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<PhotoRow>, sqlx::Error>
+where
+    E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    const SQL: &str = "SELECT id, object_key, file_size, width, height, format, taken_at, \
+         thumb_key, categories_csv, anno_count, tags_csv, camera, lens, iso, aperture, \
+         shutter, gps, favorite, album_id, description, deleted, deleted_at, purge_after \
+         FROM photos WHERE deleted = 1 ORDER BY deleted_at DESC LIMIT ? OFFSET ?";
+    let rows: Vec<PhotoRow> = sqlx::query_as(SQL)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(executor)
+        .await?;
+    Ok(rows)
+}
+
 /// 本地置顶切换（不同步服务端；命中 idx_photos_fav）。
 pub async fn set_favorite<'e, E>(executor: E, id: &str, favorite: bool) -> Result<u64, sqlx::Error>
 where
@@ -497,5 +520,56 @@ mod tests {
             vec!["p1"]
         );
         assert!(list_by_album(&pool, "alb-9").await.unwrap().is_empty());
+    }
+
+    /// VIS-35 回收站清单（M4-c 授权增量）：软删两行倒序返回、排 deleted、limit 生效。
+    #[tokio::test]
+    async fn list_deleted_orders_filters_and_paginates() {
+        let pool = pool().await;
+        let rows = vec![
+            sample("p1", "2026-11-01T10:00:00.000Z", false),
+            sample("p2", "2026-11-02T10:00:00.000Z", false),
+            sample("p3", "2026-11-03T10:00:00.000Z", false),
+        ];
+        upsert_photos(&pool, &rows).await.unwrap();
+        soft_delete(&pool, "p1", "2026-12-20T00:00:00.000Z")
+            .await
+            .unwrap();
+        soft_delete(&pool, "p2", "2026-12-20T00:00:00.000Z")
+            .await
+            .unwrap();
+        // deleted_at 显式错开保序（strftime now 毫秒分辨率下两次软删可能同值）。
+        sqlx::query("UPDATE photos SET deleted_at = ? WHERE id = ?")
+            .bind("2026-11-19T10:00:00.000Z")
+            .bind("p1")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE photos SET deleted_at = ? WHERE id = ?")
+            .bind("2026-11-19T12:00:00.000Z")
+            .bind("p2")
+            .execute(&pool)
+            .await
+            .unwrap();
+        // deleted=1 倒序：p2（后删）在前；存活的 p3 排除。
+        let listed = list_deleted(&pool, 10, 0).await.unwrap();
+        assert_eq!(
+            listed.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            vec!["p2", "p1"]
+        );
+        assert!(listed.iter().all(|r| r.deleted), "仅软删行");
+        // 全列回读与 get_photo 一致（SELECT 列集相同）。
+        let via_get = get_photo(&pool, "p2").await.unwrap().unwrap();
+        assert_eq!(listed[0], via_get);
+        // limit 截断 + offset 翻页。
+        let page1 = list_deleted(&pool, 1, 0).await.unwrap();
+        assert_eq!(page1.len(), 1);
+        assert_eq!(page1[0].id, "p2");
+        let page2 = list_deleted(&pool, 1, 1).await.unwrap();
+        assert_eq!(page2[0].id, "p1");
+        // 空态：全还原后空清单。
+        restore(&pool, "p1").await.unwrap();
+        restore(&pool, "p2").await.unwrap();
+        assert!(list_deleted(&pool, 10, 0).await.unwrap().is_empty());
     }
 }
