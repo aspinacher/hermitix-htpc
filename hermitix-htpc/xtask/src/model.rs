@@ -54,6 +54,9 @@ pub const VISION: &str = "hermitix-vision";
 /// 成员名常量（不禁用：office 域 M7 窗口 parser 特判时启用）。
 #[allow(dead_code)]
 pub const OFFICE: &str = "hermitix-office";
+/// 成员名常量（不禁用：learn 域 db 缓存层首发 sqlx 豁免 + 后续 parser 特判时启用）。
+#[allow(dead_code)]
+pub const LEARN: &str = "hermitix-learn";
 
 /// R2：域 path 依赖只准指向这五个 Shared 成员。
 const DOMAIN_PATH_TARGETS: [&str; 5] = [CORE, NET, CACHE, UI, SETTINGS];
@@ -181,7 +184,7 @@ const GLOBAL_FORBIDDEN: [&str; 2] = ["async_std", "mdns"];
 const SQLX: &str = "sqlx";
 /// 两步走裁决（02 选型表行 6）首发域白名单：lobby（M2）/ media（M3）/ vision（M4）
 /// 藏 trait 首发，music/book 等后续域同款进入时同批扩列；W4+ rusqlite 重写后整族删除。
-const SQLX_EXEMPT_MEMBERS: [&str; 3] = [LOBBY, MEDIA, VISION];
+const SQLX_EXEMPT_MEMBERS: [&str; 4] = [LOBBY, MEDIA, VISION, LEARN];
 
 /// R6：源码禁 UI 导入的扫描对象（workspace 模块据此决定扫描谁）。
 pub const UI_SCAN_MEMBERS: [&str; 3] = [CORE, NET, CACHE];
@@ -537,7 +540,7 @@ pub fn rule_reports(members: &[Member]) -> Vec<RuleReport> {
         ),
         ("B1", "域禁 reqwest/mdns_sd/tungstenite/libmpv", rule_b1),
         ("B2", "core 禁 tungstenite/libmpv/gstreamer", rule_b2),
-        ("B3", "全成员禁 async-std/mdns，sqlx 仅 lobby/media/vision 例外", rule_b3),
+        ("B3", "全成员禁 async-std/mdns，sqlx 仅 lobby/media/vision/learn 例外", rule_b3),
     ];
     defs.iter()
         .map(|(id, title, f)| RuleReport {
