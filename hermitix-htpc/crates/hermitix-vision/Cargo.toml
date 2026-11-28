@@ -25,7 +25,12 @@ sqlx = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
-# B1：禁 reqwest/mdns-sd/tungstenite 直依赖，网络一律经 hermitix-net（本批 db 层零网络调用，不引 net）。
+# B1：禁 reqwest/mdns-sd/tungstenite 直依赖，网络一律经 hermitix-net（Shared 层 path 引用）。
+hermitix-net = { path = "../hermitix-net" }
+# M4-b client 冻结构 base_url()->&Url（net ApiClient::new 同族口径）；R2 域 registry 白名单内。
+url = { workspace = true }
+# M4-b VisionError derive（thiserror 此时才是真消费点）。
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # vision.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例。
