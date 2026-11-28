@@ -833,7 +833,8 @@
       "entity_naming": "Category 实体平铺（201）",
       "error_codes": [
         "400",
-        "401"
+        "401",
+        "500"
       ],
       "auth": "Bearer",
       "pagination": "none",
@@ -845,7 +846,7 @@
         "MED-03"
       ],
       "handler_ref": "MediaEndpoints.java:597-605",
-      "notes": "body name/parent_id。",
+      "notes": "body name/parent_id。**create 无 name 服务端校验**：缺/空 name→category.name NOT NULL 违约→500（NettyHttpServer 兜底，代码路径推证未实采）；400 仅畸形 JSON body（readJson→BAD_REQUEST）——客户端空 name 先行拦截=防呆非契约。",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
