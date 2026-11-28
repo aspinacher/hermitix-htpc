@@ -229,3 +229,12 @@
 - **缺口三条（均如实上报未臆造）**：无 update_photo_ref（enqueue 恒 None，成功后留痕归调用方）；db 行无 file_path/gallery_id 列（UploadSession 内存登记补偿，跨进程重启不可解析行计 unresolved）；服务端无 Range 断点端点（续传=整文件重传+sha256 幂等兜底）。
 - **slideshow 配置自定扩充**：除派工单明示 5 项外工人按 M3 出口 Q7 口径补齐 10 项（loop_on/shuffle_seed/exit_confirm/progress_visible/confirm_range 等），属自定扩充，**app 层接线时收敛请示下**（留证）。
 - **M4 剩项**：GTK app 层后置（九模块→Helix 面板装配；B-16 LOB-27 客户端适配器同批议）；music/book 域待启动。
+
+## M5-a 收官：learn.db 本地缓存层（2026-11-29，commit 0fd6d57/eca854b/1441fc5/f0d8b31；#20+#133 闭环）
+
+- **#20 learn 骨架**（0fd6d57+eca854b）：xtask REQUIRED_FEATURES 7→8（learn 入列；R7 文案+成员数断言 12→13 同步）+workspace members 增 hermitix-learn+11 成员 Cargo.toml 补 `learn = []`+app `learn=["dep:hermitix-learn"]`+full 渠道挂接（standard 基线不动）+新 crate 零依赖骨架+Cargo.lock 同步。
+- **xtask B3 前置**（1441fc5）：SQLX_EXEMPT_MEMBERS 3→4 扩列 LEARN（同 55be996 先例）。**实现栈口径裁决**：03 §4.6 头部「rusqlite bundled 单栈」=db-02 原始目标栈表述，实现态延续 M3-a/M4-a sqlx 两步走，W4+ rusqlite 重写批一次性收敛（同 lobby §4.5 演进注记）；表结构对 sqlx/rusqlite 透明（SQL 文本+列序不变）。
+- **M5-a 交付**（learn-db-worker，磁盘逐符相符）：10 文件 +5204=迁移 0001_init.sql 337 行（03 §4.6 21 表+39 索引逐字，python diff 机校 317/317）+src/db 八文件 3866 行（mod/course/enrollment/assignment/exam/deck/review/outbox）+smoke 817 行；Cargo.toml 增补 sqlx/serde_json+tokio dev-dep。测试 31=27 lib+4 smoke。
+- **关键口径兑现**：全表缓存镜像/本地优先；server_rev/server_updated_at 对账预留禁假值；card ease 整型百分×100（CHECK 130..350）；SM-2 六列本地写、状态派生不落库；review_log 只 INSERT（无 update/delete 函数）；review_outbox batch_id 幂等+8 次死信；lesson_progress.dirty 待推扫描；answer_json 缓存不渲染；list_due 兜底服务端 limit50（D-LEARN-01/02）；表名禁 learn_ 前缀；不建 items 视图/第二 sync_state；全仓储泛型 Executor。
+- **工人自纠+偏差**：16 组 UPSERT 占位配对修复/format! 笔误/list_lessons_by_course 排序口径修正断言（未改 SQL）/Cargo.lock 同步/TXT_NOW 全形式展开。缺口：LMS 18 端点族服务端零端点（13 镜像表 v1 只拉不写）；G10/G13/G04/G15/G14 协议侧缺口。
+- **M5 剩项**：M5-b learn client 层（范本 vision client 三文件，11 路由）；M5-c learn 业务层（卡组/卡片/复习/SM-2 排课+统计+LMS 镜像拉取）；music/book 域；GTK app 层后置。
