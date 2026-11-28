@@ -62,7 +62,7 @@ const DOMAIN_PATH_TARGETS: [&str; 5] = [CORE, NET, CACHE, UI, SETTINGS];
 const INFRA_PATH_TARGETS: [&str; 1] = [CORE];
 const UI_PATH_TARGETS: [&str; 2] = [CORE, NET];
 
-/// R2：域 registry 依赖白名单（29 项）。
+/// R2：域 registry 依赖白名单（30 项）。
 ///
 /// M2 扩列 7 项（02 选型表行 6 两步走裁决 + §2.3 修订行 lobby 七模块拍平面）：
 /// - sqlx：仅限 hermitix-lobby/hermitix-media 两个两步走首发域（藏 trait 域 Db），B3 另有「非首发成员禁 sqlx」把门；W4+ rusqlite 重写后整族删除
@@ -72,7 +72,12 @@ const UI_PATH_TARGETS: [&str; 2] = [CORE, NET];
 /// M2-b/#109 扩列 2 项（07 §7 spec-listed-prong 白名单三步走，仅 dev-dependencies）：
 /// - mockito/tempfile：域成员契约回归 dev-dep（02 选型表行 26 测试栈 + 07 §490 mockito 纪律）；
 ///   两项早已在 R3 INFRA_REGISTRY_OK 32 项内（net 契约回归同款依赖，M1 已评审）
-const DOMAIN_REGISTRY_OK: [&str; 29] = [
+///
+/// M4-c 扩列 1 项（07 §7 三步走，target='cfg(windows)' 限）：
+/// - windows：vision HEIC 转码 WIC COM（VIS-15 三级回退本地半；spec=legacy VIS-15 详设
+///   +旧 heic_preview.rs 实证；评审=WIC 为 Windows HEIC 解码唯一途径、无 in-registry 替代；
+///   域成员须以 target 门引入，xtask B1 不受影响——net 仍是网络库唯一持有者）
+const DOMAIN_REGISTRY_OK: [&str; 30] = [
     "gtk4",
     "libadwaita",
     "glib",
@@ -102,6 +107,7 @@ const DOMAIN_REGISTRY_OK: [&str; 29] = [
     "zip",
     "mockito",
     "tempfile",
+    "windows",
 ];
 
 /// R3：net/cache/ui/settings 的 registry 依赖白名单（32 项）。
@@ -513,7 +519,7 @@ pub fn rule_reports(members: &[Member]) -> Vec<RuleReport> {
         ("R1", "域间零依赖边", rule_r1),
         (
             "R2",
-            "域依赖白名单（path 仅 Shared / registry 29 项）",
+            "域依赖白名单（path 仅 Shared / registry 30 项）",
             rule_r2,
         ),
         (

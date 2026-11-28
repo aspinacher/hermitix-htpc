@@ -31,6 +31,16 @@ hermitix-net = { path = "../hermitix-net" }
 url = { workspace = true }
 # M4-b VisionError derive（thiserror 此时才是真消费点）。
 thiserror = { workspace = true }
+# M4-c 业务七模块依赖面（主理人预置，仿 M3-b 模式；R2 域 registry 白名单内）：
+# - tokio：upload 队列退避重试（time）+本机文件读取（fs）+业务层异步编排（同 media 业务层口径）。
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time", "fs"] }
+# - uuid：vision_uploads.id 本域 UUID（客户端生成不同步，0001_init.sql 实证）。
+uuid = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+# M4-c heic 模块（VIS-15：WIC COM HEIC 解码→JPEG 重编码，仅 Windows 目标；
+# 07 §7 三步走白名单扩列 DOMAIN_REGISTRY_OK 29→30=windows；非 win 目标零编译）。
+windows = { workspace = true }
 
 [dev-dependencies]
 # vision.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例。

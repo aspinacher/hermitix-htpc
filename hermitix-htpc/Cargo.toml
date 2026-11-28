@@ -69,6 +69,10 @@ sha2 = "0.10"
 # dev-dependencies 池（07 §7：mockito/tempfile 落 Shared 成员 dev-dep，xtask R1/R2/R3 机校口径内）
 mockito = { version = "1.2" }
 tempfile = "3"
+# M4-c vision HEIC 转码（VIS-15：WIC COM，仅 Windows 目标；07 §7 白名单三步走：
+# spec=legacy VIS-15 详设「服务端转换→本地 WIC→提示」三级回退+旧 heic_preview.rs 实证；
+# 评审=WIC 为 Windows 平台 HEIC 解码唯一途径、无 in-registry 替代；DOMAIN_REGISTRY_OK 29→30）
+windows = { version = "0.58", features = ["Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Memory"] }
 
 [profile.release]
 strip = true
