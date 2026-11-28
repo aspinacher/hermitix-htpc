@@ -47,18 +47,33 @@ pub enum AuthMode {
     None,
 }
 
-/// 请求七字段（04 §6.1）。
+/// 请求字段（04 §6.1 七字段 + 上传链路两扩展：query 传参与裸字节体）。
 #[derive(Debug, Clone)]
 pub struct RequestOpts {
     pub method: Method,
     /// 以 `/` 开头的路径（如 `/api/auth/login`）。
     pub path: String,
     pub body: Option<Value>,
+    /// query 参数（上传链路 query 传参口径实测：media upload 的
+    /// `object_key/title/content_type`、vision 的 `filename`、books 的
+    /// `title/author/format`；URL 自动编码，QueryToken 的 `token=` 尾部追加）。
+    pub query: Vec<(String, String)>,
+    /// 裸字节体（Content-Type 由调用方给，如 `application/octet-stream`）：
+    /// 上传链路用。与 JSON `body` 互斥——同给时 **raw 优先**（send_once 分支序）。
+    pub raw_body: Option<RawBody>,
     pub auth: AuthMode,
     pub idempotency_key: Option<String>,
     /// true=流式：禁 total 超时、跳过信封解析，返回原始 `Response`。
     pub stream: bool,
     pub queue: Queue,
+}
+
+/// 裸字节请求体（04 §2.1 逐端点例外=VISION-05 裸字节同构；media upload
+/// 03/04 实测 query 传参 + raw octet-stream body，**非 multipart**）。
+#[derive(Debug, Clone)]
+pub struct RawBody {
+    pub bytes: Vec<u8>,
+    pub content_type: String,
 }
 
 impl RequestOpts {
@@ -67,6 +82,8 @@ impl RequestOpts {
             method,
             path: path.into(),
             body: None,
+            query: Vec::new(),
+            raw_body: None,
             auth: AuthMode::Bearer,
             idempotency_key: None,
             stream: false,
@@ -76,6 +93,21 @@ impl RequestOpts {
 
     pub fn body(mut self, body: Value) -> Self {
         self.body = Some(body);
+        self
+    }
+
+    /// 追加 query 参数（可链式多次；键值均自动 URL 编码）。
+    pub fn query(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.query.push((key.into(), value.into()));
+        self
+    }
+
+    /// 裸字节体（与 JSON body 互斥；同给时 raw 优先）。
+    pub fn raw_body(mut self, bytes: Vec<u8>, content_type: impl Into<String>) -> Self {
+        self.raw_body = Some(RawBody {
+            bytes,
+            content_type: content_type.into(),
+        });
         self
     }
 
@@ -200,7 +232,12 @@ impl ApiClient {
         let url = self.build_url(opts).await?;
         let mut req = self.http.request(opts.method.clone(), url);
         req = self.inject_auth(req, opts).await;
-        if let Some(body) = &opts.body {
+        if let Some(raw) = &opts.raw_body {
+            // raw 优先：裸字节体走显式 Content-Type，不经 serde_json 序列化。
+            req = req
+                .header(reqwest::header::CONTENT_TYPE, raw.content_type.as_str())
+                .body(raw.bytes.clone());
+        } else if let Some(body) = &opts.body {
             req = req.json(body);
         }
         if let Some(key) = &opts.idempotency_key {
@@ -241,16 +278,28 @@ impl ApiClient {
         result
     }
 
-    /// URL 拼装：base.join(path)，QueryToken 模式拼 `?token=`（04 §2.5）。
+    /// URL 拼装：base.join(path)，opts.query 追加（上传链路 query 传参），
+    /// QueryToken 模式拼 `?token=`（04 §2.5，mpv proxy_url 直链）。
+    /// 注意：无 query/无 token 时**不触碰 query 序列化器**——url crate 一旦
+    /// 进入 query_pairs_mut 即置 query=Some("")，URL 会带尾 `?` 改变
+    /// path_and_query 语义（mockito/mDNS 探测等整路径匹配场景回归）。
     async fn build_url(&self, opts: &RequestOpts) -> Result<Url, NetError> {
         let mut url = self
             .base_url
             .join(&opts.path)
             .map_err(|_| NetError::Validation(format!("路径非法: {}", opts.path)))?;
-        if opts.auth == AuthMode::QueryToken {
-            let access = self.tokens.snapshot().await.access.clone();
-            if let Some(token) = access {
-                url.query_pairs_mut().append_pair("token", &token);
+        let token = if opts.auth == AuthMode::QueryToken {
+            self.tokens.snapshot().await.access.clone()
+        } else {
+            None
+        };
+        if !opts.query.is_empty() || token.is_some() {
+            let mut pairs = url.query_pairs_mut();
+            for (k, v) in &opts.query {
+                pairs.append_pair(k, v);
+            }
+            if let Some(token) = token {
+                pairs.append_pair("token", &token);
             }
         }
         Ok(url)
@@ -319,6 +368,41 @@ impl ApiClient {
             .unwrap_or(1800);
         self.tokens.apply(access, refresh, expires_in, None).await;
         Ok(())
+    }
+
+    /// presign 直传 PUT（04 §4.1 media upload-url 回包 `url`；S3 对象存储直传）。
+    /// **不经信封/鉴权/限流**（预签 URL 自带权限与时效）；total 放宽 3600s
+    /// 适配大文件。2xx=Ok；非 2xx 按状态分类（403=签名过期/无权）。
+    pub async fn put_presigned(
+        &self,
+        url: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<(), NetError> {
+        let started = Instant::now();
+        let parsed: Url = url
+            .parse()
+            .map_err(|_| NetError::Validation(format!("presign URL 非法: {url}")))?;
+        let resp = self
+            .http
+            .request(Method::PUT, parsed)
+            .header(reqwest::header::CONTENT_TYPE, content_type)
+            .body(bytes)
+            .timeout(Duration::from_secs(3600))
+            .send()
+            .await
+            .map_err(map_send_error)?;
+        let status = resp.status().as_u16();
+        // 排空响应体保连接复用（S3 回包体无业务语义）。
+        drop(resp.bytes().await.map_err(map_send_error)?);
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        if (200..300).contains(&status) {
+            tracing::debug!(status, elapsed_ms, "net presign PUT 成功");
+            Ok(())
+        } else {
+            tracing::warn!(status, elapsed_ms, "net presign PUT 失败");
+            Err(classify_status(status))
+        }
     }
 }
 
@@ -493,5 +577,50 @@ mod tests {
         let body = br#"{"code":"INTERNAL","message":"boom","traceId":"t_9f2c"}"#;
         assert_eq!(extract_trace_id(body).as_deref(), Some("t_9f2c"));
         assert_eq!(extract_trace_id(b"not json"), None);
+    }
+
+    #[test]
+    fn raw_body_builder_and_query_pairs() {
+        let opts = RequestOpts::new(Method::POST, "/api/media/upload", Queue::Background)
+            .query("object_key", "media/space in name.mp4")
+            .query("title", " Wonders ")
+            .raw_body(vec![1u8, 2, 3], "application/octet-stream");
+        assert_eq!(opts.query.len(), 2);
+        assert_eq!(opts.query[0].0, "object_key");
+        assert_eq!(opts.query[0].1, "media/space in name.mp4");
+        let raw = opts.raw_body.as_ref().expect("raw body 应已设置");
+        assert_eq!(raw.content_type, "application/octet-stream");
+        assert_eq!(raw.bytes, vec![1, 2, 3]);
+        // 与 JSON body 互斥由 send_once 分支序保证（raw 优先）；builder 层不拦截同置。
+        let both = RequestOpts::new(Method::POST, "/api/media/upload", Queue::Background)
+            .body(serde_json::json!({"unused": true}))
+            .raw_body(vec![9], "text/plain");
+        assert!(both.raw_body.is_some() && both.body.is_some());
+    }
+
+    #[tokio::test]
+    async fn build_url_appends_query_and_query_token() {
+        // base.join(path) + query 编码 + QueryToken 尾部 token=（上传/直链双口径）。
+        let tokens = Arc::new(TokenStore::new());
+        tokens.apply("jwt-3".into(), None, 1800, None).await;
+        let limiter = Arc::new(DomainLimiter::new());
+        let client = ApiClient::new(
+            "http://127.0.0.1:9".parse().expect("url"),
+            Arc::clone(&tokens),
+            limiter,
+        );
+        let opts = RequestOpts::new(Method::POST, "/api/media/upload", Queue::Background)
+            .query("object_key", "media/a b.mp4")
+            .query("content_type", "video/mp4")
+            .auth(AuthMode::QueryToken);
+        let url = client.build_url(&opts).await.expect("build_url");
+        let pairs: Vec<(String, String)> = url
+            .query_pairs()
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
+        assert!(pairs.contains(&("object_key".into(), "media/a b.mp4".into())));
+        assert!(pairs.contains(&("content_type".into(), "video/mp4".into())));
+        assert!(pairs.contains(&("token".into(), "jwt-3".into())));
+        assert_eq!(url.path(), "/api/media/upload");
     }
 }

@@ -1,5 +1,19 @@
-//! hermitix-media（M3-a：db 缓存层已落地；业务/client 归 M3-b，R1/R2 依赖白名单由 xtask conflicts 把关）。
+//! hermitix-media（M3-a：db 缓存层已落地；M3-b：业务七模块 + client 收敛进行中，
+//! R1/R2 依赖白名单由 xtask conflicts 把关）。
+//!
+//! M3-b 模块图（布局稿 §4.1 media；19 端点契约源=04 §4.1 media 组）：
+//! - `client`：AuthAdapter（Raw 信封）+ pair/login + mDNS 薄化（范本 lobby client）
+//! - `library`/`detail`/`history`：读侧（列表分页 / 详情 / 观看记录 limit 制）
+//! - `player`/`transcode`/`downloads`/`guard`：执行侧（mpv 外挂 / 转码 / 下载 / AudioExclusive 插桩）
 
+pub mod client;
 pub mod db;
+pub mod detail;
+pub mod downloads;
+pub mod guard;
+pub mod history;
+pub mod library;
+pub mod player;
+pub mod transcode;
 
 pub const CRATE_NAME: &str = "hermitix-media";

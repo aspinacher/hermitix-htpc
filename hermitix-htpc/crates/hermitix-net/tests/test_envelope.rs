@@ -12,6 +12,9 @@
 //! - 401 单飞：Raw 401 → Auth 队列 refresh → 原请求重试一次成功（同令牌快照变更可见）
 //! - 401 单飞（Host 语义）：200+UNAUTHORIZED → refresh → 重试成功
 //! - 单飞刷新失败：refresh 401 → 清 access/refresh 保留 remember + RefreshFailed
+//! - 媒体上传链路：POST /api/media/upload query 传参 + raw octet-stream body
+//!   （201 Raw 平铺回实体；body 与 query 逐项 mockito 匹配）
+//! - presign 直传 PUT：2xx=Ok（无令牌也传，签名自带权限）/ 403=Forbidden
 
 use std::sync::Arc;
 
@@ -434,4 +437,88 @@ async fn user_info_serde_matches_camelcase_payload() {
     assert_eq!(user.roles, vec!["kid".to_string()]);
     let value: Value = serde_json::to_value(&user).unwrap();
     assert_eq!(value["userId"], "u_7");
+}
+
+// ---------- 上传链路（raw body + query 传参 + presign 直传 PUT） ----------
+
+#[tokio::test]
+async fn media_upload_sends_query_and_octet_stream() {
+    let mut server = mockito::Server::new_async().await;
+    let m = server
+        .mock("POST", "/api/media/upload")
+        .match_query(mockito::Matcher::AllOf(vec![
+            mockito::Matcher::UrlEncoded("object_key".into(), "media/m_9.mp4".into()),
+            mockito::Matcher::UrlEncoded("title".into(), "Wonders".into()),
+            mockito::Matcher::UrlEncoded("content_type".into(), "video/mp4".into()),
+        ]))
+        .match_header("content-type", "application/octet-stream")
+        .match_body(b"\x00\x01BINARY-MKV".to_vec())
+        .with_status(201)
+        .with_header("content-type", "application/json")
+        .with_body(r#"{"id":"m_9","title":"Wonders","type":"movie","fileSize":1048576}"#)
+        .create_async()
+        .await;
+
+    let tokens = Arc::new(TokenStore::new());
+    tokens
+        .apply("jwt".into(), Some("r".into()), 1800, None)
+        .await;
+    let client = make_client(&server.url(), tokens).await;
+    let data = client
+        .request(
+            RequestOpts::new(Method::POST, "/api/media/upload", Queue::Background)
+                .query("object_key", "media/m_9.mp4")
+                .query("title", "Wonders")
+                .query("content_type", "video/mp4")
+                .raw_body(b"\x00\x01BINARY-MKV".to_vec(), "application/octet-stream"),
+        )
+        .await
+        .expect("上传应成功并平铺回实体");
+    assert_eq!(data["id"], "m_9");
+    assert_eq!(data["type"], "movie");
+    m.assert_async().await;
+}
+
+#[tokio::test]
+async fn presign_put_success_and_forbidden() {
+    let mut server = mockito::Server::new_async().await;
+    let ok = server
+        .mock("PUT", "/presigned/put/m_9")
+        .match_query(mockito::Matcher::Any)
+        .match_header("content-type", "video/mp4")
+        .match_body(b"\x00\x01BINARY-MKV".to_vec())
+        .with_status(200)
+        .create_async()
+        .await;
+    let denied = server
+        .mock("PUT", "/presigned/put/expired")
+        .match_query(mockito::Matcher::Any)
+        .with_status(403)
+        .with_body("<Error>Request has expired</Error>")
+        .create_async()
+        .await;
+
+    // 令牌为空：presign URL 自带权限，不经鉴权注入（net 出口设计验证）。
+    let tokens = Arc::new(TokenStore::new());
+    let client = make_client(&server.url(), tokens).await;
+
+    client
+        .put_presigned(
+            &format!("{}/presigned/put/m_9?sig=abc", server.url()),
+            b"\x00\x01BINARY-MKV".to_vec(),
+            "video/mp4",
+        )
+        .await
+        .expect("presign PUT 2xx 应 Ok");
+    let e = client
+        .put_presigned(
+            &format!("{}/presigned/put/expired?sig=old", server.url()),
+            Vec::new(),
+            "video/mp4",
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(e, NetError::Forbidden);
+    ok.assert_async().await;
+    denied.assert_async().await;
 }

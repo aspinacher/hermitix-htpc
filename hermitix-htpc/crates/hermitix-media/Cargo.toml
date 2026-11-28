@@ -23,6 +23,9 @@ headless = []
 sqlx = { workspace = true }
 # M3 网络通道：B1 禁 reqwest/mdns-sd/tungstenite 直依赖，一律经 hermitix-net。
 hermitix-net = { path = "../hermitix-net" }
+# M3 Guard 仲裁（02 §5.1/02-529）：media guard.rs 持 AudioExclusive 插桩点走 core::guard；
+# R2 域 path 白名单 [core/net/cache/ui/settings] 内。
+hermitix-core = { path = "../hermitix-core" }
 # media 拍平/绿地依赖面：core=DTO/redact（旧 pc-windows 客户端 api/auth 归一）、library=本地扫描
 # walkdir、downloads=sha2 完整性核验；本地 SQLite 全缓存化（14:26 裁决，服务端 MySQL+S3 为真相）。
 serde = { workspace = true }
@@ -30,7 +33,8 @@ serde_json = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time", "fs"] }
+# process=外挂 mpv 子进程（02 选型表行 15 沿用既有资产）。
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time", "fs", "process"] }
 walkdir = { workspace = true }
 sha2 = { workspace = true }
 
