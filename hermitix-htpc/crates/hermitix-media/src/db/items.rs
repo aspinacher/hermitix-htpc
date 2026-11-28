@@ -3,7 +3,7 @@
 //! 是唯一「服务端→客户端」反向冗余列（真相=meta.playback_progress，M3-b 播放器消费）。
 
 /// media_items 全列投影行（created_at/updated_at 由 DB DEFAULT TXT_NOW 生成）。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct MediaItemRow {
     pub id: String,
     pub title: String,
@@ -131,6 +131,22 @@ where
     Ok(rows)
 }
 
+/// 全列回读（单 id）：「读原行→改字段→refresh_items 回写」流程的取行口
+/// （soft-delete / rename / 分类改派）。不存在返 Ok(None)。
+pub async fn get_item<'e, E>(executor: E, id: &str) -> Result<Option<MediaItemRow>, sqlx::Error>
+where
+    E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    const SQL: &str = "SELECT id, title, title_raw, object_key, category_id, library_id, \
+         file_size, duration, width, height, format, cover_thumb_id, \
+         watched, last_position, rating, deleted FROM media_items WHERE id = ?";
+    let row: Option<MediaItemRow> = sqlx::query_as(SQL)
+        .bind(id)
+        .fetch_optional(executor)
+        .await?;
+    Ok(row)
+}
+
 /// 播放进度反写（唯一「服务端→客户端」反向冗余列）。
 /// 真相=meta.playback_progress（服务端 meta 域）；本列只为列表首帧免 JOIN 的展示冗余。
 pub async fn write_local_progress<'e, E>(
@@ -231,6 +247,17 @@ mod tests {
         let limited = list_first_frame(&pool, None, 1).await.unwrap();
         assert_eq!(limited.len(), 1);
         assert_eq!(limited[0].id, "m1");
+    }
+
+    /// get_item 全列回读往返：写→读全字段一致；不存在返 None。
+    #[tokio::test]
+    async fn get_item_roundtrip_and_missing() {
+        let pool = pool().await;
+        let row = sample("m1", "Alpha", Some(2), false);
+        refresh_items(&pool, &[row.clone()]).await.unwrap();
+        let read = get_item(&pool, "m1").await.unwrap().expect("应读到");
+        assert_eq!(read, row, "全列回读应与写入行一致");
+        assert!(get_item(&pool, "nope").await.unwrap().is_none());
     }
 
     /// write_local_progress 往返：watched/last_position 落库可读回。
