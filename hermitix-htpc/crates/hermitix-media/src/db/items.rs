@@ -254,7 +254,9 @@ mod tests {
     async fn get_item_roundtrip_and_missing() {
         let pool = pool().await;
         let row = sample("m1", "Alpha", Some(2), false);
-        refresh_items(&pool, &[row.clone()]).await.unwrap();
+        refresh_items(&pool, std::slice::from_ref(&row))
+            .await
+            .unwrap();
         let read = get_item(&pool, "m1").await.unwrap().expect("应读到");
         assert_eq!(read, row, "全列回读应与写入行一致");
         assert!(get_item(&pool, "nope").await.unwrap().is_none());
