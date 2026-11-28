@@ -18,3 +18,12 @@ office = []
 headless = []
 
 [dependencies]
+# M2 lobby 两步走首发（02 选型表行 6）：sqlx 藏 trait LobbyDb，W4+ rusqlite 重写后删除；
+# xtask B3「sqlx 仅 lobby 例外」+ R2 域白名单 27 项（M2 扩列）机校口径内。
+sqlx = { workspace = true }
+serde = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+# 5 个红线测试（原 hermit-db tests）为 #[tokio::test] 异步用例
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

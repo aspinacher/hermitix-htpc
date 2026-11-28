@@ -58,8 +58,13 @@ const DOMAIN_PATH_TARGETS: [&str; 5] = [CORE, NET, CACHE, UI, SETTINGS];
 const INFRA_PATH_TARGETS: [&str; 1] = [CORE];
 const UI_PATH_TARGETS: [&str; 2] = [CORE, NET];
 
-/// R2：域 registry 依赖白名单（20 项）。
-const DOMAIN_REGISTRY_OK: [&str; 20] = [
+/// R2：域 registry 依赖白名单（27 项）。
+///
+/// M2 扩列 7 项（02 选型表行 6 两步走裁决 + §2.3 修订行 lobby 七模块拍平面）：
+/// - sqlx：仅限 hermitix-lobby 域内首发实现（藏 trait LobbyDb），B3 另有「非 lobby 成员禁 sqlx」把门；W4+ rusqlite 重写后整族删除
+/// - tokio/sha2/sysinfo/walkdir/crc32fast/zip：lobby 拍平迁入依赖面（旧 hermit-* 九 crate 去重后余项）
+/// - reqwest/mdns-sd/tungstenite 按 B1 禁直接依赖，一律经 hermitix-net
+const DOMAIN_REGISTRY_OK: [&str; 27] = [
     "gtk4",
     "libadwaita",
     "glib",
@@ -80,6 +85,13 @@ const DOMAIN_REGISTRY_OK: [&str; 20] = [
     "dirs",
     "toml",
     "clap",
+    "sqlx",
+    "tokio",
+    "sha2",
+    "sysinfo",
+    "walkdir",
+    "crc32fast",
+    "zip",
 ];
 
 /// R3：net/cache/ui/settings 的 registry 依赖白名单（32 项）。
@@ -486,7 +498,7 @@ pub fn rule_reports(members: &[Member]) -> Vec<RuleReport> {
         ("R1", "域间零依赖边", rule_r1),
         (
             "R2",
-            "域依赖白名单（path 仅 Shared / registry 20 项）",
+            "域依赖白名单（path 仅 Shared / registry 27 项）",
             rule_r2,
         ),
         (
