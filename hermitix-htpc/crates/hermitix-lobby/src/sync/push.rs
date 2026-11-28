@@ -56,8 +56,10 @@ pub async fn push_game_profile(
     .map(|_| ())
     .map_err(|e| format!("game write: {e}"))?;
 
+    // 基串不带收尾 '}'：可选字段（summary/release_date/cover_url/rating）随后 append，
+    // 末尾统一 push('}')（#109 修正：基串曾多一个 }}，可选字段被拼到闭合括号外 → 非法 JSON）。
     let mut payload = format!(
-        "{{\"id\":\"{}\",\"title\":\"{}\",\"normalizedTitle\":\"{}\",\"version\":{}}}",
+        "{{\"id\":\"{}\",\"title\":\"{}\",\"normalized_title\":\"{}\",\"version\":{}",
         json_esc(game_id),
         json_esc(title),
         json_esc(&normalized),
@@ -67,10 +69,10 @@ pub async fn push_game_profile(
         payload.push_str(&format!(",\"summary\":\"{}\"", json_esc(s)));
     }
     if let Some(d) = release_date.filter(|s| !s.is_empty()) {
-        payload.push_str(&format!(",\"releaseDate\":\"{}\"", json_esc(d)));
+        payload.push_str(&format!(",\"release_date\":\"{}\"", json_esc(d)));
     }
     if let Some(u) = cover_url.filter(|s| !s.is_empty()) {
-        payload.push_str(&format!(",\"coverUrl\":\"{}\"", json_esc(u)));
+        payload.push_str(&format!(",\"cover_url\":\"{}\"", json_esc(u)));
     }
     if let Some(r) = rating {
         payload.push_str(&format!(",\"rating\":{r}"));
@@ -78,7 +80,7 @@ pub async fn push_game_profile(
     payload.push('}');
     enqueue(
         pool,
-        "games",
+        "game",
         game_id,
         "upsert",
         Some(&payload),
@@ -90,7 +92,7 @@ pub async fn push_game_profile(
 }
 
 /// P5 game_tags 关联：本地集合写入（复用 games_ui::set_game_tags 事务）+ 差量入队。
-/// 新增 → upsert、移除 → delete，payload 均带 {gameId, tagId}（服务端按 payload 定位复合键）。
+/// 新增 → upsert、移除 → delete，payload 均带 {game_id, tag_id}（服务端按 payload 定位复合键）。
 /// 前置条件：该游戏已通过 games upsert 上传（服务端 game_tags 有 FK）。
 pub async fn push_game_tags_set(
     pool: &SqlitePool,
@@ -113,13 +115,13 @@ pub async fn push_game_tags_set(
     for tid in tag_ids {
         if !before.contains(tid.as_str()) {
             let payload = format!(
-                "{{\"gameId\":\"{}\",\"tagId\":\"{}\"}}",
+                "{{\"game_id\":\"{}\",\"tag_id\":\"{}\"}}",
                 json_esc(game_id),
                 json_esc(tid)
             );
             enqueue(
                 pool,
-                "game_tags",
+                "game_tag",
                 &uuid::Uuid::new_v4().to_string(),
                 "upsert",
                 Some(&payload),
@@ -133,13 +135,13 @@ pub async fn push_game_tags_set(
     for tid in &before {
         if !after.contains(tid) {
             let payload = format!(
-                "{{\"gameId\":\"{}\",\"tagId\":\"{}\"}}",
+                "{{\"game_id\":\"{}\",\"tag_id\":\"{}\"}}",
                 json_esc(game_id),
                 json_esc(tid)
             );
             enqueue(
                 pool,
-                "game_tags",
+                "game_tag",
                 &uuid::Uuid::new_v4().to_string(),
                 "delete",
                 Some(&payload),
@@ -164,7 +166,7 @@ fn profile_payload(
 ) -> String {
     let (os, arch) = local_platform();
     format!(
-        "{{\"id\":\"{}\",\"name\":\"{}\",\"systemName\":\"{}\",\"os\":\"{}\",\"arch\":\"{}\",\"executablePath\":\"{}\",\"argsTemplate\":\"{}\",\"romExtensions\":\"{}\",\"launchMode\":\"{}\"}}",
+        "{{\"id\":\"{}\",\"name\":\"{}\",\"system_name\":\"{}\",\"os\":\"{}\",\"arch\":\"{}\",\"executable_path\":\"{}\",\"args_template\":\"{}\",\"rom_extensions\":\"{}\",\"launch_mode\":\"{}\"}}",
         json_esc(id),
         json_esc(name),
         json_esc(system_name),
@@ -212,7 +214,7 @@ pub async fn push_profile_create(
     );
     enqueue(
         pool,
-        "emulator_profiles",
+        "emulator_profile",
         &id,
         "upsert",
         Some(&payload),
@@ -279,7 +281,7 @@ pub async fn push_profile_update(
     );
     enqueue(
         pool,
-        "emulator_profiles",
+        "emulator_profile",
         id,
         "upsert",
         Some(&payload),
@@ -303,7 +305,7 @@ pub async fn push_profile_delete(pool: &SqlitePool, id: &str) -> Result<(), Stri
     let next = cur.map(|(v,)| v).unwrap_or(0) + 1;
     enqueue(
         pool,
-        "emulator_profiles",
+        "emulator_profile",
         id,
         "delete",
         None,
