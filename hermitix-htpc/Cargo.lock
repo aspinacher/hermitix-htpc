@@ -663,6 +663,7 @@ dependencies = [
  "hermitix-book",
  "hermitix-cache",
  "hermitix-core",
+ "hermitix-learn",
  "hermitix-lobby",
  "hermitix-media",
  "hermitix-music",
@@ -683,6 +684,10 @@ version = "0.1.0"
 
 [[package]]
 name = "hermitix-core"
+version = "0.1.0"
+
+[[package]]
+name = "hermitix-learn"
 version = "0.1.0"
 
 [[package]]
