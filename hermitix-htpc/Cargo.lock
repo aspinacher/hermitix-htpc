@@ -690,9 +690,13 @@ version = "0.1.0"
 name = "hermitix-learn"
 version = "0.1.0"
 dependencies = [
+ "hermitix-net",
+ "serde",
  "serde_json",
  "sqlx",
+ "thiserror 1.0.69",
  "tokio",
+ "url",
 ]
 
 [[package]]

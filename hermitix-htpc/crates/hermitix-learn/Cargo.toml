@@ -20,11 +20,23 @@ headless = []
 
 [dependencies]
 
+# M5-b client 层：网络一律经 hermitix-net 门面（B1 禁 reqwest/mdns-sd/tungstenite
+# 直依赖，Shared 层 path 引用；R2 域 registry 白名单内，media/vision 已实证）。
+hermitix-net = { path = "../hermitix-net" }
+# M5-b auth 四线 Wire（UserWire/TokenPayloadWire/PairRequestWire/PairPollWire）的
+# serde derive：camelCase rename_all + 关键字段 snake_case 混排钉死（真消费点；
+# 全 workspace=true，R2 registry 白名单内）。
+serde = { workspace = true }
+# M5-b client 冻结构 base_url()->&Url（net ApiClient::new 同族口径）；R2 域白名单内。
+url = { workspace = true }
+# M5-b LearnError derive（thiserror 此时才是真消费点）。
+thiserror = { workspace = true }
+
 # M5-a learn.db 本地缓存层（03 卷 §4.6 定稿；绿地施工，同 vision M4-a 范式）。
 # xtask B3「sqlx 仅 lobby/media/vision/learn 首发例外」已扩列 LEARN（commit 1441fc5，SQLX_EXEMPT_MEMBERS 实证）；
 # R2 域 registry 白名单机校内。
 sqlx = { workspace = true }
-# payload JSON 边界校验（question options_json/answer_json、answer response_json、card tags_json；
+# payload JSON 边界校验（question options_json/answer_json、answer response_json、card tags_json;
 # DTO/序列化面；全 workspace=true，R2 registry 白名单内）。
 serde_json = { workspace = true }
 
