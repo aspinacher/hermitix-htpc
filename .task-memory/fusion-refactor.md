@@ -238,3 +238,12 @@
 - **关键口径兑现**：全表缓存镜像/本地优先；server_rev/server_updated_at 对账预留禁假值；card ease 整型百分×100（CHECK 130..350）；SM-2 六列本地写、状态派生不落库；review_log 只 INSERT（无 update/delete 函数）；review_outbox batch_id 幂等+8 次死信；lesson_progress.dirty 待推扫描；answer_json 缓存不渲染；list_due 兜底服务端 limit50（D-LEARN-01/02）；表名禁 learn_ 前缀；不建 items 视图/第二 sync_state；全仓储泛型 Executor。
 - **工人自纠+偏差**：16 组 UPSERT 占位配对修复/format! 笔误/list_lessons_by_course 排序口径修正断言（未改 SQL）/Cargo.lock 同步/TXT_NOW 全形式展开。缺口：LMS 18 端点族服务端零端点（13 镜像表 v1 只拉不写）；G10/G13/G04/G15/G14 协议侧缺口。
 - **M5 剩项**：M5-b learn client 层（范本 vision client 三文件，11 路由）；M5-c learn 业务层（卡组/卡片/复习/SM-2 排课+统计+LMS 镜像拉取）；music/book 域；GTK app 层后置。
+
+## M5-b 收官：learn client 层（2026-11-29，commit 0cc3e2f；#138 闭环）
+
+- **M5-b 交付**（learn-client-worker，磁盘逐符相符）：6 文件 +1192/-2=src/client/ 三文件（mod 479/auth 345/discovery 341）+lib.rs（pub mod client）+Cargo.toml（+hermitix-net path/serde/url/thiserror）+Cargo.lock。范本 vision M4-b 三文件同构迁移。
+- **门面口径**：LearnError 九变体+net_to_learn 全 15 变体映射（Gone 410→Validation、UnknownEntity→Validation）；五动词 get/get_query/post_json/put_json/delete_req（双形态 204 无体→None/有体→Some）；**禁实现** post_raw/post_raw_query/stream_get/put_presigned（learn 零上传/裸字节/presign 端点，vision 禁制项继承）；connect URL 归一 B-11 47850。
+- **契约事实（学习领域/契约盘点.md 11 路由）**：全 Host 信封全 Bearer；decks/cards PUT 回非实体包（{id,name}/{id,updated:true} D-LEARN-03）；DELETE decks/{id}+cards/{id}=204 无体（唯二 None 路径）；分页=全量或服务端硬编码（review limit50 无游标、stats days=7）；auth 四线 Wire 与 vision 逐字同构（/api/auth/* 全域共享、pair TTL 60s）。
+- **偏差 1 条判合理**：serde 增补=必要修正（M5-a 仅 serde_json，auth Wire derive 无 serde 不可编译；R2 白名单内）。缺口：D-LEARN-01/03/04、T-LEARN-05、LMS 18 端点族服务端零端点（归 M5-c/服务端 P0）；s15 gate DOMAINS 未登记 learn=冻结期事项。
+- **出口判据**：hermitix-learn 53/53（49 lib=27 db+5 mod+8 auth+9 discovery，+4 smoke）、fmt clean、clippy 0、xtask 10-10。
+- **M5 剩项**：M5-c learn 业务层（卡组/卡片/复习 SM-2 排课+统计；LMS 镜像拉取；写路由非实体包双形态 DTO+本地乐观更新+outbox batch_id 幂等）；music/book 域；GTK app 层后置。
