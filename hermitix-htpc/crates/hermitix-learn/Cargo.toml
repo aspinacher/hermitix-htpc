@@ -19,3 +19,15 @@ learn = []
 headless = []
 
 [dependencies]
+
+# M5-a learn.db 本地缓存层（03 卷 §4.6 定稿；绿地施工，同 vision M4-a 范式）。
+# xtask B3「sqlx 仅 lobby/media/vision/learn 首发例外」已扩列 LEARN（commit 1441fc5，SQLX_EXEMPT_MEMBERS 实证）；
+# R2 域 registry 白名单机校内。
+sqlx = { workspace = true }
+# payload JSON 边界校验（question options_json/answer_json、answer response_json、card tags_json；
+# DTO/序列化面；全 workspace=true，R2 registry 白名单内）。
+serde_json = { workspace = true }
+
+[dev-dependencies]
+# learn.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例（同 vision/media 口径）。
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

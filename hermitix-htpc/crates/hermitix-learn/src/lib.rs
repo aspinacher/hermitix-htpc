@@ -7,5 +7,12 @@
 //! 插件 11 路由（LearnEndpoints.java:42-56，SM-2 四档，三表 MySQL-only）；缺口=卡片
 //! 媒体/共享/分页/limit50 硬编码/days7 硬编码（走 04 §1.5 降级矩阵）。
 //! 设计稿=docs/交付方案/领域细分/学习领域/（功能点与场景设计 v1.1 + 领域模型与契约缺口）。
+//!
+//! db（M5-a）：learn.db 本地缓存层绿地落地（03 卷 §4.6 迁移 0010，照 vision M4-a 同款范式）。
+//! 19 张业务表 + sync_outbox + schema_version=21 表；LMS 13 表只拉不写（T-LEARN-05）、
+//! v1 可写面=记忆卡族 + review 链；全仓储泛型 sqlx::Executor 兑现 P1 同库同事务。
+//! db 层不调网络（契约基线仅约束仓储形态承接）；client/业务层归后续里程碑。
 
 pub const CRATE_NAME: &str = "hermitix-learn";
+
+pub mod db;

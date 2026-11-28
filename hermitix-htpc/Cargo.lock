@@ -689,6 +689,11 @@ version = "0.1.0"
 [[package]]
 name = "hermitix-learn"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sqlx",
+ "tokio",
+]
 
 [[package]]
 name = "hermitix-lobby"
