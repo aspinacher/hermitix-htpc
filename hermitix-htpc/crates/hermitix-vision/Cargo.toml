@@ -18,3 +18,15 @@ office = []
 headless = []
 
 [dependencies]
+# M4-a vision.db 本地缓存层（14:26 裁决：本地 SQLite 全缓存化，服务端 MySQL+S3=真相）。
+# xtask B3「sqlx 仅 lobby/media/vision 首发例外」（commit 55be996 预置 VISION 豁免）+ R2 域白名单机校内。
+sqlx = { workspace = true }
+# vision 拍平/绿地依赖面：DTO/序列化与错误类型（全 workspace=true，R2 registry 白名单内）。
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+# B1：禁 reqwest/mdns-sd/tungstenite 直依赖，网络一律经 hermitix-net（本批 db 层零网络调用，不引 net）。
+
+[dev-dependencies]
+# vision.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例。
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
