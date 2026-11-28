@@ -30,6 +30,8 @@ hermitix-core = { path = "../hermitix-core" }
 # walkdir、downloads=sha2 完整性核验；本地 SQLite 全缓存化（14:26 裁决，服务端 MySQL+S3 为真相）。
 serde = { workspace = true }
 serde_json = { workspace = true }
+# M3-b client 冻结构 base_url()->&Url（net ApiClient::new 同族口径）；R2 域 registry 白名单内。
+url = { workspace = true }
 uuid = { workspace = true }
 chrono = { workspace = true }
 thiserror = { workspace = true }
