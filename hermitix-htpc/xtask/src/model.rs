@@ -27,7 +27,7 @@ impl Kind {
         match name {
             "hermitix-app" => Some(Kind::App),
             "hermitix-media" | "hermitix-vision" | "hermitix-music" | "hermitix-book"
-            | "hermitix-lobby" | "hermitix-office" => Some(Kind::Domain),
+            | "hermitix-lobby" | "hermitix-office" | "hermitix-learn" => Some(Kind::Domain),
             "hermitix-core" | "hermitix-net" | "hermitix-cache" | "hermitix-ui"
             | "hermitix-settings" => Some(Kind::Shared),
             _ => None,
@@ -35,9 +35,9 @@ impl Kind {
     }
 }
 
-/// R7：十一成员（11 crate，不含 app）必须全套声明的特性集。
-pub const REQUIRED_FEATURES: [&str; 7] = [
-    "media", "vision", "music", "book", "lobby", "office", "headless",
+/// R7：十二成员（12 crate，不含 app）必须全套声明的特性集。
+pub const REQUIRED_FEATURES: [&str; 8] = [
+    "media", "vision", "music", "book", "lobby", "office", "learn", "headless",
 ];
 
 pub const CORE: &str = "hermitix-core";
@@ -478,7 +478,7 @@ pub fn rule_b3(members: &[Member]) -> Vec<Violation> {
     out
 }
 
-/// R7：十一成员（11 crate，不含 app）每个都必须声明特性集全套，漏一即红。
+/// R7：十二成员（12 crate，不含 app）每个都必须声明特性集全套，漏一即红。
 pub fn rule_r7(members: &[Member]) -> Vec<Violation> {
     let mut out = Vec::new();
     for m in members.iter().filter(|m| m.kind != Kind::App) {
@@ -532,7 +532,7 @@ pub fn rule_reports(members: &[Member]) -> Vec<RuleReport> {
         ("R6", "core/net/cache 禁 use gtk/gtk4/libadwaita", rule_r6),
         (
             "R7",
-            "十一成员全套特性声明（media/vision/music/book/lobby/office/headless）",
+            "十二成员全套特性声明（media/vision/music/book/lobby/office/learn/headless）",
             rule_r7,
         ),
         ("B1", "域禁 reqwest/mdns_sd/tungstenite/libmpv", rule_b1),
@@ -666,8 +666,8 @@ mod tests {
         let members = crate::workspace::build_model(&root).expect("真实工作区成员模型应可构建");
         assert_eq!(
             members.len(),
-            12,
-            "当前工作区应为 12 个成员（11 crate + app），实际 {}",
+            13,
+            "当前工作区应为 13 个成员（12 crate + app），实际 {}",
             members.len()
         );
         let out = evaluate(&members);

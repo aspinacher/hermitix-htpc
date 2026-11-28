@@ -12,6 +12,7 @@ members = [
     "crates/hermitix-book",
     "crates/hermitix-lobby",
     "crates/hermitix-office",
+    "crates/hermitix-learn",
     "app",
 ]
 exclude = ["xtask"]
