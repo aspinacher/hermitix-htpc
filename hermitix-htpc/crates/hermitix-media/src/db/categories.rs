@@ -73,6 +73,19 @@ where
     Ok(rows)
 }
 
+/// 单行硬删（本地镜像服务端 MEDIA-33 硬删语义：服务端先清 MediaItem.category_id
+/// 再删分类，本地缓存同调用收敛删除；幂等，不存在返 0 行）。
+pub async fn delete_category<'e, E>(executor: E, id: &str) -> Result<u64, sqlx::Error>
+where
+    E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    let res = sqlx::query("DELETE FROM media_categories WHERE id = ?")
+        .bind(id)
+        .execute(executor)
+        .await?;
+    Ok(res.rows_affected())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -117,5 +130,25 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(count, 2);
+    }
+
+    /// delete_category：硬删后列表不含该行；幂等（二次删 0 行）。
+    #[tokio::test]
+    async fn delete_category_hard_removes_row() {
+        let pool = pool().await;
+        let rows = vec![
+            cat("c1", None, "电影", 10),
+            cat("c2", Some("c1"), "动画", 20),
+        ];
+        refresh_categories(&pool, &rows).await.unwrap();
+        assert_eq!(delete_category(&pool, "c1").await.unwrap(), 1);
+        let listed: Vec<String> = list_categories(&pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(listed, vec!["c2".to_string()]);
+        assert_eq!(delete_category(&pool, "c1").await.unwrap(), 0, "幂等");
     }
 }

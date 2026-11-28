@@ -719,7 +719,6 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
- "walkdir",
 ]
 
 [[package]]
