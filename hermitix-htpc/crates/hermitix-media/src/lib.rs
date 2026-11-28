@@ -5,6 +5,7 @@
 //! - `client`：AuthAdapter（Raw 信封）+ pair/login + mDNS 薄化（范本 lobby client）
 //! - `library`/`detail`/`history`：读侧（列表分页 / 详情 / 观看记录 limit 制）
 //! - `player`/`transcode`/`downloads`/`guard`：执行侧（mpv 外挂 / 转码 / 下载 / AudioExclusive 插桩）
+//! - `sync`：M3-c 同步器（media_mark push-only 单实体；unknown entity=等待服务端注册语义）
 
 pub mod client;
 pub mod db;
@@ -14,6 +15,7 @@ pub mod guard;
 pub mod history;
 pub mod library;
 pub mod player;
+pub mod sync;
 pub mod transcode;
 
 pub const CRATE_NAME: &str = "hermitix-media";

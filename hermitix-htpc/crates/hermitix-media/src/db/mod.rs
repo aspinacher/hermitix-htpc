@@ -32,7 +32,7 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::migrate::Migr
     sqlx::query(&format!("PRAGMA user_version = {version}"))
         .execute(pool)
         .await?;
-    set_schema_mirror(pool, version, "media 0001_init").await?;
+    set_schema_mirror(pool, version, "media 0001_init + 0002_sync_state").await?;
     Ok(())
 }
 
@@ -97,19 +97,19 @@ mod tests {
         assert_eq!(quick_check(&pool).await.unwrap(), "ok");
     }
 
-    /// schema_version 镜像 roundtrip：迁移自动写入，set 可覆写。
+    /// schema_version 镜像 roundtrip：迁移自动写入（0001+0002 → version 2），set 可覆写。
     #[tokio::test]
     async fn schema_mirror_roundtrip() {
         let pool = pool().await;
         run_migrations(&pool).await.unwrap();
         let (db, version) = get_schema_mirror(&pool).await.unwrap().unwrap();
         assert_eq!(db, "media");
-        assert_eq!(version, 1);
-        set_schema_mirror(&pool, 2, "media 0002_later")
+        assert_eq!(version, 2);
+        set_schema_mirror(&pool, 3, "media 0003_later")
             .await
             .unwrap();
         let (_, version2) = get_schema_mirror(&pool).await.unwrap().unwrap();
-        assert_eq!(version2, 2);
+        assert_eq!(version2, 3);
         assert_eq!(quick_check(&pool).await.unwrap(), "ok");
     }
 }

@@ -44,3 +44,6 @@ sha2 = { workspace = true }
 [dev-dependencies]
 # media.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# M3-c sync 契约回归：mockito 进程内本地 server + Host 信封（07 §490 纪律：
+# 禁依赖真实服务端；DOMAIN_REGISTRY_OK 29 项在册含 mockito，xtask R2 机校口径内）。
+mockito = { workspace = true }
