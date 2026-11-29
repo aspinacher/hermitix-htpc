@@ -361,7 +361,18 @@ fn backoff_delay(attempt: u32, initial_secs: u64, max_secs: u64) -> Duration {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.subsec_nanos())
         .unwrap_or(0);
-    base + (base / 5) * nanos / 1_000_000_000
+    base + jitter_up_to(base / 5, nanos)
+}
+
+/// 抖动值（上限 `cap`，u128 全程饱和运算）。
+///
+/// 修因（net 打磨轮 D11）：旧实现 `cap * nanos / 1_000_000_000` 走 `Duration * u32`
+/// ——`std` 该实现是 `checked_mul().expect("overflow")`，当 `backoff_max_secs`
+/// 超过 92s 时 `cap*1e9` 可越 `Duration::MAX`（约 1.8446e19ns）**panic**。退避是断线
+/// 兜底路径，任何配置输入都不许 panic；`WsConfig` 字段公开，配置值不可假设。
+fn jitter_up_to(cap: Duration, nanos: u32) -> Duration {
+    let ns = cap.as_nanos() * u128::from(nanos) / 1_000_000_000;
+    Duration::from_nanos(u64::try_from(ns).unwrap_or(u64::MAX))
 }
 
 /// 退避睡眠，可被取消（取消 → false：退出重连循环）。
@@ -608,5 +619,30 @@ mod tests {
         // 下限 50ms：0 初始也不空转
         assert!(backoff_delay(1, 0, 30) >= MIN_BACKOFF);
         assert!(backoff_delay(1, 0, 0) >= MIN_BACKOFF);
+    }
+
+    #[test]
+    fn backoff_extreme_max_secs_never_panics_and_bounded() {
+        // D11 回归：旧 `(base/5) * nanos` 的 Duration*u32 在 base>92s 时可溢出
+        // panic（jitter_up_to u128 饱和后修复）。构造 base 越过 92s 的组合
+        // （attempt 抬升 × 大 max 封顶），退避值仍须落在 [base, base+base/5]
+        // 有界区间，任何 subsec_nanos 抽签都不许 panic。
+        for max in [93u64, 1_000, 1_000_000_000] {
+            for attempt in [1u32, 8, 20] {
+                let cap_secs = 1u64 << (attempt - 1).min(20);
+                let base = Duration::from_secs(cap_secs)
+                    .min(Duration::from_secs(max.max(1)))
+                    .max(MIN_BACKOFF);
+                let d = backoff_delay(attempt, 1, max);
+                assert!(d >= base, "max={max} attempt={attempt} 不小于 base");
+                assert!(
+                    d <= base + base / 5,
+                    "max={max} attempt={attempt} 不超 base+20%"
+                );
+            }
+        }
+        // 默认域值行为不变：1s/2s/30s 封顶 + jitter 区间回归
+        assert!(backoff_delay(1, 1, 30) <= Duration::from_millis(1200));
+        assert!(backoff_delay(9, 1, 30) <= Duration::from_millis(36_000));
     }
 }
