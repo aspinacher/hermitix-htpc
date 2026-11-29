@@ -356,8 +356,11 @@ impl VisionClient {
     /// `{deleted:id,filesDeleted}`、物理 category `{deleted:cid}`、member `{removed:member}`、
     /// photo/tag 解绑 List<Tag>）：有体 → `Ok(Some(T))`；无体 → `Ok(None)`。
     ///
-    /// 注（G1 已闭环，同 media 口径）：net `parse_host_envelope` 对 204 空 2xx 体返回
-    /// `Value::Null`，`Ok(data) if data.is_null()` 即 204 无体路径；`Err(NetError::Decode)`
+    /// 注（Host 信封实测口径，同 music/book DELETE 唯一收口）：net `parse_host_envelope`
+    /// **无** 2xx 空体分支（该分支只在 `parse_raw_envelope`，media Raw 域 MEDIA-33），
+    /// Host 204 空体 JSON 解析失败 → 落 `classify_status(204)` → `Internal("（HTTP 204）")`；
+    /// 本层按 DELETE 幂等口径（不存在也 204=服务端视角已达成）回收为 `Ok(None)`
+    /// ——该 Internal 文案仅由 204 产生，无误收真内部错误之虞；`Err(NetError::Decode)`
     /// 兜底只覆盖「非空却非法 JSON」的真解码失败。
     pub async fn delete_req<T: serde::de::DeserializeOwned>(
         &self,
@@ -368,6 +371,7 @@ impl VisionClient {
             Ok(data) if data.is_null() => Ok(None),
             Ok(data) => serde_json::from_value(data).map(Some).map_err(decode_err),
             Err(NetError::Decode) => Ok(None),
+            Err(NetError::Internal(ref m)) if m == "（HTTP 204）" => Ok(None),
             Err(e) => Err(net_to_vision(e)),
         }
     }
@@ -408,6 +412,8 @@ mod tests {
     use super::*;
     // 仅测试断言之用（默认 auth 形态断言）：生产构建不经此路径。
     use hermitix_net::AuthMode;
+    // D10 204 回归测试的 token 播种装置（Bearer 注入前置）。
+    use hermitix_net::UserInfo;
 
     /// net_to_vision 全变体映射表（盘点 §1 错误码表 → VisionError；实测枚举逐变体断言）。
     #[test]
@@ -633,5 +639,47 @@ mod tests {
         assert_eq!(o.queue, Queue::Background, "原图拉流走 Background 队列");
         assert_eq!(o.auth, AuthMode::Bearer, "Bearer 由 net 从 TokenStore 注入");
         assert!(o.body.is_none() && o.raw_body.is_none() && o.query.is_empty());
+    }
+
+    /// DELETE 204 无体回归（D10）：mockito 204 空响应（无 content-type，同 music/book
+    /// 配法）→ `Ok(None)`。钉住 net Host 信封对 204 空体落 `Internal("（HTTP 204）")` 后
+    /// 本层的回收口径——该兜底分支若被删，本测试转红。合成路径 `/api/vision/_probe-delete`
+    /// （不指涉契约路由，仅测动词面信封行为）。
+    #[tokio::test]
+    async fn delete_req_204_no_content_maps_none() {
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("DELETE", "/api/vision/_probe-delete")
+            .with_status(204)
+            .expect(1)
+            .create_async()
+            .await;
+        let client = VisionClient::connect(server.url().as_str())
+            .await
+            .expect("client");
+        seed_tokens(&client).await;
+        let out: Option<serde_json::Value> = client
+            .delete_req("/api/vision/_probe-delete", Queue::Interactive)
+            .await
+            .expect("204 无体应映射 Ok(None)，非 Err");
+        assert!(out.is_none());
+        m.assert_async().await;
+    }
+
+    /// 测试装置：TokenStore 播种 access/refresh + UserInfo（Bearer 注入前置）。
+    async fn seed_tokens(client: &VisionClient) {
+        client
+            .tokens()
+            .apply(
+                String::from("at-test"),
+                Some(String::from("rt-test")),
+                3600,
+                Some(UserInfo {
+                    user_id: String::from("u1"),
+                    username: String::from("tester"),
+                    ..Default::default()
+                }),
+            )
+            .await;
     }
 }

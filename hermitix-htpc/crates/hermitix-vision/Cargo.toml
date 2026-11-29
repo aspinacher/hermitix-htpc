@@ -48,3 +48,7 @@ windows = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 # 临时目录政策（2026-11-29 硬规则：全域禁 C 盘临时目录，测试落 target/tmp）
 hermitix-core = { path = "../hermitix-core" }
+# M4-c 打磨（D10）client DELETE 204 无体契约回归（进程内 mockito Host 信封服务器）：
+# mockito 已在 DOMAIN_REGISTRY_OK 在册（fc71312 扩列），R2 机校口径内；同 music/book
+# M6-c/M7-b 契约回归范式（07 §490 纪律：禁依赖真实服务端）。
+mockito = { workspace = true }

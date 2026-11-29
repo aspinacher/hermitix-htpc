@@ -811,6 +811,7 @@ dependencies = [
  "chrono",
  "hermitix-core",
  "hermitix-net",
+ "mockito",
  "serde",
  "serde_json",
  "sqlx",
