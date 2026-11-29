@@ -257,3 +257,13 @@
 - **工人 5 条偏差复审判合理**：uuid 未列 Cargo 自实现 v4（std RandomState+原子序号派 122 随机位，只作本地幂等键）；服务端 v1 无 server_rev/updated_at→入站戳=拉取瞬时+对账预留列；复用 decks/cards 转换器不重复造；mirror 自写 pull 自控 LWW 戳与保护集；max_sleep 钳制真实睡眠（UI 线程友好+单测压缩）。
 - **出口判据**：104/104+4 smoke、fmt clean、clippy --all-targets 零告警、xtask conflicts 10/10、双门禁随回填复跑；00 §10.4 机校=7ab2f54/132 笔（b2f4d36 后）/领先 gitee 149。
 - **M5 剩项**：music/book 域派工筹备；GTK app 层后置；s15 gate DOMAINS 登记 learn（冻结期事项）；W4+ rusqlite 重写（含 learn 目标栈收敛）；服务端 LMS 端点族（不属客户端范围）。
+
+## M6-a 收官：music.db 缓存层绿地（2026-11-29，commit b161c7b；#152~#155 闭环）
+
+- **M6 启动**（f81c235+b3f9c6b）：xtask B3 sqlx 豁免扩列 MUSIC（第五首发域，两步走裁决同款）+B3 断言标签/R2 注释同步+hermitix-music db 层依赖面预置（Cargo.toml sqlx/serde/serde_json/chrono+dev tokio、lib.rs doc 头补 B9 契约与 D-MUS 兜底口径段）；M6-a 派工单四红线+M6-b client 层口径预核齐（动词面/DTO 双形态/204×3/分页单点/scan 同步 Result/presign JSON/planned 不在 client 闭合）。
+- **交付**（music-db-worker 20m44s，磁盘 wc 与自报逐符相符，主理人逐文件复审+四门禁独立复跑+独立期望集对单）：9 文件 +2461/-2=migrations/sqlite/0001_init.sql 134 行（03 §4.3 逐字：11 表=9 域表+sync_outbox/schema_version 公共件 +items 六列视图=12 对象、15 索引含 idx_music_pl_shared WHERE shared=1/idx_music_fmt WHERE deleted=0 部分索引）+src/db 八文件 1788 行（mod 340=connect 四栈+run_migrations+user_version+schema_mirror 'music'+outbox 四函数；tracks 331/artists 92/albums 100/favorites 143/playlists 403/local 369=播放队列 JSON 契约+now_iso TXT_NOW 同族）+tests/music_db_smoke.rs 525 行；lib.rs 仅 +2 行（pub mod db）。
+- **双轨对单**（主理人独立期望集 `.task-memory/M6a-ddl-expected.json`=03 §4.3 原文提取，与工人自建机校互为独立双轨）：python sqlite3 实建国库+PRAGMA 内省 50 项全 MATCH/0 FAIL——12 对象集合、12 表列集合（顺序一致）、15 索引列+WHERE 谓词+非唯一性、4 处 CHECK 谓词、items 视图三特征、六红线（R1 全文件 UNIQUE 字样 0 处+重复入队实插容忍 / R2 entity_type 注册集合恰 music_playlist/music_favorite / R3 单行 CHECK 实插被拒+status 闭集 / R4 视图六列 / R5 参考稿六列零出现+format 无 CHECK / R6 TXT_NOW 零残留+created_at/updated_at 显式 NOT NULL）。
+- **口径落定**：D-MUS-03 playlists 可重复入队+一次删全部（零唯一索引）；scan_state 同步返回计数（{prefix,objects,added,refreshed,skipped}，与 vision 异步态不同构、注释无互抄）；lyrics source 闭集纯本地不同步；rating 0~5 本地兜底列不入 outbox 且 DB 不开 CHECK（越界收敛归业务层 M6-c）；favoriteTime/playlistPosition/参考稿冗余列禁落；全仓储泛型 sqlx::Executor（P1 同库同事务基座），db 层零网络。
+- **工人偏差 5 条判合理**（主理人复审）：outbox 归 mod.rs 系范本口径（派工单无 outbox.rs）；created_at 镜像 COALESCE(?,now) 兜底+LWW updated_at=MAX 单调；add_track dirty=1+list_shared_playlists/clear_dirty 有服务索引消费点；chrono/serde_json 预置依赖真实上岗（R2 内）；rating 越界归业务层。
+- **出口判据**：hermitix-music **17/17**（13 lib+4 smoke）、fmt clean、clippy --all-targets -D warnings 零告警、xtask conflicts 10/10（B3 豁免含 music）；双门禁随本回填复跑。00 §10.4 机校=b161c7b/137 笔（b2f4d36 后）/领先 gitee 154。
+- **M6 剩项**：M6-b music client 层（src/client/ 三文件）、M6-c 三业务模块+音频裁决族路线（MUS-16 输出设备切换/MED-18 抢占降级/BackgroundAudioSession）；book 域；GTK app 层后置。

@@ -89,3 +89,9 @@ monorepo「Hermitix 项目簇」五域融合重构：media(~4.5k)/vision(~6.4k)/
 - 40 页全部插「实现锚点」标注行（`<p class="sub xs" style="margin-top:4px">`，crate·src 模块·04 端点组·03 库表·Guard/通道五段式）；机读源=`.task-memory/phase5/proto-anchor-*.json` 三份（39 页，W2 限流主理人亲写）；五门禁全 PASS。
 - **功能点音频口径（硬事实，复用必读）**：MUS-16=输出设备切换；位完美=MUS-12 且 Q3 已终签裁剪（仅 AudioExclusiveGuard 插桩点）；音频互斥正解=05 §4.1「MED-18 影院 vs 音乐，force_acquire 后到者胜，降级共享+通知、退出恢复无爆音」；FM-WK-SC05 验收原文=「配乐静默降级不抢前台」。
 - **契约引用口径（硬事实）**：布局稿「契约/表锚点」列禁自造简称（games/sources/playback 端点组等 04 卷零命中）——已建 12 条简称映射表于布局稿 §2.3；history=limit(默认 50) 域内双轨（D-MEDIA-04），04 节头「分页统一 page+size」是套话，例外逐行核；lobby sources/achievements 无端点（本机能力）；媒体收藏(MED-05)/取消转码/PIN 校验三处契约缺口待裁（G-01~G-04 见 phase5 报告附段）。
+## M6 启动+M6-a music.db（2026-11-29，f81c235/b3f9c6b/1aa79d1/b161c7b）
+- xtask SQLX_EXEMPT_MEMBERS 扩列 MUSIC=第五首发域（两步走：首发 sqlx 藏 trait，W4+ rusqlite 重写）；M6-a 派工单四红线+M6-b client 口径预核齐（动词面/DTO 双形态/204×3/分页单点/scan 同步 Result/presign JSON/planned 不在 client 闭合）。
+- M6-a 交付（music-db-worker 20m44s，磁盘核验采纳）：0001 迁移 134 行=03 §4.3 逐字 12 对象（9 域表+items 六列视图+outbox/schema_version）15 索引；八仓储 1788 行；smoke 525 行；17/17 测试。
+- **对单纪律升级**：主理人先于施工独立提取期望集（1aa79d1）与工人自建机校互为独立双轨，防确认偏误；m6a_verify_ddl.py=sqlite3 建国库 PRAGMA 内省 50 项判据可复用（六红线：禁唯一/两实体/单行双 CHECK/视图六列/参考稿列零出现/TXT_NOW 零展开）。
+- 口径：D-MUS-03 playlists 可重复入队+零唯一索引；scan_state 同步计数（异步态禁与 vision 互抄）；lyrics 本地兜底不同步；rating 归业务层；镜像列 COALESCE(?,now) 兜底+LWW updated_at=MAX 单调。
+- M6 剩项：M6-b client 层、M6-c 三模块+音频裁决族（MUS-16/MED-18/BackgroundAudioSession）、book 域、GTK app 后置。
