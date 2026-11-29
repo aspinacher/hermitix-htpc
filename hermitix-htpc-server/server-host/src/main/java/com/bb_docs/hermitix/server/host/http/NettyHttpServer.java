@@ -62,7 +62,15 @@ public final class NettyHttpServer {
                     protected void initChannel(SocketChannel ch) {
                         ch.pipeline().addLast(
                                 new HttpServerCodec(),
-                                new HttpObjectAggregator(16 * 1024 * 1024),
+                                // D38：聚合上限须 ≥ 最大业务上传声明（book upload.max-bytes=100MB，
+                                // vision/docs=50MB）。原 16MB 会把 16~100MB 的 raw body 上传静默
+                                // 截断在 Netty 层（TooLongFrame→413/连接重置），业务上限校验
+                                // （BookEndpoints:65 / VisionUploadService:70 / DocsEndpoints:76）
+                                // 永远不可达——按 50/100MB 设计的能力被静默压缩到 16MB。
+                                // 取 128MB=book 100MB 上限+协议余量；media 大文件走 presign 直传
+                                // S3 不经此链。威胁模型=家庭内网（mDNS+PIN 配对），128MB/连接聚合
+                                // 适度；超业务上限的请求仍由端点业务校验以统一错误码拒绝。
+                                new HttpObjectAggregator(128 * 1024 * 1024),
                                 new ChunkedWriteHandler());
                         if (!router.wsRoutes().isEmpty()) {
                             ch.pipeline().addLast(new WebSocketServerCompressionHandler());
