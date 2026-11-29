@@ -47,7 +47,7 @@ const EXAM_HEAD: &str = "INSERT INTO exam(id, course_id, title, description, dur
      question_count, max_score, pass_score, attempts_allowed, open_at, close_at, \
      shuffle_questions, server_rev, deleted, deleted_at, updated_at) VALUES";
 
-/// 单行 7 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
+/// 单行 15 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
 const EXAM_ROW: &str = "(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))";
 
 const EXAM_TAIL: &str = " \

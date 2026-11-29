@@ -27,7 +27,7 @@ const ENROLL_HEAD: &str = "INSERT INTO enrollment(id, course_id, user_id, status
      progress_percent, last_lesson_id, enrolled_at, completed_at, server_rev, \
      updated_at) VALUES";
 
-/// 单行 6 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
+/// 单行 9 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
 const ENROLL_ROW: &str = "(?,?,?,?,?,?,?,?,?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))";
 
 const ENROLL_TAIL: &str = " \
@@ -283,7 +283,7 @@ pub struct CourseMemberRow {
 const CM_HEAD: &str = "INSERT INTO course_member(id, course_id, user_id, role, status, \
      server_rev, updated_at) VALUES";
 
-/// 单行 5 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
+/// 单行 6 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
 const CM_ROW: &str = "(?,?,?,?,?,?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))";
 
 const CM_TAIL: &str = " \

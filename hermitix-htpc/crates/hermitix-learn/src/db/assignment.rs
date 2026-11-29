@@ -29,7 +29,7 @@ const ASG_HEAD: &str = "INSERT INTO assignment(id, course_id, lesson_id, title, 
      submission_type, due_at, max_score, allow_late, server_rev, deleted, deleted_at, \
      updated_at) VALUES";
 
-/// 单行 15 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
+/// 单行 12 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
 const ASG_ROW: &str = "(?,?,?,?,?,?,?,?,?,?,?,?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))";
 
 const ASG_TAIL: &str = " \

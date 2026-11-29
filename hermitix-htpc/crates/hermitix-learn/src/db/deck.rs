@@ -51,7 +51,7 @@ pub struct DeckRow {
 const DECK_HEAD: &str = "INSERT INTO deck(id, user_id, name, description, visibility, \
      server_rev, deleted, deleted_at, updated_at) VALUES";
 
-/// 单行 5 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
+/// 单行 8 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
 const DECK_ROW: &str = "(?,?,?,?,?,?,?,?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))";
 
 const DECK_TAIL: &str = " \
@@ -477,7 +477,7 @@ pub struct CardDeckLinkRow {
 const CDL_HEAD: &str = "INSERT INTO card_deck_link(id, card_id, lesson_id, sort_index, \
      server_rev, updated_at) VALUES";
 
-/// 单行 4 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
+/// 单行 5 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
 const CDL_ROW: &str = "(?,?,?,?,?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))";
 
 const CDL_TAIL: &str = " \

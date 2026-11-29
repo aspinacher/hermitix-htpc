@@ -167,7 +167,7 @@ const CHAPTER_HEAD: &str =
     "INSERT INTO chapter(id, course_id, title, description, sort_index, server_rev, \
      deleted, deleted_at, updated_at) VALUES";
 
-/// 单行 10 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
+/// 单行 8 个业务列占位（updated_at 走 strftime TXT_NOW）；按行数重复生成，绝不拼值。
 const CHAPTER_ROW: &str = "(?,?,?,?,?,?,?,?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))";
 
 const CHAPTER_TAIL: &str = " \
