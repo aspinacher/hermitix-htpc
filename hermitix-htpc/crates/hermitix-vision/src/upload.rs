@@ -353,7 +353,12 @@ pub async fn run_upload(
     control: &watch::Receiver<RunnerControl>,
     mut on_progress: impl FnMut(UploadProgress),
 ) -> UploadOutcome {
-    let mut attempt: u32 = 0;
+    // D19：本地 attempt 从 task.attempts 起步（db attempts 延续进本轮预算）——
+    // 恢复的 task 若历史尝试已累计≥MAX_UPLOAD_ATTEMPTS（跨进程重启后恢复的 failed 行），
+    // 不得获得全新 5 次重试预算（doc「attempts 递增的整文件重传」总量语义）；
+    // 全新 task attempts=0 时行为不变。注意此起步值只封「重试」不取消最后一次尝试：
+    // 预算耗尽的任务恢复后仍会发一次上传（瞬时故障给最后一次机会），失败即终态。
+    let mut attempt: u32 = task.attempts;
     let mut in_flight = false;
     loop {
         match *control.borrow() {
@@ -1114,6 +1119,64 @@ mod tests {
             ThumbSourceOutcome::SkippedDegraded,
             "原图不可读：降级跳过（不连坐）"
         );
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    /// 续传预算总量语义（D19 回归）：db attempts 延续进 run_upload 本地 attempt——
+    /// 恢复的 task 历史尝试已累计到 MAX（预算耗尽）时，首次可重试失败（500）即转
+    /// failed 终态，不再获得全新 5 次重试预算：mockito mock 恰 1 次（零重试往返），
+    /// db attempts 只再记 1 次。全新 task（attempts=0）行为不变由其余用例覆盖。
+    #[tokio::test]
+    async fn run_upload_carries_attempt_budget_from_task() {
+        let pool = pool().await;
+        let session = UploadSession::new();
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("POST", "/api/vision/upload")
+            .match_query(mockito::Matcher::Any)
+            .with_status(500)
+            .expect(1)
+            .create_async()
+            .await;
+        let client = VisionClient::connect(server.url().as_str())
+            .await
+            .expect("client");
+        // Host 信封 Bearer（user 信息非上传链路必需，传 None）。
+        client
+            .tokens()
+            .apply(String::from("at-test"), None, 3600, None)
+            .await;
+        let dir = tmp_dir("budget").await;
+        let file = dir.join("a.jpg");
+        tokio::fs::write(&file, b"\xFF\xD8\xFF\xE0rest")
+            .await
+            .unwrap();
+        let mut task = UploadTask::new(file.clone(), None);
+        enqueue_upload_task(&pool, &task, &session).await.unwrap();
+        // 模拟恢复态：历史 5 次尝试已耗尽（跨进程重启后恢复的 failed 行）。
+        for _ in 0..MAX_UPLOAD_ATTEMPTS {
+            uploads::mark_attempt(&pool, &task.id, "历史失败")
+                .await
+                .unwrap();
+        }
+        task.attempts = MAX_UPLOAD_ATTEMPTS;
+        let (_tx, rx) = watch::channel(RunnerControl::Run);
+        let outcome = run_upload(&client, &pool, &task, &rx, |_| {}).await;
+        assert!(
+            matches!(outcome, UploadOutcome::Failed(_)),
+            "预算耗尽：首次 500 即 failed 终态"
+        );
+        let row = uploads::get_upload(&pool, &task.id)
+            .await
+            .unwrap()
+            .expect("行应在");
+        assert_eq!(row.status, "failed");
+        assert_eq!(
+            row.attempts,
+            MAX_UPLOAD_ATTEMPTS as i64 + 1,
+            "仅再记 1 次（无重试往返：attempt 从 task.attempts 起步即 ≥MAX）"
+        );
+        m.assert_async().await;
         let _ = tokio::fs::remove_dir_all(&dir).await;
     }
 }
