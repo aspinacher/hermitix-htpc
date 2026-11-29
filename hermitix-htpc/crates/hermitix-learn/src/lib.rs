@@ -19,9 +19,21 @@
 //! stream_get/put_presigned）+ auth（login/pair 三态，复用全域 /api/auth/*）+ discovery
 //! （候选薄化层）。契约=docs/交付方案/领域细分/学习领域/契约盘点.md（11 路由全 Host
 //! 信封全 Bearer；D-LEARN-01~04 差异见盘点 §4）。
+//!
+//! business（M5-c，记忆卡最小闭环六模块，G6 裁剪=不挂 LMS Must 制造假进度）：
+//! sm2（Sm2.java 1:1 金样纯函数）/ decks（LRN-11）/ cards（LRN-12）/ review
+//! （LRN-13/14 调度+会话+outbox drain）/ stats（LRN-15 任意区间聚合）/ mirror
+//! （LRN-19/08 全量拉取+LWW 合并）。权威位=离线缓存排期+服务端终态权威（v1.1 终签）。
 
 pub const CRATE_NAME: &str = "hermitix-learn";
 
 pub mod db;
 
 pub mod client;
+
+pub mod cards;
+pub mod decks;
+pub mod mirror;
+pub mod review;
+pub mod sm2;
+pub mod stats;

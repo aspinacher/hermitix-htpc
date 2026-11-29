@@ -31,6 +31,12 @@ serde = { workspace = true }
 url = { workspace = true }
 # M5-b LearnError derive（thiserror 此时才是真消费点）。
 thiserror = { workspace = true }
+# M5-c 业务层：SM-2 due_at/统计区间的时间算术与 ISO8601 解析（db 层 TXT_NOW
+# '%Y-%m-%dT%H:%M:%fZ' 格式同 parse_from_rfc3339 兼容；vision/media 业务层同款口径）。
+chrono = { workspace = true }
+# M5-c 业务层：review outbox drain 退避重试（tokio::time::sleep）+ 异步编排
+# （sync 如 Notify 预留；macros/rt-multi-thread 仅 dev-dep 测试用，同 vision 口径）。
+tokio = { workspace = true, features = ["sync", "time"] }
 
 # M5-a learn.db 本地缓存层（03 卷 §4.6 定稿；绿地施工，同 vision M4-a 范式）。
 # xtask B3「sqlx 仅 lobby/media/vision/learn 首发例外」已扩列 LEARN（commit 1441fc5，SQLX_EXEMPT_MEMBERS 实证）；
@@ -43,3 +49,8 @@ serde_json = { workspace = true }
 [dev-dependencies]
 # learn.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例（同 vision/media 口径）。
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# M5-c 业务层契约回归：mockito 进程内本地 server + Host 信封（07 §490 纪律：
+# 禁依赖真实服务端；DOMAIN_REGISTRY_OK 在册含 mockito，xtask R2 机校口径内），同 media M3-c/lobby #109。
+mockito = { workspace = true }
+# mockito server 文件态隔离备用（media/lobby 同款；sqlite::memory: 为主，tempfile 兜底）。
+tempfile = { workspace = true }
