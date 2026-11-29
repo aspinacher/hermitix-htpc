@@ -95,3 +95,4 @@ monorepo「Hermitix 项目簇」五域融合重构：media(~4.5k)/vision(~6.4k)/
 - **对单纪律升级**：主理人先于施工独立提取期望集（1aa79d1）与工人自建机校互为独立双轨，防确认偏误；m6a_verify_ddl.py=sqlite3 建国库 PRAGMA 内省 50 项判据可复用（六红线：禁唯一/两实体/单行双 CHECK/视图六列/参考稿列零出现/TXT_NOW 零展开）。
 - 口径：D-MUS-03 playlists 可重复入队+零唯一索引；scan_state 同步计数（异步态禁与 vision 互抄）；lyrics 本地兜底不同步；rating 归业务层；镜像列 COALESCE(?,now) 兜底+LWW updated_at=MAX 单调。
 - M6 剩项：M6-b client 层、M6-c 三模块+音频裁决族（MUS-16/MED-18/BackgroundAudioSession）、book 域、GTK app 后置。
+- M6-b f8f56b5 收官：client 三文件 1300 行=mod 574/auth 362/discovery 364（范本 vision/learn 同构）；26 新测试+13 db=39 lib+4 smoke=43/43；五动词冻结构、stream=presign JSON 走 get_query、ack 非实体包×2、204×3、planned 5 端点零实现；Cargo+hermitix-net/url/thiserror。四门禁独立复跑全绿。M6 剩项收敛为：M6-c 三业务模块+音频裁决族（MUS-16/MED-18/MUS-12+BackgroundAudioSession）、book 域、GTK app 后置。

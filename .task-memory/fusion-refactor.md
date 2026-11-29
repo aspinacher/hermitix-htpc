@@ -267,3 +267,12 @@
 - **工人偏差 5 条判合理**（主理人复审）：outbox 归 mod.rs 系范本口径（派工单无 outbox.rs）；created_at 镜像 COALESCE(?,now) 兜底+LWW updated_at=MAX 单调；add_track dirty=1+list_shared_playlists/clear_dirty 有服务索引消费点；chrono/serde_json 预置依赖真实上岗（R2 内）；rating 越界归业务层。
 - **出口判据**：hermitix-music **17/17**（13 lib+4 smoke）、fmt clean、clippy --all-targets -D warnings 零告警、xtask conflicts 10/10（B3 豁免含 music）；双门禁随本回填复跑。00 §10.4 机校=b161c7b/137 笔（b2f4d36 后）/领先 gitee 154。
 - **M6 剩项**：M6-b music client 层（src/client/ 三文件）、M6-c 三业务模块+音频裁决族路线（MUS-16 输出设备切换/MED-18 抢占降级/BackgroundAudioSession）；book 域；GTK app 层后置。
+
+## M6-b 收官：music client 层绿地（2026-11-29，commit f8f56b5；#156~#159 闭环）
+
+- **交付**（music-client-worker 12m05s，磁盘 wc 与自报逐符相符，主理人逐文件复审+四门禁独立复跑）：3 新文件 +1300=src/client/mod.rs 574（MusicError 变体族+net_to_music 映射（400→Validation/401→Unauthorized/404→NotFound/传输层→Internal）；五动词冻结构 get/get_query/post_json/put_json/delete_req 双形态 204→None/有体→Some；MusicClient connect URL 归一 B-11 47850 非法报 Validation+api() 逃逸口/tokens()/base_url()；7 单测）+auth.rs 362（四线 Wire camelCase+snake_case 混排钉死旧键禁复活；login/pair_request/pair_poll 三态+apply_tokens 轮换+UserInfo From；9 单测）+discovery.rs 364（CandidateStore 全套 manual/env/mdns/scanned 合并保先到+pick_best 只建议+select 仅已知+probe 经 net capability 四级降级链；10 单测）；Cargo.toml 增补 hermitix-net(path)/url/thiserror，lib.rs 仅 +1 行，Cargo.lock 机械同步。
+- **口径兑现**（契约盘点 14 注册路由+1 gap 逐条锚定）：scan POST 同步回 Result{prefix,objects,added,refreshed,skipped}（非异步态）；tracks 分页无 total；三级浏览空白 id→400；stream=presign JSON {trackId,url,expiresInSeconds} 由 get_query 承接（非 206 二进制、Range 客户端自理，二进制拉取归 M6-c net::download）；favorites POST ack 非实体包 {favorited:true,trackId} 判重幂等静默；playlists POST 200 实体（非 201）入参 {name}；playlist-tracks POST ack {playlistId,trackId,position} 重复入队 D-MUS-03；DELETE 204 无体×3；错误码 400/401/404 窄集仍全映射。
+- **禁词纪律双保险**：fn post_raw/post_raw_query/stream_get/put_presigned 实现层 grep 零命中+include_str 编译期自检（针样拼接构造防自命中，两轮修复：初版针样写注释/断言文案致自命中）；「客户端权威」零命中；planned 端点 5 条（歌词/歌单读取/重排/rating/tags）仅 doc 登记零实现零预留。
+- **工人 5 条偏差复审均判合理**：put_json 保留但零消费点（music 在役零 PUT，rating PUT 属 planned）双 doc 标注+合成路径抽验形态；planned 仅登记；discovery 追加 1 例 probe_and_enrich 未知候选不得插入（取 learn 9→10 量级）；stream 由 get_query 承接经 mod doc 锚定；测试针样自命中两轮修复后全绿。
+- **出口判据**：hermitix-music **43/43**（39 lib=13 db 存量+26 client 新=7/9/10 +4 smoke）、fmt clean、clippy --all-targets -D warnings 零告警、xtask conflicts 10/10（B3 豁免含 music）；docs 侧随本回填复跑。00 §10.4 机校=f8f56b5/139 笔（b2f4d36 后）/领先 gitee 156。
+- **M6 剩项**：M6-c 三业务模块+音频裁决族（MUS-16 输出设备切换/MED-18 抢占降级/BackgroundAudioSession 持有/位完美 MUS-12 AudioExclusiveGuard）；book 域；GTK app 层后置。
