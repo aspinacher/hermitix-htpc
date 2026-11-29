@@ -45,10 +45,6 @@ serde_json = { workspace = true }
 tokio = { workspace = true, features = ["fs"] }
 # DTO/序列化与业务层时间算术依赖面（全 workspace=true，R2 域 registry 白名单内）。
 chrono = { workspace = true }
-# M7-c 测试 fixture 临时目录走 hermitix-core::tmp 政策目录（R8 C 盘禁令：
-# 禁 std::env::temp_dir()/裸 tempfile::tempdir()；vision/media 同款 Shared 层引用，
-# R2 域 registry 白名单内，xtask conflicts 机校）。
-hermitix-core = { path = "../hermitix-core" }
 
 [dev-dependencies]
 # book.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例（同 vision/learn/music 口径）。
@@ -60,3 +56,8 @@ mockito = { workspace = true }
 # tempfile：M7-c 业务层文件态 fixtures（书籍上传字节/本地文件读取场景）；
 # R8 口径：一律 tempdir_in(hermitix_core::tmp 政策目录)，禁裸 tempdir()。
 tempfile = { workspace = true }
+# M7-c 测试 fixture 临时目录走 hermitix-core::tmp 政策目录（R8 C 盘禁令：
+# 禁 std::env::temp_dir()/裸 tempfile::tempdir()）；仅 #[cfg(test)] 消费→按
+# vision/lobby 同款范式置 dev-dependencies，避开 cargo unused_dependencies 误报；
+# R2 域 registry 白名单内，xtask conflicts 机校）。
+hermitix-core = { path = "../hermitix-core" }

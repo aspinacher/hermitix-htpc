@@ -113,9 +113,10 @@ where
     Ok(rows)
 }
 
-/// 本地删除（deleted_at=tombstone；仅命中存活行，重复删返 0；幂等）。
-/// 服务端 annotations 端点落地后随 ADR 一并处理同步与真删，当前只做 UI 层兜底。
-pub async fn soft_delete<'e, E>(executor: E, id: &str) -> Result<u64, sqlx::Error>
+/// 本地删除（deleted_at=tombstone；**属主隔离**：仅命中属主存活行，非属主/不存在
+/// 同返 0；幂等）。服务端 annotations 端点落地后随 ADR 一并处理同步与真删，
+/// 当前只做 UI 层兜底。
+pub async fn soft_delete<'e, E>(executor: E, user_id: &str, id: &str) -> Result<u64, sqlx::Error>
 where
     E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
@@ -123,9 +124,10 @@ where
         "UPDATE bookmarks SET \
          deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), \
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') \
-         WHERE id = ? AND deleted_at IS NULL",
+         WHERE id = ? AND user_id = ? AND deleted_at IS NULL",
     )
     .bind(id)
+    .bind(user_id)
     .execute(executor)
     .await?;
     Ok(res.rows_affected())
@@ -238,8 +240,22 @@ mod tests {
             in_b1.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
             vec!["m2", "m1"]
         );
-        assert_eq!(soft_delete(&pool, "m1").await.unwrap(), 1);
-        assert_eq!(soft_delete(&pool, "m1").await.unwrap(), 0, "重复删幂等");
+        assert_eq!(soft_delete(&pool, "u1", "m1").await.unwrap(), 1);
+        assert_eq!(
+            soft_delete(&pool, "u1", "m1").await.unwrap(),
+            0,
+            "重复删幂等"
+        );
+        // 属主隔离：非属主用户删他人行 → 0（不命中、不泄露）。
+        assert_eq!(
+            soft_delete(&pool, "u2", "m3").await.unwrap(),
+            0,
+            "非属主删除不得命中"
+        );
+        assert!(
+            get_bookmark(&pool, "m3").await.unwrap().is_some(),
+            "他人行不受影响"
+        );
         assert_eq!(list_by_book(&pool, "b1").await.unwrap().len(), 1);
         let tomb = get_bookmark(&pool, "m1").await.unwrap().unwrap();
         assert!(tomb.deleted_at.is_some(), "tombstone 保留供 UI 兜底");

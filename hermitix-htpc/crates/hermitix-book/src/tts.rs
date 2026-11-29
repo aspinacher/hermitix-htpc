@@ -83,16 +83,24 @@ fn push_segment(segments: &mut Vec<String>, current: &mut String) {
                 chunk.push(ch);
                 n += 1;
                 if n == MAX_SEGMENT_CHARS {
-                    segments.push(std::mem::take(&mut chunk));
+                    push_trimmed(segments, &chunk);
+                    chunk.clear();
                     n = 0;
                 }
             }
-            if !chunk.trim().is_empty() {
-                segments.push(chunk);
-            }
+            // 末段 trim 后入表（硬切点可能落在内部空白上，防高亮文本带边距）。
+            push_trimmed(segments, &chunk);
         }
     }
     current.clear();
+}
+
+/// 硬切块 trim 后入表（空块跳过：切点恰落在空白串上）。
+fn push_trimmed(segments: &mut Vec<String>, chunk: &str) {
+    let t = chunk.trim();
+    if !t.is_empty() {
+        segments.push(t.to_string());
+    }
 }
 
 // ====== TtsConfig（BOO-14 朗读配置：语速/音量两旋钮，camelCase JSON） ======
@@ -226,9 +234,11 @@ impl FollowAlong {
     }
 
     /// 推进到下一段并朗读（媒体键下一段/当前段读完的推进信号）：
-    /// 末段之后 → Finished（不出声）。空段表 → no-op。
+    /// 末段之后 → Finished（不出声）。**会话门控**：仅 Speaking/Paused/Finished
+    /// 态响应（Idle=未起播 → no-op，禁媒体键绕过 T 键直接起播且跳过首段）；
+    /// 空段表 → no-op。
     pub fn advance(&mut self) -> Result<bool, BookError> {
-        if self.segments.is_empty() {
+        if self.segments.is_empty() || self.state == TtsState::Idle {
             return Ok(false);
         }
         if self.index + 1 < self.segments.len() {
@@ -242,8 +252,9 @@ impl FollowAlong {
     }
 
     /// 回退到上一段（媒体键上一段）：首段不前翻；Finished 态回末段。
+    /// **会话门控**同 `advance`（Idle → no-op）。
     pub fn rewind(&mut self) -> Result<bool, BookError> {
-        if self.segments.is_empty() {
+        if self.segments.is_empty() || self.state == TtsState::Idle {
             return Ok(false);
         }
         if self.state == TtsState::Finished {
@@ -309,11 +320,15 @@ fn speak_current(
 }
 
 /// 媒体键/读完信号：推进下一段并出声；末段后置 Finished（不出声）。
+/// 会话外（Idle）→ no-op（不发声、不发 stop——禁媒体键绕过 T 键起播）。
 pub fn next_segment(
     out: &dyn SpeechOutput,
     config: &TtsConfig,
     fa: &mut FollowAlong,
 ) -> Result<(), BookError> {
+    if fa.state() == TtsState::Idle {
+        return Ok(());
+    }
     if fa.advance()? {
         speak_current(out, config, fa)?;
     } else {
@@ -322,7 +337,7 @@ pub fn next_segment(
     Ok(())
 }
 
-/// 媒体键上一段：回退并重出声；首页/空表 no-op。
+/// 媒体键上一段：回退并重出声；首页/空表/会话外（Idle）no-op。
 pub fn prev_segment(
     out: &dyn SpeechOutput,
     config: &TtsConfig,
@@ -483,6 +498,16 @@ mod tests {
         assert_eq!(segs[0].chars().count(), MAX_SEGMENT_CHARS);
         assert_eq!(segs[1].chars().count(), MAX_SEGMENT_CHARS);
         assert_eq!(segs[2].chars().count(), 7);
+        // 切点落在内部空白上：块 trim 后入表（禁高亮文本带边距空格）。
+        let spaced: String = "字".repeat(MAX_SEGMENT_CHARS - 1) + " " + "语语语";
+        let spaced_segs = split_segments(&spaced);
+        assert_eq!(spaced_segs.len(), 2, "119字+空格+3语 硬切两块");
+        assert_eq!(spaced_segs[0].chars().count(), MAX_SEGMENT_CHARS - 1);
+        assert_eq!(spaced_segs[1], "语语语", "末块 trim 无前导空格");
+        assert!(
+            !spaced_segs[0].ends_with(' '),
+            "全尺寸块也 trim（边界恰落空格）"
+        );
     }
 
     // ====== 配置钳制族 ======
@@ -581,6 +606,31 @@ mod tests {
         prev_segment(&out, &cfg, &mut fa).unwrap();
         assert_eq!(fa.highlight_index(), Some(2));
         assert_eq!(out.spoken().len(), 6);
+    }
+
+    #[test]
+    fn follow_media_keys_noop_outside_session() {
+        // 会话门控回归：T 键未开启（Idle）时媒体键 next/prev 不得起播、不得跳过
+        // 首段、不得发声或发 stop——禁绕过 T 键直接进朗读。
+        let out = RecorderSpeechOutput::new();
+        let cfg = TtsConfig::default();
+        let mut fa = page_fa();
+        next_segment(&out, &cfg, &mut fa).unwrap();
+        prev_segment(&out, &cfg, &mut fa).unwrap();
+        assert_eq!(fa.state(), TtsState::Idle, "会话外态不变");
+        assert_eq!(fa.highlight_index(), None);
+        assert!(out.spoken().is_empty(), "会话外禁发声");
+        assert_eq!(out.stops(), 0, "会话外禁发 stop");
+        // 起播后会话内正常（门控不放行 Speaking/Paused/Finished）。
+        start_follow(&out, &cfg, &mut fa).unwrap();
+        assert_eq!(fa.highlight_index(), Some(0));
+        next_segment(&out, &cfg, &mut fa).unwrap();
+        assert_eq!(fa.highlight_index(), Some(1));
+        // 停止后回到 Idle：媒体键再次失效。
+        stop_follow(&out, &mut fa);
+        next_segment(&out, &cfg, &mut fa).unwrap();
+        assert_eq!(fa.highlight_index(), None);
+        assert_eq!(out.spoken().len(), 2, "停止后媒体键无新增发声");
     }
 
     #[test]

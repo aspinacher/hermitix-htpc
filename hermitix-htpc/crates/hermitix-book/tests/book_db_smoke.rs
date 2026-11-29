@@ -206,7 +206,7 @@ async fn book_db_greenfield_smoke() {
         "BOO-G03 无语义标定→原样存取不解析"
     );
     assert_eq!(list_bookmarks_by_book(&pool, "b2").await.unwrap().len(), 1);
-    assert_eq!(bookmark_soft_delete(&pool, "m1").await.unwrap(), 1);
+    assert_eq!(bookmark_soft_delete(&pool, "u1", "m1").await.unwrap(), 1);
     assert!(list_bookmarks_by_book(&pool, "b2")
         .await
         .unwrap()

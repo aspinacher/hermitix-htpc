@@ -454,9 +454,12 @@ pub async fn remove_want(
         .map_err(db_err)
 }
 
-/// 想读判重（user_id × book_id）。
+/// 想读判重（user_id × book_id；空白 id 本地先行拒收，同 add/remove 口径）。
 pub async fn is_want(pool: &SqlitePool, user_id: &str, book_id: &str) -> Result<bool, BookError> {
-    wants::is_want(pool, user_id, book_id).await.map_err(db_err)
+    let book_id = validate_id(book_id, "书籍")?;
+    wants::is_want(pool, user_id, &book_id)
+        .await
+        .map_err(db_err)
 }
 
 // ====== items 视图聚合读（COM-04/COM-11 六列契约；读口落业务层内联 SQL） ======
@@ -1018,6 +1021,11 @@ mod tests {
         assert_eq!(add_want(&p, "u2", "b1").await.unwrap(), 1, "跨用户各一行");
         assert!(matches!(
             add_want(&p, "u1", "  ").await,
+            Err(BookError::Validation(_))
+        ));
+        // is_want 同族口径：空白 id 也本地先行拒（不与 add/remove 二态）。
+        assert!(matches!(
+            is_want(&p, "u1", "  ").await,
             Err(BookError::Validation(_))
         ));
         assert_eq!(remove_want(&p, "u1", "b1").await.unwrap(), 1);

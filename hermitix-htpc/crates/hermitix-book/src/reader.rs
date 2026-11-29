@@ -294,8 +294,9 @@ pub async fn load_progress(
 }
 
 /// BOO-04 进度保存（PUT /api/books/{id}/progress；ack 非实体回包）：
-/// position 不透明串（BOO-G03）/ percent 均可空；成功即投影 store
-/// （percent 缺省按 0 投影、position 缺省按空串投影）。
+/// position 不透明串（BOO-G03）/ percent 均可空；percent 边界钳 0..=100 后上行
+/// （与读侧 `snapshot_from_dto` 同判据——线值与投影值不分叉，防畸形值到服务端
+/// 吃 400）；成功即投影 store（percent 缺省按 0 投影、position 缺省按空串投影）。
 pub async fn save_progress(
     client: &BookClient,
     store: &dyn ReadingProgressStore,
@@ -304,6 +305,7 @@ pub async fn save_progress(
     percent: Option<i64>,
 ) -> Result<ProgressAck, BookError> {
     let book_id = validate_id(book_id, "书籍")?;
+    let percent = percent.map(|p| p.clamp(0, 100));
     let body = ProgressBody {
         position: position.map(str::to_string),
         percent,
@@ -317,7 +319,7 @@ pub async fn save_progress(
         .await?;
     // 投影 store（保存成功才投影；失败只 log 不阻断）。
     let snap_position = position.unwrap_or("");
-    let snap_percent = percent.unwrap_or(0).clamp(0, 100);
+    let snap_percent = percent.unwrap_or(0);
     if let Err(e) = store.save(&book_id, snap_position, snap_percent) {
         eprintln!("[book-reader] progress projection skipped: {e}");
     }
@@ -411,9 +413,12 @@ pub async fn add_bookmark(
 }
 
 /// 编辑书签/笔记（同 id upsert；本地优先=末次编辑为准；user_id/book_id 保留原行，
-/// updated_at 交 DB LWW MAX 自管）。不存在 → NotFound。
+/// updated_at 交 DB LWW MAX 自管）。**属主隔离**：仅当 `user_id` 为行属主可编辑；
+/// 不存在、非属主或已删（tombstone）→ NotFound（不泄露存在性，同 wants 用户隔离口径；
+/// tombstone 行对读口不可见，编辑它会造成「Ok 但不生效」的假象，故一并拒）。
 pub async fn edit_bookmark(
     pool: &SqlitePool,
+    user_id: &str,
     id: &str,
     kind: &str,
     position: Option<&str>,
@@ -423,6 +428,7 @@ pub async fn edit_bookmark(
     let existing = bookmarks::get_bookmark(pool, id)
         .await
         .map_err(db_err)?
+        .filter(|row| row.user_id == user_id && row.deleted_at.is_none())
         .ok_or_else(|| BookError::NotFound(format!("书签不存在: {id}")))?;
     if !is_valid_kind(kind) {
         return Err(BookError::Validation(format!(
@@ -457,10 +463,12 @@ pub async fn list_bookmarks_all(
     bookmarks::list_by_user(pool, user_id).await.map_err(db_err)
 }
 
-/// 本地删除书签/笔记（deleted_at tombstone；幂等，不存在返 0；服务端点落地后
-/// 随 ADR 一并处理同步与真删）。
-pub async fn remove_bookmark(pool: &SqlitePool, id: &str) -> Result<u64, BookError> {
-    bookmarks::soft_delete(pool, id).await.map_err(db_err)
+/// 本地删除书签/笔记（deleted_at tombstone；**属主隔离**：仅属主行可删，非属主/
+/// 不存在同返 0 幂等；服务端点落地后随 ADR 一并处理同步与真删）。
+pub async fn remove_bookmark(pool: &SqlitePool, user_id: &str, id: &str) -> Result<u64, BookError> {
+    bookmarks::soft_delete(pool, user_id, id)
+        .await
+        .map_err(db_err)
 }
 
 // ====== 排版四旋钮（BOO-12：客户端视图态，无写端点） ======
@@ -543,11 +551,12 @@ pub fn turn_page(pos: &ReadingPosition, turn: PageTurn) -> ReadingPosition {
 }
 
 /// 页码 → percent 派生（total 缺失或无效应 0；percent=page/total 整百下取，
-/// clamp 0..=100；供进度上报与进度条展示）。
+/// clamp 0..=100；供进度上报与进度条展示）。i128 中间计算防大页数乘法溢出。
 pub fn page_percent(pos: &ReadingPosition) -> i64 {
     match pos.total_pages {
         Some(total) if total > 0 && pos.page > 0 => {
-            (pos.page.min(total) * 100 / total).clamp(0, 100)
+            let page = pos.page.min(total) as i128;
+            ((page * 100 / total as i128) as i64).clamp(0, 100)
         }
         _ => 0,
     }
@@ -885,6 +894,34 @@ mod tests {
         m.assert_async().await;
     }
 
+    /// 越界 percent 上行即钳 0..=100（读写同判据；线值与投影不分叉）。
+    #[tokio::test]
+    async fn save_progress_clamps_out_of_range_percent() {
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("PUT", "/api/books/b1/progress")
+            .match_body(mockito::Matcher::PartialJson(serde_json::json!({
+                "percent":100
+            })))
+            .with_status(200)
+            .with_header("content-type", "application/json")
+            .with_body(envelope(serde_json::json!({"bookId":"b1","saved":true})))
+            .expect(1)
+            .create_async()
+            .await;
+        let client = logged_client(&server).await;
+        let store = InMemoryProgressStore::default();
+        save_progress(&client, &store, "b1", None, Some(250))
+            .await
+            .unwrap();
+        assert_eq!(
+            store.load("b1").map(|s| s.percent),
+            Some(100),
+            "投影与线值同为钳后值"
+        );
+        m.assert_async().await;
+    }
+
     // ====== 书签/笔记本地累积族 ======
 
     /// UUIDv4 形态：36 字符、version 4 半字节、variant 0b10、两次不同。
@@ -903,8 +940,9 @@ mod tests {
     }
 
     /// 书签/笔记全链：kind 闭集拒 + 新增（position 不透明串原样）+ 编辑（note
-    /// 覆写、kind 转换）+ list 双读口 + 软删 tombstone（列表排除、幂等）+
-    /// 编辑不存在 → NotFound + 空白 book id 前置拒。
+    /// 覆写、kind 转换）+ 属主隔离（非属主编辑 NotFound / 删除 0）+ list 双读口
+    /// + 软删 tombstone（列表排除、幂等）+ 编辑不存在 → NotFound + 空白 book id
+    /// 前置拒。
     #[tokio::test]
     async fn bookmark_crud_local_accumulation() {
         let p = pool().await;
@@ -937,6 +975,7 @@ mod tests {
         // 编辑：kind 转换 + note 正文 + color（本地优先=末次编辑为准）。
         let edited = edit_bookmark(
             &p,
+            "u1",
             &m1.id,
             BOOKMARK_KIND_NOTE,
             Some("p20"),
@@ -955,15 +994,30 @@ mod tests {
         assert_eq!(in_b1[0].id, m1.id);
         assert_eq!(list_bookmarks_all(&p, "u1").await.unwrap().len(), 1);
         assert!(list_bookmarks_all(&p, "u2").await.unwrap().is_empty());
-        // 编辑不存在 → NotFound。
+        // 编辑不存在 → NotFound；**非属主编辑同样 NotFound**（不泄露存在性）。
         assert!(matches!(
-            edit_bookmark(&p, "ghost-id", BOOKMARK_KIND_NOTE, None, None, None).await,
+            edit_bookmark(&p, "u1", "ghost-id", BOOKMARK_KIND_NOTE, None, None, None).await,
             Err(BookError::NotFound(_))
         ));
+        assert!(matches!(
+            edit_bookmark(&p, "u2", &m1.id, BOOKMARK_KIND_NOTE, None, None, None).await,
+            Err(BookError::NotFound(_))
+        ));
+        // 非属主删除不得命中（幂等 0，他人行不动）。
+        assert_eq!(remove_bookmark(&p, "u2", &m1.id).await.unwrap(), 0);
         // 软删 tombstone：列表排除 + 幂等（get 仍可见，仓储层兜底）。
-        assert_eq!(remove_bookmark(&p, &m1.id).await.unwrap(), 1);
-        assert_eq!(remove_bookmark(&p, &m1.id).await.unwrap(), 0, "重复删幂等");
+        assert_eq!(remove_bookmark(&p, "u1", &m1.id).await.unwrap(), 1);
+        assert_eq!(
+            remove_bookmark(&p, "u1", &m1.id).await.unwrap(),
+            0,
+            "重复删幂等"
+        );
         assert!(list_bookmarks_by_book(&p, "b1").await.unwrap().is_empty());
+        // tombstone 行编辑同拒（Ok 但不生效的假象 → NotFound）。
+        assert!(matches!(
+            edit_bookmark(&p, "u1", &m1.id, BOOKMARK_KIND_NOTE, None, None, None).await,
+            Err(BookError::NotFound(_))
+        ));
         assert_eq!(crate::db::quick_check(&p).await.unwrap(), "ok");
     }
 
@@ -1043,5 +1097,30 @@ mod tests {
         );
         assert_eq!(page_percent(&last), 100, "末页=100%");
         assert_eq!(page_percent(&open), 0, "total 缺失兜底 0");
+        // 大页数不溢出（i128 中间计算；i64 直乘会在 debug 下 panic）。
+        let huge = ReadingPosition {
+            book_id: "b1".into(),
+            page: i64::MAX / 2,
+            total_pages: Some(i64::MAX / 2),
+        };
+        assert_eq!(page_percent(&huge), 100);
+        assert_eq!(
+            page_percent(&ReadingPosition {
+                book_id: "b1".into(),
+                page: 0,
+                total_pages: Some(10)
+            }),
+            0,
+            "page 0 兜底 0"
+        );
+        assert_eq!(
+            page_percent(&ReadingPosition {
+                book_id: "b1".into(),
+                page: 5,
+                total_pages: Some(0)
+            }),
+            0,
+            "total 0 兜底 0（禁除零）"
+        );
     }
 }
