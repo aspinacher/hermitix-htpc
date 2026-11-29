@@ -279,9 +279,14 @@ impl LearnClient {
     /// → `Ok(None)`；双形态的 `Some(T)` 分支为通用承接（服务端后续若有体回包时调用方
     /// 按 T 解析，本层零改）。
     ///
-    /// 注（同 vision 口径）：net `parse_host_envelope` 对 204 空 2xx 体返回
-    /// `Value::Null`，`Ok(data) if data.is_null()` 即 204 无体路径；`Err(NetError::Decode)`
-    /// 兜底只覆盖「非空却非法 JSON」的真解码失败。
+    /// 注（Host 信封实测口径，勿照抄早期注释——本层曾误称 net 对 204 空 2xx 体归一
+    /// `Value::Null`）：net `parse_host_envelope` **无** 2xx 空体分支（该分支只在
+    /// `parse_raw_envelope`，media Raw 域 MEDIA-33），Host 204 空体走 JSON 解析失败
+    /// → `classify_status(204)` → `Internal("（HTTP 204）")`。本层按 DELETE 幂等口径
+    /// （不存在也 204=服务端视角已达成）回收为 `Ok(None)`——该 Internal 文案仅由 204
+    /// 产生，无误收真内部错误之虞；`Err(NetError::Decode)` 兜底只覆盖「非空却非法
+    /// JSON」的真解码失败。收敛点唯一：music/book/vision 同款逐字复用，业务层零重复
+    /// （decks.rs/cards.rs 早期的调用点精确文案兜底已按此清理）。
     pub async fn delete_req<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
@@ -291,6 +296,7 @@ impl LearnClient {
             Ok(data) if data.is_null() => Ok(None),
             Ok(data) => serde_json::from_value(data).map(Some).map_err(decode_err),
             Err(NetError::Decode) => Ok(None),
+            Err(NetError::Internal(ref m)) if m == "（HTTP 204）" => Ok(None),
             Err(e) => Err(net_to_learn(e)),
         }
     }
@@ -301,6 +307,8 @@ mod tests {
     use super::*;
     // 仅测试断言之用（默认 auth 形态断言）：生产构建不经此路径。
     use hermitix_net::AuthMode;
+    // mockito HTTP 级回归装置（Bearer 播种）：同 decks.rs tests 口径。
+    use hermitix_net::UserInfo;
 
     /// net_to_learn 全变体映射表（盘点 §1 错误码表 → LearnError；实测枚举逐变体断言）。
     #[test]
@@ -475,5 +483,48 @@ mod tests {
         let o = delete_opts("/api/learn/decks/{id}", Queue::Interactive);
         assert_eq!(o.method.as_str(), "DELETE");
         assert_eq!(o.path, "/api/learn/decks/{id}");
+    }
+
+    /// 204 无体回归（learn 在役 DELETE 两条全 204）：mockito 204 空响应（无
+    /// content-type，同 music/book 配法）→ `Ok(None)`。钉住 net Host 信封对 204 空体
+    /// 落 `Internal("（HTTP 204）")` 后本层的回收口径——该兜底分支若被删，本测试转红。
+    /// 合成路径 `/api/learn/_probe-delete`（不指涉契约路由，仅测动词面信封行为）。
+    #[tokio::test]
+    async fn delete_req_204_no_content_maps_none() {
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("DELETE", "/api/learn/_probe-delete")
+            .with_status(204)
+            .expect(1)
+            .create_async()
+            .await;
+        let client = LearnClient::connect(server.url().as_str())
+            .await
+            .expect("client");
+        seed_tokens(&client).await;
+        let out: Option<serde_json::Value> = client
+            .delete_req("/api/learn/_probe-delete", Queue::Interactive)
+            .await
+            .expect("204 无体应映射 Ok(None)，非 Err");
+        assert!(out.is_none());
+        m.assert_async().await;
+    }
+
+    /// 测试装置：TokenStore 播种 access/refresh + UserInfo（Bearer 注入前置，
+    /// mockito 不校验令牌值）。
+    async fn seed_tokens(client: &LearnClient) {
+        client
+            .tokens()
+            .apply(
+                String::from("at-test"),
+                Some(String::from("rt-test")),
+                3600,
+                Some(UserInfo {
+                    user_id: String::from("u1"),
+                    username: String::from("tester"),
+                    ..Default::default()
+                }),
+            )
+            .await;
     }
 }

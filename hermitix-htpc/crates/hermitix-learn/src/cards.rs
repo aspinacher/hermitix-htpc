@@ -258,22 +258,18 @@ pub async fn update(
 /// 本地 tombstone 仅 UI 层 30 天兜底；card_deck_link 联结随 tombstone 不再引用，
 /// 重拉镜像自然收敛，不硬清 LMS 侧联结行）。
 ///
-/// 204 带内信号兜底同 decks（net Host 信封 204 缺口，精确文案识别；其余 Internal 上抛）。
+/// 204 无体回收同 decks：收敛于 client `delete_req` 唯一收口（net Host 204 空体 →
+/// `Internal("（HTTP 204）")` → DELETE 幂等口径回收 `Ok(None)`，同 music/book/vision，
+/// 业务层零重复）；本版服务端硬删 = 204 无体是唯一成功回包。
 pub async fn delete(
     client: &LearnClient,
     pool: &SqlitePool,
     card_id: &str,
 ) -> Result<(), LearnError> {
     let _user_id = current_user_id(client).await?;
-    let resp: Option<serde_json::Value> = match client
+    let resp: Option<serde_json::Value> = client
         .delete_req(&format!("/api/learn/cards/{card_id}"), Queue::Interactive)
-        .await
-    {
-        Ok(v) => v,
-        // net Host 204 缺口兜底（同 decks；服务端硬删=204 无体是唯一成功回包）。
-        Err(LearnError::Internal(ref m)) if m == "（HTTP 204）" => None,
-        Err(e) => return Err(e),
-    };
+        .await?;
     if resp.is_some() {
         return Err(LearnError::Conflict(String::from("删除回包非预期，请刷新")));
     }

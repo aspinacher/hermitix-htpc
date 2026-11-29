@@ -224,22 +224,16 @@ pub async fn rename(
 /// LRN-11 删卡组（DELETE 204 无体，D-LEARN-03 服务端硬删无回收站 →
 /// 本地 tombstone 仅 UI 层 30 天兜底，不做可恢复假闭环；卡片本地级联 tombstone 同步兜底）。
 ///
-/// 204 带内信号兜底：net Host 信封路径（`parse_host_envelope`）对空 2xx 体未按 Raw
-/// 同款归一 `Value::Null`（`parse_raw_envelope` 才有空体分支，hermitix-net 缺口，
-/// 业务层禁改他人文件→上报主理人），204 落 `Internal("（HTTP 204）")`。本模块按该
-/// **精确文案**识别 204 无体（与 client `delete_req` 的 Decode 分支互补：net 归一后
-/// 走 Ok(None)，归一前走本兜底）；其余 Internal 一律上抛——禁把真错判成删除成功。
+/// 204 无体回收收敛于 client `delete_req` 唯一收口（net Host 204 空体 →
+/// `Internal("（HTTP 204）")` → DELETE 幂等口径回收 `Ok(None)`，同 music/book/vision；
+/// 早期本模块的调用点精确文案兜底已按唯一收口清理，业务层零重复）：本版服务端硬删
+/// = 204 无体是唯一成功回包 → `resp` 恒 None；`Some` 分支为通用承接（服务端后续若
+/// 有体回包时按 Value 解析，非预期有体一律 Conflict 上抛，禁静默吞）。
 pub async fn delete(client: &LearnClient, pool: &SqlitePool, id: &str) -> Result<(), LearnError> {
     let _user_id = current_user_id(client).await?;
-    let resp: Option<serde_json::Value> = match client
+    let resp: Option<serde_json::Value> = client
         .delete_req(&format!("/api/learn/decks/{id}"), Queue::Interactive)
-        .await
-    {
-        Ok(v) => v,
-        // net Host 204 缺口兜底（精确文案匹配；服务端硬删=204 无体是唯一成功回包）。
-        Err(LearnError::Internal(ref m)) if m == "（HTTP 204）" => None,
-        Err(e) => return Err(e),
-    };
+        .await?;
     if resp.is_some() {
         // 双形态兜底：服务端后续若有体回包时按 Value 承接，本版 204 恒 None。
         return Err(LearnError::Conflict(String::from("删除回包非预期，请刷新")));
