@@ -300,11 +300,13 @@ impl SlideshowSession {
     /// 放映计时推进（delta_ms；仅 Playing 态累加）：
     /// 满 interval → 自动下一张（末张按 loop_on wrap 或停驻末张转 Stopped）。
     /// 返回本 tick 是否发生了翻页。
+    /// D24：elapsed_ms saturating_add（系统休眠/时钟跳变后单票超大 delta_ms 可达
+    /// u64 溢出域，debug 下溢出即 panic——计时累加是每条 tick 的必经路径）。
     pub fn tick(&mut self, delta_ms: u64) -> bool {
         if self.state != SlideshowState::Playing || self.order.is_empty() {
             return false;
         }
-        self.elapsed_ms += delta_ms;
+        self.elapsed_ms = self.elapsed_ms.saturating_add(delta_ms);
         if self.elapsed_ms >= self.config.interval_ms() {
             return self.advance(1);
         }
@@ -614,6 +616,10 @@ mod tests {
         s.pause();
         assert!(!s.tick(1_000), "暂停态不吃 tick");
         assert_eq!(s.elapsed_ms(), 0);
+        // D24：超大 delta（休眠/时钟跳变）饱和不溢出，满 interval 正常翻页。
+        s.toggle().unwrap();
+        assert!(s.tick(u64::MAX), "饱和到 u64::MAX 仍满 interval 翻页");
+        assert_eq!(s.elapsed_ms(), 0, "翻页后清零");
     }
 
     /// 播放次序：顺序=单位置换；乱序=确定性置换（同种子同结果、全集不丢重）。

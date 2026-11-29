@@ -253,13 +253,22 @@ pub async fn list_trash(
 
 /// 「即将过期」清单（剩余天数 ≤ `DEFAULT_EXPIRY_NOTICE_DAYS`；含已过期仍驻留行——
 /// 距 purge 还有窗口或已过窗未清，均对用户有通知价值）。
+/// D25：`limit` 语义订正为**结果截断**而非扫描截断——原实现把 limit 直接传给
+/// list_deleted，过滤前的扫描截断使窗口外的将过期行被静默漏出（调用方拿到
+/// 「不足 limit 条」的清单=静默错结果族，同 tombstone「Ok 不生效」缺陷族）：
+/// 回收站行数受 30 天保留期窗口约束有界，先全量列（i64::MAX→SQLite 整表）
+/// 再过滤后 take(limit)。
 pub async fn expiring_soon(
     pool: &SqlitePool,
     now: chrono::DateTime<Utc>,
     limit: i64,
 ) -> Result<Vec<TrashEntry>, VisionError> {
-    let all = list_trash_at(pool, now, limit, 0).await?;
-    Ok(all.into_iter().filter(|e| e.expiring_soon).collect())
+    let all = list_trash_at(pool, now, i64::MAX, 0).await?;
+    Ok(all
+        .into_iter()
+        .filter(|e| e.expiring_soon)
+        .take(if limit > 0 { limit as usize } else { 0 })
+        .collect())
 }
 
 #[cfg(test)]
@@ -444,6 +453,64 @@ mod tests {
         assert_eq!(soon.len(), 1, "仅 p1（3 天）进清单");
         assert_eq!(soon[0].photo.id, "p1");
         assert!(soon[0].expiring_soon);
+    }
+
+    /// D25 回归：limit=结果截断而非扫描截断——将过期行位于扫描窗口外时
+    /// 仍必须进清单（旧实现 limit 传给 list_deleted=过滤前截断→静默漏出）。
+    #[tokio::test]
+    async fn expiring_soon_limit_is_result_cap_not_scan_cap() {
+        let pool = pool().await;
+        db::photos::upsert_photos(&pool, &[sample("p1"), sample("p2"), sample("p3")])
+            .await
+            .unwrap();
+        // p1/p2=新删但距到期远（不即将过期）；p3=较早删但 3 天后到期（即将过期）。
+        // deleted_at 降序 = p2, p1, p3。
+        db::photos::soft_delete(&pool, "p1", "2026-12-20T00:00:00.000Z")
+            .await
+            .unwrap();
+        db::photos::soft_delete(&pool, "p2", "2026-12-21T00:00:00.000Z")
+            .await
+            .unwrap();
+        db::photos::soft_delete(&pool, "p3", "2026-11-23T00:00:00.000Z")
+            .await
+            .unwrap();
+        sqlx::query("UPDATE photos SET deleted_at = ? WHERE id = ?")
+            .bind("2026-11-19T10:00:00.000Z") // p1 较早
+            .bind("p1")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE photos SET deleted_at = ? WHERE id = ?")
+            .bind("2026-11-19T12:00:00.000Z") // p2 较晚
+            .bind("p2")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE photos SET deleted_at = ? WHERE id = ?")
+            .bind("2026-11-18T09:00:00.000Z") // p3 最早（扫描窗口外）
+            .bind("p3")
+            .execute(&pool)
+            .await
+            .unwrap();
+        // limit=2 只覆盖扫描序前两条（p2/p1 均不即将过期）——旧实现返空（缺陷）。
+        let soon = expiring_soon(&pool, fixed_now(), 2).await.unwrap();
+        assert_eq!(soon.len(), 1, "p3 虽在扫描窗口外仍须进清单");
+        assert_eq!(soon[0].photo.id, "p3");
+        // 结果截断：两条即将过期 + limit=1 → 只返 1 条（take 生效）。
+        sqlx::query("UPDATE photos SET purge_after = ? WHERE id = ?")
+            .bind("2026-11-22T00:00:00.000Z")
+            .bind("p1")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let capped = expiring_soon(&pool, fixed_now(), 1).await.unwrap();
+        assert_eq!(capped.len(), 1, "limit=结果上限");
+        assert_eq!(capped[0].photo.id, "p1", "deleted_at 降序下 p1 新于 p3");
+        // limit=0 → 空（结果截断语义，非全量）。
+        assert!(expiring_soon(&pool, fixed_now(), 0)
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     /// 还原流程：本地元数据级 + 恒 true 降级标记 + 文案非空；无镜像行=NotFound。

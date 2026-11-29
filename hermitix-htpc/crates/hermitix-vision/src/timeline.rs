@@ -234,10 +234,15 @@ pub struct MonthSection {
 }
 
 /// taken_at → 年月分组键（`YYYY-MM`；None/空/长度不足 → `undated`）。
+/// D23：`s[..7]` 裸字节切片在 taken_at 前 7 字节跨多字节字符边界时 panic
+/// （utf-8 切片 panic 面；taken_at 数据来自本地缓存投影、公开 API 输入域不可假设
+/// 恒为 ASCII 时间戳）→ 改 `get(..7)` Option 语义：非字符边界/长度不足均落
+/// `undated` 兜底，不炸时间线渲染。
 pub fn month_key(taken_at: Option<&str>) -> String {
     taken_at
         .filter(|s| s.len() >= 7)
-        .map(|s| s[..7].to_string())
+        .and_then(|s| s.get(..7))
+        .map(str::to_string)
         .unwrap_or_else(|| "undated".to_string())
 }
 
@@ -764,6 +769,13 @@ mod tests {
         assert_eq!(month_key(None), "undated");
         assert_eq!(month_key(Some("")), "undated");
         assert_eq!(month_key(Some("2026")), "undated", "长度不足 7 视同无日期");
+        // D23：前 7 字节跨多字节字符边界不 panic，落 undated 兜底。
+        assert_eq!(month_key(Some("日本語タイムラインx")), "undated");
+        assert_eq!(
+            month_key(Some("2026年11月1日撮影")),
+            "2026年",
+            "边界内正常取前 7 字节（=2026年 7 字节恰为字符边界）"
+        );
     }
 
     /// VIS-23 批量选择集：toggle 去重保序 + 本地预检（幽灵 id 剔除；冷缓存放行）。

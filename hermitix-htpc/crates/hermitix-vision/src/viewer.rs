@@ -108,18 +108,30 @@ pub struct PhotoDetailDto {
 
 /// thumb presign 回包（盘点 thumb 行：data=`{photoId,thumb,url,expiresInSeconds}`，
 /// presign JSON **非 jpeg 二进制**（T-VIS-01）；TTL 900s；无 thumb 回落 objectKey）。
+/// D22 修复：`thumb` 字段服务端实证为**布尔**（`VisionEndpoints.java:652`
+/// `out.put("thumb", p.getThumbKey() != null && !p.getThumbKey().isBlank())`）——
+/// 原读成 `Option<String>`（缩略图对象键）是对服务端响应的误读，真实联调时
+/// serde「invalid type: boolean」恒解析失败（thumb presign 全链断）：
+/// `thumb=true` → url 指向 thumbKey；`false` → 已回落 objectKey（648 行 key 三选一）。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThumbPresignDto {
     #[serde(default, alias = "photo_id")]
     pub photo_id: Option<String>,
-    /// 缩略图对象键（无 thumb 时回落 objectKey）。
+    /// 是否存在缩略图键（true=url 为 thumbKey 直链；false=已回落 objectKey）。
     #[serde(default)]
-    pub thumb: Option<String>,
+    pub thumb: Option<bool>,
     /// presign 直链（带签名查询参数；**禁入日志**，走 net::download::safe_url_for_log）。
     pub url: String,
     #[serde(default, alias = "expires_in_seconds")]
     pub expires_in_seconds: Option<i64>,
+}
+
+impl ThumbPresignDto {
+    /// url 是否指向缩略图键（None/缺失=保守按 objectKey 处理，与 648 行回落语义一致）。
+    pub fn is_thumb_key(&self) -> bool {
+        self.thumb.unwrap_or(false)
+    }
 }
 
 /// 批注新建请求体（POST photo/{id}/annotations；region 平铺归一化 0..1 四字段）。
@@ -498,8 +510,17 @@ impl ViewerTransform {
     }
 
     /// 缩放（倍率连乘；clamp [MIN_ZOOM, MAX_ZOOM]）。
+    /// D21：非有限倍率（NaN/±inf：UI 捏合 0/0 除算等病态输入可达）整体 no-op——
+    /// `f32::clamp` 对 NaN 输入返回 NaN（min<=max 断言不救 NaN），一次 NaN 即
+    /// 永久污染 zoom 后续全部连乘；inf 则越过钳制语义破坏边界纪律。
     pub fn zoom_by(&mut self, factor: f32) {
-        self.zoom = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        if !factor.is_finite() {
+            return;
+        }
+        let next = self.zoom * factor;
+        if next.is_finite() {
+            self.zoom = next.clamp(MIN_ZOOM, MAX_ZOOM);
+        }
     }
 
     /// 平移（累加偏移；边界钳制归 UI 渲染层）。
@@ -674,25 +695,33 @@ mod tests {
     }
 
     /// thumb presign 回包：camelCase 四字段 + snake alias；TTL 900s 读数（只读）。
+    /// D22：`thumb` 服务端实证为布尔（thumbKey 存在性=url 直链指向），非对象键串。
     #[tokio::test]
     async fn thumb_presign_dto_parses() {
         let camel: ThumbPresignDto = serde_json::from_str(
-            r#"{"photoId":"p1","thumb":"thumb-p1","url":"https://s3.example/b/k?sig=SECRET",
+            r#"{"photoId":"p1","thumb":true,"url":"https://s3.example/b/k?sig=SECRET",
                 "expiresInSeconds":900}"#,
         )
         .unwrap();
         assert_eq!(camel.photo_id.as_deref(), Some("p1"));
-        assert_eq!(camel.thumb.as_deref(), Some("thumb-p1"));
+        assert_eq!(camel.thumb, Some(true));
+        assert!(camel.is_thumb_key(), "thumb=true=url 指向 thumbKey");
         assert!(camel.url.contains("X-Amz") || camel.url.contains("sig=SECRET"));
         assert_eq!(camel.expires_in_seconds, Some(900));
         assert!(camel.expires_in_seconds.unwrap_or(0) <= THUMB_TTL_SECONDS);
         let snake: ThumbPresignDto = serde_json::from_str(
-            r#"{"photo_id":"p1","thumb":"thumb-p1","url":"https://s3.example/b/k2?sig=X",
+            r#"{"photo_id":"p1","thumb":false,"url":"https://s3.example/b/k2?sig=X",
                 "expires_in_seconds":900}"#,
         )
         .unwrap();
         assert_eq!(snake.photo_id.as_deref(), Some("p1"));
         assert_eq!(snake.expires_in_seconds, Some(THUMB_TTL_SECONDS));
+        assert!(!snake.is_thumb_key(), "thumb=false=url 已回落 objectKey");
+        // 字段缺失按保守回落（false）不炸。
+        let bare: ThumbPresignDto =
+            serde_json::from_str(r#"{"url":"https://s3.example/b/k3?sig=X"}"#).unwrap();
+        assert_eq!(bare.thumb, None);
+        assert!(!bare.is_thumb_key());
     }
 
     /// 新建请求体 serde（camelCase region 四字段）+ 本地预检两边界（body 上限/region 0..1）。
@@ -794,6 +823,16 @@ mod tests {
         assert_eq!(t.zoom, MAX_ZOOM);
         t.zoom_by(0.001);
         assert_eq!(t.zoom, MIN_ZOOM);
+        // D21：非有限倍率整体 no-op（NaN 不污染、inf 不越界）。
+        t.zoom_by(f32::NAN);
+        assert_eq!(
+            t.zoom, MIN_ZOOM,
+            "NaN 倍率 no-op（clamp 对 NaN 返 NaN 会永久污染）"
+        );
+        t.zoom_by(f32::INFINITY);
+        assert_eq!(t.zoom, MIN_ZOOM, "inf 倍率 no-op");
+        t.zoom_by(2.0);
+        assert_eq!(t.zoom, 0.5, "no-op 后续连乘恢复正常");
         // 平移累加。
         t.pan_by(0.1, -0.2);
         t.pan_by(0.05, 0.05);

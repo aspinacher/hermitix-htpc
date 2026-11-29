@@ -26,7 +26,8 @@
 //!   `POST /api/vision/galleries` body `{name}` 回 200 Gallery 实体，同名 409
 //!   （→ VisionError::Conflict 刷新重试），禁路径分隔符与 `..`（本地预检）；
 //!   `PUT /api/vision/gallery/{id}` body `{name}`（name=父文件夹名物理联动，owner only）；
-//!   `DELETE /api/vision/gallery/{id}` 回 `{deleted,filesDeleted:bool}`——**D-VIS-02**：
+//!   `DELETE /api/vision/gallery/{id}` query `deleteFiles=false|true` 回
+//!   `{deleted,filesDeleted:bool}`——**D-VIS-02**：
 //!   DB 级联硬删（照片/批注/分类/标签/链接/成员全删）无恢复路径 → 客户端删库操作经
 //!   `GalleryDeleteAck` 显式确认票据门（UI 二次提示后方可取票），doc 注明**不替代数据恢复**；
 //!   `GET/POST /api/vision/gallery/{id}/members` List<GalleryMember{galleryId,userId,role}> /
@@ -693,6 +694,10 @@ pub async fn rename_gallery(
 /// 本函数经 `GalleryDeleteAck` 显式确认票据门：调用方 UI 必须先二次提示用户再取票
 /// （`GalleryDeleteAck::new`），旧版文案票据 `is_current()=false` 直接拒绝执行。
 /// 纪律：确认门只是**确认加强，不替代数据恢复**（服务端 P0 增库级软删/恢复端点位前）。
+/// D20 修复：`ack.files_deleted` 透传为 query `deleteFiles`（服务端
+/// `VisionEndpoints.java:522` queryParams 实证）——票据上「连带物理清理文件」的
+/// 用户决意必须上链路，否则服务端恒收 deleteFiles=false、只删 DB 行留孤儿文件。
+/// 恒显式发送（true/false 两种都发）防默认值漂移，语义自决不自依赖服务端缺省。
 pub async fn delete_gallery(
     client: &VisionClient,
     id: &str,
@@ -703,8 +708,13 @@ pub async fn delete_gallery(
             "删库确认票据与当前提示文案版本不符（D-VIS-02：请重新确认后操作）".into(),
         ));
     }
+    let files_flag = if ack.files_deleted { "true" } else { "false" };
     client
-        .delete_req(&format!("/api/vision/gallery/{id}"), Queue::Interactive)
+        .delete_req_query::<GalleryDeleteResultDto>(
+            &format!("/api/vision/gallery/{id}"),
+            &[("deleteFiles", files_flag)],
+            Queue::Interactive,
+        )
         .await
         .map(|r| r.expect("gallery DELETE 有体回包（Ok(None)=契约漂移，派工单口径按 unwrap 兜底）"))
 }
@@ -1164,6 +1174,50 @@ mod tests {
             .album_id
             .is_none());
         project_album_unlink(&pool, "ghost", "a1").await.unwrap();
+    }
+
+    /// 删库票据 files_deleted → query deleteFiles 透传（D20 回归直击）：
+    /// mockito match_query 正则强制 query 必须含 deleteFiles=true/false——
+    /// 修复前 URL 无 query，正则不中→501→Internal→测试失败。
+    #[tokio::test]
+    async fn delete_gallery_forwards_delete_files_flag() {
+        use mockito::Matcher;
+        for files in [true, false] {
+            let mut server = mockito::Server::new_async().await;
+            server
+                .mock("DELETE", "/api/vision/gallery/g1")
+                .match_query(Matcher::Regex(format!(
+                    "deleteFiles={}",
+                    if files { "true" } else { "false" }
+                )))
+                .with_status(200)
+                .with_body(if files {
+                    r#"{"code":"ok","message":"","traceId":"t1","data":{"deleted":"g1","filesDeleted":true}}"#
+                } else {
+                    r#"{"code":"ok","message":"","traceId":"t1","data":{"deleted":"g1","filesDeleted":false}}"#
+                })
+                .expect(1)
+                .create();
+            let client = VisionClient::connect(server.url().as_str()).await.unwrap();
+            client
+                .tokens()
+                .apply("at-test".into(), None, 3600, None)
+                .await;
+            let ack = GalleryDeleteAck::new(files);
+            let dto = delete_gallery(&client, "g1", &ack).await.unwrap();
+            assert!(dto.deleted_ok());
+            assert_eq!(dto.deleted_gallery_id(), Some("g1"));
+            assert_eq!(dto.files_deleted, files, "回包 filesDeleted 与票据一致");
+            // 旧版票据仍显式拒绝（不触网）。
+            let stale = GalleryDeleteAck {
+                files_deleted: files,
+                notice_version: 0,
+            };
+            assert!(matches!(
+                delete_gallery(&client, "g1", &stale).await.unwrap_err(),
+                VisionError::Validation(_)
+            ));
+        }
     }
 
     /// VIS-23 编排：选择集预检（空集/空白 id 拒绝）+ 保序去重 + 失败续跑汇总。

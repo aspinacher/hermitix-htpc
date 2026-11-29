@@ -29,7 +29,8 @@
 //!   `{deleted:tagId}`、gallery DELETE→`{deleted:id,filesDeleted:bool}`（D-VIS-02）、
 //!   物理 category DELETE→`{deleted:cid}`、gallery member DELETE→`{removed:member}`、
 //!   photo/tag 解绑→List<Tag>（解绑后剩余标签，非 204）。delete_req 只做通用承接，
-//!   具体语义归 M4-c 业务层。
+//!   具体语义归 M4-c 业务层；gallery DELETE 的 deleteFiles 走 query 通道
+//!   （服务端 queryParams 实证）→ `delete_req_query` 变体（双形态分支逐字复用）。
 //! - 授权列：Bearer 或 ?token（角色后缀 owner/editor/viewer 属服务端鉴权细节，
 //!   客户端不解析角色）；net inject_auth 只认 Bearer/QueryToken/None 三态。
 //! - 登录态：一切经 TokenStore（net ApiClient 内部 401 单飞 refresh），不建第二套缓存；
@@ -203,6 +204,16 @@ fn delete_opts(path: &str, queue: Queue) -> RequestOpts {
     verb_opts("DELETE", path, queue)
 }
 
+/// DELETE + query 选项（gallery DELETE 的 `deleteFiles` 走 query，见 `delete_req_query`；
+/// url crate `query_pairs_mut().append_pair` 自动编码，同 post_raw_query_opts 范式）。
+fn delete_req_query_opts(path: &str, params: &[(&str, &str)], queue: Queue) -> RequestOpts {
+    let mut opts = verb_opts("DELETE", path, queue);
+    for &(key, value) in params {
+        opts = opts.query(key, value);
+    }
+    opts
+}
+
 /// stream_get 选项（VISION-05 裸字节端点专用）：Background 队列 + Bearer（net 从
 /// TokenStore 注入）+ stream=true（net request_stream：禁 total 超时、跳过信封解析）。
 fn stream_get_opts(path: &str) -> RequestOpts {
@@ -368,6 +379,29 @@ impl VisionClient {
         queue: Queue,
     ) -> Result<Option<T>, VisionError> {
         match self.api.request(delete_opts(path, queue)).await {
+            Ok(data) if data.is_null() => Ok(None),
+            Ok(data) => serde_json::from_value(data).map(Some).map_err(decode_err),
+            Err(NetError::Decode) => Ok(None),
+            Err(NetError::Internal(ref m)) if m == "（HTTP 204）" => Ok(None),
+            Err(e) => Err(net_to_vision(e)),
+        }
+    }
+
+    /// DELETE + query 承接（gallery DELETE `deleteFiles` 专用；服务端
+    /// `VisionEndpoints.java:522` `queryParams.getOrDefault("deleteFiles","false")`
+    /// 实证=是否连带物理清理对象存储文件走 **query 参数**而非 body/header）：
+    /// 204 兜底与回包解析分支同 `delete_req`（双形态逐字复用，勿分叉）。
+    pub async fn delete_req_query<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+        params: &[(&str, &str)],
+        queue: Queue,
+    ) -> Result<Option<T>, VisionError> {
+        match self
+            .api
+            .request(delete_req_query_opts(path, params, queue))
+            .await
+        {
             Ok(data) if data.is_null() => Ok(None),
             Ok(data) => serde_json::from_value(data).map(Some).map_err(decode_err),
             Err(NetError::Decode) => Ok(None),
