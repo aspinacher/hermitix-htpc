@@ -125,6 +125,13 @@ async fn next_client_seq(executor: &mut sqlx::SqliteConnection) -> Result<i64, M
     Ok(n)
 }
 
+/// outbox payload 序列化收口（禁 format! 裸拼 JSON——id 串（服务端实体 id 派生域）
+/// 含引号/反斜杠时裸拼产出非法 JSON，同步引擎 from_str 解析失败即静默丢弃该 push
+/// 意图；lobby D12 同族：json! 组串对任意字符串做 RFC 8259 转义）。
+fn payload_json(value: &serde_json::Value) -> Result<String, MusicError> {
+    serde_json::to_string(value).map_err(|e| MusicError::Internal(e.to_string()))
+}
+
 /// 同一 &mut tx 内：镜像 upsert + outbox 入队（§1.5 红线一处收口）。
 async fn mirror_and_enqueue(
     tx: &mut sqlx::SqliteConnection,
@@ -247,7 +254,7 @@ pub async fn delete_playlist(
             hermitix_net::Queue::Interactive,
         )
         .await?;
-    let payload = format!("{{\"id\":\"{playlist_id}\"}}");
+    let payload = payload_json(&serde_json::json!({"id": playlist_id}))?;
     let mut tx = pool.begin().await.map_err(db_err)?;
     playlists::soft_delete_playlist(&mut *tx, &playlist_id)
         .await
@@ -289,9 +296,11 @@ pub async fn add_playlist_track(
         .last()
         .map(|r| r.position)
         .unwrap_or(1);
-    let payload = format!(
-        "{{\"playlistId\":\"{playlist_id}\",\"trackId\":\"{track_id}\",\"position\":{position}}}"
-    );
+    let payload = payload_json(&serde_json::json!({
+        "playlistId": playlist_id,
+        "trackId": track_id,
+        "position": position
+    }))?;
     mirror_and_enqueue(
         &mut tx,
         ENTITY_PLAYLIST,
@@ -343,7 +352,10 @@ pub async fn remove_playlist_track(
         .await
         .map_err(db_err)?;
     if removed > 0 {
-        let payload = format!("{{\"playlistId\":\"{playlist_id}\",\"trackId\":\"{track_id}\"}}");
+        let payload = payload_json(&serde_json::json!({
+            "playlistId": playlist_id,
+            "trackId": track_id
+        }))?;
         mirror_and_enqueue(
             &mut tx,
             ENTITY_PLAYLIST,
@@ -382,7 +394,7 @@ pub async fn add_favorite(
     favorites::add(&mut *tx, &user_id, &track_id, &at)
         .await
         .map_err(db_err)?;
-    let payload = format!("{{\"userId\":\"{user_id}\",\"trackId\":\"{track_id}\"}}");
+    let payload = payload_json(&serde_json::json!({"userId": user_id, "trackId": track_id}))?;
     mirror_and_enqueue(
         &mut tx,
         ENTITY_FAVORITE,
@@ -419,7 +431,7 @@ pub async fn remove_favorite(
         .await
         .map_err(db_err)?;
     if removed > 0 {
-        let payload = format!("{{\"userId\":\"{user_id}\",\"trackId\":\"{track_id}\"}}");
+        let payload = payload_json(&serde_json::json!({"userId": user_id, "trackId": track_id}))?;
         mirror_and_enqueue(
             &mut tx,
             ENTITY_FAVORITE,
@@ -542,6 +554,15 @@ mod tests {
         .fetch_all(pool)
         .await
         .unwrap()
+    }
+
+    /// outbox payload 组串收口：id 含 JSON 特殊字符仍产出合法 JSON（D30 回归）。
+    #[test]
+    fn payload_json_escapes_special_chars() {
+        let p = payload_json(&serde_json::json!({"id": "a\"b\\c\n\t", "n": 7})).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&p).expect("payload 恒为合法 JSON");
+        assert_eq!(v["id"], "a\"b\\c\n\t");
+        assert_eq!(v["n"], 7);
     }
 
     /// 纯函数：DTO→镜像行保留本地 shared 列（MUS-24 LWW 归属本地）。

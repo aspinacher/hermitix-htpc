@@ -326,7 +326,10 @@ impl MediaClient {
     /// 注（G1 已闭环）：net `parse_raw_envelope` 对空 2xx 体现在返回 `Value::Null`
     /// （主理人集成期修复 + `test_envelope::media_delete_204_empty_body_resolves_null`
     /// 回归钉住），`Ok(data) if data.is_null()` 即 204/categories 无体路径；
-    /// `Err(NetError::Decode)` 兜底保留，但只覆盖「非空却非法 JSON」的真解码失败。
+    /// `Err(NetError::Decode)` 兜底保留，但只覆盖「非空却非法 JSON」的真解码失败
+    /// ——Raw 信封该 Decode 恒在 `parse_raw_envelope` 2xx 分支内（状态码已确认），
+    /// 与 Host 信封域「Decode 只能来自传输层、状态码不可见故只透传」语义相反，
+    /// 勿跨域照抄（learn/music/book/vision 的 DELETE 收口均已按此收敛，D31）。
     pub async fn delete_req<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,

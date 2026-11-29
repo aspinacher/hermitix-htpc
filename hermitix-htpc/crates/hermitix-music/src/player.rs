@@ -86,7 +86,9 @@ pub async fn stream_link(client: &MusicClient, track_id: &str) -> Result<StreamL
         track_id: dto.track_id,
         url: dto.url,
         expires_in_seconds: dto.expires_in_seconds,
-        expires_at_epoch: now_epoch() + dto.expires_in_seconds,
+        // expiresInSeconds 是服务端回包值、值域不受信：i64::MIN/MAX 时加法溢出
+        // （debug 构建 panic）→ 饱和运算收口（过期判定由 needs_renew 从严处理）。
+        expires_at_epoch: now_epoch().saturating_add(dto.expires_in_seconds),
     })
 }
 
@@ -210,7 +212,14 @@ pub fn parse_lrc_timestamp(tag: &str) -> Option<i64> {
             }
             None => 0,
         };
-        Some((minutes * 60 + seconds) * 1000 + millis)
+        // minutes 穿透 parse() 后可达 i64::MAX 量级（18 位数字串）——*60/+seconds/*1000/+millis
+        // 链在 debug 构建整型溢出 panic。checked 链：任一折算溢出的时间戳按非法行
+        // 静默跳过（与「非法/空行跳过、解析失败不抛错」语义一致）。
+        minutes
+            .checked_mul(60)
+            .and_then(|m| m.checked_add(seconds))
+            .and_then(|s| s.checked_mul(1000))
+            .and_then(|ms| ms.checked_add(millis))
     } else {
         None // 元数据标签（ti/ar/al/by/offset/re...）→ 非时间行
     }
@@ -258,7 +267,10 @@ pub fn parse_lrc(text: &str) -> Vec<LrcLine> {
 /// 当前应激活歌词索引（position_ms - offset_ms 校准后取最后一个已到点行；
 /// 首行未到/空表 → None=不遮挡界面，FM-MUS-15 纪律）。
 pub fn active_lrc_index(lines: &[LrcLine], position_ms: i64, offset_ms: i64) -> Option<usize> {
-    let effective = position_ms - offset_ms;
+    // offset_ms 来自本地歌词缓存行（用户 .lrc 派生或调用方注入）——i64::MIN 时
+    // 普通减法下溢 panic → 饱和运算收口（超大 offset 使生效位置沉底，语义
+    // 等价「歌词永远未到点/恒激活末行」，由调用方 UI 决定呈现）。
+    let effective = position_ms.saturating_sub(offset_ms);
     lines.iter().rposition(|l| l.time_ms <= effective)
 }
 
@@ -595,6 +607,54 @@ mod tests {
             stream_link(&client, "   ").await,
             Err(MusicError::Validation(_))
         ));
+    }
+
+    #[test]
+    fn parse_lrc_timestamp_extreme_minutes_never_panics() {
+        // 穿透 parse() 的 18 位分钟串：*60 即溢出（旧实现 debug panic）。
+        assert_eq!(parse_lrc_timestamp("[922337203685477580:59]"), None);
+        // mm*60 恰不溢、+seconds 溢出（9223372036854775800+59 > i64::MAX）。
+        assert_eq!(parse_lrc_timestamp("[153722867280912930:59]"), None);
+        assert_eq!(parse_lrc_timestamp("[153722867280912929:59]"), None); // *1000 溢出
+                                                                          // 正常域值不受影响。
+        assert_eq!(parse_lrc_timestamp("[00:01.50]"), Some(1500));
+        assert_eq!(parse_lrc_timestamp("[99:59.999]"), Some(5999999));
+    }
+
+    #[test]
+    fn active_lrc_index_offset_extremes_saturate() {
+        let lines = parse_lrc("[00:10.00]A\n[01:00.00]B");
+        // offset=i64::MIN：effective 饱和至 MAX → 末行恒激活（不 panic）。
+        assert_eq!(active_lrc_index(&lines, 0, i64::MIN), Some(1));
+        // offset=i64::MAX：effective 饱和至 -MAX → 首行未到 → None（不 panic）。
+        assert_eq!(active_lrc_index(&lines, 0, i64::MAX), None);
+        assert_eq!(active_lrc_index(&lines, i64::MIN, i64::MAX), None);
+        // 正常域值不变：30s 落在 10s~60s 之间 → A 行（index 0）。
+        assert_eq!(active_lrc_index(&lines, 30_000, 0), Some(0));
+        assert_eq!(active_lrc_index(&lines, 60_000, 0), Some(1));
+        assert_eq!(active_lrc_index(&lines, 30_000, 5_000), Some(0));
+    }
+
+    #[tokio::test]
+    async fn stream_link_extreme_ttl_saturates() {
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("GET", "/api/music/track/t1/stream")
+            .with_status(200)
+            .with_header("content-type", "application/json")
+            .with_body(envelope(serde_json::json!({
+                "trackId":"t1","url":"https://s3.example.com/o?sig=abc",
+                "expiresInSeconds": i64::MAX
+            })))
+            .expect(1)
+            .create_async()
+            .await;
+        let client = logged_client(&server).await;
+        // 旧实现 now+i64::MAX 必溢出 panic；新实现饱和至 i64::MAX。
+        let link = stream_link(&client, "t1").await.unwrap();
+        assert_eq!(link.expires_at_epoch, i64::MAX);
+        assert_eq!(renew_decision(&link, now_epoch()), RenewDecision::Keep);
+        m.assert_async().await;
     }
 
     #[test]

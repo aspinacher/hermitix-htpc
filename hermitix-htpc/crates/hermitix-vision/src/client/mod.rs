@@ -371,43 +371,36 @@ impl VisionClient {
     /// **无** 2xx 空体分支（该分支只在 `parse_raw_envelope`，media Raw 域 MEDIA-33），
     /// Host 204 空体 JSON 解析失败 → 落 `classify_status(204)` → `Internal("（HTTP 204）")`；
     /// 本层按 DELETE 幂等口径（不存在也 204=服务端视角已达成）回收为 `Ok(None)`
-    /// ——该 Internal 文案仅由 204 产生，无误收真内部错误之虞；`Err(NetError::Decode)`
-    /// 兜底只覆盖「非空却非法 JSON」的真解码失败。
+    /// ——该 Internal 文案仅由 204 产生，无误收真内部错误之虞。传输层
+    /// `NetError::Decode`（响应体截断/分块编码非法等，**状态码不可见**——Host 路径
+    /// `parse_host_envelope` 任何 JSON 失败都落 `classify_status`，Decode 只能来自
+    /// net `map_send_error` 的 `e.is_decode()`）按**真错误透传**（2026-11-29 D31
+    /// 跨域修正）：早期「Decode 兜底只覆盖非空却非法 JSON」的注释与 net 源码事实相反
+    /// （该场景落 `Internal("（HTTP 200）")`），且误回收会把「服务端 5xx 的响应体读
+    /// 失败」粉饰为删除成功假象；learn/music/book 同款逐字复用，勿分叉。
     pub async fn delete_req<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
         queue: Queue,
     ) -> Result<Option<T>, VisionError> {
-        match self.api.request(delete_opts(path, queue)).await {
-            Ok(data) if data.is_null() => Ok(None),
-            Ok(data) => serde_json::from_value(data).map(Some).map_err(decode_err),
-            Err(NetError::Decode) => Ok(None),
-            Err(NetError::Internal(ref m)) if m == "（HTTP 204）" => Ok(None),
-            Err(e) => Err(net_to_vision(e)),
-        }
+        settle_delete(self.api.request(delete_opts(path, queue)).await)
     }
 
     /// DELETE + query 承接（gallery DELETE `deleteFiles` 专用；服务端
     /// `VisionEndpoints.java:522` `queryParams.getOrDefault("deleteFiles","false")`
     /// 实证=是否连带物理清理对象存储文件走 **query 参数**而非 body/header）：
-    /// 204 兜底与回包解析分支同 `delete_req`（双形态逐字复用，勿分叉）。
+    /// 204 兜底与回包解析分支同 `delete_req`（`settle_delete` 双形态逐字复用，勿分叉）。
     pub async fn delete_req_query<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
         params: &[(&str, &str)],
         queue: Queue,
     ) -> Result<Option<T>, VisionError> {
-        match self
-            .api
-            .request(delete_req_query_opts(path, params, queue))
-            .await
-        {
-            Ok(data) if data.is_null() => Ok(None),
-            Ok(data) => serde_json::from_value(data).map(Some).map_err(decode_err),
-            Err(NetError::Decode) => Ok(None),
-            Err(NetError::Internal(ref m)) if m == "（HTTP 204）" => Ok(None),
-            Err(e) => Err(net_to_vision(e)),
-        }
+        settle_delete(
+            self.api
+                .request(delete_req_query_opts(path, params, queue))
+                .await,
+        )
     }
 
     /// 流式 GET（VISION-05 原图裸字节端点 `GET /api/vision/photo/{id}/original`）：
@@ -438,6 +431,21 @@ impl VisionClient {
             on_chunk(done, total, &chunk)?;
         }
         Ok(())
+    }
+}
+
+/// DELETE 双形态结果落定（Host 信封；learn/music/book 同款收敛，勿分叉）：
+/// `Ok(Null)` 与 `Internal("（HTTP 204）")`（Host 204 空体兜底）同按 DELETE 幂等
+/// 口径回收 `Ok(None)`；其余一切——含传输层 `NetError::Decode`——按真错误透传
+/// （判定依据见 `delete_req` 注释与回归 `settle_delete_transport_decode_surfaces_error`）。
+fn settle_delete<T: serde::de::DeserializeOwned>(
+    result: Result<serde_json::Value, NetError>,
+) -> Result<Option<T>, VisionError> {
+    match result {
+        Ok(data) if data.is_null() => Ok(None),
+        Ok(data) => serde_json::from_value(data).map(Some).map_err(decode_err),
+        Err(NetError::Internal(ref m)) if m == "（HTTP 204）" => Ok(None),
+        Err(e) => Err(net_to_vision(e)),
     }
 }
 
@@ -698,6 +706,29 @@ mod tests {
             .expect("204 无体应映射 Ok(None)，非 Err");
         assert!(out.is_none());
         m.assert_async().await;
+    }
+
+    /// D31 回归（Host DELETE 传输层 Decode 不得假成功）：`settle_delete` 纯函数
+    /// 直击——`Err(NetError::Decode)`（net `map_send_error` 的 `e.is_decode()`，
+    /// 响应体截断/分块非法、**状态码不可见**）必须透传为 `Err`，禁回收 Ok(None)
+    /// （否则服务端 5xx 的响应体读失败被粉饰为删除成功）。Null/204 两路径的
+    /// Ok(None) 回收口径同测不变式。
+    #[test]
+    fn settle_delete_transport_decode_surfaces_error() {
+        let decode: Result<Option<serde_json::Value>, VisionError> =
+            settle_delete(Err(NetError::Decode));
+        assert!(
+            decode.is_err(),
+            "传输层 Decode 状态码不可见，必须按真错误透传（禁 Ok(None) 假成功）"
+        );
+        assert!(
+            settle_delete::<serde_json::Value>(Ok(serde_json::Value::Null))
+                .unwrap()
+                .is_none()
+        );
+        let internal_204: Result<Option<serde_json::Value>, VisionError> =
+            settle_delete(Err(NetError::Internal(String::from("（HTTP 204）"))));
+        assert!(internal_204.unwrap().is_none());
     }
 
     /// 测试装置：TokenStore 播种 access/refresh + UserInfo（Bearer 注入前置）。
