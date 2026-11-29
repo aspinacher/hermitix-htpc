@@ -22,6 +22,10 @@ pub async fn list_profiles(pool: &SqlitePool) -> Result<Vec<ProfileRow>, sqlx::E
     .await
 }
 
+/// 新增模拟器档案。参数保持与 emulator_profiles 服务端列序一致的扁平签名
+/// （M 批次 db 行映射惯例，调用点唯一），为 lint `too_many_arguments` 带因豁免、
+/// 不引入结构体破坏调用面。
+#[allow(clippy::too_many_arguments)]
 pub async fn add_profile(
     pool: &SqlitePool,
     name: &str,

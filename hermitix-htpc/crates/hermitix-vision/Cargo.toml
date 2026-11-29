@@ -46,3 +46,5 @@ windows = { workspace = true }
 [dev-dependencies]
 # vision.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例。
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# 临时目录政策（2026-11-29 硬规则：全域禁 C 盘临时目录，测试落 target/tmp）
+hermitix-core = { path = "../hermitix-core" }

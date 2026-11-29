@@ -633,7 +633,7 @@ mod tests {
     }
 
     async fn tmp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
+        let dir = hermitix_core::tmp::dir().join(format!(
             "hermitix-vision-upload-{tag}-{}",
             uuid::Uuid::new_v4()
         ));

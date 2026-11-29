@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn resolve_core_from_temp_dir() {
-        let dir = std::env::temp_dir().join(format!("hermit-core-{}", std::process::id()));
+        let dir = hermitix_core::tmp::dir().join(format!("hermit-core-{}", std::process::id()));
         let _ = std::fs::create_dir_all(&dir);
         let core = dir.join(format!("nestopia_libretro{CORE_EXT}"));
         std::fs::write(&core, b"core").unwrap();

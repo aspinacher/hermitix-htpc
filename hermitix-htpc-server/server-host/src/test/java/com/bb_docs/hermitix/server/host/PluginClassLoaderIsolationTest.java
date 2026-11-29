@@ -23,7 +23,7 @@ class PluginClassLoaderIsolationTest {
     }
 
     @Test
-    void childFirstLoadsOwnCopyAndFallsBackToParent(@TempDir Path tmp) throws Exception {
+    void childFirstLoadsOwnCopyAndFallsBackToParent(@TempDir(factory = WorkspaceTempDir.class) Path tmp) throws Exception {
         Path a = tmp.resolve("a");
         Path b = tmp.resolve("b");
         Files.createDirectories(a);
@@ -44,7 +44,7 @@ class PluginClassLoaderIsolationTest {
     }
 
     @Test
-    void apiTypesAreSharedViaParent(@TempDir Path tmp) throws Exception {
+    void apiTypesAreSharedViaParent(@TempDir(factory = WorkspaceTempDir.class) Path tmp) throws Exception {
         Files.createDirectories(tmp);
         PluginClassLoader loader = new PluginClassLoader(tmp, true, getClass().getClassLoader());
         Class<?> pluginType = loader.loadClass("com.bb_docs.hermitix.server.api.plugin.Plugin");
@@ -53,7 +53,7 @@ class PluginClassLoaderIsolationTest {
     }
 
     @Test
-    void twoPluginsWithSameClassAreIsolated(@TempDir Path tmp) throws Exception {
+    void twoPluginsWithSameClassAreIsolated(@TempDir(factory = WorkspaceTempDir.class) Path tmp) throws Exception {
         Path a = tmp.resolve("a");
         Path b = tmp.resolve("b");
         Files.createDirectories(a);

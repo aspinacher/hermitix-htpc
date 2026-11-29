@@ -4,7 +4,7 @@ use hermitix_lobby::db::run_migrations;
 
 #[test]
 fn candidates_priority_and_detection() {
-    let dir = std::env::temp_dir().join(format!("hermit-lc-{}", std::process::id()));
+    let dir = hermitix_core::tmp::dir().join(format!("hermit-lc-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let rom = dir.join("Contra.nes");
@@ -33,7 +33,7 @@ fn candidates_priority_and_detection() {
 
 #[tokio::test]
 async fn rom_path_lookup() {
-    let dir = std::env::temp_dir().join(format!("hermit-lc2-{}", std::process::id()));
+    let dir = hermitix_core::tmp::dir().join(format!("hermit-lc2-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let url = format!(
         "sqlite://{}/lc.db?mode=rwc",

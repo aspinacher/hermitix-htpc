@@ -181,7 +181,7 @@ pub async fn apply_scan(
     }
 
     // 移除缺失文件及其空 item
-    for (path, _meta) in &existing_map {
+    for path in existing_map.keys() {
         if !seen.contains(path) {
             let item: Option<(String,)> = sqlx::query_as(
                 "SELECT item_id FROM rom_files WHERE path = ? AND item_id IN (SELECT id FROM library_items WHERE source_id = ?)",

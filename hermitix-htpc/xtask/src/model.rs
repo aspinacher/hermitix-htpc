@@ -220,6 +220,10 @@ pub struct Member {
     pub main_rs_lines: usize,
     /// R6：src 下被禁的 UI 导入命中，格式 `相对路径:行号: 内容`。
     pub ui_import_hits: Vec<String>,
+    /// R8：src/tests 下 OS 临时目录调用命中（`env::temp_dir()` / 裸
+    /// `tempfile::tempdir()`），格式同 ui_import_hits；hermitix-core/src/tmp.rs
+    /// （政策模块自身，doc 说明需要）为白名单不进命中。
+    pub os_temp_hits: Vec<String>,
 }
 
 /// 一条违规。
@@ -469,8 +473,7 @@ pub fn rule_b3(members: &[Member]) -> Vec<Violation> {
                     &subject_of(d),
                     format!("全成员禁止依赖 {}（运行时选型统一）", d.name),
                 ));
-            } else if norm(&d.name) == norm(SQLX)
-                && !SQLX_EXEMPT_MEMBERS.contains(&m.name.as_str())
+            } else if norm(&d.name) == norm(SQLX) && !SQLX_EXEMPT_MEMBERS.contains(&m.name.as_str())
             {
                 out.push(v(
                     "B3",
@@ -505,6 +508,25 @@ pub fn rule_r7(members: &[Member]) -> Vec<Violation> {
     out
 }
 
+/// R8：全域禁写 OS 临时目录（2026-11-29 用户硬规则）——crates 下 src/tests 的 .rs
+/// 不得出现 `std::env::temp_dir()` 调用或裸 `tempfile::tempdir()`（必须
+/// `tempfile::tempdir_in(hermitix_core::tmp::dir())` 落 D 盘政策目录）。
+/// 命中清单由 workspace 构建期扫描填充（hermitix-core/src/tmp.rs 白名单除外）。
+pub fn rule_r8(members: &[Member]) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for m in members {
+        for hit in &m.os_temp_hits {
+            out.push(v(
+                "R8",
+                m,
+                hit,
+                "禁止使用 OS 临时目录（%TEMP% 指向 C 盘）：改走 hermitix_core::tmp::dir()/unique() 或 tempfile::tempdir_in(政策目录)".to_string(),
+            ));
+        }
+    }
+    out
+}
+
 /// 规则函数签名。
 type RuleFn = fn(&[Member]) -> Vec<Violation>;
 
@@ -524,7 +546,7 @@ impl RuleReport {
 
 /// 逐规则求值（纯函数，可单测）。
 pub fn rule_reports(members: &[Member]) -> Vec<RuleReport> {
-    let defs: [(&'static str, &'static str, RuleFn); 10] = [
+    let defs: [(&'static str, &'static str, RuleFn); 11] = [
         ("R1", "域间零依赖边", rule_r1),
         (
             "R2",
@@ -543,6 +565,11 @@ pub fn rule_reports(members: &[Member]) -> Vec<RuleReport> {
             "R7",
             "十二成员全套特性声明（media/vision/music/book/lobby/office/learn/headless）",
             rule_r7,
+        ),
+        (
+            "R8",
+            "全域禁 OS 临时目录（env::temp_dir()/裸 tempfile::tempdir()；须走 hermitix-core::tmp 政策目录）",
+            rule_r8,
         ),
         ("B1", "域禁 reqwest/mdns_sd/tungstenite/libmpv", rule_b1),
         ("B2", "core 禁 tungstenite/libmpv/gstreamer", rule_b2),
@@ -578,6 +605,7 @@ mod tests {
             features: features.into_iter().map(str::to_string).collect(),
             main_rs_lines: 10,
             ui_import_hits: Vec::new(),
+            os_temp_hits: Vec::new(),
         }
     }
 
@@ -697,6 +725,7 @@ mod extra_breaks {
             features: features.into_iter().map(str::to_string).collect(),
             main_rs_lines: 10,
             ui_import_hits: Vec::new(),
+            os_temp_hits: Vec::new(),
         }
     }
 
@@ -762,6 +791,27 @@ mod extra_breaks {
         assert!(rules_hit(&out, "R6"), "应触发 R6：{:?}", out);
     }
 
+    /// R8 破坏用例：成员源码命中 OS 临时目录调用（红）；零命中不触发。
+    #[test]
+    fn r8_os_temp_hits_are_red_and_clean_is_green() {
+        let mut media = member("hermitix-media", vec![], REQUIRED_FEATURES.to_vec());
+        media.os_temp_hits = vec![
+            "src/downloads.rs:236: let dir = std::env::temp_dir()...".to_string(),
+            "tests/x.rs:9: let dir = tempfile::tempdir()...".to_string(),
+        ];
+        let out = evaluate(&[media.clone()]);
+        assert!(rules_hit(&out, "R8"), "应触发 R8：{:?}", out);
+        assert_eq!(
+            out.iter().filter(|x| x.rule == "R8").count(),
+            2,
+            "命中几条报几条"
+        );
+        // 干净成员不触发
+        media.os_temp_hits = Vec::new();
+        let clean = evaluate(&[media]);
+        assert!(!rules_hit(&clean, "R8"), "零命中不得误报：{:?}", clean);
+    }
+
     /// sqlx 白名单反向验证：hermitix-lobby 用 sqlx 不触发 B3。
     #[test]
     fn lobby_sqlx_is_exempt() {
@@ -813,6 +863,7 @@ mod dev_dep_breaks {
             features: REQUIRED_FEATURES.iter().map(|s| s.to_string()).collect(),
             main_rs_lines: 10,
             ui_import_hits: Vec::new(),
+            os_temp_hits: Vec::new(),
         }
     }
 

@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 class PluginContextImplTest {
 
     @Test
-    void authResolvesServiceRegisteredAfterContextCreation(@TempDir Path tmp) {
+    void authResolvesServiceRegisteredAfterContextCreation(@TempDir(factory = WorkspaceTempDir.class) Path tmp) {
         ServiceRegistry registry = new ServiceRegistry();
         LoadedPlugin plugin = new LoadedPlugin(
                 new PluginDescriptor("test-plugin", "test.Plugin", "1.0.0", "bb_docs", List.of(), "1.0.0"),

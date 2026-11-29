@@ -63,7 +63,7 @@ fn print_usage() {
         "用法：cargo xtask <子命令>\n\
          \n\
          子命令：\n\
-         \x20 conflicts       对 13 个成员求值十条门禁断言（R1-R7 / B1-B3），人读报告；全过 exit 0，任一不过 exit 1\n\
+         \x20 conflicts       对 13 个成员求值十一条门禁断言（R1-R8 / B1-B3），人读报告；全过 exit 0，任一不过 exit 1\n\
          \x20 check-headless  在 WS 跑 cargo check --workspace --no-default-features --features headless，透传退出码\n\
          \x20 fmt-check       在 WS 跑 cargo fmt --all -- --check，透传退出码\n\
          \x20 clippy          在 WS 跑 cargo clippy --workspace --all-targets -- -D warnings，透传退出码\n\

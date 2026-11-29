@@ -105,6 +105,50 @@ fn scan_ui_imports(base: &Path, dir: &Path, hits: &mut Vec<String>) {
     }
 }
 
+/// R8：递归扫描 src/tests 下 .rs 源码中的 OS 临时目录调用（2026-11-29 硬规则）。
+/// 判定：行内含 `env::temp_dir()` 调用，或含裸 `tempfile::tempdir()`（后随 `_in(`
+/// 的政策目录形态 `tempfile::tempdir_in(` 放行）。hermitix-core/src/tmp.rs 为政策
+/// 模块自身（doc 需复述禁用语样），白名单跳过。
+fn scan_os_temp_hits(base: &Path, dir: &Path, hits: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut items: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    items.sort();
+    for p in items {
+        if p.is_dir() {
+            scan_os_temp_hits(base, &p, hits);
+            continue;
+        }
+        if p.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        // 白名单：core 政策模块自身（doc 复述禁用语样，非调用）
+        if p.strip_prefix(base)
+            .map(|r| r.display().to_string().replace('\\', "/"))
+            .unwrap_or_default()
+            == "src/tmp.rs"
+        {
+            continue;
+        }
+        let Ok(text) = std::fs::read_to_string(&p) else {
+            continue;
+        };
+        for (i, line) in text.lines().enumerate() {
+            let t = line.trim();
+            let bare_tempdir =
+                t.contains("tempfile::tempdir(") && !t.contains("tempfile::tempdir_in(");
+            if t.contains("env::temp_dir()") || bare_tempdir {
+                let rel = p
+                    .strip_prefix(base)
+                    .map(|r| r.display().to_string())
+                    .unwrap_or_else(|_| p.display().to_string());
+                hits.push(format!("{}:{}: {}", rel, i + 1, t.trim_end()));
+            }
+        }
+    }
+}
+
 /// 构造成员模型（纯数据；读文件失败或成员无法分类一律报错，fail-closed）。
 pub fn build_model(root: &Path) -> Result<Vec<Member>, String> {
     let mut members: Vec<Member> = Vec::new();
@@ -125,6 +169,10 @@ pub fn build_model(root: &Path) -> Result<Vec<Member>, String> {
         if UI_SCAN_MEMBERS.contains(&name.as_str()) {
             scan_ui_imports(&dir.join("src"), &dir.join("src"), &mut ui_import_hits);
         }
+        let mut os_temp_hits: Vec<String> = Vec::new();
+        for sub in ["src", "tests"] {
+            scan_os_temp_hits(&dir, &dir.join(sub), &mut os_temp_hits);
+        }
         members.push(Member {
             name,
             kind,
@@ -133,6 +181,7 @@ pub fn build_model(root: &Path) -> Result<Vec<Member>, String> {
             features,
             main_rs_lines,
             ui_import_hits,
+            os_temp_hits,
         });
     }
     members.sort_by(|a, b| a.name.cmp(&b.name));

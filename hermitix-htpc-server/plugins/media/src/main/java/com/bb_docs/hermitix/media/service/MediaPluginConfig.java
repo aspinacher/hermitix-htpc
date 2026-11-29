@@ -107,7 +107,9 @@ public final class MediaPluginConfig {
 
     public int transcodeWorkers() { return i("transcode.workers", 2); }
     public String ffmpegPath() { return str("transcode.ffmpeg", "ffmpeg"); }
-    public String transcodeWorkdir() { return str("transcode.workdir", "/tmp/hermitix-transcode"); }
+    // 转码工作目录（2026-11-29 硬规则：禁写 C 盘临时目录——旧默认 /tmp/hermitix-transcode
+    // 作废；默认落服务端工作目录下 data/transcode（部署于 D 盘），部署方亦可显式指定非 C 盘路径）
+    public String transcodeWorkdir() { return str("transcode.workdir", "data/transcode"); }
 
     // ---------- SE-9 自动转码定时任务 ----------
 

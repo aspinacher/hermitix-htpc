@@ -5,3 +5,14 @@
 # M0 门禁工具：cargo xtask <conflicts|check-headless|fmt-check|clippy|doctor>
 # xtask 是独立 workspace（父 Cargo.toml 已 exclude=["xtask"]），故必须用 --manifest-path 指向。
 xtask = "run --manifest-path xtask/Cargo.toml --"
+
+[env]
+# 临时目录硬规则（2026-11-29）：全域禁写 C 盘临时目录（指向 C 盘的 %TEMP%/TMP、
+# C:\Windows\Temp、C 盘用户临时目录）。构建/测试工具链（rustc、link、cargo 子进程、
+# cargo test 测试二进制、build.rs）经本配置强制把 TMPDIR/TEMP/TMP 指向 workspace
+# 内 D 盘 target/tmp——force=true 覆盖外层继承值，确保 C 盘临时目录不可访问时
+# 仍可正常构建与测试。代码侧另有 hermitix-core::tmp 政策目录与 xtask R8 门禁
+# 双兜底（禁 env::temp_dir()/裸 tempfile::tempdir()）。
+TMPDIR = { value = "D:/workspace/hermitix-htpc/hermitix-htpc/target/tmp", force = true }
+TEMP = { value = "D:/workspace/hermitix-htpc/hermitix-htpc/target/tmp", force = true }
+TMP = { value = "D:/workspace/hermitix-htpc/hermitix-htpc/target/tmp", force = true }

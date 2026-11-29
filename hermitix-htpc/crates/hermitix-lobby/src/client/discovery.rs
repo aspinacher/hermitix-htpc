@@ -220,8 +220,9 @@ mod tests {
 
     #[test]
     fn cache_constants_sane() {
-        assert!(DISCOVERY_COOLDOWN_MS >= 3_000);
-        assert!(CACHE_TTL_MS >= DISCOVERY_COOLDOWN_MS);
+        // 编译期常量不变式用 const 断言表达（勿退化为运行期 assert!，clippy 1.100 会判常值断言）
+        const _: () = assert!(DISCOVERY_COOLDOWN_MS >= 3_000);
+        const _: () = assert!(CACHE_TTL_MS >= DISCOVERY_COOLDOWN_MS);
     }
 
     #[test]

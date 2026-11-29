@@ -319,7 +319,7 @@ mod tests {
     }
 
     fn tmp(tag: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("hermit-{tag}-{}", std::process::id()));
+        let d = hermitix_core::tmp::dir().join(format!("hermit-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
     }
@@ -443,7 +443,8 @@ mod tests {
 
     #[test]
     fn disk_space_check_small_ok_large_fails() {
-        let dir = std::env::temp_dir();
+        // unique() 已代建目录：磁盘空间查询需要路径存在（政策根首跑可能尚未落盘）。
+        let dir = hermitix_core::tmp::unique("hermit-disk-space");
         assert!(check_disk_space(&dir, 0).is_ok());
         assert!(check_disk_space(&dir, 1024).is_ok());
         assert!(check_disk_space(&dir, u64::MAX).is_err());

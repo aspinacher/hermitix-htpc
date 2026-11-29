@@ -103,7 +103,8 @@ mod tests {
 
     #[test]
     fn probe_finds_existing() {
-        let exe = std::env::temp_dir().join(format!("hermit-probe-{}.exe", std::process::id()));
+        let exe =
+            hermitix_core::tmp::dir().join(format!("hermit-probe-{}.exe", std::process::id()));
         std::fs::write(&exe, b"x").unwrap();
         let hit = probe_executable(&[
             String::from("Z:/nope.exe"),

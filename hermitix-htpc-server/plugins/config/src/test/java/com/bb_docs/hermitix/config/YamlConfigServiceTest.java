@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class YamlConfigServiceTest {
 
-    @TempDir
+    @TempDir(factory = WorkspaceTempDir.class)
     Path tmp;
 
     private static final String YML = """

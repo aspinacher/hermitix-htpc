@@ -44,6 +44,8 @@ sha2 = { workspace = true }
 [dev-dependencies]
 # 5 个红线测试（原 hermit-db tests）为 #[tokio::test] 异步用例
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# 临时目录政策（2026-11-29 硬规则：全域禁 C 盘临时目录，测试落 target/tmp）
+hermitix-core = { path = "../hermitix-core" }
 # #109 sync 契约回归：mockito 进程内本地 server + Host 信封（07 §490 纪律：
 # 禁依赖真实服务端；INFRA_REGISTRY_OK 32 项在册，xtask R2/R3 机校口径内）。
 mockito = { workspace = true }

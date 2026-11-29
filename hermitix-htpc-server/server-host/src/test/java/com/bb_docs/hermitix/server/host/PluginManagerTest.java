@@ -44,7 +44,7 @@ class PluginManagerTest {
     }
 
     @Test
-    void registeredRoutesAttributedToPlugin(@TempDir Path tmp) throws Exception {
+    void registeredRoutesAttributedToPlugin(@TempDir(factory = WorkspaceTempDir.class) Path tmp) throws Exception {
         writeExploded(tmp, "a-plugin", "a-plugin", "com.bb_docs.hermitix.server.host.testplugin.TestPluginA", "", "1.0.0");
         PluginManager manager = new PluginManager(tmp, new ServiceRegistry());
         manager.load();
@@ -56,7 +56,7 @@ class PluginManagerTest {
     }
 
     @Test
-    void loadsTwoPluginsInDependencyOrder(@TempDir Path tmp) throws Exception {
+    void loadsTwoPluginsInDependencyOrder(@TempDir(factory = WorkspaceTempDir.class) Path tmp) throws Exception {
         writeExploded(tmp, "a-plugin", "a-plugin", "com.bb_docs.hermitix.server.host.testplugin.TestPluginA", "", "1.0.0");
         writeExploded(tmp, "b-plugin", "b-plugin", "com.bb_docs.hermitix.server.host.testplugin.TestPluginB", "a-plugin@1.0.0", "1.0.0");
         PluginManager manager = new PluginManager(tmp, new ServiceRegistry());
@@ -71,7 +71,7 @@ class PluginManagerTest {
     }
 
     @Test
-    void duplicateIdRejected(@TempDir Path tmp) throws Exception {
+    void duplicateIdRejected(@TempDir(factory = WorkspaceTempDir.class) Path tmp) throws Exception {
         writeExploded(tmp, "a-plugin", "a-plugin", "com.bb_docs.hermitix.server.host.testplugin.TestPluginA", "", "1.0.0");
         writeExploded(tmp, "clone-dir", "a-plugin", "com.bb_docs.hermitix.server.host.testplugin.TestPluginB", "", "1.0.0");
         PluginManager manager = new PluginManager(tmp, new ServiceRegistry());
@@ -80,7 +80,7 @@ class PluginManagerTest {
     }
 
     @Test
-    void missingDependencyRejected(@TempDir Path tmp) throws Exception {
+    void missingDependencyRejected(@TempDir(factory = WorkspaceTempDir.class) Path tmp) throws Exception {
         writeExploded(tmp, "b-plugin", "b-plugin", "com.bb_docs.hermitix.server.host.testplugin.TestPluginB", "a-plugin@1.0.0", "1.0.0");
         PluginManager manager = new PluginManager(tmp, new ServiceRegistry());
         IllegalStateException e = assertThrows(IllegalStateException.class, manager::load);
@@ -88,7 +88,7 @@ class PluginManagerTest {
     }
 
     @Test
-    void cyclicDependencyRejected(@TempDir Path tmp) throws Exception {
+    void cyclicDependencyRejected(@TempDir(factory = WorkspaceTempDir.class) Path tmp) throws Exception {
         writeExploded(tmp, "a-plugin", "a-plugin", "com.bb_docs.hermitix.server.host.testplugin.TestPluginA", "b-plugin@1.0.0", "1.0.0");
         writeExploded(tmp, "b-plugin", "b-plugin", "com.bb_docs.hermitix.server.host.testplugin.TestPluginB", "a-plugin@1.0.0", "1.0.0");
         PluginManager manager = new PluginManager(tmp, new ServiceRegistry());
@@ -97,7 +97,7 @@ class PluginManagerTest {
     }
 
     @Test
-    void incompatiblePlatformVersionRejected(@TempDir Path tmp) throws Exception {
+    void incompatiblePlatformVersionRejected(@TempDir(factory = WorkspaceTempDir.class) Path tmp) throws Exception {
         writeExploded(tmp, "a-plugin", "a-plugin", "com.bb_docs.hermitix.server.host.testplugin.TestPluginA", "", "2.0.0");
         PluginManager manager = new PluginManager(tmp, new ServiceRegistry());
         IllegalStateException e = assertThrows(IllegalStateException.class, manager::load);
@@ -105,7 +105,7 @@ class PluginManagerTest {
     }
 
     @Test
-    void singlePluginStartFailureDoesNotBlockOthers(@TempDir Path tmp) throws Exception {
+    void singlePluginStartFailureDoesNotBlockOthers(@TempDir(factory = WorkspaceTempDir.class) Path tmp) throws Exception {
         // 指向一个不存在的插件类：start 失败标记 FAILED，宿主继续
         Path dir = tmp.resolve("bad-plugin");
         Files.createDirectories(dir);

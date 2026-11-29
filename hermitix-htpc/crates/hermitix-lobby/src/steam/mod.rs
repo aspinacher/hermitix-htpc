@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 pub fn parse_vdf(text: &str) -> Result<VdfValue, String> {
     let tokens = tokenize_vdf(text);
     let mut pos = 0usize;
-    let value = parse_block(&tokens, &mut pos, true)?;
+    let value = parse_block(&tokens, &mut pos)?;
     Ok(value)
 }
 
@@ -102,7 +102,7 @@ fn tokenize_vdf(text: &str) -> Vec<String> {
     tokens
 }
 
-fn parse_block(tokens: &[String], pos: &mut usize, expect_key: bool) -> Result<VdfValue, String> {
+fn parse_block(tokens: &[String], pos: &mut usize) -> Result<VdfValue, String> {
     let mut map: HashMap<String, Vec<VdfValue>> = HashMap::new();
     while *pos < tokens.len() {
         let tok = &tokens[*pos];
@@ -118,7 +118,7 @@ fn parse_block(tokens: &[String], pos: &mut usize, expect_key: bool) -> Result<V
         let next = &tokens[*pos];
         if next == "{" {
             *pos += 1;
-            let sub = parse_block(tokens, pos, false)?;
+            let sub = parse_block(tokens, pos)?;
             map.entry(key).or_default().push(sub);
         } else {
             let val = VdfValue::Str(next.clone());
@@ -126,11 +126,7 @@ fn parse_block(tokens: &[String], pos: &mut usize, expect_key: bool) -> Result<V
             map.entry(key).or_default().push(val);
         }
     }
-    if expect_key {
-        Ok(VdfValue::Map(map))
-    } else {
-        Ok(VdfValue::Map(map))
-    }
+    Ok(VdfValue::Map(map))
 }
 
 /// 定位 Steam 库目录（T-E8-01）：注册表回退常见路径 + libraryfolders.vdf 解析。

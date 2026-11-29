@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** ConfigPlugin 生命周期单测：start 注册 / stop 反注册 / 缺文件不致命 / 必填快速失败。 */
 class ConfigPluginTest {
 
-    @TempDir
+    @TempDir(factory = WorkspaceTempDir.class)
     Path tmp;
 
     @AfterEach

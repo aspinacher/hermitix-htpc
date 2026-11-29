@@ -94,7 +94,7 @@ async fn full_download_verifies_sha256() {
         .create_async()
         .await;
 
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = tempfile::tempdir_in(hermitix_core::tmp::dir()).expect("tempdir");
     let dest = dir.path().join("a.bin");
     let eng = engine(0);
     let id = eng
@@ -139,7 +139,7 @@ async fn range_resume_appends_and_verifies() {
         .create_async()
         .await;
 
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = tempfile::tempdir_in(hermitix_core::tmp::dir()).expect("tempdir");
     let dest = dir.path().join("b.bin");
     tokio::fs::write(part_of(&dest), PREFIX)
         .await
@@ -198,7 +198,7 @@ async fn etag_mismatch_restarts_from_zero() {
         .create_async()
         .await;
 
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = tempfile::tempdir_in(hermitix_core::tmp::dir()).expect("tempdir");
     let dest = dir.path().join("g.bin");
     tokio::fs::write(part_of(&dest), PREFIX)
         .await
@@ -246,7 +246,7 @@ async fn sha256_mismatch_redownloads_then_fails() {
         .create_async()
         .await;
 
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = tempfile::tempdir_in(hermitix_core::tmp::dir()).expect("tempdir");
     let dest = dir.path().join("c.bin");
     let eng = engine(0);
     let id = eng
@@ -285,7 +285,7 @@ async fn no_range_support_redownloads_whole_file() {
         .create_async()
         .await;
 
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = tempfile::tempdir_in(hermitix_core::tmp::dir()).expect("tempdir");
     let dest = dir.path().join("d.bin");
     tokio::fs::write(part_of(&dest), PREFIX)
         .await
@@ -332,7 +332,7 @@ async fn pause_holds_progress_and_resume_completes() {
         .create_async()
         .await;
 
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = tempfile::tempdir_in(hermitix_core::tmp::dir()).expect("tempdir");
     let dest = dir.path().join("e.bin");
     let eng = engine(0);
     // mockito 1.7 无响应延迟手段，用「提交即暂停」确定性复现暂停语义（04 §6.3）。
@@ -375,7 +375,7 @@ async fn cancel_removes_part_files_and_marks_aborted() {
         .create_async()
         .await;
 
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = tempfile::tempdir_in(hermitix_core::tmp::dir()).expect("tempdir");
     let dest = dir.path().join("f.bin");
     tokio::fs::write(part_of(&dest), PREFIX)
         .await
@@ -459,7 +459,7 @@ async fn token_bucket_background_cap_4mbps() {
 
 #[tokio::test]
 async fn recover_scan_flags_orphan_parts_only() {
-    let dir = tempfile::tempdir().expect("tempdir");
+    let dir = tempfile::tempdir_in(hermitix_core::tmp::dir()).expect("tempdir");
     let orphan = dir.path().join("a.mkv.part");
     tokio::fs::write(&orphan, b"partial-payload")
         .await

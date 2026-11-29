@@ -233,7 +233,8 @@ mod tests {
     /// 流式 sha256 与已知常量对齐（sha256("hello")；验证分块读路径非整读）。
     #[tokio::test]
     async fn streaming_sha256_matches_constant() {
-        let dir = std::env::temp_dir().join(format!("hermitix-media-dl-{}", uuid::Uuid::new_v4()));
+        let dir =
+            hermitix_core::tmp::dir().join(format!("hermitix-media-dl-{}", uuid::Uuid::new_v4()));
         tokio::fs::create_dir_all(&dir).await.unwrap();
         let file = dir.join("hello.bin");
         tokio::fs::write(&file, b"hello").await.unwrap();

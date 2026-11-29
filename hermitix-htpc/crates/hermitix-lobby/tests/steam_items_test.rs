@@ -5,7 +5,7 @@ use hermitix_lobby::db::run_migrations;
 
 #[tokio::test]
 async fn steam_games_appear_in_library() {
-    let dir = std::env::temp_dir().join(format!("hermit-steamitem-{}", std::process::id()));
+    let dir = hermitix_core::tmp::dir().join(format!("hermit-steamitem-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let url = format!(
         "sqlite://{}/steam.db?mode=rwc",

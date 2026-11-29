@@ -34,6 +34,7 @@ plugins:
     s3.video-prefix: videos/
     transcode.workers: 2
     transcode.ffmpeg: ffmpeg
+    transcode.workdir: data/transcode
     tmdb.api-key: ""
   # lobby-plugin（P1-05~08）：同步域/游戏目录/管理端
   lobby-plugin:

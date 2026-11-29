@@ -5,7 +5,7 @@ pub fn redact_secrets(input: &str) -> String {
     let mut hide_next = false;
     for (i, word) in input.split_whitespace().enumerate() {
         if i > 0 {
-            out.push_str(" ");
+            out.push(' ');
         }
         if hide_next {
             out.push_str("[REDACTED]");
