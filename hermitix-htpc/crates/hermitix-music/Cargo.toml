@@ -43,3 +43,7 @@ chrono = { workspace = true }
 [dev-dependencies]
 # music.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例（同 vision/learn 口径）。
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# M6-c 业务层契约回归（进程内 mockito Host 信封服务器）：mockito/tempfile 已随 fc71312
+# 白名单三步走入 DOMAIN_REGISTRY_OK（media/learn 同款用法），R2 机校内。
+mockito = { workspace = true }
+tempfile = { workspace = true }
