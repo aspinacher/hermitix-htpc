@@ -72,6 +72,13 @@ use hermitix_net::{
     discovery as net_discovery, ApiClient, DomainLimiter, NetError, Queue, RequestOpts, TokenStore,
 };
 
+/// 登录态失效规范文案（`NetError::RefreshFailed` 的 book 域 Display 口径）。
+/// 401 单飞刷新失败是登录失效的**主通道**（Host 401 触发刷新，刷新端点失败/
+/// 无 refresh 令牌 → RefreshFailed → 本文案）；`Unauthorized` 变体是刷成功后
+/// 重试仍 401 的病态通道。两路都代表登录态失效，判据集中于
+/// [`BookError::is_session_expired`]，禁止各调用点自行比对字符串。
+pub const SESSION_EXPIRED_MESSAGE: &str = "登录状态已失效，请重新登录";
+
 /// book 域统一错误（盘点 §1 错误码表 → 域层变体；上层只 match 本枚举，
 /// `user_message` 供 UI 直接展示，不解析 HTTP 细节）。
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -106,6 +113,15 @@ impl BookError {
     /// 面向上层 UI 的文案（与 `NetError::user_message` 同口径：Display 即文案）。
     pub fn user_message(&self) -> String {
         self.to_string()
+    }
+
+    /// 登录态失效双通道判据：`Unauthorized`（401 单飞刷新成功但重试仍 401 的
+    /// 病态路径）或 `Internal(SESSION_EXPIRED_MESSAGE)`（刷新失败主路径）。
+    /// 读写业务层的「鉴权错不回落本地、必须上抛」分类以此为准（如 reader
+    /// load_progress/save_progress）。
+    pub fn is_session_expired(&self) -> bool {
+        matches!(self, BookError::Unauthorized)
+            || matches!(self, BookError::Internal(m) if m == SESSION_EXPIRED_MESSAGE)
     }
 }
 
@@ -143,7 +159,7 @@ pub fn net_to_book(e: NetError) -> BookError {
         NetError::Unreachable => BookError::Internal(String::from("无法连接服务端")),
         NetError::Timeout => BookError::Internal(String::from("连接超时")),
         NetError::Decode => BookError::Internal(String::from("响应解析失败")),
-        NetError::RefreshFailed => BookError::Internal(String::from("登录状态已失效，请重新登录")),
+        NetError::RefreshFailed => BookError::Internal(String::from(SESSION_EXPIRED_MESSAGE)),
         NetError::Aborted => BookError::Internal(String::from("已取消")),
         NetError::Busy => BookError::Internal(String::from("请求队列繁忙")),
         NetError::UnknownEntity => BookError::Validation(String::from("同步实体无法识别")),
@@ -480,6 +496,30 @@ mod tests {
         assert_eq!(
             net_to_book(NetError::UnknownEntity),
             BookError::Validation(String::from("同步实体无法识别"))
+        );
+    }
+
+    /// 登录态失效双通道判据：Unauthorized 病态路 + Internal(规范文案) 主路均判
+    /// 失效；其余 Internal（普通传输错）不误判。
+    #[test]
+    fn session_expired_predicate_covers_both_channels() {
+        assert!(BookError::Unauthorized.is_session_expired());
+        assert!(
+            net_to_book(NetError::RefreshFailed).is_session_expired(),
+            "RefreshFailed 主通道应判登录态失效"
+        );
+        assert!(
+            !net_to_book(NetError::Unreachable).is_session_expired(),
+            "普通传输错不得误判登录态失效"
+        );
+        assert!(
+            !BookError::Internal(String::from("响应解析失败")).is_session_expired(),
+            "非规范文案 Internal 不得误判"
+        );
+        assert!(!BookError::NotFound(String::from("资源不存在")).is_session_expired());
+        assert!(
+            !BookError::Forbidden.is_session_expired(),
+            "403 非登录态失效"
         );
     }
 

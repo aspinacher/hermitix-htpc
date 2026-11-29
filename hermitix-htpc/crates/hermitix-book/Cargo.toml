@@ -40,8 +40,15 @@ sqlx = { workspace = true }
 # 全 workspace=true，R2 域 registry 白名单内）。M7-a 因 db 层零 JSON 消费点摘除，
 # 本批依 music M6-b 同款范式回添（原摘除注释的预告位兑现）。
 serde_json = { workspace = true }
+# M7-c 业务层：上传链路读本机书籍文件（tokio::fs 读裸字节 + metadata 体积先探，
+# 省超限文件整读；vision M4-c upload.rs 同款口径；workspace 默认特性已含 fs）。
+tokio = { workspace = true, features = ["fs"] }
 # DTO/序列化与业务层时间算术依赖面（全 workspace=true，R2 域 registry 白名单内）。
 chrono = { workspace = true }
+# M7-c 测试 fixture 临时目录走 hermitix-core::tmp 政策目录（R8 C 盘禁令：
+# 禁 std::env::temp_dir()/裸 tempfile::tempdir()；vision/media 同款 Shared 层引用，
+# R2 域 registry 白名单内，xtask conflicts 机校）。
+hermitix-core = { path = "../hermitix-core" }
 
 [dev-dependencies]
 # book.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例（同 vision/learn/music 口径）。
@@ -50,6 +57,6 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 # shelf 分页 / read presign / progress GET-PUT / DELETE 204 冻结构）：mockito 已随
 # fc71312 白名单三步走入 DOMAIN_REGISTRY_OK（media/learn/music 同款用法）。
 mockito = { workspace = true }
-# tempfile：M7-c 业务层文件态 fixtures 预留（书籍上传字节/本地文件读取场景），
-# 同 music/learn 备用口径；db 测试以 sqlite::memory: 为主，零当前消费点。
+# tempfile：M7-c 业务层文件态 fixtures（书籍上传字节/本地文件读取场景）；
+# R8 口径：一律 tempdir_in(hermitix_core::tmp 政策目录)，禁裸 tempdir()。
 tempfile = { workspace = true }

@@ -32,7 +32,29 @@
 //! /api/auth/*（Host 信封）；discovery = mDNS 候选薄化层（04 §6.4）。D-BOO-01/02
 //! 客户端兜底口径见 client/mod.rs 模块头；阅读进度投影落 meta.db 的 DB 落点与
 //! 本地累积（bookmarks/book_wants/book_downloads）业务编排归 M7-c。
+//!
+//! library（M7-c）：书库读侧业务模块（BOO-01/24 + D-BOO-01/02 客户端兜底）——
+//! 书架滚动翻页镜像刷新（无 total，满批续翻/短批终止）+ 本地优先读离线兜底；
+//! 上传入库（本地预检 pdf/epub 闭集 + 100MB + 同属主 dedup → raw octet-stream
+//! → 200 实体 upsert，409 文案兜底）；作者分组（v_books_by_author 本地派生暖
+//! 缓存）；想读清单 book_wants 本地累积；items 六列视图聚合读口（业务层内联
+//! SQL，db 层零改动）。
+//!
+//! reader（M7-c）：阅读器业务模块（BOO-11/12/13 + BOO-04 进度投影）——阅读
+//! presign 直链（TTL 900s + 300s 预刷窗）+ 格式守卫（pdf/epub 闭集，DDL 为准
+//! cbz 不进 v1，登记待裁）+ 进度双形态归一与 ReadingProgressStore 端口投影
+//! （meta.db §3.2 真实现归 app 层后置注入）+ bookmarks 本地累积全链 + 排版四
+//! 旋钮钳制（视图态 JSON）+ 翻页派生（BOO-13 一次操作生效）。
+//!
+//! tts（M7-c）：朗读=当前页高亮跟读（BOO-14，播放非生成）——纯本地管线零端点
+//! （slideshow 范式）：分句→FollowAlong 高亮状态机→媒体键段导航；SpeechOutput
+//! 端口交 app 层音频栈（禁 TTS 依赖/禁音频文件产出，BOO-23 定位外）；
+//! TtsConfig 两旋钮钳制 JSON；AudioExclusiveGuard 共享态插桩（05 §4.1 MED-18
+//! 跨域裁决归 app/guard 层，与 music M6-c 同构镜像不自依赖）。
 
 pub const CRATE_NAME: &str = "hermitix-book";
 pub mod client;
 pub mod db;
+pub mod library;
+pub mod reader;
+pub mod tts;

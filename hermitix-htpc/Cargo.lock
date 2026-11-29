@@ -679,6 +679,7 @@ name = "hermitix-book"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "hermitix-core",
  "hermitix-net",
  "mockito",
  "serde",
