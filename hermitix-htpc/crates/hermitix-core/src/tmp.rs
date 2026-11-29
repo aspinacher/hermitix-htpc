@@ -16,6 +16,11 @@
 //! 注：兜底顺序**故意不含** `std::env::temp_dir()`——本机 `%TEMP%` 指向 C 盘，
 //! 该函数在任何解析序下都不得成为最终落点（见 `unique()` 内断言，违规即 panic，
 //! 宁可红不可静默落 C 盘）。
+//!
+//! 生产安装态说明（部署契约）：MSI/AppInstaller 安装后 exe 无 `target` 祖先、
+//! 若部署方未设 `HERMITIX_TMPDIR`，解析落到相对 `tmp`（按进程工作目录解释）——
+//! 部署方应在安装器/启动快捷方式中固定 `HERMITIX_TMPDIR` 指向数据盘策略目录，
+//! 使生产态与开发态同解析序同域（本政策目录非 OS 临时目录语义，不在硬规则禁列）。
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -105,12 +110,6 @@ pub fn is_c_drive(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn debug_paths_probe() {
-        eprintln!("DBG exe={:?}", std::env::current_exe());
-        eprintln!("DBG dir={:?}", dir());
-    }
 
     #[test]
     fn policy_dir_never_resolves_to_c_drive() {

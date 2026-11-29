@@ -187,6 +187,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn guard_kind_display_stable() {
+        assert_eq!(GuardKind::Gpu.to_string(), "gpu");
+        assert_eq!(GuardKind::Audio.to_string(), "audio");
+        assert_eq!(GuardKind::Fullscreen.to_string(), "fullscreen");
+    }
+
+    #[test]
+    fn grace_constants_sane() {
+        // 编译期常量不变式用 const 断言表达（勿退化为运行期 assert!，clippy 1.100 会判常值断言）
+        const _: () = assert!(SWITCH_GRACE_MS > 0);
+        const _: () = assert!(GRACE_POLL_MS > 0);
+        const _: () = assert!(GRACE_POLL_MS < SWITCH_GRACE_MS);
+        const _: () = assert!(GuardKind::ALL.len() == 3);
+    }
+
+    #[test]
     fn single_holder_exclusive_then_raii_release() {
         let hub = GuardHub::new();
         let media = hub
@@ -259,5 +275,24 @@ mod tests {
             drop(handle);
             assert!(!hub.is_held(kind));
         }
+    }
+
+    #[test]
+    fn handle_accessors_roundtrip() {
+        let hub = GuardHub::new();
+        let handle = hub
+            .try_acquire(GuardKind::Fullscreen, "lobby")
+            .expect("空闲可拿");
+        assert_eq!(handle.kind(), GuardKind::Fullscreen);
+        assert_eq!(handle.holder(), "lobby");
+        assert_eq!(handle.ownership(), Ownership::Exclusive);
+        assert!(!handle.is_degraded());
+        // Debug 契约：三种能力域 + 持有形态可读（Debug 派生输出枚举变体名 Fullscreen，
+        // 与 Display 的小写 "fullscreen" 不同——此处断言 Debug 形态）
+        let dbg = format!("{handle:?}");
+        assert!(dbg.contains("GuardHandle") && dbg.contains("Fullscreen"));
+        assert!(dbg.contains("lobby") && dbg.contains("Exclusive"));
+        drop(handle);
+        assert!(!hub.is_held(GuardKind::Fullscreen));
     }
 }
