@@ -10,7 +10,9 @@ name: Release
 #   2. deploy job 在 ubuntu 上跑 cargo xtask update-manifest，需自备工具链与离线缓存预热。
 #   3. validate 前置：tag 前重跑四个常驻门禁（fmt-check/conflicts/headless-check + doctor），
 #      对应 §5.3 阶段 6 第 1 步；build/sign/package/update-manifest 四个子命令由 PKG-02/03
-#      交付，落地前执行即红（xtask 未知子命令 exit 2）——不静默跳、不假装绿。
+#      交付，落地前执行即红（xtask 未知子命令 exit 2）——不静默跳、不假装绿。本文件头注阶段链
+#      末两环（create-release / post-release-smoke 两个 job）同归 PKG-02/03 交付、尚未落地：
+#      属缺位待交付，不是交付后被跳过；就位前发布链止于 update-manifest。
 on:
   push:
     tags: ["v*"]

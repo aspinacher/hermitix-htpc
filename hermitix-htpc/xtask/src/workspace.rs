@@ -7,7 +7,11 @@ use std::path::{Path, PathBuf};
 use crate::manifest::{parse_manifest, Dep};
 use crate::model::{Kind, Member, UI_SCAN_MEMBERS};
 
-/// 本地开发默认工具链（rust-toolchain.toml 钉的 stable-gnu 缺 rustfmt/clippy 组件，故显式 override）。
+/// 本地开发默认工具链：rust-toolchain.toml 钉 stable 通道与 clippy/rustfmt 组件、但**刻意不钉
+/// host triple**（避免破坏 ubuntu headless CI job，见 rust-toolchain.toml 头注），故 xtask 对派生
+/// 的 cargo/rustc 进程显式 override 到 msvc 宿主持，持久固化本机门禁环境。调用方显式设置的
+/// RUSTUP_TOOLCHAIN 优先（`toolchain_in_effect` 与 run_cargo/run_capture/doctor 三处派生均先判
+/// env 再落默认）；doctor 实测生效值即本常量。
 pub const DEFAULT_TOOLCHAIN: &str = "stable-x86_64-pc-windows-msvc";
 
 /// 解析工作区根：优先 `CARGO_MANIFEST_DIR` 的父目录，回退当前 exe 路径上溯。

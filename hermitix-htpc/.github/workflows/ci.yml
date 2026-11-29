@@ -291,7 +291,9 @@ jobs:
   #   1. 旧版直接 `python docs/质量保证/check_docs.py`，相对路径在嵌套目录/其他 CWD 下错位；
   #      改为 CWD 无关探针 scripts/ci/docs_probe.py（自身上溯定位仓库根后实跑）。
   #   2. 依赖缺失（门禁脚本 / .markdownlint.json 未入库）显式断言即红 + 行动提示，不静默绿。
-  # 现状：docs 门禁脚本与文档语料尚未入库（owner：docs 侧），就位后本 job 自动转绿。
+  # 现状（D36 订正）：docs 门禁脚本（scripts/ci/docs_probe.py 引用的 check_docs/audit_trace）与
+  # 文档语料已于 b2f4d36 前全量入库（owner：docs 侧已交付）；本地实跑 docs_probe 双脚本 PASS、
+  # 依赖在位断言通过。原「尚未入库」注记是入库前的历史状态，保留会误导「此 job 注定红」。
   docs-gate:
     runs-on: windows-latest
     timeout-minutes: 15

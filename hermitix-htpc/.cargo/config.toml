@@ -2,17 +2,23 @@
 # 注意：本文件已随 .gitignore 解禁入库（可复现构建，架构裁决）。
 
 [alias]
-# M0 门禁工具：cargo xtask <conflicts|check-headless|fmt-check|clippy|doctor>
+# M0 门禁工具：cargo xtask <conflicts|check-headless|fmt-check|clippy|doctor|test>
 # xtask 是独立 workspace（父 Cargo.toml 已 exclude=["xtask"]），故必须用 --manifest-path 指向。
 xtask = "run --manifest-path xtask/Cargo.toml --"
 
 [env]
-# 临时目录硬规则（2026-11-29）：全域禁写 C 盘临时目录（指向 C 盘的 %TEMP%/TMP、
-# C:\Windows\Temp、C 盘用户临时目录）。构建/测试工具链（rustc、link、cargo 子进程、
-# cargo test 测试二进制、build.rs）经本配置强制把 TMPDIR/TEMP/TMP 指向 workspace
-# 内 D 盘 target/tmp——force=true 覆盖外层继承值，确保 C 盘临时目录不可访问时
-# 仍可正常构建与测试。代码侧另有 hermitix-core::tmp 政策目录与 xtask R8 门禁
-# 双兜底（禁 env::temp_dir()/裸 tempfile::tempdir()）。
-TMPDIR = { value = "D:/workspace/hermitix-htpc/hermitix-htpc/target/tmp", force = true }
-TEMP = { value = "D:/workspace/hermitix-htpc/hermitix-htpc/target/tmp", force = true }
-TMP = { value = "D:/workspace/hermitix-htpc/hermitix-htpc/target/tmp", force = true }
+# 临时目录硬规则（2026-11-29 立，D36 相对化）：全域禁写 C 盘临时目录（指向 C 盘的
+# %TEMP%/TMP、C:\Windows\Temp、C 盘用户临时目录）。构建/测试工具链（rustc、link、
+# cargo 子进程、cargo test 测试二进制、build.rs）经本配置强制把 TMPDIR/TEMP/TMP 指向
+# workspace 内 target/tmp——force=true 覆盖外层继承值（含 CI step 级 env），确保 C 盘
+# 临时目录不可访问时仍可正常构建与测试。代码侧另有 hermitix-core::tmp 政策目录与 xtask
+# R8 门禁双兜底（禁 env::temp_dir()/裸 tempfile::tempdir()）。
+# D36 相对化理由（2026-11-30）：值改 relative=true 后相对配置文件 .cargo 的父目录
+# （即 workspace 根）解析，本机解析值与原绝对路径逐字一致、行为不变；换机 / CI /
+# 各 worktree / release.yml 的 ubuntu deploy 步骤下自解析为在场目录，杜绝绝对路径钉
+# 在别机触发 LNK1104 / temp_dir ENOENT 族失败（外部案例 cargo#13964）。cargo [env]
+# 仅顶层表、无 target 条件表，无法按平台分叉；且 [env] 只赋值不建目录——目录在场性
+# 依赖既有机制（本机 target/tmp 实存，全新 clone 首次构建的鲁棒性为已知残余）。
+TMPDIR = { value = "target/tmp", force = true, relative = true }
+TEMP = { value = "target/tmp", force = true, relative = true }
+TMP = { value = "target/tmp", force = true, relative = true }
