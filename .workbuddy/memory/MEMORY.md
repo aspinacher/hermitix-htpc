@@ -25,7 +25,7 @@
 - 精读审计收官测试数：net 93/lobby 123/core 10/media 138/vision 133/learn 109/music 87/book 99（均含 smoke）。
 - music 打磨轮收官（66e7cc4，16 文件全覆盖）：D27 presign TTL 饱和/D28 LRC 时间戳 checked 链/D29 offset 下溢/D30 outbox payload_json 收口+D31 跨域 DELETE Decode 假成功收敛（四域 settle_delete 纯函数+函数层回归+红态闭环）；media 注释补域别提示。至此「逐项打磨」指令链在 net/lobby/core/media/vision/learn/music/book 七域收官。
 - s15 契约门禁 2/2 PASS；learn/files/book 已入 s15 DOMAINS。
-- git：本地 173 笔（b2f4d36 后）/HEAD 66e7cc4/领先 gitee/main 1 笔（末次 push 278f63f）；gitee primary 可直推。
+- git：本地 175 笔（b2f4d36 后）/HEAD 6302622/与 gitee/main 齐平（music 打磨两笔+计数订正笔已 push）。
 - 存储治理已交付（06-存储治理方案.md+清理工作空间.sh；节奏 T0→T1→T2 观察期后二次确认）。
 
 ## 剩项/待裁
