@@ -26,13 +26,16 @@ fn main() {
     println!("domain: {}", hermitix_lobby::CRATE_NAME);
     #[cfg(feature = "office")]
     println!("domain: {}", hermitix_office::CRATE_NAME);
+    #[cfg(feature = "learn")]
+    println!("domain: {}", hermitix_learn::CRATE_NAME);
     #[cfg(not(any(
         feature = "media",
         feature = "vision",
         feature = "music",
         feature = "book",
         feature = "lobby",
-        feature = "office"
+        feature = "office",
+        feature = "learn"
     )))]
     println!("domain: (none enabled)");
 }

@@ -5,6 +5,11 @@
 //! - ruleB：行（去掉 `//` 注释前缀后）含 `skip`（忽略大小写）且含网络关键词；白名单标记行除外。
 //!
 //! 白名单标记：`manual_gpu` / `manual_touch` / `CEC`。
+//!
+//! 元文档豁免：行内含禁令标记（禁/禁止/forbid/prohibit）的**规范性注记**不判红——如
+//! 「不存在『服务端不可达』判定分支，禁 ignore/skip/early-return」是满足本门禁的文档，
+//! 字面提及 gate 关键词不等于代码旁路（否则门禁把自家规范注记当违例，自堵 CI）。
+//! 代价：`#[ignore = "禁 ..."]` 式罕见理由串会被豁免（人工白名单标记不受影响）。
 
 use std::path::{Path, PathBuf};
 
@@ -67,6 +72,15 @@ fn has_marker(line: &str) -> bool {
     WHITELIST_MARKERS.iter().any(|m| contains_ci(line, m))
 }
 
+/// 禁令标记：规范性元文档（说明「禁止某种旁路」）内含 gate 关键词不等于真违例。
+/// 中英文同覆：`禁` / `禁止` / forbid* / prohibit*（contains 前缀匹配覆盖 forbidden/prohibited）。
+const PROHIBITION_MARKERS: [&str; 4] = ["禁", "禁止", "forbid", "prohibit"];
+
+/// 行内容是否为禁令性元文档（规范性注记）。
+fn is_prohibition_note(line: &str) -> bool {
+    PROHIBITION_MARKERS.iter().any(|m| contains_ci(line, m))
+}
+
 /// 去掉 `//` / `///` / `//!` 注释前缀（用于 ruleB 判定注释行内的跳过写法）。
 fn strip_comment_prefix(line: &str) -> &str {
     let t = line.trim_start();
@@ -125,11 +139,12 @@ pub fn scan_text(path: &Path, text: &str) -> Vec<SkipViolation> {
     let lines: Vec<&str> = text.lines().collect();
     let mut out: Vec<SkipViolation> = Vec::new();
     for (i, raw) in lines.iter().enumerate() {
-        if raw.contains("#[ignore") && !whitelisted_above(&lines, i) {
+        if raw.contains("#[ignore") && !whitelisted_above(&lines, i) && !is_prohibition_note(raw) {
             out.push(mk(Rule::Ignore, path, i + 1, raw));
         }
         let stripped = strip_comment_prefix(raw.trim());
         if !has_marker(raw)
+            && !is_prohibition_note(stripped)
             && contains_ci(stripped, "skip")
             && NETWORK_KEYWORDS.iter().any(|k| contains_ci(stripped, k))
         {
@@ -263,5 +278,36 @@ mod tests {
         let text = "// manual_gpu: 需连接 GPU\n#[test]\n#[ignore]\nfn a() {}\n\n#[test]\nfn b() {}\n\n// 与 network 无关的普通注释\nfn c() {}\n";
         let out = scan_text(Path::new("mem.rs"), text);
         assert!(out.is_empty(), "应零违例：{:?}", out);
+    }
+
+    /// 元文档豁免：规范性注记（含禁令标记）提及 gate 关键词不判红；
+    /// 同形状去掉「禁」的注释仍须 ruleB 命中——防豁免被过度放宽。
+    #[test]
+    fn scan_text_allows_prohibition_meta_docs() {
+        let text = "//! **不存在「服务端不可达」判定分支**，禁 ignore/skip/early-return）。\nfn fenced() {}\n//! 本地 server，**不存在「服务端不可达」判定分支**，禁 ignore/early-return skip）。\nfn fenced2() {}\n// skip: 服务端不可达时跳过本用例\nfn gated() {}\n";
+        let out = scan_text(Path::new("mem.rs"), text);
+        assert_eq!(out.len(), 1, "仅末行真违例应命中：{:?}", out);
+        assert_eq!(out[0].rule, Rule::SkipNetwork);
+        assert_eq!(out[0].line, 5, "{:?}", out);
+    }
+
+    /// 真实树自证：默认扫描范围零违例且扫描文件数达下界（防根目录解析退化后假绿）。
+    #[test]
+    fn real_tree_skip_scan_is_green() {
+        let root = crate::workspace::workspace_root();
+        let roots = default_scan_roots(&root);
+        assert!(!roots.is_empty(), "默认扫描根不应为空：{}", root.display());
+        let out = scan_paths(&roots);
+        assert!(
+            out.files_scanned >= 100,
+            "扫描文件数应达 100+（防根目录解析退化），实际 {}（{}）",
+            out.files_scanned,
+            root.display()
+        );
+        assert!(
+            out.violations.is_empty(),
+            "真实树应零违例：{:#?}",
+            out.violations
+        );
     }
 }

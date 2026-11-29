@@ -83,6 +83,13 @@ jobs:
       - name: conflicts
         working-directory: hermitix-htpc
         run: cargo xtask conflicts
+      # xtask 自身单测（门禁工具回归）：xtask 从主 workspace exclude（自带 [workspace]），
+      # `cargo test --workspace` 与 `cargo xtask test` 转发均覆盖不到它——其 29 个用例
+      # （model 真树自证 / scanner fixtures / manifest 破坏用例 / doctor 合成样例）曾在 CI 全盲跑。
+      # xtask 零外部依赖，--offline 自足。
+      - name: xtask 自测（门禁工具自身回归：真树自证/scanner/manifest/doctor）
+        working-directory: hermitix-htpc/xtask
+        run: cargo test --offline
 
   # ========== 阶段 2 编译（PQ3 headless 编译门禁）==========
 
@@ -131,7 +138,7 @@ jobs:
             echo "::error::test-unit 门禁已开启，但 crates/ 与 app/ 下无任何 #[test] 用例——先交付单测再启用本门禁（本桩不静默绿）"
             exit 1
           fi
-          cargo xtask test -- --lib
+          cargo xtask test --lib
 
   # PQ4 集成层：cargo test -- tests；crates/*/tests 无套件即红。
   test-integration:
@@ -155,7 +162,7 @@ jobs:
             echo "::error::test-integration 门禁已开启，但 crates/*/tests/ 下无集成测试套件——先交付再启用（本桩不静默绿）"
             exit 1
           fi
-          cargo xtask test -- --tests --test-threads=1
+          cargo xtask test --tests -- --test-threads=1
 
   # PQ1 契约层：mockito 双信封逐端点 + 401 单飞 + 四队列限流 + 错误码映射 12 行 + traceId 透传；
   # 无 *contract*.rs 套件即红。与 contracts.yml 的分工：本 job 是 CI 侧的契约门禁位，
@@ -183,7 +190,7 @@ jobs:
             echo "::error::test-contract 门禁已开启，但 crates/*/tests/ 下无 *contract*.rs mockito 契约套件（PQ1 判据见 §5.2）——先交付契约套件再启用（本桩不静默绿）"
             exit 1
           fi
-          cargo xtask test -- --tests --test-threads=1
+          cargo xtask test --tests -- --test-threads=1
 
   # INT-05 冒烟指标升为 CI 门禁（qa-01）：装机冒烟脚本到位前开启即红。
   smoke:
@@ -277,7 +284,7 @@ jobs:
             echo "::error::visual-regression 门禁已开启，但工作区未引入 insta 依赖（qa-01 M3：insta 结构快照）——先交付再启用（本桩不静默绿）"
             exit 1
           fi
-          cargo xtask test -- --tests
+          cargo xtask test --tests
 
   # ========== 文档一致性门禁 ==========
   # 修复点（相对旧版）：
