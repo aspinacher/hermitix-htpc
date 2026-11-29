@@ -144,6 +144,16 @@ pub enum PollExit {
     MaxPolls(TranscodeStatus),
 }
 
+/// 提交档位解析（None/空白 → DEFAULT_PROFILE 双保险补默认；服务端对空串档位按
+/// 无效处理=确定的失败往返，客户端先行归一省一趟——同 choose_play_url token
+/// 空白过滤、MediaListFilter 空串过滤范式）。显式非空档位原样透传（不 trim：
+/// 服务端档位名匹配口径未实测，客户端不替服务端决定 trim 语义）。
+fn resolve_profile(profile: Option<&str>) -> &str {
+    profile
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(DEFAULT_PROFILE)
+}
+
 /// 提交转码任务（MED-38）：POST /api/transcode → upsert 本地缓存 → 返回 task_id。
 /// item_id 缺失/媒体不存在 → 404（服务端 MediaEndpoints.java:686-689）。
 pub async fn submit(
@@ -154,7 +164,7 @@ pub async fn submit(
 ) -> Result<String, MediaError> {
     let body = TranscodeSubmit {
         item_id: item_id.to_string(),
-        profile: Some(profile.unwrap_or(DEFAULT_PROFILE).to_string()),
+        profile: Some(resolve_profile(profile).to_string()),
     };
     let ack: TranscodeSubmitAck = client
         .post_json("/api/transcode", &body, Queue::Interactive)
@@ -401,6 +411,19 @@ mod tests {
         .unwrap();
         assert_eq!(snake.output_key.as_deref(), Some("o"));
         assert_eq!(snake.error_msg.as_deref(), Some("e"));
+    }
+
+    /// 档位解析三态（D18 回归）：None/空白/纯空白 → 补默认 universal-mp4
+    /// （原实现 unwrap_or 只兜 None，空串照发=服务端必然拒收的失败往返）；
+    /// 显式非空档位原样透传（含前后空白——服务端匹配口径未实测，不替它 trim）。
+    #[test]
+    fn resolve_profile_blank_falls_back_to_default() {
+        assert_eq!(resolve_profile(None), DEFAULT_PROFILE);
+        assert_eq!(resolve_profile(Some("")), DEFAULT_PROFILE);
+        assert_eq!(resolve_profile(Some("   ")), DEFAULT_PROFILE);
+        assert_eq!(resolve_profile(Some("\t")), DEFAULT_PROFILE);
+        assert_eq!(resolve_profile(Some("hls-1080p")), "hls-1080p");
+        assert_eq!(resolve_profile(Some(" hls ")), " hls ");
     }
 
     /// submit DTO：body 字段为 item_id + profile（订正旧稿 media_id/profile_id）。

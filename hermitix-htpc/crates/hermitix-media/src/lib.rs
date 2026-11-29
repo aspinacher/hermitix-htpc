@@ -1,5 +1,5 @@
-//! hermitix-media（M3-a：db 缓存层已落地；M3-b：业务七模块 + client 收敛进行中，
-//! R1/R2 依赖白名单由 xtask conflicts 把关）。
+//! hermitix-media（M3-a：db 缓存层；M3-b：业务七模块 + client/auth/discovery；
+//! M3-c：sync 同步器收官，R1/R2 依赖白名单由 xtask conflicts 把关）。
 //!
 //! M3-b 模块图（布局稿 §4.1 media；19 端点契约源=04 §4.1 media 组）：
 //! - `client`：AuthAdapter（Raw 信封）+ pair/login + mDNS 薄化（范本 lobby client）

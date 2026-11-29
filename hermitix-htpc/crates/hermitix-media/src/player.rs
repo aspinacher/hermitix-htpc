@@ -235,11 +235,19 @@ pub fn resolve_proxy_url(base_url: &str, proxy_url: &str) -> String {
     )
 }
 
+/// token 可用性判据（choose_play_url 与 `MpvSession::via_proxy` 共用的唯一纯函数）：
+/// None / 空白（含纯空白字符）均视同「无 token」→ 直链回落 presign 签名链、
+/// via_proxy 报 false。读写两侧共用本判据，防「链接实际走了 presign 而 via_proxy
+/// 报 true」的语义分叉（判据函数化自守，勿在两处各写一遍 trim 判据）。
+fn usable_token(token: &str) -> bool {
+    !token.trim().is_empty()
+}
+
 /// 直链选择（04 §4.1 MEDIA-26）：**proxy_url 拼 `?token=` 优行**——服务端代理承担
 /// Range/HLS 转码（transcode_available 场景必须走代理），而 mpv 无法带 Bearer 头；
-/// 无 access token 时回落 presign 签名直链（签名自带鉴权，禁拼 token）。
+/// 无 access token（缺失或空白）时回落 presign 签名直链（签名自带鉴权，禁拼 token）。
 pub fn choose_play_url(play: &PlayResponse, access_token: Option<&str>, base_url: &str) -> PlayUrl {
-    if let Some(t) = access_token.filter(|t| !t.trim().is_empty()) {
+    if let Some(t) = access_token.filter(|t| usable_token(t)) {
         return PlayUrl {
             url: append_query_token(&resolve_proxy_url(base_url, &play.proxy_url), t.trim()),
             via_proxy: true,
@@ -455,9 +463,12 @@ impl MpvSession {
     }
 
     /// 本次播放选中的直链是否经服务端代理（proxy?token=）。
+    ///
+    /// 复述 spawn 前 `choose_play_url` 的决策结果而非独立判据：token 缺失/空白时
+    /// 链接走 presign 直链，此处同步报 false（与 choose_play_url 共用 `usable_token`
+    /// 判据，防读写两侧分叉——见该函数注释）。
     pub fn via_proxy(&self) -> bool {
-        // 由 choose_play_url 在 spawn 前决策；经代理时 proxy_url 带 token。
-        self.access_token.is_some()
+        self.access_token.as_deref().is_some_and(usable_token)
     }
 
     pub fn expires_at_epoch(&self) -> Option<i64> {
@@ -712,6 +723,29 @@ mod tests {
         assert_eq!(picked.url, play.url);
         assert!(!picked.url.contains("token="));
         assert!(picked.url.contains("X-Amz-Signature=SECRET"));
+    }
+
+    /// via_proxy 判据与 choose_play_url 汇合（D17 回归）：None/空白 token 两侧同报
+    /// 「不经代理」（回落 presign 直链），非空 token 两侧同报 true——读写同判据。
+    /// MpvSession 无法单测构造（私有字段 + spawn 真实进程），判据函数化后其调用点
+    /// 由本测试经纯函数层覆盖（组装函数自守范式）。
+    #[test]
+    fn via_proxy_predicate_joins_choose_play_url() {
+        let play = sample_play();
+        for token in [None, Some(""), Some("   "), Some("\t\n")] {
+            let picked = choose_play_url(&play, token, "http://h:47850");
+            assert_eq!(
+                picked.via_proxy,
+                token.is_some_and(usable_token),
+                "token={token:?}：choose_play_url 与 usable_token 判据必须一致"
+            );
+            if !picked.via_proxy {
+                assert_eq!(picked.url, play.url, "不经代理=presign 直链");
+                assert!(!picked.url.contains("token="), "不经代理时禁拼 token");
+            }
+        }
+        let picked = choose_play_url(&play, Some("tok-123"), "http://h:47850");
+        assert!(picked.via_proxy && picked.url.contains("token=tok-123"));
     }
 
     /// proxy_url 归一：相对路径拼 base；绝对地址原样。
