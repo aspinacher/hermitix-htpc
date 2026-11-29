@@ -276,3 +276,12 @@
 - **工人 5 条偏差复审均判合理**：put_json 保留但零消费点（music 在役零 PUT，rating PUT 属 planned）双 doc 标注+合成路径抽验形态；planned 仅登记；discovery 追加 1 例 probe_and_enrich 未知候选不得插入（取 learn 9→10 量级）；stream 由 get_query 承接经 mod doc 锚定；测试针样自命中两轮修复后全绿。
 - **出口判据**：hermitix-music **43/43**（39 lib=13 db 存量+26 client 新=7/9/10 +4 smoke）、fmt clean、clippy --all-targets -D warnings 零告警、xtask conflicts 10/10（B3 豁免含 music）；docs 侧随本回填复跑。00 §10.4 机校=f8f56b5/139 笔（b2f4d36 后）/领先 gitee 156。
 - **M6 剩项**：M6-c 三业务模块+音频裁决族（MUS-16 输出设备切换/MED-18 抢占降级/BackgroundAudioSession 持有/位完美 MUS-12 AudioExclusiveGuard）；book 域；GTK app 层后置。
+
+## 存储治理方案交付（2026-11-29，commit 1bb9ae8，已 push gitee）
+- 触发：用户两指令（完整存储治理方案设计 + 工作空间存储使用分析与可执行清理）。按 kd-solution-design 五步工作流产出，本文档回填为收官段。
+- 实测盘点（du，2026-11-29）：工作空间 51G；D: 731G/可用 130G。可再生产物≈99%：旧项目 target 27.6G + 当前 target 20.0G + 旧 dist 2.4G + 服务端产物 0.13G + node_modules 247M + .tmp 2M。不可再生基线≈0.6G：旧项目 401 受跟踪文件（src/docs/crates/tools/poc）、旧文档 542 文件、docs 2.2M、.task-memory 0.83M、.git 9.9M。
+- 交付一：`docs/交付方案/实施运维/06-存储治理方案.md`（437 行）。关键口径：L1~L4 分级（L4=tokens/PIN 凭证）；客户端水位=每域库 2GB LRR 驱逐 + 每 Profile 12GB；服务端生命周期=purge_after+30d 硬删/outbox 30d/audit 180d/S3 Standard→IA→Glacier；RPO P0≤1h/RTO P0≤4h；审计五元组 append-only；治理 UI 复用 file 插件 v1（对象存储管理台，D8 不另造前端）；策略经 experiments 版本化（D4）。
+- 交付二：根目录 `清理工作空间.sh`。安全设计：git 跟踪路径逐个机检跳过；白名目标清单（15 项）；apply=移入 备份/待清理-<ts>/ 并生成回滚命令.txt；清除须 --purge-staging <名> --confirm 二次确认（或资源管理器删除走回收站）。T0=30.3G（legacy-targets/legacy-dist/tmp/server-build/node-modules）；T1=20.1G（current-target，**须待 M6-c 构建完成**）；T2=观察 3-7 天后清除。
+- 踩坑固化：① bash 特殊变量 GROUPS 赋值无效（建组改用 CLEAN_GROUPS）；② R-ref 门禁只校验 .md 引用，docs↔docs 引用必须仓内相对路径，file:/// 只用于代码文件。
+- 门禁：check_docs 54 篇/107 卡/0 违规 PASS；audit_trace 107 卡/0 问题 PASS。git：1bb9ae8 push gitee 成功，**B-13 外部权限阻塞解除**（此前「领先 N 笔未 push」表述作废，remote=gitee primary 畅通）。
+- 待裁（Q-1~Q-6，建议口径见方案 §12）：Profile 删除是否级联服务端数据（建议不级联）；水位默认值；S3 跨区复制 v1（建议只开版本控制）；法务备忘录；xtask 产物水位门禁（P3）；静态加密范围（P2）。
