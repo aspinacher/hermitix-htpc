@@ -84,8 +84,9 @@ jobs:
         working-directory: hermitix-htpc
         run: cargo xtask conflicts
       # xtask 自身单测（门禁工具回归）：xtask 从主 workspace exclude（自带 [workspace]），
-      # `cargo test --workspace` 与 `cargo xtask test` 转发均覆盖不到它——其 29 个用例
-      # （model 真树自证 / scanner fixtures / manifest 破坏用例 / doctor 合成样例）曾在 CI 全盲跑。
+      # `cargo test --workspace` 与 `cargo xtask test` 转发均覆盖不到它——model/scanner 真树自证、
+      # scanner fixtures、manifest 破坏用例、doctor 合成样例、workspace R8 行级判死等用例曾在 CI 全盲跑
+      # （D37 起不钉用例数：29→32 的漂移证明数字钉必陈旧，按类目描述才不失实）。
       # xtask 零外部依赖，--offline 自足。
       - name: xtask 自测（门禁工具自身回归：真树自证/scanner/manifest/doctor）
         working-directory: hermitix-htpc/xtask
