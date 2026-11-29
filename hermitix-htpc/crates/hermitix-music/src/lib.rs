@@ -21,4 +21,5 @@
 
 pub const CRATE_NAME: &str = "hermitix-music";
 
+pub mod client;
 pub mod db;
