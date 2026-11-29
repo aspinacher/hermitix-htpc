@@ -1,3 +1,26 @@
-//! hermitix-book（骨架阶段，零依赖；内容归 M1+ 各开发代理，R1/R2 依赖白名单由 xtask conflicts 把关）。
+//! hermitix-book（M7 启动：book 域 = 书籍；内容归 M7-a/b/c 各开发批，R1/R2 依赖白名单
+//! 由 xtask conflicts 把关）。
+//!
+//! 书籍域（S1.5 B10 契约盘点 6 路由 = 上传入库 1 / 书架检索 2 / 阅读直链 1 / 进度读写 2；
+//! Host 信封全 Bearer；planned 12 端点族=书签笔记/想读/书籍维护，服务端先行）：
+//! 服务端 book-plugin + S3 = 唯一事实来源，book.db 全表 = 缓存镜像 / 本地优先
+//! （2026-11-26 14:26 产品级存储裁决）。差异口径（盘点 §差异明细，客户端侧兜底）：
+//! D-BOO-01 读路径 search/findById/read 无 userId 隔离 → `books.user_id` 列溯源 +
+//! 属主过滤索引已备，共享库呈现兜底（终裁后只改查询不改表）；D-BOO-02 上传 dedup 跨用户
+//! 误 409 → 客户端上传前本地预检（同 user_id 下 title+format+file_size 近似）+ 409 提示
+//! 「重命名或换格式重试」。**阅读进度不在本库**：BOO-04 服务端 ReadingProgress 投影落
+//! meta.db §3.2 reading_progress（跨域进度唯一存储，本库不建第二份进度表）。
+//! BOO-G03 position 无语义标定 → `bookmarks.position` 不透明串原样存取不解析。
+//! 上传形态 = query 元数据 + octet-stream raw body（非 multipart，T-BOO-03 销项）。
+//! 契约基线 = docs/交付方案/领域细分/书籍领域/契约盘点.md + 基线快照-v1.json；
+//! DDL = 03 卷 §4.4（迁移 0009 逐字）；布局 = docs/交付方案/系统架构/代码目录与文件布局.md §4.3。
+//!
+//! db（M7-a）：book.db 本地缓存层绿地落地（照 vision M4-a/learn M5-a/music M6-a 同款范式）。
+//! 表 = books（镜像）/ bookmarks / book_wants / book_downloads（本地优先与任务态）+
+//! v_books_by_author 派生视图 + items 视图（COM-04/COM-11 六列契约定型）+ sync_outbox
+//! （§5.1 逐字复用；**当前无登记同步实体**，实体随 M5 服务端扩展 + ADR 登记）+
+//! schema_version；全仓储泛型 sqlx::Executor 兑现 P1 同库同事务。db 层不调网络
+//! （契约基线仅约束表结构承接）；client/业务层归 M7-b/c。
 
 pub const CRATE_NAME: &str = "hermitix-book";
+pub mod db;

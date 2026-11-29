@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "hermitix-book：书籍域客户端（规划域）"
+description = "hermitix-book：书籍域客户端"
 repository.workspace = true
 
 [features]
@@ -19,3 +19,17 @@ learn = []
 headless = []
 
 [dependencies]
+# M7-a book.db 本地缓存层（14:26 裁决：本地 SQLite 全缓存化，服务端 MySQL+S3=真相；
+# 03 卷 §4.4 B10 盘点实测定稿「0009 迁移」逐字施工=本 crate migrations/sqlite/0001_init.sql，
+# 照 vision M4-a/learn M5-a/music M6-a 同款绿地范式）。
+# xtask B3「sqlx 仅 lobby/media/vision/learn/music/book 首发例外」已扩列 BOOK；
+# R2 域 registry 白名单机校内（sqlx/serde/serde_json/chrono 均在册 30 项）。
+sqlx = { workspace = true }
+# DTO/序列化与业务层时间算术依赖面（全 workspace=true，R2 域 registry 白名单内）。
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]
+# book.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例（同 vision/learn/music 口径）。
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

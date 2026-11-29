@@ -1,0 +1,95 @@
+{
+  "_purpose": "M7-a 对单核验用的 DDL 期望集（主理人独立于工人产出、直接从 03 卷 §4.4 原文提取，防确认偏误）；与工人自建机校互为独立双轨。",
+  "_source": "docs/交付方案/数据模型/03-数据模型详设.md §4.4（行 587~703：表清单 596~610 / sql 块 612~686 / 索引理由 688~691）",
+  "_migration_file": "hermitix-htpc/crates/hermitix-book/migrations/sqlite/0001_init.sql（文件号 0001；首行注释须保留文档流水号 0009）",
+  "_expansion_rules": {
+    "TXT_NOW": "TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))；created_at/updated_at 一律显式 NOT NULL；deleted_at/applied_at 等我可空列保持可空",
+    "count": "8 对象 = 4 业务表 + 2 视图 + 2 公共件表（sync_outbox/schema_version）"
+  },
+  "objects": {
+    "books": {
+      "kind": "table",
+      "columns": ["id", "user_id", "title", "author", "format", "object_key", "file_size", "offline", "cover_thumb_id", "deleted", "deleted_at", "fetched_at", "created_at", "updated_at"],
+      "pk": "id",
+      "indexes": [
+        {"name": "idx_book_user", "cols": "user_id, deleted, updated_at DESC"},
+        {"name": "idx_book_title", "cols": "deleted, title"},
+        {"name": "idx_book_author", "cols": "deleted, author"},
+        {"name": "idx_book_fmt", "cols": "format, deleted", "where": "deleted = 0"}
+      ],
+      "checks": ["format IN ('pdf','epub')"],
+      "notes": "author=单值字符串列（服务端无 authors 实体→分组走 v_books_by_author）；offline=BOO-25 已下载标记默认 0、镜像刷新不清除；cover_thumb_id 本地派生；created_at=服务端 createdAt 镜像、updated_at=本地刷新时刻（I3）；参考稿 series/isbn/publisher/published_year/page_count/cover_key/genres/tags/reading_progress 禁出现"
+    },
+    "bookmarks": {
+      "kind": "table",
+      "columns": ["id", "user_id", "book_id", "kind", "position", "note", "color", "deleted_at", "created_at", "updated_at"],
+      "pk": "id",
+      "indexes": [
+        {"name": "idx_bookmark_book", "cols": "book_id, updated_at DESC"},
+        {"name": "idx_bookmark_user", "cols": "user_id, updated_at"}
+      ],
+      "checks": ["kind IN ('bookmark','note')"],
+      "notes": "本地优先表：annotations 端点 planned（T-BOO-04），不入 outbox；id=客户端 UUIDv4；position 不透明串原样存取不解析（BOO-G03）；deleted_at=tombstone"
+    },
+    "book_wants": {
+      "kind": "table",
+      "columns": ["user_id", "book_id", "created_at", "updated_at"],
+      "pk": "user_id, book_id",
+      "indexes": [],
+      "checks": [],
+      "notes": "BOO-24 想读清单（端点 planned，本地表）；user_id DEFAULT 'local'；PK 复合唯一即幂等判据"
+    },
+    "book_downloads": {
+      "kind": "table",
+      "columns": ["id", "user_id", "book_id", "stage", "bytes_done", "file_size", "local_path", "error", "retry", "created_at", "updated_at"],
+      "pk": "id",
+      "indexes": [
+        {"name": "idx_book_dl_stage", "cols": "stage, created_at"},
+        {"name": "idx_book_dl_user", "cols": "user_id, updated_at DESC"}
+      ],
+      "checks": ["stage IN ('queued','downloading','done','failed') DEFAULT 'queued'"],
+      "notes": "任务态表：本体在 cache/downloads 由 net::download 管；local_path=§9 敏感列禁入日志；retry 默认 0、bytes_done 默认 0"
+    },
+    "v_books_by_author": {
+      "kind": "view",
+      "columns": ["author", "book_count", "first_added"],
+      "source": "books",
+      "notes": "SELECT author, COUNT(*) AS book_count, MIN(created_at) AS first_added FROM books WHERE deleted = 0 AND author IS NOT NULL GROUP BY author；本地派生、禁入 outbox"
+    },
+    "items": {
+      "kind": "view",
+      "columns": ["id", "title", "domain", "cover_thumb_id", "updated_at", "deleted"],
+      "source": "books",
+      "notes": "§4 共同件六列契约定型（COM-04/COM-11）：SELECT id, title, 'book' AS domain, cover_thumb_id, updated_at, deleted FROM books；domain 字面 'book'"
+    },
+    "sync_outbox": {
+      "kind": "table",
+      "columns": ["id", "entity_type", "entity_id", "op", "payload", "payload_version", "client_seq", "base_cursor", "pushed", "attempts", "last_error", "force_flag", "batch_id", "created_at"],
+      "pk": "id AUTOINCREMENT",
+      "indexes": [
+        {"name": "idx_outbox_pending", "cols": "pushed, id", "where": "pushed = 0"},
+        {"name": "idx_outbox_entity", "cols": "entity_type, entity_id, id DESC"}
+      ],
+      "checks": ["op IN ('upsert','delete')"],
+      "notes": "§5.1 逐字复用；当前无登记同步实体（书库=服务端真相镜像、进度在 meta、书签/想读服务端未提供），entity_type 无白名单 CHECK"
+    },
+    "schema_version": {
+      "kind": "table",
+      "columns": ["db_name", "version", "applied_at", "note"],
+      "pk": "db_name",
+      "indexes": [],
+      "checks": [],
+      "notes": "db_name DEFAULT 'book'；权威=PRAGMA user_version 可读镜像（与 music/learn 同款公共件）"
+    }
+  },
+  "red_lines": [
+    "禁建 reading_progress 表（阅读进度唯一存储=meta.db §3.2，本库不建第二份）",
+    "禁建 authors 独立表（author=books 普通字符串列，分组走派生视图）",
+    "无第二唯一约束（书无重复实体；(playlist,track) 型唯一索引不适用于 book）",
+    "TXT_NOW 零残留：created_at/updated_at 显式 NOT NULL DEFAULT；deleted_at/applied_at 可空",
+    "参考稿列零出现（series/isbn/publisher/published_year/page_count/cover_key/genres/tags/reading_progress）",
+    "items 视图恰六列且 domain 字面 'book'；v_books_by_author 恰三列",
+    "sync_outbox 恰 §5.1 十四列；entity_type 不设白名单 CHECK",
+    "format CHECK 恰闭集两值（pdf/epub）；stage CHECK 恰闭集四值；kind CHECK 恰闭集两值"
+  ]
+}

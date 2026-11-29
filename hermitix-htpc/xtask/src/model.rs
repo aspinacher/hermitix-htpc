@@ -60,6 +60,9 @@ pub const LEARN: &str = "hermitix-learn";
 /// 成员名常量（不禁用：music 域 M6 db 缓存层首发 sqlx 豁免 + 后续 parser 特判时启用）。
 #[allow(dead_code)]
 pub const MUSIC: &str = "hermitix-music";
+/// 成员名常量（不禁用：book 域 M7 db 缓存层首发 sqlx 豁免 + 后续 parser 特判时启用）。
+#[allow(dead_code)]
+pub const BOOK: &str = "hermitix-book";
 
 /// R2：域 path 依赖只准指向这五个 Shared 成员。
 const DOMAIN_PATH_TARGETS: [&str; 5] = [CORE, NET, CACHE, UI, SETTINGS];
@@ -71,7 +74,7 @@ const UI_PATH_TARGETS: [&str; 2] = [CORE, NET];
 /// R2：域 registry 依赖白名单（30 项）。
 ///
 /// M2 扩列 7 项（02 选型表行 6 两步走裁决 + §2.3 修订行 lobby 七模块拍平面）：
-/// - sqlx：仅限两步走首发域白名单成员（见 SQLX_EXEMPT_MEMBERS：lobby/media/vision/learn/music，藏 trait 域 Db），B3 另有「非首发成员禁 sqlx」把门；W4+ rusqlite 重写后整族删除
+/// - sqlx：仅限两步走首发域白名单成员（见 SQLX_EXEMPT_MEMBERS：lobby/media/vision/learn/music/book，藏 trait 域 Db），B3 另有「非首发成员禁 sqlx」把门；W4+ rusqlite 重写后整族删除
 /// - tokio/sha2/sysinfo/walkdir/crc32fast/zip：lobby 拍平迁入依赖面（旧 hermit-* 九 crate 去重后余项）
 /// - reqwest/mdns-sd/tungstenite 按 B1 禁直接依赖，一律经 hermitix-net
 ///
@@ -182,13 +185,12 @@ const DOMAIN_FORBIDDEN: [&str; 4] = ["reqwest", "mdns_sd", "tungstenite", "libmp
 const CORE_FORBIDDEN: [&str; 3] = ["tungstenite", "libmpv", "gstreamer"];
 
 /// B3：全成员禁依赖（2 项）+ sqlx 例外白名单成员（M3 media 第二首发域同款两步走；
-/// M4 vision 第三首发域同款）。
+/// M4 vision 第三首发域同款；M5 learn / M6 music / M7 book 同款扩列）。
 const GLOBAL_FORBIDDEN: [&str; 2] = ["async_std", "mdns"];
 const SQLX: &str = "sqlx";
 /// 两步走裁决（02 选型表行 6）首发域白名单：lobby（M2）/ media（M3）/ vision（M4）/
-/// learn（M5）/ music（M6）藏 trait 首发，book 等后续域同款进入时同批扩列；
-/// W4+ rusqlite 重写后整族删除。
-const SQLX_EXEMPT_MEMBERS: [&str; 5] = [LOBBY, MEDIA, VISION, LEARN, MUSIC];
+/// learn（M5）/ music（M6）/ book（M7）藏 trait 首发；W4+ rusqlite 重写后整族删除。
+const SQLX_EXEMPT_MEMBERS: [&str; 6] = [LOBBY, MEDIA, VISION, LEARN, MUSIC, BOOK];
 
 /// R6：源码禁 UI 导入的扫描对象（workspace 模块据此决定扫描谁）。
 pub const UI_SCAN_MEMBERS: [&str; 3] = [CORE, NET, CACHE];
@@ -544,7 +546,7 @@ pub fn rule_reports(members: &[Member]) -> Vec<RuleReport> {
         ),
         ("B1", "域禁 reqwest/mdns_sd/tungstenite/libmpv", rule_b1),
         ("B2", "core 禁 tungstenite/libmpv/gstreamer", rule_b2),
-        ("B3", "全成员禁 async-std/mdns，sqlx 仅 lobby/media/vision/learn/music 例外", rule_b3),
+        ("B3", "全成员禁 async-std/mdns，sqlx 仅 lobby/media/vision/learn/music/book 例外", rule_b3),
     ];
     defs.iter()
         .map(|(id, title, f)| RuleReport {
