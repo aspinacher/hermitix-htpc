@@ -26,8 +26,12 @@ headless = []
 # R2 域 registry 白名单机校内（sqlx/serde/serde_json/chrono 均在册 30 项）。
 sqlx = { workspace = true }
 # DTO/序列化与业务层时间算术依赖面（全 workspace=true，R2 域 registry 白名单内）。
+# serde_json 预置时声明，M7-a db 层无 JSON 消费点（book 当前无登记同步实体、
+# outbox payload 不透明直传，不同于 music M6-a local.rs 的 scan track_ids JSON）
+# → clippy unused-dependencies 门禁零告警先行摘除；M7-b client Wire/DTO 层落地时依
+# music M6-b 同款范式回添（serde 现无 src 消费点但因 cargo unused-deps lint 不报
+# 而保留预告位，M7-b 回添 serde_json 时一并复核摘除）。
 serde = { workspace = true }
-serde_json = { workspace = true }
 chrono = { workspace = true }
 
 [dev-dependencies]
