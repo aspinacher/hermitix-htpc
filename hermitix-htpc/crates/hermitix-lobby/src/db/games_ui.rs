@@ -18,6 +18,11 @@ pub struct GameListRow {
 }
 
 /// 查询游戏库列表（含来源类型、收藏状态、游玩次数）。
+///
+/// 修因（lobby 打磨轮 D13）：旧实现 `sql.push_str(&format!(" AND ls.kind = '{}'", sf))`
+/// 与 `format!(" ORDER BY li.title LIMIT {}", limit)` 把值裸拼进 SQL——违反全域
+/// bind 约定（本函数为全库唯一 format! 裸拼处），来源过滤值含单引号即语法错/注入面。
+/// 现改为 SQL 结构动态拼接、值全部参数绑定（位置序 = SQL 文本中 `?` 出现序）。
 pub async fn list_games(
     pool: &SqlitePool,
     source_filter: Option<&str>,
@@ -39,14 +44,18 @@ pub async fn list_games(
          LEFT JOIN games g ON g.id = li.game_id \
          WHERE li.deleted = 0"
     );
-    if let Some(sf) = source_filter {
-        sql.push_str(&format!(" AND ls.kind = '{}'", sf));
+    if source_filter.is_some() {
+        sql.push_str(" AND ls.kind = ?");
     }
     if favorite_only {
         sql.push_str(" AND f.id IS NOT NULL");
     }
-    sql.push_str(&format!(" ORDER BY li.title LIMIT {}", limit));
-    sqlx::query_as(&sql).fetch_all(pool).await
+    sql.push_str(" ORDER BY li.title LIMIT ?");
+    let mut q = sqlx::query_as::<_, GameListRow>(&sql);
+    if let Some(sf) = source_filter {
+        q = q.bind(sf);
+    }
+    q.bind(limit).fetch_all(pool).await
 }
 
 /// 单条目会话历史（E9-T03 详情页）：item 维度、started_at 倒序、限量。

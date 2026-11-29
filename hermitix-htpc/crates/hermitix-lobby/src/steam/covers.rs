@@ -16,9 +16,24 @@ pub fn cover_url(appid: &str) -> String {
     format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/library_600x900.jpg")
 }
 
-/// 缓存文件路径（{appid}.jpg）。
-pub fn cache_path(cache_dir: &Path, appid: &str) -> PathBuf {
-    cache_dir.join(format!("{appid}.jpg"))
+/// appid 白名单校验：仅 ASCII 字母数字。
+/// Steam appid 为数字串（owned 面为 u64 数字串；本机扫描面来自本地 VDF 文件=
+/// 用户可控输入）。
+///
+/// 修因（lobby 打磨轮 D16）：appid 直接 `format!("{appid}.jpg")` join 缓存目录时，
+/// 含 `/`/`\`/`..` 的值可穿越缓存目录写到任意路径（VDF 可控面）；以路径组件白名单
+/// 封闭该面。非白名单 → None（封面回落文字卡片，无害降级）。
+fn safe_appid(appid: &str) -> Option<&str> {
+    if !appid.is_empty() && appid.chars().all(|c| c.is_ascii_alphanumeric()) {
+        Some(appid)
+    } else {
+        None
+    }
+}
+
+/// 缓存文件路径（{appid}.jpg）。非法 appid → None（D16）。
+pub fn cache_path(cache_dir: &Path, appid: &str) -> Option<PathBuf> {
+    safe_appid(appid).map(|a| cache_dir.join(format!("{a}.jpg")))
 }
 
 /// 缓存根目录（随客户端数据目录）。
@@ -29,7 +44,8 @@ pub fn covers_dir(base_data_dir: &Path) -> PathBuf {
 /// 核心逻辑（URL 可注入，便于测试）：已缓存直接复用，否则下载落盘。
 /// 约束：HTTP 200 且 body ≥ 1KB（过滤 Steam 占位空图）。
 pub fn ensure_cached_from(url: &str, appid: &str, cache_dir: &Path) -> Option<PathBuf> {
-    let path = cache_path(cache_dir, appid);
+    let appid = safe_appid(appid)?;
+    let path = cache_dir.join(format!("{appid}.jpg"));
     if path.exists() {
         return Some(path);
     }
@@ -41,7 +57,11 @@ pub fn ensure_cached_from(url: &str, appid: &str, cache_dir: &Path) -> Option<Pa
         return None; // 占位空图
     }
     std::fs::create_dir_all(cache_dir).ok()?;
-    std::fs::write(&path, &bytes).ok()?;
+    // 原子落盘（D16 同族）：先写唯一后缀 tmp 再 rename，崩溃/并发不留半截缓存。
+    // Windows rename 覆盖已存在目标；正常路径 path.exists() 已提前返回、不冲突。
+    let tmp = cache_dir.join(format!("{appid}.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, &bytes).ok()?;
+    std::fs::rename(&tmp, &path).ok()?;
     Some(path)
 }
 
@@ -65,7 +85,10 @@ mod tests {
     #[test]
     fn cache_path_naming() {
         let dir = hermitix_core::tmp::dir().join("hermit-covers-test");
-        assert_eq!(cache_path(&dir, "730"), dir.join("730.jpg"));
+        assert_eq!(
+            cache_path(&dir, "730").expect("numeric appid"),
+            dir.join("730.jpg")
+        );
     }
 
     #[test]
@@ -136,8 +159,29 @@ mod tests {
             ensure_cached_from(&url, "730", &dir).is_none(),
             "小 body 应拒绝"
         );
-        assert!(!cache_path(&dir, "730").exists(), "不应留缓存文件");
+        assert!(
+            !cache_path(&dir, "730").expect("numeric appid").exists(),
+            "不应留缓存文件"
+        );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_path_traversal_appid() {
+        // D16 回归：本地 VDF 可控 appid 含路径分隔符/穿越段/空白一律拒收，
+        // 不得在缓存目录外落盘（旧实现直接 join 可写任意路径）。
+        let dir = hermitix_core::tmp::dir().join("hermit-covers-trav");
+        for bad in ["../../evil", "a/b", "..\\x", "", "620 ok", "..", "."] {
+            assert!(
+                cache_path(&dir, bad).is_none(),
+                "path traversal appid must be rejected: {bad}"
+            );
+            assert!(
+                ensure_cached_from("http://127.0.0.1:1/none.jpg", bad, &dir).is_none(),
+                "ensure 侧同样拒收: {bad}"
+            );
+        }
+        assert!(cache_path(&dir, "620").is_some());
     }
 
     #[test]

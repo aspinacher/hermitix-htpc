@@ -167,7 +167,8 @@ pub struct ImportResult {
 }
 
 /// 查询串百分号编码（无 url 依赖的最小实现，RFC3986 unreserved 之外全编码）。
-fn enc_query(s: &str) -> String {
+/// `pub(crate)`：steam::fetch_owned_games 的 URL 参数拼接同款复用（lobby 打磨轮 D14）。
+pub(crate) fn enc_query(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {

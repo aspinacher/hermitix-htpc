@@ -165,7 +165,7 @@ pub fn parse_library_folders(steam_root: &Path) -> Vec<PathBuf> {
     let vdf = steam_root.join("steamapps").join("libraryfolders.vdf");
     if let Ok(text) = std::fs::read_to_string(&vdf) {
         if let Ok(v) = parse_vdf(&text) {
-            // libraryfolders/libraryfolders/<n>/path（数字键）
+            // libraryfolders/<n>/path（数字键，每键一个 Map，取 "path" 字段）
             if let Some(VdfValue::Map(libs)) = v.path("libraryfolders") {
                 let mut keys: Vec<&String> = libs.keys().collect();
                 keys.sort();
@@ -340,6 +340,21 @@ pub fn parse_owned_games(json: &str) -> Result<OwnedSummary, OwnedFetchError> {
     Ok(OwnedSummary { games: out })
 }
 
+/// GetOwnedGames 请求 URL 构造（纯函数，抽出自 fetch_owned_games 以便单测）。
+///
+/// 修因（lobby 打磨轮 D14）：旧实现把 `steam_id`/`api_key` `format!` 裸拼进查询串——
+/// 含 `&`/`#`/`%` 的输入会改写查询参数结构（host 固定 api.steampowered.com，
+/// 风险限于查询篡改，但同族 admin.rs 早有 enc_query 而未复用）；凭据由用户在设置页
+/// 键入、值域不可假设。现与 admin.rs 同口径，两参数一律百分号编码后再拼。
+fn owned_games_url(steam_id: &str, api_key: &str) -> String {
+    use crate::client::admin::enc_query;
+    format!(
+        "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?steamid={}&key={}&include_appinfo=1&include_played_free_games=1&format=json",
+        enc_query(steam_id),
+        enc_query(api_key)
+    )
+}
+
 /// 拉取已购游戏（客户端侧 Steam Web API 调用；凭据由调用方从 keyring/settings 取）。
 ///
 /// B1 收敛备注：传输原为 reqwest::blocking 直连；拍平后暂走 std 垫片
@@ -350,10 +365,7 @@ pub fn fetch_owned_games(api_key: &str, steam_id: &str) -> Result<OwnedSummary, 
     if api_key.trim().is_empty() || steam_id.trim().is_empty() {
         return Err(OwnedFetchError::Unauthorized);
     }
-    let url = format!(
-        "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?steamid={}&key={}&include_appinfo=1&include_played_free_games=1&format=json",
-        steam_id.trim(), api_key.trim()
-    );
+    let url = owned_games_url(steam_id.trim(), api_key.trim());
     let (status, body) = transport::http_get(&url, std::time::Duration::from_secs(15))
         .map_err(|_| OwnedFetchError::Unreachable)?;
     if status == 401 || status == 403 {
@@ -471,5 +483,118 @@ pub(crate) mod transport {
             _ => body.to_vec(),
         };
         Ok((code, body))
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ===== D14：GetOwnedGames URL 编码回归 =====
+
+    #[test]
+    fn owned_games_url_encodes_query_values() {
+        let url = owned_games_url("7656119&x=1", "AB#CD%ZZ");
+        // 查询参数分隔符与注入字符必须被编码：steamid/key 的值域内不得出现裸 & 或 #
+        assert!(url.contains("steamid=7656119%26x%3D1"), "url was: {url}");
+        assert!(url.contains("key=AB%23CD%25ZZ"), "url was: {url}");
+        // host 与路径固定，参数值不得越界改写查询结构
+        assert!(url.starts_with("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?"));
+        assert!(url.contains("&include_appinfo=1"));
+    }
+
+    #[test]
+    fn owned_games_url_keeps_plain_ids() {
+        let url = owned_games_url("76561198000000000", "A1B2C3D4E5F60718293A4B5C6D7E8F90");
+        assert!(url.contains("steamid=76561198000000000"));
+        assert!(url.contains("key=A1B2C3D4E5F60718293A4B5C6D7E8F90"));
+    }
+
+    #[test]
+    fn fetch_owned_games_rejects_blank_credentials() {
+        assert_eq!(
+            fetch_owned_games("  ", "76561198000000000"),
+            Err(OwnedFetchError::Unauthorized)
+        );
+        assert_eq!(
+            fetch_owned_games("A1B2C3", ""),
+            Err(OwnedFetchError::Unauthorized)
+        );
+    }
+
+    // ===== parse_owned_games 纯函数回归（此前零覆盖） =====
+
+    #[test]
+    fn parses_owned_games_normal() {
+        let json = r#"{"response":{"game_count":2,"games":[{"appid":620,"name":"Portal 2","playtime_forever":90},{"appid":730,"name":"CS2","playtime_forever":0}]}}"#;
+        let s = parse_owned_games(json).unwrap();
+        assert_eq!(s.games.len(), 2);
+        assert_eq!(s.games[0].appid, 620);
+        assert_eq!(s.games[0].name, "Portal 2");
+        assert_eq!(s.games[0].playtime_forever_mins, 90);
+    }
+
+    #[test]
+    fn parses_owned_games_privacy_empty() {
+        // games 缺失/空数组 = 隐私设置或未拥有：返回空列表而非错误
+        for json in [
+            r#"{"response":{}}"#,
+            r#"{"response":{"game_count":0,"games":[]}}"#,
+        ] {
+            let s = parse_owned_games(json).unwrap();
+            assert!(s.games.is_empty());
+        }
+        // response 为 null = 隐私
+        let s = parse_owned_games(r#"{"response":null}"#).unwrap();
+        assert!(s.games.is_empty());
+    }
+
+    #[test]
+    fn parses_owned_games_skips_bad_rows() {
+        let json = r#"{"response":{"games":[{"appid":0,"name":"Zero"},{"appid":620,"name":""},{"appid":730,"name":"Ok","playtime_forever":5}]}}"#;
+        let s = parse_owned_games(json).unwrap();
+        assert_eq!(s.games.len(), 1);
+        assert_eq!(s.games[0].appid, 730);
+        assert_eq!(s.games[0].playtime_forever_mins, 5);
+    }
+
+    #[test]
+    fn malformed_owned_games_json_errors() {
+        assert_eq!(
+            parse_owned_games("not json"),
+            Err(OwnedFetchError::Malformed)
+        );
+        assert_eq!(
+            parse_owned_games(r#"{"nope":1}"#),
+            Err(OwnedFetchError::Malformed)
+        );
+    }
+
+    // ===== VDF 解析回归（ADRL：真实结构 + D15 注释订正确认） =====
+
+    #[test]
+    fn libraryfolders_vdf_parses_single_level_paths() {
+        // 真实 libraryfolders.vdf：libraryfolders/<n>/path（单层，D15 注释订正确认点）
+        let vdf = r#""libraryfolders"
+{
+	"0"		{		"path"		"C:\\Program Files (x86)\\Steam"	}
+	"1"		{		"path"		"D:\\SteamLibrary"	}
+}"#;
+        let v = parse_vdf(vdf).unwrap();
+        assert_eq!(
+            v.path("libraryfolders/0/path").and_then(|x| x.as_str()),
+            Some("C:\\Program Files (x86)\\Steam")
+        );
+        assert_eq!(
+            v.path("libraryfolders/1/path").and_then(|x| x.as_str()),
+            Some("D:\\SteamLibrary")
+        );
+    }
+
+    #[test]
+    fn vdf_tolerates_comments_and_escaped_quotes() {
+        // // 行注释 + 反斜杠转义
+        let vdf = "\"root\"\n{\n// a comment\n\"key\" \"a\\\\b\\\"c\"\n}";
+        let v = parse_vdf(vdf).unwrap();
+        assert_eq!(v.path("root/key").and_then(|x| x.as_str()), Some("a\\b\"c"));
     }
 }
