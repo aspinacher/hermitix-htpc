@@ -1,6 +1,6 @@
 # hermitix-htpc 项目长期记忆（fusion-refactor）
 
-> 逐轮审计档案（D 编号/判据串/方法论）见 `.task-memory/fusion-refactor.md` 与 `.workbuddy/memory/2026-11-2x.md` 日志；本文件只留硬规则+架构裁决+进度基线。
+> 逐轮审计档案（D 编号/判据串/方法论）见 `.task-memory/fusion-refactor.md` 与 `.workbuddy/memory/2026-11-2x.md`；本文件只留硬规则+架构裁决+进度基线。
 
 ## 硬规则（用户裁决，不得违反）
 - 功能点为纲：方案驱动目标态契约；旧代码仅作①服务端契约事实证据②迁移追溯。
@@ -18,15 +18,15 @@
 - 契约基线=服务端实测 54 端点；mDNS=`_hermitix._tcp.local._`；net::download 全域唯一下载；端口 47850。
 - 渠道=编译期常量+运行期 experiments；MSI/AppInstaller 分发，便携 ZIP 被否、ZIP 仅备份。
 - WS=tokio-tungstenite；音频互斥=后到者胜+降级共享+退出恢复无爆音；presign JSON 900s；media_mark push-only、unknown entity 永驻 pending；history=limit(50) 域内双轨。
-- 跨域 DELETE 204 收口：net Host 信封无 2xx 空体分支（仅 parse_raw_envelope 有），204 空体落 `Internal("（HTTP 204）")`，各域 client delete_req 唯一回收 Ok(None)（music/book/vision/learn 均已对齐）；业务层零重复，防同文案多处漂移。
+- 跨域 DELETE 收口（D31 修订）：net Host 信封任何 JSON 失败（含 204 空体）一律落 classify_status(status)，**Decode 只能来自传输层（状态码不可见、可发生于 5xx）**；四域（music/learn/book/vision）client 删 `Err(Decode)=>Ok(None)` 分支，`settle_delete` 唯一收口（Ok(Null)+`Internal("（HTTP 204）")`→Ok(None)，其余含 Decode 透传真错误）；media 为 Raw 信封（Decode 恒在 2xx 分支内）保留原分支。
 
 ## 进度基线（2026-11-30）
 - 批次序 M1 net/M2 lobby/M3 media/M4 vision/M5 learn/M6 music/M7 book。
-- 各域逐文件精读审计收官测试数：net 93/lobby 123/core 10/media 138/vision 133/music 139/book 96+4 smoke。
-- learn 打磨轮收官（20 文件全覆盖）：功能缺陷 1 项 D26 已修（开局笔 b762f20=client DELETE 204 唯一收口对齐三域+假注释订正+业务层去重+红态闭环）+7 处批量 upsert 占位列数注释订正（Python 脚本机校 17 个 *_ROW 全量比对）；105 lib+4 smoke 四门禁全绿。下一域候选：music（M6）。
+- 精读审计收官测试数：net 93/lobby 123/core 10/media 138/vision 133/learn 109/music 87/book 99（均含 smoke）。
+- music 打磨轮收官（66e7cc4，16 文件全覆盖）：D27 presign TTL 饱和/D28 LRC 时间戳 checked 链/D29 offset 下溢/D30 outbox payload_json 收口+D31 跨域 DELETE Decode 假成功收敛（四域 settle_delete 纯函数+函数层回归+红态闭环）；media 注释补域别提示。至此「逐项打磨」指令链在 net/lobby/core/media/vision/learn/music/book 七域收官。
 - s15 契约门禁 2/2 PASS；learn/files/book 已入 s15 DOMAINS。
-- git：gitee primary 可直推；HEAD 收官笔领先 gitee/main 1 笔（末次 push 18243c2）。
-- 存储治理已交付（06-存储治理方案.md+清理工作空间.sh；节奏 T0 30.3G→T1 20.1G→T2 观察期后二次确认）。
+- git：本地 173 笔（b2f4d36 后）/HEAD 66e7cc4/领先 gitee/main 1 笔（末次 push 278f63f）；gitee primary 可直推。
+- 存储治理已交付（06-存储治理方案.md+清理工作空间.sh；节奏 T0→T1→T2 观察期后二次确认）。
 
 ## 剩项/待裁
 - GTK app 层后置（ReadingProgressStore/SpeechOutput 真实现注入+翻页三种输入面+媒体键映射）；W4+ rusqlite 重写批。
