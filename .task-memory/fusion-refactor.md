@@ -335,3 +335,20 @@
 - **R8 违规清零**：xtask conflicts 机校抓到 library.rs:591 裸 tempfile::tempdir()（#5 遗留，注释声称走政策目录但代码没有——**注释与代码不一致典型**）→Cargo.toml 补 hermitix-core(path)（vision/media 同款 Shared 层引用）+tempdir_in(hermitix_core::tmp::unique) 修复，复跑 11-11 PASS。
 - **出口判据**：hermitix-book **92 lib**（15 db 存量+33 client 存量+44 业务新=17/16/10+client predicate 1）+4 smoke 全绿、fmt clean、clippy --all-targets -D warnings 零告警、xtask conflicts 11-11 PASS（R8 含本批反证）；docs 侧 check_docs/audit_trace/s15 gate 随本回填笔复跑。00 §10.4 机校=HEAD 8a9674f/b2f4d36 后 151 笔（写时）/领先 gitee/main（tip c3862c3）2 笔；§10.5 追加 M7-c 执行状态块，§10.4 线补 M7-b/M7-c 两笔记录（M7-b 原仅 §10.5 有、§10.4 线缺，本批补齐）。
 - **M7 剩项**：GTK app 层后置（ReadingProgressStore/SpeechOutput 真实现注入点+翻页三种输入面+媒体键映射）；W4+ rusqlite 重写批；媒体收藏/取消转码/PIN 校验三契约缺口待裁；reader 排版四旋钮与 05 §368 面板口径差异（字号 12~32px/行距 1.2~2.0/边距 0~0.25/主题 light/dark/sepia vs 已实现 font_scale 0.5..3.0/line_height 1.0..2.5/eye_care/dark_theme）待产品终裁。
+
+## M7-c 打磨轮（1894de8，2026-11-29）：七项缺陷修复 + 审计循环收敛
+
+指令「逐项打磨所有功能点……重复该过程直到无法发现新的缺陷」：对 M7-c 三模块+db+client 动词面两轮通读审计，修复 7 项、各配回归测试；核心功能与既有约定零变动。
+
+- **D1 属主隔离（双层）**：edit_bookmark/remove_bookmark + db soft_delete 加 user_id 作用域（非属主编辑 NotFound/删除 0，不泄露存在性）；测试补 u1/u2 属主断言。
+- **D2 page_percent 溢出**：i128 中间 + page.min(total) + clamp；测试补 i64::MAX/2、page 0、total 0。
+- **D3 tts 会话门控**：Idle 态 next/prev no-op（禁媒体键绕过 T 键起播跳首段）；新增 follow_media_keys_noop_outside_session。
+- **D4 硬切块 trim**：push_trimmed 助手；119字+空格+3语断言全尺寸块/末块均 trim。
+- **D5 is_want 空白拒收**：与 add/remove_want 同族 validate_id（+断言）。
+- **D6 tombstone 编辑同拒**：edit_bookmark filter deleted_at.is_none() → NotFound（治「Ok 不生效」假象）；+回归断言。
+- **D7 percent 读写同判据**：save_progress 上行即钳 0..=100（读侧 snapshot_from_dto 同判据；线值与投影不分叉）；+回归测试。
+- **E0061 修复**：book_db_smoke.rs:209 soft_delete 调用点补 user_id。
+- **Cargo.toml**：hermitix-core 仅 cfg(test) 消费 → 移 dev-dependencies（vision/lobby 先例；cargo unused_dependencies lint 默认 warn，误置 [dependencies] 触发）。
+- **方法论三条**：①net 401 单飞刷新主通道判据复用（RefreshFailed→Internal 规范文案；is_session_expired 双通道唯一依据）；②cargo 新 lint unused_dependencies 实证与搬运修法；③「Ok 不生效」=本地累积表 tombstone 特有缺陷族，写口须与列表可见性同判据。
+- **非缺陷判定不改**：LIKE 不转义通配符/滚动翻页无上限/browse_book 鉴权错回落本地（有本地行时）/bookmarks 按 book 读口无 user 过滤（D-BOO-01 共享库呈现兜底同族，终裁后只改查询不改表）。
+- **门禁**：94 lib（+3 回归）+4 smoke 全绿、fmt clean、clippy all-targets 0 告警、xtask conflicts 11-11。
