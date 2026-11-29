@@ -6,6 +6,7 @@
 - 目录名一律四字中文（docs/ 全树零例外）；docs/交付方案/ = 8 分册 00~07 + 领域细分/；五域词汇=视频/图片/音乐/书籍/游戏（crate 名 media/vision/music/book/lobby 仅代码层）。
 - 幽灵完成防范：一切「完成」以 git show + 工作区 ls/wc 双核验为准；成员（子代理）写盘用 Bash heredoc（单引号分隔符）+纯 ASCII 文件名+逐文件 wc 自验+回信 team-lead。
 - 指认纪律：一切指认先按内容 grep 双核验再落盘。
+- C 盘临时目录禁令（2026-11-29 用户硬规则）：全域禁 std::env::temp_dir()/裸 tempfile::tempdir()；临时文件走 hermitix-core::tmp 政策目录（解析序 HERMITIX_TMPDIR→exe 祖先中 target/tmp→相对 tmp，故意不含 OS temp，违规即 panic）；.cargo [env] 钉 TMPDIR/TEMP/TMP→D 盘 target/tmp；Java @TempDir 双侧工厂落 <user.dir>/target/tmp；xtask R8 门禁机校（conflicts 10→11 条）。
 - 门禁：python docs/质量保证/check_docs.py + audit_trace.py；xtask conflicts；各 crate fmt/clippy/测试四门禁。
 - S1.5 12 列口径坑：md 数据行 split('|') 恰 13 段；server_ref 只收纯 `Xxx.java:数字-数字`；diff/gap 行 md 节标题必须字面 `## 差异明细`。
 - R-ref 门禁只校验 .md 引用；docs 间引用用仓内相对路径，file:/// 仅用于代码文件。
@@ -26,3 +27,4 @@
 - 存储治理交付（1bb9ae8）：docs/交付方案/实施运维/06-存储治理方案.md（437 行）+ 根目录 清理工作空间.sh；实测工作空间 51G≈99% 可再生产物（旧项目 target 27.6G/当前 target 20G/旧 dist 2.4G/服务端产物/依赖缓存）；清理节奏 T0（30.3G）→T1（20.1G，M6-c 构建完成后）→T2 观察期后二次确认清除。
 - 剩项：M6-c 业务层（library/player/playlists+音频裁决族）、M7 book、GTK app 层后置、W4+ rusqlite 重写批、媒体收藏/取消转码/PIN 校验三契约缺口待裁。
 - 合法待裁（不阻塞开工）：Q1/Q2/Q9 家庭账号细节、EV 采购/时间戳、mDNS 产品终签。
+- C 盘禁令+内存治理交付（2026-11-29 下午，本批提交）：docs/交付方案/实施运维/07-内存治理方案.md（12 章+3 附录）；C 盘禁令落地（tmp.rs 政策模块+13 文件 26 处+R8 门禁 11-11+Java 双侧工厂+服务端 workdir data/transcode 迁移）；clippy 1.100 存量 9 告警清零（is_multiple_of/push char/keys()/steam 死参数移除/discovery const 断言/profiles 带因豁免）。主机内存实测基线：31.8G 物理（可用 11.2G）/页文件 F: 96G/vmmem 9.4G 无 .wslconfig/WB 主会话 1950MB/孤儿 node×8≈490MB/~/.workbuddy 6.5G。剩项：P0 用户侧（.wslconfig 8G cap、Docker 限额、logs+traces TTL 清理约 1.2G、WB 升级），P1 仓内代码（ws 命令通道限界/vision 上传流式/Java readAllBytes 上限/无界缓存清零）。
