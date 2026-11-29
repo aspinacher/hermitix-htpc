@@ -1,0 +1,136 @@
+{
+  "_purpose": "M6-a #153 对单核验用的 DDL 期望集（主理人独立于工人产出、直接从 03 卷 §4.3 原文提取，防确认偏误）；与工人自建机校互为独立双轨。",
+  "_source": "docs/交付方案/数据模型/03-数据模型详设.md §4.3（行 419~586：表清单 423~436 / sql 块 438~573 / 索引理由 575~585）",
+  "_migration_file": "hermitix-htpc/crates/hermitix-music/migrations/sqlite/0001_init.sql（文件号 0001；首行注释须保留文档流水号 0008）",
+  "_expansion_rules": {
+    "TXT_NOW": "TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))；created_at/updated_at 一律显式 NOT NULL；deleted_at/fetched_at/applied_at/last_run_at 等镜像我可空列保持可空",
+    "count": "12 对象 = 9 表 + 1 视图 + 2 公共件表（sync_outbox/schema_version）"
+  },
+  "objects": {
+    "music_track_cache": {
+      "kind": "table",
+      "columns": ["id", "album_id", "user_id", "object_key", "file_size", "title", "track_no", "format", "duration_seconds", "artist_name", "album_name", "rating", "cover_key", "deleted", "deleted_at", "fetched_at", "created_at", "updated_at"],
+      "pk": "id",
+      "indexes": [
+        {"name": "idx_music_track_user", "cols": "user_id, deleted, updated_at DESC"},
+        {"name": "idx_music_track_title", "cols": "deleted, title"},
+        {"name": "idx_music_track_album", "cols": "album_id, deleted, track_no"},
+        {"name": "idx_music_track_artist", "cols": "deleted, artist_name"},
+        {"name": "idx_music_track_fmt", "cols": "format, deleted", "where": "deleted = 0"}
+      ],
+      "checks": [],
+      "notes": "duration_seconds 可空（T-MUS-08 扫描不写入）；rating 0~5 本地兜底列不入 outbox；favoriteTime/playlistPosition 禁落本表；参考稿 year/genre/cover_key/lyrics_key/bitrate/sample_rate/channels 禁出现【04 #17】（cover_key 本地派生列除外）；format 不开 CHECK 闭集"
+    },
+    "music_artist_cache": {
+      "kind": "table",
+      "columns": ["id", "name", "cover_key", "deleted", "deleted_at", "fetched_at", "created_at", "updated_at"],
+      "pk": "id",
+      "indexes": [{"name": "idx_music_artist_name", "cols": "deleted, name"}],
+      "checks": [],
+      "notes": "cover_key 本地派生（服务端无封面字段 T-MUS-07）"
+    },
+    "music_album_cache": {
+      "kind": "table",
+      "columns": ["id", "artist_id", "name", "cover_key", "deleted", "deleted_at", "fetched_at", "created_at", "updated_at"],
+      "pk": "id",
+      "indexes": [
+        {"name": "idx_music_album_artist", "cols": "artist_id, deleted, name"},
+        {"name": "idx_music_album_name", "cols": "deleted, name"}
+      ],
+      "checks": [],
+      "notes": "无曲目计数字段（COUNT 走 album_id 索引）"
+    },
+    "music_favorites": {
+      "kind": "table",
+      "columns": ["user_id", "track_id", "favorited_at", "created_at", "updated_at"],
+      "pk": "user_id, track_id",
+      "indexes": [{"name": "idx_music_fav_list", "cols": "user_id, favorited_at DESC"}],
+      "checks": [],
+      "notes": "PK 复合唯一=countByUser 判重幂等（POST 重复收藏静默的服务端口径）"
+    },
+    "music_playlists": {
+      "kind": "table",
+      "columns": ["id", "user_id", "name", "shared", "deleted", "deleted_at", "created_at", "updated_at"],
+      "pk": "id",
+      "indexes": [
+        {"name": "idx_music_pl_user", "cols": "user_id, deleted, updated_at DESC"},
+        {"name": "idx_music_pl_shared", "cols": "shared, updated_at DESC", "where": "shared = 1"}
+      ],
+      "checks": [],
+      "notes": "updated_at=LWW 主比较键；shared=家庭共建（games 同款 LWW）；D-MUS-02 客户端不做越权兜底、user_id 仅读取侧过滤"
+    },
+    "music_playlist_tracks": {
+      "kind": "table",
+      "columns": ["id", "playlist_id", "track_id", "position", "dirty", "created_at", "updated_at"],
+      "pk": "id AUTOINCREMENT",
+      "indexes": [
+        {"name": "idx_music_plt_list", "cols": "playlist_id, position"},
+        {"name": "idx_music_plt_track", "cols": "playlist_id, track_id"}
+      ],
+      "checks": [],
+      "unique_indexes_must_be": 0,
+      "notes": "【红线1】禁建 (playlist_id,track_id) 唯一索引——忠实镜像 D-MUS-03 可重复入队+一次删全部；两索引均为非唯一；position 从 1 递增 max+1；dirty=待服务端确认"
+    },
+    "music_play_queues": {
+      "kind": "table",
+      "columns": ["user_id", "items_json", "current_index", "created_at", "updated_at"],
+      "pk": "user_id",
+      "indexes": [],
+      "checks": [],
+      "notes": "MUS-25 运行时队列持久化快照；items_json=有序 track_id 数组+上下文；本地、不同步"
+    },
+    "lyrics_cache": {
+      "kind": "table",
+      "columns": ["track_id", "source", "lrc_text", "offset_ms", "fetched_at", "created_at", "updated_at"],
+      "pk": "track_id",
+      "indexes": [],
+      "checks": [{"expr_contains": ["source IN ('embedded','sidecar')"]}],
+      "notes": "MUS-15 歌词客户端兜底（服务端端点已删）；source=LRC 内嵌标签/同目录 .lrc；纯本地、不同步、不入 outbox"
+    },
+    "music_scan_state": {
+      "kind": "table",
+      "columns": ["id", "status", "last_prefix", "last_objects", "last_added", "last_refreshed", "last_skipped", "last_run_at", "created_at", "updated_at"],
+      "pk": "id CHECK(id = 1)",
+      "indexes": [],
+      "checks": [
+        {"expr_contains": ["id = 1"]},
+        {"expr_contains": ["status IN ('idle','running')"]}
+      ],
+      "notes": "【红线3】单行+status 闭集；scan 同步返回计数（{prefix,objects,added,refreshed,skipped}）——vision {paths?}→{started} 异步态不同构，DDL 注释禁互抄"
+    },
+    "items": {
+      "kind": "view",
+      "columns": ["id", "title", "domain", "cover_thumb_id", "updated_at", "deleted"],
+      "notes": "六列契约定型 COM-04/COM-11；domain 字面量 'music'；cover_thumb_id←cover_key；源=music_track_cache"
+    },
+    "sync_outbox": {
+      "kind": "table",
+      "columns": ["id", "entity_type", "entity_id", "op", "payload", "payload_version", "client_seq", "base_cursor", "pushed", "attempts", "last_error", "force_flag", "batch_id", "created_at"],
+      "pk": "id AUTOINCREMENT",
+      "indexes": [
+        {"name": "idx_outbox_pending", "cols": "pushed, id", "where": "pushed = 0"},
+        {"name": "idx_outbox_entity", "cols": "entity_type, entity_id, id DESC"}
+      ],
+      "checks": [{"expr_contains": ["op IN ('upsert','delete')"]}],
+      "notes": "【红线2】§5.1 逐字复用（列/索引/谓词与 learn/media/vision 三仓逐字一致）；实体注释登记仅 music_playlist/music_favorite（ADR 前仅此两实体）"
+    },
+    "schema_version": {
+      "kind": "table",
+      "columns": ["db_name", "version", "applied_at", "note"],
+      "pk": "db_name",
+      "indexes": [],
+      "checks": [],
+      "notes": "db_name DEFAULT 'music'；version DEFAULT 1；权威=PRAGMA user_version（本表为可读镜像行）"
+    }
+  },
+  "red_lines_for_153": [
+    "R1 唯一索引缺席：grep -ci 'unique' 0001_init.sql 中 music_playlist_tracks 相关=0（全文件唯一约束仅允许 PK/favorites PK/schema PK——预期全文件 UNIQUE 字样 0 处）",
+    "R2 outbox 实体登记：实体注释仅 music_playlist/music_favorite；曲目/艺人/album/play_queue/lyrics_cache/scan_state 非同步实体",
+    "R3 scan_state：单行 CHECK(id = 1)+status IN ('idle','running')；注释无 vision 互抄残留",
+    "R4 items 视图：六列+domain 字面量 'music'+cover_thumb_id←cover_key",
+    "R5 format 列无 CHECK 闭集；参考稿列（year/genre/lyrics_key/bitrate/sample_rate/channels）零出现",
+    "R6 TXT_NOW 展开全形式：grep -c 'TXT_NOW' = 0（展开后不留占位）；created_at/updated_at 显式 NOT NULL"
+  ],
+  "db_layer_repo_split": ["mod.rs", "tracks.rs", "artists.rs", "albums.rs", "favorites.rs", "playlists.rs", "local.rs"],
+  "smoke_file": "tests/music_db_smoke.rs"
+}
