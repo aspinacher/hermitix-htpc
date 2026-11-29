@@ -20,3 +20,5 @@
 //! 表结构承接）；client/业务层（library/player/playlists 三模块）归 M6-b/c。
 
 pub const CRATE_NAME: &str = "hermitix-music";
+
+pub mod db;
