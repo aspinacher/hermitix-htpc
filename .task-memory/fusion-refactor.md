@@ -363,3 +363,13 @@
 - **非缺陷判定（不改，本轮新判）**：verb_opts 字面量 expect（GET/POST 等编译期字面量，lobby 同款）；discovery push 后 `len()-1`（紧随 push 恒非空）；tts rewind `len()-1`（前置 is_empty 守卫）；new_bookmark_id `{bits:032x}` 定宽 32 位切片恒安全；get_item 读口无 validate_id（本地读不存在返 None 无害）；split_segments/clamp_limit/clamp_offset 算式核算正确且按字符切不涉 UTF-8 边界。
 - **门禁**：94 lib+4 smoke 全绿、fmt clean、clippy all-targets 0 告警、xtask conflicts 11-11。
 - **机校**：本地 155 笔（b2f4d36 后）/HEAD db223f3/领先 gitee/main（tip fb3fd87）1 笔。
+
+## 跨域打磨轮（fe61ef1，2026-11-29）：缺陷分类学应用于其余已收官域，命中 D10
+
+book 域收敛后按同一「逐项打磨」指令把 M7-c 验证过的缺陷分类学（panic 面/算术与转换/属主作用域/状态机守卫/tombstone 可见性/读写同钳/输入校验覆盖）跨域同族扫描（只读审计、命中才深挖）。
+
+- **D10 vision delete_req 缺 Host DELETE 204 无体兜底（修复）**：/api/vision/* 全走 Host 信封；net parse_host_envelope 无 2xx 空体分支（仅 parse_raw_envelope=media Raw 域有），204 空体解析失败→classify_status(204)→Internal("（HTTP 204）")，6+ 删除路由成功即报错且本地收敛不执行、零测试覆盖（vision 无 mockito）→补 Internal("（HTTP 204）")→Ok(None) 兜底（同 music/book DELETE 唯一收口）+mockito 204 回归+注释机制订正（原注释抄 media Raw 口径误称 Host 已归一）。
+- **非缺陷判定（不改）**：net 退避抖动（subsec_nanos 有界）、sidecar_lrc_path 字节切片（extension 语义保非空 stem，下溢不可达）、sm2 算式（ease≤350 无除零）、discovery/verb_opts len()-1/expect 同族、vision annotations 无 user_id 列+服务端权威镜像（phantom 经业务 API 不可达，服务端复活后的本地陈旧=已登记待裁同族）、music playlists/learn deck-card tombstone 服务端先行+deleted=0 守卫在位、各域写口 validate 覆盖完整、Host 域 Decode 臂不可达但无害。
+- **方法论两条**：①跨域同族扫描按「表类」分流——同一 grep 特征在本地累积表是缺陷（book D1/D6）、在服务端权威镜像表不可达非缺陷，判据=写口是否经服务端授权链；②net 的「（HTTP 204）」由 classify_status format! 动态构造，grep 字面量漏检，机校须追构造点。
+- **门禁**：vision 128 lib（127+1 新回归）+2 smoke/fmt/clippy all-targets/xtask 11-11 全绿；Cargo.lock 仅 +1 依赖边（vision dev-dep mockito，DOMAIN_REGISTRY_OK 已含无需扩列）。
+- **机校**：本地 157 笔（b2f4d36 后）/HEAD fe61ef1/领先 gitee/main（tip 5479f91）1 笔。
