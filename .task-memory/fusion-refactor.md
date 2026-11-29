@@ -247,3 +247,13 @@
 - **偏差 1 条判合理**：serde 增补=必要修正（M5-a 仅 serde_json，auth Wire derive 无 serde 不可编译；R2 白名单内）。缺口：D-LEARN-01/03/04、T-LEARN-05、LMS 18 端点族服务端零端点（归 M5-c/服务端 P0）；s15 gate DOMAINS 未登记 learn=冻结期事项。
 - **出口判据**：hermitix-learn 53/53（49 lib=27 db+5 mod+8 auth+9 discovery，+4 smoke）、fmt clean、clippy 0、xtask 10-10。
 - **M5 剩项**：M5-c learn 业务层（卡组/卡片/复习 SM-2 排课+统计；LMS 镜像拉取；写路由非实体包双形态 DTO+本地乐观更新+outbox batch_id 幂等）；music/book 域；GTK app 层后置。
+
+## M5-c 收官：learn 业务层六模块（2026-11-29，commit 7ab2f54；#139 闭环）
+
+- **派工与接力**：#139 learn-business-worker 交付 sm2/decks/cards 三模块后失联——主理人磁盘取证（金样更正格 (250,10)g3=(265,34) 已正确落测、三模块质量合格）+亲自 fmt 归一+75 测试全绿后采纳；续派 worker-2（随团队运行中断未落盘、名册未注册不可恢复，兜底唤醒信+派工单竞态护栏「>100 行停手」防双写）；再派 worker-3 交付 review/stats/mirror（29m49s，磁盘 wc 与自报逐符相符）。
+- **交付**（9 文件 +4711/-0）：sm2.rs 260/7、decks.rs 697/9、cards.rs 808/10、review.rs 1211/15、stats.rs 793/7、mirror.rs 916/7；lib.rs 六模块挂载+Cargo.toml（chrono/tokio sync+time/mockito/tempfile，R2 白名单内）+Cargo.lock。crate lib 49→**104**+4 smoke 全绿。
+- **口径兑现**：SM-2 权威位 v1.1（本地即时排期+服务端 recompute 终态校准）；双写同事务（review_log+review_outbox+card upsert 同 &mut tx、失败整体回滚，单测造 tags_json 非法 JSON 令第三步必败）；batch_id 断点续复；到期 dueAt<=now 本地时钟权威+单会话 ≤100；stats 任意区间半开 [from,to)+7 天窗口对账；LWW tie-break 可复现+拉取不压 pending+LMS 13 表只拉不写（逐表 SELECT COUNT(*)=0 佐证）；禁词零命中。
+- **共享缺口处置**：clippy 1.100 新 lint err_expect 7 处红项全在禁碰的既有交付文件（cards 5+decks 2）——主理人向 worker-3 发唯一豁免授权，机械修复（.err().expect()→expect_err，链式形态与断言文案一字未改），复跑四门禁全绿；另查 client/mod.rs:420 同形态但 Ok 类型无 Debug、lint 不适用未动。
+- **工人 5 条偏差复审判合理**：uuid 未列 Cargo 自实现 v4（std RandomState+原子序号派 122 随机位，只作本地幂等键）；服务端 v1 无 server_rev/updated_at→入站戳=拉取瞬时+对账预留列；复用 decks/cards 转换器不重复造；mirror 自写 pull 自控 LWW 戳与保护集；max_sleep 钳制真实睡眠（UI 线程友好+单测压缩）。
+- **出口判据**：104/104+4 smoke、fmt clean、clippy --all-targets 零告警、xtask conflicts 10/10、双门禁随回填复跑；00 §10.4 机校=7ab2f54/132 笔（b2f4d36 后）/领先 gitee 149。
+- **M5 剩项**：music/book 域派工筹备；GTK app 层后置；s15 gate DOMAINS 登记 learn（冻结期事项）；W4+ rusqlite 重写（含 learn 目标栈收敛）；服务端 LMS 端点族（不属客户端范围）。
