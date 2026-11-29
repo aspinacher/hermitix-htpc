@@ -303,9 +303,12 @@ impl MusicClient {
     /// 均 **204 无体**（后两者幂等：不存在也 204）→ `Ok(None)`；双形态的 `Some(T)`
     /// 分支为通用承接（服务端后续若有体回包时调用方按 T 解析，本层零改）。
     ///
-    /// 注（同 learn/vision 口径）：net `parse_host_envelope` 对 204 空 2xx 体返回
-    /// `Value::Null`，`Ok(data) if data.is_null()` 即 204 无体路径；`Err(NetError::Decode)`
-    /// 兜底只覆盖「非空却非法 JSON」的真解码失败。
+    /// 注（Host 信封实测口径，勿照抄早期注释）：net `parse_host_envelope` **无**
+    /// 2xx 空体分支（该分支只在 `parse_raw_envelope`，media Raw 域 MEDIA-33），
+    /// 204 空体 JSON 解析失败 → 落 `classify_status` 兜底 `Internal("（HTTP 204）")`。
+    /// 本层按 DELETE 幂等口径（不存在也 204=服务端视角已达成）回收为 `Ok(None)`，
+    /// 与 learn cards.rs/decks.rs 业务层先例同一实质，但收敛到 DELETE 唯一收口，
+    /// 调用方零重复；该 Internal 文案仅由 204 产生，无误收真内部错误之虞。
     pub async fn delete_req<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
@@ -315,6 +318,7 @@ impl MusicClient {
             Ok(data) if data.is_null() => Ok(None),
             Ok(data) => serde_json::from_value(data).map(Some).map_err(decode_err),
             Err(NetError::Decode) => Ok(None),
+            Err(NetError::Internal(ref m)) if m == "（HTTP 204）" => Ok(None),
             Err(e) => Err(net_to_music(e)),
         }
     }
@@ -325,6 +329,7 @@ mod tests {
     use super::*;
     // 仅测试断言之用（默认 auth 形态断言）：生产构建不经此路径。
     use hermitix_net::AuthMode;
+    use hermitix_net::UserInfo;
 
     /// net_to_music 全变体映射表（盘点 §1 错误码表 → MusicError；实测枚举逐变体断言）。
     #[test]
@@ -570,5 +575,41 @@ mod tests {
         }
         // planned 端点注册须留在模块 doc（服务端零端点，禁实现禁预留死代码）
         assert!(include_str!("mod.rs").contains("planned 端点"));
+    }
+
+    /// 204 无体回归（music 在役 DELETE 三条全 204）：mockito 204 空响应（无
+    /// content-type，同 learn 配法）→ `Ok(None)`。钉住 net Host 信封对 204 空体
+    /// 落 `Internal("（HTTP 204）")` 后本层的回收口径——该分支若被删，本测试转红。
+    #[tokio::test]
+    async fn delete_req_204_no_content_maps_none() {
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("DELETE", "/api/music/favorites/t1")
+            .with_status(204)
+            .expect(1)
+            .create_async()
+            .await;
+        let client = MusicClient::connect(server.url().as_str())
+            .await
+            .expect("client");
+        client
+            .tokens()
+            .apply(
+                String::from("at-test"),
+                Some(String::from("rt-test")),
+                3600,
+                Some(UserInfo {
+                    user_id: String::from("u1"),
+                    username: String::from("tester"),
+                    ..Default::default()
+                }),
+            )
+            .await;
+        let out: Option<serde_json::Value> = client
+            .delete_req("/api/music/favorites/t1", Queue::Interactive)
+            .await
+            .expect("204 无体应映射 Ok(None)，非 Err");
+        assert!(out.is_none());
+        m.assert_async().await;
     }
 }
