@@ -450,3 +450,7 @@ xtask/app 轮点名的「scripts/ci 未打磨实体」收口：.github/workflows
 - **方法论**：①配置类「潜伏缺陷」判据=换机/换环境/全新 worktree 下行为是否翻转（本机自愈≠无缺陷，绝对路径钉是典型换机才炸）；②「本机值探针实证」给配置语义变更提供行为级证据（读文档+跑探针双轨）；③注记失实与代码失实同险（D33/D35 同族）， stale 注释会误导后续决策（「尚未入库」→误判 job 注定红；「缺组件」→误判 toolchain 配置目的）。
 - **出口判据**：xtask fmt clean/clippy -D warnings clean/32 测试绿/conflicts 11-11 PASS/skip-gated PASS（148 文件 0 违例）/doctor PASS（13 成员）；主 ws fmt/clippy clean/全测试 0 failed；docs_probe 双脚本 PASS；三 workflow YAML 机校合法；探针 PASS。**scripts/CI 裁决**：功能缺陷 D36 全部修复，「逐项打磨」指令链在 net/lobby/core/media/vision/learn/music/book/xtask/app/scripts-CI 九面收官（13 成员中 cache/ui/settings/office 为 3 行骨架 stub 零审计面，剩 app GTK 层后置交付）。
 - **机校**：本地 180 笔（b2f4d36 后）/HEAD bd659a0（D36）；本回填笔后 181 笔，直推 gitee 后齐平。
+
+## 第 11 轮：新缺陷模式回扫+未实证面补证（D37，commit 23a5d64）
+
+D36 收敛判后换维度复扫（不重复精读）：①四 stub crate 逐文件实证——cache/ui/settings/office 各恰 3 行 lib.rs，「零审计面」由档案转直证；app=main.rs 41+Cargo.toml 38，7 域 cfg 与特性声明一一对应（D32 修复态直证）。②D36-a 同族「绝对路径钉死本机」全域回扫（`D:/workspace`/`D:\workspace`/`C:\Users`/`/d/workspace`，源码+配置+脚本）：唯一命中 core/tmp.rs:147 系 is_c_drive 测试夹具（D 盘路径负例输入），判非缺陷；git 根清理工作空间.sh 零命中。③workspace 根 Cargo.toml 依赖池通读：R2/R3 机校覆盖、无私钉版本面、池内预声明为里程碑分批激活（非缺陷）。④「失实注记」同族机扫 workflows 数字钉：**唯一命中 D37**=ci.yml L87 xtask 自测注记「其 29 个用例」D35 后实为 32，且类目缺 D33 scanner 真树自证/D35 workspace R8 行级判死。修复=除漂移性数字钉、按类目描述+注记根治理由（29→32 漂移证明数字钉必陈旧）。判据：volatile literal in comment 必漂移——计数类断言只应留在测试/门禁机校里，不应进叙述性注释。验证：YAML 机校 12 jobs 合法；xtask 32 测试绿（代码零触）；docs_probe 双脚本 PASS（回填后复跑）。机校：本地 182 笔（b2f4d36 后）/HEAD 23a5d64；本回填笔后 183 笔，直推 gitee 后齐平。

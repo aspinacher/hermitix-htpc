@@ -26,8 +26,8 @@
 - music 打磨轮收官（66e7cc4）：D27 presign TTL 饱和/D28 LRC checked 链/D29 offset 下溢/D30 outbox payload_json 收口+D31 跨域 DELETE Decode 假成功收敛（settle_delete 收口+回归+红态闭环）；media 注释补域别提示。至此「逐项打磨」指令链在 net/lobby/core/media/vision/learn/music/book 七域收官。
 - xtask/app 打磨轮收官（c385853 D32-D34+9237996 D35，2430 行 8 实体全覆盖）：D32 app learn 特性漏接；D33 scanner ruleB 假红→禁令标记豁免+真树自证；D34 xtask 自测入 CI+选择标志归位；D35 R8 白名单按成员名收紧+注释行不判。xtask 32 测试绿；conflicts 11-11 维持。
 - s15 契约门禁 2/2 PASS；learn/files/book 已入 s15 DOMAINS。
-- scripts/CI 配置面审计轮收官（bd659a0 D36）：[env] 三变量绝对钉→relative=true（本机解析值探针实证不变）；DEFAULT_TOOLCHAIN 失实注记订正；ci.yml docs-gate 现状注订正；release.yml 补记 create-release/post-release-smoke 两 job 归 PKG-02/03；[alias] 补 test。全门禁绿。
-- git：本地 181 笔/HEAD bd659a0（D36）+回填笔/与 gitee 齐平。
+- scripts/CI 配置面审计轮收官（bd659a0 D36；23a5d64 D37 数字钉同族清除）：[env] 三变量绝对钉→relative=true（本机解析值探针实证不变）；DEFAULT_TOOLCHAIN 失实注记订正；ci.yml docs-gate 现状注订正；release.yml 补记 create-release/post-release-smoke 两 job 归 PKG-02/03；[alias] 补 test。全门禁绿。
+- git：本地 183 笔/HEAD 23a5d64（D37）+回填笔/与 gitee 齐平。
 - 存储治理已交付（06-存储治理方案.md+清理工作空间.sh；节奏 T0→T1→T2 观察期后二次确认）。
 
 ## 剩项/待裁
