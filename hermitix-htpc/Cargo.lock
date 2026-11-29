@@ -679,9 +679,15 @@ name = "hermitix-book"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "hermitix-net",
+ "mockito",
  "serde",
+ "serde_json",
  "sqlx",
+ "tempfile",
+ "thiserror 1.0.69",
  "tokio",
+ "url",
 ]
 
 [[package]]

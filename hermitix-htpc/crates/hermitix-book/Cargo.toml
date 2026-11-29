@@ -19,21 +19,37 @@ learn = []
 headless = []
 
 [dependencies]
+# M7-b client 层：网络一律经 hermitix-net 门面（B1 禁 reqwest/mdns-sd/tungstenite
+# 直依赖，Shared 层 path 引用；R2 域 registry 白名单内，media/vision/learn/music 已实证）。
+hermitix-net = { path = "../hermitix-net" }
+# M7-b auth 四线 Wire（UserWire/TokenPayloadWire/PairRequestWire/PairPollWire）的
+# serde derive：camelCase rename_all + 关键字段 snake_case 混排钉死（真消费点；
+# 全 workspace=true，R2 域 registry 白名单内）。M7-a 预告位于本批兑现。
+serde = { workspace = true }
+# M7-b client 冻结构 base_url()->&Url（net ApiClient::new 同族口径）；R2 域白名单内。
+url = { workspace = true }
+# M7-b BookError derive（thiserror 此时才是真消费点）。
+thiserror = { workspace = true }
 # M7-a book.db 本地缓存层（14:26 裁决：本地 SQLite 全缓存化，服务端 MySQL+S3=真相；
 # 03 卷 §4.4 B10 盘点实测定稿「0009 迁移」逐字施工=本 crate migrations/sqlite/0001_init.sql，
 # 照 vision M4-a/learn M5-a/music M6-a 同款绿地范式）。
 # xtask B3「sqlx 仅 lobby/media/vision/learn/music/book 首发例外」已扩列 BOOK；
 # R2 域 registry 白名单机校内（sqlx/serde/serde_json/chrono 均在册 30 项）。
 sqlx = { workspace = true }
+# M7-b client 层动词 body 序列化 + Host data 反序列化 + auth Wire 往返（真消费点；
+# 全 workspace=true，R2 域 registry 白名单内）。M7-a 因 db 层零 JSON 消费点摘除，
+# 本批依 music M6-b 同款范式回添（原摘除注释的预告位兑现）。
+serde_json = { workspace = true }
 # DTO/序列化与业务层时间算术依赖面（全 workspace=true，R2 域 registry 白名单内）。
-# serde_json 预置时声明，M7-a db 层无 JSON 消费点（book 当前无登记同步实体、
-# outbox payload 不透明直传，不同于 music M6-a local.rs 的 scan track_ids JSON）
-# → clippy unused-dependencies 门禁零告警先行摘除；M7-b client Wire/DTO 层落地时依
-# music M6-b 同款范式回添（serde 现无 src 消费点但因 cargo unused-deps lint 不报
-# 而保留预告位，M7-b 回添 serde_json 时一并复核摘除）。
-serde = { workspace = true }
 chrono = { workspace = true }
 
 [dev-dependencies]
 # book.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例（同 vision/learn/music 口径）。
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+# M7-b client 契约回归（进程内 mockito Host 信封服务器：upload 200 Book / 409 dedup /
+# shelf 分页 / read presign / progress GET-PUT / DELETE 204 冻结构）：mockito 已随
+# fc71312 白名单三步走入 DOMAIN_REGISTRY_OK（media/learn/music 同款用法）。
+mockito = { workspace = true }
+# tempfile：M7-c 业务层文件态 fixtures 预留（书籍上传字节/本地文件读取场景），
+# 同 music/learn 备用口径；db 测试以 sqlite::memory: 为主，零当前消费点。
+tempfile = { workspace = true }

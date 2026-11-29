@@ -21,6 +21,18 @@
 //! （§5.1 逐字复用；**当前无登记同步实体**，实体随 M5 服务端扩展 + ADR 登记）+
 //! schema_version；全仓储泛型 sqlx::Executor 兑现 P1 同库同事务。db 层不调网络
 //! （契约基线仅约束表结构承接）；client/业务层归 M7-b/c。
+//!
+//! client（M7-b）：net 收敛态门面绿地落地（照 music M6-b client 三文件同构范式，
+//! 经 learn M5-b / vision M4-b 闭环迁移）。动词面 = learn 同款五动词冻结构
+//! get/get_query/post_json/put_json/delete_req + 上传链路 `post_raw_query`
+//! （upload = query title/author/format + raw octet-stream，非 multipart）；
+//! 禁实现 post_raw 裸形态 / stream_get / put_presigned（book 零裸字节读端点、
+//! 零 presign PUT 消费点——read 回 presign JSON {bookId,format,url,
+//! expiresInSeconds} TTL 900s）。auth 四线 Wire + login/pair 三动词复用全域
+//! /api/auth/*（Host 信封）；discovery = mDNS 候选薄化层（04 §6.4）。D-BOO-01/02
+//! 客户端兜底口径见 client/mod.rs 模块头；阅读进度投影落 meta.db 的 DB 落点与
+//! 本地累积（bookmarks/book_wants/book_downloads）业务编排归 M7-c。
 
 pub const CRATE_NAME: &str = "hermitix-book";
+pub mod client;
 pub mod db;
