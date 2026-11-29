@@ -454,3 +454,13 @@ xtask/app 轮点名的「scripts/ci 未打磨实体」收口：.github/workflows
 ## 第 11 轮：新缺陷模式回扫+未实证面补证（D37，commit 23a5d64）
 
 D36 收敛判后换维度复扫（不重复精读）：①四 stub crate 逐文件实证——cache/ui/settings/office 各恰 3 行 lib.rs，「零审计面」由档案转直证；app=main.rs 41+Cargo.toml 38，7 域 cfg 与特性声明一一对应（D32 修复态直证）。②D36-a 同族「绝对路径钉死本机」全域回扫（`D:/workspace`/`D:\workspace`/`C:\Users`/`/d/workspace`，源码+配置+脚本）：唯一命中 core/tmp.rs:147 系 is_c_drive 测试夹具（D 盘路径负例输入），判非缺陷；git 根清理工作空间.sh 零命中。③workspace 根 Cargo.toml 依赖池通读：R2/R3 机校覆盖、无私钉版本面、池内预声明为里程碑分批激活（非缺陷）。④「失实注记」同族机扫 workflows 数字钉：**唯一命中 D37**=ci.yml L87 xtask 自测注记「其 29 个用例」D35 后实为 32，且类目缺 D33 scanner 真树自证/D35 workspace R8 行级判死。修复=除漂移性数字钉、按类目描述+注记根治理由（29→32 漂移证明数字钉必陈旧）。判据：volatile literal in comment 必漂移——计数类断言只应留在测试/门禁机校里，不应进叙述性注释。验证：YAML 机校 12 jobs 合法；xtask 32 测试绿（代码零触）；docs_probe 双脚本 PASS（回填后复跑）。机校：本地 182 笔（b2f4d36 后）/HEAD 23a5d64；本回填笔后 183 笔，直推 gitee 后齐平。
+
+## 第 12 轮：hermitix-htpc-server 服务端纳入审计面（D38，commit 19db328）
+
+monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多模块 server-api/server-host/plugins/*；本机无 mvn/wrapper，JDK 25 在 ~/.jdks/jdk-25.0.5+8，PATH 的 java 是 21）。方法=机扫缺陷模式+关键文件深读（非逐文件精读，覆盖声明入档）。
+
+- **D38（实现完整性：Netty 聚合上限与业务上传声明失配）**：HttpObjectAggregator(16MB) vs book upload.max-bytes=100MB/vision=50MB/docs=50MB（application.yml L68/80/95+VisionConfig:50/BookConfig:38/DocsConfig:37 互证）——16~100MB raw body 上传被 Netty 413 截断，三处业务上限校验（BookEndpoints:65/VisionUploadService:70/DocsEndpoints:76）不可达；客户端按声明上限设计的能力被静默压缩，错误形态非业务码（重试至死信）。修复=128MB=book 100MB+协议余量（media 走 presign 直传 S3 不经此链），注释记判据+威胁模型（家庭内网 mDNS+PIN）。**验证双轨**：javac 25 全量编译 server-api+server-host 46 源文件 exit 0（shaded jar 作 classpath，输出落 D 盘遵守 C 盘禁令）；行为探针红绿=复刻 pipeline 对同一 20MB body，旧 16MB→413、新 128MB→200 len=20971520。探针/编译产物验后清理（target 已 ignore）。
+- **判净**：SQL 拼接主源零命中（命中全在测试：TestRouter 路由注册/quoted 静态标识符）；空 catch 仅 StorageService.close 的 shutdown 惯例；== 字符串比较与 printStackTrace/System.out 零命中；static 集合全为 List.of/Map.of 不可变或 ConcurrentHashMap（HealthRegistry 正确选型）；VisionUploadService 校验链完备（文件名白名单/380 长度钉 object_key VARCHAR(500) 契约/扩展名归一/50MB/SHA-256 去重先查后写防存储孤儿）；LobbyEndpoints.cover 路径穿越防护完备（拒 ..+分隔符+normalize+startsWith+isRegularFile）；NettyHttpServer 异常分级（ApiException→业务信封/其余→500+traceId 日志）正确。
+- **已定位未修（P1 架构债，登记不变）**：readAllBytes 全缓冲落点=VisionEndpoints:672 原图导出/StorageService:320 readRange（无 Range 头时整文件）/静态资源四处（小文件可接受）；流式化需扩展 server-api HttpResponse.raw（仅收 byte[]）=公共 API 变更，不在「保持约定不变」范围。
+- **方法论**：①全局基础设施限额与业务声明限额必须互证（aggregator/上传上限是经典失配点，单侧看都「合理」）；②无 Maven 时的验证链=JDK 直编译（shaded jar 作 classpath）+最小 pipeline 行为探针红绿，可替代构建级验证到「编译+行为」双证据强度；③服务端 Java 文件路径归属注意：~/.jdks 是 IDE 下载 JDK 位置（jdk-25.0.5+8 在此而非 Program Files）。
+- **机校**：本地 184 笔（b2f4d36 后）/HEAD 19db328；本回填笔后 185 笔，直推 gitee 后齐平。

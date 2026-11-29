@@ -23,15 +23,16 @@
 ## 进度基线（2026-11-30）
 - 批次序 M1 net/M2 lobby/M3 media/M4 vision/M5 learn/M6 music/M7 book。
 - 精读审计收官测试数：net 93/lobby 123/core 10/media 138/vision 133/learn 109/music 87/book 99（均含 smoke）。
-- music 打磨轮收官（66e7cc4）：D27 presign TTL 饱和/D28 LRC checked 链/D29 offset 下溢/D30 outbox payload_json 收口+D31 跨域 DELETE Decode 假成功收敛（settle_delete 收口+回归+红态闭环）；media 注释补域别提示。至此「逐项打磨」指令链在 net/lobby/core/media/vision/learn/music/book 七域收官。
-- xtask/app 打磨轮收官（c385853 D32-D34+9237996 D35，2430 行 8 实体全覆盖）：D32 app learn 特性漏接；D33 scanner ruleB 假红→禁令标记豁免+真树自证；D34 xtask 自测入 CI+选择标志归位；D35 R8 白名单按成员名收紧+注释行不判。xtask 32 测试绿；conflicts 11-11 维持。
+- music 打磨轮收官（66e7cc4）：D27-D31（presign TTL/LRC/offset/outbox/DELETE 假成功收敛，settle_delete 收口+红态闭环）；media 注释补域别提示。至此七域收官。
+- xtask/app 打磨轮收官（c385853 D32-D34+9237996 D35）：D32 app learn 特性漏接；D33 scanner ruleB 假红→禁令标记豁免+真树自证；D34 xtask 自测入 CI+选择标志归位；D35 R8 白名单按成员名收紧+注释行不判。xtask 32 测试绿；conflicts 11-11 维持。
 - s15 契约门禁 2/2 PASS；learn/files/book 已入 s15 DOMAINS。
 - scripts/CI 配置面审计轮收官（bd659a0 D36；23a5d64 D37 数字钉同族清除）：[env] 三变量绝对钉→relative=true（本机解析值探针实证不变）；DEFAULT_TOOLCHAIN 失实注记订正；ci.yml docs-gate 现状注订正；release.yml 补记 create-release/post-release-smoke 两 job 归 PKG-02/03；[alias] 补 test。全门禁绿。
-- git：本地 183 笔/HEAD 23a5d64（D37）+回填笔/与 gitee 齐平。
+- git：本地 185 笔/HEAD 19db328（D38）+回填笔/与 gitee 齐平。
+- server HTTP 面审计（D38）：Netty 聚合 16MB 与上传声明（book100/vision50/docs50MB）失配→128MB 对齐（javac+探针红绿）；readAllBytes 流式化=P1 架构债登记（Response.raw 仅 byte[]）；未经 Maven 构建/98 测试回归（无 mvn）。
 - 存储治理已交付（06-存储治理方案.md+清理工作空间.sh；节奏 T0→T1→T2 观察期后二次确认）。
 
 ## 剩项/待裁
 - GTK app 层后置（阅读/语音真实现注入+翻页三种输入面+媒体键映射）；W4+ rusqlite 重写批。
-- 契约缺口待裁：媒体收藏/取消转码/PIN 校验三件；reader 排版四旋钮 vs 05 §368 面板口径；cards/decks 本地读口无 user 过滤（D-BOO-01 共享库同族）。
-- 合法待裁：Q1/Q2/Q9 家庭账号细节、EV 采购/时间戳、mDNS 终签。
-- 内存治理剩项：P0 用户侧（.wslconfig 8G cap/Docker 限额/logs TTL 约 1.2G/WB 升级）；P1 仓内（ws 命令通道限界/vision 上传流式/Java readAllBytes 上限）。
+- 契约缺口待裁：媒体收藏/取消转码/PIN 校验三件；reader 排版四旋钮 vs 05 面板口径；cards/decks 本地读口无 user 过滤（D-BOO-01 同族）。
+- 合法待裁：Q1/Q2/Q9、EV 采购/时间戳、mDNS 终签。
+- 内存治理剩项：P0 用户侧（.wslconfig 8G cap/Docker 限额/logs TTL/WB 升级）；P1 仓内（ws 命令通道限界/vision 上传流式）。
