@@ -538,13 +538,15 @@ pub struct ReadingPosition {
 }
 
 /// 翻页派生（clamp：首页不前翻、末页不后翻；total 未知=不钳上界）。
+/// 页码算术饱和（i64::MIN/MAX 极端态不溢出：本地态损坏时回绕页号会顺带污染
+/// percent 派生，与 page_percent 的 i128 硬化同族）。
 pub fn turn_page(pos: &ReadingPosition, turn: PageTurn) -> ReadingPosition {
     let mut next = pos.clone();
     next.page = match turn {
-        PageTurn::Prev => (pos.page - 1).max(1),
+        PageTurn::Prev => pos.page.saturating_sub(1).max(1),
         PageTurn::Next => match pos.total_pages {
-            Some(total) if total >= 1 => (pos.page + 1).min(total),
-            _ => pos.page + 1,
+            Some(total) if total >= 1 => pos.page.saturating_add(1).min(total),
+            _ => pos.page.saturating_add(1),
         },
     };
     next
@@ -1122,5 +1124,19 @@ mod tests {
             0,
             "total 0 兜底 0（禁除零）"
         );
+        // 极端页号饱和：MIN 不前翻回绕、MAX 不溢出（本地态损坏的防御口径）。
+        let min_page = ReadingPosition {
+            book_id: "b1".into(),
+            page: i64::MIN,
+            total_pages: None,
+        };
+        assert_eq!(turn_page(&min_page, PageTurn::Prev).page, 1);
+        assert_eq!(turn_page(&min_page, PageTurn::Next).page, i64::MIN + 1);
+        let max_page = ReadingPosition {
+            book_id: "b1".into(),
+            page: i64::MAX,
+            total_pages: None,
+        };
+        assert_eq!(turn_page(&max_page, PageTurn::Next).page, i64::MAX);
     }
 }

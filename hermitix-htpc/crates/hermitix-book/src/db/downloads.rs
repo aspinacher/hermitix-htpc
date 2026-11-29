@@ -162,13 +162,17 @@ where
 }
 
 /// 失败登记（stage=failed + error + retry+1；error 文案禁夹带 local_path，§9 敏感列脱敏）。
+/// **状态机守卫**：仅 queued/downloading→failed 合法；done 终态禁倒退（重复 set_error 于
+/// 终态行返 0，与 set_stage CASE 守卫/complete_download downloading 守卫同判据——
+/// 迟到错误回调不得把已完成任务打回 failed）。
 pub async fn set_error<'e, E>(executor: E, id: &str, error: &str) -> Result<u64, sqlx::Error>
 where
     E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
     let res = sqlx::query(
         "UPDATE book_downloads SET stage = 'failed', error = ?, retry = retry + 1, \
-         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') \
+         WHERE id = ? AND stage <> 'done'",
     )
     .bind(error)
     .bind(id)
@@ -379,6 +383,25 @@ mod tests {
         // 同 stage 直达 no-op + 不存在 id 返 0。
         assert_eq!(set_stage(&pool, "d4", "downloading").await.unwrap(), 0);
         assert_eq!(set_stage(&pool, "ghost", "downloading").await.unwrap(), 0);
+        // done 终态迟到错误回调不得打回 failed（set_error 状态机守卫）。
+        upsert_download(&pool, &task("d5", "b5")).await.unwrap();
+        set_stage(&pool, "d5", "downloading").await.unwrap();
+        assert_eq!(
+            complete_download(&pool, "d5", Some("cache/downloads/b5.pdf"))
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("b5")
+        );
+        assert_eq!(
+            set_error(&pool, "d5", "late failure").await.unwrap(),
+            0,
+            "done 终态禁倒退"
+        );
+        let done = get_download(&pool, "d5").await.unwrap().unwrap();
+        assert_eq!(done.stage, "done");
+        assert_eq!(done.retry, 0);
+        assert_eq!(done.error, None);
         // 非法迁移与拒收均不损伤库。
         assert_eq!(crate::db::quick_check(&pool).await.unwrap(), "ok");
     }
