@@ -352,3 +352,14 @@
 - **方法论三条**：①net 401 单飞刷新主通道判据复用（RefreshFailed→Internal 规范文案；is_session_expired 双通道唯一依据）；②cargo 新 lint unused_dependencies 实证与搬运修法；③「Ok 不生效」=本地累积表 tombstone 特有缺陷族，写口须与列表可见性同判据。
 - **非缺陷判定不改**：LIKE 不转义通配符/滚动翻页无上限/browse_book 鉴权错回落本地（有本地行时）/bookmarks 按 book 读口无 user 过滤（D-BOO-01 共享库呈现兜底同族，终裁后只改查询不改表）。
 - **门禁**：94 lib（+3 回归）+4 smoke 全绿、fmt clean、clippy all-targets 0 告警、xtask conflicts 11-11。
+
+## M7-c 打磨第三轮（db223f3，2026-11-29）：两项缺陷修复 + 审计循环收敛
+
+指令「逐项打磨所有功能点……重复该过程直到无法发现新的缺陷」第三轮：补审 book 域剩余未审面 + 定向特征扫描，修复 2 项、各配回归测试；book 域三轮打磨全覆盖后收敛。
+
+- **D8 set_error 状态机守卫缺失**：book_downloads 失败登记 SQL 原无 WHERE 守卫，迟到的错误回调可把 done 终态行打回 failed（重试计数虚增、终态任务僵尸复活）→ 补 `AND stage <> 'done'`，与 set_stage CASE 守卫/complete_download downloading 守卫同判据。回归：complete 后 set_error 返 0、stage/retry/error 不变。
+- **D9 turn_page 极端值溢出**：i64::MIN 的 page 上翻/越界 total 钳制路径可整型溢出 panic（debug 构建直接崩）→ saturating_sub/saturating_add + min/max 钳制。回归：i64::MIN/MAX 边界断言。
+- **跨域同族扫描结论（不改）**：vision_uploads 五态机对 D8 类结构免疫（done 后即硬删 remove_upload + 顺序循环无迟到回调，transition_upload 无 SQL 边守卫但调用模式不可达终态回归）；media_transcode 为服务端轮询镜像语义（MED-21，服务端为源、终态即退出续轮，回归反映上游数据非客户端缺陷）；music/learn/lobby 无同类本地引擎状态机。
+- **非缺陷判定（不改，本轮新判）**：verb_opts 字面量 expect（GET/POST 等编译期字面量，lobby 同款）；discovery push 后 `len()-1`（紧随 push 恒非空）；tts rewind `len()-1`（前置 is_empty 守卫）；new_bookmark_id `{bits:032x}` 定宽 32 位切片恒安全；get_item 读口无 validate_id（本地读不存在返 None 无害）；split_segments/clamp_limit/clamp_offset 算式核算正确且按字符切不涉 UTF-8 边界。
+- **门禁**：94 lib+4 smoke 全绿、fmt clean、clippy all-targets 0 告警、xtask conflicts 11-11。
+- **机校**：本地 155 笔（b2f4d36 后）/HEAD db223f3/领先 gitee/main（tip fb3fd87）1 笔。
