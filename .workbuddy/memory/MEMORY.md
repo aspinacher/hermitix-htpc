@@ -21,11 +21,12 @@
 
 ## 进度基线（2026-11-29）
 - 代码批次序：M1 net / M2 lobby / M3 media / M4 vision / M5 learn / M6 music / M7 book。
-- 已收官：M3 media（136 测试）、M4 vision（db+client+业务 127 测试）、M5 learn（104 测试）、M6 music 全批（db 17/client 43/业务 78 lib+4 smoke）、M7-a book.db（19 测试=15 lib+4 smoke）+M7-b book client（48 lib+4 smoke）。
+- 已收官：M3 media（136 测试）、M4 vision（db+client+业务 127 测试）、M5 learn（104 测试）、M6 music 全批（db 17/client 43/业务 78 lib+4 smoke）、M7-a book.db（19 测试=15 lib+4 smoke）+M7-b book client（48 lib+4 smoke）+M7-c book 业务层（92 lib=15 db+33 client 存量+44 业务新 +4 smoke）。
 - s15 契约门禁 2/2 PASS；learn/files/book 已入 s15 DOMAINS（book=书籍领域 min_rows 6/Host）。
 - git：remote=gitee primary；2026-11-29 push 成功（1bb9ae8），B-13 外部权限阻塞已解除，本地提交可直推。
 - 存储治理交付（1bb9ae8）：docs/交付方案/实施运维/06-存储治理方案.md（437 行）+ 根目录 清理工作空间.sh；实测工作空间 51G≈99% 可再生产物（旧项目 target 27.6G/当前 target 20G/旧 dist 2.4G/服务端产物/依赖缓存）；清理节奏 T0（30.3G）→T1（20.1G，M6-c 构建完成后）→T2 观察期后二次确认清除。
-- 剩项：M7-c book 业务层（布局稿 §4.4 library/reader/tts 三模块；reader 渲染 pdf/epub **无 cbz**——DDL format 闭集与布局稿文字冲突以 DDL 为准已登记待裁）、GTK app 层后置、W4+ rusqlite 重写批、媒体收藏/取消转码/PIN 校验三契约缺口待裁。
+- 剩项：GTK app 层后置（ReadingProgressStore/SpeechOutput 真实现注入点+翻页三种输入面+媒体键映射）、W4+ rusqlite 重写批、媒体收藏/取消转码/PIN 校验三契约缺口待裁、reader 排版四旋钮与 05 §368 面板口径差异待产品终裁。
+- M7-c 收官（8a9674f，2026-11-29）：book 业务层三模块 2834 行=library 1076（17 测试：滚动翻页/上传 409 兜底/作者分组/wants/items）/reader 1047（16 测试：presign 900s+300s 预刷窗/格式守卫 pdf+epub 闭集/进度 ReadingProgressStore 端口投影+双形态/bookmarks 全链/排版钳制/翻页派生）/tts 711（10 测试：BOO-14 播放非生成纯本地管线，分句双规则→FollowAlong 高亮状态机+媒体键段导航/SpeechOutput 端口+TtsConfig 旋钮/AudioExclusiveGuard 插桩同构镜像不自依赖）。方法论四条：①net 401 单飞刷新实证——RefreshFailed→Internal(规范文案) 是登录失效主通道、Unauthorized 仅为病态通道，落 SESSION_EXPIRED_MESSAGE+is_session_expired 判据；②断言与实现语义复盘两处（分句保留句末标点/非有限回落默认）；③R8 违规清零（library.rs #5 遗留裸 tempdir→tempdir_in(hermitix_core::tmp)，注释声称走政策目录但代码没有=注释与代码不一致典型）；④mockito query 第三例。git 机校：本地 151 笔（b2f4d36 后）/领先 gitee/main（tip c3862c3）2 笔。
 - M7-b 收官（59cca0d，2026-11-29）：book client 层三文件 1645 行=mod 931/auth 350/discovery 364，33 新测试；动词面=learn 五动词+post_raw_query 上传链路（query title/author/format+raw octet-stream），禁 post_raw 裸形态/stream_get/put_presigned。方法论三条：①mockito path 匹配走 path_and_query() **含 query**，无 match_query 时带 query 请求不匹配→501→Internal("")（全域第三例，补 Matcher::Any）；②include_str 禁词自检针须拼接构造防自命中；③rustfmt chain_width 边界：域名 10 字符（book）比 11 字符（music）链长恰 60 被折单行。git 机校：本地 149 笔（b2f4d36 后）/领先 gitee/main（tip ac6a3cb）1 笔。
 - 合法待裁（不阻塞开工）：Q1/Q2/Q9 家庭账号细节、EV 采购/时间戳、mDNS 产品终签。
 - C 盘禁令+内存治理交付（2026-11-29 下午，本批提交）：docs/交付方案/实施运维/07-内存治理方案.md（12 章+3 附录）；C 盘禁令落地（tmp.rs 政策模块+13 文件 26 处+R8 门禁 11-11+Java 双侧工厂+服务端 workdir data/transcode 迁移）；clippy 1.100 存量 9 告警清零（is_multiple_of/push char/keys()/steam 死参数移除/discovery const 断言/profiles 带因豁免）。主机内存实测基线：31.8G 物理（可用 11.2G）/页文件 F: 96G/vmmem 9.4G 无 .wslconfig/WB 主会话 1950MB/孤儿 node×8≈490MB/~/.workbuddy 6.5G。剩项：P0 用户侧（.wslconfig 8G cap、Docker 限额、logs+traces TTL 清理约 1.2G、WB 升级），P1 仓内代码（ws 命令通道限界/vision 上传流式/Java readAllBytes 上限/无界缓存清零）。
