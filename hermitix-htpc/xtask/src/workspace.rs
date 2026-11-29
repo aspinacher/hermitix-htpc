@@ -105,11 +105,24 @@ fn scan_ui_imports(base: &Path, dir: &Path, hits: &mut Vec<String>) {
     }
 }
 
+/// 行是否命中 OS 临时目录调用：注释行（trim 后以 `//` 开头）整行不判——规范注记
+/// 复述禁用语样与被注释掉的代码都不产生真实调用；代码行（含尾随注释）才判定含
+/// `env::temp_dir()` 调用或裸 `tempfile::tempdir()`（政策目录形态
+/// `tempfile::tempdir_in(` 放行）。
+fn line_flags_temp_call(line: &str) -> bool {
+    let t = line.trim();
+    if t.starts_with("//") {
+        return false;
+    }
+    let bare_tempdir = t.contains("tempfile::tempdir(") && !t.contains("tempfile::tempdir_in(");
+    t.contains("env::temp_dir()") || bare_tempdir
+}
+
 /// R8：递归扫描 src/tests 下 .rs 源码中的 OS 临时目录调用（2026-11-29 硬规则）。
-/// 判定：行内含 `env::temp_dir()` 调用，或含裸 `tempfile::tempdir()`（后随 `_in(`
-/// 的政策目录形态 `tempfile::tempdir_in(` 放行）。hermitix-core/src/tmp.rs 为政策
-/// 模块自身（doc 需复述禁用语样），白名单跳过。
-fn scan_os_temp_hits(base: &Path, dir: &Path, hits: &mut Vec<String>) {
+/// 判定见 `line_flags_temp_call`。hermitix-core/src/tmp.rs 为政策模块自身（doc 需
+/// 复述禁用语样）——白名单按**成员名**收紧：其他成员若建同名文件，其真实调用仍须
+/// 红（按路径一律白名单会开 R8 侧门）。
+fn scan_os_temp_hits(member: &str, base: &Path, dir: &Path, hits: &mut Vec<String>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -117,33 +130,30 @@ fn scan_os_temp_hits(base: &Path, dir: &Path, hits: &mut Vec<String>) {
     items.sort();
     for p in items {
         if p.is_dir() {
-            scan_os_temp_hits(base, &p, hits);
+            scan_os_temp_hits(member, base, &p, hits);
             continue;
         }
         if p.extension().and_then(|e| e.to_str()) != Some("rs") {
             continue;
         }
-        // 白名单：core 政策模块自身（doc 复述禁用语样，非调用）
-        if p.strip_prefix(base)
+        // 白名单：仅 hermitix-core 政策模块自身（doc 复述禁用语样，非调用）
+        let rel = p
+            .strip_prefix(base)
             .map(|r| r.display().to_string().replace('\\', "/"))
-            .unwrap_or_default()
-            == "src/tmp.rs"
-        {
+            .unwrap_or_default();
+        if member == "hermitix-core" && rel == "src/tmp.rs" {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(&p) else {
             continue;
         };
         for (i, line) in text.lines().enumerate() {
-            let t = line.trim();
-            let bare_tempdir =
-                t.contains("tempfile::tempdir(") && !t.contains("tempfile::tempdir_in(");
-            if t.contains("env::temp_dir()") || bare_tempdir {
+            if line_flags_temp_call(line) {
                 let rel = p
                     .strip_prefix(base)
                     .map(|r| r.display().to_string())
                     .unwrap_or_else(|_| p.display().to_string());
-                hits.push(format!("{}:{}: {}", rel, i + 1, t.trim_end()));
+                hits.push(format!("{}:{}: {}", rel, i + 1, line.trim_end()));
             }
         }
     }
@@ -171,7 +181,7 @@ pub fn build_model(root: &Path) -> Result<Vec<Member>, String> {
         }
         let mut os_temp_hits: Vec<String> = Vec::new();
         for sub in ["src", "tests"] {
-            scan_os_temp_hits(&dir, &dir.join(sub), &mut os_temp_hits);
+            scan_os_temp_hits(&name, &dir, &dir.join(sub), &mut os_temp_hits);
         }
         members.push(Member {
             name,
@@ -192,4 +202,43 @@ pub fn build_model(root: &Path) -> Result<Vec<Member>, String> {
         ));
     }
     Ok(members)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 真实调用形态命中：std::env::temp_dir() / env::temp_dir() / 裸 tempfile::tempdir()。
+    #[test]
+    fn line_flags_real_temp_calls() {
+        assert!(line_flags_temp_call("let d = std::env::temp_dir()?;"));
+        assert!(line_flags_temp_call("    env::temp_dir()"));
+        assert!(line_flags_temp_call(
+            "let d = tempfile::tempdir().unwrap();"
+        ));
+    }
+
+    /// 政策目录形态与普通代码行不命中。
+    #[test]
+    fn line_ignores_policy_dir_and_plain_lines() {
+        assert!(!line_flags_temp_call(
+            "let d = tempfile::tempdir_in(policy_dir())?;"
+        ));
+        assert!(!line_flags_temp_call("let d = crate::tmp::scratch_dir();"));
+        assert!(!line_flags_temp_call("fn policy_root() -> PathBuf {"));
+    }
+
+    /// 规范注记（行首注释复述禁用语样）不命中——与 scanner 元文档豁免同族的防假红。
+    #[test]
+    fn line_ignores_doc_mentions_of_banned_calls() {
+        assert!(!line_flags_temp_call(
+            "// 禁 env::temp_dir()，一律走 hermitix-core::tmp"
+        ));
+        assert!(!line_flags_temp_call(
+            "//! R8：禁裸 tempfile::tempdir()（2026-11-29 硬规则）"
+        ));
+        assert!(!line_flags_temp_call(
+            "/// 反例：env::temp_dir() 直接调用会被 R8 抓"
+        ));
+    }
 }
