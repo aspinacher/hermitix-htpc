@@ -1,3 +1,41 @@
-//! hermitix-ui（骨架阶段，零依赖；内容归 M1+ 各开发代理，R1/R2 依赖白名单由 xtask conflicts 把关）。
+//! hermitix-ui：GTK4 壳层单一落点（05-前端实现详设 §9）。
+//!
+//! 职责边界（05 §1/主文档三层 Guard 裁决）：
+//! - GTK 只准出现在 ui / settings / 各域 ui/ 三层；core 不得出现 `use gtk`。
+//! - 壳层只做结构宿主（UiShell/DomainHost）与令牌渲染（theme），零业务判断；
+//!   域页面（pages）为占位视图，业务数据接线归各域 crate（M1+ 里程碑）。
+//! - 跨域数据流三条通道（§9.3）：HomeCard / Notification / DomainEvent——本骨架
+//!   预留 `pages` 工厂签名扩展位，通道落地随域接线批次启用。
+//!
+//! 扩展入口：
+//! - 新增域页面：`pages.rs` 增加工厂函数 + `shell.rs` NavRail 注册一项。
+//! - 主题调节：`theme.rs` 令牌表为单一事实源（三主题 Dark/Light/Ocean，本骨架
+//!   先落 Dark 默认；font_scale 经 CSS 生成时乘法缩放全字号档）。
+//! - 域消息通道：`glib::spawn_future_local` 消费 `async_channel::unbounded<UiMsg>`
+//!   （§9.3，依赖已在 INFRA_REGISTRY_OK 白名单，按批次激活）。
+
+pub mod app;
+pub mod error;
+pub mod pages;
+pub mod shell;
+pub mod theme;
+
+/// 供 app 外壳引用的 glib 重导出（app 不直接依赖 gtk 族，保持唯一 feature hub 干净）。
+pub use gtk4::glib;
 
 pub const CRATE_NAME: &str = "hermitix-ui";
+
+/// 应用入口：adw 初始化（StyleManager 前置）→ 构建 Application → 主循环。
+///
+/// 错误处理约定（error.rs）：初始化失败落 `UiError`，终端环境打印 stderr 返回
+/// FAILURE；有显示环境时由 `error::show_error_dialog` 呈现（当前骨架以 stderr
+/// 兜底，对话框助手供页面层复用）。
+pub fn run() -> glib::ExitCode {
+    match app::launch() {
+        Ok(code) => code,
+        Err(err) => {
+            eprintln!("hermitix-ui 启动失败：{err}");
+            glib::ExitCode::FAILURE
+        }
+    }
+}

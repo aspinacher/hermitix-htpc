@@ -28,9 +28,9 @@ repository = "https://github.com/hermitix/htpc"
 # 预声明全量清单见 系统架构/代码目录与文件布局.md §1 与 02 §2.3 选型）。
 # 禁 crate 私钉第三方版本：一律 workspace = true 或本池引用（R2/R3/xtask conflicts 机校）。
 [workspace.dependencies]
-# 核心依赖版本统一管理
-# gtk4 = { version = "0.11", features = ["v4_12"] }
-# libadwaita = { version = "0.7", features = ["v1_5"] }
+# 核心依赖版本统一管理（GTK 族 M1 壳层开工激活：05-前端实现详设 §9 选型 #1/#2）
+gtk4 = { version = "0.11", features = ["v4_12"] }
+libadwaita = { version = "0.9", features = ["v1_5"] }
 # async-channel = "2"
 reqwest = { version = "0.12", features = ["json", "rustls-tls", "stream"] }
 tokio = { version = "1", features = ["rt", "macros", "sync", "time", "fs", "io-util"] }

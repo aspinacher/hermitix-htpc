@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "hermitix-ui"
+description = "hermitix-ui：GTK4 壳层单一落点（05-前端实现详设 §9：UiShell/DomainHost/theme 令牌；core 不得出现 use gtk）"
 repository.workspace = true
 
 [features]
@@ -19,3 +19,7 @@ learn = []
 headless = []
 
 [dependencies]
+# 选型 #1/#2（05 §9）：GTK4 0.11 + libadwaita 0.7 基座；adw 仅 StyleManager + 设置窗两用，其余组件一律 GTK4 基座 + 自绘 CSS。
+# 版本一律 workspace 池引用（R2/R3 机校：INFRA_REGISTRY_OK 已含 gtk4/libadwaita 族）。
+gtk4 = { workspace = true, features = ["v4_12"] }
+libadwaita = { workspace = true, features = ["v1_5"] }

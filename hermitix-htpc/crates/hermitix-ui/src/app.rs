@@ -1,0 +1,89 @@
+//! Application 装配（05-前端实现详设 §9.1）。
+//!
+//! 选型 #1：`gtk::Application::new(Some(APP_ID), Default::default())`；
+//! 选型 #2：adw 仅两用——本文件用第①用（StyleManager 强制明暗），设置窗
+//! PreferencesWindow 归设置批次。单例锁（core::single_instance + 47850 唤醒
+//! 通道）随 hermitix-core 批次接入，本骨架不做实例互斥。
+
+use gtk4::prelude::*;
+use gtk4::Application;
+
+use crate::error::UiError;
+use crate::pages::{BOOKS_ID, GAMES_ID, HOME_ID, MUSIC_ID, PHOTOS_ID, VIDEO_ID};
+
+/// 应用 ID（文档未定值，暂用反向域名；待裁后与打包配置对齐）。
+pub const APP_ID: &str = "cn.hermitix.app";
+
+/// 构建 Application 并进入主循环（lib::run 的唯一组装点）。
+pub fn launch() -> Result<gtk4::glib::ExitCode, UiError> {
+    libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
+    // 选型 #2 ①：强制 Dark，保证设置类控件与自绘 CSS 同色系。
+    libadwaita::StyleManager::default().set_color_scheme(libadwaita::ColorScheme::ForceDark);
+
+    let app = Application::new(Some(APP_ID), Default::default());
+    app.connect_activate(|app| {
+        crate::theme::install(1.0);
+        let shell = crate::shell::UiShell::build(app);
+        shell.show_home();
+        attach_actions(app);
+        // 钩子须先于 present 注册：GTK4 的 map 信号在首帧呈现时发出。
+        attach_smoke_hook(app, &shell);
+        shell.window.present();
+    });
+    Ok(app.run())
+}
+
+/// 应用动作：退出（Ctrl+Q）与关于。
+fn attach_actions(app: &Application) {
+    app.set_accels_for_action("app.quit", &["<Ctrl>Q"]);
+    let app_for_quit = app.clone();
+    let quit = gtk4::gio::SimpleAction::new("quit", None);
+    quit.connect_activate(move |_, _| app_for_quit.quit());
+    app.add_action(&quit);
+
+    let app_for_about = app.clone();
+    let about = gtk4::gio::SimpleAction::new("about", None);
+    about.connect_activate(move |_, _| {
+        let dialog = gtk4::AboutDialog::new();
+        dialog.set_program_name(Some("Hermitix"));
+        dialog.set_version(Some(env!("CARGO_PKG_VERSION")));
+        dialog.set_comments(Some("融合五域媒体中心 · 桌面客户端（GTK4 壳层骨架）"));
+        dialog.set_transient_for(Some(&app_for_about.active_window().unwrap_or_default()));
+        dialog.set_modal(true);
+        dialog.present();
+    });
+    app.add_action(&about);
+}
+
+/// 冒烟钩子（构建运行验证辅助，CI/终端可执行）：HERMITIX_UI_SMOKE=1 时，
+/// 首帧 map 后遍历全部域页面并自退（打印 smoke-ok），不进入常驻循环。
+fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
+    if std::env::var_os("HERMITIX_UI_SMOKE").is_none() {
+        return;
+    }
+    let stack = shell.stack.clone();
+    let window = shell.window.clone();
+    let app = app.clone();
+    window.connect_map(move |_| {
+        for id in [
+            HOME_ID, VIDEO_ID, PHOTOS_ID, MUSIC_ID, BOOKS_ID, GAMES_ID, HOME_ID,
+        ] {
+            stack.set_visible_child_name(id);
+        }
+        println!("smoke-ok: 六页遍历完成，自退");
+        app.quit();
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn app_id_is_reverse_dns_ascii() {
+        assert_eq!(APP_ID, "cn.hermitix.app");
+        assert!(APP_ID
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.'));
+    }
+}
