@@ -1,8 +1,9 @@
 //! 域占位页面工厂（总览 + 五域：视频/图片/音乐/书籍/游戏）。
 //!
-//! 职责：仅结构与交互样本（常用控件 + 事件处理示范），零业务判断——
-//! 业务数据接线归各域 crate（M1+ 批次，经 §9.3 UiMsg 通道）。每页 ≤400 行
-//! 纪律在域真实化时拆分为 `ui/<x>_page.rs` 独立模块。
+//! 布局改版：每页统一「页头（标题+说明+动作区）→ 分区卡片 → 反馈行」结构；
+//! 总览提供五域快捷入口（走窗口级 win.navigate action，与侧栏同源）；
+//! 各域给出可辨识的内容骨架（网格/列表/筛选条），而非裸文字占位。
+//! 业务数据接线归各域 crate（M1+ 批次，经 §9.3 UiMsg 通道）。
 
 use gtk4::prelude::*;
 use gtk4::{Align, Box, Button, Entry, Label, ListBox, Orientation, Widget};
@@ -51,133 +52,214 @@ pub fn domain_pages() -> Vec<(&'static str, &'static str, Widget)> {
         .collect()
 }
 
-/// 页面脚手架：纵向容器 + 页标题 + 副标题 + 反馈行（交互回执统一落反馈行）。
-fn scaffold(title: &str, subtitle: &str) -> (Box, Label) {
-    let page = Box::new(Orientation::Vertical, 12);
+/// 统一页头：标题 + 说明 + 动作区（右侧）+ 反馈行。
+fn page_header(title: &str, subtitle: &str, actions: &[(&str, bool)]) -> (Box, Label) {
+    let page = Box::new(Orientation::Vertical, 16);
     page.add_css_class("hermitix-page");
     page.set_hexpand(true);
     page.set_vexpand(true);
 
+    let head = Box::new(Orientation::Horizontal, 12);
+    head.add_css_class("hermitix-page-header");
+    let texts = Box::new(Orientation::Vertical, 4);
     let title_label = Label::new(Some(title));
     title_label.set_halign(Align::Start);
     title_label.add_css_class("hermitix-page-title");
-    page.append(&title_label);
-
     let subtitle_label = Label::new(Some(subtitle));
     subtitle_label.set_halign(Align::Start);
     subtitle_label.add_css_class("hermitix-caption");
-    page.append(&subtitle_label);
+    texts.append(&title_label);
+    texts.append(&subtitle_label);
+    texts.set_hexpand(true);
+    head.append(&texts);
+
+    for (label, primary) in actions {
+        let btn = Button::with_label(label);
+        btn.add_css_class(if *primary {
+            "hermitix-btn"
+        } else {
+            "hermitix-btn-ghost"
+        });
+        head.append(&btn);
+    }
+    page.append(&head);
 
     let hint = Label::new(Some(" "));
     hint.set_halign(Align::Start);
-    hint.add_css_class("hermitix-body");
+    hint.add_css_class("hermitix-hint");
     page.append(&hint);
     (page, hint)
 }
 
-/// 卡片容器（surface + border + 12px 圆角；四布局媒体卡随 ADR-006 批次提升）。
-fn card() -> Box {
-    let card = Box::new(Orientation::Vertical, 8);
-    card.add_css_class("hermitix-card");
-    card
+/// 分区卡：标题 + 内容槽。
+fn section(title: &str) -> (Box, Box) {
+    let card = Box::new(Orientation::Vertical, 12);
+    card.add_css_class("hermitix-section");
+    let title_label = Label::new(Some(title));
+    title_label.set_halign(Align::Start);
+    title_label.add_css_class("hermitix-section-title");
+    card.append(&title_label);
+    let slot = Box::new(Orientation::Vertical, 8);
+    card.append(&slot);
+    (card, slot)
 }
 
-/// 总览：欢迎语 + 四域指标占位卡 + 服务器地址连接交互（网络接线随 net 批次）。
+/// 导航快捷按钮：与侧栏共用 win.navigate action。
+fn navigate_button(id: &'static str, label: &str) -> Button {
+    let btn = Button::builder()
+        .label(label)
+        .action_name("win.navigate")
+        .action_target(&id.to_variant())
+        .build();
+    btn.add_css_class("hermitix-btn-ghost");
+    btn
+}
+
+/// 总览：欢迎卡 + 服务信息 + 五域快捷入口 + 最近条目。
 fn home_page() -> Widget {
-    let (page, hint) = scaffold("总览", "融合五域媒体中心 · 桌面客户端");
+    let (page, _hint) = page_header("总览", "融合五域媒体中心 · 桌面客户端", &[("刷新", false)]);
 
-    let metrics = Box::new(Orientation::Horizontal, 12);
-    for (name, value) in [("图片", "—"), ("音乐", "—"), ("书籍", "—"), ("视频", "—")]
-    {
-        let c = card();
-        let name_label = Label::new(Some(name));
-        name_label.set_halign(Align::Start);
-        name_label.add_css_class("hermitix-caption");
-        let value_label = Label::new(Some(value));
-        value_label.set_halign(Align::Start);
-        value_label.add_css_class("hermitix-metric-value");
-        c.append(&name_label);
-        c.append(&value_label);
-        c.set_hexpand(true);
-        metrics.append(&c);
-    }
-    page.append(&metrics);
+    let hero = Box::new(Orientation::Vertical, 8);
+    hero.add_css_class("hermitix-hero");
+    let welcome = Label::new(Some("欢迎使用 Hermitix"));
+    welcome.set_halign(Align::Start);
+    welcome.add_css_class("hermitix-page-title");
+    let detail = Label::new(Some("服务 127.0.0.1:18080 · 本地缓存就绪"));
+    detail.set_halign(Align::Start);
+    detail.add_css_class("hermitix-caption");
+    hero.append(&welcome);
+    hero.append(&detail);
+    page.append(&hero);
 
-    let server_card = card();
-    let server_title = Label::new(Some("服务器"));
-    server_title.set_halign(Align::Start);
-    server_title.add_css_class("hermitix-body");
-    server_card.append(&server_title);
-
-    let row = Box::new(Orientation::Horizontal, 8);
-    let entry = Entry::new();
-    entry.set_text("http://127.0.0.1:18080");
-    entry.set_hexpand(true);
-    entry.add_css_class("hermitix-entry");
-    let connect_btn = Button::new();
-    connect_btn.set_label("连接");
-    connect_btn.add_css_class("hermitix-btn");
-    let hint = hint.clone();
-    let entry_for_click = entry.clone();
-    connect_btn.connect_clicked(move |_| {
-        let addr = entry_for_click.text().to_string();
-        hint.set_text(&format!(
-            "连接动作已受理：{addr}（网络接线随 hermitix-net 批次启用）"
-        ));
-    });
-    row.append(&entry);
-    row.append(&connect_btn);
-    server_card.append(&row);
-    page.append(&server_card);
-
-    page.upcast()
-}
-
-/// 视频域占位。
-fn video_page() -> Widget {
-    let (page, hint) = scaffold("视频", "媒体播放页 · 占位（接线归 hermitix-media）");
-    let btn = Button::new();
-    btn.set_label("打开播放器（占位）");
-    btn.add_css_class("hermitix-btn");
-    let hint = hint.clone();
-    btn.connect_clicked(move |_| {
-        hint.set_text(
-            "播放器三域 Guard（GpuExclusive/AudioExclusive/Fullscreen）随 02 §5.1 批次接入",
-        );
-    });
-    page.append(&btn);
-    page.upcast()
-}
-
-/// 图片域占位：三封面卡点击选择样本。
-fn photos_page() -> Widget {
-    let (page, hint) = scaffold("图片", "相册网格 · 占位（接线归 hermitix-vision）");
+    let (quick_card, quick_slot) = section("快捷入口");
     let grid = gtk4::FlowBox::new();
     grid.set_max_children_per_line(3);
-    grid.set_min_children_per_line(3);
+    grid.set_min_children_per_line(2);
+    grid.set_column_spacing(12);
+    grid.set_row_spacing(12);
+    for (id, label, desc) in [
+        (PHOTOS_ID, "图片", "相册与幻灯片"),
+        (MUSIC_ID, "音乐", "曲目与歌单"),
+        (BOOKS_ID, "书籍", "书架与阅读"),
+        (VIDEO_ID, "视频", "媒体库 · 外链"),
+        (GAMES_ID, "游戏", "模拟器 · 外链"),
+    ] {
+        let card = Box::new(Orientation::Vertical, 6);
+        card.add_css_class("hermitix-quick-card");
+        let name = Label::new(Some(label));
+        name.set_halign(Align::Start);
+        name.add_css_class("hermitix-body");
+        let description = Label::new(Some(desc));
+        description.set_halign(Align::Start);
+        description.add_css_class("hermitix-caption");
+        let btn = navigate_button(id, "进入");
+        card.append(&name);
+        card.append(&description);
+        card.append(&btn);
+        grid.append(&card);
+    }
+    quick_slot.append(&grid);
+    page.append(&quick_card);
+
+    let (recent_card, recent_slot) = section("最近条目（占位）");
+    for text in ["尚无最近访问记录", "接入域数据后展示最近图片 / 曲目 / 书册"]
+    {
+        let label = Label::new(Some(text));
+        label.set_halign(Align::Start);
+        label.add_css_class("hermitix-caption");
+        recent_slot.append(&label);
+    }
+    page.append(&recent_card);
+
+    page.upcast()
+}
+
+/// 视频域：筛选条 + 媒体卡网格。
+fn video_page() -> Widget {
+    let (page, hint) = page_header(
+        "视频",
+        "媒体播放页 · 占位（接线归 hermitix-media）",
+        &[("扫描媒体库", false)],
+    );
+    let (filters_card, filters_slot) = section("筛选");
+    let filters = gtk4::Box::new(Orientation::Horizontal, 8);
+    for label in ["全部", "电影", "剧集"] {
+        let btn = Button::with_label(label);
+        btn.add_css_class("hermitix-chip");
+        let hint = hint.clone();
+        let name = label.to_string();
+        btn.connect_clicked(move |_| hint.set_text(&format!("筛选：{name}（媒体库接线随批次）")));
+        filters.append(&btn);
+    }
+    filters_slot.append(&filters);
+    page.append(&filters_card);
+
+    let (grid_card, grid_slot) = section("媒体条目");
+    let grid = gtk4::FlowBox::new();
+    grid.set_max_children_per_line(3);
+    grid.set_min_children_per_line(2);
+    grid.set_column_spacing(12);
+    grid.set_row_spacing(12);
+    for title in ["影片一", "影片二", "剧集一"] {
+        let card = Box::new(Orientation::Vertical, 8);
+        card.add_css_class("hermitix-media-card");
+        let label = Label::new(Some(title));
+        label.add_css_class("hermitix-body");
+        let hint = hint.clone();
+        let name = title.to_string();
+        let gesture = gtk4::GestureClick::new();
+        gesture.connect_pressed(move |_, _, _, _| {
+            hint.set_text(&format!("打开：{name}（播放器 Guard 见 02 §5.1）"));
+        });
+        card.add_controller(gesture);
+        card.append(&label);
+        grid.append(&card);
+    }
+    grid_slot.append(&grid);
+    page.append(&grid_card);
+    page.upcast()
+}
+
+/// 图片域：相册卡片网格 + 扫描动作。
+fn photos_page() -> Widget {
+    let (page, hint) = page_header(
+        "图片",
+        "相册网格 · 占位（接线归 hermitix-vision）",
+        &[("扫描照片库", false)],
+    );
+    let (card, slot) = section("相册");
+    let grid = gtk4::FlowBox::new();
+    grid.set_max_children_per_line(3);
+    grid.set_min_children_per_line(2);
     grid.set_column_spacing(12);
     grid.set_row_spacing(12);
     for i in 1..=3u32 {
-        let c = card();
-        c.set_size_request(160, 120);
+        let album = Box::new(Orientation::Vertical, 8);
+        album.add_css_class("hermitix-media-card");
         let label = Label::new(Some(&format!("相册 {i}")));
         label.add_css_class("hermitix-body");
-        c.append(&label);
         let hint = hint.clone();
         let gesture = gtk4::GestureClick::new();
         gesture.connect_pressed(move |_, _, _, _| {
             hint.set_text(&format!("已选择：相册 {i}（详情浮层随批次接入）"));
         });
-        c.add_controller(gesture);
-        grid.append(&c);
+        album.add_controller(gesture);
+        album.append(&label);
+        grid.append(&album);
     }
-    page.append(&grid);
+    slot.append(&grid);
+    page.append(&card);
     page.upcast()
 }
 
-/// 音乐域占位：ListBox 行选择样本。
+/// 音乐域：曲目列表 + 播放全部动作。
 fn music_page() -> Widget {
-    let (page, hint) = scaffold("音乐", "曲目列表 · 占位（接线归 hermitix-music）");
+    let (page, hint) = page_header(
+        "音乐",
+        "曲目列表 · 占位（接线归 hermitix-music）",
+        &[("播放全部", true)],
+    );
+    let (card, slot) = section("曲目");
     let list = ListBox::new();
     list.add_css_class("hermitix-list");
     for title in ["曲目一", "曲目二", "曲目三"] {
@@ -196,28 +278,34 @@ fn music_page() -> Widget {
             "试播请求已受理：{title}（音频互斥裁决见 02 §5.1）"
         ));
     });
-    page.append(&list);
+    slot.append(&list);
+    page.append(&card);
     page.upcast()
 }
 
-/// 书籍域占位：Entry + List 增删交互样本（本地演示，不触库）。
+/// 书籍域：书名输入 + 书架列表（本地演示，不触库）。
 fn books_page() -> Widget {
-    let (page, hint) = scaffold("书籍", "书架与阅读器 · 占位（接线归 hermitix-book）");
+    let (page, hint) = page_header(
+        "书籍",
+        "书架与阅读器 · 占位（接线归 hermitix-book）",
+        &[("检索", false)],
+    );
+    let (card, slot) = section("书架");
     let row = Box::new(Orientation::Horizontal, 8);
     let entry = Entry::new();
     entry.set_placeholder_text(Some("输入书名加入书架（本地演示）"));
     entry.set_hexpand(true);
     entry.add_css_class("hermitix-entry");
-    let add_btn = Button::new();
-    add_btn.set_label("加入书架");
+    let add_btn = Button::with_label("加入书架");
     add_btn.add_css_class("hermitix-btn");
     row.append(&entry);
     row.append(&add_btn);
-    page.append(&row);
+    slot.append(&row);
 
     let list = ListBox::new();
     list.add_css_class("hermitix-list");
-    page.append(&list);
+    slot.append(&list);
+    page.append(&card);
 
     let hint = hint.clone();
     add_btn.connect_clicked(move |_| {
@@ -237,17 +325,34 @@ fn books_page() -> Widget {
     page.upcast()
 }
 
-/// 游戏域占位。
+/// 游戏域：模拟器模板列表 + 刷新动作。
 fn games_page() -> Widget {
-    let (page, hint) = scaffold("游戏", "模拟器模板 · 占位（接线归 hermitix-lobby）");
-    let btn = Button::new();
-    btn.set_label("检索模板（占位）");
-    btn.add_css_class("hermitix-btn-ghost");
+    let (page, hint) = page_header(
+        "游戏",
+        "模拟器模板 · 占位（接线归 hermitix-lobby）",
+        &[("刷新模板", false)],
+    );
+    let (card, slot) = section("可用模板");
+    let list = ListBox::new();
+    list.add_css_class("hermitix-list");
+    for name in ["模板一", "模板二", "模板三"] {
+        let label = Label::new(Some(name));
+        label.set_halign(Align::Start);
+        list.append(&label);
+    }
     let hint = hint.clone();
-    btn.connect_clicked(move |_| {
-        hint.set_text("模板接口 /api/emulators/templates，经 lobby 域批次接线");
+    list.connect_row_activated(move |_, row| {
+        let name = row
+            .child()
+            .and_downcast::<Label>()
+            .map(|l| l.text().to_string())
+            .unwrap_or_default();
+        hint.set_text(&format!(
+            "已选择模板：{name}（接口 /api/emulators/templates）"
+        ));
     });
-    page.append(&btn);
+    slot.append(&list);
+    page.append(&card);
     page.upcast()
 }
 

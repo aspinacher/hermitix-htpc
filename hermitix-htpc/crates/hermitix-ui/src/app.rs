@@ -75,13 +75,25 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
         2,
         "内容区应仅含 body + statusbar（双标题栏回归）"
     );
-    window.connect_map(move |_| {
+    let window_for_map = window.clone();
+    window_for_map.connect_map(move |_| {
         for id in [
             HOME_ID, VIDEO_ID, PHOTOS_ID, MUSIC_ID, BOOKS_ID, GAMES_ID, HOME_ID,
         ] {
             stack.set_visible_child_name(id);
         }
-        println!("smoke-ok: 六页遍历完成，自退");
+        // 新布局导航收口：侧栏与快捷入口共用 win.navigate，action 必须可达。
+        gtk4::gio::prelude::ActionGroupExt::activate_action(
+            &window,
+            "navigate",
+            Some(&BOOKS_ID.to_variant()),
+        );
+        assert_eq!(
+            stack.visible_child_name().as_deref(),
+            Some(BOOKS_ID),
+            "win.navigate action 未切页"
+        );
+        println!("smoke-ok: 六页遍历 + 导航 action 校验通过，自退");
         app.quit();
     });
 }

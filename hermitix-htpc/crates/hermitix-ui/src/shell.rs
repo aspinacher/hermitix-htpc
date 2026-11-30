@@ -1,12 +1,22 @@
-//! UiShell：窗口层级宿主（05-前端实现详设 §9.1）。
+//! UiShell：窗口层级宿主（05-前端实现详设 §9.1，布局改版）。
 //!
 //! 层级契约：`ApplicationWindow → UiShell(HeaderBar/NavRail/Content/StatusBar)
 //! → DomainHost → 域页面树`；浮层（Toast/PIN/锁定遮罩）归壳级 Overlay，本骨架
 //! 预留 overlay 挂点。DomainHost 不随域销毁——销毁的只是其中挂载的域页面树，
 //! 这是「切域不白屏」的结构保证（05 §1 域宿主行）。
+//!
+//! 布局改版要点（用户反馈驱动）：
+//! - HeaderBar 只设一次（窗口 titlebar），内部分三段：左=目录收起，中=全局搜索，
+//!   右=连接状态/设置；避免旧版「只有标题文字」的信息浪费。
+//! - NavRail 可收起；导航与总览快捷入口共用窗口级 `win.navigate` action，
+//!   单一收口保证 active 态与页面切换一致。
+//! - Content 用 ScrolledWindow 承载 Stack：小窗口/窄宽下内容可滚，不被压扁。
 
 use gtk4::prelude::*;
-use gtk4::{Align, ApplicationWindow, Button, Label, Orientation, Stack, StackTransitionType};
+use gtk4::{
+    gio::SimpleAction, Align, ApplicationWindow, Button, Entry, Label, Orientation, PolicyType,
+    ScrolledWindow, Stack, StackTransitionType,
+};
 
 /// 域宿主（§1：域 HeaderBar 槽 + NavStack 槽 + 域状态浮层槽；壳持有不销毁）。
 ///
@@ -37,12 +47,23 @@ impl Default for DomainHost {
     }
 }
 
-/// 壳层：HeaderBar + NavRail(五域导航) + Content(Stack) + StatusBar。
+/// 单一导航收口：切页 + active 态联动（导航按钮与快捷入口共用）。
+fn select_view(stack: &Stack, buttons: &[(String, Button)], id: &str) {
+    stack.set_visible_child_name(id);
+    for (other_id, other_btn) in buttons {
+        if other_id == id {
+            other_btn.add_css_class("active");
+        } else {
+            other_btn.remove_css_class("active");
+        }
+    }
+}
+
+/// 壳层：HeaderBar + NavRail(可收起) + Content(滚动 Stack) + StatusBar。
 pub struct UiShell {
     pub window: ApplicationWindow,
     pub stack: Stack,
     status_label: Label,
-    /// 导航项（id → 按钮），用于 active 态联动。
     nav_buttons: Vec<(&'static str, Button)>,
 }
 
@@ -55,24 +76,12 @@ impl UiShell {
             .default_width(1280)
             .default_height(800)
             .build();
+        // 最小可用尺寸：低于此宽高时内容滚动，不压缩导航与页头。
+        window.set_size_request(900, 600);
 
-        // —— HeaderBar（header64）——
-        // 必须设为窗口 titlebar：GTK4 在 Windows 上默认绘制 CSD 标题栏，
-        // 若把 HeaderBar 作为内容塞进根 Box 会与之叠加成「双标题栏」。
-        let header = gtk4::HeaderBar::new();
-        header.add_css_class("hermitix-header");
-        let title = Label::new(Some("Hermitix"));
-        title.add_css_class("hermitix-title");
-        header.set_title_widget(Some(&title));
-        window.set_titlebar(Some(&header));
+        let status_label = Label::new(Some("就绪"));
 
-        // —— 根纵向容器：body(横) / statusbar（标题栏在窗口层，不占内容行）——
-        let root = gtk4::Box::new(Orientation::Vertical, 0);
-        root.add_css_class("hermitix-root");
-
-        let body = gtk4::Box::new(Orientation::Horizontal, 0);
-
-        // —— NavRail（sidebar240，折叠64 随收起批次）——
+        // —— NavRail（总览 + 媒体库五域；可通过 HeaderBar 目录键收起）——
         let rail = gtk4::Box::new(Orientation::Vertical, 0);
         rail.add_css_class("hermitix-sidebar");
         rail.set_width_request(crate::theme::SIDEBAR_WIDTH);
@@ -85,8 +94,11 @@ impl UiShell {
             group_label.add_css_class("hermitix-nav-label");
             rail.append(&group_label);
             for (id, label) in items {
-                let btn = Button::new();
-                btn.set_label(label);
+                let btn = Button::builder()
+                    .label(label)
+                    .action_name("win.navigate")
+                    .action_target(&id.to_variant())
+                    .build();
                 btn.set_halign(Align::Fill);
                 btn.add_css_class("hermitix-nav-item");
                 rail.append(&btn);
@@ -100,10 +112,10 @@ impl UiShell {
         stack.set_vexpand(true);
         stack.set_hexpand(true);
 
-        let mut shell = UiShell {
+        let shell = UiShell {
             window,
             stack,
-            status_label: Label::new(Some("就绪")),
+            status_label,
             nav_buttons,
         };
 
@@ -113,8 +125,72 @@ impl UiShell {
             shell.stack.add_titled(host.root(), Some(id), label);
         }
 
+        // —— 窗口级导航 action：导航按钮与总览快捷入口共用同一收口 ——
+        let navigate = SimpleAction::new("navigate", Some(gtk4::glib::VariantTy::STRING));
+        let stack_for_action = shell.stack.clone();
+        let buttons_for_action: Vec<(String, Button)> = shell
+            .nav_buttons
+            .iter()
+            .map(|(id, btn)| (id.to_string(), btn.clone()))
+            .collect();
+        navigate.connect_activate(move |_, param| {
+            let id = param.and_then(|p| p.str()).unwrap_or_default();
+            select_view(&stack_for_action, &buttons_for_action, id);
+        });
+        shell.window.add_action(&navigate);
+
+        // —— HeaderBar（窗口 layer，三段式工具条）——
+        let header = gtk4::HeaderBar::new();
+        header.add_css_class("hermitix-header");
+        let toggle = Button::with_label("目录");
+        toggle.add_css_class("hermitix-btn-ghost");
+        let rail_for_toggle = rail.clone();
+        toggle.connect_clicked(move |_| {
+            rail_for_toggle.set_visible(!rail_for_toggle.is_visible());
+        });
+        header.pack_start(&toggle);
+
+        let search = Entry::new();
+        search.set_placeholder_text(Some("搜索图片 / 音乐 / 书籍 …"));
+        search.set_width_request(220);
+        search.add_css_class("hermitix-entry");
+        header.set_title_widget(Some(&search));
+        let search_status = shell.status_label.clone();
+        search.connect_changed(move |entry| {
+            let term = entry.text().to_string();
+            let text = if term.is_empty() {
+                "就绪".to_string()
+            } else {
+                format!("搜索：{term}（检索接线随域批次）")
+            };
+            search_status.set_text(&text);
+        });
+
+        let connection = Label::new(Some("服务已连接"));
+        connection.add_css_class("hermitix-status");
+        header.pack_end(&connection);
+        let settings = Button::with_label("设置");
+        settings.add_css_class("hermitix-btn-ghost");
+        let settings_status = shell.status_label.clone();
+        settings.connect_clicked(move |_| {
+            settings_status.set_text("设置面板（PreferencesWindow）随设置批次接入");
+        });
+        header.pack_end(&settings);
+        shell.window.set_titlebar(Some(&header));
+
+        // —— body：可收起 NavRail + 可滚动 Content ——
+        let body = gtk4::Box::new(Orientation::Horizontal, 0);
         body.append(&rail);
-        body.append(&shell.stack);
+        let scroll = ScrolledWindow::new();
+        scroll.set_hscrollbar_policy(PolicyType::Never);
+        scroll.set_child(Some(&shell.stack));
+        scroll.set_vexpand(true);
+        scroll.set_hexpand(true);
+        body.append(&scroll);
+
+        // —— 根纵向容器：body / statusbar（标题栏在窗口层，不占内容行）——
+        let root = gtk4::Box::new(Orientation::Vertical, 0);
+        root.add_css_class("hermitix-root");
         root.append(&body);
 
         // —— StatusBar（footer32）——
@@ -125,38 +201,17 @@ impl UiShell {
         shell.status_label.set_margin_start(16);
         shell.status_label.add_css_class("hermitix-status");
         statusbar.append(&shell.status_label);
+        let domain_count = Label::new(Some("5 域 · 本地缓存就绪"));
+        domain_count.set_halign(Align::End);
+        domain_count.set_hexpand(true);
+        domain_count.set_margin_end(16);
+        domain_count.add_css_class("hermitix-status");
+        statusbar.append(&domain_count);
         root.append(&statusbar);
 
         shell.window.set_child(Some(&root));
-        shell.bind_nav_events();
+        shell.show_home();
         shell
-    }
-
-    /// 导航事件：点击 → Stack 切换 + active 样式联动（事件处理样本）。
-    fn bind_nav_events(&mut self) {
-        let snapshot: Vec<(&str, Button)> = self
-            .nav_buttons
-            .iter()
-            .map(|(id, btn)| (*id, btn.clone()))
-            .collect();
-        for (id, btn) in &snapshot {
-            let stack = self.stack.clone();
-            let buttons: Vec<(String, Button)> = snapshot
-                .iter()
-                .map(|(id, b)| (id.to_string(), b.clone()))
-                .collect();
-            let id = *id;
-            btn.connect_clicked(move |_| {
-                stack.set_visible_child_name(id);
-                for (other_id, other_btn) in &buttons {
-                    if other_id == id {
-                        other_btn.add_css_class("active");
-                    } else {
-                        other_btn.remove_css_class("active");
-                    }
-                }
-            });
-        }
     }
 
     /// 状态栏文案（跨页反馈统一出口；Toast 浮层随 COM-05 批次接入）。
@@ -166,11 +221,11 @@ impl UiShell {
 
     /// 默认落位「总览」。
     pub fn show_home(&self) {
-        self.stack.set_visible_child_name(crate::pages::HOME_ID);
-        for (id, btn) in &self.nav_buttons {
-            if *id == crate::pages::HOME_ID {
-                btn.add_css_class("active");
-            }
-        }
+        let buttons: Vec<(String, Button)> = self
+            .nav_buttons
+            .iter()
+            .map(|(id, btn)| (id.to_string(), btn.clone()))
+            .collect();
+        select_view(&self.stack, &buttons, crate::pages::HOME_ID);
     }
 }

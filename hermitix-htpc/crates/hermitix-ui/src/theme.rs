@@ -66,6 +66,15 @@ pub fn css(font_scale: f32) -> String {
          .hermitix-page-title {{ color: {ink}; font-size: {headline}; font-weight: 700; }}\n\
          .hermitix-body {{ color: {ink2}; font-size: {body}; }}\n\
          .hermitix-caption {{ color: {ink3}; font-size: {caption}; }}\n\
+         .hermitix-page-header {{ padding-bottom: 8px; border-bottom: 1px solid {border}; }}\n\
+         .hermitix-hint {{ color: {accent_soft}; font-size: {caption}; min-height: 18px; }}\n\
+         .hermitix-section {{ background-color: {surface}; border: 1px solid {border}; border-radius: 12px; padding: 16px; }}\n\
+         .hermitix-section-title {{ color: {ink2}; font-size: {title}; font-weight: 600; }}\n\
+         .hermitix-hero {{ background-color: {sel}; border: 1px solid {border}; border-radius: 16px; padding: 20px; }}\n\
+         .hermitix-quick-card, .hermitix-media-card {{ background-color: {surface}; border: 1px solid {border}; border-radius: 12px; padding: 16px; min-width: 150px; }}\n\
+         .hermitix-quick-card:hover, .hermitix-media-card:hover {{ background-color: {surface_hover}; }}\n\
+         button.hermitix-chip {{ background-color: transparent; color: {ink3}; border: 1px solid {border}; border-radius: 9999px; padding: 6px 16px; font-size: {caption}; }}\n\
+         button.hermitix-chip:hover {{ background-color: {surface_hover}; color: {ink2}; }}\n\
          .hermitix-metric-value {{ color: {accent_soft}; font-size: {headline}; font-weight: 700; }}\n\
          .hermitix-display {{ color: {ink}; font-size: {display}; font-weight: 700; }}\n\
          .hermitix-anno {{ color: {anno}; }}\n\
