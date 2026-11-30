@@ -30,7 +30,7 @@
 - 存储治理已交付（06-存储治理方案.md+清理工作空间.sh；节奏 T0→T1→T2 观察期后二次确认）。
 
 ## 剩项/待裁
-- GTK app 层后置（阅读/语音真实现注入+翻页三种输入面+媒体键映射）；W4+ rusqlite 重写批。
+- GTK4 初始工程已交付（2562055）：hermitix-ui 五模块（theme/app/shell/pages/error）+app 接线；gtk4 0.11 必须配 libadwaita 0.9（0.7 触发 links=gtk-4 冲突）；APP_ID 待裁、smoke 钩子待裁、Light/Ocean+PreferencesWindow+UiMsg 接线后置；阅读/语音真实现注入+翻页三种输入面+媒体键映射仍后置。W4+ rusqlite 重写批。
 - 契约缺口待裁：媒体收藏/取消转码/PIN 校验三件；reader 排版四旋钮 vs 05 面板口径；cards/decks 本地读口无 user 过滤（D-BOO-01 同族）；addAlbumPhoto gallery 可见性。
 - 合法待裁：Q1/Q2/Q9、EV 采购/时间戳、mDNS 终签。
 - 内存治理剩项：P0 用户侧（.wslconfig 8G cap/Docker 限额/logs TTL/WB 升级）；P1 仓内（ws 命令通道限界/vision 上传流式）。
