@@ -31,6 +31,8 @@ import java.util.UUID;
 /**
  * music 端点装配（M1，docs/05 MU-1~4）：响应走宿主统一信封（json() 只写 data 部分）；
  * 受保护路由挂 MusicGuard.guard（Bearer 或 ?token=），user_id 取 Principal。
+ * SEC-02/03 属主隔离：艺术家/专辑无 user_id，可见性一律经 music_track.user_id 推导
+ * （Visible 系 mapper）；歌单写前校验 playlist 归属；非属主=不可见=404（music 契约表无 403）。
  */
 final class MusicEndpoints {
 
@@ -72,31 +74,35 @@ final class MusicEndpoints {
     // ---------- 三级浏览（MU-2） ----------
 
     private static void artists(HttpExchange e, Ctx c) {
-        e.response().json(200, c.data().mapper(ArtistMapper.class).findAll());
+        String userId = MusicGuard.userIdOf(e, c.auth());
+        e.response().json(200, c.data().mapper(ArtistMapper.class).findAllVisible(userId));
     }
 
     private static void albumsOfArtist(HttpExchange e, Ctx c) {
         String artistId = e.request().pathVar("id");
         requireNonBlank(artistId, "artist id");
-        List<Album> albums = c.data().mapper(AlbumMapper.class).findByArtist(artistId);
+        String userId = MusicGuard.userIdOf(e, c.auth());
+        List<Album> albums = c.data().mapper(AlbumMapper.class).findByArtistVisible(artistId, userId);
         e.response().json(200, albums);
     }
 
     private static void tracksOfAlbum(HttpExchange e, Ctx c) {
         String albumId = e.request().pathVar("id");
         requireNonBlank(albumId, "album id");
-        e.response().json(200, c.data().mapper(TrackMapper.class).findByAlbum(albumId));
+        String userId = MusicGuard.userIdOf(e, c.auth());
+        e.response().json(200, c.data().mapper(TrackMapper.class).findByAlbumVisible(albumId, userId));
     }
 
     private static void listTracks(HttpExchange e, Ctx c) {
+        String userId = MusicGuard.userIdOf(e, c.auth());
         Map<String, String> q = e.request().queryParams();
         int limit = clamp(intOf(q.get("limit"), 50), 1, 500);
         int offset = Math.max(0, intOf(q.get("offset"), 0));
         String query = q.get("q");
         TrackMapper mapper = c.data().mapper(TrackMapper.class);
         List<Track> items = (query == null || query.isBlank())
-                ? mapper.search(null, limit, offset)
-                : mapper.search(query.trim(), limit, offset);
+                ? mapper.searchVisible(userId, null, limit, offset)
+                : mapper.searchVisible(userId, query.trim(), limit, offset);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
         out.put("limit", limit);
@@ -109,7 +115,8 @@ final class MusicEndpoints {
     private static void stream(HttpExchange e, Ctx c) {
         String id = e.request().pathVar("id");
         requireNonBlank(id, "track id");
-        Track t = c.data().mapper(TrackMapper.class).findById(id);
+        String userId = MusicGuard.userIdOf(e, c.auth());
+        Track t = c.data().mapper(TrackMapper.class).findByIdVisible(id, userId);
         if (t == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "曲目不存在: " + id);
         }
@@ -134,7 +141,7 @@ final class MusicEndpoints {
         requireNonBlank(trackId, "trackId");
         FavoriteMapper mapper = c.data().mapper(FavoriteMapper.class);
         if (mapper.countByUser(userId, trackId) == 0) {
-            if (c.data().mapper(TrackMapper.class).findById(trackId) == null) {
+            if (c.data().mapper(TrackMapper.class).findByIdVisible(trackId, userId) == null) {
                 throw new ApiException(ErrorCode.NOT_FOUND, "曲目不存在: " + trackId);
             }
             mapper.insert(UUID.randomUUID().toString(), userId, trackId);
@@ -170,25 +177,34 @@ final class MusicEndpoints {
         e.response().json(200, p);
     }
 
+    /** SEC-03：删前校验 playlist 归属；非属主与不存在同样 404（不可见=不存在）。 */
     private static void deletePlaylist(HttpExchange e, Ctx c) {
+        String userId = MusicGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "playlist id");
         PlaylistMapper mapper = c.data().mapper(PlaylistMapper.class);
+        Playlist playlist = mapper.findById(id);
+        if (playlist == null || !userId.equals(playlist.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "播放列表不存在: " + id);
+        }
         mapper.deleteTracks(id);
         mapper.delete(id);
         e.response().noContent();
     }
 
+    /** SEC-02+03：playlist 与曲目都按请求者可见性校验；同曲目可重复入队（D-MUS-03）。 */
     private static void addPlaylistTrack(HttpExchange e, Ctx c) {
+        String userId = MusicGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "playlist id");
         String trackId = textBody(e).pathOptional("trackId").orElse(null);
         requireNonBlank(trackId, "trackId");
         PlaylistMapper mapper = c.data().mapper(PlaylistMapper.class);
-        if (mapper.findById(id) == null) {
+        Playlist playlist = mapper.findById(id);
+        if (playlist == null || !userId.equals(playlist.getUserId())) {
             throw new ApiException(ErrorCode.NOT_FOUND, "播放列表不存在: " + id);
         }
-        if (c.data().mapper(TrackMapper.class).findById(trackId) == null) {
+        if (c.data().mapper(TrackMapper.class).findByIdVisible(trackId, userId) == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "曲目不存在: " + trackId);
         }
         Integer max = mapper.maxPosition(id);
@@ -197,12 +213,19 @@ final class MusicEndpoints {
         e.response().json(200, Map.of("playlistId", id, "trackId", trackId, "position", position));
     }
 
+    /** SEC-03：删曲前校验 playlist 归属；属主删除按 trackId 一次删全部同曲目行（D-MUS-03）。 */
     private static void removePlaylistTrack(HttpExchange e, Ctx c) {
+        String userId = MusicGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "playlist id");
         String trackId = e.request().pathVar("trackId");
         requireNonBlank(trackId, "trackId");
-        c.data().mapper(PlaylistMapper.class).deleteTrack(id, trackId);
+        PlaylistMapper mapper = c.data().mapper(PlaylistMapper.class);
+        Playlist playlist = mapper.findById(id);
+        if (playlist == null || !userId.equals(playlist.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "播放列表不存在: " + id);
+        }
+        mapper.deleteTrack(id, trackId);
         e.response().noContent();
     }
 

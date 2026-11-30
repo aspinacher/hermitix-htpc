@@ -10,12 +10,21 @@ public interface TrackMapper {
 
     Track findById(@Param("id") String id);
 
+    /** SEC-02：端点读口按请求者作用域（非属主=不可见=不存在） */
+    Track findByIdVisible(@Param("id") String id, @Param("userId") String userId);
+
     /** 库扫描批量判重：按 object_key 集合取回已存在行 */
     List<Track> findByKeys(@Param("keys") List<String> keys);
 
     List<Track> findByAlbum(@Param("albumId") String albumId);
 
+    /** SEC-02：端点读口按请求者作用域 */
+    List<Track> findByAlbumVisible(@Param("albumId") String albumId, @Param("userId") String userId);
+
     List<Track> search(@Param("q") String q, @Param("limit") int limit, @Param("offset") int offset);
+
+    /** SEC-02：端点读口按请求者作用域（scan/内部统计仍用全局 search） */
+    List<Track> searchVisible(@Param("userId") String userId, @Param("q") String q, @Param("limit") int limit, @Param("offset") int offset);
 
     long count();
 

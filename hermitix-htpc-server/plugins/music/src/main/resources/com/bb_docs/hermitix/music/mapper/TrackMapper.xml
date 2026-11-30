@@ -14,6 +14,11 @@
         <include refid="trackWithMeta"/> WHERE t.id = #{id} LIMIT 1
     </select>
 
+    <!-- SEC-02：端点读口按请求者作用域（非属主=不可见=不存在） -->
+    <select id="findByIdVisible" resultType="com.bb_docs.hermitix.music.model.Track">
+        <include refid="trackWithMeta"/> WHERE t.id = #{id} AND t.user_id = #{userId} LIMIT 1
+    </select>
+
     <select id="findByKeys" resultType="com.bb_docs.hermitix.music.model.Track">
         SELECT id, object_key, file_size, title, album_id FROM music_track WHERE object_key IN
         <foreach collection="keys" item="k" open="(" separator="," close=")">#{k}</foreach>
@@ -23,11 +28,29 @@
         <include refid="trackWithMeta"/> WHERE t.album_id = #{albumId} ORDER BY t.track_no, t.title
     </select>
 
+    <!-- SEC-02：端点读口按请求者作用域 -->
+    <select id="findByAlbumVisible" resultType="com.bb_docs.hermitix.music.model.Track">
+        <include refid="trackWithMeta"/> WHERE t.album_id = #{albumId} AND t.user_id = #{userId} ORDER BY t.track_no, t.title
+    </select>
+
     <select id="search" resultType="com.bb_docs.hermitix.music.model.Track">
         <include refid="trackWithMeta"/>
         <where>
             <if test="q != null and q != ''">
                 t.title LIKE CONCAT('%', #{q}, '%') OR a.name LIKE CONCAT('%', #{q}, '%') OR b.name LIKE CONCAT('%', #{q}, '%')
+            </if>
+        </where>
+        ORDER BY a.name, b.name, t.track_no
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- SEC-02：端点检索按请求者作用域（scan/内部统计仍用全局 search） -->
+    <select id="searchVisible" resultType="com.bb_docs.hermitix.music.model.Track">
+        <include refid="trackWithMeta"/>
+        <where>
+            t.user_id = #{userId}
+            <if test="q != null and q != ''">
+                AND (t.title LIKE CONCAT('%', #{q}, '%') OR a.name LIKE CONCAT('%', #{q}, '%') OR b.name LIKE CONCAT('%', #{q}, '%'))
             </if>
         </where>
         ORDER BY a.name, b.name, t.track_no

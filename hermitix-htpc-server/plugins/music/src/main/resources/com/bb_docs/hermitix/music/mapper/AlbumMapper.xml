@@ -6,6 +6,14 @@
         SELECT * FROM music_album WHERE artist_id = #{artistId} ORDER BY name
     </select>
 
+    <!-- SEC-02：专辑可见性=请求者名下任一曲目落在该专辑 -->
+    <select id="findByArtistVisible" resultType="com.bb_docs.hermitix.music.model.Album">
+        SELECT * FROM music_album b
+        WHERE b.artist_id = #{artistId}
+          AND EXISTS (SELECT 1 FROM music_track t WHERE t.album_id = b.id AND t.user_id = #{userId})
+        ORDER BY b.name
+    </select>
+
     <select id="findById" resultType="com.bb_docs.hermitix.music.model.Album">
         SELECT * FROM music_album WHERE id = #{id} LIMIT 1
     </select>
