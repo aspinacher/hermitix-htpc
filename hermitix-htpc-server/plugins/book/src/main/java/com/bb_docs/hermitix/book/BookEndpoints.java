@@ -27,6 +27,8 @@ import java.util.UUID;
 /**
  * book 端点装配（M3，docs/05 BK-1~4）：宿主统一信封（json() 只写 data）。
  * 上传走 raw body（octet-stream），query 携带元数据；阅读=预签名直链（PDF 直开/EPUB epubjs）。
+ * SEC-04/06 属主隔离：书架/详情/阅读/进度读写一律按 Principal.userId 限定（Visible 系 mapper），
+ * 上传 dedup 只比本人书架；非属主=不可见=404（book 契约表无 403）。
  */
 final class BookEndpoints {
 
@@ -67,9 +69,9 @@ final class BookEndpoints {
         }
         String userId = BookGuard.userIdOf(e, c.auth());
         String key = c.cfg().bookPrefix() + userId + "/" + UUID.randomUUID() + "." + format;
-        // 幂等校验：同内容对象键为随机 UUID，重复校验按 title+author+size 现查
+        // 幂等校验：同内容对象键为随机 UUID，重复校验按 title+author+size 现查（SEC-06：只比本人书架）
         BookMapper mapper = c.data().mapper(BookMapper.class);
-        List<Book> dup = mapper.search(title, 50, 0);
+        List<Book> dup = mapper.searchVisible(userId, title, 50, 0);
         for (Book b : dup) {
             if (b.getTitle().equalsIgnoreCase(title)
                     && (author == null || author.isBlank() || author.equalsIgnoreCase(b.getAuthor() == null ? "" : b.getAuthor()))
@@ -95,12 +97,13 @@ final class BookEndpoints {
     // ---------- 书架与检索（BK-2） ----------
 
     private static void shelf(HttpExchange e, Ctx c) {
+        String userId = BookGuard.userIdOf(e, c.auth());
         Map<String, String> q = e.request().queryParams();
         int limit = clamp(intOf(q.get("limit"), 50), 1, 500);
         int offset = Math.max(0, intOf(q.get("offset"), 0));
         String query = q.get("q");
-        List<Book> items = c.data().mapper(BookMapper.class).search(
-                query == null || query.isBlank() ? null : query.trim(), limit, offset);
+        List<Book> items = c.data().mapper(BookMapper.class).searchVisible(
+                userId, query == null || query.isBlank() ? null : query.trim(), limit, offset);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
         out.put("limit", limit);
@@ -111,7 +114,8 @@ final class BookEndpoints {
     private static void getBook(HttpExchange e, Ctx c) {
         String id = e.request().pathVar("id");
         requireNonBlank(id, "book id");
-        Book b = c.data().mapper(BookMapper.class).findById(id);
+        String userId = BookGuard.userIdOf(e, c.auth());
+        Book b = c.data().mapper(BookMapper.class).findByIdVisible(id, userId);
         if (b == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "书不存在: " + id);
         }
@@ -123,7 +127,8 @@ final class BookEndpoints {
     private static void read(HttpExchange e, Ctx c) {
         String id = e.request().pathVar("id");
         requireNonBlank(id, "book id");
-        Book b = c.data().mapper(BookMapper.class).findById(id);
+        String userId = BookGuard.userIdOf(e, c.auth());
+        Book b = c.data().mapper(BookMapper.class).findByIdVisible(id, userId);
         if (b == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "书不存在: " + id);
         }
@@ -136,12 +141,15 @@ final class BookEndpoints {
         e.response().json(200, out);
     }
 
-    // ---------- 阅读进度（BK-4） ----------
+    // ---------- 阅读进度（BK-4）：读写前先验证书本归属（SEC-04，防对任意 bookId 写进度） ----------
 
     private static void getProgress(HttpExchange e, Ctx c) {
         String id = e.request().pathVar("id");
         requireNonBlank(id, "book id");
         String userId = BookGuard.userIdOf(e, c.auth());
+        if (c.data().mapper(BookMapper.class).findByIdVisible(id, userId) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "书不存在: " + id);
+        }
         ReadingProgress p = c.data().mapper(ProgressMapper.class).find(userId, id);
         e.response().json(200, p == null ? Map.of("bookId", id, "position", "", "percent", 0) : p);
     }
@@ -150,6 +158,9 @@ final class BookEndpoints {
         String id = e.request().pathVar("id");
         requireNonBlank(id, "book id");
         String userId = BookGuard.userIdOf(e, c.auth());
+        if (c.data().mapper(BookMapper.class).findByIdVisible(id, userId) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "书不存在: " + id);
+        }
         JsonNode node = jsonBody(e);
         String position = node.path("position").asText(null);
         Integer percent = node.path("percent").isNumber() ? node.path("percent").asInt() : null;

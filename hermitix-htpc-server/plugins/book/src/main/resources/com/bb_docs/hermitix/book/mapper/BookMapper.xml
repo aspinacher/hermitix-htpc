@@ -6,6 +6,11 @@
         SELECT * FROM book WHERE id = #{id} LIMIT 1
     </select>
 
+    <!-- SEC-04：端点读口按请求者作用域（非属主=不可见=不存在） -->
+    <select id="findByIdVisible" resultType="com.bb_docs.hermitix.book.model.Book">
+        SELECT * FROM book WHERE id = #{id} AND user_id = #{userId} LIMIT 1
+    </select>
+
     <select id="findByKey" resultType="com.bb_docs.hermitix.book.model.Book">
         SELECT * FROM book WHERE object_key = #{objectKey} LIMIT 1
     </select>
@@ -15,6 +20,19 @@
         <where>
             <if test="q != null and q != ''">
                 title LIKE CONCAT('%', #{q}, '%') OR author LIKE CONCAT('%', #{q}, '%')
+            </if>
+        </where>
+        ORDER BY created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- SEC-04/06：端点书架与上传 dedup 按请求者作用域 -->
+    <select id="searchVisible" resultType="com.bb_docs.hermitix.book.model.Book">
+        SELECT * FROM book
+        <where>
+            user_id = #{userId}
+            <if test="q != null and q != ''">
+                AND (title LIKE CONCAT('%', #{q}, '%') OR author LIKE CONCAT('%', #{q}, '%'))
             </if>
         </where>
         ORDER BY created_at DESC
