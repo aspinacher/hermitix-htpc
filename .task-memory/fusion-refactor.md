@@ -479,4 +479,4 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **真假红证据**：Lobby 五个新 H2+DataAccess+真实 mapper XML 回归在修复前形成 4 断言失败+1 主键冲突，分别复现 D40-D44；修复后 LobbySyncServiceTest 10/10。Router 与 Remember Me 新回归同样先红后绿，排除恒绿测试。
 - **完整验证**：本机原无 mvn/wrapper，Maven 3.9.11 解到被忽略的服务端 `.tmp`，以 JDK 25 跑真实 reactor；Auth 修复前完整 reactor 已成功，最终代码态再次全量执行=19 模块 `BUILD SUCCESS`、36.225s。`git diff --check` 通过。
 - **剩余风险**：新 Lobby 回归以 H2 为主，未另起真实 MySQL 做 SQL/并发集成验证；game_tag 仍为读取后递增，未宣称解决所有数据库并发一致性；Auth 其他多步写仍受既有 DataAccess 会话模型限制，本轮只闭合 D45；上传 `readAllBytes` 全缓冲 P1 架构债不变。
-- **机校**：本地 186 笔（b2f4d36 后）/HEAD 21715a1；本回填笔后 187 笔，直推 gitee 后齐平。
+- **机校**：本地 186 笔（b2f4d36 后）/代码 HEAD 21715a1；回填与 MEMORY 3000 字限额订正两笔后 188 笔，直推 gitee 后齐平。
