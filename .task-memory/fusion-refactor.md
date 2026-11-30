@@ -510,3 +510,8 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 做了什么：复跑 fmt/clippy/UI 单测/xtask/workspace check/GUI smoke/文档双门禁/diff check。
 - 结果：fmt clean；clippy 0 告警；UI 12/12；xtask 11/11；workspace 13 成员 all-targets check 成功；GUI exit 0 无告警；check_docs 58 篇/107 卡/0 违规；audit_trace 0 问题；diff check PASS。
 - 发现/决策：本批是全 workspace 编译检查+UI 定向测试，未宣称全域测试；`.workbuddy/memory-monitor/` 继续不纳入。交接文档=`docs/交付方案/总体方案/交接记录/验证结果.md`。提交推送未完成，不宣称远程交付。
+
+### [2026-12-01 01:58] GTK 外观批步骤4：提交推送与交接闭环
+- 做了什么：提交功能代码、三份阶段交接文档、档案/记忆/机器校验报告并推送 Gitee；补提交推送交接文档与最终回填。
+- 结果：功能提交 `8966f52`（13 文件 +761/-95），`8e6f95c..8966f52 main -> main` 成功，双向 `0/0`；暂存检查初次抓三份 md 尾随空格，修正后通过。
+- 发现/决策：`.workbuddy/memory-monitor/` 继续未跟踪；交接文档=`docs/交付方案/总体方案/交接记录/提交推送.md`，本文档与回填以独立文档笔提交，不改写历史。
