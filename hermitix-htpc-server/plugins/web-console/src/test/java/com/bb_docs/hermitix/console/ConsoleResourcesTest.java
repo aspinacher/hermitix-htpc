@@ -6,7 +6,7 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** CP-10 验收前置：SPA 资源在 jar/classpath 内完整可达。 */
+/** CP-10 验收前置：SPA 资源在 jar/classpath 内完整可达；白名单脚本资产可直出。 */
 class ConsoleResourcesTest {
 
     @Test
@@ -19,5 +19,37 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("/health"), "健康拉取存在（FP-C102）");
         assertTrue(s.contains("/api/audit/events"), "审计查询存在");
         assertTrue(s.contains("localStorage"), "会话保持（FP-C101）");
+    }
+
+    @Test
+    void indexHtmlIsWellFormed() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        assertTrue(s.contains("</style>"), "样式块必须闭合（存量损伤回归防线）");
+        assertTrue(s.contains("</html>"), "文档必须闭合");
+        assertTrue(s.indexOf("</style>") < s.indexOf("</head>"), "样式块应在 head 内闭合");
+    }
+
+    @Test
+    void allowlistedAssetsAreReachable() {
+        for (String path : ConsoleResources.ASSETS) {
+            byte[] bytes = ConsoleResources.asset(path);
+            assertNotNull(bytes, "白名单资产应在 classpath 内: " + path);
+            assertTrue(bytes.length > 0, "白名单资产非空: " + path);
+        }
+    }
+
+    @Test
+    void nonAllowlistedPathReturnsNull() {
+        assertNull(ConsoleResources.asset("index.html"), "index 不走资产通道");
+        assertNull(ConsoleResources.asset("../secret"), "路径穿越不在白名单");
+        assertNull(ConsoleResources.asset(null), "空路径安全返回");
+        assertNull(ConsoleResources.asset("evil.js"), "白名单外一律回退 SPA");
+    }
+
+    @Test
+    void indexReferencesAssetsByAbsoluteConsolePath() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        assertTrue(s.contains("/console/marked.min.js"), "marked 资产引用为绝对 console 路径");
+        assertTrue(s.contains("/console/epub.min.js"), "epub 资产引用为绝对 console 路径");
     }
 }

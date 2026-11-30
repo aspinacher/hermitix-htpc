@@ -5,222 +5,439 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hermitix 控制台</title>
 <style>
-  :root { color-scheme: dark; }
+  /* ===== 设计令牌：docs/交付方案/前端实现/05-前端实现详设.md §5.1 Dark 主题表（色值原样，命名对齐 --color-* 系）===== */
+  :root {
+    color-scheme: dark;
+    --color-bg: #0b1220;
+    --color-pane: #0e1a33;
+    --color-surface: #131d33;
+    --color-surface-hover: #1a2740;
+    --color-sel: #16283f;
+    --color-border: #1e293b;
+    --color-ink: #ffffff;
+    --color-ink2: #e2e8f0;
+    --color-ink3: #c3cedd;
+    --color-primary: #0ea5e9;
+    --color-accent-soft: #7dd3fc;
+    --color-anno: #ffd27d;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --r-card: 12px;
+    --r-ctl: 8px;
+    --focus-ring: 0 0 0 2px var(--color-primary);
+  }
   * { box-sizing: border-box; }
-  body { font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; margin: 0; background: #0b1220; color: #e2e8f0; min-height: 100vh; }
-  header { background: #101a30; border-bottom: 1px solid #1e293b; padding: 0 24px; height: 56px; display: flex; gap: 18px; align-items: center; position: sticky; top: 0; z-index: 10; box-shadow: 0 2px 12px rgba(0,0,0,.4); }
-  header h1 { font-size: 17px; margin: 0 auto 0 0; color: #7dd3fc; letter-spacing: 1px; }
-  header nav a { color: #94a3b8; text-decoration: none; padding: 7px 13px; border-radius: 8px; font-size: 14px; }
-  header nav a:hover { color: #e2e8f0; background: #1a2740; }
-  header nav a.active { color: #38bdf8; background: #16283f; font-weight: 600; }
-  main { max-width: 1080px; margin: 28px auto; padding: 0 20px; }
-  .card { background: #131d33; border: 1px solid #1e293b; border-radius: 14px; padding: 20px 24px; margin-bottom: 18px; box-shadow: 0 4px 16px rgba(0,0,0,.35); }
-  .card h2 { margin: 0 0 14px; font-size: 16px; color: #7dd3fc; }
+  html, body { height: 100%; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; background: var(--color-bg); color: var(--color-ink2); font-size: 14px; line-height: 1.55; }
+  a { color: var(--color-accent-soft); }
+  :focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .hide { display: none !important; }
+
+  /* ===== 骨架：侧栏 + 内容区 ===== */
+  .app { display: flex; min-height: 100vh; }
+  .sidebar { width: 232px; flex: 0 0 232px; background: var(--color-pane); border-right: 1px solid var(--color-border); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
+  body:not(.authed) .sidebar { display: none; }
+  .brand { padding: 18px 20px 14px; border-bottom: 1px solid var(--color-border); }
+  .brand b { display: block; font-size: 16px; color: var(--color-ink); letter-spacing: .5px; }
+  .brand span { display: block; font-size: 12px; color: var(--color-ink3); margin-top: 2px; }
+  .nav { flex: 1; overflow-y: auto; padding: 8px 12px 16px; }
+  .nav-label { font-size: 12px; color: var(--color-ink3); padding: 14px 8px 6px; letter-spacing: 2px; }
+  .nav a { display: flex; align-items: center; gap: 8px; color: var(--color-ink2); text-decoration: none; padding: 8px 10px; border-radius: var(--r-ctl); font-size: 14px; margin-bottom: 2px; }
+  .nav a:hover { background: var(--color-surface-hover); color: var(--color-ink); }
+  .nav a.active { background: var(--color-sel); color: var(--color-accent-soft); font-weight: 600; }
+  .nav a .ext { margin-left: auto; font-size: 11px; color: var(--color-ink3); border: 1px solid var(--color-border); border-radius: 6px; padding: 0 5px; line-height: 16px; }
+  .side-foot { border-top: 1px solid var(--color-border); padding: 12px 16px 14px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--color-ink3); }
+  .side-foot .grow { flex: 1; }
+  .content { flex: 1; min-width: 0; padding: 24px 28px 56px; }
+  .page { max-width: 1200px; margin: 0 auto; }
+
+  /* ===== 页头 ===== */
+  .page-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin: 4px 0 18px; }
+  .page-head h1 { margin: 0; font-size: 20px; color: var(--color-ink); }
+  .page-head .desc { flex: 1 1 240px; font-size: 13px; color: var(--color-ink3); }
+  .page-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  /* ===== 卡片 ===== */
+  .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--r-card); padding: 18px 20px; margin-bottom: 16px; }
+  .card > h2 { margin: 0 0 12px; font-size: 15px; color: var(--color-ink); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .grid2 .card { margin-bottom: 0; }
+
+  /* ===== 控件 ===== */
+  .form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .form-col { display: flex; flex-direction: column; }
+  input, select { padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); color: var(--color-ink2); font-size: 14px; }
+  input:focus, select:focus { outline: none; border-color: var(--color-primary); box-shadow: var(--focus-ring); }
+  input::placeholder { color: var(--color-ink3); }
+  .btn { padding: 8px 16px; border: 1px solid transparent; border-radius: var(--r-ctl); background: var(--color-primary); color: #ffffff; cursor: pointer; font-size: 14px; }
+  .btn:hover { background: var(--color-accent-soft); color: #0b1220; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.ghost { background: transparent; color: var(--color-ink3); border-color: var(--color-border); }
+  .btn.ghost:hover { color: var(--color-ink); border-color: var(--color-ink3); background: var(--color-surface-hover); }
+  .btn.danger { background: transparent; color: var(--err); border-color: var(--err); }
+  .btn.danger:hover { background: rgba(239,68,68,.12); color: var(--err); }
+  .btn-sm { padding: 4px 10px; font-size: 13px; }
+
+  /* ===== 表格 ===== */
+  .table-wrap { overflow: auto; border: 1px solid var(--color-border); border-radius: var(--r-ctl); max-height: 60vh; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #1e293b; }
-  th { color: #94a3b8; font-weight: 500; font-size: 13px; }
-  .ok { color: #34d399; font-weight: 600; }
-  .down { color: #f87171; font-weight: 600; }
-  input, select { padding: 9px 12px; margin: 4px 6px 4px 0; width: 260px; border: 1px solid #26334d; border-radius: 8px; background: #0b1425; color: #e2e8f0; }
-  input:focus { outline: none; border-color: #38bdf8; }
-  button { padding: 9px 18px; border: 0; border-radius: 8px; background: linear-gradient(135deg,#0ea5e9,#2563eb); color: #fff; cursor: pointer; font-size: 14px; margin: 4px 6px 4px 0; }
-  button:hover { filter: brightness(1.15); }
-  button.ghost { background: transparent; color: #94a3b8; border: 1px solid #26334d; }
-  .msg { margin-left: 12px; font-size: 13px; color: #fbbf24; }
-  .hide { display: none; }
-  pre { background: #0b1425; padding: 12px; border-radius: 8px; overflow: auto; font-size: 13px; color: #cbd5e1; }
-  /* 登录页全屏居中 */
-  #view-login { max-width: 400px; margin: 14vh auto; text-align: center; padding: 28px 32px; }
-  #view-login h2 { font-size: 20px; margin-bottom: 18px; }
-  #view-login input { width: 100%; margin: 8px 0; }
-  #view-login button { width: 100%; margin-top: 14px; padding: 11px; font-size: 15px; }
-  #view-login .msg { display: block; margin: 10px 0 0; }
-<script src="marked.min.js" defer></script>
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--color-pane); color: var(--color-ink3); font-weight: 500; font-size: 13px; z-index: 1; }
+  tbody tr:hover { background: var(--color-surface-hover); }
+  td .pre-in { white-space: pre-wrap; word-break: break-all; max-width: 420px; margin: 0; font-size: 12px; color: var(--color-ink3); }
+
+  /* ===== 状态与反馈 ===== */
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid transparent; }
+  .pill.ok { color: var(--ok); border-color: var(--ok); background: rgba(34,197,94,.1); }
+  .pill.down { color: var(--err); border-color: var(--err); background: rgba(239,68,68,.1); }
+  .pill.big { font-size: 15px; padding: 4px 16px; }
+  .msg { font-size: 13px; color: var(--color-anno); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip { background: var(--color-pane); border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 8px 14px; font-size: 13px; color: var(--color-ink3); }
+  .chip b { display: block; font-size: 18px; color: var(--color-ink); }
+  .toast-box { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 60; }
+  .toast { background: var(--color-surface); border: 1px solid var(--color-border); border-left: 3px solid var(--ok); color: var(--color-ink2); border-radius: var(--r-ctl); padding: 10px 16px; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.45); animation: toast-in .18s ease-out; max-width: 360px; }
+  .toast.err { border-left-color: var(--err); }
+  .toast.out { opacity: 0; transition: opacity .3s; }
+  @keyframes toast-in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .empty { padding: 28px 0; text-align: center; color: var(--color-ink3); font-size: 13px; }
+
+  /* ===== 登录页 ===== */
+  #view-login { max-width: 400px; margin: 12vh auto 0; }
+  #view-login .brand-mark { text-align: center; margin-bottom: 18px; }
+  #view-login .brand-mark b { font-size: 22px; color: var(--color-ink); letter-spacing: 1px; }
+  #view-login .brand-mark span { display: block; font-size: 13px; color: var(--color-ink3); margin-top: 4px; }
+  #view-login input { width: 100%; margin: 0 0 10px; }
+  #view-login .btn { width: 100%; margin-top: 4px; padding: 10px; font-size: 15px; }
+  #view-login .alt { text-align: center; margin-top: 14px; font-size: 13px; }
+  #view-login .alt a { cursor: pointer; }
+
+  /* ===== 模态（照片详情）===== */
+  .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; }
+  .modal-mask { position: absolute; inset: 0; background: rgba(2,6,23,.62); }
+  .modal-panel { position: relative; width: min(720px, calc(100vw - 32px)); max-height: 86vh; overflow: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--r-card); padding: 18px 20px; }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .modal-head h2 { margin: 0; font-size: 16px; color: var(--color-ink); }
+  .modal-body { font-size: 13px; line-height: 1.9; }
+  .modal-body img { max-width: 100%; max-height: 420px; border-radius: var(--r-ctl); display: block; margin-bottom: 8px; }
+
+  /* ===== 阅读器 ===== */
+  #pdfFrame { width: 100%; height: calc(100vh - 220px); border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: #ffffff; }
+  #epubArea { height: calc(100vh - 220px); overflow: auto; border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); }
+
+  /* ===== 照片网格 ===== */
+  .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+  .photo-cell { border: 1px solid var(--color-border); border-radius: var(--r-ctl); overflow: hidden; background: var(--color-pane); }
+  .photo-cell img { width: 100%; height: 110px; object-fit: cover; cursor: pointer; display: block; }
+  .photo-cell .cap { font-size: 12px; color: var(--color-ink3); padding: 6px 8px 2px; }
+  .photo-cell .ops { padding: 4px 8px 8px; }
+
+  /* ===== 入口卡片 ===== */
+  .link-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .link-card { display: block; background: var(--color-pane); border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 14px 16px; text-decoration: none; color: var(--color-ink2); }
+  .link-card:hover { border-color: var(--color-primary); background: var(--color-surface-hover); }
+  .link-card b { display: block; color: var(--color-ink); font-size: 14px; }
+  .link-card span { font-size: 12px; color: var(--color-ink3); }
+
+  pre.code { background: var(--color-pane); padding: 12px; border-radius: var(--r-ctl); overflow: auto; font-size: 13px; color: var(--color-ink2); }
+  details.raw { margin-top: 10px; }
+  details.raw summary { cursor: pointer; color: var(--color-ink3); font-size: 13px; }
+
+  /* ===== 响应式：<1024px 侧栏转顶栏、栅格收拢、网格加密 ===== */
+  @media (max-width: 1023px) {
+    .app { flex-direction: column; }
+    .sidebar { position: static; width: 100%; flex: none; height: auto; flex-direction: row; align-items: center; }
+    body:not(.authed) .sidebar { display: flex; }
+    .brand { border: none; padding: 12px 16px; white-space: nowrap; }
+    .brand span { display: none; }
+    .nav { display: flex; overflow-x: auto; padding: 8px; }
+    .nav-label { display: none; }
+    .nav a { white-space: nowrap; margin-bottom: 0; }
+    .nav a .ext { display: none; }
+    .side-foot { border: none; padding: 8px 12px; }
+    .side-foot .grow { display: none; }
+    .content { padding: 16px 16px 48px; }
+    .grid2 { grid-template-columns: 1fr; }
+    .photo-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+    .table-wrap { max-height: none; }
+  }
+</style>
+<script src="/console/marked.min.js" defer></script>
 </head>
 <body>
-<header>
-  <h1>Hermitix 控制台</h1>
-  <nav>
-    <a href="#home" data-nav>首页</a>
-    <a href="#audit" data-nav>审计</a>
-    <a href="#music" data-nav>音乐</a>
-    <a href="#photos" data-nav>照片</a>
-    <a href="#books" data-nav>书架</a>
-    <a href="#learn" data-nav>学习</a>
-    <a href="#docs" data-nav>文档</a>
-  </nav>
-  <button class="ghost hide" id="logoutBtn" onclick="logout()">退出</button>
-</header>
-<main>
-  <!-- 登录（FP-C101） -->
-  <section id="view-login" class="card">
-    <h2>登录</h2>
-    <div><input id="username" placeholder="用户名" autocomplete="username"></div>
-    <div><input id="password" type="password" placeholder="密码" autocomplete="current-password"></div>
-    <button onclick="login()">登录</button>
-    <span class="msg" id="loginMsg"></span>
-  </section>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><b>Hermitix 控制台</b><span>融合媒体平台 · 管理面</span></div>
+    <nav class="nav">
+      <div class="nav-label">总览</div>
+      <a href="#home" data-nav>首页</a>
+      <div class="nav-label">媒体库</div>
+      <a href="#photos" data-nav>图片</a>
+      <a href="#music" data-nav>音乐</a>
+      <a href="#books" data-nav>书籍</a>
+      <a href="/" target="_blank" rel="noopener">视频 <span class="ext">外链</span></a>
+      <a href="/api/emulators/templates" target="_blank" rel="noopener">游戏 <span class="ext">外链</span></a>
+      <div class="nav-label">工具</div>
+      <a href="#learn" data-nav>学习</a>
+      <a href="#docs" data-nav>文档</a>
+      <div class="nav-label">平台</div>
+      <a href="#audit" data-nav>审计</a>
+    </nav>
+    <div class="side-foot">
+      <span id="svcStatus" class="pill down">离线</span>
+      <span class="grow"></span>
+      <button id="logoutBtn" class="btn ghost btn-sm hide" onclick="logout()">退出</button>
+    </div>
+  </aside>
 
-  <!-- 首页：健康 + 插件状态（FP-C102） -->
-  <section id="view-home" class="hide">
-    <div class="card">
-      <h2>平台健康</h2>
-      <div id="healthBox">加载中…</div>
-    </div>
-    <div class="card">
-      <h2>插件状态</h2>
-      <table id="pluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table>
-      <button onclick="refresh()" style="margin-top:10px">刷新</button>
-    </div>
-    <div class="card">
-      <h2>业务入口（FP-C103）</h2>
-      <ul>
-        <li><a href="/" target="_blank">media 内置播放页</a></li>
-        <li><a href="/api/emulators/templates" target="_blank">lobby 模拟器模板 API</a></li>
-        <li><a href="/metrics" target="_blank">Prometheus 指标</a></li>
-      </ul>
-    </div>
-  </section>
+  <main class="content">
+    <div class="page">
+      <!-- 登录（FP-C101：localStorage 会话 + Bearer；注册走既有开放注册端点） -->
+      <section id="view-login" class="hide">
+        <div class="brand-mark"><b>Hermitix 控制台</b><span>登录以管理媒体库与平台服务</span></div>
+        <div class="card">
+          <div class="form-col" id="loginForm">
+            <input id="username" placeholder="用户名" autocomplete="username">
+            <input id="password" type="password" placeholder="密码" autocomplete="current-password">
+            <button class="btn" onclick="login()">登录</button>
+            <span class="msg" id="loginMsg"></span>
+          </div>
+          <div class="form-col hide" id="regForm">
+            <input id="regUsername" placeholder="用户名" autocomplete="username">
+            <input id="regPassword" type="password" placeholder="密码（至少 8 位）" autocomplete="new-password">
+            <button class="btn" onclick="register()">注册</button>
+            <span class="msg" id="regMsg"></span>
+          </div>
+          <div class="alt"><a id="regToggle" onclick="toggleReg()">没有账号？注册新账号</a></div>
+        </div>
+      </section>
 
-  <!-- 音乐（M1 MU-5） -->
-  <section id="view-music" class="hide">
-    <div class="card">
-      <h2>音乐库</h2>
-      <button onclick="scanMusic()">扫描音乐库</button>
-      <span class="msg" id="musicMsg"></span>
-      <table id="musicTable" style="margin-top:10px"><thead><tr><th>#</th><th>曲目</th><th>艺术家</th><th>专辑</th><th>操作</th></tr></thead><tbody></tbody></table>
-      <audio id="player" controls style="width:100%;margin-top:10px"></audio>
-    </div>
-  </section>
+      <!-- 首页：平台健康 + 插件状态 + 业务入口（FP-C102/FP-C103） -->
+      <section id="view-home" class="hide">
+        <div class="page-head">
+          <h1>首页</h1>
+          <div class="desc">平台健康、插件运行态与业务入口一览</div>
+          <div class="page-actions"><button class="btn ghost" onclick="refresh()">刷新</button></div>
+        </div>
+        <div class="card">
+          <h2>平台健康</h2>
+          <div id="healthBox">加载中…</div>
+          <div id="metricChips" class="chips"></div>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <h2>插件状态</h2>
+            <div class="table-wrap"><table id="pluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+          </div>
+          <div class="card">
+            <h2>业务入口（FP-C103）</h2>
+            <div class="link-cards">
+              <a class="link-card" href="/" target="_blank" rel="noopener"><b>视频播放页</b><span>media 域内置播放器</span></a>
+              <a class="link-card" href="/api/emulators/templates" target="_blank" rel="noopener"><b>游戏目录模板</b><span>lobby 模拟器模板 API</span></a>
+              <a class="link-card" href="/metrics" target="_blank" rel="noopener"><b>Prometheus 指标</b><span>/metrics 端点</span></a>
+            </div>
+          </div>
+        </div>
+      </section>
 
-  <!-- 照片（M2 VI） -->
-  <section id="view-photos" class="hide">
-    <div class="card">
-      <h2>照片时间线</h2>
-      <button onclick="scanPhotos()">扫描照片库</button>
-      <select id="dateSel" style="padding:8px;margin-left:12px" onchange="loadPhotos()"><option value="">全部日期</option></select>
-      <select id="catSel" style="padding:8px" onchange="loadPhotos()"><option value="">全部分类</option></select>
-      <button class="ghost" onclick="document.getElementById('photoUpload').click()">上传图片</button>
-      <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" onchange="uploadPhotos(this)">
-      <span class="msg" id="uploadMsg"></span>
-      <span class="msg" id="photoMsg"></span>
-      <div id="photoGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-top:10px"></div>
-      <div id="photoDetail" class="card hide" style="margin-top:12px">
-        <h2>照片详情</h2>
-        <div id="detailBody" style="font-size:13px;line-height:1.9"></div>
-      </div>
-    </div>
-    <div class="card">
-      <h2>相册</h2>
-      <div>
-        <input id="albumName" placeholder="新相册名" style="width:180px">
-        <button onclick="createAlbum()">创建相册</button>
-        <select id="albumSel" style="padding:8px;margin-left:12px"><option value="">（选择相册）</option></select>
-      </div>
-      <table id="albumTable" style="margin-top:10px"><thead><tr><th>相册</th><th>照片数</th><th>操作</th></tr></thead><tbody></tbody></table>
-    </div>
-  </section>
+      <!-- 图片（M2 VI） -->
+      <section id="view-photos" class="hide">
+        <div class="page-head">
+          <h1>图片</h1>
+          <div class="desc">照片时间线、相册与浏览器上传</div>
+          <div class="page-actions">
+            <button class="btn ghost" onclick="scanPhotos()">扫描照片库</button>
+            <select id="dateSel" onchange="loadPhotos()"><option value="">全部日期</option></select>
+            <select id="catSel" onchange="loadPhotos()"><option value="">全部分类</option></select>
+            <button class="btn" onclick="document.getElementById('photoUpload').click()">上传图片</button>
+            <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" onchange="uploadPhotos(this)">
+          </div>
+        </div>
+        <span class="msg" id="uploadMsg"></span>
+        <span class="msg" id="photoMsg"></span>
+        <div class="card">
+          <h2>时间线</h2>
+          <div id="photoGrid" class="photo-grid"></div>
+          <div id="photoEmpty" class="empty hide">暂无照片，可先扫描或上传</div>
+        </div>
+        <div class="card">
+          <h2>相册</h2>
+          <div class="form-row">
+            <input id="albumName" placeholder="新相册名" style="width:180px">
+            <button class="btn ghost" onclick="createAlbum()">创建相册</button>
+            <select id="albumSel" style="min-width:200px"><option value="">（选择相册后点「加相册」）</option></select>
+          </div>
+          <div class="table-wrap" style="margin-top:10px"><table id="albumTable"><thead><tr><th>相册</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
 
-  <!-- 书架（M3 BK） -->
-  <section id="view-books" class="hide">
-    <div class="card">
-      <h2>上传书籍（PDF/EPUB）</h2>
-      <div>
-        <input id="bookTitle" placeholder="书名" style="width:200px">
-        <input id="bookAuthor" placeholder="作者（可选）" style="width:160px">
-        <input type="file" id="bookFile" accept=".pdf,.epub">
-        <button onclick="uploadBook()">上传</button>
-        <span class="msg" id="bookMsg"></span>
-      </div>
-    </div>
-    <div class="card">
-      <h2>书架</h2>
-      <div><input id="bookQuery" placeholder="检索标题/作者" style="width:240px"> <button onclick="loadShelf()">检索</button></div>
-      <table id="shelfTable" style="margin-top:10px"><thead><tr><th>书名</th><th>作者</th><th>格式</th><th>进度</th><th>操作</th></tr></thead><tbody></tbody></table>
-    </div>
-  </section>
+      <!-- 音乐（M1 MU-5） -->
+      <section id="view-music" class="hide">
+        <div class="page-head">
+          <h1>音乐</h1>
+          <div class="desc">曲库浏览与在线播放</div>
+          <div class="page-actions">
+            <button class="btn ghost" onclick="scanMusic()">扫描音乐库</button>
+            <span class="msg" id="musicMsg"></span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>播放器</h2>
+          <audio id="player" controls style="width:100%"></audio>
+        </div>
+        <div class="card">
+          <h2>曲目</h2>
+          <div class="table-wrap"><table id="musicTable"><thead><tr><th>#</th><th>曲目</th><th>艺术家</th><th>专辑</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="musicEmpty" class="empty hide">曲库为空，请先扫描音乐库</div>
+        </div>
+      </section>
 
-  <!-- 阅读器（BK-3/BK-4） -->
-  <section id="view-reader" class="hide">
-    <div class="card">
-      <h2 id="readerTitle">阅读</h2>
-      <div id="pdfArea"><iframe id="pdfFrame" style="width:100%;height:70vh;border:1px solid #e5e7eb"></iframe></div>
-      <div id="epubArea" style="height:70vh;overflow:auto;border:1px solid #e5e7eb"><div id="epubViewer"></div></div>
-      <div style="margin-top:8px">
-        <span class="msg" id="readerMsg"></span>
-        <button onclick="location.hash='#books'" style="margin-left:12px">返回书架</button>
-      </div>
-    </div>
-  </section>
+      <!-- 书籍（M3 BK） -->
+      <section id="view-books" class="hide">
+        <div class="page-head">
+          <h1>书籍</h1>
+          <div class="desc">书架检索、上传与在线阅读</div>
+        </div>
+        <div class="card">
+          <h2>上传书籍（PDF/EPUB）</h2>
+          <div class="form-row">
+            <input id="bookTitle" placeholder="书名" style="width:200px">
+            <input id="bookAuthor" placeholder="作者（可选）" style="width:160px">
+            <input type="file" id="bookFile" accept=".pdf,.epub">
+            <button class="btn" onclick="uploadBook()">上传</button>
+            <span class="msg" id="bookMsg"></span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>书架</h2>
+          <div class="form-row" style="margin-bottom:10px">
+            <input id="bookQuery" placeholder="检索标题/作者" style="width:240px">
+            <button class="btn ghost" onclick="loadShelf()">检索</button>
+          </div>
+          <div class="table-wrap"><table id="shelfTable"><thead><tr><th>书名</th><th>作者</th><th>格式</th><th>进度</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="shelfEmpty" class="empty hide">书架为空</div>
+        </div>
+      </section>
 
-  <!-- 学习（M4 LE） -->
-  <section id="view-learn" class="hide">
-    <div class="card">
-      <h2>卡组</h2>
-      <div>
-        <input id="deckName" placeholder="新卡组名" style="width:200px">
-        <button onclick="createDeck()">创建卡组</button>
-        <span class="msg" id="learnMsg"></span>
-      </div>
-      <table id="deckTable" style="margin-top:10px"><thead><tr><th>卡组</th><th>操作</th></tr></thead><tbody></tbody></table>
-    </div>
-    <div class="card">
-      <h2>今日复习</h2>
-      <div id="dueBox">加载中…</div>
-      <div id="reviewArea" class="hide" style="margin-top:10px">
-        <div style="font-size:18px;font-weight:600" id="cardFront"></div>
-        <div style="margin:8px 0" id="cardBack"></div>
-        <button onclick="gradeCard(0)">忘记</button>
-        <button onclick="gradeCard(1)">困难</button>
-        <button onclick="gradeCard(2)">正确</button>
-        <button onclick="gradeCard(3)">简单</button>
-      </div>
-    </div>
-    <div class="card">
-      <h2>学习统计（近 7 天）</h2>
-      <table id="statsTable"><thead><tr><th>日期</th><th>复习数</th><th>正确数</th></tr></thead><tbody></tbody></table>
-    </div>
-  </section>
+      <!-- 阅读器（BK-3/BK-4） -->
+      <section id="view-reader" class="hide">
+        <div class="page-head">
+          <h1 id="readerTitle">阅读</h1>
+          <div class="desc" id="readerMsg"></div>
+          <div class="page-actions"><button class="btn ghost" onclick="location.hash='#books'">返回书架</button></div>
+        </div>
+        <div id="pdfArea"><iframe id="pdfFrame" title="PDF 阅读"></iframe></div>
+        <div id="epubArea"><div id="epubViewer"></div></div>
+      </section>
 
-  <!-- 文档（M5 DC） -->
-  <section id="view-docs" class="hide">
-    <div class="card">
-      <h2>上传文档（PDF/MD）</h2>
-      <div>
-        <input id="docTitle" placeholder="标题" style="width:200px">
-        <input id="docTags" placeholder="标签（逗号分隔）" style="width:200px">
-        <input type="file" id="docFile" accept=".pdf,.md">
-        <button onclick="uploadDoc()">上传</button>
-        <span class="msg" id="docMsg"></span>
-      </div>
-    </div>
-    <div class="card">
-      <h2>文档库</h2>
-      <div><input id="docQuery" placeholder="检索标题/内容/标签" style="width:260px"> <button onclick="loadDocs()">检索</button></div>
-      <table id="docsTable" style="margin-top:10px"><thead><tr><th>标题</th><th>格式</th><th>标签</th><th>操作</th></tr></thead><tbody></tbody></table>
-      <div id="mdView" class="hide" style="margin-top:10px"><pre id="mdRender" style="white-space:pre-wrap;background:#f9fafb;padding:12px"></pre></div>
-    </div>
-  </section>
+      <!-- 学习（M4 LE） -->
+      <section id="view-learn" class="hide">
+        <div class="page-head">
+          <h1>学习</h1>
+          <div class="desc">卡组管理、SM-2 复习与统计</div>
+        </div>
+        <div class="grid2">
+          <div class="card">
+            <h2>卡组</h2>
+            <div class="form-row">
+              <input id="deckName" placeholder="新卡组名" style="width:200px">
+              <button class="btn" onclick="createDeck()">创建卡组</button>
+              <span class="msg" id="learnMsg"></span>
+            </div>
+            <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th>卡组</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+            <div id="deckEmpty" class="empty hide">暂无卡组</div>
+          </div>
+          <div class="card">
+            <h2>今日复习</h2>
+            <div id="dueBox">加载中…</div>
+            <div id="reviewArea" class="hide" style="margin-top:10px">
+              <div style="font-size:17px;font-weight:600;color:var(--color-ink)" id="cardFront"></div>
+              <div style="margin:8px 0;color:var(--color-ink3)" id="cardBack"></div>
+              <div class="form-row">
+                <button class="btn ghost" onclick="gradeCard(0)">忘记</button>
+                <button class="btn ghost" onclick="gradeCard(1)">困难</button>
+                <button class="btn" onclick="gradeCard(2)">正确</button>
+                <button class="btn ghost" onclick="gradeCard(3)">简单</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h2>学习统计（近 7 天）</h2>
+          <div class="table-wrap"><table id="statsTable"><thead><tr><th>日期</th><th>复习数</th><th>正确数</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
 
-  <!-- 审计查询 -->
-  <section id="view-audit" class="card hide">
-    <h2>审计事件</h2>
-    <table id="auditTable"><thead><tr><th>时间</th><th>类型</th><th>用户</th><th>详情</th></tr></thead><tbody></tbody></table>
-    <button onclick="loadAudit()" style="margin-top:10px">刷新</button>
-    <pre id="auditRaw" class="hide"></pre>
-  </section>
-</main>
+      <!-- 文档（M5 DC） -->
+      <section id="view-docs" class="hide">
+        <div class="page-head">
+          <h1>文档</h1>
+          <div class="desc">PDF/MD 入库、检索与预览</div>
+        </div>
+        <div class="card">
+          <h2>上传文档（PDF/MD）</h2>
+          <div class="form-row">
+            <input id="docTitle" placeholder="标题" style="width:200px">
+            <input id="docTags" placeholder="标签（逗号分隔）" style="width:200px">
+            <input type="file" id="docFile" accept=".pdf,.md">
+            <button class="btn" onclick="uploadDoc()">上传</button>
+            <span class="msg" id="docMsg"></span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>文档库</h2>
+          <div class="form-row" style="margin-bottom:10px">
+            <input id="docQuery" placeholder="检索标题/内容/标签" style="width:260px">
+            <button class="btn ghost" onclick="loadDocs()">检索</button>
+          </div>
+          <div class="table-wrap"><table id="docsTable"><thead><tr><th>标题</th><th>格式</th><th>标签</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="mdView" class="hide" style="margin-top:10px"><pre id="mdRender" class="code" style="white-space:pre-wrap"></pre></div>
+        </div>
+      </section>
+
+      <!-- 审计 -->
+      <section id="view-audit" class="hide">
+        <div class="page-head">
+          <h1>审计</h1>
+          <div class="desc">平台审计事件查询（近 20 条）</div>
+          <div class="page-actions"><button class="btn ghost" onclick="loadAudit()">刷新</button></div>
+        </div>
+        <div class="card">
+          <div class="table-wrap"><table id="auditTable"><thead><tr><th>时间</th><th>类型</th><th>用户</th><th>详情</th></tr></thead><tbody></tbody></table></div>
+          <details class="raw"><summary>原始响应</summary><pre id="auditRaw" class="code hide"></pre></details>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- 照片详情模态 -->
+<div id="modal" class="modal hide" role="dialog" aria-modal="true">
+  <div class="modal-mask" onclick="closeModal()"></div>
+  <div class="modal-panel">
+    <div class="modal-head"><h2 id="modalTitle">照片详情</h2><button class="btn ghost btn-sm" onclick="closeModal()">关闭</button></div>
+    <div id="modalBody" class="modal-body"></div>
+  </div>
+</div>
+
+<div id="toastBox" class="toast-box"></div>
+
 <script>
 const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || "";
 
+/* ===== 框架：视图路由（FP-C104 hash 路由，路由表与既有契约一致）===== */
+const VIEWS = ["login", "home", "audit", "music", "photos", "books", "reader", "learn", "docs"];
 function show(view) {
-  for (const v of ["login", "home", "audit", "music", "photos", "books", "reader", "learn", "docs"]) {
-    $("view-" + v).classList.toggle("hide", v !== view);
+  for (const v of VIEWS) {
+    const el = $("view-" + v);
+    if (el) el.classList.toggle("hide", v !== view);
   }
   document.querySelectorAll("[data-nav]").forEach(a =>
     a.classList.toggle("active", a.getAttribute("href") === "#" + view));
   $("logoutBtn").classList.toggle("hide", !token);
+  document.body.classList.toggle("authed", !!token);
 }
 function route() {
   const h = location.hash || "#home";
@@ -235,13 +452,34 @@ function route() {
   else { show("home"); refresh(); }
 }
 window.addEventListener("hashchange", route);
+window.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
+/* ===== 通用：请求与反馈 ===== */
 async function api(path, opts) {
   const headers = Object.assign({"Content-Type": "application/json"}, opts && opts.headers || {});
   if (token) headers["Authorization"] = "Bearer " + token;
   const resp = await fetch(path, Object.assign({headers}, opts));
   const body = await resp.json().catch(() => ({}));
   return { resp, body };
+}
+function toast(msg, ok = true) {
+  const t = document.createElement("div");
+  t.className = "toast" + (ok ? "" : " err");
+  t.textContent = msg;
+  $("toastBox").appendChild(t);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 3200);
+}
+function openModal() { $("modal").classList.remove("hide"); }
+function closeModal() { $("modal").classList.add("hide"); }
+
+/* ===== 认证（FP-C101）===== */
+function toggleReg() {
+  const toReg = $("regForm").classList.contains("hide");
+  $("regForm").classList.toggle("hide", !toReg);
+  $("loginForm").classList.toggle("hide", toReg);
+  $("regToggle").textContent = toReg ? "已有账号？返回登录" : "没有账号？注册新账号";
+  $("loginMsg").textContent = "";
+  $("regMsg").textContent = "";
 }
 async function login() {
   $("loginMsg").textContent = "";
@@ -257,17 +495,44 @@ async function login() {
     $("loginMsg").textContent = (body.message || "登录失败") + " (HTTP " + resp.status + ")";
   }
 }
+async function register() {
+  $("regMsg").textContent = "";
+  const { resp, body } = await api("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ username: $("regUsername").value, password: $("regPassword").value })
+  });
+  if (resp.ok) {
+    toast("注册成功，请登录");
+    $("username").value = $("regUsername").value;
+    toggleReg();
+  } else {
+    $("regMsg").textContent = (body.message || "注册失败") + " (HTTP " + resp.status + ")";
+  }
+}
 function logout() {
   token = "";
   localStorage.removeItem("hermitix_token");
   show("login");
 }
+
+/* ===== 首页：健康与插件（FP-C102）===== */
+const METRIC_CHIPS = [
+  { check: "vision", key: "photos", label: "图片" },
+  { check: "music", key: "tracks", label: "音乐" },
+  { check: "book", key: "books", label: "书籍" },
+  { check: "docs", key: "documents", label: "文档" },
+  { check: "media", key: "mediaItems", label: "视频" }
+];
 async function refresh() {
   try {
     const { body } = await api("/health");
     const d = body.data || {};
-    $("healthBox").innerHTML = "整体 <span class='" + (d.status === "UP" ? "ok" : "down") + "'>" + d.status +
-      "</span> · readiness <span class='" + (d.readiness === "UP" ? "ok" : "down") + "'>" + d.readiness + "</span>";
+    const up = d.status === "UP";
+    $("healthBox").innerHTML = "整体 <span class='pill big " + (up ? "ok" : "down") + "'>" + d.status +
+      "</span> &nbsp; readiness <span class='" + (d.readiness === "UP" ? "ok" : "down") + "'>" + d.readiness + "</span>";
+    const pill = $("svcStatus");
+    pill.textContent = up ? "服务正常" : "服务异常";
+    pill.className = "pill " + (up ? "ok" : "down");
     const tbody = $("pluginTable").querySelector("tbody");
     tbody.innerHTML = "";
     (d.plugins || []).forEach(p => {
@@ -276,10 +541,25 @@ async function refresh() {
         (p.state === "STARTED" ? "ok" : "down") + "'>" + p.state + "</td>";
       tbody.appendChild(tr);
     });
+    const chips = $("metricChips");
+    chips.innerHTML = "";
+    METRIC_CHIPS.forEach(c => {
+      const m = d.checks && d.checks[c.check] && d.checks[c.check].metrics || {};
+      if (typeof m[c.key] === "number") {
+        const el = document.createElement("div");
+        el.className = "chip";
+        el.innerHTML = "<b>" + m[c.key] + "</b>" + c.label;
+        chips.appendChild(el);
+      }
+    });
   } catch (e) {
     $("healthBox").textContent = "加载失败: " + e;
+    $("svcStatus").textContent = "离线";
+    $("svcStatus").className = "pill down";
   }
 }
+
+/* ===== 审计 ===== */
 async function loadAudit() {
   const { resp, body } = await api("/api/audit/events?page=1&size=20");
   const tbody = $("auditTable").querySelector("tbody");
@@ -289,13 +569,17 @@ async function loadAudit() {
     $("auditRaw").textContent = "加载失败 (HTTP " + resp.status + "): " + JSON.stringify(body);
     return;
   }
-  (body.data && body.data.events || []).forEach(ev => {
+  const events = body.data && body.data.events || [];
+  events.forEach(ev => {
     const tr = document.createElement("tr");
     tr.innerHTML = "<td>" + ev.occurredAt + "</td><td>" + ev.eventType + "</td><td>" +
-      (ev.actorUserId || "-") + "</td><td><pre>" + (ev.detailJson || "{}") + "</pre></td>";
+      (ev.actorUserId || "-") + "</td><td><pre class='pre-in'>" + (ev.detailJson || "{}") + "</pre></td>";
     tbody.appendChild(tr);
   });
+  if (!events.length) tbody.innerHTML = "<tr><td colspan='4' class='empty'>暂无审计事件</td></tr>";
 }
+
+/* ===== 音乐（MU-5）===== */
 async function loadMusic() {
   const { resp, body } = await api("/api/music/tracks?limit=100");
   const tbody = $("musicTable").querySelector("tbody");
@@ -305,7 +589,8 @@ async function loadMusic() {
     return;
   }
   $("musicMsg").textContent = "";
-  (body.data && body.data.items || []).forEach(t => {
+  const items = body.data && body.data.items || [];
+  items.forEach(t => {
     const tr = document.createElement("tr");
     const cells = [t.trackNo || "-", "", t.artistName || "-", t.albumName || "-"];
     for (let i = 0; i < 4; i++) {
@@ -316,12 +601,14 @@ async function loadMusic() {
     }
     const tdOp = document.createElement("td");
     const btn = document.createElement("button");
+    btn.className = "btn btn-sm";
     btn.textContent = "播放";
     btn.onclick = () => playTrack(t.id);
     tdOp.appendChild(btn);
     tr.appendChild(tdOp);
     tbody.appendChild(tr);
   });
+  $("musicEmpty").classList.toggle("hide", items.length > 0);
 }
 async function playTrack(id) {
   const { resp, body } = await api("/api/music/track/" + id + "/stream");
@@ -336,11 +623,18 @@ async function playTrack(id) {
 async function scanMusic() {
   $("musicMsg").textContent = "扫描中…";
   const { resp, body } = await api("/api/music/scan", { method: "POST" });
-  $("musicMsg").textContent = resp.ok
-    ? "扫描完成：新增 " + (body.data && body.data.added || 0) + " / 刷新 " + (body.data && body.data.refreshed || 0)
-    : "扫描失败 (HTTP " + resp.status + ")";
-  if (resp.ok) loadMusic();
+  if (resp.ok) {
+    const added = body.data && body.data.added || 0, refreshed = body.data && body.data.refreshed || 0;
+    $("musicMsg").textContent = "扫描完成：新增 " + added + " / 刷新 " + refreshed;
+    toast("音乐库扫描完成：新增 " + added);
+    loadMusic();
+  } else {
+    $("musicMsg").textContent = "扫描失败 (HTTP " + resp.status + ")";
+    toast("音乐库扫描失败", false);
+  }
 }
+
+/* ===== 图片（VI）===== */
 async function loadDates() {
   const { resp, body } = await api("/api/vision/dates");
   const sel = $("dateSel");
@@ -372,37 +666,39 @@ async function loadPhotos() {
   grid.innerHTML = "";
   if (!resp.ok) { $("photoMsg").textContent = "加载失败 (HTTP " + resp.status + ")"; return; }
   $("photoMsg").textContent = "";
-  (body.data && body.data.items || []).forEach(p => {
+  const items = body.data && body.data.items || [];
+  items.forEach(p => {
     const cell = document.createElement("div");
-    cell.style.cssText = "border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;text-align:center";
+    cell.className = "photo-cell";
     const img = document.createElement("img");
-    img.style.cssText = "width:100%;height:100px;object-fit:cover;cursor:pointer";
     img.alt = p.objectKey;
+    img.onclick = () => showDetail(p.id);
     api("/api/vision/photo/" + p.id + "/thumb").then(({ resp: r2, body: b2 }) => {
       if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
     });
-    img.onclick = () => showDetail(p.id);
     const cap = document.createElement("div");
-    cap.style.cssText = "font-size:12px;padding:4px";
+    cap.className = "cap";
     cap.textContent = (p.takenAt || "").replace("T", " ").slice(0, 16);
+    const ops = document.createElement("div");
+    ops.className = "ops";
     const add = document.createElement("button");
+    add.className = "btn ghost btn-sm";
     add.textContent = "加相册";
-    add.style.cssText = "padding:2px 8px;font-size:12px;margin-bottom:4px";
     add.onclick = () => addToAlbum(p.id);
-    cell.appendChild(img); cell.appendChild(cap); cell.appendChild(add);
+    ops.appendChild(add);
+    cell.appendChild(img); cell.appendChild(cap); cell.appendChild(ops);
     grid.appendChild(cell);
   });
+  $("photoEmpty").classList.toggle("hide", items.length > 0);
 }
 async function showDetail(id) {
   const { resp, body } = await api("/api/vision/photo/" + id);
-  const panel = $("photoDetail");
-  panel.classList.remove("hide");
-  const el = $("detailBody");
+  const el = $("modalBody");
   el.innerHTML = "";
-  if (!resp.ok) { el.textContent = "加载失败 (HTTP " + resp.status + ")"; return; }
+  if (!resp.ok) { el.textContent = "加载失败 (HTTP " + resp.status + ")"; openModal(); return; }
   const d = body.data || {};
   const img = document.createElement("img");
-  img.style.cssText = "max-width:100%;max-height:420px;border-radius:6px;display:block";
+  img.alt = d.photo ? d.photo.objectKey : "";
   api("/api/vision/photo/" + id + "/thumb").then(({ resp: r2, body: b2 }) => {
     if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
   });
@@ -413,13 +709,13 @@ async function showDetail(id) {
   el.appendChild(meta);
   const annos = d.annotations || [];
   const title = document.createElement("div");
-  title.style.cssText = "margin-top:8px;font-weight:600";
+  title.style.cssText = "margin-top:8px;font-weight:600;color:var(--color-ink)";
   title.textContent = "批注（" + annos.length + " 条）";
   el.appendChild(title);
   if (!annos.length) {
     const none = document.createElement("div");
     none.textContent = "暂无批注";
-    none.style.cssText = "color:#94a3b8";
+    none.style.cssText = "color:var(--color-ink3)";
     el.appendChild(none);
   }
   annos.forEach(a => {
@@ -429,6 +725,7 @@ async function showDetail(id) {
     row.textContent = "• " + (a.regionX != null ? "[区域" + pos + "] " : "[整图] ") + a.body;
     el.appendChild(row);
   });
+  openModal();
 }
 async function uploadPhotos(input) {
   const files = Array.from(input.files || []);
@@ -446,43 +743,55 @@ async function uploadPhotos(input) {
     } catch (e) { fail++; }
   }
   $("uploadMsg").textContent = "上传完成：成功 " + ok + " 失败 " + fail;
+  toast("图片上传完成：成功 " + ok + " 失败 " + fail, fail === 0);
   input.value = "";
   loadDates();
 }
 async function scanPhotos() {
   $("photoMsg").textContent = "扫描中…";
   const { resp, body } = await api("/api/vision/scan", { method: "POST" });
-  $("photoMsg").textContent = resp.ok
-    ? "扫描完成：新增 " + (body.data && body.data.added || 0) + " / 刷新 " + (body.data && body.data.refreshed || 0)
-    : "扫描失败 (HTTP " + resp.status + ")";
-  if (resp.ok) loadDates();
+  if (resp.ok) {
+    const added = body.data && body.data.added || 0, refreshed = body.data && body.data.refreshed || 0;
+    $("photoMsg").textContent = "扫描完成：新增 " + added + " / 刷新 " + refreshed;
+    toast("照片库扫描完成：新增 " + added);
+    loadDates();
+  } else {
+    $("photoMsg").textContent = "扫描失败 (HTTP " + resp.status + ")";
+    toast("照片库扫描失败", false);
+  }
 }
 async function loadAlbums() {
   const { resp, body } = await api("/api/vision/albums");
   const sel = $("albumSel");
-  sel.innerHTML = '<option value="">（选择相册）</option>';
+  sel.innerHTML = '<option value="">（选择相册后点「加相册」）</option>';
   const tbody = $("albumTable").querySelector("tbody");
   tbody.innerHTML = "";
   if (!resp.ok) return;
-  (body.data || []).forEach(a => {
+  const albums = body.data || [];
+  albums.forEach(a => {
     const o = document.createElement("option"); o.value = a.id; o.textContent = a.name; sel.appendChild(o);
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + a.name + "</td><td>-</td><td>-</td>";
+    tr.innerHTML = "<td>" + a.name + "</td><td>-</td>";
     tbody.appendChild(tr);
   });
+  if (!albums.length) tbody.innerHTML = "<tr><td colspan='2' class='empty'>暂无相册</td></tr>";
 }
 async function createAlbum() {
   const name = $("albumName").value;
   if (!name) return;
   const { resp } = await api("/api/vision/albums", { method: "POST", body: JSON.stringify({ name }) });
-  if (resp.ok) { $("albumName").value = ""; loadAlbums(); }
+  if (resp.ok) { $("albumName").value = ""; toast("相册已创建：" + name); loadAlbums(); }
+  else toast("创建相册失败", false);
 }
 async function addToAlbum(photoId) {
   const albumId = $("albumSel").value;
-  if (!albumId) { $("photoMsg").textContent = "请先选择相册"; return; }
+  if (!albumId) { $("photoMsg").textContent = "请先选择相册"; toast("请先选择相册", false); return; }
   const { resp } = await api("/api/vision/albums/" + albumId + "/photos", { method: "POST", body: JSON.stringify({ photoId }) });
-  $("photoMsg").textContent = resp.ok ? "已加入相册" : "加入失败 (HTTP " + resp.status + ")";
+  if (resp.ok) { $("photoMsg").textContent = "已加入相册"; toast("已加入相册"); }
+  else { $("photoMsg").textContent = "加入失败 (HTTP " + resp.status + ")"; toast("加入相册失败", false); }
 }
+
+/* ===== 书籍（BK）===== */
 let currentBook = null;
 async function loadShelf() {
   const q = $("bookQuery") ? $("bookQuery").value : "";
@@ -490,11 +799,13 @@ async function loadShelf() {
   const tbody = $("shelfTable").querySelector("tbody");
   tbody.innerHTML = "";
   if (!resp.ok) return;
-  (body.data && body.data.items || []).forEach(b => {
+  const items = body.data && body.data.items || [];
+  items.forEach(b => {
     const tr = document.createElement("tr");
     tr.innerHTML = "<td>" + b.title + "</td><td>" + (b.author || "-") + "</td><td>" + b.format.toUpperCase() + "</td><td class='prog' data-id='" + b.id + "'>…</td>";
     const td = document.createElement("td");
     const btn = document.createElement("button");
+    btn.className = "btn btn-sm";
     btn.textContent = "阅读";
     btn.onclick = () => openReader(b);
     td.appendChild(btn);
@@ -506,6 +817,7 @@ async function loadShelf() {
       cell.textContent = pc > 0 ? pc + "%" : "未读";
     });
   });
+  $("shelfEmpty").classList.toggle("hide", items.length > 0);
 }
 async function uploadBook() {
   const fileInput = $("bookFile");
@@ -519,6 +831,7 @@ async function uploadBook() {
     "&author=" + encodeURIComponent($("bookAuthor").value || "") + "&format=" + fmt,
     { method: "POST", body: buf, headers: { "Content-Type": "application/octet-stream" } });
   $("bookMsg").textContent = resp.ok ? "入库成功" : (body.message || "上传失败") + " (HTTP " + resp.status + ")";
+  toast(resp.ok ? "书籍入库成功：" + title : "书籍上传失败", resp.ok);
   if (resp.ok) { fileInput.value = ""; loadShelf(); }
 }
 async function openReader(b) {
@@ -544,7 +857,7 @@ let epubBook = null;
 function renderEpub(url, cfi, percent) {
   if (!window.ePub) {
     const s = document.createElement("script");
-    s.src = "epub.min.js";
+    s.src = "/console/epub.min.js";
     s.onload = () => renderEpub(url, cfi, percent);
     document.head.appendChild(s);
     return;
@@ -566,6 +879,8 @@ function reportProgress(position, percent) {
     method: "PUT", body: JSON.stringify({ position: String(position), percent: percent })
   });
 }
+
+/* ===== 学习（LE）===== */
 let learnDecks = [];
 let dueCards = [];
 let dueIndex = 0;
@@ -580,12 +895,19 @@ async function loadLearn() {
     tr.innerHTML = "<td>" + d.name + "</td>";
     const td = document.createElement("td");
     const del = document.createElement("button");
+    del.className = "btn danger btn-sm";
     del.textContent = "删除";
-    del.onclick = async () => { await api("/api/learn/decks/" + d.id, { method: "DELETE" }); loadLearn(); };
+    del.onclick = async () => {
+      if (!confirm("确认删除卡组「" + d.name + "」？其下卡片将一并删除。")) return;
+      await api("/api/learn/decks/" + d.id, { method: "DELETE" });
+      toast("卡组已删除：" + d.name);
+      loadLearn();
+    };
     td.appendChild(del);
     tr.appendChild(td);
     tbody.appendChild(tr);
   });
+  $("deckEmpty").classList.toggle("hide", learnDecks.length > 0);
   const { resp: r2, body: b2 } = await api("/api/learn/review");
   dueCards = r2.ok ? (b2.data && b2.data.items || []) : [];
   dueIndex = 0;
@@ -594,16 +916,20 @@ async function loadLearn() {
   const { resp: r3, body: b3 } = await api("/api/learn/stats?days=7");
   const st = $("statsTable").querySelector("tbody");
   st.innerHTML = "";
-  if (r3.ok) (b3.data && b3.data.items || []).forEach(row => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + row.day + "</td><td>" + row.reviews + "</td><td>" + row.correct + "</td>";
-    st.appendChild(tr);
-  });
+  if (r3.ok) {
+    const rows = b3.data && b3.data.items || [];
+    rows.forEach(row => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td>" + row.day + "</td><td>" + row.reviews + "</td><td>" + row.correct + "</td>";
+      st.appendChild(tr);
+    });
+    if (!rows.length) st.innerHTML = "<tr><td colspan='3' class='empty'>近 7 天暂无学习记录</td></tr>";
+  }
 }
 function nextDueCard() {
   if (dueIndex >= dueCards.length) {
     $("reviewArea").classList.add("hide");
-    $("dueBox").textContent = "到期卡片：0 张（全部完成）";
+    $("dueBox").textContent = dueCards.length ? "到期卡片：0 张（全部完成）" : "到期卡片：0 张";
     return;
   }
   const card = dueCards[dueIndex];
@@ -619,7 +945,6 @@ async function gradeCard(grade) {
     method: "POST", body: JSON.stringify({ grade }) });
   if (resp.ok) {
     dueIndex++; revealBack = false;
-    $("readerMsg") && 0;
     nextDueCard();
     $("dueBox").textContent = "剩余 " + (dueCards.length - dueIndex) + " 张 · 下次间隔 " + body.data.intervalDays + " 天";
   }
@@ -628,8 +953,11 @@ async function createDeck() {
   const name = $("deckName").value;
   if (!name) return;
   const { resp } = await api("/api/learn/decks", { method: "POST", body: JSON.stringify({ name }) });
-  if (resp.ok) { $("deckName").value = ""; loadLearn(); }
+  if (resp.ok) { $("deckName").value = ""; toast("卡组已创建：" + name); loadLearn(); }
+  else toast("创建卡组失败", false);
 }
+
+/* ===== 文档（DC）===== */
 async function loadDocs() {
   const q = $("docQuery").value;
   const { resp, body } = await api("/api/docs?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
@@ -637,17 +965,20 @@ async function loadDocs() {
   tbody.innerHTML = "";
   if (!resp.ok) return;
   $("mdView").classList.add("hide");
-  (body.data && body.data.items || []).forEach(d => {
+  const items = body.data && body.data.items || [];
+  items.forEach(d => {
     const tr = document.createElement("tr");
     tr.innerHTML = "<td>" + d.title + "</td><td>" + d.format.toUpperCase() + "</td><td>" + (d.tags || []).join(" / ") + "</td>";
     const td = document.createElement("td");
     const btn = document.createElement("button");
+    btn.className = "btn btn-sm";
     btn.textContent = d.format === "pdf" ? "预览" : "阅读";
     btn.onclick = () => previewDoc(d);
     td.appendChild(btn);
     tr.appendChild(td);
     tbody.appendChild(tr);
   });
+  if (!items.length) tbody.innerHTML = "<tr><td colspan='4' class='empty'>暂无文档</td></tr>";
 }
 async function uploadDoc() {
   const fileInput = $("docFile");
@@ -660,6 +991,7 @@ async function uploadDoc() {
     "&tags=" + encodeURIComponent($("docTags").value || "") + "&format=" + fmt,
     { method: "POST", body: buf, headers: { "Content-Type": "application/octet-stream" } });
   $("docMsg").textContent = resp.ok ? "入库成功" : (body.message || "上传失败") + " (HTTP " + resp.status + ")";
+  toast(resp.ok ? "文档入库成功：" + title : "文档上传失败", resp.ok);
   if (resp.ok) { fileInput.value = ""; loadDocs(); }
 }
 async function previewDoc(d) {
@@ -672,6 +1004,7 @@ async function previewDoc(d) {
     if (window.marked) { $("mdRender").innerHTML = marked.parse(b2.data && b2.data.text || ""); } else { $("mdRender").textContent = b2.data && b2.data.text || ""; }
   }
 }
+
 route();
 </script>
 </body>

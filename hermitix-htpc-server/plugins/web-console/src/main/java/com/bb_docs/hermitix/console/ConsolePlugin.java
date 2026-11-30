@@ -12,8 +12,9 @@ import java.util.Map;
 /**
  * CP-10 web-console-plugin（P2-05）：平台控制台（纯静态单文件 SPA）。
  *
- * <p>路由：GET /console → 302 跳 /console/；GET /console/ 与 GET /console/{path}
- * 均回 index.html（SPA 回退，FP-C104——前端 hash 路由无需服务端路径感知）。
+ * <p>路由：GET /console → 等价出页面（HttpResponse SPI 无 headers()，302 Location 不可表达）；
+ * GET /console/ 与 GET /console/{path}：命中 {@link ConsoleResources#ASSETS} 白名单的脚本资产
+ * 按 text/javascript 直出，其余一律回 index.html（SPA 回退，FP-C104——前端 hash 路由无需服务端路径感知）。
  * 会话保持走 localStorage + Bearer（FP-C101），页面内直连既有 /api/*。
  */
 public final class ConsolePlugin implements Plugin {
@@ -41,13 +42,19 @@ public final class ConsolePlugin implements Plugin {
             return;
         }
 
-        // HttpResponse SPI 无 headers()（302 Location 不可表达）→ /console 直接出页面（等价语义）
         ctx.router().get("/console", exchange -> serveIndex(exchange, index));
         ctx.router().get("/console/", exchange -> serveIndex(exchange, index));
-        ctx.router().get("/console/{path}", exchange -> serveIndex(exchange, index));
+        ctx.router().get("/console/{path}", exchange -> {
+            byte[] asset = ConsoleResources.asset(exchange.request().pathVar("path"));
+            if (asset != null) {
+                exchange.response().raw(200, "text/javascript; charset=utf-8", asset);
+                return;
+            }
+            serveIndex(exchange, index);
+        });
     }
 
-    /** SPA 回退：任意 /console/{path} 统一回 index.html（FP-C104）。 */
+    /** SPA 回退：白名单外任意 /console/{path} 统一回 index.html（FP-C104）。 */
     private static void serveIndex(HttpExchange exchange, byte[] index) {
         exchange.response().raw(200, "text/html; charset=utf-8", index);
     }
