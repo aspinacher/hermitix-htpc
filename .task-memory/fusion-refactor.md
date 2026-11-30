@@ -464,3 +464,19 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **已定位未修（P1 架构债，登记不变）**：readAllBytes 全缓冲落点=VisionEndpoints:672 原图导出/StorageService:320 readRange（无 Range 头时整文件）/静态资源四处（小文件可接受）；流式化需扩展 server-api HttpResponse.raw（仅收 byte[]）=公共 API 变更，不在「保持约定不变」范围。
 - **方法论**：①全局基础设施限额与业务声明限额必须互证（aggregator/上传上限是经典失配点，单侧看都「合理」）；②无 Maven 时的验证链=JDK 直编译（shaded jar 作 classpath）+最小 pipeline 行为探针红绿，可替代构建级验证到「编译+行为」双证据强度；③服务端 Java 文件路径归属注意：~/.jdks 是 IDE 下载 JDK 位置（jdk-25.0.5+8 在此而非 Program Files）。
 - **机校**：本地 184 笔（b2f4d36 后）/HEAD 19db328；本回填笔后 185 笔，直推 gitee 后齐平。
+
+## 第 13 轮：server-host/Lobby/Auth 高风险面精读（D39-D45，commit 21715a1）
+
+承接 D38，逐文件精读 `RouterImpl`、`LobbySyncService`、`LobbyCatalogService`、相关 mapper 接口/XML 与 `AuthServiceImpl` Remember Me 链。先用 SQL 原文区分全局目录（`games.user_id IS NULL`、`sync_journal.user_id=0`）与租户私有数据，再修实现；未把全局共享设计误判为跨租户泄漏。代码提交=15 文件 +234/-58。
+
+- **D39（路由级中间件洋葱顺序相反）**：路由级倒序包裹形成「先注册先执行」，与全局链及注释「后注册先执行」相反；改正序包裹并删除无消费方的 `Route.pattern`/正则编译死代码。新增双中间件顺序回归，精确断言 `m2-before→m1-before→handler→m1-after→m2-after`；RouterImplTest 8/8。
+- **D40（全量 games 快照漏请求者私有游戏）**：SQL 取证证实 `selectAdminList` 仅查 `user_id IS NULL`，不是跨租户泄漏，但快照漏 own games；新增 `selectSnapshotVisible`，返回全局目录+请求者私有条目，排除其他租户。
+- **D41（game_tag 删除/复活与版本失效）**：原客户端 LWW 会跳过同版本删除/复活，已存在关联只 insert 不 update，且 XML 缺 `GameTagMapper.update`；按 04 §5 改服务端单调版本，insert=1、后续=existing+1，补 update SQL，journal 版本与实际落库版本一致。
+- **D42（游标语义失效）**：增量 pull 汇总五域却完全忽略 cursor，全量游标又只取 games；接入 `selectChanges(userId,afterCursor,limit)`（`id>cursor`、私有+全局事件、id ASC 单页）与 `selectLatestCursor`（全实体 journal MAX），空增量不再重放旧事件。
+- **D43（目录更新重复 INSERT）**：`LobbyCatalogService.updateGame` 调 `insertGlobal` 致主键冲突；补 `GameMapper.updateGlobal` XML（限定全局目录、version+1）并改调用，保留字段回退约定。
+- **D44（game_tag 跨租户关联写入）**：写关联前校验 game 只能是全局或本人私有、tag 必须属于当前用户；外部 tag/外部私有 game 均拒绝。
+- **D45（Remember Me 并发落败者仍签发会话）**：`SELECT→DELETE` 窗口内两个请求可同读一行，原删除不查影响行数；改 `selector+validator_hash` 原子删除，0 行即 401，不签发轮换令牌。动态代理确定性模拟删除落败，修复前新回归失败、修复后 RememberMeTest 4/4。
+- **真假红证据**：Lobby 五个新 H2+DataAccess+真实 mapper XML 回归在修复前形成 4 断言失败+1 主键冲突，分别复现 D40-D44；修复后 LobbySyncServiceTest 10/10。Router 与 Remember Me 新回归同样先红后绿，排除恒绿测试。
+- **完整验证**：本机原无 mvn/wrapper，Maven 3.9.11 解到被忽略的服务端 `.tmp`，以 JDK 25 跑真实 reactor；Auth 修复前完整 reactor 已成功，最终代码态再次全量执行=19 模块 `BUILD SUCCESS`、36.225s。`git diff --check` 通过。
+- **剩余风险**：新 Lobby 回归以 H2 为主，未另起真实 MySQL 做 SQL/并发集成验证；game_tag 仍为读取后递增，未宣称解决所有数据库并发一致性；Auth 其他多步写仍受既有 DataAccess 会话模型限制，本轮只闭合 D45；上传 `readAllBytes` 全缓冲 P1 架构债不变。
+- **机校**：本地 186 笔（b2f4d36 后）/HEAD 21715a1；本回填笔后 187 笔，直推 gitee 后齐平。
