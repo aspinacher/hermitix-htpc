@@ -57,16 +57,18 @@ impl UiShell {
             .build();
 
         // —— HeaderBar（header64）——
+        // 必须设为窗口 titlebar：GTK4 在 Windows 上默认绘制 CSD 标题栏，
+        // 若把 HeaderBar 作为内容塞进根 Box 会与之叠加成「双标题栏」。
         let header = gtk4::HeaderBar::new();
         header.add_css_class("hermitix-header");
         let title = Label::new(Some("Hermitix"));
         title.add_css_class("hermitix-title");
         header.set_title_widget(Some(&title));
+        window.set_titlebar(Some(&header));
 
-        // —— 根纵向容器：header / body(横) / statusbar ——
+        // —— 根纵向容器：body(横) / statusbar（标题栏在窗口层，不占内容行）——
         let root = gtk4::Box::new(Orientation::Vertical, 0);
         root.add_css_class("hermitix-root");
-        root.append(&header);
 
         let body = gtk4::Box::new(Orientation::Horizontal, 0);
 

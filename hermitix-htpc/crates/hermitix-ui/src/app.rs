@@ -64,6 +64,17 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     let stack = shell.stack.clone();
     let window = shell.window.clone();
     let app = app.clone();
+    // 标题栏结构回归：自定义 HeaderBar 必须挂窗口层，内容区不得再出现第二条。
+    assert!(window.titlebar().is_some(), "标题栏未挂到窗口层");
+    let root = window
+        .child()
+        .and_downcast::<gtk4::Box>()
+        .expect("内容根应为 Box");
+    assert_eq!(
+        root.observe_children().n_items(),
+        2,
+        "内容区应仅含 body + statusbar（双标题栏回归）"
+    );
     window.connect_map(move |_| {
         for id in [
             HOME_ID, VIDEO_ID, PHOTOS_ID, MUSIC_ID, BOOKS_ID, GAMES_ID, HOME_ID,
