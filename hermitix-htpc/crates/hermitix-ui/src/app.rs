@@ -1,12 +1,13 @@
 //! Application 装配（05-前端实现详设 §9.1）。
 //!
 //! 选型 #1：`gtk::Application::new(Some(APP_ID), Default::default())`；
-//! 选型 #2：adw 仅两用——本文件用第①用（StyleManager 强制明暗），设置窗
-//! PreferencesWindow 归设置批次。单例锁（core::single_instance + 47850 唤醒
-//! 通道）随 hermitix-core 批次接入，本骨架不做实例互斥。
+//! 选型 #2：adw 仅两用——ThemeController 驱动 StyleManager 明暗，外观设置由
+//! preferences::PreferencesWindow 承载。单例锁（core::single_instance + 47850
+//! 唤醒通道）随 hermitix-core 批次接入，本骨架不做实例互斥。
 
 use gtk4::prelude::*;
 use gtk4::Application;
+use libadwaita::prelude::ComboRowExt;
 
 use crate::error::UiError;
 use crate::pages::{BOOKS_ID, GAMES_ID, HOME_ID, MUSIC_ID, PHOTOS_ID, VIDEO_ID};
@@ -17,13 +18,12 @@ pub const APP_ID: &str = "cn.hermitix.app";
 /// 构建 Application 并进入主循环（lib::run 的唯一组装点）。
 pub fn launch() -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
-    // 选型 #2 ①：强制 Dark，保证设置类控件与自绘 CSS 同色系。
-    libadwaita::StyleManager::default().set_color_scheme(libadwaita::ColorScheme::ForceDark);
 
     let app = Application::new(Some(APP_ID), Default::default());
-    app.connect_activate(|app| {
-        crate::theme::install(1.0);
-        let shell = crate::shell::UiShell::build(app);
+    let themes = crate::theme::ThemeController::new();
+    app.connect_activate(move |app| {
+        themes.apply(crate::theme::Appearance::default());
+        let shell = crate::shell::UiShell::build(app, themes.clone());
         shell.show_home();
         attach_actions(app);
         // 钩子须先于 present 注册：GTK4 的 map 信号在首帧呈现时发出。
@@ -36,6 +36,7 @@ pub fn launch() -> Result<gtk4::glib::ExitCode, UiError> {
 /// 应用动作：退出（Ctrl+Q）与关于。
 fn attach_actions(app: &Application) {
     app.set_accels_for_action("app.quit", &["<Ctrl>Q"]);
+    app.set_accels_for_action("win.preferences", &["<Ctrl>comma"]);
     let app_for_quit = app.clone();
     let quit = gtk4::gio::SimpleAction::new("quit", None);
     quit.connect_activate(move |_, _| app_for_quit.quit());
@@ -63,6 +64,8 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     }
     let stack = shell.stack.clone();
     let window = shell.window.clone();
+    let themes = shell.theme.clone();
+    let preferences_slot = shell.preferences.clone();
     let app = app.clone();
     // 标题栏结构回归：自定义 HeaderBar 必须挂窗口层，内容区不得再出现第二条。
     assert!(window.titlebar().is_some(), "标题栏未挂到窗口层");
@@ -93,7 +96,27 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             Some(BOOKS_ID),
             "win.navigate action 未切页"
         );
-        println!("smoke-ok: 六页遍历 + 导航 action 校验通过，自退");
+        // 外观设置回归：动作打开窗口，三主题与四档字号均实时写回共享控制器。
+        gtk4::gio::prelude::ActionGroupExt::activate_action(&window, "preferences", None);
+        let preferences = preferences_slot
+            .borrow()
+            .clone()
+            .expect("win.preferences 应构建设置窗");
+        assert!(preferences.window.is_visible(), "设置窗未呈现");
+        for (index, theme) in crate::theme::Theme::ALL.into_iter().enumerate() {
+            preferences.theme_row.set_selected(index as u32);
+            assert_eq!(themes.current().theme, theme, "主题选择未实时生效");
+        }
+        for (index, font_scale) in crate::theme::FontScale::ALL.into_iter().enumerate() {
+            preferences.font_scale_row.set_selected(index as u32);
+            assert_eq!(
+                themes.current().font_scale,
+                font_scale,
+                "字号选择未实时生效"
+            );
+        }
+        preferences.window.close();
+        println!("smoke-ok: 六页导航 + 设置动作 + 三主题四档字号校验通过，自退");
         app.quit();
     });
 }

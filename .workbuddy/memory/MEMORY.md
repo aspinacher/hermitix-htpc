@@ -8,6 +8,7 @@
 - 目录名一律四字中文（docs/ 全树零例外）；五域词汇=视频/图片/音乐/书籍/游戏（crate 名仅代码层）。
 - 幽灵完成防范：一切「完成」以 git show+工作区 ls/wc 双核验为准；成员写盘用 heredoc（单引号分隔符）+纯 ASCII 文件名+逐文件 wc 自验。
 - 指认纪律：先按内容 grep 双核验再落盘。
+- 交接纪律：每个可独立验证/交付的最小任务完成后立即交交接文档（七要素）；未达可交付状态不提前生成。
 - C 盘临时目录禁令：全域禁 std::env::temp_dir()/裸 tempfile::tempdir()，走 hermitix-core::tmp 政策目录；.cargo [env] 钉 TMPDIR/TEMP/TMP→workspace target/tmp（D36 起 relative=true 相对解析，换机自愈；只赋值不建目录）；违规即 panic。
 - 门禁：check_docs.py+audit_trace.py；xtask conflicts（11 条）；各 crate fmt/clippy/测试四门禁。
 - s15 口径：md 数据行 split('|') 恰 13 段；server_ref 只收纯 `Xxx.java:数字-数字`；diff 行节标题须字面 `## 差异明细`。R-ref 门禁只校验 .md 引用；docs 间引用用仓内相对路径。
@@ -21,7 +22,7 @@
 - 跨域 DELETE 收口（D31 修订）：net Host 信封 JSON 失败一律落 classify_status(status)（Decode 只能来自传输层、可发生于 5xx）；四域 client 删 Decode=>Ok(None) 分支、settle_delete 唯一收口；media 为 Raw 信封保留原分支。
 - 属主隔离口径（第 14 轮 SEC 批）：vision 相册非属主 403/缺失 404；music/book 契约无 403→统一「不可见=404」；music 可见性经 music_track.user_id EXISTS 派生（artist/album 无 user_id 全局共享）；book 进度读写前置可见性校验、upload dedup 按属主作用域。
 
-## 进度基线（2026-11-30）
+## 进度基线（2026-12-01）
 - 批次序 M1 net/M2 lobby/M3 media/M4 vision/M5 learn/M6 music/M7 book；七域精读审计+打磨轮全收官（测试数详档案）。
 - xtask/app（D32-D35）、scripts/CI（D36-D37）打磨轮收官；s15 契约门禁 2/2 PASS，learn/files/book 已入 s15 DOMAINS。
 - server 审计：D38 聚合上限 16MB→128MB；D39-D45 修中间件、Lobby 同步/归属、目录更新与 Remember Me 轮换；Maven 19 模块绿。
@@ -30,7 +31,7 @@
 - 存储治理已交付（06-存储治理方案.md+清理工作空间.sh；节奏 T0→T1→T2 观察期后二次确认）。
 
 ## 剩项/待裁
-- GTK4 初始工程已交付（2562055）：hermitix-ui 五模块（theme/app/shell/pages/error）+app 接线；gtk4 0.11 必须配 libadwaita 0.9（0.7 触发 links=gtk-4 冲突）；APP_ID 待裁、smoke 钩子待裁、Light/Ocean+PreferencesWindow+UiMsg 接线后置；阅读/语音真实现注入+翻页三种输入面+媒体键映射仍后置。W4+ rusqlite 重写批。
+- GTK4 初始工程/布局重设已交付；gtk4 0.11 必须配 libadwaita 0.9。Light/Ocean+PreferencesWindow 本批已验证（仅进程内状态）；per-profile 持久化、UiMsg、阅读/语音真实现、翻页三输入面与媒体键仍后置；APP_ID/smoke 钩子待裁。W4+ rusqlite 重写批。
 - 契约缺口待裁：媒体收藏/取消转码/PIN 校验三件；reader 排版四旋钮 vs 05 面板口径；cards/decks 本地读口无 user 过滤（D-BOO-01 同族）；addAlbumPhoto gallery 可见性。
 - 合法待裁：Q1/Q2/Q9、EV 采购/时间戳、mDNS 终签。
 - 内存治理剩项：P0 用户侧（.wslconfig 8G cap/Docker 限额/logs TTL/WB 升级）；P1 仓内（ws 命令通道限界/vision 上传流式）。

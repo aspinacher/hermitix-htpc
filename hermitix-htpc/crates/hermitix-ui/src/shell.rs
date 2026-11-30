@@ -12,11 +12,17 @@
 //!   单一收口保证 active 态与页面切换一致。
 //! - Content 用 ScrolledWindow 承载 Stack：小窗口/窄宽下内容可滚，不被压扁。
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gtk4::prelude::*;
 use gtk4::{
     gio::SimpleAction, Align, ApplicationWindow, Button, Entry, Label, Orientation, PolicyType,
     ScrolledWindow, Stack, StackTransitionType,
 };
+
+use crate::preferences::PreferencesWindow;
+use crate::theme::ThemeController;
 
 /// 域宿主（§1：域 HeaderBar 槽 + NavStack 槽 + 域状态浮层槽；壳持有不销毁）。
 ///
@@ -63,13 +69,15 @@ fn select_view(stack: &Stack, buttons: &[(String, Button)], id: &str) {
 pub struct UiShell {
     pub window: ApplicationWindow,
     pub stack: Stack,
+    pub(crate) theme: ThemeController,
+    pub(crate) preferences: Rc<RefCell<Option<PreferencesWindow>>>,
     status_label: Label,
     nav_buttons: Vec<(&'static str, Button)>,
 }
 
 impl UiShell {
-    /// 构建壳层并装配全部占位域页面（pages 工厂注入）。
-    pub fn build(app: &gtk4::Application) -> UiShell {
+    /// 构建壳层并装配全部占位域页面（pages 工厂与共享主题控制器注入）。
+    pub fn build(app: &gtk4::Application, theme: ThemeController) -> UiShell {
         let window = ApplicationWindow::builder()
             .application(app)
             .title("Hermitix")
@@ -115,6 +123,8 @@ impl UiShell {
         let shell = UiShell {
             window,
             stack,
+            theme,
+            preferences: Rc::new(RefCell::new(None)),
             status_label,
             nav_buttons,
         };
@@ -169,13 +179,40 @@ impl UiShell {
         let connection = Label::new(Some("服务已连接"));
         connection.add_css_class("hermitix-status");
         header.pack_end(&connection);
-        let settings = Button::with_label("设置");
+        let settings = Button::builder()
+            .label("设置")
+            .action_name("win.preferences")
+            .build();
         settings.add_css_class("hermitix-btn-ghost");
-        let settings_status = shell.status_label.clone();
-        settings.connect_clicked(move |_| {
-            settings_status.set_text("设置面板（PreferencesWindow）随设置批次接入");
-        });
         header.pack_end(&settings);
+
+        // 外观设置与导航同属窗口动作：按钮、快捷键、冒烟测试共用唯一入口。
+        let preferences_action = SimpleAction::new("preferences", None);
+        let window_for_preferences = shell.window.clone();
+        let theme_for_preferences = shell.theme.clone();
+        let preferences_slot = shell.preferences.clone();
+        let preferences_status = shell.status_label.clone();
+        preferences_action.connect_activate(move |_, _| {
+            if preferences_slot.borrow().is_none() {
+                let status = preferences_status.clone();
+                let preferences = PreferencesWindow::build(
+                    &window_for_preferences,
+                    &theme_for_preferences,
+                    move |appearance| {
+                        status.set_text(&format!(
+                            "外观已更新：{} · 字号 {}",
+                            appearance.theme.label(),
+                            appearance.font_scale.label()
+                        ));
+                    },
+                );
+                *preferences_slot.borrow_mut() = Some(preferences);
+            }
+            if let Some(preferences) = preferences_slot.borrow().as_ref() {
+                preferences.present();
+            }
+        });
+        shell.window.add_action(&preferences_action);
         shell.window.set_titlebar(Some(&header));
 
         // —— body：可收起 NavRail + 可滚动 Content ——

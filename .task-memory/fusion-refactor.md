@@ -26,6 +26,7 @@
 - [ ] 技术选型至少给出 1 个被否决备选及理由
 - [ ] 排期含人力假设与关键路径，标注【待确认】处不编造
 - [ ] 交付方案写入仓库 docs/ 并 present_files
+- [ ] 2026-12-01 新增：每完成一个可独立验证或交付的最小任务，立即提供交接文档（目标/范围/改动与决策/验证及结果/限制风险/未完成事项/接手上下文）；未达到可交付状态时说明原因且不提前生成。
 
 ## 发现与决策
 
@@ -494,3 +495,18 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **第 14 轮全量验证**：vision 39/39、music 11/11、book 6/6；19 模块 reactor `clean test` BUILD SUCCESS 44s（JDK25+Maven 3.9.11）；check_docs 56 文档/107 卡/0 违规 PASS；audit_trace 107 卡/A-W 流/54 端点定义 33 引用/P0 48 P1 44/0 问题 PASS；`git diff --check`（默认规则+cr-at-eol 口径）通过。
 - **机校**：b2f4d36 后 193 笔（代码 HEAD 5965d40）；本回填笔后 194 笔直推 gitee。
 - **遗留**：music/book 端点级回归 H2 基座未上真实 MySQL；`addAlbumPhoto` gallery 可见性待裁；readAllBytes P1 不变；`.workbuddy/memory-monitor/` 按约未入库。
+
+### [2026-12-01 01:40] GTK 外观批步骤1：三主题与字号状态控制
+- 做了什么：theme.rs 改为 Theme/FontScale/Appearance 封闭状态模型，落 Dark/Light/Ocean 三 Palette 与四档字号；ThemeController 复用单 CssProvider。
+- 结果：`cargo test --offline -p hermitix-ui --lib` 12/12 通过；首跑 app.rs 缺 ComboRowExt 导入编译失败，补入后复测绿。
+- 发现/决策：05 §5.1 为色值唯一事实源；本批只持进程内状态，不宣称 per-profile 持久化。交接文档=`docs/交付方案/总体方案/交接记录/主题状态.md`。GUI 设置窗验证未做，不归本步完成。
+
+### [2026-12-01 01:46] GTK 外观批步骤2：外观 PreferencesWindow
+- 做了什么：新增 preferences.rs；设置按钮统一 win.preferences 动作并注册 Ctrl+,；主题/字号 ComboRow 实时回写 ThemeController 与状态栏；设置窗 hide-on-close 复用。
+- 结果：`cargo build --offline -p hermitix-app` 成功；`HERMITIX_UI_SMOKE=1 ./target/debug/hermitix-app.exe` exit 0，输出六页导航+设置动作+三主题四档字号校验通过，stderr 无 GTK 告警。
+- 发现/决策：按钮/快捷键/冒烟共用动作入口；回调只改自身维度防引用环；不宣称持久化。交接文档=`docs/交付方案/总体方案/交接记录/设置窗口.md`。全量门禁另步复跑。
+
+### [2026-12-01 01:50] GTK 外观批步骤3：统一质量验证
+- 做了什么：复跑 fmt/clippy/UI 单测/xtask/workspace check/GUI smoke/文档双门禁/diff check。
+- 结果：fmt clean；clippy 0 告警；UI 12/12；xtask 11/11；workspace 13 成员 all-targets check 成功；GUI exit 0 无告警；check_docs 58 篇/107 卡/0 违规；audit_trace 0 问题；diff check PASS。
+- 发现/决策：本批是全 workspace 编译检查+UI 定向测试，未宣称全域测试；`.workbuddy/memory-monitor/` 继续不纳入。交接文档=`docs/交付方案/总体方案/交接记录/验证结果.md`。提交推送未完成，不宣称远程交付。

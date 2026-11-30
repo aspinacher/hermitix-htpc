@@ -9,14 +9,15 @@
 //!
 //! 扩展入口：
 //! - 新增域页面：`pages.rs` 增加工厂函数 + `shell.rs` NavRail 注册一项。
-//! - 主题调节：`theme.rs` 令牌表为单一事实源（三主题 Dark/Light/Ocean，本骨架
-//!   先落 Dark 默认；font_scale 经 CSS 生成时乘法缩放全字号档）。
+//! - 主题调节：`theme.rs` 令牌表为单一事实源（Dark/Light/Ocean 三主题）；
+//!   `preferences.rs` 提供外观设置窗，font_scale 经 CSS 生成时乘法缩放全字号档。
 //! - 域消息通道：`glib::spawn_future_local` 消费 `async_channel::unbounded<UiMsg>`
 //!   （§9.3，依赖已在 INFRA_REGISTRY_OK 白名单，按批次激活）。
 
 pub mod app;
 pub mod error;
 pub mod pages;
+pub mod preferences;
 pub mod shell;
 pub mod theme;
 
