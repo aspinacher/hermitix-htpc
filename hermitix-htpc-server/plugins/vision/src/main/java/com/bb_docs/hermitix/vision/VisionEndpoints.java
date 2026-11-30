@@ -716,9 +716,18 @@ final class VisionEndpoints {
     }
 
     private static void albumPhotos(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "album id");
-        e.response().json(200, c.data().mapper(AlbumMapper.class).listPhotos(id));
+        AlbumMapper mapper = c.data().mapper(AlbumMapper.class);
+        com.bb_docs.hermitix.vision.model.Album album = mapper.findById(id);
+        if (album == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在: " + id);
+        }
+        if (!userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "仅相册所有者可查看");
+        }
+        e.response().json(200, mapper.listPhotos(id));
     }
 
     private static void addAlbumPhoto(HttpExchange e, Ctx c) {
