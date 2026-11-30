@@ -18,21 +18,20 @@
 - 契约基线=服务端实测 54 端点；mDNS=`_hermitix._tcp.local._`；net::download 全域唯一下载；端口 47850。
 - 渠道=编译期常量+运行期 experiments；MSI/AppInstaller 分发，便携 ZIP 被否、ZIP 仅备份。
 - WS=tokio-tungstenite；音频互斥=后到者胜+降级共享+退出恢复无爆音；presign JSON 900s；media_mark push-only、unknown entity 永驻 pending；history=limit(50) 域内双轨。
-- 跨域 DELETE 收口（D31 修订）：net Host 信封任何 JSON 失败（含 204 空体）一律落 classify_status(status)，**Decode 只能来自传输层（状态码不可见、可发生于 5xx）**；四域（music/learn/book/vision）client 删 `Err(Decode)=>Ok(None)` 分支，`settle_delete` 唯一收口（Ok(Null)+`Internal("（HTTP 204）")`→Ok(None)，其余含 Decode 透传真错误）；media 为 Raw 信封（Decode 恒在 2xx 分支内）保留原分支。
+- 跨域 DELETE 收口（D31 修订）：net Host 信封 JSON 失败一律落 classify_status(status)（Decode 只能来自传输层、可发生于 5xx）；四域 client 删 Decode=>Ok(None) 分支、settle_delete 唯一收口；media 为 Raw 信封保留原分支。
+- 属主隔离口径（第 14 轮 SEC 批）：vision 相册非属主 403/缺失 404；music/book 契约无 403→统一「不可见=404」；music 可见性经 music_track.user_id EXISTS 派生（artist/album 无 user_id 全局共享）；book 进度读写前置可见性校验、upload dedup 按属主作用域。
 
 ## 进度基线（2026-11-30）
-- 批次序 M1 net/M2 lobby/M3 media/M4 vision/M5 learn/M6 music/M7 book。
-- 精读审计收官测试数：net 93/lobby 123/core 10/media 138/vision 133/learn 109/music 87/book 99（均含 smoke）。
-- music 打磨轮收官（66e7cc4）：D27-D31（presign TTL/LRC/offset/outbox/DELETE 假成功收敛，settle_delete 收口+红态闭环）；media 注释补域别提示。至此七域收官。
-- xtask/app 打磨轮收官（c385853 D32-D34+9237996 D35）：D32 app learn 特性漏接；D33 scanner ruleB 假红→禁令标记豁免+真树自证；D34 xtask 自测入 CI+选择标志归位；D35 R8 白名单按成员名收紧+注释行不判。xtask 32 测试绿；conflicts 11-11 维持。
-- s15 契约门禁 2/2 PASS；learn/files/book 已入 s15 DOMAINS。
-- scripts/CI 配置面审计轮收官（bd659a0 D36；23a5d64 D37 数字钉同族清除）：[env] 三变量绝对钉→relative=true（本机解析值探针实证不变）；DEFAULT_TOOLCHAIN 失实注记订正；ci.yml docs-gate 现状注订正；release.yml 补记 create-release/post-release-smoke 两 job 归 PKG-02/03；[alias] 补 test。全门禁绿。
-- git：本地 188 笔/代码 HEAD 21715a1（D39-D45）+回填与限额订正两笔/与 gitee 齐平。
-- server 审计：D38 聚合上限 16MB→128MB；D39-D45 修中间件、Lobby 同步/归属、目录更新与 Remember Me 轮换；Maven 19 模块绿。H2 未测 MySQL；并发边界与 readAllBytes P1 债见档案。
+- 批次序 M1 net/M2 lobby/M3 media/M4 vision/M5 learn/M6 music/M7 book；七域精读审计+打磨轮全收官（测试数详档案）。
+- xtask/app（D32-D35）、scripts/CI（D36-D37）打磨轮收官；s15 契约门禁 2/2 PASS，learn/files/book 已入 s15 DOMAINS。
+- server 审计：D38 聚合上限 16MB→128MB；D39-D45 修中间件、Lobby 同步/归属、目录更新与 Remember Me 轮换；Maven 19 模块绿。
+- 第 14 轮交接续跑收官：SEC-01 bc3b231（vision albumPhotos 非属主 403+行尾归一单 hunk）/SEC-02+03 b011aa6（music Visible mapper 族+六读口+歌单三写 404）/SEC-04+06 5965d40（book 读隔离+进度前置校验+dedup 属主作用域）；红绿证据齐；19 模块 reactor BUILD SUCCESS 44s；双文档门禁 PASS。
+- git：本地 194 笔（b2f4d36 后）/代码 HEAD 5965d40+回填笔/与 gitee 齐平 0/0。
 - 存储治理已交付（06-存储治理方案.md+清理工作空间.sh；节奏 T0→T1→T2 观察期后二次确认）。
 
 ## 剩项/待裁
 - GTK app 层后置（阅读/语音真实现注入+翻页三种输入面+媒体键映射）；W4+ rusqlite 重写批。
-- 契约缺口待裁：媒体收藏/取消转码/PIN 校验三件；reader 排版四旋钮 vs 05 面板口径；cards/decks 本地读口无 user 过滤（D-BOO-01 同族）。
+- 契约缺口待裁：媒体收藏/取消转码/PIN 校验三件；reader 排版四旋钮 vs 05 面板口径；cards/decks 本地读口无 user 过滤（D-BOO-01 同族）；addAlbumPhoto gallery 可见性。
 - 合法待裁：Q1/Q2/Q9、EV 采购/时间戳、mDNS 终签。
 - 内存治理剩项：P0 用户侧（.wslconfig 8G cap/Docker 限额/logs TTL/WB 升级）；P1 仓内（ws 命令通道限界/vision 上传流式）。
+- 技术债：music/book 端点级回归 H2 基座未上真实 MySQL；上传 readAllBytes 全缓冲 P1（需 server-api raw API 变更）。

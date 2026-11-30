@@ -481,11 +481,16 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **剩余风险**：新 Lobby 回归以 H2 为主，未另起真实 MySQL 做 SQL/并发集成验证；game_tag 仍为读取后递增，未宣称解决所有数据库并发一致性；Auth 其他多步写仍受既有 DataAccess 会话模型限制，本轮只闭合 D45；上传 `readAllBytes` 全缓冲 P1 架构债不变。
 - **机校**：本地 186 笔（b2f4d36 后）/代码 HEAD 21715a1；回填与 MEMORY 3000 字限额订正两笔后 188 笔，直推 gitee 后齐平。
 
-## 第 14 轮：vision/music/book 属主隔离（进行中）
+## 第 14 轮：server SEC-01~04/06 属主隔离修复批（收官）
 
 - **盘点结论**：确认 SEC-01~04、SEC-06 仍是当前源码缺陷；SEC-05 重复入队/一次删同曲目全部行与 SEC-07 客户端回收站均按后续裁决不改。vision `albumPhotos` 未取 Principal、未验相册属主；`addAlbumPhoto` 只验照片存在，未验其 gallery 对操作者可见，构成同族关联写旁路。相册为创建者私有，非属主响应沿用相邻接口 403，不机械改 404。
 - **music 判据**：`music_artist/music_album` 无 user_id 且按名全局复用，不能虚构属主列；请求者可见性必须经 `music_track.user_id` 的 EXISTS/JOIN 推导。浏览、track 检索、stream、收藏新增与歌单加曲共用同一曲目归属判据；歌单删/加/删曲先验 playlist.userId。扫描内部 `findByKeys/findByName/refresh` 保持全局语义。
 - **book 判据**：shelf/findById/read/upload dedup 全部按当前 Principal.userId 限定；progress GET/PUT 也必须先验证书本归属，否则可对任意 bookId 写进度。保留 findByKey/count 等内部用途语义。
 - **基线**：JDK25 + 项目内 Maven 3.9.11 实跑 `VisionAlbumTest,MusicFavoritesPlaylistTest,BookShelfProgressTest`，2+1+3=6 项（模块汇总 2/1/3）全绿，5 模块 reactor BUILD SUCCESS，4.320s。工作区仅有既有未跟踪 `.workbuddy/memory-monitor/`。
-- **当前状态**：任务 #17 已完成；#18 进行中。按 vision→music→book 垂直切片执行一项一红一绿，最后跑完整 19 模块 reactor、双文档门禁、diff check、回填并提交推送。
+- **当前状态**：已收官——vision→music→book 垂直切片四项全部红绿闭环提交，19 模块全量 reactor+双文档门禁+diff check 通过，回填并直推 gitee。
 - **SEC-01 已提交（bc3b231，2026-11-30）**：`albumPhotos` 补 `VisionGuard.userIdOf` + `AlbumMapper.findById`（缺失 404）+ 属主比对（非属主 403，沿用同域相邻接口口径）；新增真实 H2 端点级回归 `VisionAlbumOwnershipTest`（非属主 403+属主 200）与测试基建 `VisionTestAuthService/VisionTestExchange/VisionTestRouter` 三件。行尾归一实证：全仓 350 Java blob 中仅本文件为 CRLF（1d6ca74 于 2026-11-24 整文件改写带入），按交接文档裁决恢复原 CRLF blob 后差异压缩为单 hunk（+9/-1）；`git diff --cached --check` 对 CRLF 增行天然报 CR 尾随空白，改以默认规则+`cr-at-eol` 核验真实尾随空白通过（新测试文件纯 LF 通过原始核验）。门禁：定向测试 1/1 绿；vision 插件全套 39 测试绿 BUILD SUCCESS。遗留待裁：`addAlbumPhoto` 是否校验 photo 所在 gallery 可见性。
+- **SEC-02+03 已提交（b011aa6，2026-11-30）**：SEC-02 读隔离=Visible mapper 方法族（ArtistMapper.findAllVisible/AlbumMapper.findByArtistVisible·findByAlbumVisible/TrackMapper.searchVisible·findByIdVisible，EXISTS 经 music_track.user_id 派生）+ 端点六读口替换（artists/albumsOfArtist/tracksOfAlbum/listTracks/stream/addFavorite）；SEC-03 写隔离=歌单三写（增删曲/更名/删表）前置 findById+userId 非属主 404。口径裁决：music 契约错误码表无 403（仅 401/400/404）→「不可见=404」统一，与 vision 403 并存系契约差异非不一致（交接 §4「不机械套用」）；D-MUS-03 重复入队/一次删全语义保留。红态：MusicOwnershipTest 5/5 FAILURE（Expected ApiException to be thrown/计数泄漏 1vs2，其中两处系测试自报矛盾、订正测试侧后实现确认无误）→ 绿；music 11/11 绿。
+- **SEC-04+06 已提交（5965d40，2026-11-30）**：SEC-04=shelf/getBook/read 走 findByIdVisible/searchVisible(userId,...)、progress GET/PUT 前置可见性校验（书不可见 404，堵任意 bookId 写进度）；SEC-06=upload dedup mapper.search(title,50,0)→searchVisible(userId,title,50,0)，异地同名不再命中 409、同属主近似 dedup 仍 CONFLICT（setUp 预插 u1 自有书触发验证）。红态：BookOwnershipTest 3/3 FAILURE（书架泄漏 1vs2/任意写进度无异常/异地 dedup 409）→ 绿；book 6/6 绿。
+- **第 14 轮全量验证**：vision 39/39、music 11/11、book 6/6；19 模块 reactor `clean test` BUILD SUCCESS 44s（JDK25+Maven 3.9.11）；check_docs 56 文档/107 卡/0 违规 PASS；audit_trace 107 卡/A-W 流/54 端点定义 33 引用/P0 48 P1 44/0 问题 PASS；`git diff --check`（默认规则+cr-at-eol 口径）通过。
+- **机校**：b2f4d36 后 193 笔（代码 HEAD 5965d40）；本回填笔后 194 笔直推 gitee。
+- **遗留**：music/book 端点级回归 H2 基座未上真实 MySQL；`addAlbumPhoto` gallery 可见性待裁；readAllBytes P1 不变；`.workbuddy/memory-monitor/` 按约未入库。
