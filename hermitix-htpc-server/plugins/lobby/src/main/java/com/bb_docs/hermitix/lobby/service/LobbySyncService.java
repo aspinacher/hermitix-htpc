@@ -32,8 +32,8 @@ import java.util.Set;
  *
  * <p>S1 修复：
  * <ul>
- *   <li><b>L-4 租户隔离</b>：journal 一律写 user_id，pull 只返回请求者自己的条目——
- *       mapper 的 snapshot 查询全部带 {@code user_id = #{userId}} 条件，杜绝跨用户数据泄漏；</li>
+ *   <li><b>L-4 租户隔离</b>：journal 一律写 user_id；pull 返回请求者私有数据及 user_id=0
+ *       的全局目录事件，games 快照同时包含全局目录与请求者私有条目，不混入其他租户数据；</li>
  *   <li><b>L-10 未知实体显式拒绝</b>：push 遇到未知 entity 直接抛错并回报 rejects，
  *       不再静默落到默认分支丢弃数据。</li>
  * </ul>
@@ -106,7 +106,7 @@ public final class LobbySyncService {
             case "game" -> applyGame(userId, entityId, version, payload, deleted, force);
             case "favorite" -> applyFavorite(userId, entityId, version, payload, deleted, force);
             case "tag" -> applyTag(userId, entityId, version, payload, deleted, force);
-            case "game_tag" -> applyGameTag(userId, entityId, version, payload, deleted, force);
+            case "game_tag" -> applyGameTag(userId, entityId, payload, deleted);
             case "emulator_profile" -> applyEmulatorProfile(userId, entityId, version, payload, deleted, force);
             default -> throw new IllegalArgumentException("unknown entity: " + entity);
         }
@@ -184,7 +184,7 @@ public final class LobbySyncService {
         journal(userId, "tag", id, deleted ? "delete" : "upsert", version, p);
     }
 
-    private void applyGameTag(long userId, String compositeId, long version, JsonNode p, boolean deleted, boolean force) {
+    private void applyGameTag(long userId, String compositeId, JsonNode p, boolean deleted) {
         // 复合主键 gameId:tagId
         String gameId = p.path("game_id").asText(null);
         String tagId = p.path("tag_id").asText(null);
@@ -196,15 +196,21 @@ public final class LobbySyncService {
             gameId = compositeId.substring(0, idx);
             tagId = compositeId.substring(idx + 1);
         }
+        GameRow game = data.mapper(GameMapper.class).selectById(gameId);
+        TagRow tag = data.mapper(TagMapper.class).selectByIdAndUser(tagId, userId);
+        if (game == null || (game.userId() != null && game.userId() != userId) || tag == null) {
+            throw new IllegalArgumentException("game_tag 归属校验失败");
+        }
         GameTagMapper mapper = data.mapper(GameTagMapper.class);
         GameTagRow existing = mapper.select(gameId, tagId);
-        if (existing != null && !force && existing.version() >= version) {
-            return;
-        }
+        long appliedVersion = existing == null ? 1L : existing.version() + 1L;
         if (existing == null) {
             mapper.insert(gameId, tagId, deleted);
+        } else {
+            // 04 §5：关联实体采用服务端单调版本；相同客户端版本的删除与复活也必须应用。
+            mapper.update(gameId, tagId, appliedVersion, deleted);
         }
-        journal(userId, "game_tag", gameId + ":" + tagId, deleted ? "delete" : "upsert", version, p);
+        journal(userId, "game_tag", gameId + ":" + tagId, deleted ? "delete" : "upsert", appliedVersion, p);
     }
 
     private void applyEmulatorProfile(long userId, String id, long version, JsonNode p, boolean deleted, boolean force) {
@@ -251,7 +257,7 @@ public final class LobbySyncService {
         SyncJournalMapper journal = data.mapper(SyncJournalMapper.class);
         Map<String, List<?>> entities = new LinkedHashMap<>();
         if (cursor <= 0) {
-            entities.put("games", data.mapper(GameMapper.class).selectAdminList(null, limit));
+            entities.put("games", data.mapper(GameMapper.class).selectSnapshotVisible(userId, limit));
             entities.put("favorites", data.mapper(FavoriteMapper.class).selectSnapshotByUser(userId, limit));
             entities.put("tags", data.mapper(TagMapper.class).selectSnapshotByUser(userId, limit));
             entities.put("game_tags", data.mapper(GameTagMapper.class).selectSnapshotByTagUser(userId, limit));
@@ -260,13 +266,8 @@ public final class LobbySyncService {
             entities.put("changes", new ArrayList<JournalRow>());
             return new PullResult(entities, latestCursor(journal, userId));
         }
-        // 增量：journal 变更（已按 user_id 过滤）
-        List<JournalRow> rows = new ArrayList<>();
-        rows.addAll(journal.selectSnapshotGames(userId, limit));
-        rows.addAll(journal.selectSnapshotFavorites(userId, limit));
-        rows.addAll(journal.selectSnapshotTags(userId, limit));
-        rows.addAll(journal.selectSnapshotGameTags(userId, limit));
-        rows.addAll(journal.selectSnapshotEmulatorProfiles(userId, limit));
+        // 增量：游标之后、按 id 升序的单页 journal；全局目录事件（0）对所有租户可见。
+        List<JournalRow> rows = journal.selectChanges(userId, cursor, limit);
         long max = cursor;
         for (JournalRow row : rows) {
             max = Math.max(max, row.id());
@@ -276,8 +277,7 @@ public final class LobbySyncService {
     }
 
     private long latestCursor(SyncJournalMapper journal, long userId) {
-        List<JournalRow> rows = journal.selectSnapshotGames(userId, 1);
-        return rows.isEmpty() ? 0L : rows.get(0).id();
+        return journal.selectLatestCursor(userId);
     }
 
     /** rating 读取（payload 缺省时回落已有值；null 安全）。 */

@@ -490,7 +490,10 @@ public final class AuthServiceImpl implements AuthService {
         if (!TokenHash.matchesHex(row.validatorHash(), TokenHash.sha256Hex(validator))) {
             throw ApiException.unauthorized("remember 令牌校验失败");
         }
-        data.mapper(RememberTokenMapper.class).deleteBySelector(selector);
+        int consumed = data.mapper(RememberTokenMapper.class).deleteBySelector(selector, row.validatorHash());
+        if (consumed == 0) {
+            throw ApiException.unauthorized("remember 令牌已被使用（单次轮换）");
+        }
         String rotated = issueRemember(row.userId());
         UserRow user = data.mapper(UserMapper.class).selectById(row.userId());
         if (user == null || !"enabled".equalsIgnoreCase(user.getStatus())) {

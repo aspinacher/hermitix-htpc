@@ -35,6 +35,9 @@ public interface GameMapper {
 
     List<GameRow> selectAdminList(@Param("like") String like, @Param("limit") int limit);
 
+    /** 同步快照：管理员全局目录 + 请求者自己的游戏，不包含其他租户私有条目。 */
+    List<GameRow> selectSnapshotVisible(@Param("userId") long userId, @Param("limit") int limit);
+
     // 返回 long：与 XML resultType="long" 对齐（避免 MyBatis 代理 Long→Integer CCE）
     long countById(@Param("id") String id);
 }

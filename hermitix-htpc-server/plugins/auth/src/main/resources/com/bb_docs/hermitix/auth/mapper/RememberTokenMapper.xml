@@ -14,7 +14,7 @@
   </select>
 
   <delete id="deleteBySelector">
-    DELETE FROM remember_tokens WHERE selector = #{selector}
+    DELETE FROM remember_tokens WHERE selector = #{selector} AND validator_hash = #{validatorHash}
   </delete>
 
   <delete id="deleteByUserId">

@@ -4,10 +4,14 @@ import com.bb_docs.hermitix.auth.mapper.RememberTokenMapper;
 import com.bb_docs.hermitix.server.api.http.ApiException;
 import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.security.Principal;
+import com.bb_docs.hermitix.server.api.spi.DataAccess;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -72,5 +76,44 @@ class RememberMeTest {
         String tampered = remember.substring(0, colon) + ":ffffffffffffffffffffffffffffffff";
         ApiException failure = assertThrows(ApiException.class, () -> auth.autoLogin(tampered));
         assertEquals(ErrorCode.UNAUTHORIZED, failure.code());
+    }
+
+    @Test
+    @DisplayName("并发消费竞争失败即拒，不得重复签发登录令牌")
+    void concurrentConsumeLoserIsRejected() {
+        String remember = auth.issueRemember(1L);
+        AuthServiceImpl losingRace = new AuthServiceImpl(dataAccessLosingRememberDelete(), AuthTestSupport.config(), null);
+
+        ApiException failure = assertThrows(ApiException.class, () -> losingRace.autoLogin(remember));
+        assertEquals(ErrorCode.UNAUTHORIZED, failure.code());
+        String selector = remember.substring(0, remember.indexOf(':'));
+        assertNotNull(data.mapper(RememberTokenMapper.class).selectBySelector(selector),
+                "未赢得原子删除的请求不得破坏实际令牌行");
+    }
+
+    /** 让已读到的 remember 行在 DELETE 时返回 0，确定性复现并发单次消费竞争。 */
+    private DataAccess dataAccessLosingRememberDelete() {
+        return (DataAccess) Proxy.newProxyInstance(
+                DataAccess.class.getClassLoader(), new Class<?>[] {DataAccess.class}, (proxy, method, args) -> {
+                    if ("mapper".equals(method.getName()) && args[0] == RememberTokenMapper.class) {
+                        RememberTokenMapper delegate = data.mapper(RememberTokenMapper.class);
+                        return Proxy.newProxyInstance(RememberTokenMapper.class.getClassLoader(),
+                                new Class<?>[] {RememberTokenMapper.class}, (mapperProxy, mapperMethod, mapperArgs) -> {
+                                    if ("deleteBySelector".equals(mapperMethod.getName())) {
+                                        return 0;
+                                    }
+                                    return invokeUnwrapped(delegate, mapperMethod, mapperArgs);
+                                });
+                    }
+                    return invokeUnwrapped(data, method, args);
+                });
+    }
+
+    private static Object invokeUnwrapped(Object target, java.lang.reflect.Method method, Object[] args) throws Throwable {
+        try {
+            return method.invoke(target, args);
+        } catch (InvocationTargetException failure) {
+            throw failure.getCause();
+        }
     }
 }

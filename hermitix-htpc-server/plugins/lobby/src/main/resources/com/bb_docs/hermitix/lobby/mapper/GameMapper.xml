@@ -22,6 +22,11 @@
     </where>
     ORDER BY updated_at DESC LIMIT #{limit}
   </select>
+  <select id="selectSnapshotVisible" resultType="com.bb_docs.hermitix.lobby.model.GameRow">
+    SELECT id, user_id AS userId, title, normalized_title AS normalizedTitle, summary, release_date AS releaseDate, cover_url AS coverUrl, rating, version, deleted, updated_at AS updatedAt FROM hermitix_lobby.games
+    WHERE user_id = #{userId} OR user_id IS NULL
+    ORDER BY updated_at DESC LIMIT #{limit}
+  </select>
   <select id="countById" resultType="long">
     SELECT COUNT(1) FROM hermitix_lobby.games WHERE id = #{id}
   </select>
@@ -33,6 +38,13 @@
     INSERT INTO hermitix_lobby.games (id, user_id, title, normalized_title, summary, release_date, cover_url, rating, version, deleted, updated_at)
     VALUES (#{id}, NULL, #{title}, #{normalizedTitle}, #{summary}, #{releaseDate}, #{coverUrl}, #{rating}, #{version}, #{deleted}, #{updatedAt})
   </insert>
+  <update id="updateGlobal">
+    UPDATE hermitix_lobby.games
+    SET title = #{title}, normalized_title = #{normalizedTitle}, summary = #{summary},
+        release_date = #{releaseDate}, cover_url = #{coverUrl}, rating = #{rating},
+        version = version + 1, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE id = #{id} AND user_id IS NULL
+  </update>
   <update id="updateUserGame" parameterType="com.bb_docs.hermitix.lobby.model.GameRow">
     UPDATE hermitix_lobby.games
     SET title = #{title}, normalized_title = #{normalizedTitle}, summary = #{summary},

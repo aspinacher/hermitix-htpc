@@ -10,6 +10,11 @@
     INSERT INTO hermitix_lobby.game_tags (game_id, tag_id, version, deleted, updated_at)
     VALUES (#{gameId}, #{tagId}, 1, #{deleted}, CURRENT_TIMESTAMP(6))
   </insert>
+  <update id="update">
+    UPDATE hermitix_lobby.game_tags
+    SET version = #{version}, deleted = #{deleted}, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE game_id = #{gameId} AND tag_id = #{tagId}
+  </update>
   <select id="selectSnapshotByTagUser" resultType="com.bb_docs.hermitix.lobby.model.GameTagRow">
     SELECT gt.game_id, gt.tag_id, gt.version, gt.deleted, gt.updated_at
     FROM hermitix_lobby.game_tags gt

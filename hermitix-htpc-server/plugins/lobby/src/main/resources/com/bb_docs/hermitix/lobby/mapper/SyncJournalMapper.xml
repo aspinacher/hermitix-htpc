@@ -8,6 +8,15 @@
     VALUES (#{userId}, #{entity}, #{entityId}, #{op}, #{version},
       #{payload, typeHandler=com.bb_docs.hermitix.lobby.mapper.JsonTextTypeHandler}, CURRENT_TIMESTAMP(6))
   </insert>
+  <select id="selectChanges" resultType="com.bb_docs.hermitix.lobby.model.JournalRow">
+    SELECT id, user_id AS userId, entity, entity_id AS entityId, op, version, payload, updated_at AS updatedAt FROM hermitix_lobby.sync_journal
+    WHERE id > #{afterCursor} AND (user_id = #{userId} OR user_id = 0)
+    ORDER BY id ASC LIMIT #{limit}
+  </select>
+  <select id="selectLatestCursor" resultType="long">
+    SELECT COALESCE(MAX(id), 0) FROM hermitix_lobby.sync_journal
+    WHERE user_id = #{userId} OR user_id = 0
+  </select>
   <select id="selectSnapshotGames" resultType="com.bb_docs.hermitix.lobby.model.JournalRow">
     SELECT id, user_id AS userId, entity, entity_id AS entityId, op, version, payload, updated_at AS updatedAt FROM hermitix_lobby.sync_journal
     WHERE user_id = #{userId} AND entity = 'game' ORDER BY id DESC LIMIT #{limit}

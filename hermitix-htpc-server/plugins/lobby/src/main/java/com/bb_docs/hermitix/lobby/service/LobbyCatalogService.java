@@ -61,7 +61,8 @@ public final class LobbyCatalogService {
                 body.get("cover_url") != null ? str(body.get("cover_url")) : existing.coverUrl(),
                 body.get("rating") instanceof Number n ? n.doubleValue() : existing.rating(),
                 existing.version() + 1, existing.deleted(), Instant.now());
-        mapper.insertGlobal(row);
+        mapper.updateGlobal(id, row.title(), row.normalizedTitle(), row.summary(), row.releaseDate(),
+                row.coverUrl(), row.rating());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("status", "updated");
         out.put("id", id);

@@ -13,7 +13,8 @@ public interface RememberTokenMapper {
 
     RememberRow selectBySelector(@Param("selector") String selector);
 
-    int deleteBySelector(@Param("selector") String selector);
+    /** 原子消费指定 selector+validator；并发轮换时仅一个请求能返回 1。 */
+    int deleteBySelector(@Param("selector") String selector, @Param("validatorHash") String validatorHash);
 
     int deleteByUserId(@Param("userId") long userId);
 }

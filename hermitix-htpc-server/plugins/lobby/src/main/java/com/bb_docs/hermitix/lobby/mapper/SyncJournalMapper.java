@@ -20,6 +20,9 @@ public interface SyncJournalMapper {
                                    @Param("afterCursor") long afterCursor,
                                    @Param("limit") int limit);
 
+    /** 全量快照游标：所有实体域与全局目录事件的最大 journal id；无事件时为 0。 */
+    long selectLatestCursor(@Param("userId") long userId);
+
     List<JournalRow> selectSnapshotGames(@Param("userId") long userId, @Param("limit") int limit);
 
     List<JournalRow> selectSnapshotFavorites(@Param("userId") long userId, @Param("limit") int limit);
