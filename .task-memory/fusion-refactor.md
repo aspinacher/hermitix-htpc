@@ -480,3 +480,12 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **完整验证**：本机原无 mvn/wrapper，Maven 3.9.11 解到被忽略的服务端 `.tmp`，以 JDK 25 跑真实 reactor；Auth 修复前完整 reactor 已成功，最终代码态再次全量执行=19 模块 `BUILD SUCCESS`、36.225s。`git diff --check` 通过。
 - **剩余风险**：新 Lobby 回归以 H2 为主，未另起真实 MySQL 做 SQL/并发集成验证；game_tag 仍为读取后递增，未宣称解决所有数据库并发一致性；Auth 其他多步写仍受既有 DataAccess 会话模型限制，本轮只闭合 D45；上传 `readAllBytes` 全缓冲 P1 架构债不变。
 - **机校**：本地 186 笔（b2f4d36 后）/代码 HEAD 21715a1；回填与 MEMORY 3000 字限额订正两笔后 188 笔，直推 gitee 后齐平。
+
+## 第 14 轮：vision/music/book 属主隔离（进行中）
+
+- **盘点结论**：确认 SEC-01~04、SEC-06 仍是当前源码缺陷；SEC-05 重复入队/一次删同曲目全部行与 SEC-07 客户端回收站均按后续裁决不改。vision `albumPhotos` 未取 Principal、未验相册属主；`addAlbumPhoto` 只验照片存在，未验其 gallery 对操作者可见，构成同族关联写旁路。相册为创建者私有，非属主响应沿用相邻接口 403，不机械改 404。
+- **music 判据**：`music_artist/music_album` 无 user_id 且按名全局复用，不能虚构属主列；请求者可见性必须经 `music_track.user_id` 的 EXISTS/JOIN 推导。浏览、track 检索、stream、收藏新增与歌单加曲共用同一曲目归属判据；歌单删/加/删曲先验 playlist.userId。扫描内部 `findByKeys/findByName/refresh` 保持全局语义。
+- **book 判据**：shelf/findById/read/upload dedup 全部按当前 Principal.userId 限定；progress GET/PUT 也必须先验证书本归属，否则可对任意 bookId 写进度。保留 findByKey/count 等内部用途语义。
+- **基线**：JDK25 + 项目内 Maven 3.9.11 实跑 `VisionAlbumTest,MusicFavoritesPlaylistTest,BookShelfProgressTest`，2+1+3=6 项（模块汇总 2/1/3）全绿，5 模块 reactor BUILD SUCCESS，4.320s。工作区仅有既有未跟踪 `.workbuddy/memory-monitor/`。
+- **当前状态**：任务 #17 已完成；#18 进行中。按 vision→music→book 垂直切片执行一项一红一绿，最后跑完整 19 模块 reactor、双文档门禁、diff check、回填并提交推送。
+- **SEC-01 已提交（bc3b231，2026-11-30）**：`albumPhotos` 补 `VisionGuard.userIdOf` + `AlbumMapper.findById`（缺失 404）+ 属主比对（非属主 403，沿用同域相邻接口口径）；新增真实 H2 端点级回归 `VisionAlbumOwnershipTest`（非属主 403+属主 200）与测试基建 `VisionTestAuthService/VisionTestExchange/VisionTestRouter` 三件。行尾归一实证：全仓 350 Java blob 中仅本文件为 CRLF（1d6ca74 于 2026-11-24 整文件改写带入），按交接文档裁决恢复原 CRLF blob 后差异压缩为单 hunk（+9/-1）；`git diff --cached --check` 对 CRLF 增行天然报 CR 尾随空白，改以默认规则+`cr-at-eol` 核验真实尾随空白通过（新测试文件纯 LF 通过原始核验）。门禁：定向测试 1/1 绿；vision 插件全套 39 测试绿 BUILD SUCCESS。遗留待裁：`addAlbumPhoto` 是否校验 photo 所在 gallery 可见性。
