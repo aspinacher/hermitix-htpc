@@ -10,104 +10,21 @@ use std::rc::Rc;
 use gtk4::gdk;
 use gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION;
 
-/// 应用主题（顺序即设置窗 ComboRow 的选择索引）。
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub enum Theme {
-    #[default]
-    Dark,
-    Light,
-    Ocean,
-}
+pub use hermitix_core::config::{Appearance, FontScale, Theme};
 
-impl Theme {
-    pub const ALL: [Self; 3] = [Self::Dark, Self::Light, Self::Ocean];
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Dark => "深色",
-            Self::Light => "浅色",
-            Self::Ocean => "海洋",
-        }
-    }
-
-    pub const fn palette(self) -> Palette {
-        match self {
-            Self::Dark => DARK_PALETTE,
-            Self::Light => LIGHT_PALETTE,
-            Self::Ocean => OCEAN_PALETTE,
-        }
-    }
-
-    pub const fn from_index(index: u32) -> Self {
-        match index {
-            1 => Self::Light,
-            2 => Self::Ocean,
-            _ => Self::Dark,
-        }
-    }
-
-    fn color_scheme(self) -> libadwaita::ColorScheme {
-        match self {
-            Self::Dark | Self::Ocean => libadwaita::ColorScheme::ForceDark,
-            Self::Light => libadwaita::ColorScheme::ForceLight,
-        }
+/// Theme 到设计色板的 UI 映射；DTO 与持久化词表统一由 core 持有。
+pub const fn palette(theme: Theme) -> Palette {
+    match theme {
+        Theme::Dark => DARK_PALETTE,
+        Theme::Light => LIGHT_PALETTE,
+        Theme::Ocean => OCEAN_PALETTE,
     }
 }
 
-/// 四档全局字号（05 §5.1；grandpa Profile 默认 Large 由后续配置批次注入）。
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub enum FontScale {
-    Small,
-    #[default]
-    Normal,
-    Large,
-    ExtraLarge,
-}
-
-impl FontScale {
-    pub const ALL: [Self; 4] = [Self::Small, Self::Normal, Self::Large, Self::ExtraLarge];
-
-    pub const fn value(self) -> f32 {
-        match self {
-            Self::Small => 0.9,
-            Self::Normal => 1.0,
-            Self::Large => 1.25,
-            Self::ExtraLarge => 1.5,
-        }
-    }
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Small => "90%",
-            Self::Normal => "100%",
-            Self::Large => "125%",
-            Self::ExtraLarge => "150%",
-        }
-    }
-
-    pub const fn from_index(index: u32) -> Self {
-        match index {
-            0 => Self::Small,
-            2 => Self::Large,
-            3 => Self::ExtraLarge,
-            _ => Self::Normal,
-        }
-    }
-}
-
-/// 当前外观状态；本批仅在进程内持有，per-profile 持久化归后续设置配置批次。
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub struct Appearance {
-    pub theme: Theme,
-    pub font_scale: FontScale,
-}
-
-impl Appearance {
-    pub const fn from_selection(theme_index: u32, font_scale_index: u32) -> Self {
-        Self {
-            theme: Theme::from_index(theme_index),
-            font_scale: FontScale::from_index(font_scale_index),
-        }
+fn color_scheme(theme: Theme) -> libadwaita::ColorScheme {
+    match theme {
+        Theme::Dark | Theme::Ocean => libadwaita::ColorScheme::ForceDark,
+        Theme::Light => libadwaita::ColorScheme::ForceLight,
     }
 }
 
@@ -236,21 +153,21 @@ pub fn css(appearance: Appearance) -> String {
          listbox.hermitix-list row:selected {{ background-color: {sel}; }}\n\
          /* 焦点环（§5.1 焦点行：2px primary 常显，COM-10 Must 基线） */\n\
          .hermitix-nav-item:focus, button:focus, entry:focus {{ box-shadow: 0 0 0 2px {primary}; }}\n",
-        bg = appearance.theme.palette().bg,
-        pane = appearance.theme.palette().pane,
-        surface = appearance.theme.palette().surface,
-        surface_hover = appearance.theme.palette().surface_hover,
-        sel = appearance.theme.palette().sel,
-        border = appearance.theme.palette().border,
-        ink = appearance.theme.palette().ink,
-        ink2 = appearance.theme.palette().ink2,
-        ink3 = appearance.theme.palette().ink3,
-        accent_soft = appearance.theme.palette().accent_soft,
+        bg = palette(appearance.theme).bg,
+        pane = palette(appearance.theme).pane,
+        surface = palette(appearance.theme).surface,
+        surface_hover = palette(appearance.theme).surface_hover,
+        sel = palette(appearance.theme).sel,
+        border = palette(appearance.theme).border,
+        ink = palette(appearance.theme).ink,
+        ink2 = palette(appearance.theme).ink2,
+        ink3 = palette(appearance.theme).ink3,
+        accent_soft = palette(appearance.theme).accent_soft,
         anno = ANNO,
         success = SUCCESS,
         warning = WARNING,
         error = ERROR,
-        primary = appearance.theme.palette().primary,
+        primary = palette(appearance.theme).primary,
         caption = scale(11.0),
         label = scale(13.0),
         body = scale(15.0),
@@ -291,7 +208,7 @@ impl ThemeController {
                 self.installed.set(true);
             }
         }
-        libadwaita::StyleManager::default().set_color_scheme(appearance.theme.color_scheme());
+        libadwaita::StyleManager::default().set_color_scheme(color_scheme(appearance.theme));
         *self.appearance.borrow_mut() = appearance;
     }
 
@@ -313,7 +230,7 @@ mod tests {
     #[test]
     fn css_contains_every_theme_palette() {
         for theme in Theme::ALL {
-            let palette = theme.palette();
+            let palette = palette(theme);
             let sheet = css(Appearance {
                 theme,
                 font_scale: FontScale::Normal,
@@ -400,7 +317,7 @@ mod tests {
                 theme,
                 font_scale: FontScale::Normal,
             });
-            assert!(sheet.contains(&format!("0 0 0 2px {}", theme.palette().primary)));
+            assert!(sheet.contains(&format!("0 0 0 2px {}", palette(theme).primary)));
         }
     }
 }

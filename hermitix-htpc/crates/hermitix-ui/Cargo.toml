@@ -19,6 +19,7 @@ learn = []
 headless = []
 
 [dependencies]
+hermitix-core = { path = "../hermitix-core" }
 # 选型 #1/#2（05 §9）：GTK4 0.11 + libadwaita 0.9 基座；adw 仅 StyleManager + 设置窗两用，其余组件一律 GTK4 基座 + 自绘 CSS。
 # 版本一律 workspace 池引用（R2/R3 机校：INFRA_REGISTRY_OK 已含 gtk4/libadwaita 族）。
 gtk4 = { workspace = true, features = ["v4_12"] }

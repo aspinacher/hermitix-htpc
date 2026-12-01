@@ -1,18 +1,18 @@
 # hermitix-htpc 配置示例
-# 位置：%LOCALAPPDATA%/hermitix-htpc/<profile>/config.toml
-# 完整字段说明见 docs/02-架构设计/架构设计文档.md §5
+# 位置：%LOCALAPPDATA%/hermitix-htpc/profiles/<profile>/config.toml
+# 完整字段说明见 docs/交付方案/系统架构/02-系统架构详设.md
 
-version = 4
+version = 5
 language = "zh-CN"
 
 [theme]
-mode = "Dark"                    # Dark/Light/Ocean/System
+mode = "Dark"                    # Dark/Light/Ocean
 accent_color = "#0ea5e9"
-font_scale = 1.0                 # 0.875~1.25（老人大字调 1.25）
+font_scale = 1.0                 # 0.9/1.0/1.25/1.5（grandpa 无配置时预置 1.25）
 compact_mode = false
 
 [network]
-server_url = "http://192.168.1.100:8080"
+server_url = "http://192.168.1.100:47850"
 discovery_timeout_ms = 5000
 request_timeout_ms = 30000
 bandwidth_limit_kbps = 0         # 0=不限速
@@ -84,7 +84,7 @@ blocked_categories = []          # ["18+", "Horror"]
 allowed_domains = ["media", "vision", "music", "book"]
 
 [updater]
-channel = "stable"               # stable/beta/minimal/nightly
+channel = "standard"             # standard/full/nightly feed；不改变编译期功能集
 auto_check = true
 auto_download = false
 auto_install = false
@@ -94,5 +94,5 @@ sections = ["continue", "recent", "favorites"]  # 可排序/删除
 as_default = true                # 登录后默认进 Home
 
 [experiments]                    # ADR-007 功能可见性开关
-music_enabled = false            # beta 默认 true
+music_enabled = false            # full 渠道默认 true
 book_enabled = false

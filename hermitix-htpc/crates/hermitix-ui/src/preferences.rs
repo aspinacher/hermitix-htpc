@@ -1,7 +1,7 @@
 //! 外观设置窗（05-前端实现详设 §6.7/§9.1）。
 //!
 //! adw 仅承载 PreferencesWindow/ComboRow 设置控件；主壳仍由 GTK4 + 自绘 CSS
-//! 构成。选择变化立即写入共享 ThemeController，本批不做 per-profile 持久化。
+//! 构成。选择变化立即写入共享 ThemeController，并通过壳层回调保存到当前 Profile。
 
 use std::rc::Rc;
 
@@ -35,7 +35,7 @@ impl PreferencesWindow {
         let page = libadwaita::PreferencesPage::builder().title("外观").build();
         let group = libadwaita::PreferencesGroup::builder()
             .title("外观")
-            .description("主题与字体大小立即生效；当前进程内保留")
+            .description("主题与字体大小立即生效，并保存到当前 Profile")
             .build();
 
         let theme_labels: Vec<&str> = Theme::ALL.iter().map(|theme| theme.label()).collect();

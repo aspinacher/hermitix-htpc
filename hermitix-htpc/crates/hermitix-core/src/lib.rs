@@ -1,6 +1,8 @@
-//! hermitix-core（骨架阶段，零依赖；内容归 M1+ 各开发代理，R1/R2 依赖白名单由 xtask conflicts 把关）。
+//! hermitix-core：跨层纯 Rust 契约（无 GTK、无网络、无 SQL）。
 
+pub mod config;
 pub mod guard;
+pub mod profile;
 pub mod tmp;
 
 pub const CRATE_NAME: &str = "hermitix-core";

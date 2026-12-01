@@ -22,7 +22,7 @@ use gtk4::{
 };
 
 use crate::preferences::PreferencesWindow;
-use crate::theme::ThemeController;
+use crate::theme::{Appearance, ThemeController};
 
 /// 域宿主（§1：域 HeaderBar 槽 + NavStack 槽 + 域状态浮层槽；壳持有不销毁）。
 ///
@@ -71,13 +71,18 @@ pub struct UiShell {
     pub stack: Stack,
     pub(crate) theme: ThemeController,
     pub(crate) preferences: Rc<RefCell<Option<PreferencesWindow>>>,
-    status_label: Label,
+    pub(crate) status_label: Label,
     nav_buttons: Vec<(&'static str, Button)>,
 }
 
 impl UiShell {
-    /// 构建壳层并装配全部占位域页面（pages 工厂与共享主题控制器注入）。
-    pub fn build(app: &gtk4::Application, theme: ThemeController) -> UiShell {
+    /// 构建壳层并装配全部占位域页面；外观保存由 app 注入，UI 不持有配置文件。
+    pub fn build(
+        app: &gtk4::Application,
+        theme: ThemeController,
+        startup_status: Option<String>,
+        on_save: Rc<dyn Fn(Appearance) -> Result<(), String>>,
+    ) -> UiShell {
         let window = ApplicationWindow::builder()
             .application(app)
             .title("Hermitix")
@@ -87,7 +92,7 @@ impl UiShell {
         // 最小可用尺寸：低于此宽高时内容滚动，不压缩导航与页头。
         window.set_size_request(900, 600);
 
-        let status_label = Label::new(Some("就绪"));
+        let status_label = Label::new(Some(startup_status.as_deref().unwrap_or("就绪")));
 
         // —— NavRail（总览 + 媒体库五域；可通过 HeaderBar 目录键收起）——
         let rail = gtk4::Box::new(Orientation::Vertical, 0);
@@ -195,15 +200,22 @@ impl UiShell {
         preferences_action.connect_activate(move |_, _| {
             if preferences_slot.borrow().is_none() {
                 let status = preferences_status.clone();
+                let save = on_save.clone();
                 let preferences = PreferencesWindow::build(
                     &window_for_preferences,
                     &theme_for_preferences,
                     move |appearance| {
-                        status.set_text(&format!(
-                            "外观已更新：{} · 字号 {}",
+                        let summary = format!(
+                            "{} · 字号 {}",
                             appearance.theme.label(),
                             appearance.font_scale.label()
-                        ));
+                        );
+                        match save(appearance) {
+                            Ok(()) => status.set_text(&format!("外观已保存：{summary}")),
+                            Err(error) => status.set_text(&format!(
+                                "外观仅本次生效（{summary}），保存失败：{error}"
+                            )),
+                        }
                     },
                 );
                 *preferences_slot.borrow_mut() = Some(preferences);

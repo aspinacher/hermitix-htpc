@@ -39,9 +39,50 @@ fn main() -> hermitix_ui::glib::ExitCode {
         feature = "learn"
     )))]
     println!("domain: (none enabled)");
-    // GTK4 壳层入口（05-前端实现详设 §9）；headless 渠道不进主循环。
+    // GTK4 壳层入口（05-前端实现详设 §9）；headless 渠道不解析 GUI 配置。
     #[cfg(not(feature = "headless"))]
-    return hermitix_ui::run();
+    return run_gui();
     #[cfg(feature = "headless")]
     hermitix_ui::glib::ExitCode::SUCCESS
+}
+
+#[cfg(not(feature = "headless"))]
+fn run_gui() -> hermitix_ui::glib::ExitCode {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use hermitix_core::config::ConfigStore;
+    use hermitix_core::profile::Profile;
+
+    let profile = match Profile::resolve() {
+        Ok(profile) => profile,
+        Err(error) => {
+            eprintln!("hermitix-ui Profile 解析失败：{error}");
+            return hermitix_ui::glib::ExitCode::FAILURE;
+        }
+    };
+    let store = match ConfigStore::load(&profile) {
+        Ok(store) => store,
+        Err(error) => {
+            eprintln!("hermitix-ui 配置加载失败：{error}");
+            return hermitix_ui::glib::ExitCode::FAILURE;
+        }
+    };
+    let appearance = store.config().appearance;
+    let startup_status = if store.warnings().is_empty() {
+        format!("Profile {} · 外观配置已加载", profile.name())
+    } else {
+        format!("配置警告：{}", store.warnings().join("；"))
+    };
+    let store = Rc::new(RefCell::new(store));
+    let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
+    hermitix_ui::run(appearance, Some(startup_status), move |appearance| {
+        if inject_save_failure {
+            return Err("冒烟注入：配置不可写".to_string());
+        }
+        store
+            .borrow_mut()
+            .save_appearance(appearance)
+            .map_err(|error| error.to_string())
+    })
 }

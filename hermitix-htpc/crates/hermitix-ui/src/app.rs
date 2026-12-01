@@ -5,32 +5,46 @@
 //! preferences::PreferencesWindow 承载。单例锁（core::single_instance + 47850
 //! 唤醒通道）随 hermitix-core 批次接入，本骨架不做实例互斥。
 
+use std::rc::Rc;
+
 use gtk4::prelude::*;
 use gtk4::Application;
 use libadwaita::prelude::ComboRowExt;
 
 use crate::error::UiError;
 use crate::pages::{BOOKS_ID, GAMES_ID, HOME_ID, MUSIC_ID, PHOTOS_ID, VIDEO_ID};
+use crate::theme::Appearance;
 
 /// 应用 ID（文档未定值，暂用反向域名；待裁后与打包配置对齐）。
 pub const APP_ID: &str = "cn.hermitix.app";
 
-/// 构建 Application 并进入主循环（lib::run 的唯一组装点）。
-pub fn launch() -> Result<gtk4::glib::ExitCode, UiError> {
+/// 构建 Application 并进入主循环；Profile 配置由 app 组装层加载并注入。
+pub fn launch(
+    initial_appearance: Appearance,
+    startup_status: Option<String>,
+    on_save: impl Fn(Appearance) -> Result<(), String> + 'static,
+) -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
 
     let app = Application::new(Some(APP_ID), Default::default());
     let themes = crate::theme::ThemeController::new();
+    let on_save = Rc::new(on_save);
     app.connect_activate(move |app| {
-        themes.apply(crate::theme::Appearance::default());
-        let shell = crate::shell::UiShell::build(app, themes.clone());
+        themes.apply(initial_appearance);
+        let shell = crate::shell::UiShell::build(
+            app,
+            themes.clone(),
+            startup_status.clone(),
+            on_save.clone(),
+        );
         shell.show_home();
         attach_actions(app);
         // 钩子须先于 present 注册：GTK4 的 map 信号在首帧呈现时发出。
         attach_smoke_hook(app, &shell);
         shell.window.present();
     });
-    Ok(app.run())
+    // `--profile` 由 core 在 app 入口解析，不再交给 GTK/GApplication 二次解释。
+    Ok(app.run_with_args(&[] as &[&str]))
 }
 
 /// 应用动作：退出（Ctrl+Q）与关于。
@@ -56,16 +70,16 @@ fn attach_actions(app: &Application) {
     app.add_action(&about);
 }
 
-/// 冒烟钩子（构建运行验证辅助，CI/终端可执行）：HERMITIX_UI_SMOKE=1 时，
-/// 首帧 map 后遍历全部域页面并自退（打印 smoke-ok），不进入常驻循环。
+/// 冒烟钩子：`1`=导航与保存，`verify`=只核对启动恢复，`save-error`=核对失败反馈。
 fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
-    if std::env::var_os("HERMITIX_UI_SMOKE").is_none() {
+    let Ok(smoke_mode) = std::env::var("HERMITIX_UI_SMOKE") else {
         return;
-    }
+    };
     let stack = shell.stack.clone();
     let window = shell.window.clone();
     let themes = shell.theme.clone();
     let preferences_slot = shell.preferences.clone();
+    let status = shell.status_label.clone();
     let app = app.clone();
     // 标题栏结构回归：自定义 HeaderBar 必须挂窗口层，内容区不得再出现第二条。
     assert!(window.titlebar().is_some(), "标题栏未挂到窗口层");
@@ -80,6 +94,33 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     );
     let window_for_map = window.clone();
     window_for_map.connect_map(move |_| {
+        if smoke_mode == "verify" {
+            let expected = Appearance {
+                theme: std::env::var("HERMITIX_SMOKE_EXPECT_THEME")
+                    .ok()
+                    .and_then(|value| crate::theme::Theme::parse(&value))
+                    .expect("verify 模式须提供合法 HERMITIX_SMOKE_EXPECT_THEME"),
+                font_scale: std::env::var("HERMITIX_SMOKE_EXPECT_SCALE")
+                    .ok()
+                    .and_then(|value| crate::theme::FontScale::parse(&value))
+                    .expect("verify 模式须提供合法 HERMITIX_SMOKE_EXPECT_SCALE"),
+            };
+            assert_eq!(themes.current(), expected, "新进程未恢复上一进程保存的外观");
+            if let Ok(expected_status) = std::env::var("HERMITIX_SMOKE_EXPECT_STATUS") {
+                assert!(
+                    status.text().contains(&expected_status),
+                    "启动状态未包含预期内容 {expected_status:?}：{}",
+                    status.text()
+                );
+            }
+            println!(
+                "smoke-ok: 新进程恢复 {} · 字号 {}",
+                expected.theme.label(),
+                expected.font_scale.label()
+            );
+            app.quit();
+            return;
+        }
         for id in [
             HOME_ID, VIDEO_ID, PHOTOS_ID, MUSIC_ID, BOOKS_ID, GAMES_ID, HOME_ID,
         ] {
@@ -103,6 +144,23 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             .clone()
             .expect("win.preferences 应构建设置窗");
         assert!(preferences.window.is_visible(), "设置窗未呈现");
+        if smoke_mode == "save-error" {
+            let next = if themes.current().theme == crate::theme::Theme::Light {
+                0
+            } else {
+                1
+            };
+            preferences.theme_row.set_selected(next);
+            assert!(
+                status.text().contains("仅本次生效"),
+                "保存失败时不得假报成功"
+            );
+            assert!(status.text().contains("保存失败"), "保存失败必须可见");
+            preferences.window.close();
+            println!("smoke-ok: 保存失败反馈校验通过，自退");
+            app.quit();
+            return;
+        }
         for (index, theme) in crate::theme::Theme::ALL.into_iter().enumerate() {
             preferences.theme_row.set_selected(index as u32);
             assert_eq!(themes.current().theme, theme, "主题选择未实时生效");
@@ -115,8 +173,9 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 "字号选择未实时生效"
             );
         }
+        assert!(status.text().contains("已保存"), "外观变更后未确认写盘成功");
         preferences.window.close();
-        println!("smoke-ok: 六页导航 + 设置动作 + 三主题四档字号校验通过，自退");
+        println!("smoke-ok: 六页导航 + 设置动作 + 三主题四档字号保存校验通过，自退");
         app.quit();
     });
 }
