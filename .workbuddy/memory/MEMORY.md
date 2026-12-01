@@ -22,7 +22,7 @@
 - 跨域 DELETE 收口（D31 修订）：net Host 信封 JSON 失败一律落 classify_status(status)（Decode 只能来自传输层、可发生于 5xx）；四域 client 删 Decode=>Ok(None) 分支、settle_delete 唯一收口；media 为 Raw 信封保留原分支。
 - 属主隔离口径（第 14 轮 SEC 批）：vision 相册非属主 403/缺失 404；music/book 契约无 403→统一「不可见=404」；music 可见性经 music_track.user_id EXISTS 派生（artist/album 无 user_id 全局共享）；book 进度读写前置可见性校验、upload dedup 按属主作用域。
 
-## 进度基线（2026-12-02）
+## 进度基线（2026-12-02，RT-3 收官）
 - 批次序 M1 net/M2 lobby/M3 media/M4 vision/M5 learn/M6 music/M7 book；七域精读审计+打磨轮全收官（测试数详档案）。
 - xtask/app（D32-D35）、scripts/CI（D36-D37）打磨轮收官；s15 契约门禁 2/2 PASS，learn/files/book 已入 s15 DOMAINS。
 - server 审计：D38 聚合上限 16MB→128MB；D39-D45 修中间件、Lobby 同步/归属、目录更新与 Remember Me 轮换；Maven 19 模块绿。
@@ -31,16 +31,17 @@
 - 阅读/语音批 RT-1 收官：3e74402（book 新增 epub/page/local 三模块——EPUB 纯内存解析、字符预算分页、BookLocalStore 门面；reader Typography 重对齐 05 §368 四旋钮 font_size12..32/line_height1.2..2.0/margin0..0.25/theme light-dark-sepia + effective_font_size=clamp(font_size×font_scale,12,32) + is_large_text≥18px，旧三字段不兼容直删；workspace quick-xml 0.41 + xtask 白名单 30→31）；120 测试全绿+四门禁 PASS；文档笔 cc11074（交接记录/阅读底座.md）；踩坑存档：quick-xml 自闭合=Event::Empty 须双形态收集、unescape_value deprecated→normalized_value(Implicit1_0)。
 - 阅读/语音批 RT-2 收官：3193c4e（app/src/speech.rs 314 行——纯函数 sapi_rate/sapi_volume 不挂 cfg(windows) 跨平台可测 + SapiSpeechOutput：MTA 一次初始化+CoCreateInstance SpVoice、Mutex 全串行+unsafe Send/Sync 三要点论证、Speak 带 SPF_ASYNC|SPF_PURGEBEFORESPEAK 起播即返、stop=空 HSTRING+PURGE、is_speaking=GetStatus.dwRunningState；default_speech_output() Windows→SAPI/非 Windows→SilentSpeechOutput；workspace windows features 加 Win32_Media_Speech、app windows 依赖 optional+book 绑 dep:windows）；6/6 测试（含 3 个真构造 SpVoice 零发声行为测试）+四门禁 PASS；文档笔 22909e5（交接记录/语音合成后端.md）；踩坑存档：CoCreateInstance 双泛型须显式 ::<Option<&IUnknown>,T>、CoInitializeEx must_use→let _=、clippy doc_lazy_continuation 编号列表续行须空行。
 - 连带修复 1200e99（learn 测试时序，非 RT-2 引入）：resume grade 改真实 Utc::now（fixed_now+SQLite 'now' 时间炸弹）；mirror 第三次 sync 前 sleep 5ms（upsert updated_at=strftime('now') 毫秒戳 vs pull_stamp 同毫秒→LWW Equal→cards_applied 偶发 0）；30 轮 workspace 复测零 flaky。
-- git：本地 222 笔（b2f4d36 后）/代码 HEAD 4ebe4e4/与 gitee 齐平 0/0（C-1 已推；C-2 待提交）。
+- git：本地 222 笔（b2f4d36 后）/代码 HEAD 35429b9/与 gitee 齐平 0/0（C-1 4ebe4e4、C-2 35429b9 均已推）。
 - 存储治理已交付（06-存储治理方案.md+清理工作空间.sh；节奏 T0→T1→T2 观察期后二次确认）。
 - 批次 C-0 收官：4f5cb5e（docs/交付方案/领域细分/视频领域/分类管理模块.md——四层矩阵缺口分析+六维评分裁决选项 B 客户端优先两棒：C-1 分类 UI 零服务端变更→C-2 检索/批量/统计→C-3 标签（待实测环境）→C-4 审核/权限（待实测环境））。
 - 批次 C-1 收官：4ebe4e4（18 文件 +2502/−86，六门禁+冒烟三模式全绿，workspace tests 880=858+22）。新增 ui/media.rs 1063 行（MediaPage+7 变体 MediaRequest+5 变体 MediaEvent+冒烟钩子）/app/media.rs 439 行（媒体桥：模块级 context() 自由函数——**MediaBridge 结构体已删**）/media/manage.rs 486 行（检索三纯函数+batch_assign/delete+history 统计聚合）。关键口径：D-C-01 令牌共享链 session_handle()→AuthAdapter::tokens()→MediaClient::connect_with_tokens；media.db=<profile>/cache/media.db，db::connect_file(&Path) 绕 URL 转义；lib.rs pub use sqlx::SqlitePool；子树筛选=本地 subtree_ids BFS；batch_assign_category(None) 域层先行拦截（服务端无法表达清空→P2）；DeleteCategory 本地同调用收敛。交接记录/视频分类管理.md。
 - 批次 C-2 收官（零服务端变更，客户端两棒收尾）：DeleteItems 变体+批量条两步删除（D-C-07 复用，reset_delete_confirm 全事件分支复位）+访问统计卡（history 客户端聚合挂 Refresh：Loaded.stats；join cached 标注桥内 contains_key 复算；拉取失败回落空卡禁假数据）+format_stat_line 纯函数三态单测。冒烟坑 D-C-13：同回调连续两次 send_blocking 满槽 bounded(1) 会与主循环 receiver future 互锁→请求须跨回调/定时器排空。workspace tests 881=880+1（ui 35）；交接记录/视频批量统计.md。
+- 阅读/语音批 RT-3 收官（hermitix-ui 阅读器窗口，纯 UI 零 app 桥）：reader.rs 新建 2688 行（域镜像族 D-RT-01 双跑单测 + ReaderRequest 11/ReaderEvent 6 协议 + ReaderPage GtkBox 树 + 冒烟钩子约 45 + 单测 21）；shell.rs PageContexts 上下文束（build 8 参超 clippy::too_many_arguments→成束非 allow）+ 独立全屏 ApplicationWindow（close_request/Escape/工具栏退出三入口收敛 composed on_exit→set_visible(false) 防销毁；win.reader action）；pages.rs books_page 打开阅读器入口（None=显式未启用）；theme.rs READER_PALETTES 三阅读主题令牌+单测；app/main.rs reader_context() 恒 None（RT-4 翻转点）。workspace tests 903=881+22（ui 57）；六门禁+冒烟三模式+全渠道编译全绿；交接记录/阅读器窗口.md。
 
 ## 剩项/待裁
 - 批次 C 剩项：客户端两棒（C-1 分类 UI / C-2 批量删除+访问统计）均已收官；C-3 标签管理（服务端 tags+迁移+契约扩列+基线快照）与 C-4 上传审核/权限控制均阻塞于真实 MySQL 实测环境。契约缺口 P2（本批新增）：批量清空分类（域层已拦截禁假功能）、分类移动、分类排序写入口、/api/media q 参数。
 - GTK4 初始工程/布局重设/外观三主题四档+PreferencesWindow+按 Profile 持久化均已交付。UiMsg 通道、翻页三输入面与媒体键仍后置；APP_ID/smoke 钩子待裁。W4+ rusqlite 重写批。
-- 阅读/语音批剩项：RT-3 GTK 阅读器窗口（hermitix-ui reader.rs：沉浸全屏、工具栏 3s 自动隐藏、Aa 四旋钮、翻页三输入、书签抽屉、进度条、目录、TTS 跟读面板、N 夜间）/RT-4 app 组装（async_channel 桥+ConfigStore [reader]/[tts] 段+main.rs≤300 行）/RT-5 冒烟与契约口径回填；P-BOO-12 分页 v1 字符估算（CHAR_ADVANCE_EM=0.85、ANCHOR_CHARS=12 经验值）待真实排版接入后降级。
+- 阅读/语音批剩项：RT-3 GTK 阅读器窗口已收官（hermitix-ui reader.rs 2688 行：沉浸全屏独立 ApplicationWindow、工具栏 3s 自动隐藏、Aa 四旋钮、翻页三输入（边缘+键盘归 UI/音量键归 app）、书签抽屉、进度条、目录、TTS 跟读面板、N 夜间；PageContexts 束 + win.reader action + READER_PALETTES 三阅读主题令牌；reader_context() 恒 None 等 RT-4 翻转）；RT-4 app 组装（async_channel 桥+ConfigStore [reader]/[tts] 段+main.rs≤300 行）；RT-5 冒烟与契约口径回填；P-BOO-12 分页 v1 字符估算（CHAR_ADVANCE_EM=0.85、ANCHOR_CHARS=12 经验值）待真实排版接入后降级。
 - 契约缺口待裁：媒体收藏/取消转码/PIN 校验三件；cards/decks 本地读口无 user 过滤（D-BOO-01 同族）；addAlbumPhoto gallery 可见性。
 - 合法待裁：Q1/Q2/Q9、EV 采购/时间戳、mDNS 终签。
 - 内存治理剩项：P0 用户侧（.wslconfig 8G cap/Docker 限额/logs TTL/WB 升级）；P1 仓内（ws 命令通道限界/vision 上传流式）。

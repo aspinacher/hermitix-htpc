@@ -56,8 +56,11 @@ pub fn nav_groups() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
 /// 壳层 build 时单独构建并入栈（B-2b 弹窗页内化）。
 /// 批次 C-1：视频页可传入已构建的 `MediaPage`（分类管理 UI 闭环）；None=回落
 /// 原占位骨架（渠道未启用媒体接线时保持可导航）。
+/// 批次 RT-3：书籍页经 `open_reader` 唤起沉浸阅读器窗（壳层注入 present 闭包）；
+/// None=书籍域阅读接线未启用（RT-4 翻转），入口给显式未启用反馈，禁假功能。
 pub fn domain_pages(
     media: Option<&crate::media::MediaPage>,
+    open_reader: Option<std::rc::Rc<dyn Fn()>>,
 ) -> Vec<(&'static str, &'static str, Widget)> {
     domain_entries()
         .iter()
@@ -70,7 +73,7 @@ pub fn domain_pages(
                 },
                 PHOTOS_ID => photos_page(),
                 MUSIC_ID => music_page(),
-                BOOKS_ID => books_page(),
+                BOOKS_ID => books_page(open_reader.clone()),
                 GAMES_ID => games_page(),
                 _ => unreachable!("页面注册表存在未实现的工厂：{id}"),
             };
@@ -311,14 +314,33 @@ fn music_page() -> Widget {
     page.upcast()
 }
 
-/// 书籍域：书名输入 + 书架列表（本地演示，不触库）。
-fn books_page() -> Widget {
+/// 书籍域：书架列表（本地演示，不触库）+ 阅读器入口（RT-3）。
+/// `open_reader` = 壳层注入的沉浸阅读器 present 闭包（None=未启用，显式反馈）。
+fn books_page(open_reader: Option<std::rc::Rc<dyn Fn()>>) -> Widget {
     let (page, hint) = page_header(
         "书籍",
-        "书架与阅读器 · 占位（接线归 hermitix-book）",
+        "书架与阅读器 · 占位（阅读管线随 RT-4 接线）",
         &[("检索", false)],
     );
     let (card, slot) = section("书架");
+
+    // 阅读器入口（RT-3）：沉浸全屏阅读窗由壳层持有；None 时给显式未启用
+    // 反馈（同媒体页 Option 范式：无桥不假装可用）。
+    let open_row = Box::new(Orientation::Horizontal, 8);
+    let open_button = Button::with_label("打开阅读器");
+    open_button.add_css_class("hermitix-btn");
+    let hint_for_open = hint.clone();
+    open_button.connect_clicked(move |_| match &open_reader {
+        Some(open) => open(),
+        None => hint_for_open.set_text("阅读器未启用：书籍域阅读接线随 RT-4 批次交付"),
+    });
+    open_row.append(&open_button);
+    let open_caption = Label::new(Some("沉浸全屏 · 排版四旋钮 · 翻页三输入 · 跟读面板"));
+    open_caption.add_css_class("hermitix-caption");
+    open_caption.set_halign(Align::Start);
+    open_row.append(&open_caption);
+    slot.append(&open_row);
+
     let row = Box::new(Orientation::Horizontal, 8);
     let entry = Entry::new();
     entry.set_placeholder_text(Some("输入书名加入书架（本地演示）"));

@@ -19,6 +19,7 @@ use crate::media::{CategoryRow, MediaCardItem, MediaPageContext, StatRow};
 use crate::pages::{
     BOOKS_ID, GAMES_ID, HOME_ID, LOGIN_ID, MUSIC_ID, PHOTOS_ID, SETTINGS_ID, VIDEO_ID,
 };
+use crate::reader::ReaderPageContext;
 use crate::server_settings::ServerSettingsContext;
 use crate::theme::Appearance;
 
@@ -33,6 +34,7 @@ pub fn launch(
     server: ServerSettingsContext,
     login: LoginContext,
     media: Option<MediaPageContext>,
+    reader: Option<ReaderPageContext>,
 ) -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
 
@@ -47,8 +49,11 @@ pub fn launch(
             startup_status.clone(),
             on_save.clone(),
             server.clone(),
-            login.clone(),
-            media.clone(),
+            crate::shell::PageContexts {
+                login: login.clone(),
+                media: media.clone(),
+                reader: reader.clone(),
+            },
         );
         shell.show_home();
         attach_actions(app);

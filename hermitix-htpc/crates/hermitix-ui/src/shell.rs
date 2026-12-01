@@ -25,6 +25,7 @@ use crate::login::{LoggedInUser, LoginContext, LoginPage};
 use crate::media::{MediaPage, MediaPageContext};
 use crate::pages::{LOGIN_ID, SETTINGS_ID};
 use crate::preferences::SettingsPage;
+use crate::reader::{ReaderPage, ReaderPageContext};
 use crate::server_settings::{ProbeServerFn, SaveServerFn, ServerSettingsContext};
 use crate::theme::{Appearance, ThemeController};
 
@@ -69,6 +70,18 @@ fn select_view(stack: &Stack, buttons: &[(String, Button)], id: &str) {
     }
 }
 
+/// 页面接线上下文束（RT-3 起）：登录/媒体/阅读三页注入上下文聚合——
+/// 防壳层 build 参数超臂展（clippy::too_many_arguments；本仓纪律为重构成束，
+/// 非 allow 豁免）。UI 仍零持有配置存储与执行器。
+pub struct PageContexts {
+    /// 登录页上下文（会话桥）。
+    pub login: LoginContext,
+    /// 视频域页上下文（None=渠道未启用媒体接线）。
+    pub media: Option<MediaPageContext>,
+    /// 阅读器上下文（None=渠道未启用阅读接线，RT-4 翻转）。
+    pub reader: Option<ReaderPageContext>,
+}
+
 /// 壳层：HeaderBar + NavRail(可收起) + Content(滚动 Stack) + StatusBar(折叠日志)。
 pub struct UiShell {
     pub window: ApplicationWindow,
@@ -84,6 +97,13 @@ pub struct UiShell {
     /// 视频域页（批次 C-1：分类管理 UI 闭环；None=渠道未启用媒体接线，
     /// 视频位回落占位骨架；Some 时冒烟钩子经此驱动页内状态机）。
     pub(crate) media: Option<MediaPage>,
+    /// 书籍阅读器页（批次 RT-3：沉浸全屏阅读面；None=渠道未启用阅读接线，
+    /// 书籍页「打开阅读器」给显式未启用反馈；RT-4 起 app 注入执行器后翻转）。
+    pub(crate) reader: Option<ReaderPage>,
+    /// 阅读器沉浸窗（独立全屏 ApplicationWindow，非 stack 页）：壳层 build 时
+    /// 构造并 hidden；X/Escape/工具栏「退出」统一走 close_request → on_exit
+    /// 隐藏防销毁，阅读态保活可再 present（win.reader action）。
+    pub(crate) reader_window: Option<ApplicationWindow>,
     /// HeaderBar 会话状态标签（未登录/已登录；服务端连接口径）。
     pub(crate) session_label: Label,
     /// HeaderBar 登录/登出入口按钮。
@@ -99,9 +119,13 @@ impl UiShell {
         startup_status: Option<String>,
         on_save: Rc<dyn Fn(Appearance) -> Result<(), String>>,
         server: ServerSettingsContext,
-        login: LoginContext,
-        media: Option<MediaPageContext>,
+        pages: PageContexts,
     ) -> UiShell {
+        let PageContexts {
+            login,
+            media,
+            reader,
+        } = pages;
         let window = ApplicationWindow::builder()
             .application(app)
             .title("Hermitix")
@@ -257,6 +281,61 @@ impl UiShell {
         // 批次 C-1：视频域页（分类管理 UI 闭环）——壳层即时构建入栈，冒烟经此回归。
         let media_page = media.as_ref().map(MediaPage::build);
 
+        // 批次 RT-3：阅读器页 + 沉浸全屏窗（独立 ApplicationWindow，非 stack 页）。
+        // None=渠道未启用阅读接线（main.rs RT-4 前恒 None）：书籍页入口给显式
+        // 未启用反馈，本壳层不构造阅读器窗。
+        let reader_page = reader.as_ref().map(|context| {
+            // 沉浸窗先建：退出闭包须持有它（X/Escape/工具栏「退出」共用收口）。
+            let reader_window = ApplicationWindow::builder()
+                .application(app)
+                .title("阅读 · Hermitix")
+                .default_width(1280)
+                .default_height(800)
+                .build();
+            reader_window.set_fullscreened(true);
+            // 退出收口：app on_exit（RT-4 起停 TTS 等）+ 隐藏窗（防销毁，阅读态
+            // 保活可再 present）+ 日志；reader.rs 工具栏「退出」经注入的
+            // composed on_exit 到达，无需另接线。
+            let app_exit = context.on_exit.clone();
+            let hide_window = reader_window.clone();
+            let exit_log = log.clone();
+            let composed_exit = Rc::new(move || {
+                app_exit();
+                // hide() 自 4.10 废弃：WidgetExt::set_visible(false) 同义。
+                hide_window.set_visible(false);
+                exit_log.append(LogLevel::Info, "退出阅读器（沉浸窗已收起）");
+            }) as Rc<dyn Fn()>;
+            let page_context = ReaderPageContext {
+                font_scale: context.font_scale,
+                user_id: context.user_id.clone(),
+                on_exit: composed_exit.clone(),
+                on_request: context.on_request.clone(),
+            };
+            let reader_root = ReaderPage::build(&page_context);
+            reader_window.set_child(Some(&reader_root.page));
+            // X 键 → 退出收口（返回 Stop 防销毁；窗与阅读态保活）。
+            let close_exit = composed_exit.clone();
+            reader_window.connect_close_request(move |_| {
+                close_exit();
+                gtk4::glib::Propagation::Stop
+            });
+            // Escape → 退出收口（窗级捕获相位先于页内；其余键 Proceed 交页内
+            // 控制器——reader.rs 键盘面明确不处理 Escape）。
+            let escape_key = gtk4::EventControllerKey::new();
+            escape_key.set_propagation_phase(gtk4::PropagationPhase::Capture);
+            let escape_exit = composed_exit;
+            escape_key.connect_key_pressed(move |_, key_value, _, _| {
+                if key_value == gtk4::gdk::Key::Escape {
+                    escape_exit();
+                    gtk4::glib::Propagation::Stop
+                } else {
+                    gtk4::glib::Propagation::Proceed
+                }
+            });
+            reader_window.add_controller(escape_key);
+            (reader_root, reader_window)
+        });
+
         let shell = UiShell {
             window,
             stack,
@@ -266,12 +345,31 @@ impl UiShell {
             log,
             login: login_page,
             media: media_page.clone(),
+            reader: reader_page.as_ref().map(|(page, _)| page.clone()),
+            reader_window: reader_page.as_ref().map(|(_, window)| window.clone()),
             session_label,
             login_button,
             nav_buttons,
         };
 
-        for (id, label, page) in crate::pages::domain_pages(media_page.as_ref()) {
+        // 阅读器 present 收口（RT-3）：书籍页入口闭包（None=未接线，入口显式未启用）。
+        let open_reader: Option<Rc<dyn Fn()>> = reader_page.as_ref().map(|(_, window)| {
+            let present_window = window.clone();
+            let present_log = shell.log.clone();
+            Rc::new(move || {
+                present_window.present();
+                present_log.append(LogLevel::Info, "打开阅读器（沉浸窗已呈现）");
+            }) as Rc<dyn Fn()>
+        });
+        // 装配日志（壳层「界面就绪」同族）：阅读器接线态显式落日志，禁静默。
+        if shell.reader.is_some() {
+            shell.log.append(
+                LogLevel::Info,
+                "阅读器已接线：沉浸窗就绪（开书管线随 RT-4）",
+            );
+        }
+
+        for (id, label, page) in crate::pages::domain_pages(media_page.as_ref(), open_reader) {
             let host = DomainHost::new();
             host.content_slot.append(&page);
             shell.stack.add_titled(host.root(), Some(id), label);
@@ -411,6 +509,16 @@ impl UiShell {
             );
         });
         shell.window.add_action(&preferences_action);
+
+        // 批次 RT-3：阅读器 action（win.reader）——书籍页「打开阅读器」与
+        // 程序化入口（RT-5 冒烟）共用；None=未接线，不注册（activate 空动作=no-op）。
+        if let Some(reader_window) = shell.reader_window.clone() {
+            let reader_action = SimpleAction::new("reader", None);
+            reader_action.connect_activate(move |_, _| {
+                reader_window.present();
+            });
+            shell.window.add_action(&reader_action);
+        }
 
         // —— 日志面板折叠/展开 action：状态栏按钮与 F12 共用唯一收口 ——
         let log_for_action = shell.log.clone();

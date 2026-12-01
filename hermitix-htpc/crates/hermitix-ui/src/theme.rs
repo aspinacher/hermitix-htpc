@@ -92,6 +92,46 @@ pub const SUCCESS: &str = "#22c55e";
 pub const WARNING: &str = "#f59e0b";
 pub const ERROR: &str = "#ef4444";
 
+/// 阅读器单主题色板（RT-3：05 §368「主题 light/dark/sepia」与 app 三主题
+/// **解耦**——沉浸窗自含色板，不随外观设置切换；改值须同步 §368 口径与
+/// `css_contains_reader_theme_tokens` 单测）。
+#[derive(Debug, Clone, Copy)]
+pub struct ReaderPalette {
+    /// 阅读面底色（表面）。
+    pub bg: &'static str,
+    /// 抽屉/面板底色（浮层表面）。
+    pub surface: &'static str,
+    /// 浮层描边。
+    pub border: &'static str,
+    /// 正文文字色。
+    pub ink: &'static str,
+}
+
+/// 阅读三主题色板序（light/dark/sepia，与 `crate::reader::ReaderTheme::ALL` 同序）。
+pub const READER_PALETTES: [ReaderPalette; 3] = [
+    // 浅色（日间纸面）。
+    ReaderPalette {
+        bg: "#f6f8fb",
+        surface: "#ffffff",
+        border: "#d7dee8",
+        ink: "#111827",
+    },
+    // 深色（夜间）。
+    ReaderPalette {
+        bg: "#0b1220",
+        surface: "#131d33",
+        border: "#1e293b",
+        ink: "#e2e8f0",
+    },
+    // 护眼米黄（域缺省日间态）。
+    ReaderPalette {
+        bg: "#f5ecd7",
+        surface: "#fbf6e9",
+        border: "#ddd0ae",
+        ink: "#3b2f1c",
+    },
+];
+
 /// 布局常量（§5.1 间距行：pageMargin24 / toolbar48 / sidebar240 / header64 / footer32）。
 pub const PAGE_MARGIN: i32 = 24;
 pub const SIDEBAR_WIDTH: i32 = 240;
@@ -159,6 +199,19 @@ pub fn css(appearance: Appearance) -> String {
          paned.hermitix-log-paned > separator {{ background-color: {border}; min-height: 1px; }}
          button.hermitix-log-toggle {{ background-color: transparent; color: {ink3}; border: 1px solid {border}; border-radius: 6px; padding: 2px 10px; font-size: {caption}; }}
          button.hermitix-log-toggle:hover {{ background-color: {surface_hover}; color: {ink2}; }}
+         /* 阅读器（RT-3：三阅读主题自含色板 + chrome/抽屉/面板/进度/段表令牌） */
+         .hermitix-reader-light {{ background-color: {rl_bg}; color: {rl_ink}; }}
+         .hermitix-reader-dark {{ background-color: {rd_bg}; color: {rd_ink}; }}
+         .hermitix-reader-sepia {{ background-color: {rs_bg}; color: {rs_ink}; }}
+         .hermitix-reader-light .hermitix-reader-drawer, .hermitix-reader-light .hermitix-reader-panel {{ background-color: {rl_surface}; border: 1px solid {rl_border}; border-radius: 12px; padding: 12px; }}
+         .hermitix-reader-dark .hermitix-reader-drawer, .hermitix-reader-dark .hermitix-reader-panel {{ background-color: {rd_surface}; border: 1px solid {rd_border}; border-radius: 12px; padding: 12px; }}
+         .hermitix-reader-sepia .hermitix-reader-drawer, .hermitix-reader-sepia .hermitix-reader-panel {{ background-color: {rs_surface}; border: 1px solid {rs_border}; border-radius: 12px; padding: 12px; }}
+         .hermitix-reader-chrome {{ background-color: rgba(11, 18, 32, 0.85); padding: 6px 10px; border-radius: 10px; }}
+         progressbar.hermitix-reader-progress > trough {{ min-height: 6px; border-radius: 9999px; background-color: {border}; }}
+         progressbar.hermitix-reader-progress > trough > progress {{ background-color: {primary}; border-radius: 9999px; }}
+         listbox.hermitix-reader-segments {{ background-color: transparent; }}
+         listbox.hermitix-reader-segments row {{ background-color: transparent; padding: 4px 8px; }}
+         .hermitix-reader-highlight {{ background-color: {sel}; border-radius: 8px; }}
          /* 焦点环（§5.1 焦点行：2px primary 常显，COM-10 Must 基线） */\n\
          .hermitix-nav-item:focus, button:focus, entry:focus {{ box-shadow: 0 0 0 2px {primary}; }}\n",
         bg = palette(appearance.theme).bg,
@@ -183,6 +236,18 @@ pub fn css(appearance: Appearance) -> String {
         headline = scale(24.0),
         display = scale(40.0),
         page_margin = PAGE_MARGIN,
+        rl_bg = READER_PALETTES[0].bg,
+        rl_surface = READER_PALETTES[0].surface,
+        rl_border = READER_PALETTES[0].border,
+        rl_ink = READER_PALETTES[0].ink,
+        rd_bg = READER_PALETTES[1].bg,
+        rd_surface = READER_PALETTES[1].surface,
+        rd_border = READER_PALETTES[1].border,
+        rd_ink = READER_PALETTES[1].ink,
+        rs_bg = READER_PALETTES[2].bg,
+        rs_surface = READER_PALETTES[2].surface,
+        rs_border = READER_PALETTES[2].border,
+        rs_ink = READER_PALETTES[2].ink,
     )
 }
 
@@ -371,6 +436,61 @@ mod tests {
                     palette(theme).primary
                 )),
                 "{theme:?} 分类树行高亮未接 primary 令牌"
+            );
+        }
+    }
+
+    /// 批次 RT-3：阅读器令牌（三阅读主题自含色板 + chrome/进度/段表/高亮）
+    /// 三 app 主题齐备——阅读主题与 app 外观解耦，须无条件全量生成。
+    #[test]
+    fn css_contains_reader_theme_tokens() {
+        for theme in Theme::ALL {
+            let sheet = css(Appearance {
+                theme,
+                font_scale: FontScale::Normal,
+            });
+            // 三阅读主题类 + 各自色板令牌（{class} 底色接 {bg} 令牌）；
+            // 类名由 ReaderTheme::as_str 派生，钉死「色板序 ↔ 主题序同序」。
+            for (class, reader) in crate::reader::ReaderTheme::ALL
+                .iter()
+                .zip(READER_PALETTES.iter())
+            {
+                let class_name = format!("hermitix-reader-{}", class.as_str());
+                assert!(
+                    sheet.contains(&format!(
+                        ".{class_name} {{ background-color: {};",
+                        reader.bg
+                    )),
+                    "{theme:?} 阅读主题 {class_name} 底色未接色板令牌"
+                );
+                for selector in [
+                    format!(".{class_name} .hermitix-reader-drawer"),
+                    format!(".{class_name} .hermitix-reader-panel"),
+                ] {
+                    assert!(
+                        sheet.contains(&selector),
+                        "{theme:?} 缺少阅读浮层选择器 {selector}"
+                    );
+                }
+            }
+            for selector in [
+                ".hermitix-reader-chrome",
+                "progressbar.hermitix-reader-progress > trough > progress",
+                "listbox.hermitix-reader-segments",
+                ".hermitix-reader-highlight",
+            ] {
+                assert!(
+                    sheet.contains(selector),
+                    "{theme:?} 缺少阅读器选择器 {selector}"
+                );
+            }
+            // 进度条填充接当前 app 主题 primary（强调色跨主题一致）。
+            assert!(
+                sheet.contains(&format!(
+                    "progressbar.hermitix-reader-progress > trough > progress {{ background-color: {};",
+                    palette(theme).primary
+                )),
+                "{theme:?} 阅读进度条未接 primary 令牌"
             );
         }
     }

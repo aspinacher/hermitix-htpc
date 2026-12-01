@@ -101,6 +101,10 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     let login_bridge = session::LoginBridge::new(store.clone());
     // 批次 C-1：媒体页上下文（双渠道才构造；否则 None=视频页回落占位骨架）。
     let media_context = media_context(&login_bridge, &profile, store.clone());
+    // 阅读/语音批 RT-3：阅读器上下文（恒 None——app 桥组装归 RT-4：presign
+    // → net::download → BookLocalStore → FollowAlong/SpeechOutput + ConfigStore
+    // [reader]/[tts] 段；翻转前书籍页「打开阅读器」给显式未启用反馈）。
+    let reader_context = reader_context();
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
     let server_context = ServerSettingsContext {
         server_url,
@@ -139,6 +143,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         server_context,
         login_bridge.login_context(),
         media_context,
+        reader_context,
     )
 }
 
@@ -159,5 +164,15 @@ fn media_context(
     _profile: &hermitix_core::profile::Profile,
     _store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
 ) -> Option<hermitix_ui::media::MediaPageContext> {
+    None
+}
+
+/// 阅读器上下文（阅读/语音批 RT-3）：RT-3 只交付 UI 模块与壳层铺设，app 桥
+/// （read presign → `net::download` 落盘 → `BookLocalStore::open_epub` → 分页/
+/// 进度/书签本地投影 + `FollowAlong`/SpeechOutput 跟读 + ConfigStore
+/// `[reader]`/`[tts]` 段持久化 + `font_scale`/`user_id` 注入）归 RT-4 组装后
+/// 在此翻 Some。恒 None 期间书籍页「打开阅读器」给显式未启用反馈（诚实回落，
+/// 禁渠道外假功能）；此处不预造桥结构，防双倍体量。
+fn reader_context() -> Option<hermitix_ui::reader::ReaderPageContext> {
     None
 }
