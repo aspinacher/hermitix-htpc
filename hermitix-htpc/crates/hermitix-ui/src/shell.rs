@@ -22,6 +22,7 @@ use gtk4::{
 
 use crate::log_panel::{LogLevel, LogPanel};
 use crate::login::{LoggedInUser, LoginContext, LoginPage};
+use crate::media::{MediaPage, MediaPageContext};
 use crate::pages::{LOGIN_ID, SETTINGS_ID};
 use crate::preferences::SettingsPage;
 use crate::server_settings::{ProbeServerFn, SaveServerFn, ServerSettingsContext};
@@ -80,6 +81,9 @@ pub struct UiShell {
     pub log: Rc<LogPanel>,
     /// 登录页（任务 B-2 登录页 + B-2b 去模态：壳层即时构建入栈）。
     pub(crate) login: LoginPage,
+    /// 视频域页（批次 C-1：分类管理 UI 闭环；None=渠道未启用媒体接线，
+    /// 视频位回落占位骨架；Some 时冒烟钩子经此驱动页内状态机）。
+    pub(crate) media: Option<MediaPage>,
     /// HeaderBar 会话状态标签（未登录/已登录；服务端连接口径）。
     pub(crate) session_label: Label,
     /// HeaderBar 登录/登出入口按钮。
@@ -96,6 +100,7 @@ impl UiShell {
         on_save: Rc<dyn Fn(Appearance) -> Result<(), String>>,
         server: ServerSettingsContext,
         login: LoginContext,
+        media: Option<MediaPageContext>,
     ) -> UiShell {
         let window = ApplicationWindow::builder()
             .application(app)
@@ -249,6 +254,9 @@ impl UiShell {
             &server_context,
         );
 
+        // 批次 C-1：视频域页（分类管理 UI 闭环）——壳层即时构建入栈，冒烟经此回归。
+        let media_page = media.as_ref().map(MediaPage::build);
+
         let shell = UiShell {
             window,
             stack,
@@ -257,12 +265,13 @@ impl UiShell {
             status_label,
             log,
             login: login_page,
+            media: media_page.clone(),
             session_label,
             login_button,
             nav_buttons,
         };
 
-        for (id, label, page) in crate::pages::domain_pages() {
+        for (id, label, page) in crate::pages::domain_pages(media_page.as_ref()) {
             let host = DomainHost::new();
             host.content_slot.append(&page);
             shell.stack.add_titled(host.root(), Some(id), label);

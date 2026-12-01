@@ -151,6 +151,8 @@ pub fn css(appearance: Appearance) -> String {
          entry.hermitix-entry:focus-within {{ border-color: {primary}; }}\n\
          listbox.hermitix-list row {{ background-color: {surface}; border-bottom: 1px solid {border}; padding: 8px 12px; color: {ink2}; font-size: {body}; }}\n\
          listbox.hermitix-list row:selected {{ background-color: {sel}; }}\n\
+         /* 视频域分类树行（批次 C-1：当前筛选高亮=sel 底 + primary 左饰线） */\n\
+         listbox.hermitix-list row.hermitix-tree-row.active {{ background-color: {sel}; border-left: 3px solid {primary}; }}\n\
          /* 日志面板（任务 A：状态栏折叠/展开 + Paned 拖拽调高） */
          textview.hermitix-log {{ background-color: {surface}; color: {ink2}; font-size: {caption}; }}
          textview.hermitix-log text {{ background-color: {surface}; }}
@@ -348,6 +350,28 @@ mod tests {
                 font_scale: FontScale::Normal,
             });
             assert!(sheet.contains(&format!("0 0 0 2px {}", palette(theme).primary)));
+        }
+    }
+
+    /// 批次 C-1：分类树行高亮选择器（sel 底 + primary 左饰线）三主题齐备。
+    #[test]
+    fn css_contains_category_tree_active_row() {
+        for theme in Theme::ALL {
+            let sheet = css(Appearance {
+                theme,
+                font_scale: FontScale::Normal,
+            });
+            assert!(
+                sheet.contains("listbox.hermitix-list row.hermitix-tree-row.active"),
+                "{theme:?} 缺少分类树行高亮选择器"
+            );
+            assert!(
+                sheet.contains(&format!(
+                    "border-left: 3px solid {}",
+                    palette(theme).primary
+                )),
+                "{theme:?} 分类树行高亮未接 primary 令牌"
+            );
         }
     }
 }

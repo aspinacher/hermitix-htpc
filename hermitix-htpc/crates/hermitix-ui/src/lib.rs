@@ -18,6 +18,7 @@ pub mod app;
 pub mod error;
 pub mod log_panel;
 pub mod login;
+pub mod media;
 pub mod pages;
 pub mod preferences;
 pub mod server_settings;
@@ -29,8 +30,9 @@ pub use gtk4::glib;
 
 pub const CRATE_NAME: &str = "hermitix-ui";
 
-/// 应用入口：app 注入 Profile 初始外观、保存回调、服务端设置与登录上下文，
-/// UI 不直接持有配置存储。
+/// 应用入口：app 注入 Profile 初始外观、保存回调、服务端设置、登录上下文与
+/// 媒体上下文（批次 C-1：视频域分类管理页；None=当前渠道未启用媒体接线，
+/// 视频页回落占位骨架），UI 不直接持有配置存储与网络执行器。
 ///
 /// 错误处理约定（error.rs）：初始化失败落 `UiError`，终端环境打印 stderr 返回
 /// FAILURE；有显示环境时由 `error::show_error_dialog` 呈现（当前骨架以 stderr
@@ -41,8 +43,16 @@ pub fn run(
     on_save: impl Fn(theme::Appearance) -> Result<(), String> + 'static,
     server: server_settings::ServerSettingsContext,
     login: login::LoginContext,
+    media: Option<media::MediaPageContext>,
 ) -> glib::ExitCode {
-    match app::launch(initial_appearance, startup_status, on_save, server, login) {
+    match app::launch(
+        initial_appearance,
+        startup_status,
+        on_save,
+        server,
+        login,
+        media,
+    ) {
         Ok(code) => code,
         Err(err) => {
             eprintln!("hermitix-ui 启动失败：{err}");

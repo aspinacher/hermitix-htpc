@@ -15,6 +15,7 @@ use libadwaita::prelude::ComboRowExt;
 
 use crate::error::UiError;
 use crate::login::LoginContext;
+use crate::media::{CategoryRow, MediaCardItem, MediaPageContext};
 use crate::pages::{
     BOOKS_ID, GAMES_ID, HOME_ID, LOGIN_ID, MUSIC_ID, PHOTOS_ID, SETTINGS_ID, VIDEO_ID,
 };
@@ -31,6 +32,7 @@ pub fn launch(
     on_save: impl Fn(Appearance) -> Result<(), String> + 'static,
     server: ServerSettingsContext,
     login: LoginContext,
+    media: Option<MediaPageContext>,
 ) -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
 
@@ -46,6 +48,7 @@ pub fn launch(
             on_save.clone(),
             server.clone(),
             login.clone(),
+            media.clone(),
         );
         shell.show_home();
         attach_actions(app);
@@ -87,6 +90,7 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     let themes = shell.theme.clone();
     let settings = shell.settings.clone();
     let login = shell.login.clone();
+    let media = shell.media.clone();
     let session_label = shell.session_label.clone();
     let status = shell.status_label.clone();
     let log = shell.log.clone();
@@ -285,68 +289,169 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
         // 客户端校验拦截（不触桥）；填表提交进入忙态，结果经异步桥回合（无桥=失败
         // 反馈，不可达服务端=连接失败，均含「登录失败」前缀；成功路径以 header
         // 已登录 + 页内登出入口启用断言）。登录页为栈页：终态停留在登录页。
-        gtk4::gio::prelude::ActionGroupExt::activate_action(&window, "login", None);
-        assert_eq!(
-            stack.visible_child_name().as_deref(),
-            Some(LOGIN_ID),
-            "win.login 未切登录栈页"
-        );
-        assert_eq!(login.username_text(), "", "登录框初值应为空");
-        login.activate_submit();
-        assert!(
-            login.feedback_text().contains("用户名或密码不能为空"),
-            "空表单未被客户端校验拦截：{}",
-            login.feedback_text()
-        );
-        assert!(!login.submit_busy(), "校验失败不应进入忙态");
-        login.set_credentials("smoke-user", "smoke-password");
-        login.activate_submit();
-        assert!(login.submit_busy(), "提交后应进入忙态");
-        assert!(
-            login.feedback_text().contains("登录中"),
-            "提交未提示进行中：{}",
-            login.feedback_text()
-        );
-        // 异步桥轮询：忙态解除即到达终态（失败反馈或 header 已登录）。
-        let login_for_poll = login.clone();
-        let session_for_poll = session_label.clone();
-        let stack_for_poll = stack.clone();
-        let app_for_login = app.clone();
-        let attempts = Rc::new(std::cell::Cell::new(0u32));
-        gtk4::glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
-            let failure = login_for_poll.feedback_text().contains("登录失败");
-            let logged_in = session_for_poll.text().contains("已登录");
-            if failure || logged_in {
-                assert!(!login_for_poll.submit_busy(), "终态未解除忙态");
+        let run_login_checks = {
+            let stack = stack.clone();
+            let login = login.clone();
+            let session_label = session_label.clone();
+            let app = app.clone();
+            let window = window.clone();
+            move || {
+                gtk4::gio::prelude::ActionGroupExt::activate_action(
+                    &window,
+                    "login",
+                    None,
+                );
                 assert_eq!(
-                    stack_for_poll.visible_child_name().as_deref(),
+                    stack.visible_child_name().as_deref(),
                     Some(LOGIN_ID),
-                    "登录栈页：终态应停留在登录页（页内化，不再自动收起）"
+                    "win.login 未切登录栈页"
                 );
-                if logged_in {
-                    assert!(
-                        login_for_poll.logout_enabled(),
-                        "登录成功后页内登出入口未启用"
-                    );
-                    assert!(
-                        login_for_poll.summary_text().contains("已登录"),
-                        "页内会话摘要未更新：{}",
-                        login_for_poll.summary_text()
-                    );
+                assert_eq!(login.username_text(), "", "登录框初值应为空");
+                login.activate_submit();
+                assert!(
+                    login.feedback_text().contains("用户名或密码不能为空"),
+                    "空表单未被客户端校验拦截：{}",
+                    login.feedback_text()
+                );
+                assert!(!login.submit_busy(), "校验失败不应进入忙态");
+                login.set_credentials("smoke-user", "smoke-password");
+                login.activate_submit();
+                assert!(login.submit_busy(), "提交后应进入忙态");
+                assert!(
+                    login.feedback_text().contains("登录中"),
+                    "提交未提示进行中：{}",
+                    login.feedback_text()
+                );
+                // 异步桥轮询：忙态解除即到达终态（失败反馈或 header 已登录）。
+                let login_for_poll = login.clone();
+                let session_for_poll = session_label.clone();
+                let stack_for_poll = stack.clone();
+                let app_for_login = app.clone();
+                let attempts = Rc::new(std::cell::Cell::new(0u32));
+                gtk4::glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
+                    let failure = login_for_poll.feedback_text().contains("登录失败");
+                    let logged_in = session_for_poll.text().contains("已登录");
+                    if failure || logged_in {
+                        assert!(!login_for_poll.submit_busy(), "终态未解除忙态");
+                        assert_eq!(
+                            stack_for_poll.visible_child_name().as_deref(),
+                            Some(LOGIN_ID),
+                            "登录栈页：终态应停留在登录页（页内化，不再自动收起）"
+                        );
+                        if logged_in {
+                            assert!(
+                                login_for_poll.logout_enabled(),
+                                "登录成功后页内登出入口未启用"
+                            );
+                            assert!(
+                                login_for_poll.summary_text().contains("已登录"),
+                                "页内会话摘要未更新：{}",
+                                login_for_poll.summary_text()
+                            );
+                        }
+                        println!(
+                            "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/行内新建拦截/勾选计数/刷新与批量归类桥失败路径）+ 登录页表单/校验/异步桥校验通过，自退"
+                        );
+                        app_for_login.quit();
+                        return gtk4::glib::ControlFlow::Break;
+                    }
+                    let seen = attempts.get() + 1;
+                    attempts.set(seen);
+                    if seen > 100 {
+                        panic!("登录异步桥 20s 未回传结果");
+                    }
+                    gtk4::glib::ControlFlow::Continue
+                });
+            }
+        };
+        // 视频域页回归（批次 C-1：分类管理 UI 闭环）——先于登录段执行：
+        // 冒烟注入 Loaded 驱动渲染，清除服务端地址后刷新/批量归类走桥失败路径
+        // （禁假功能：无服务端不假装成功）；完成后接力登录段。
+        if let Some(media) = &media {
+            // borrow：map 回调为 Fn（可重复触发），不得移出捕获变量。
+            let media = media.clone();
+            settings.server.url_entry.set_text("");
+            settings.server.activate_save();
+            media.inject_loaded(
+                vec![
+                    CategoryRow {
+                        id: "c1".into(),
+                        name: "动作片".into(),
+                        depth: 0,
+                        item_count: Some(2),
+                    },
+                    CategoryRow {
+                        id: "c2".into(),
+                        name: "冒险".into(),
+                        depth: 1,
+                        item_count: Some(1),
+                    },
+                    CategoryRow {
+                        id: "c3".into(),
+                        name: "纪录片".into(),
+                        depth: 0,
+                        item_count: Some(0),
+                    },
+                ],
+                vec![
+                    MediaCardItem {
+                        id: "m1".into(),
+                        title: "搏击俱乐部".into(),
+                        category_id: Some("c1".into()),
+                        category_name: Some("动作片".into()),
+                        watched: false,
+                    },
+                    MediaCardItem {
+                        id: "m2".into(),
+                        title: "千与千寻".into(),
+                        category_id: Some("c2".into()),
+                        category_name: Some("冒险".into()),
+                        watched: true,
+                    },
+                ],
+            );
+            assert_eq!(media.tree_row_count(), 4, "「全部」+ 3 分类");
+            assert_eq!(media.card_count(), 2);
+            assert_eq!(media.selected_text(), "已选 0 / 共 2 项");
+            media.activate_new_root();
+            assert!(media.new_row_visible(), "行内新建行应展开（D-C-07 页内化）");
+            media.set_new_name("");
+            media.activate_new_confirm();
+            assert!(
+                media.feedback_text().contains("分类名称不能为空"),
+                "空名应被客户端校验拦截：{}",
+                media.feedback_text()
+            );
+            media.toggle_card(0);
+            assert_eq!(media.selected_text(), "已选 1 / 共 2 项");
+            media.activate_refresh();
+            let media_for_poll = media.clone();
+            let step = Rc::new(std::cell::Cell::new(0u32));
+            let attempts = Rc::new(std::cell::Cell::new(0u32));
+            let run_login = Rc::new(run_login_checks);
+            gtk4::glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
+                let failure = media_for_poll.feedback_text().contains("失败");
+                match step.get() {
+                    0 if failure => {
+                        media_for_poll.activate_assign();
+                        step.set(1);
+                    }
+                    1 if failure => {
+                        run_login();
+                        return gtk4::glib::ControlFlow::Break;
+                    }
+                    _ => {}
                 }
-                println!(
-                    "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 登录页表单/校验/异步桥校验通过，自退"
-                );
-                app_for_login.quit();
-                return gtk4::glib::ControlFlow::Break;
-            }
-            let seen = attempts.get() + 1;
-            attempts.set(seen);
-            if seen > 100 {
-                panic!("登录异步桥 20s 未回传结果");
-            }
-            gtk4::glib::ControlFlow::Continue
-        });
+                let seen = attempts.get() + 1;
+                attempts.set(seen);
+                if seen > 100 {
+                    panic!("视频域页异步桥 20s 未回传结果");
+                }
+                gtk4::glib::ControlFlow::Continue
+            });
+        } else {
+            run_login_checks();
+        }
     });
 }
 

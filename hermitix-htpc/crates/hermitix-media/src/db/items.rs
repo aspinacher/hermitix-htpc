@@ -167,6 +167,40 @@ where
     Ok(res.rows_affected())
 }
 
+/// 全量条目读口（批次 C-1：UI 树计数/卡片渲染与本地检索基线的取数源）：
+/// 排除 deleted，按 title 保序（与 list_first_frame 同一排序口径）。
+/// 与首帧投影的区别：回全列（category_id/watched 等卡片渲染必备列）。
+pub async fn list_all_items<'e, E>(executor: E) -> Result<Vec<MediaItemRow>, sqlx::Error>
+where
+    E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    const SQL: &str = "SELECT id, title, title_raw, object_key, category_id, library_id, \
+         file_size, duration, width, height, format, cover_thumb_id, \
+         watched, last_position, rating, deleted FROM media_items \
+         WHERE deleted = 0 ORDER BY title";
+    sqlx::query_as(SQL).fetch_all(executor).await
+}
+
+/// 分类改派（批次 C-1 批量归类的本地同调用刷新）：读原行 → 改 category_id →
+/// refresh_items 回写（同库同事务；不回滚语义同族——服务端先写成功才落本地）。
+/// 执行器两用（get_item + refresh_items），故 `E: Copy`（池/共享引用均满足）。
+/// 不存在返 Ok(None)（幂等：服务端未登记的 id 不影响本地）。
+pub async fn set_item_category<'e, E>(
+    executor: E,
+    id: &str,
+    category_id: Option<&str>,
+) -> Result<Option<MediaItemRow>, sqlx::Error>
+where
+    E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite> + Copy,
+{
+    let Some(mut row) = get_item(executor, id).await? else {
+        return Ok(None);
+    };
+    row.category_id = category_id.map(str::to_string);
+    refresh_items(executor, std::slice::from_ref(&row)).await?;
+    Ok(Some(row))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,5 +319,52 @@ mod tests {
             write_local_progress(&pool, "nope", true, 1).await.unwrap(),
             0
         );
+    }
+
+    /// set_item_category 往返：改派落库可读回；None=清空分类；不存在返 None。
+    #[tokio::test]
+    async fn set_item_category_roundtrip() {
+        let pool = pool().await;
+        refresh_items(&pool, &[sample("m1", "Alpha", Some(1), false)])
+            .await
+            .unwrap();
+        let updated = set_item_category(&pool, "m1", Some("cat-9"))
+            .await
+            .unwrap()
+            .expect("应改派");
+        assert_eq!(updated.category_id.as_deref(), Some("cat-9"));
+        let read = get_item(&pool, "m1").await.unwrap().expect("应读到");
+        assert_eq!(read.category_id.as_deref(), Some("cat-9"));
+        // 其它列不被改派动（读改回写只碰 category_id；进度保留）。
+        assert!(!read.watched);
+        // None=清空分类（删除分类后本地同调用收敛的终态）。
+        set_item_category(&pool, "m1", None).await.unwrap();
+        let cleared = get_item(&pool, "m1").await.unwrap().expect("应读到");
+        assert!(cleared.category_id.is_none(), "None 应清空分类");
+        // 不存在 id：幂等返 None 不报错。
+        assert!(set_item_category(&pool, "nope", Some("c"))
+            .await
+            .unwrap()
+            .is_none());
+    }
+
+    /// list_all_items：排 deleted、按 title 保序、回全列（category_id/watched）。
+    #[tokio::test]
+    async fn list_all_items_excludes_deleted_and_keeps_order() {
+        let pool = pool().await;
+        let rows = vec![
+            sample("m1", "Alpha", Some(1), false),
+            sample("m2", "Beta", Some(1), false),
+            sample("m3", "Gone", Some(1), true),
+        ];
+        refresh_items(&pool, &rows).await.unwrap();
+        let all = list_all_items(&pool).await.unwrap();
+        assert_eq!(
+            all.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            vec!["m1", "m2"],
+            "deleted 排除 + title 升序"
+        );
+        assert_eq!(all[0].category_id.as_deref(), Some("cat-1"));
+        assert!(!all[0].watched);
     }
 }

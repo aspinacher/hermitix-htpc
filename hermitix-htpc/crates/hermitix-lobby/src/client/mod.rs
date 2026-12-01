@@ -173,6 +173,13 @@ impl AuthAdapter {
             .await;
     }
 
+    /// 令牌库句柄（批次 C-1：域客户端共享同一登录会话的令牌快照源——media
+    /// `MediaClient::connect_with_tokens` 以此为入参；net 401 单飞刷新对
+    /// 共享同一 `Arc<TokenStore>` 的客户端同源生效）。
+    pub fn tokens(&self) -> Arc<TokenStore> {
+        Arc::clone(&self.tokens)
+    }
+
     /// 探测服务端可达性（不可达 false）：net capability 四级降级链（400ms 轻探针，
     /// 不经四队列）——替换旧 reqwest 直连 /healthz 判定。
     pub async fn health(&self) -> bool {
@@ -343,6 +350,19 @@ impl AuthAdapter {
 mod tests {
     use super::*;
 
+    /// 令牌取用器（批次 C-1）：`tokens()` 克隆指向同一快照源（域客户端
+    /// `connect_with_tokens` 共享登录会话的前提；指针相等即同一分配）。
+    #[tokio::test]
+    async fn tokens_handle_shares_snapshot_source() {
+        let adapter = AuthAdapter::new("http://127.0.0.1:47850")
+            .await
+            .expect("本地字面量地址应可构造适配器");
+        let a = adapter.tokens();
+        let b = adapter.tokens();
+        assert!(Arc::ptr_eq(&a, &b), "两次取用必须指向同一 TokenStore 分配");
+    }
+
+    /// wire 反序列化：camelCase 字段齐（user/tokenPair）。
     #[test]
     fn wire_deserializes_camel_case() {
         let json = "{\"user\":{\"id\":\"u1\",\"username\":\"u1\",\"email\":\"a@b.c\",\"displayName\":\"A\",\"role\":\"user\"},\"tokenPair\":{\"accessToken\":\"at\",\"refreshToken\":\"rt\",\"expiresInSecs\":1800,\"deviceId\":\"d1\"}}";

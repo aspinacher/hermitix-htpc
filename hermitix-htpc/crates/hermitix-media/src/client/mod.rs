@@ -194,6 +194,18 @@ impl MediaClient {
     /// 补 scheme 与 B-11 默认端口 47850、去尾斜杠；**非法输入报 Validation**（不静默
     /// 回落默认地址）。TokenStore::new + DomainLimiter::new + ApiClient::new 装配。
     pub async fn connect(base_url: &str) -> Result<Self, MediaError> {
+        // 自建令牌库的默认路径委托共享构造（批次 C-1：与 connect_with_tokens 同一装配）。
+        Self::connect_with_tokens(base_url, Arc::new(TokenStore::new())).await
+    }
+
+    /// 以**既有令牌库**构造（批次 C-1：登录会话共享——app 的 MediaBridge 把 lobby
+    /// `AuthAdapter::tokens()` 的 `Arc<TokenStore>` 传入，media 域请求与登录会话
+    /// 共用同一快照源；net 401 单飞刷新对两个 ApiClient 同源生效）。
+    /// 每客户端仍持独立 `DomainLimiter`（限流器按域实例隔离，令牌才是会话共享面）。
+    pub async fn connect_with_tokens(
+        base_url: &str,
+        tokens: Arc<TokenStore>,
+    ) -> Result<Self, MediaError> {
         let normalized = net_discovery::normalize_base_url(base_url)
             .ok_or_else(|| MediaError::Validation(format!("服务端地址无法解析: {base_url}")))?;
         // Url 构造经 FromStr 推断（`use url::Url` 仅为冻结构 base_url()->&Url
@@ -202,7 +214,6 @@ impl MediaClient {
         let url = normalized
             .parse()
             .map_err(|_| MediaError::Validation(format!("服务端地址无法解析: {normalized}")))?;
-        let tokens = Arc::new(TokenStore::new());
         let api = ApiClient::new(url, Arc::clone(&tokens), Arc::new(DomainLimiter::new()));
         Ok(MediaClient { api, tokens })
     }
@@ -472,6 +483,21 @@ mod tests {
             .await
             .expect("connect");
         assert_eq!(custom.base_url().as_str(), "http://10.0.0.5:8080/");
+    }
+
+    /// connect_with_tokens 与 connect 同一装配，且共享入参令牌库（批次 C-1）。
+    #[tokio::test]
+    async fn connect_with_tokens_shares_store() {
+        let shared = Arc::new(TokenStore::new());
+        let client = MediaClient::connect_with_tokens("192.168.1.10", Arc::clone(&shared))
+            .await
+            .expect("connect_with_tokens");
+        // tokens() 句柄与入参同一分配（共享登录会话快照源）。
+        assert!(Arc::ptr_eq(&client.tokens(), &shared));
+        assert_eq!(client.base_url().as_str(), "http://192.168.1.10:47850/");
+        // connect 仍自建独立库（默认路径与共享路径共用装配）。
+        let solo = MediaClient::connect("192.168.1.10").await.expect("connect");
+        assert!(!Arc::ptr_eq(&solo.tokens(), &shared), "connect 自建新库");
     }
 
     /// connect 对非法/空输入报 Validation（不静默回落默认地址）。

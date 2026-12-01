@@ -9,14 +9,30 @@ pub mod marks;
 pub mod outbox;
 pub mod transcode;
 
-use sqlx::sqlite::SqlitePoolOptions;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::SqlitePool;
 
-/// 连接 media.db（客户端约定 max_connections=4，单库无并发写压力）。
+/// 连接 media.db（双形态：`sqlite::memory:` 内存 / 文件路径；create_if_missing
+/// 允许首次建库——批次 C-1 app MediaBridge 按 Profile 建 `<profile>/cache/media.db`）。
+/// 客户端约定 max_connections=4，单库无并发写压力。
 pub async fn connect(url: &str) -> Result<SqlitePool, sqlx::Error> {
+    let options: SqliteConnectOptions = url.parse()?;
     SqlitePoolOptions::new()
         .max_connections(4)
-        .connect(url)
+        .connect_with(options.create_if_missing(true))
+        .await
+}
+
+/// 文件路径直连（批次 C-1 app 媒体桥）：不经 URL 解析——Windows 路径反斜杠/
+/// 非 ASCII 段（Profile 目录可含中文名）零转义负担；create_if_missing 允许首次建库。
+/// connect() 的 URL 形态保留给测试与内存场景，两条路径同策略同池参。
+pub async fn connect_file(path: &std::path::Path) -> Result<SqlitePool, sqlx::Error> {
+    let options = SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(true);
+    SqlitePoolOptions::new()
+        .max_connections(4)
+        .connect_with(options)
         .await
 }
 

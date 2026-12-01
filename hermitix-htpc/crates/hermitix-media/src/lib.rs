@@ -14,8 +14,13 @@ pub mod downloads;
 pub mod guard;
 pub mod history;
 pub mod library;
+pub mod manage;
 pub mod player;
 pub mod sync;
 pub mod transcode;
 
 pub const CRATE_NAME: &str = "hermitix-media";
+
+/// SQLite 池 facade 重导出（批次 C-1：app 媒体桥 OnceCell 命名池类型所需——
+/// app 不直依赖 sqlx，池类型经域 crate 出口暴露）。
+pub use sqlx::SqlitePool;

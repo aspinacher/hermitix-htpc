@@ -46,7 +46,7 @@ const LOGIN_TIMEOUT: Duration = Duration::from_secs(12);
 /// 会话槽：成功登录的适配器（连同令牌库）；None=未登录。
 /// `Arc<Mutex>`：tokio 任务写入、GTK 线程登出闭包取空——跨线程唯一交接点。
 #[cfg(feature = "lobby")]
-type SessionSlot = Arc<Mutex<Option<Arc<AuthAdapter>>>>;
+pub type SessionSlot = Arc<Mutex<Option<Arc<AuthAdapter>>>>;
 
 /// 登录桥：持有 tokio runtime（multi_thread：`Handle::spawn` 的任务必须由
 /// runtime worker 线程驱动——current_thread 下无 `block_on` 持锁时 spawned
@@ -86,6 +86,27 @@ impl LoginBridge {
             on_submit: self.submit_fn(),
             on_logout: self.logout_fn(),
         }
+    }
+
+    /// 服务端地址快照（批次 C-1：媒体页上下文展示用；与 login_context 同口径）。
+    pub fn server_url_snapshot(&self) -> Option<String> {
+        self.store.borrow().config().server_url.clone()
+    }
+
+    /// runtime 句柄（批次 C-1：媒体桥复用登录桥的 worker 池——spawned 任务
+    /// 由 runtime worker 驱动，不占 GTK 主线程；句柄克隆零成本）。
+    #[cfg(feature = "lobby")]
+    pub fn runtime_handle(&self) -> tokio::runtime::Handle {
+        self.runtime.handle().clone()
+    }
+
+    /// 会话句柄（批次 C-1 D-C-01：媒体桥与登录会话**共享令牌库**——
+    /// app 媒体桥克隆本槽，每请求取 `AuthAdapter::tokens()` 供
+    /// `MediaClient::connect_with_tokens`；net 401 单飞刷新对两个 ApiClient
+    /// 同源生效。GTK 线程只做 try_lock 快照，不阻塞）。
+    #[cfg(feature = "lobby")]
+    pub fn session_handle(&self) -> SessionSlot {
+        Arc::clone(&self.session)
     }
 
     /// 提交执行器（注入 ui/login.rs）：非 GTK 线程执行登录，结果回合 sender。

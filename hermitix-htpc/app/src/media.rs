@@ -1,0 +1,439 @@
+//! 媒体桥（批次 C-1：视频域分类管理/检索/批量的 app 组装层）。
+//!
+//! 纪律（02 §5/R5）：app 零业务逻辑——网络执行收敛在本桥借用的 tokio runtime
+//! （登录桥 worker 池，贯穿 GTK 生命周期）+ hermitix-media 域函数之上；
+//! `hermitix_ui::media` 只做页面呈现、客户端校验与结果反馈，零网络直连。
+//!
+//! 会话共享（D-C-01）：每请求从会话槽克隆 `AuthAdapter` 的令牌库
+//! （`tokens()`），经 `MediaClient::connect_with_tokens` 构造 media 客户端——
+//! 与登录会话共用同一快照源；net 401 单飞刷新对两个 ApiClient 同源生效。
+//! 未配置服务端地址 / 未登录均**显式失败**（禁默认地址兜底、禁 401 空转）。
+//!
+//! 本地状态（会话内缓存，非事实源）：
+//! - `baseline`：Refresh 拉取的全量条目（DTO）——检索/筛选/批量后的视图重算源；
+//! - `categories`：分类 DTO 全集——树扁平化、子树筛选与标题 join 源；
+//! - `watched`：本地 watched 投影（refresh_items 保留本地反写列，不回滚语义）；
+//! - `filter`/`keyword`：与 UI 两侧同源的当前筛选态（只由用户动作经请求推进）。
+//!
+//! 契约边界：批量归类目标恒 Some（MEDIA-24 无法表达清空分类，P2 缺口由
+//! `batch_assign_category` 先行拦截）；DeleteCategory 后本地基线同调用清空
+//! 受影响条目的 category_id（服务端先清 item 再删，本地视图即时收敛）。
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+
+use tokio::sync::OnceCell;
+
+use hermitix_core::config::ConfigStore;
+use hermitix_core::profile::Profile;
+use hermitix_media::client::MediaClient;
+use hermitix_media::db;
+use hermitix_media::library::{
+    cache_items, create_category, delete_category, fetch_all, fetch_categories, flatten_categories,
+    update_category, CategoryDto, MediaItemDto, MediaListFilter,
+};
+use hermitix_media::manage::{batch_assign_category, filter_by_keyword};
+use hermitix_ui::media::{
+    request_label, AssignReport, CategoryRow, MediaCardItem, MediaEvent, MediaPageContext,
+    MediaRequest,
+};
+
+/// 跨线程共享态（tokio 任务写入/读取；std Mutex 临界区极短且无 await 持锁）。
+struct BridgeShared {
+    /// 登录桥的 runtime 句柄（ spawned 任务由 worker 驱动，不占 GTK 主线程）。
+    handle: tokio::runtime::Handle,
+    /// 会话槽克隆（每请求快照令牌库）。
+    session: crate::session::SessionSlot,
+    /// media.db 每进程一次（按 Profile cache 目录；SQLite 全缓存 carve-out）。
+    pool: OnceCell<hermitix_media::SqlitePool>,
+    cache_dir: PathBuf,
+    baseline: Mutex<Vec<MediaItemDto>>,
+    watched: Mutex<HashMap<String, bool>>,
+    categories: Mutex<Vec<CategoryDto>>,
+    filter: Mutex<Option<String>>,
+    keyword: Mutex<String>,
+}
+
+/// 组装 UI 媒体上下文（与 LoginBridge::login_context 同一组装层范式）。
+/// 状态经 `Arc<BridgeShared>` 跨 tokio 任务共享（全部 Send）；本模块零 GTK 直连。
+pub fn context(
+    login_bridge: &crate::session::LoginBridge,
+    profile: &Profile,
+    store: Rc<RefCell<ConfigStore>>,
+) -> MediaPageContext {
+    let shared = Arc::new(BridgeShared {
+        handle: login_bridge.runtime_handle(),
+        session: login_bridge.session_handle(),
+        pool: OnceCell::new(),
+        cache_dir: profile.dir().join("cache"),
+        baseline: Mutex::new(Vec::new()),
+        watched: Mutex::new(HashMap::new()),
+        categories: Mutex::new(Vec::new()),
+        filter: Mutex::new(None),
+        keyword: Mutex::new(String::new()),
+    });
+    MediaPageContext {
+        server_url: login_bridge.server_url_snapshot(),
+        on_request: executor(Arc::clone(&shared), store),
+    }
+}
+
+/// 请求执行器（注入 ui/media.rs）：GTK 线程只做配置快照与通道投递；
+/// 网络段落全部 spawn 到 tokio（Send 闭包只持 Arc<BridgeShared>）。
+fn executor(
+    shared: Arc<BridgeShared>,
+    store: Rc<RefCell<ConfigStore>>,
+) -> Rc<dyn Fn(MediaRequest, async_channel::Sender<MediaEvent>) + 'static> {
+    Rc::new(
+        move |request: MediaRequest, sender: async_channel::Sender<MediaEvent>| {
+            // 服务端地址取当前配置快照（设置页改址即时生效）；None=未配置，
+            // 同步直接失败反馈（禁默认地址兜底，反硬编码纪律）。
+            let Some(server_url) = store.borrow().config().server_url.clone() else {
+                let _ = sender.send_blocking(failed(
+                    &request_label(&request),
+                    "未配置服务端地址（请先在设置页配置）",
+                ));
+                return;
+            };
+            let shared = Arc::clone(&shared);
+            let handle = shared.handle.clone();
+            handle.spawn(async move {
+                for event in handle_request(&shared, &server_url, request).await {
+                    let _ = sender.send(event).await;
+                }
+            });
+        },
+    )
+}
+
+/// 单请求编排（tokio 上下文）：会话快照 → 客户端构造 → 分支执行。
+/// 返回事件序列（通常 1；树写操作携带 TreeChanged + ItemsChanged 双事件）。
+async fn handle_request(
+    shared: &BridgeShared,
+    server_url: &str,
+    request: MediaRequest,
+) -> Vec<MediaEvent> {
+    let label = request_label(&request);
+    let tokens = {
+        let guard = shared.session.lock().await;
+        guard.as_ref().map(|adapter| adapter.tokens())
+    };
+    let Some(tokens) = tokens else {
+        return vec![failed(&label, "未登录（请先登录后加载媒体数据）")];
+    };
+    let client = match MediaClient::connect_with_tokens(server_url, tokens).await {
+        Ok(client) => client,
+        Err(error) => return vec![failed(&label, &error.user_message())],
+    };
+    match request {
+        MediaRequest::Refresh => vec![refresh(shared, &client, &label).await],
+        MediaRequest::CreateCategory { name, parent_id } => {
+            let Ok(pool) = ensure_pool(shared).await else {
+                return vec![failed(&label, "media.db 初始化失败")];
+            };
+            match create_category(&client, &pool, &name, parent_id.as_deref()).await {
+                Ok(_) => tree_write_events(shared, &client).await,
+                Err(error) => vec![failed(&label, &error.user_message())],
+            }
+        }
+        MediaRequest::RenameCategory { id, name } => {
+            let Ok(pool) = ensure_pool(shared).await else {
+                return vec![failed(&label, "media.db 初始化失败")];
+            };
+            match update_category(&client, &pool, &id, &name).await {
+                Ok(_) => tree_write_events(shared, &client).await,
+                Err(error) => vec![failed(&label, &error.user_message())],
+            }
+        }
+        MediaRequest::DeleteCategory { id } => {
+            let Ok(pool) = ensure_pool(shared).await else {
+                return vec![failed(&label, "media.db 初始化失败")];
+            };
+            match delete_category(&client, &pool, &id).await {
+                Ok(()) => {
+                    // 服务端先清 item 的 category_id 再删：本地基线与 db 同调用收敛。
+                    let affected: Vec<String> = {
+                        let mut baseline = shared.baseline.lock().unwrap();
+                        baseline
+                            .iter_mut()
+                            .filter(|item| item.category_id.as_deref() == Some(id.as_str()))
+                            .map(|item| {
+                                item.category_id = None;
+                                item.id.clone()
+                            })
+                            .collect()
+                    };
+                    for item_id in &affected {
+                        let _ = db::items::set_item_category(&pool, item_id, None).await;
+                    }
+                    tree_write_events(shared, &client).await
+                }
+                Err(error) => vec![failed(&label, &error.user_message())],
+            }
+        }
+        MediaRequest::FilterByCategory { category_id } => {
+            if shared.baseline.lock().unwrap().is_empty() {
+                return vec![failed(&label, "条目基线为空（请先刷新加载）")];
+            }
+            *shared.filter.lock().unwrap() = category_id;
+            vec![MediaEvent::ItemsChanged {
+                items: display_items(shared),
+            }]
+        }
+        MediaRequest::Search { keyword } => {
+            if shared.baseline.lock().unwrap().is_empty() {
+                return vec![failed(&label, "条目基线为空（请先刷新加载）")];
+            }
+            *shared.keyword.lock().unwrap() = keyword;
+            vec![MediaEvent::ItemsChanged {
+                items: display_items(shared),
+            }]
+        }
+        MediaRequest::Assign {
+            media_ids,
+            category_id,
+        } => {
+            let Ok(pool) = ensure_pool(shared).await else {
+                return vec![failed(&label, "media.db 初始化失败")];
+            };
+            match batch_assign_category(&client, &pool, &media_ids, category_id.as_deref()).await {
+                Err(error) => vec![failed(&label, &error.user_message())],
+                Ok(summary) => {
+                    // 成功项同步内存基线（失败项保持原值）；db 段已由域函数收敛。
+                    let failed_ids: HashSet<&str> =
+                        summary.failures.iter().map(|(id, _)| id.as_str()).collect();
+                    let mut baseline = shared.baseline.lock().unwrap();
+                    for item in baseline.iter_mut() {
+                        if media_ids.iter().any(|id| id == &item.id)
+                            && !failed_ids.contains(item.id.as_str())
+                        {
+                            item.category_id = category_id.clone();
+                        }
+                    }
+                    drop(baseline);
+                    vec![MediaEvent::AssignDone {
+                        report: AssignReport {
+                            total: summary.total,
+                            succeeded: summary.succeeded,
+                            failures: summary.failures,
+                        },
+                        items: display_items(shared),
+                    }]
+                }
+            }
+        }
+    }
+}
+
+/// Refresh：分类树 + 全量条目 → 缓存 → 内存基线（watched 经缓存行投影）。
+async fn refresh(shared: &BridgeShared, client: &MediaClient, label: &str) -> MediaEvent {
+    let Ok(pool) = ensure_pool(shared).await else {
+        return failed(label, "media.db 初始化失败");
+    };
+    let cats = match fetch_categories(client).await {
+        Ok(cats) => cats,
+        Err(error) => return failed(label, &error.user_message()),
+    };
+    let dtos = match fetch_all(client, &MediaListFilter::new()).await {
+        Ok(dtos) => dtos,
+        Err(error) => return failed(label, &error.user_message()),
+    };
+    if let Err(error) = cache_items(&pool, &dtos).await {
+        return failed(label, &error.user_message());
+    }
+    let watched_map = match db::items::list_all_items(&pool).await {
+        Ok(rows) => rows
+            .into_iter()
+            .map(|row| (row.id, row.watched))
+            .collect::<HashMap<String, bool>>(),
+        Err(error) => return failed(label, &error.to_string()),
+    };
+    *shared.baseline.lock().unwrap() = dtos;
+    *shared.watched.lock().unwrap() = watched_map;
+    *shared.categories.lock().unwrap() = cats.clone();
+    MediaEvent::Loaded {
+        categories: category_rows(&cats),
+        items: display_items(shared),
+    }
+}
+
+/// 树写操作终态事件：重取分类 → TreeChanged + 条目视图重算（改名即时反映）。
+async fn tree_write_events(shared: &BridgeShared, client: &MediaClient) -> Vec<MediaEvent> {
+    let Ok(cats) = fetch_categories(client).await else {
+        return vec![failed("分类", "重取分类列表失败")];
+    };
+    *shared.categories.lock().unwrap() = cats.clone();
+    vec![
+        MediaEvent::TreeChanged {
+            categories: category_rows(&cats),
+        },
+        MediaEvent::ItemsChanged {
+            items: display_items(shared),
+        },
+    ]
+}
+
+/// media.db 每进程一次：建 cache 目录 → 直连文件（create_if_missing）→ 迁移。
+async fn ensure_pool(shared: &BridgeShared) -> Result<hermitix_media::SqlitePool, String> {
+    shared
+        .pool
+        .get_or_try_init(|| async {
+            tokio::fs::create_dir_all(&shared.cache_dir)
+                .await
+                .map_err(|error| format!("创建缓存目录失败：{error}"))?;
+            let path = shared.cache_dir.join("media.db");
+            let pool = db::connect_file(&path)
+                .await
+                .map_err(|error| format!("连接 media.db 失败：{error}"))?;
+            db::run_migrations(&pool)
+                .await
+                .map_err(|error| format!("media.db 迁移失败：{error}"))?;
+            Ok(pool)
+        })
+        .await
+        .cloned()
+}
+
+// —— 纯函数（视图重算与投影；单测覆盖）——
+
+/// 分类 DTO → 树行（flatten 保序/环保护/深度上限由域函数持有）。
+fn category_rows(dtos: &[CategoryDto]) -> Vec<CategoryRow> {
+    flatten_categories(dtos)
+        .into_iter()
+        .map(|node| CategoryRow {
+            id: node.id,
+            name: node.name,
+            depth: node.depth,
+            item_count: node.item_count,
+        })
+        .collect()
+}
+
+/// root 分类的子树 id 集合（含 root；环/自环经 set 去重防御）。
+fn subtree_ids(dtos: &[CategoryDto], root: &str) -> HashSet<String> {
+    let mut children: HashMap<&str, Vec<&str>> = HashMap::new();
+    for dto in dtos {
+        if let Some(parent) = dto.parent_id.as_deref() {
+            children.entry(parent).or_default().push(dto.id.as_str());
+        }
+    }
+    let mut set: HashSet<String> = HashSet::new();
+    let mut stack: Vec<&str> = vec![root];
+    while let Some(current) = stack.pop() {
+        if set.insert(current.to_string()) {
+            if let Some(kids) = children.get(current) {
+                stack.extend(kids.iter().copied());
+            }
+        }
+    }
+    set
+}
+
+/// 基线 → 卡片视图（筛选=子树语义 AND 语义下叠加关键词 ALL；纯内存）。
+fn display_items(shared: &BridgeShared) -> Vec<MediaCardItem> {
+    let baseline = shared.baseline.lock().unwrap();
+    let watched = shared.watched.lock().unwrap();
+    let categories = shared.categories.lock().unwrap();
+    let filter = shared.filter.lock().unwrap();
+    let keyword = shared.keyword.lock().unwrap();
+    let names: HashMap<&str, &str> = categories
+        .iter()
+        .map(|cat| (cat.id.as_str(), cat.name.as_str()))
+        .collect();
+    let allowed: Option<HashSet<String>> =
+        filter.as_ref().map(|root| subtree_ids(&categories, root));
+    let subset: Vec<MediaItemDto> = baseline
+        .iter()
+        .filter(|item| match &allowed {
+            Some(set) => item
+                .category_id
+                .as_deref()
+                .map(|cat| set.contains(cat))
+                .unwrap_or(false),
+            None => true,
+        })
+        .cloned()
+        .collect();
+    filter_by_keyword(&subset, &keyword)
+        .into_iter()
+        .map(|dto| MediaCardItem {
+            id: dto.id.clone(),
+            title: dto.display_title(),
+            category_id: dto.category_id.clone(),
+            category_name: dto
+                .category_id
+                .as_deref()
+                .and_then(|cat| names.get(cat).map(|name| name.to_string())),
+            watched: watched.get(&dto.id).copied().unwrap_or(false),
+        })
+        .collect()
+}
+
+fn failed(request: &str, message: &str) -> MediaEvent {
+    MediaEvent::Failed {
+        request: request.to_string(),
+        message: message.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cat(id: &str, parent: Option<&str>) -> CategoryDto {
+        CategoryDto {
+            id: id.to_string(),
+            name: format!("分类{id}"),
+            parent_id: parent.map(str::to_string),
+            icon: None,
+            sort: None,
+            item_count: None,
+        }
+    }
+
+    /// subtree_ids：含 root、穿多层、环/自环不爆、未知 root 仅含自身。
+    #[test]
+    fn subtree_ids_covers_descendants_and_breaks_cycles() {
+        let cats = vec![
+            cat("root", None),
+            cat("a", Some("root")),
+            cat("a1", Some("a")),
+            cat("b", Some("root")),
+            cat("loop1", Some("loop2")),
+            cat("loop2", Some("loop1")),
+        ];
+        let subtree = subtree_ids(&cats, "root");
+        let mut got: Vec<&str> = subtree.iter().map(String::as_str).collect();
+        got.sort_unstable();
+        assert_eq!(got, vec!["a", "a1", "b", "root"]);
+        // 环：两节点互指，遍历必然终止且两节点都在集合内。
+        let loop_set = subtree_ids(&cats, "loop1");
+        assert_eq!(loop_set.len(), 2);
+        // 未知 root：仅含自身（空筛选结果的兜底语义）。
+        let ghost = subtree_ids(&cats, "ghost");
+        assert_eq!(ghost.len(), 1);
+        assert!(ghost.contains("ghost"));
+    }
+
+    /// category_rows：扁平化透传 depth/item_count（树渲染缩进与计数源）。
+    #[test]
+    fn category_rows_flatten_with_depth_and_counts() {
+        let cats = vec![
+            CategoryDto {
+                item_count: Some(3),
+                ..cat("root", None)
+            },
+            cat("a", Some("root")),
+        ];
+        let rows = category_rows(&cats);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].depth, 0);
+        assert_eq!(rows[0].item_count, Some(3));
+        assert_eq!(rows[1].id, "a");
+        assert_eq!(rows[1].depth, 1, "子级 depth=1（16px 缩进基数）");
+        assert_eq!(rows[1].item_count, None, "未携带计数=None（UI 回落 0）");
+    }
+}

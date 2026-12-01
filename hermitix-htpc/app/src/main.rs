@@ -8,6 +8,10 @@
 // hermitix-book tts.rs，本模块仅 Win32 出声三动作；真组装在 RT-4）。
 #[cfg(feature = "book")]
 mod speech;
+// 批次 C-1：媒体桥（视频域分类管理/检索/批量的组装层；双渠道门：media 域
+// 客户端 + lobby 登录会话缺一即回落占位页，禁渠道外假功能）。
+#[cfg(all(feature = "media", feature = "lobby"))]
+mod media;
 // 任务 B-2：登录会话桥（tokio runtime + AuthAdapter；渠道回落内建 cfg）。
 mod session;
 
@@ -95,6 +99,8 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     // 任务 B-2：登录会话桥与配置存储共享同一句柄（提交时读当前服务端地址，
     // 设置页改址即时生效；桥持有 runtime 贯穿 GTK 生命周期）。
     let login_bridge = session::LoginBridge::new(store.clone());
+    // 批次 C-1：媒体页上下文（双渠道才构造；否则 None=视频页回落占位骨架）。
+    let media_context = media_context(&login_bridge, &profile, store.clone());
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
     let server_context = ServerSettingsContext {
         server_url,
@@ -132,5 +138,26 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         },
         server_context,
         login_bridge.login_context(),
+        media_context,
     )
+}
+
+/// 媒体页上下文（批次 C-1）：media+lobby 双渠道才具备域客户端与登录会话；
+/// minimal 等单渠道显式回落 None（视频页占位骨架，禁渠道外假功能）。
+#[cfg(all(feature = "media", feature = "lobby"))]
+fn media_context(
+    login_bridge: &session::LoginBridge,
+    profile: &hermitix_core::profile::Profile,
+    store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
+) -> Option<hermitix_ui::media::MediaPageContext> {
+    Some(media::context(login_bridge, profile, store))
+}
+
+#[cfg(not(all(feature = "media", feature = "lobby")))]
+fn media_context(
+    _login_bridge: &session::LoginBridge,
+    _profile: &hermitix_core::profile::Profile,
+    _store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
+) -> Option<hermitix_ui::media::MediaPageContext> {
+    None
 }

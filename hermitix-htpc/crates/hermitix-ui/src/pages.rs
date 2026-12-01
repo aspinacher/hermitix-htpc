@@ -54,13 +54,20 @@ pub fn nav_groups() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
 /// 各域占位页清单（id, 导航显示名, 页面根）——工厂按注册表分派，防漏页。
 /// 登录/设置页不在其列：两者需 app 注入上下文（登录桥/主题/服务端），由
 /// 壳层 build 时单独构建并入栈（B-2b 弹窗页内化）。
-pub fn domain_pages() -> Vec<(&'static str, &'static str, Widget)> {
+/// 批次 C-1：视频页可传入已构建的 `MediaPage`（分类管理 UI 闭环）；None=回落
+/// 原占位骨架（渠道未启用媒体接线时保持可导航）。
+pub fn domain_pages(
+    media: Option<&crate::media::MediaPage>,
+) -> Vec<(&'static str, &'static str, Widget)> {
     domain_entries()
         .iter()
         .map(|(id, label)| {
             let page = match *id {
                 HOME_ID => home_page(),
-                VIDEO_ID => video_page(),
+                VIDEO_ID => match media {
+                    Some(media_page) => media_page.page.clone().upcast(),
+                    None => video_page(),
+                },
                 PHOTOS_ID => photos_page(),
                 MUSIC_ID => music_page(),
                 BOOKS_ID => books_page(),
