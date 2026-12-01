@@ -4,6 +4,11 @@
 //! app 是唯一 feature hub（渠道特性 minimal/standard/full/headless 在本包汇总触发）。
 //! GTK 全部收敛于 hermitix-ui（主文档裁决：core 不得出现 use gtk；app 不直接依赖 gtk 族）。
 
+// 阅读/语音批 RT-2：朗读后端（BOO-14 app 层 SAPI 实现；端口与跟读态归
+// hermitix-book tts.rs，本模块仅 Win32 出声三动作；真组装在 RT-4）。
+#[cfg(feature = "book")]
+mod speech;
+
 fn main() -> hermitix_ui::glib::ExitCode {
     // 共享层常驻（非可选依赖）——渠道自证输出
     println!(
@@ -39,6 +44,10 @@ fn main() -> hermitix_ui::glib::ExitCode {
         feature = "learn"
     )))]
     println!("domain: (none enabled)");
+    // 阅读/语音批 RT-2：朗读后端编译期接线（Win32 SAPI / 非 Windows 静音回落；
+    // 贯穿 GTK 生命周期持有——出声动作零调用，真跟读组装在 RT-4 消费）。
+    #[cfg(feature = "book")]
+    let _speech_backend = speech::default_speech_output();
     // GTK4 壳层入口（05-前端实现详设 §9）；headless 渠道不解析 GUI 配置。
     #[cfg(not(feature = "headless"))]
     return run_gui();

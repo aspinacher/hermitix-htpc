@@ -13,7 +13,7 @@ default = ["standard"]
 media = ["dep:hermitix-media"]
 vision = ["dep:hermitix-vision"]
 music = ["dep:hermitix-music"]
-book = ["dep:hermitix-book"]
+book = ["dep:hermitix-book", "dep:windows"]
 lobby = ["dep:hermitix-lobby"]
 office = ["dep:hermitix-office"]
 learn = ["dep:hermitix-learn"]
@@ -36,3 +36,12 @@ hermitix-book = { path = "../crates/hermitix-book", optional = true }
 hermitix-lobby = { path = "../crates/hermitix-lobby", optional = true }
 hermitix-office = { path = "../crates/hermitix-office", optional = true }
 hermitix-learn = { path = "../crates/hermitix-learn", optional = true }
+
+# M7-e 阅读器朗读后端（BOO-14 播放非生成：app SAPI Speech 出声，仅 Windows 目标；
+# 07 §7 白名单三步走已随 workspace windows feature Win32_Media_Speech 扩列评审；
+# spec=05 §368「T 键开启当前页高亮跟读」+ 01 §460 播放非生成红线；非 Windows 目标
+# 零编译（回落 hermitix-book::tts::SilentSpeechOutput），vision M4-c 同款范式。
+# optional+book 特性绑定：speech.rs 挂 book 特性门，windows 依赖仅在 book 渠道
+# 消费——headless/standard 通道不进依赖图（避 cargo unused_dependencies 告警）。
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, optional = true }
