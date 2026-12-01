@@ -35,10 +35,13 @@ use hermitix_media::library::{
     cache_items, create_category, delete_category, fetch_all, fetch_categories, flatten_categories,
     update_category, CategoryDto, MediaItemDto, MediaListFilter,
 };
-use hermitix_media::manage::{batch_assign_category, filter_by_keyword};
+use hermitix_media::manage::{
+    aggregate_play_stats, batch_assign_category, batch_delete_media, fetch_history_for_stats,
+    filter_by_keyword, join_stat_titles,
+};
 use hermitix_ui::media::{
     request_label, AssignReport, CategoryRow, MediaCardItem, MediaEvent, MediaPageContext,
-    MediaRequest,
+    MediaRequest, StatRow,
 };
 
 /// 跨线程共享态（tokio 任务写入/读取；std Mutex 临界区极短且无 await 持锁）。
@@ -225,10 +228,39 @@ async fn handle_request(
                 }
             }
         }
+        MediaRequest::DeleteItems { media_ids } => {
+            let Ok(pool) = ensure_pool(shared).await else {
+                return vec![failed(&label, "media.db 初始化失败")];
+            };
+            // purge_object=false：soft-delete 登记删除，真实对象保留（D-C-05 同族口径）。
+            match batch_delete_media(&client, &pool, &media_ids, false).await {
+                Err(error) => vec![failed(&label, &error.user_message())],
+                Ok(summary) => {
+                    // 存活项同步内存基线（失败项保持）；db soft-delete 已由域函数收敛。
+                    let failed_ids: HashSet<&str> =
+                        summary.failures.iter().map(|(id, _)| id.as_str()).collect();
+                    let mut baseline = shared.baseline.lock().unwrap();
+                    baseline.retain(|item| {
+                        !media_ids.iter().any(|id| id == &item.id)
+                            || failed_ids.contains(item.id.as_str())
+                    });
+                    drop(baseline);
+                    vec![MediaEvent::DeleteDone {
+                        report: AssignReport {
+                            total: summary.total,
+                            succeeded: summary.succeeded,
+                            failures: summary.failures,
+                        },
+                        items: display_items(shared),
+                    }]
+                }
+            }
+        }
     }
 }
 
-/// Refresh：分类树 + 全量条目 → 缓存 → 内存基线（watched 经缓存行投影）。
+/// Refresh：分类树 + 全量条目 + 播放统计 → 缓存 → 内存基线
+/// （watched 经缓存行投影；stats=history 客户端聚合，D-C-06）。
 async fn refresh(shared: &BridgeShared, client: &MediaClient, label: &str) -> MediaEvent {
     let Ok(pool) = ensure_pool(shared).await else {
         return failed(label, "media.db 初始化失败");
@@ -251,13 +283,38 @@ async fn refresh(shared: &BridgeShared, client: &MediaClient, label: &str) -> Me
             .collect::<HashMap<String, bool>>(),
         Err(error) => return failed(label, &error.to_string()),
     };
+    // 播放统计（C-2：history 拉取窗内聚合；失败不致刷新失败——统计卡回落空态）。
+    let stats = stat_rows(client, &dtos).await;
     *shared.baseline.lock().unwrap() = dtos;
     *shared.watched.lock().unwrap() = watched_map;
     *shared.categories.lock().unwrap() = cats.clone();
     MediaEvent::Loaded {
         categories: category_rows(&cats),
         items: display_items(shared),
+        stats,
     }
+}
+
+/// history → 播放统计行（D-C-06 纯域函数链 + 本地标题 join；拉取失败=空统计，
+/// 禁假数据；join 未命中回落 media_id 并置 cached=false 供 UI 标注）。
+async fn stat_rows(client: &MediaClient, dtos: &[MediaItemDto]) -> Vec<StatRow> {
+    let Ok(records) = fetch_history_for_stats(client).await else {
+        return Vec::new();
+    };
+    let titles: HashMap<String, String> = dtos
+        .iter()
+        .map(|dto| (dto.id.clone(), dto.display_title()))
+        .collect();
+    join_stat_titles(&aggregate_play_stats(&records), &titles)
+        .into_iter()
+        .map(|view| StatRow {
+            media_id: view.media_id.clone(),
+            cached: titles.contains_key(&view.media_id),
+            title: view.title,
+            play_count: view.play_count,
+            last_played_at: view.last_played_at,
+        })
+        .collect()
 }
 
 /// 树写操作终态事件：重取分类 → TreeChanged + 条目视图重算（改名即时反映）。

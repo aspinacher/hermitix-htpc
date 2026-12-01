@@ -1,5 +1,6 @@
-//! 视频域页（批次 C-1：分类管理 UI 闭环；设计基线 `docs/交付方案/领域细分/
-//! 视频领域/分类管理模块.md` 即本仓 docs 契约盘点同域目录；下称「分类管理模块设计」）。
+//! 视频域页（批次 C-1/C-2：分类管理 UI 闭环 + 批量删除/访问统计；设计基线
+//! `docs/交付方案/领域细分/视频领域/分类管理模块.md` 即本仓 docs 契约盘点同域
+//! 目录；下称「分类管理模块设计」）。
 //!
 //! 契约口径（与设计 §4 架构对齐）：
 //! - **UI/域隔离**（D-C-03）：本模块不依赖 `hermitix-media`；`CategoryRow`/
@@ -59,11 +60,11 @@ pub struct AssignReport {
     pub failures: Vec<(String, String)>,
 }
 
-/// 媒体请求（C-1 七变体；DeleteItems 批量删除归 C-2）。
+/// 媒体请求（C-1 七变体 + C-2 `DeleteItems` 批量删除；共八变体）。
 /// 全部为既有 verified 端点的客户端编排（D-C-04/05/06），零服务端变更。
 #[derive(Debug, Clone, PartialEq)]
 pub enum MediaRequest {
-    /// 全量刷新：分类树 + 条目基线（服务端分页拉全量 → 落缓存）。
+    /// 全量刷新：分类树 + 条目基线 + 播放统计（服务端分页拉全量 → 落缓存）。
     Refresh,
     /// 新建分类（parent_id=None=顶级）。
     CreateCategory {
@@ -83,17 +84,21 @@ pub enum MediaRequest {
         media_ids: Vec<String>,
         category_id: Option<String>,
     },
+    /// 批量删除（C-2：串行逐条 soft-delete；purge_object=false 仅登记删除，
+    /// 真实对象保留——两步确认后由 app 侧编排）。
+    DeleteItems { media_ids: Vec<String> },
 }
 
 /// 媒体事件（app 侧回合 GTK 主循环的终态；每请求恰好一个终态事件，
-/// Assign 例外：ItemsChanged + AssignDone 双事件按序到达；树写操作携带
+/// Assign/DeleteItems 例外：ItemsChanged + 报告双事件按序到达；树写操作携带
 /// TreeChanged + ItemsChanged 双事件维持条目视图与树口径一致）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum MediaEvent {
-    /// 全量加载完成（初始 Refresh）。
+    /// 全量加载完成（初始 Refresh；C-2 起携带播放统计）。
     Loaded {
         categories: Vec<CategoryRow>,
         items: Vec<MediaCardItem>,
+        stats: Vec<StatRow>,
     },
     /// 分类树变更（新建/重命名/删除后重取）。
     TreeChanged { categories: Vec<CategoryRow> },
@@ -104,8 +109,26 @@ pub enum MediaEvent {
         report: AssignReport,
         items: Vec<MediaCardItem>,
     },
+    /// 批量删除完成（C-2：soft-delete 登记；携带存活条目视图）。
+    DeleteDone {
+        report: AssignReport,
+        items: Vec<MediaCardItem>,
+    },
     /// 失败（request_label 供反馈行人读化）。
     Failed { request: String, message: String },
+}
+
+/// 播放统计行（域 `PlayStatView` 镜像：history 客户端聚合，D-C-06）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatRow {
+    pub media_id: String,
+    /// join 命中本地标题；未缓存回落 media_id（`cached=false`，UI 标注）。
+    pub title: String,
+    pub play_count: usize,
+    /// 服务端 ISO-8601 原样透传（不解析重排）。
+    pub last_played_at: Option<String>,
+    /// 标题是否来自本地缓存（false=回落 media_id，未缓存标注）。
+    pub cached: bool,
 }
 
 /// 请求执行器（app 注入）：须在**非 GTK 线程**完成（tokio 任务），结果经
@@ -139,6 +162,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::FilterByCategory { .. } => "分类筛选".to_string(),
         MediaRequest::Search { .. } => "本地检索".to_string(),
         MediaRequest::Assign { .. } => "批量归类".to_string(),
+        MediaRequest::DeleteItems { .. } => "批量删除".to_string(),
     }
 }
 
@@ -178,7 +202,21 @@ pub fn new_category_hint(parent_name: Option<&str>) -> String {
     }
 }
 
-/// 视频页（C-1：分类管理 UI 闭环；壳层令牌）。
+/// 统计行人读行（纯函数；D-C-06）：「标题 · N 次 · 最近 {时间}」；
+/// 时间 None=「时间未知」；未缓存标题追加「（未缓存）」标注（非事实源提示）。
+pub fn format_stat_line(stat: &StatRow) -> String {
+    let mut line = format!("{} · {} 次", stat.title, stat.play_count);
+    if !stat.cached {
+        line.push_str("（未缓存）");
+    }
+    line.push_str(&match stat.last_played_at.as_deref() {
+        Some(at) => format!(" · 最近 {at}"),
+        None => " · 时间未知".to_string(),
+    });
+    line
+}
+
+/// 视频页（C-1/C-2：分类管理 UI 闭环 + 批量删除/访问统计；壳层令牌）。
 ///
 /// 异步桥结构：动作 → `MediaRequest` 经 `context.on_request`；本页经
 /// `glib::spawn_future_local` 持有 receiver 循环，`MediaEvent` 回主线程渲染。
@@ -224,10 +262,17 @@ pub struct MediaPage {
     /// DropDown 选中索引 → 分类 id（模型重建时同序刷新）。
     target_ids: Rc<RefCell<Vec<String>>>,
     assign_button: Button,
+    /// 批量删除两步确认（C-2 + D-C-07）：pending=首击翻「确认？」，二击发请求。
+    delete_button: Button,
+    delete_pending: Rc<Cell<bool>>,
     item_count_label: Label,
     items_list: ListBox,
     /// set_active 回压 toggled 的抑制位。
     suppress_toggle: Rc<Cell<bool>>,
+    // —— 访问统计（C-2：history 客户端聚合，D-C-06）——
+    stats_count_label: Label,
+    stats_list: ListBox,
+    stat_rows: Rc<RefCell<Vec<StatRow>>>,
     /// 回合通道发送端（app 执行器每次请求克隆一份）。
     events_sender: Sender<MediaEvent>,
     context: MediaPageContext,
@@ -322,10 +367,14 @@ impl MediaPage {
         target_dropdown.set_hexpand(true);
         let assign_button = Button::with_label("批量归类");
         assign_button.add_css_class("hermitix-btn");
+        // 批量删除（C-2 + D-C-07）：两步确认（label 翻「确认？」），destructive 类。
+        let delete_button = Button::with_label("批量删除");
+        delete_button.add_css_class("hermitix-btn-ghost");
         batch_row.append(&selected_label);
         batch_row.append(&select_all_button);
         batch_row.append(&target_dropdown);
         batch_row.append(&assign_button);
+        batch_row.append(&delete_button);
         tools_slot.append(&batch_row);
         main.append(&tools_card);
 
@@ -341,6 +390,18 @@ impl MediaPage {
         items_slot.append(&item_count_label);
         items_slot.append(&items_list);
         main.append(&items_card);
+
+        // —— 访问统计卡（C-2：history 客户端聚合；D-C-06）——
+        let (stats_card, stats_slot) = section("访问统计");
+        let stats_count_label = Label::new(Some("尚未加载"));
+        stats_count_label.set_halign(Align::Start);
+        stats_count_label.add_css_class("hermitix-caption");
+        let stats_list = ListBox::new();
+        stats_list.add_css_class("hermitix-list");
+        stats_list.set_vexpand(true);
+        stats_slot.append(&stats_count_label);
+        stats_slot.append(&stats_list);
+        main.append(&stats_card);
 
         let body = GtkBox::new(Orientation::Horizontal, 12);
         body.set_vexpand(true);
@@ -380,14 +441,20 @@ impl MediaPage {
             target_dropdown,
             target_ids: Rc::new(RefCell::new(Vec::new())),
             assign_button,
+            delete_button,
+            delete_pending: Rc::new(Cell::new(false)),
             item_count_label,
             items_list,
             suppress_toggle: Rc::new(Cell::new(false)),
+            stats_count_label,
+            stats_list,
+            stat_rows: Rc::new(RefCell::new(Vec::new())),
             events_sender,
             context: context.clone(),
         };
         Self::wire(&media, &new_cancel, &rename_confirm, &rename_cancel);
         media.render_tree();
+        media.render_stats();
 
         // 事件回合：每请求一个终态；Assign 双事件（ItemsChanged/AssignDone）按序。
         let page_for_events = media.clone();
@@ -430,6 +497,10 @@ impl MediaPage {
         let for_assign = self.clone();
         self.assign_button.connect_clicked(move |_| {
             for_assign.submit_assign();
+        });
+        let for_delete = self.clone();
+        self.delete_button.connect_clicked(move |_| {
+            for_delete.submit_delete();
         });
         let for_new_confirm = self.clone();
         self.new_confirm_button.connect_clicked(move |_| {
@@ -544,6 +615,7 @@ impl MediaPage {
 
     fn toggle_select_all(&self) {
         let next = !self.all_selected.get();
+        self.reset_delete_confirm();
         self.suppress_toggle.set(true);
         let mut child = self.items_list.first_child();
         while let Some(widget) = child {
@@ -590,6 +662,37 @@ impl MediaPage {
         });
     }
 
+    /// 批量删除两步确认（C-2 + D-C-07）：首击翻「确认？」，二击才发请求；
+    /// 任何其它事件或勾选变动都复位确认态（防陈旧「确认？」误触）。
+    fn submit_delete(&self) {
+        if !self.delete_pending.get() {
+            self.delete_pending.set(true);
+            self.delete_button.set_label("确认？");
+            return;
+        }
+        self.reset_delete_confirm();
+        let selected = self.selected_ids.borrow().clone();
+        let order: Vec<String> = self
+            .item_rows
+            .borrow()
+            .iter()
+            .filter(|item| selected.contains(&item.id))
+            .map(|item| item.id.clone())
+            .collect();
+        if order.is_empty() {
+            self.hint.set_text("未选择任何条目");
+            return;
+        }
+        self.request(MediaRequest::DeleteItems { media_ids: order });
+    }
+
+    /// 复位批量删除两步确认（label 回「批量删除」；幂等）。
+    fn reset_delete_confirm(&self) {
+        if self.delete_pending.replace(false) {
+            self.delete_button.set_label("批量删除");
+        }
+    }
+
     /// 批量目标（DropDown 索引 → 分类 id）；无分类可用时显式反馈并放弃。
     fn selected_target(&self) -> Option<String> {
         let ids = self.target_ids.borrow();
@@ -605,6 +708,7 @@ impl MediaPage {
         if self.suppress_toggle.get() {
             return;
         }
+        self.reset_delete_confirm();
         let mut ids = self.selected_ids.borrow_mut();
         if active {
             ids.insert(id.to_string());
@@ -631,10 +735,16 @@ impl MediaPage {
     // —— 渲染 ——
 
     fn apply_event(&self, event: MediaEvent) {
+        self.reset_delete_confirm();
         match event {
-            MediaEvent::Loaded { categories, items } => {
+            MediaEvent::Loaded {
+                categories,
+                items,
+                stats,
+            } => {
                 *self.categories.borrow_mut() = categories;
                 *self.item_rows.borrow_mut() = items;
+                *self.stat_rows.borrow_mut() = stats;
                 self.selected_ids.borrow_mut().clear();
                 self.all_selected.set(false);
                 self.select_all_button.set_label("全选");
@@ -643,10 +753,13 @@ impl MediaPage {
                 self.render_tree();
                 self.rebuild_targets();
                 self.render_items();
+                self.render_stats();
                 let total = self.item_rows.borrow().len();
                 let count = self.categories.borrow().len();
-                self.hint
-                    .set_text(&format!("已加载：{count} 个分类 / {total} 个条目"));
+                let stats_count = self.stat_rows.borrow().len();
+                self.hint.set_text(&format!(
+                    "已加载：{count} 个分类 / {total} 个条目 / {stats_count} 行统计"
+                ));
             }
             MediaEvent::TreeChanged { categories } => {
                 *self.categories.borrow_mut() = categories;
@@ -666,6 +779,15 @@ impl MediaPage {
                 self.render_items();
                 self.hint
                     .set_text(&format!("批量归类：{}", format_assign_report(&report)));
+            }
+            MediaEvent::DeleteDone { report, items } => {
+                *self.item_rows.borrow_mut() = items;
+                self.selected_ids.borrow_mut().clear();
+                self.all_selected.set(false);
+                self.select_all_button.set_label("全选");
+                self.render_items();
+                self.hint
+                    .set_text(&format!("批量删除：{}", format_assign_report(&report)));
             }
             MediaEvent::Failed { request, message } => {
                 self.hint.set_text(&failure_feedback(&request, &message));
@@ -807,11 +929,41 @@ impl MediaPage {
         }
     }
 
+    /// 统计卡渲染（C-2：history 聚合行；空态显式文案，禁假数据行）。
+    fn render_stats(&self) {
+        clear_list(&self.stats_list);
+        let rows = self.stat_rows.borrow().clone();
+        for stat in &rows {
+            let label = Label::new(Some(&format_stat_line(stat)));
+            label.set_halign(Align::Start);
+            label.add_css_class("hermitix-body");
+            let row = gtk4::ListBoxRow::new();
+            row.set_selectable(false);
+            row.set_child(Some(&label));
+            self.stats_list.append(&row);
+        }
+        let count_line = if rows.is_empty() {
+            "暂无播放记录（刷新后按最近记录聚合）".to_string()
+        } else {
+            format!("共 {} 行（按播放次数排序；数据窗由服务端限制）", rows.len())
+        };
+        self.stats_count_label.set_text(&count_line);
+    }
+
     // —— 冒烟/测试钩子（无服务端环境驱动页面状态机；生产事件只从 MediaEvent 来）——
 
     /// 冒烟注入：模拟一次 Loaded（绕过桥，直接渲染）。
-    pub fn inject_loaded(&self, categories: Vec<CategoryRow>, items: Vec<MediaCardItem>) {
-        self.apply_event(MediaEvent::Loaded { categories, items });
+    pub fn inject_loaded(
+        &self,
+        categories: Vec<CategoryRow>,
+        items: Vec<MediaCardItem>,
+        stats: Vec<StatRow>,
+    ) {
+        self.apply_event(MediaEvent::Loaded {
+            categories,
+            items,
+            stats,
+        });
     }
 
     pub fn feedback_text(&self) -> String {
@@ -864,6 +1016,26 @@ impl MediaPage {
 
     pub fn activate_assign(&self) {
         self.assign_button.emit_clicked();
+    }
+
+    pub fn activate_delete(&self) {
+        self.delete_button.emit_clicked();
+    }
+
+    /// 批量删除按钮当前文案（两步确认态取证：「批量删除」/「确认？」）。
+    pub fn delete_button_label(&self) -> String {
+        self.delete_button
+            .label()
+            .map(|label| label.to_string())
+            .unwrap_or_default()
+    }
+
+    pub fn stat_count(&self) -> usize {
+        count_children(&self.stats_list)
+    }
+
+    pub fn stats_count_text(&self) -> String {
+        self.stats_count_label.text().to_string()
     }
 
     /// 冒烟勾选：翻转第 index 张卡的勾选态（set_active 回压 toggled，与用户点击同路）。
@@ -947,7 +1119,7 @@ mod tests {
     }
 
     #[test]
-    fn request_label_covers_seven_variants() {
+    fn request_label_covers_eight_variants() {
         assert_eq!(request_label(&MediaRequest::Refresh), "刷新");
         assert_eq!(
             request_label(&MediaRequest::CreateCategory {
@@ -985,6 +1157,13 @@ mod tests {
                 category_id: Some("c".into())
             }),
             "批量归类"
+        );
+        assert_eq!(
+            request_label(&MediaRequest::DeleteItems {
+                media_ids: vec!["m".into()]
+            }),
+            "批量删除",
+            "C-2 DeleteItems 须有人读名（失败反馈 label 源）"
         );
     }
 
@@ -1052,12 +1231,51 @@ mod tests {
                 category_name: Some("动作片".into()),
                 watched: true,
             }],
+            stats: vec![StatRow {
+                media_id: "m1".into(),
+                title: "搏击俱乐部".into(),
+                play_count: 3,
+                last_played_at: Some("2026-12-01T10:00:00".into()),
+                cached: true,
+            }],
         };
         let cloned = event.clone();
         assert_eq!(event, cloned);
         assert!(matches!(
             cloned,
-            MediaEvent::Loaded { ref items, .. } if items[0].watched
+            MediaEvent::Loaded { ref items, ref stats, .. }
+                if items[0].watched && stats[0].play_count == 3
         ));
+    }
+
+    fn stat(id: &str, count: usize, cached: bool) -> StatRow {
+        StatRow {
+            media_id: id.to_string(),
+            title: if cached {
+                format!("标题{id}")
+            } else {
+                id.to_string()
+            },
+            play_count: count,
+            last_played_at: Some("2026-12-01T10:00:00".into()),
+            cached,
+        }
+    }
+
+    /// 统计行三态：命中标题 / 未缓存标注 / 时间 None=「时间未知」。
+    #[test]
+    fn format_stat_line_covers_three_states() {
+        assert_eq!(
+            format_stat_line(&stat("m1", 3, true)),
+            "标题m1 · 3 次 · 最近 2026-12-01T10:00:00"
+        );
+        assert_eq!(
+            format_stat_line(&stat("m2", 1, false)),
+            "m2 · 1 次（未缓存） · 最近 2026-12-01T10:00:00",
+            "未缓存标题=回落 media_id 并标注"
+        );
+        let mut no_time = stat("m3", 2, true);
+        no_time.last_played_at = None;
+        assert_eq!(format_stat_line(&no_time), "标题m3 · 2 次 · 时间未知");
     }
 }

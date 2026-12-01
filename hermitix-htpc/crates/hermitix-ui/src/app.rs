@@ -15,7 +15,7 @@ use libadwaita::prelude::ComboRowExt;
 
 use crate::error::UiError;
 use crate::login::LoginContext;
-use crate::media::{CategoryRow, MediaCardItem, MediaPageContext};
+use crate::media::{CategoryRow, MediaCardItem, MediaPageContext, StatRow};
 use crate::pages::{
     BOOKS_ID, GAMES_ID, HOME_ID, LOGIN_ID, MUSIC_ID, PHOTOS_ID, SETTINGS_ID, VIDEO_ID,
 };
@@ -350,7 +350,7 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                             );
                         }
                         println!(
-                            "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/行内新建拦截/勾选计数/刷新与批量归类桥失败路径）+ 登录页表单/校验/异步桥校验通过，自退"
+                            "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/统计卡渲染/行内新建拦截/勾选计数/批量删除两步确认/刷新与批量归类桥失败路径）+ 登录页表单/校验/异步桥校验通过，自退"
                         );
                         app_for_login.quit();
                         return gtk4::glib::ControlFlow::Break;
@@ -409,10 +409,33 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                         watched: true,
                     },
                 ],
+                // C-2：注入一行命中统计 + 一行未缓存回落（统计卡渲染取证）。
+                vec![
+                    StatRow {
+                        media_id: "m1".into(),
+                        title: "搏击俱乐部".into(),
+                        play_count: 3,
+                        last_played_at: Some("2026-12-01T10:00:00".into()),
+                        cached: true,
+                    },
+                    StatRow {
+                        media_id: "mX".into(),
+                        title: "mX".into(),
+                        play_count: 1,
+                        last_played_at: None,
+                        cached: false,
+                    },
+                ],
             );
             assert_eq!(media.tree_row_count(), 4, "「全部」+ 3 分类");
             assert_eq!(media.card_count(), 2);
             assert_eq!(media.selected_text(), "已选 0 / 共 2 项");
+            assert_eq!(media.stat_count(), 2, "统计卡应渲染注入的两行");
+            assert!(
+                media.stats_count_text().contains('2'),
+                "统计计数文案应含行数：{}",
+                media.stats_count_text()
+            );
             media.activate_new_root();
             assert!(media.new_row_visible(), "行内新建行应展开（D-C-07 页内化）");
             media.set_new_name("");
@@ -424,7 +447,28 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             );
             media.toggle_card(0);
             assert_eq!(media.selected_text(), "已选 1 / 共 2 项");
-            media.activate_refresh();
+            // 批量删除两步确认（C-2 + D-C-07）：首击翻「确认？」，二击才发请求。
+            media.activate_delete();
+            assert_eq!(
+                media.delete_button_label(),
+                "确认？",
+                "批量删除应两步确认（D-C-07 页内化）"
+            );
+            media.activate_delete();
+            assert_eq!(
+                media.delete_button_label(),
+                "批量删除",
+                "二击后按钮复位（DeleteItems 请求已发出，无服务端将显式失败）"
+            );
+            // 刷新经一次性定时器接力（禁同回调连续两次投递 bounded(1) 通道——
+            // send_blocking 满槽会阻塞主循环，与 receiver future 互锁）。
+            let media_for_refresh = media.clone();
+            gtk4::glib::timeout_add_local_once(
+                std::time::Duration::from_millis(50),
+                move || {
+                    media_for_refresh.activate_refresh();
+                },
+            );
             let media_for_poll = media.clone();
             let step = Rc::new(std::cell::Cell::new(0u32));
             let attempts = Rc::new(std::cell::Cell::new(0u32));
