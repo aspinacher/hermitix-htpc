@@ -131,9 +131,12 @@ impl Appearance {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub appearance: Appearance,
+    /// 服务端地址（`[network] server_url`，本地偏好 carve-out；None=未配置——
+    /// 反硬编码纪律：不落任何默认地址，缺省由设置页/发现流程显式提供）。
+    pub server_url: Option<String>,
 }
 
 impl Config {
@@ -147,6 +150,7 @@ impl Config {
                     FontScale::Normal
                 },
             },
+            server_url: None,
         }
     }
 }
@@ -167,7 +171,9 @@ impl ConfigStore {
         let default = Config::for_profile(profile);
         let source = match fs::read_to_string(&path) {
             Ok(source) => source,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => default_source(default),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                default_source(default.clone())
+            }
             Err(error) => return Err(ConfigError::io("读取", &path, error)),
         };
         let (config, warnings) = parse_config(&source, default);
@@ -184,7 +190,7 @@ impl ConfigStore {
     }
 
     pub fn config(&self) -> Config {
-        self.config
+        self.config.clone()
     }
 
     pub fn warnings(&self) -> &[String] {
@@ -197,6 +203,19 @@ impl ConfigStore {
         write_recoverable(&self.path, updated.as_bytes())?;
         self.source = updated;
         self.config.appearance = appearance;
+        self.warnings.clear();
+        Ok(())
+    }
+
+    /// 保存服务端地址（`[network] server_url`；None=清除该键）。
+    ///
+    /// 与 save_appearance 同构：先整体重写文本再原子落盘，成功后推进内存快照；
+    /// 其余 Section（theme/language/自定义键）按原文保留，重复自有键收敛为一个。
+    pub fn save_server_url(&mut self, server_url: Option<String>) -> Result<(), ConfigError> {
+        let updated = update_network(&self.source, server_url.as_deref());
+        write_recoverable(&self.path, updated.as_bytes())?;
+        self.source = updated;
+        self.config.server_url = server_url.filter(|url| !url.trim().is_empty());
         self.warnings.clear();
         Ok(())
     }
@@ -213,13 +232,15 @@ fn default_source(config: Config) -> String {
 fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     let mut warnings = Vec::new();
     let mut in_theme = false;
+    let mut in_network = false;
     for raw_line in source.lines() {
         let line = raw_line.trim();
         if is_section_header(line) {
             in_theme = line.eq_ignore_ascii_case("[theme]");
+            in_network = line.eq_ignore_ascii_case("[network]");
             continue;
         }
-        if !in_theme {
+        if !in_theme && !in_network {
             continue;
         }
         let content = line.split('#').next().unwrap_or_default().trim();
@@ -228,6 +249,13 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
         };
         let key = key.trim();
         let value = value.trim();
+        if in_network {
+            if key.eq_ignore_ascii_case("server_url") {
+                let unquoted = value.trim_matches(['"', '\'']).trim();
+                config.server_url = (!unquoted.is_empty()).then(|| unquoted.to_string());
+            }
+            continue;
+        }
         if key.eq_ignore_ascii_case("mode") {
             let unquoted = value.trim_matches(['"', '\'']);
             if let Some(theme) = Theme::parse(unquoted) {
@@ -337,6 +365,66 @@ fn append_missing(
     if !wrote_scale {
         output.push(scale_line.to_string());
     }
+}
+
+/// `[network] server_url` 重写：None=删除该键（去重收敛）；Some=原值行替换、
+/// 缺键时插入到 `[network]` 段首键位；整节缺失且 Some=文末追加 `[network]` 节。
+/// 其余行/节原文保留（与 update_appearance 同一不变量）。
+fn update_network(source: &str, server_url: Option<&str>) -> String {
+    let key_line = server_url.map(|url| format!("server_url = \"{url}\""));
+    let mut output = Vec::new();
+    let mut in_network = false;
+    let mut seen_network = false;
+    let mut wrote_key = false;
+
+    for raw_line in source.lines() {
+        let trimmed = raw_line.trim();
+        if is_section_header(trimmed) {
+            if in_network && !wrote_key {
+                if let Some(line) = &key_line {
+                    output.push(line.clone());
+                    wrote_key = true;
+                }
+            }
+            in_network = trimmed.eq_ignore_ascii_case("[network]");
+            seen_network |= in_network;
+            // wrote_key 不随节重置：重复 [network] 节（非法但宽容）时键仍收敛为一次。
+            output.push(raw_line.to_string());
+            continue;
+        }
+        if in_network {
+            let content = trimmed.split('#').next().unwrap_or_default().trim();
+            if let Some((key, _)) = content.split_once('=') {
+                if key.trim().eq_ignore_ascii_case("server_url") {
+                    if !wrote_key {
+                        if let Some(line) = &key_line {
+                            output.push(line.clone());
+                            wrote_key = true;
+                        }
+                    }
+                    continue;
+                }
+            }
+        }
+        output.push(raw_line.to_string());
+    }
+    if in_network && !wrote_key {
+        if let Some(line) = &key_line {
+            output.push(line.clone());
+        }
+    }
+    if !seen_network {
+        if let Some(line) = key_line {
+            if !output.is_empty() && !output.last().is_some_and(|last| last.is_empty()) {
+                output.push(String::new());
+            }
+            output.push("[network]".to_string());
+            output.push(line);
+        }
+    }
+    let mut result = output.join("\n");
+    result.push('\n');
+    result
 }
 
 fn is_section_header(line: &str) -> bool {
@@ -537,6 +625,98 @@ mod tests {
         let store = ConfigStore::load(&profile).unwrap();
         assert_eq!(store.config().appearance.font_scale, FontScale::Large);
         assert!(!profile.config_path().exists());
+    }
+
+    #[test]
+    fn server_url_parses_from_network_section() {
+        let root = crate::tmp::unique("config-server-parse");
+        // 缺节同样为 None（先取独立 Profile，避免遮蔽 profile() 助手）
+        assert_eq!(
+            ConfigStore::load(&profile(&crate::tmp::unique("config-server-none"), "kid"))
+                .unwrap()
+                .config()
+                .server_url,
+            None
+        );
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "version = 5\n[network]\nserver_url = ' http://nas:47850 ' # trailing\n\n[theme]\nmode = \"Ocean\"\nfont_scale = 1.25\n",
+        )
+        .unwrap();
+        let store = ConfigStore::load(&profile).unwrap();
+        assert_eq!(
+            store.config().server_url.as_deref(),
+            Some("http://nas:47850"),
+            "server_url 应去引号去空白解析（注释截断）"
+        );
+        // 空值按未配置处理（无默认地址兜底）
+        fs::write(
+            profile.config_path(),
+            "[network]\nserver_url = \"\"\n[theme]\nmode = \"Dark\"\nfont_scale = 1.0\n",
+        )
+        .unwrap();
+        assert_eq!(
+            ConfigStore::load(&profile).unwrap().config().server_url,
+            None
+        );
+    }
+
+    #[test]
+    fn save_server_url_round_trips_and_preserves_sections() {
+        let root = crate::tmp::unique("config-server-roundtrip");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "version = 5\n[network]\nserver_url = \"http://old:47850\"\n\n[theme]\nmode = \"Ocean\"\nfont_scale = 1.25\n",
+        )
+        .unwrap();
+        let mut store = ConfigStore::load(&profile).unwrap();
+        store
+            .save_server_url(Some("http://nas:47850".to_string()))
+            .unwrap();
+        let source = fs::read_to_string(profile.config_path()).unwrap();
+        assert_eq!(source.matches("server_url =").count(), 1, "重复键应收敛");
+        assert!(source.contains("server_url = \"http://nas:47850\""));
+        assert!(source.contains("mode = \"Ocean\""));
+        assert!(source.contains("font_scale = 1.25"));
+        assert_eq!(
+            ConfigStore::load(&profile)
+                .unwrap()
+                .config()
+                .server_url
+                .as_deref(),
+            Some("http://nas:47850")
+        );
+        // 清除：键消失、其余键保留
+        store.save_server_url(None).unwrap();
+        let source = fs::read_to_string(profile.config_path()).unwrap();
+        assert!(!source.contains("server_url"));
+        assert!(source.contains("mode = \"Ocean\""));
+        assert_eq!(
+            ConfigStore::load(&profile).unwrap().config().server_url,
+            None
+        );
+    }
+
+    #[test]
+    fn save_server_url_appends_missing_network_section() {
+        let root = crate::tmp::unique("config-server-append");
+        let profile = profile(&root, "dad");
+        let mut store = ConfigStore::load(&profile).unwrap();
+        store
+            .save_server_url(Some("192.168.1.10".to_string()))
+            .unwrap();
+        let source = fs::read_to_string(profile.config_path()).unwrap();
+        assert!(source.contains("[network]"), "缺节时应追加 [network] 节");
+        assert!(source.contains("server_url = \"192.168.1.10\""));
+        // 追加不得破坏 theme 段（save 后外观仍可读回）
+        assert_eq!(
+            ConfigStore::load(&profile).unwrap().config().appearance,
+            store.config().appearance
+        );
     }
 
     #[test]
