@@ -47,10 +47,12 @@ pub fn launch(
     Ok(app.run_with_args(&[] as &[&str]))
 }
 
-/// 应用动作：退出（Ctrl+Q）与关于。
+/// 应用动作：退出（Ctrl+Q）、外观（Ctrl+,）与日志面板（F12）。
 fn attach_actions(app: &Application) {
     app.set_accels_for_action("app.quit", &["<Ctrl>Q"]);
     app.set_accels_for_action("win.preferences", &["<Ctrl>comma"]);
+    // 任务 A：日志折叠/展开与状态栏按钮共用 win.toggle-log（shell.rs 注册）。
+    app.set_accels_for_action("win.toggle-log", &["F12"]);
     let app_for_quit = app.clone();
     let quit = gtk4::gio::SimpleAction::new("quit", None);
     quit.connect_activate(move |_, _| app_for_quit.quit());
@@ -80,6 +82,7 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     let themes = shell.theme.clone();
     let preferences_slot = shell.preferences.clone();
     let status = shell.status_label.clone();
+    let log = shell.log.clone();
     let app = app.clone();
     // 标题栏结构回归：自定义 HeaderBar 必须挂窗口层，内容区不得再出现第二条。
     assert!(window.titlebar().is_some(), "标题栏未挂到窗口层");
@@ -175,7 +178,34 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
         }
         assert!(status.text().contains("已保存"), "外观变更后未确认写盘成功");
         preferences.window.close();
-        println!("smoke-ok: 六页导航 + 设置动作 + 三主题四档字号保存校验通过，自退");
+        // 日志面板回归（任务 A）：默认折叠 → win.toggle-log 展开（按钮文字同步）
+        // → 再次折叠；全程日志行只增不减，位置记忆不涉断言（拖拽行为随人工验收）。
+        assert!(!log.is_expanded(), "日志面板应默认折叠");
+        assert!(
+            log.toggle_label_text().contains('▾'),
+            "折叠态按钮文字未指向展开：{}",
+            log.toggle_label_text()
+        );
+        assert!(log.line_count() > 0, "壳层启动未写任何日志");
+        gtk4::gio::prelude::ActionGroupExt::activate_action(&window, "toggle-log", None);
+        assert!(log.is_expanded(), "win.toggle-log 未展开日志面板");
+        assert!(
+            log.toggle_label_text().contains('▴'),
+            "展开态按钮文字未切换为收起图标：{}",
+            log.toggle_label_text()
+        );
+        let lines_when_expanded = log.line_count();
+        assert!(lines_when_expanded > 1, "交互事件未写日志");
+        gtk4::gio::prelude::ActionGroupExt::activate_action(&window, "toggle-log", None);
+        assert!(!log.is_expanded(), "win.toggle-log 未再次折叠日志面板");
+        assert_eq!(
+            lines_when_expanded,
+            log.line_count(),
+            "折叠不得丢弃已记录日志行"
+        );
+        println!(
+            "smoke-ok: 六页导航 + 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开校验通过，自退"
+        );
         app.quit();
     });
 }

@@ -17,10 +17,11 @@ use std::rc::Rc;
 
 use gtk4::prelude::*;
 use gtk4::{
-    gio::SimpleAction, Align, ApplicationWindow, Button, Entry, Label, Orientation, PolicyType,
-    ScrolledWindow, Stack, StackTransitionType,
+    gio::SimpleAction, Align, ApplicationWindow, Button, Entry, Label, Orientation, Paned,
+    PolicyType, ScrolledWindow, Stack, StackTransitionType,
 };
 
+use crate::log_panel::{LogLevel, LogPanel};
 use crate::preferences::PreferencesWindow;
 use crate::theme::{Appearance, ThemeController};
 
@@ -65,13 +66,15 @@ fn select_view(stack: &Stack, buttons: &[(String, Button)], id: &str) {
     }
 }
 
-/// 壳层：HeaderBar + NavRail(可收起) + Content(滚动 Stack) + StatusBar。
+/// 壳层：HeaderBar + NavRail(可收起) + Content(滚动 Stack) + StatusBar(折叠日志)。
 pub struct UiShell {
     pub window: ApplicationWindow,
     pub stack: Stack,
     pub(crate) theme: ThemeController,
     pub(crate) preferences: Rc<RefCell<Option<PreferencesWindow>>>,
     pub(crate) status_label: Label,
+    /// 状态栏日志面板（任务 A：折叠/展开 + Paned 拖拽调高；冒烟断言经此暴露）。
+    pub log: Rc<LogPanel>,
     nav_buttons: Vec<(&'static str, Button)>,
 }
 
@@ -93,6 +96,9 @@ impl UiShell {
         window.set_size_request(900, 600);
 
         let status_label = Label::new(Some(startup_status.as_deref().unwrap_or("就绪")));
+
+        // —— 日志面板（任务 A）：默认折叠，壳层装配时注入宿主 Paned ——
+        let log = Rc::new(LogPanel::new());
 
         // —— NavRail（总览 + 媒体库五域；可通过 HeaderBar 目录键收起）——
         let rail = gtk4::Box::new(Orientation::Vertical, 0);
@@ -131,6 +137,7 @@ impl UiShell {
             theme,
             preferences: Rc::new(RefCell::new(None)),
             status_label,
+            log,
             nav_buttons,
         };
 
@@ -148,9 +155,20 @@ impl UiShell {
             .iter()
             .map(|(id, btn)| (id.to_string(), btn.clone()))
             .collect();
+        // 导航日志与状态回写：id→页面显示名按注册表对账（pages::PAGES 单一事实源）。
+        let page_labels: Vec<(String, String)> = crate::pages::PAGES
+            .iter()
+            .map(|(id, label)| (id.to_string(), label.to_string()))
+            .collect();
+        let log_for_nav = shell.log.clone();
+        let status_for_nav = shell.status_label.clone();
         navigate.connect_activate(move |_, param| {
             let id = param.and_then(|p| p.str()).unwrap_or_default();
             select_view(&stack_for_action, &buttons_for_action, id);
+            if let Some((_, label)) = page_labels.iter().find(|(page_id, _)| page_id == id) {
+                log_for_nav.append(LogLevel::Info, &format!("导航：{label}（{id}）"));
+                status_for_nav.set_text(&format!("当前：{label}"));
+            }
         });
         shell.window.add_action(&navigate);
 
@@ -160,8 +178,18 @@ impl UiShell {
         let toggle = Button::with_label("目录");
         toggle.add_css_class("hermitix-btn-ghost");
         let rail_for_toggle = rail.clone();
+        let rail_log = shell.log.clone();
         toggle.connect_clicked(move |_| {
-            rail_for_toggle.set_visible(!rail_for_toggle.is_visible());
+            let shown = !rail_for_toggle.is_visible();
+            rail_for_toggle.set_visible(shown);
+            rail_log.append(
+                LogLevel::Info,
+                if shown {
+                    "侧栏展开"
+                } else {
+                    "侧栏收起"
+                },
+            );
         });
         header.pack_start(&toggle);
 
@@ -171,6 +199,7 @@ impl UiShell {
         search.add_css_class("hermitix-entry");
         header.set_title_widget(Some(&search));
         let search_status = shell.status_label.clone();
+        let search_log = shell.log.clone();
         search.connect_changed(move |entry| {
             let term = entry.text().to_string();
             let text = if term.is_empty() {
@@ -179,6 +208,13 @@ impl UiShell {
                 format!("搜索：{term}（检索接线随域批次）")
             };
             search_status.set_text(&text);
+        });
+        // 检索落日志走 Enter 提交（connect_activate）：逐字符 changed 太噪。
+        search.connect_activate(move |entry| {
+            let term = entry.text().to_string();
+            if !term.is_empty() {
+                search_log.append(LogLevel::Info, &format!("检索：{term}"));
+            }
         });
 
         let connection = Label::new(Some("服务已连接"));
@@ -197,10 +233,13 @@ impl UiShell {
         let theme_for_preferences = shell.theme.clone();
         let preferences_slot = shell.preferences.clone();
         let preferences_status = shell.status_label.clone();
+        let preferences_log = shell.log.clone();
         preferences_action.connect_activate(move |_, _| {
+            preferences_log.append(LogLevel::Info, "打开外观设置");
             if preferences_slot.borrow().is_none() {
                 let status = preferences_status.clone();
                 let save = on_save.clone();
+                let save_log = preferences_log.clone();
                 let preferences = PreferencesWindow::build(
                     &window_for_preferences,
                     &theme_for_preferences,
@@ -211,10 +250,16 @@ impl UiShell {
                             appearance.font_scale.label()
                         );
                         match save(appearance) {
-                            Ok(()) => status.set_text(&format!("外观已保存：{summary}")),
-                            Err(error) => status.set_text(&format!(
-                                "外观仅本次生效（{summary}），保存失败：{error}"
-                            )),
+                            Ok(()) => {
+                                save_log.append(LogLevel::Info, &format!("外观已保存：{summary}"));
+                                status.set_text(&format!("外观已保存：{summary}"));
+                            }
+                            Err(error) => {
+                                save_log.append(LogLevel::Warn, &format!("外观保存失败：{error}"));
+                                status.set_text(&format!(
+                                    "外观仅本次生效（{summary}），保存失败：{error}"
+                                ));
+                            }
                         }
                     },
                 );
@@ -225,6 +270,15 @@ impl UiShell {
             }
         });
         shell.window.add_action(&preferences_action);
+
+        // —— 日志面板折叠/展开 action：状态栏按钮与 F12 共用唯一收口 ——
+        let log_for_action = shell.log.clone();
+        let log_action = SimpleAction::new("toggle-log", None);
+        log_action.connect_activate(move |_, _| {
+            let next = !log_for_action.is_expanded();
+            log_for_action.set_expanded(next);
+        });
+        shell.window.add_action(&log_action);
         shell.window.set_titlebar(Some(&header));
 
         // —— body：可收起 NavRail + 可滚动 Content ——
@@ -237,12 +291,22 @@ impl UiShell {
         scroll.set_hexpand(true);
         body.append(&scroll);
 
-        // —— 根纵向容器：body / statusbar（标题栏在窗口层，不占内容行）——
+        // —— 日志面板（任务 A）：Paned 承载 body + Revealer(log)，分隔条即拖拽调高手柄 ——
+        let log_paned = Paned::new(Orientation::Vertical);
+        log_paned.add_css_class("hermitix-log-paned");
+        log_paned.set_start_child(Some(&body));
+        log_paned.set_end_child(Some(shell.log.widget()));
+        log_paned.set_vexpand(true);
+        log_paned.set_hexpand(true);
+        // resize-start-child 默认 TRUE：窗口缩放由 body 吸收，日志面板保持拖拽高度。
+        shell.log.attach_paned(&log_paned);
+
+        // —— 根纵向容器：Paned(body+log) / statusbar（标题栏在窗口层，不占内容行）——
         let root = gtk4::Box::new(Orientation::Vertical, 0);
         root.add_css_class("hermitix-root");
-        root.append(&body);
+        root.append(&log_paned);
 
-        // —— StatusBar（footer32）——
+        // —— StatusBar（footer32）：左=状态文案，右=日志折叠按钮 + 域计数 ——
         let statusbar = gtk4::Box::new(Orientation::Horizontal, 0);
         statusbar.add_css_class("hermitix-statusbar");
         statusbar.set_height_request(crate::theme::STATUSBAR_HEIGHT);
@@ -250,15 +314,21 @@ impl UiShell {
         shell.status_label.set_margin_start(16);
         shell.status_label.add_css_class("hermitix-status");
         statusbar.append(&shell.status_label);
+        let log_toggle = shell.log.toggle_button();
+        log_toggle.set_hexpand(true);
+        log_toggle.set_halign(Align::End);
+        statusbar.append(&log_toggle);
         let domain_count = Label::new(Some("5 域 · 本地缓存就绪"));
         domain_count.set_halign(Align::End);
-        domain_count.set_hexpand(true);
         domain_count.set_margin_end(16);
         domain_count.add_css_class("hermitix-status");
         statusbar.append(&domain_count);
         root.append(&statusbar);
 
         shell.window.set_child(Some(&root));
+        shell
+            .log
+            .append(LogLevel::Info, "界面就绪：状态栏与日志面板已启用");
         shell.show_home();
         shell
     }

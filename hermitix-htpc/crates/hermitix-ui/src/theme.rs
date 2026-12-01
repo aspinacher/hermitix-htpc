@@ -151,6 +151,12 @@ pub fn css(appearance: Appearance) -> String {
          entry.hermitix-entry:focus-within {{ border-color: {primary}; }}\n\
          listbox.hermitix-list row {{ background-color: {surface}; border-bottom: 1px solid {border}; padding: 8px 12px; color: {ink2}; font-size: {body}; }}\n\
          listbox.hermitix-list row:selected {{ background-color: {sel}; }}\n\
+         /* 日志面板（任务 A：状态栏折叠/展开 + Paned 拖拽调高） */
+         textview.hermitix-log {{ background-color: {surface}; color: {ink2}; font-size: {caption}; }}
+         textview.hermitix-log text {{ background-color: {surface}; }}
+         paned.hermitix-log-paned > separator {{ background-color: {border}; min-height: 1px; }}
+         button.hermitix-log-toggle {{ background-color: transparent; color: {ink3}; border: 1px solid {border}; border-radius: 6px; padding: 2px 10px; font-size: {caption}; }}
+         button.hermitix-log-toggle:hover {{ background-color: {surface_hover}; color: {ink2}; }}
          /* 焦点环（§5.1 焦点行：2px primary 常显，COM-10 Must 基线） */\n\
          .hermitix-nav-item:focus, button:focus, entry:focus {{ box-shadow: 0 0 0 2px {primary}; }}\n",
         bg = palette(appearance.theme).bg,
@@ -308,6 +314,30 @@ mod tests {
         let sheet = css(Appearance::default());
         assert!(!sheet.contains("//"), "生成的 CSS 不得含 // 注释");
         assert!(sheet.contains("/* 焦点环"));
+    }
+
+    #[test]
+    fn css_contains_log_panel_tokens() {
+        for theme in Theme::ALL {
+            let sheet = css(Appearance {
+                theme,
+                font_scale: FontScale::Normal,
+            });
+            for selector in [
+                "textview.hermitix-log",
+                "paned.hermitix-log-paned > separator",
+                "button.hermitix-log-toggle",
+            ] {
+                assert!(
+                    sheet.contains(selector),
+                    "{theme:?} 缺少日志面板选择器 {selector}"
+                );
+            }
+            assert!(
+                sheet.contains("textview.hermitix-log { background-color:"),
+                "{theme:?} 日志面板底色未接 surface 令牌"
+            );
+        }
     }
 
     #[test]

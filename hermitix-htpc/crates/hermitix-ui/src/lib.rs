@@ -16,6 +16,7 @@
 
 pub mod app;
 pub mod error;
+pub mod log_panel;
 pub mod pages;
 pub mod preferences;
 pub mod shell;
