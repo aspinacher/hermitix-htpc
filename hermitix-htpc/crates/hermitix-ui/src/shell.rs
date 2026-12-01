@@ -23,6 +23,7 @@ use gtk4::{
 
 use crate::log_panel::{LogLevel, LogPanel};
 use crate::preferences::PreferencesWindow;
+use crate::server_settings::{ProbeServerFn, SaveServerFn, ServerSettingsContext};
 use crate::theme::{Appearance, ThemeController};
 
 /// 域宿主（§1：域 HeaderBar 槽 + NavStack 槽 + 域状态浮层槽；壳持有不销毁）。
@@ -85,6 +86,7 @@ impl UiShell {
         theme: ThemeController,
         startup_status: Option<String>,
         on_save: Rc<dyn Fn(Appearance) -> Result<(), String>>,
+        server: ServerSettingsContext,
     ) -> UiShell {
         let window = ApplicationWindow::builder()
             .application(app)
@@ -240,6 +242,55 @@ impl UiShell {
                 let status = preferences_status.clone();
                 let save = on_save.clone();
                 let save_log = preferences_log.clone();
+                // 服务端设置反馈包装（任务 B-1）：持久化回调由 app 注入，此处只补
+                // 状态栏与日志回写，与外观保存同一反馈口径。
+                let server_save: SaveServerFn = {
+                    let inner_save = server.on_save.clone();
+                    let save_status = preferences_status.clone();
+                    let save_log = preferences_log.clone();
+                    Rc::new(move |server_url: Option<String>| {
+                        let target = server_url.clone().unwrap_or_else(|| "（清除）".to_string());
+                        match inner_save(server_url) {
+                            Ok(()) => {
+                                save_status.set_text(&format!("服务端地址已保存：{target}"));
+                                save_log
+                                    .append(LogLevel::Info, &format!("服务端地址已保存：{target}"));
+                                Ok(())
+                            }
+                            Err(error) => {
+                                save_status.set_text(&format!("服务端地址保存失败：{error}"));
+                                save_log.append(
+                                    LogLevel::Warn,
+                                    &format!("服务端地址保存失败：{error}"),
+                                );
+                                Err(error)
+                            }
+                        }
+                    })
+                };
+                let server_probe: ProbeServerFn = {
+                    let inner_probe = server.on_probe.clone();
+                    let probe_status = preferences_status.clone();
+                    let probe_log = preferences_log.clone();
+                    Rc::new(move |base_url: &str| match inner_probe(base_url) {
+                        Ok(detail) => {
+                            probe_status.set_text(&format!("服务端测试：{detail}"));
+                            probe_log.append(LogLevel::Info, &format!("服务端测试：{detail}"));
+                            Ok(detail)
+                        }
+                        Err(error) => {
+                            probe_status.set_text(&format!("服务端测试失败：{error}"));
+                            probe_log.append(LogLevel::Warn, &format!("服务端测试失败：{error}"));
+                            Err(error)
+                        }
+                    })
+                };
+                let server_context = ServerSettingsContext {
+                    server_url: server.server_url.clone(),
+                    candidates: server.candidates.clone(),
+                    on_save: server_save,
+                    on_probe: server_probe,
+                };
                 let preferences = PreferencesWindow::build(
                     &window_for_preferences,
                     &theme_for_preferences,
@@ -262,6 +313,7 @@ impl UiShell {
                             }
                         }
                     },
+                    &server_context,
                 );
                 *preferences_slot.borrow_mut() = Some(preferences);
             }

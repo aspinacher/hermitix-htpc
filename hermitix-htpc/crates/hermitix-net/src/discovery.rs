@@ -14,7 +14,7 @@
 //! 上层可先把 mdns-sd 广播结果（ServiceResolved）注入为 `DiscoveredServer` 消费。
 
 use std::fmt;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
@@ -231,6 +231,42 @@ pub fn server_from_env() -> Option<DiscoveredServer> {
 /// 环境变量取值 → 候选（纯函数拆分便于测试，无 `std::env` 依赖）。
 pub fn server_from_env_value(raw: &str) -> Option<DiscoveredServer> {
     normalize_base_url(raw).map(|base_url| DiscoveredServer::new(base_url, DiscoverySource::Env))
+}
+
+/// 「测试连接」单点探测时长（04 §6.4 单探测 400ms 同口径）。
+pub const PROBE_TIMEOUT: Duration = Duration::from_millis(400);
+
+/// 「测试连接」TCP 连通性探测（设置页手动地址校验）：解析 base_url 主机与端口
+/// （http 缺省 47850、https 缺省 443，端口均由 `normalize_base_url` 显式补齐），
+/// 逐个解析地址 `connect_timeout`，首个连通即成功。
+/// `Ok`=成功说明，`Err`=失败原因（非法 scheme/DNS 失败/全部超时）。
+/// 仅传输层连通性：HTTP 层 `/healthz` 校验随发现执行器批次接入（与 §6.4 兜底
+/// 扫描同一执行器，避免两套探测口径）。
+pub fn probe_base_url(base_url: &str, timeout: Duration) -> Result<String, String> {
+    let url = Url::parse(base_url).map_err(|error| format!("地址解析失败：{error}"))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(format!("仅支持 http/https 地址，实际 {}", url.scheme()));
+    }
+    let host = url.host_str().ok_or_else(|| "地址缺少主机名".to_string())?;
+    let port = url
+        .port_or_known_default()
+        .ok_or_else(|| "地址缺少端口".to_string())?;
+    let addrs: Vec<SocketAddr> = (host, port)
+        .to_socket_addrs()
+        .map_err(|error| format!("DNS 解析 {host} 失败：{error}"))?
+        .collect();
+    if addrs.is_empty() {
+        return Err(format!("{host}:{port} 未解析到任何地址"));
+    }
+    for addr in addrs {
+        if TcpStream::connect_timeout(&addr, timeout).is_ok() {
+            return Ok(format!("TCP 连接成功：{addr}"));
+        }
+    }
+    Err(format!(
+        "无法连接 {host}:{port}（超时 {}ms）",
+        timeout.as_millis()
+    ))
 }
 
 /// 发现结果缓存/冷却状态机（04 §6.4 纯逻辑；`Instant` 注入，零墙钟依赖、完全可测）：
@@ -521,6 +557,39 @@ mod tests {
         assert_eq!(env.source, DiscoverySource::Env);
         assert_eq!(env.base_url, "http://192.168.1.10:47850");
         assert!(server_from_env_value("").is_none());
+    }
+
+    #[test]
+    fn probe_base_url_rejects_garbage_and_non_http() {
+        for bad in [
+            "not a url",
+            "http://",
+            "http://:47850",
+            "ftp://nas:47850",
+            "http://no-such-host.invalid:47850",
+        ] {
+            assert!(
+                probe_base_url(bad, PROBE_TIMEOUT).is_err(),
+                "{bad} 应探测失败"
+            );
+        }
+    }
+
+    #[test]
+    fn probe_base_url_connects_loopback_listener_and_rejects_closed_port() {
+        // 本地监听端口必通（确定性回归；CI 无需外网）
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let ok = probe_base_url(&format!("http://127.0.0.1:{port}"), PROBE_TIMEOUT);
+        assert!(ok.is_ok(), "本地监听端口应探测成功：{ok:?}");
+        assert!(ok.unwrap().contains(&format!("127.0.0.1:{port}")));
+        // 释放后的临时端口即刻被本连接复用的概率极低（ephemeral 段），探测应失败
+        drop(listener);
+        let miss = probe_base_url(
+            &format!("http://127.0.0.1:{port}"),
+            Duration::from_millis(50),
+        );
+        assert!(miss.is_err(), "已关闭端口应探测失败：{miss:?}");
     }
 
     #[test]

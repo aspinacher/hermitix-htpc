@@ -62,6 +62,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
 
     use hermitix_core::config::ConfigStore;
     use hermitix_core::profile::Profile;
+    use hermitix_ui::server_settings::ServerSettingsContext;
 
     let profile = match Profile::resolve() {
         Ok(profile) => profile,
@@ -78,20 +79,52 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         }
     };
     let appearance = store.config().appearance;
+    // 服务端地址随 Profile 配置；未配置时启动状态显式提示（禁默认地址兜底）。
+    let server_url = store.config().server_url;
     let startup_status = if store.warnings().is_empty() {
-        format!("Profile {} · 外观配置已加载", profile.name())
+        match &server_url {
+            Some(url) => format!("Profile {} · 服务端 {url}", profile.name()),
+            None => format!("Profile {} · 未配置服务端地址", profile.name()),
+        }
     } else {
         format!("配置警告：{}", store.warnings().join("；"))
     };
     let store = Rc::new(RefCell::new(store));
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
-    hermitix_ui::run(appearance, Some(startup_status), move |appearance| {
-        if inject_save_failure {
-            return Err("冒烟注入：配置不可写".to_string());
-        }
-        store
-            .borrow_mut()
-            .save_appearance(appearance)
-            .map_err(|error| error.to_string())
-    })
+    let server_context = ServerSettingsContext {
+        server_url,
+        // 局域网候选（任务 B-1：环境变量兜底；mDNS/子网扫描随 B-3 汇入同一列表）。
+        candidates: hermitix_net::discovery::server_from_env()
+            .into_iter()
+            .collect(),
+        on_save: {
+            let store = store.clone();
+            Rc::new(move |server_url: Option<String>| {
+                store
+                    .borrow_mut()
+                    .save_server_url(server_url)
+                    .map_err(|error| error.to_string())
+            })
+        },
+        on_probe: Rc::new(|base_url: &str| {
+            hermitix_net::discovery::probe_base_url(
+                base_url,
+                hermitix_net::discovery::PROBE_TIMEOUT,
+            )
+        }),
+    };
+    hermitix_ui::run(
+        appearance,
+        Some(startup_status),
+        move |appearance| {
+            if inject_save_failure {
+                return Err("冒烟注入：配置不可写".to_string());
+            }
+            store
+                .borrow_mut()
+                .save_appearance(appearance)
+                .map_err(|error| error.to_string())
+        },
+        server_context,
+    )
 }

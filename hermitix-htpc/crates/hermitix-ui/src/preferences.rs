@@ -8,6 +8,7 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use libadwaita::prelude::*;
 
+use crate::server_settings::{ServerSettingsContext, ServerSettingsPage};
 use crate::theme::{Appearance, FontScale, Theme, ThemeController};
 
 #[derive(Clone)]
@@ -15,6 +16,8 @@ pub struct PreferencesWindow {
     pub(crate) window: libadwaita::PreferencesWindow,
     pub(crate) theme_row: libadwaita::ComboRow,
     pub(crate) font_scale_row: libadwaita::ComboRow,
+    /// 服务端设置页（任务 B-1：手动地址 + 局域网候选；冒烟经此回归）。
+    pub(crate) server: ServerSettingsPage,
 }
 
 impl PreferencesWindow {
@@ -22,6 +25,7 @@ impl PreferencesWindow {
         parent: &impl IsA<gtk4::Window>,
         themes: &ThemeController,
         on_changed: impl Fn(Appearance) + 'static,
+        server: &ServerSettingsContext,
     ) -> Self {
         let window = libadwaita::PreferencesWindow::builder()
             .transient_for(parent)
@@ -82,10 +86,15 @@ impl PreferencesWindow {
         page.add(&group);
         window.add(&page);
 
+        // 服务端设置页（任务 B-1）：手动地址 + 测试连接 + 局域网候选。
+        let server = ServerSettingsPage::build(server);
+        window.add(&server.page);
+
         Self {
             window,
             theme_row,
             font_scale_row,
+            server,
         }
     }
 

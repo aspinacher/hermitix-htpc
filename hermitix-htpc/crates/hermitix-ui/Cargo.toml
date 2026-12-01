@@ -20,6 +20,9 @@ headless = []
 
 [dependencies]
 hermitix-core = { path = "../hermitix-core" }
+# 任务 B-1 服务端设置页（R3 豁免：ui path 只准 core/net，net 在 UI_PATH_TARGETS 内）：
+# 只消费 discovery 纯函数（normalize_base_url / 候选项渲染），零网络执行。
+hermitix-net = { path = "../hermitix-net" }
 # 选型 #1/#2（05 §9）：GTK4 0.11 + libadwaita 0.9 基座；adw 仅 StyleManager + 设置窗两用，其余组件一律 GTK4 基座 + 自绘 CSS。
 # 版本一律 workspace 池引用（R2/R3 机校：INFRA_REGISTRY_OK 已含 gtk4/libadwaita 族）。
 gtk4 = { workspace = true, features = ["v4_12"] }

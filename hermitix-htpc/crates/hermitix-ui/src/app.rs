@@ -13,6 +13,7 @@ use libadwaita::prelude::ComboRowExt;
 
 use crate::error::UiError;
 use crate::pages::{BOOKS_ID, GAMES_ID, HOME_ID, MUSIC_ID, PHOTOS_ID, VIDEO_ID};
+use crate::server_settings::ServerSettingsContext;
 use crate::theme::Appearance;
 
 /// 应用 ID（文档未定值，暂用反向域名；待裁后与打包配置对齐）。
@@ -23,6 +24,7 @@ pub fn launch(
     initial_appearance: Appearance,
     startup_status: Option<String>,
     on_save: impl Fn(Appearance) -> Result<(), String> + 'static,
+    server: ServerSettingsContext,
 ) -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
 
@@ -36,6 +38,7 @@ pub fn launch(
             themes.clone(),
             startup_status.clone(),
             on_save.clone(),
+            server.clone(),
         );
         shell.show_home();
         attach_actions(app);
@@ -114,6 +117,23 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                     status.text().contains(&expected_status),
                     "启动状态未包含预期内容 {expected_status:?}：{}",
                     status.text()
+                );
+            }
+            // 服务端地址恢复（任务 B-1）：设置页入口须回填上一进程保存的地址。
+            if let Ok(expected_server) = std::env::var("HERMITIX_SMOKE_EXPECT_SERVER") {
+                gtk4::gio::prelude::ActionGroupExt::activate_action(
+                    &window,
+                    "preferences",
+                    None,
+                );
+                let preferences = preferences_slot
+                    .borrow()
+                    .clone()
+                    .expect("win.preferences 应构建设置窗");
+                assert_eq!(
+                    preferences.server.url_text(),
+                    expected_server,
+                    "服务端地址未从配置恢复到设置页入口"
                 );
             }
             println!(
@@ -203,8 +223,58 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             log.line_count(),
             "折叠不得丢弃已记录日志行"
         );
+        // 服务端设置回归（任务 B-1）：入口保存规范化落盘（状态行 + 状态栏双反馈）、
+        // 清除回到未配置文案、测试连接落最终结论（环境相关，只断言结论形态）。
+        preferences
+            .server
+            .url_entry
+            .set_text("192.168.1.10");
+        preferences.server.activate_save();
+        assert!(
+            preferences
+                .server
+                .status_text()
+                .contains("已保存：http://192.168.1.10:47850"),
+            "保存未按规范化口径反馈：{}",
+            preferences.server.status_text()
+        );
+        assert!(
+            status.text().contains("服务端地址已保存"),
+            "保存未回写状态栏：{}",
+            status.text()
+        );
+        assert_eq!(preferences.server.url_text(), "http://192.168.1.10:47850");
+        preferences.server.url_entry.set_text("");
+        preferences.server.activate_save();
+        assert!(
+            preferences.server.status_text().contains("已清除"),
+            "清除未反馈：{}",
+            preferences.server.status_text()
+        );
+        preferences.server.url_entry.set_text("127.0.0.1");
+        preferences.server.activate_test();
+        assert!(
+            preferences
+                .server
+                .status_text()
+                .contains("连接失败")
+                || preferences.server.status_text().contains("连接成功"),
+            "测试连接未落结论：{}",
+            preferences.server.status_text()
+        );
+        // 复位到一个已保存地址：供 verify 模式跨进程恢复断言。
+        preferences.server.url_entry.set_text("192.168.1.10");
+        preferences.server.activate_save();
+        assert!(
+            preferences
+                .server
+                .status_text()
+                .contains("已保存：http://192.168.1.10:47850"),
+            "复位保存未反馈：{}",
+            preferences.server.status_text()
+        );
         println!(
-            "smoke-ok: 六页导航 + 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开校验通过，自退"
+            "smoke-ok: 六页导航 + 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置校验通过，自退"
         );
         app.quit();
     });

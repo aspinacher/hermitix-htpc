@@ -19,6 +19,7 @@ pub mod error;
 pub mod log_panel;
 pub mod pages;
 pub mod preferences;
+pub mod server_settings;
 pub mod shell;
 pub mod theme;
 
@@ -27,7 +28,8 @@ pub use gtk4::glib;
 
 pub const CRATE_NAME: &str = "hermitix-ui";
 
-/// 应用入口：app 注入 Profile 初始外观与保存回调，UI 不直接持有配置存储。
+/// 应用入口：app 注入 Profile 初始外观、保存回调与服务端设置上下文，
+/// UI 不直接持有配置存储。
 ///
 /// 错误处理约定（error.rs）：初始化失败落 `UiError`，终端环境打印 stderr 返回
 /// FAILURE；有显示环境时由 `error::show_error_dialog` 呈现（当前骨架以 stderr
@@ -36,8 +38,9 @@ pub fn run(
     initial_appearance: theme::Appearance,
     startup_status: Option<String>,
     on_save: impl Fn(theme::Appearance) -> Result<(), String> + 'static,
+    server: server_settings::ServerSettingsContext,
 ) -> glib::ExitCode {
-    match app::launch(initial_appearance, startup_status, on_save) {
+    match app::launch(initial_appearance, startup_status, on_save, server) {
         Ok(code) => code,
         Err(err) => {
             eprintln!("hermitix-ui 启动失败：{err}");
