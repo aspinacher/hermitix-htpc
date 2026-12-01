@@ -1113,10 +1113,18 @@ mod tests {
             ],
         )
         .await;
+        // 本测试跨「open（真实 now 到期口径）→ grade → 再 open」步，两次 open 之间
+        // 到期口径必须一致：grade 的评分时刻须用真实 Utc::now()（与 deck::list_due
+        // 的 SQLite 'now' 同源），使 SM-2 重排后的 due_at = now+1d 恒晚于后续 open
+        // 的真实 now——固定 fixed_now 会让本测试随真实时间推移必然失败（时间炸弹：
+        // 真实 now 越过 fixed_now+interval 后已评卡重新到期）。本测试不断言 grade
+        // 的 due/时间字符串（那些由 flip_grade_next_three_steps 以 fixed_now 钉死），
+        // 故此处无确定性损失。
+        let graded_at = Utc::now();
         let mut first = SessionQueue::open(&p, "u1", None).await.expect("open");
-        first.grade(&p, 2, None, fixed_now()).await.expect("评 k1");
+        first.grade(&p, 2, None, graded_at).await.expect("评 k1");
         first.advance();
-        first.grade(&p, 1, None, fixed_now()).await.expect("评 k2");
+        first.grade(&p, 1, None, graded_at).await.expect("评 k2");
         let batch = first.batch_id().to_string();
         assert_eq!(first.graded_count(), 2);
 

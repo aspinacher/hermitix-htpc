@@ -818,6 +818,12 @@ mod tests {
             "drain 成功后以服务端终态覆盖校准（v1.1）"
         );
         // 幂等：第三次同步状态不变（同输入同输出，无写膨胀）。
+        // 时序确定性（LWW 毫秒戳）：第二次 sync 的 upsert 写 updated_at=DB now
+        // （毫秒），第三次 sync 的 pull_stamp 亦取 now；本地 mock+内存 DB 下两次
+        // sync 间隔可短于 1ms → 同毫秒 → LWW Equal → 全部 KeepLocal（flaky：
+        // cards_applied 偶发 0）。此处跨毫秒再同步，使 pull_stamp 严格晚于本地
+        // 刷新戳（产品真实场景同步间隔远大于 1ms，本 sleep 仅为测试确定性）。
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         let third = sync_once(&client, &p, "u1").await.expect("sync_once #3");
         assert_eq!(third.cards_applied, 2);
         assert_eq!(
