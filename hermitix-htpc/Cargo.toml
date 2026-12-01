@@ -55,6 +55,10 @@ futures-util = "0.3"
 walkdir = "2"
 crc32fast = "1"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
+# M7-d 阅读器 EPUB 解析（BOO-11 客户端自理渲染半；见 02 §2.3 选型表 + 07 §7 三步走：
+# spec=代码目录与文件布局 §4.3 book.reader「EPUB 客户端自理」+ 契约盘点 BK-3；
+# 评审=OCF 容器解析无轻量替身、零 unsafe、无网络；default-features 关 serialize 保最小面）
+quick-xml = { version = "0.41", default-features = false }
 sysinfo = { version = "0.33", default-features = false, features = ["disk"] }
 # parking_lot = "0.12"
 # once_cell = "1.19"

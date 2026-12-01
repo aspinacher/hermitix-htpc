@@ -71,7 +71,7 @@ const DOMAIN_PATH_TARGETS: [&str; 5] = [CORE, NET, CACHE, UI, SETTINGS];
 const INFRA_PATH_TARGETS: [&str; 1] = [CORE];
 const UI_PATH_TARGETS: [&str; 2] = [CORE, NET];
 
-/// R2：域 registry 依赖白名单（30 项）。
+/// R2：域 registry 依赖白名单（31 项）。
 ///
 /// M2 扩列 7 项（02 选型表行 6 两步走裁决 + §2.3 修订行 lobby 七模块拍平面）：
 /// - sqlx：仅限两步走首发域白名单成员（见 SQLX_EXEMPT_MEMBERS：lobby/media/vision/learn/music/book，藏 trait 域 Db），B3 另有「非首发成员禁 sqlx」把门；W4+ rusqlite 重写后整族删除
@@ -86,7 +86,13 @@ const UI_PATH_TARGETS: [&str; 2] = [CORE, NET];
 /// - windows：vision HEIC 转码 WIC COM（VIS-15 三级回退本地半；spec=legacy VIS-15 详设
 ///   +旧 heic_preview.rs 实证；评审=WIC 为 Windows HEIC 解码唯一途径、无 in-registry 替代；
 ///   域成员须以 target 门引入，xtask B1 不受影响——net 仍是网络库唯一持有者）
-const DOMAIN_REGISTRY_OK: [&str; 30] = [
+/// M7-d 扩列 1 项（07 §7 spec-listed-prong 白名单三步走）：
+/// - quick-xml：book.reader EPUB 容器解析（BOO-11 客户端自理渲染半；OCF container/
+///   OPF/NCX/nav + XHTML 文本抽取）。spec=代码目录与文件布局 §4.3 reader 行
+///   「EPUB/CBZ 渲染」客户端自理半 + 契约盘点 BK-3 read 直链「EPUB 客户端自理」；
+///   评审=XML 流式解析无轻量替身（手写扫描对命名空间/实体/畸形文档零容错）、
+///   零 unsafe 零网络、default-features=false 仅用事件读取。
+const DOMAIN_REGISTRY_OK: [&str; 31] = [
     "gtk4",
     "libadwaita",
     "glib",
@@ -117,6 +123,7 @@ const DOMAIN_REGISTRY_OK: [&str; 30] = [
     "mockito",
     "tempfile",
     "windows",
+    "quick_xml",
 ];
 
 /// R3：net/cache/ui/settings 的 registry 依赖白名单（32 项）。
@@ -550,7 +557,7 @@ pub fn rule_reports(members: &[Member]) -> Vec<RuleReport> {
         ("R1", "域间零依赖边", rule_r1),
         (
             "R2",
-            "域依赖白名单（path 仅 Shared / registry 30 项）",
+            "域依赖白名单（path 仅 Shared / registry 31 项）",
             rule_r2,
         ),
         (

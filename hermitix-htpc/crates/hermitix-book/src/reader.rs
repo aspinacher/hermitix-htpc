@@ -19,9 +19,12 @@
 //! - 书签/笔记（BOO-04 另一半）：bookmarks kind bookmark/note **本地累积**
 //!   （annotations 端点 planned、T-BOO-04 禁造假闭环；position 不透明串原样
 //!   存取；id=客户端 UUIDv4 P6；不同步、不入 outbox）；
-//! - 排版四旋钮（BOO-12）：字号 / 行距 / 护眼背景 / 主题（客户端**视图态**，
-//!   无写端点；FM-BOO-12：切换 ≤1s 生效且重排不丢阅读位置——位置保持归调用方，
-//!   本模块提供钳制与判定）；
+//! - 排版四旋钮（BOO-12，05 §368）：字号 12~32px / 行距 1.2~2.0 / 边距 0~0.25 /
+//!   主题 light/dark/sepia（客户端**视图态**，无写端点；缺省值与
+//!   config.example.toml `[book]` 同源）；生效字号 = `clamp(book.font_size ×
+//!   [theme].font_scale, 12, 32)`（05 §2.3，行距/边距不乘全局）；F16「仅本书
+//!   另设四旋钮」M5 不做——只做全局四旋钮；FM-BOO-12：切换 ≤1s 生效且重排不丢
+//!   阅读位置——位置保持归调用方，本模块提供钳制、生效字号与判定；
 //! - 翻页导航（BOO-13）：三种触发方式（点屏幕边缘 / 方向键 / 音量键）= app 层
 //!   输入面，本模块只提供翻页派生（clamp 首末页）与页码→percent 派生。
 //!
@@ -471,51 +474,122 @@ pub async fn remove_bookmark(pool: &SqlitePool, user_id: &str, id: &str) -> Resu
         .map_err(db_err)
 }
 
-// ====== 排版四旋钮（BOO-12：客户端视图态，无写端点） ======
+// ====== 阅读器四旋钮（BOO-12：05 §368 Aa 面板；客户端视图态，无写端点） ======
 
-/// 排版四旋钮（FM-BOO-12：字号 / 行距 / 护眼背景 / 主题；切换 ≤1s 生效且重排
-/// 不丢阅读位置——位置保持归调用方视角态，本模块只承载数值与钳制）。
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// 正文字号区间（px）——05 §368：12~32 clamp。
+pub const FONT_SIZE_MIN_PX: f32 = 12.0;
+pub const FONT_SIZE_MAX_PX: f32 = 32.0;
+/// 行距区间——05 §368：1.2~2.0。
+pub const LINE_HEIGHT_MIN: f32 = 1.2;
+pub const LINE_HEIGHT_MAX: f32 = 2.0;
+/// 页边距区间（占屏宽比）——05 §368：0~0.25。
+pub const MARGIN_RATIO_MIN: f32 = 0.0;
+pub const MARGIN_RATIO_MAX: f32 = 0.25;
+/// 大字判定阈值（px）——适龄验收：生效字号 ≥18px 判为大字。
+pub const LARGE_TEXT_THRESHOLD_PX: f32 = 18.0;
+
+/// 阅读主题三选（05 §368：light/dark/sepia；N 夜间护眼 = dark；sepia = 护眼底色）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReaderTheme {
+    #[default]
+    Light,
+    Dark,
+    Sepia,
+}
+
+impl ReaderTheme {
+    pub const ALL: [Self; 3] = [Self::Light, Self::Dark, Self::Sepia];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Light => "浅色",
+            Self::Dark => "深色",
+            Self::Sepia => "护眼",
+        }
+    }
+
+    /// 序列化键名（与 config.example.toml `[book].theme` 小写枚举同源）。
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+            Self::Sepia => "sepia",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "light" => Some(Self::Light),
+            "dark" => Some(Self::Dark),
+            "sepia" => Some(Self::Sepia),
+            _ => None,
+        }
+    }
+}
+
+/// 排版四旋钮（FM-BOO-12：字号/行距/边距/主题；切换 ≤1s 生效且重排不丢阅读
+/// 位置——位置保持归调用方。F16「仅本书另设四旋钮」M5 不做：本结构即全局唯一
+/// 阅读四旋钮；缺省值与 config.example.toml `[book]` 段同源 16/1.6/0.1/sepia）。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Typography {
-    /// 字号倍率（适龄大字验收：≥1.25 生效）。
-    pub font_scale: f32,
+    /// 正文字号（px）。
+    pub font_size: f32,
     /// 行距倍率。
     pub line_height: f32,
-    /// 护眼背景开关。
-    pub eye_care: bool,
-    /// 深色主题开关。
-    pub dark_theme: bool,
+    /// 页边距（占屏宽比）。
+    pub margin: f32,
+    /// 阅读主题（light/dark/sepia）。
+    pub theme: ReaderTheme,
 }
 
 impl Default for Typography {
     fn default() -> Self {
         Self {
-            font_scale: 1.0,
-            line_height: 1.5,
-            eye_care: false,
-            dark_theme: false,
+            font_size: 16.0,
+            line_height: 1.6,
+            margin: 0.1,
+            theme: ReaderTheme::Sepia,
         }
     }
 }
 
-/// 排版钳制（≤1s 生效口径外的数值收敛：font_scale 0.5..3.0、line_height 1.0..2.5；
-/// NaN/非有限回落默认值）。纯函数可单测。
+/// 排版钳制（NaN/非有限回落缺省；越界夹区间——05 §368 四区间边界字面值）。
+/// 纯函数可单测。
 pub fn normalize_typography(mut t: Typography) -> Typography {
-    if !t.font_scale.is_finite() {
-        t.font_scale = 1.0;
+    let d = Typography::default();
+    if !t.font_size.is_finite() {
+        t.font_size = d.font_size;
     }
-    t.font_scale = t.font_scale.clamp(0.5, 3.0);
+    t.font_size = t.font_size.clamp(FONT_SIZE_MIN_PX, FONT_SIZE_MAX_PX);
     if !t.line_height.is_finite() {
-        t.line_height = 1.5;
+        t.line_height = d.line_height;
     }
-    t.line_height = t.line_height.clamp(1.0, 2.5);
+    t.line_height = t.line_height.clamp(LINE_HEIGHT_MIN, LINE_HEIGHT_MAX);
+    if !t.margin.is_finite() {
+        t.margin = d.margin;
+    }
+    t.margin = t.margin.clamp(MARGIN_RATIO_MIN, MARGIN_RATIO_MAX);
     t
 }
 
-/// FM-BOO-12：font_scale ≥1.25 生效（大字适龄验收判据）。
-pub fn is_large_text(t: &Typography) -> bool {
-    t.font_scale >= 1.25
+/// 生效字号（05 §2.3 阅读器继承行：`clamp(book.font_size × font_scale, 12, 32)`；
+/// **行距/边距不乘** font_scale。全局 font_scale 取 `[theme].font_scale`
+/// （hermitix-core ConfigStore 四档 0.9/1.0/1.25/1.5；本 crate 零 core 依赖，
+/// 由调用方把 `FontScale::value()` 数值传入）。font_scale 非正/非有限按 1.0 计。
+pub fn effective_font_size(t: &Typography, font_scale: f32) -> f32 {
+    let scale = if font_scale.is_finite() && font_scale > 0.0 {
+        font_scale
+    } else {
+        1.0
+    };
+    (t.font_size * scale).clamp(FONT_SIZE_MIN_PX, FONT_SIZE_MAX_PX)
+}
+
+/// FM-BOO-12 大字判定：生效字号（已叠全局 font_scale）≥18px 判为大字。
+pub fn is_large_text(t: &Typography, font_scale: f32) -> bool {
+    effective_font_size(t, font_scale) >= LARGE_TEXT_THRESHOLD_PX
 }
 
 // ====== 翻页导航（BOO-13：三种触发=app 层输入面，本模块只做派生） ======
@@ -1023,45 +1097,90 @@ mod tests {
         assert_eq!(crate::db::quick_check(&p).await.unwrap(), "ok");
     }
 
-    // ====== 排版四旋钮族（BOO-12） ======
+    // ====== 排版四旋钮族（BOO-12，05 §368） ======
 
-    /// 钳制 + 大字判据 + JSON 持久化形态（视图态本地保持，无写端点）。
+    /// 钳制 + 生效字号叠加 + 大字判据 + JSON 持久化形态（视图态本地保持，无写端点）。
     #[test]
     fn typography_clamp_large_text_and_json() {
         let d = Typography::default();
-        assert!(!is_large_text(&d), "默认 1.0 不算大字");
-        assert!(is_large_text(&Typography {
-            font_scale: 1.25,
-            ..Typography::default()
-        }));
+        assert_eq!(
+            (d.font_size, d.line_height, d.margin, d.theme),
+            (16.0, 1.6, 0.1, ReaderTheme::Sepia),
+            "缺省与 config.example.toml [book] 同源"
+        );
+        // 生效字号 = clamp(font_size × font_scale, 12, 32)；默认 16 × 1.0 不算大字。
+        assert!(!is_large_text(&d, 1.0), "16px 不算大字");
+        assert!(is_large_text(&d, 1.5), "16×1.5=24px 算大字");
+        assert!(
+            is_large_text(
+                &Typography {
+                    font_size: 18.0,
+                    ..d
+                },
+                1.0
+            ),
+            "18px 即阈值"
+        );
+        // 钳位：40px→32；极小→12；font_scale 0.9 压低仍守住下界 12。
+        assert_eq!(
+            effective_font_size(
+                &Typography {
+                    font_size: 40.0,
+                    ..d
+                },
+                2.0
+            ),
+            32.0
+        );
+        assert_eq!(
+            effective_font_size(
+                &Typography {
+                    font_size: 4.0,
+                    ..d
+                },
+                0.9
+            ),
+            12.0
+        );
+        // font_scale 非正/非有限按 1.0。
+        assert_eq!(effective_font_size(&d, 0.0), 16.0);
+        assert_eq!(effective_font_size(&d, f32::NAN), 16.0);
         let clamped = normalize_typography(Typography {
-            font_scale: 9.0,
+            font_size: 99.0,
             line_height: 0.1,
-            eye_care: true,
-            dark_theme: true,
+            margin: 9.0,
+            theme: ReaderTheme::Dark,
         });
-        assert_eq!(clamped.font_scale, 3.0, "字号钳 0.5..3.0");
-        assert_eq!(clamped.line_height, 1.0, "行距钳 1.0..2.5");
-        assert!(clamped.eye_care && clamped.dark_theme, "开关原样");
+        assert_eq!(clamped.font_size, 32.0, "字号钳 12..32");
+        assert_eq!(clamped.line_height, 1.2, "行距钳 1.2..2.0");
+        assert_eq!(clamped.margin, 0.25, "边距钳 0..0.25");
+        assert_eq!(clamped.theme, ReaderTheme::Dark, "主题原样");
         let nonfinite = normalize_typography(Typography {
-            font_scale: f32::NAN,
+            font_size: f32::NAN,
             line_height: f32::INFINITY,
-            ..Typography::default()
+            margin: f32::NAN,
+            theme: ReaderTheme::Light,
         });
-        assert_eq!(nonfinite.font_scale, 1.0, "NaN 回落默认");
-        assert_eq!(nonfinite.line_height, 1.5, "非有限回落默认");
-        // JSON roundtrip（camelCase；app 层视图态持久化形态）。
+        assert_eq!(nonfinite.font_size, 16.0, "NaN 回落缺省");
+        assert_eq!(nonfinite.line_height, 1.6, "非有限回落缺省");
+        assert_eq!(nonfinite.margin, 0.1, "NaN 回落缺省");
+        // JSON roundtrip（camelCase + theme 小写枚举；app 层视图态持久化形态）。
         let json = serde_json::to_string(&Typography {
-            font_scale: 1.5,
-            eye_care: true,
-            ..Typography::default()
+            font_size: 24.0,
+            line_height: 1.8,
+            margin: 0.12,
+            theme: ReaderTheme::Dark,
         })
         .unwrap();
-        assert!(json.contains("\"fontScale\":1.5"), "实际 {json}");
-        assert!(json.contains("\"eyeCare\":true"));
+        assert!(json.contains("\"fontSize\":24.0"), "实际 {json}");
+        assert!(json.contains("\"theme\":\"dark\""), "实际 {json}");
         let back: Typography = serde_json::from_str(&json).unwrap();
-        assert_eq!(back.font_scale, 1.5);
-        assert!(back.eye_care);
+        assert_eq!(back.font_size, 24.0);
+        assert_eq!(back.theme, ReaderTheme::Dark);
+        // ReaderTheme 解析（config [book].theme 同源枚举）。
+        assert_eq!(ReaderTheme::parse("sepia"), Some(ReaderTheme::Sepia));
+        assert_eq!(ReaderTheme::parse(" Dark "), Some(ReaderTheme::Dark));
+        assert_eq!(ReaderTheme::parse("ocean"), None);
     }
 
     // ====== 翻页导航族（BOO-13） ======

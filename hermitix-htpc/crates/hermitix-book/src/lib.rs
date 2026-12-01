@@ -44,7 +44,22 @@
 //! presign 直链（TTL 900s + 300s 预刷窗）+ 格式守卫（pdf/epub 闭集，DDL 为准
 //! cbz 不进 v1，登记待裁）+ 进度双形态归一与 ReadingProgressStore 端口投影
 //! （meta.db §3.2 真实现归 app 层后置注入）+ bookmarks 本地累积全链 + 排版四
-//! 旋钮钳制（视图态 JSON）+ 翻页派生（BOO-13 一次操作生效）。
+//! 旋钮钳制（05 §368 四区间 + font_scale 叠加生效字号，视图态 JSON）+ 翻页派生
+//! （BOO-13 一次操作生效）。
+//!
+//! epub（RT-1）：EPUB 容器**纯内存解析**（zip + quick-xml，R2 白名单两步走评审
+//! 入列）——container.xml → OPF full-path → metadata/manifest/spine → 目录
+//! （EPUB3 nav 优先、NCX 兜底）→ 内容文档 XHTML 抽取（BLOCK_TAGS 断段、剔
+//! head、实体解码）；非内容 media-type 不进阅读序；空正文不占章号。
+//!
+//! page（RT-1）：字符预算分页（05 §368 reader 排版页模型半）——chars_per_page
+//! 字符预算（视口 × 排版四旋钮 × effective 字号纯函数）+ paginate_book 段落
+//! 优先整段入页 + locate_page 页首锚定位（FM-BOO-12 重排不丢阅读位置；
+//! ANCHOR_CHARS 锚长登记待裁 P-BOO-12）。
+//!
+//! local（RT-1）：阅读本地优先门面（BookLocalStore）——EPUB 字节读取 + 书签
+//! 本地累积（book.db bookmarks 表）+ 阅读进度投影（ReadingProgressStore 端口，
+//! InMemory 默认；meta.db §3.2 真实现归 app 层后置注入）；藏 sqlx 于门面后。
 //!
 //! tts（M7-c）：朗读=当前页高亮跟读（BOO-14，播放非生成）——纯本地管线零端点
 //! （slideshow 范式）：分句→FollowAlong 高亮状态机→媒体键段导航；SpeechOutput
@@ -55,6 +70,9 @@
 pub const CRATE_NAME: &str = "hermitix-book";
 pub mod client;
 pub mod db;
+pub mod epub;
 pub mod library;
+pub mod local;
+pub mod page;
 pub mod reader;
 pub mod tts;

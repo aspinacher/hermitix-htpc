@@ -45,6 +45,13 @@ serde_json = { workspace = true }
 tokio = { workspace = true, features = ["fs"] }
 # DTO/序列化与业务层时间算术依赖面（全 workspace=true，R2 域 registry 白名单内）。
 chrono = { workspace = true }
+# M7-d 阅读器 EPUB 容器解析（BOO-11 客户端自理渲染半；R2 域 registry 白名单内，
+# 07 §7 三步走已评审）。仅用于读取 OCF 容器 ZIP——EPUB 字节经 net::download
+# 全域唯一下载后在本 crate 内存解析（零网络零文件 IO）。
+zip = { workspace = true }
+# M7-d EPUB XML 事件流解析（OCF container/OPF/NCX/nav + XHTML 文本抽取；default-features
+# 关闭 serialize 仅用 Reader 事件面；R2 域 registry 白名单内，07 §7 三步走已评审）。
+quick-xml = { workspace = true }
 
 [dev-dependencies]
 # book.db 缓存层测试（绿地自建）为 #[tokio::test] 异步用例（同 vision/learn/music 口径）。
