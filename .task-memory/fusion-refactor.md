@@ -515,3 +515,29 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 做了什么：提交功能代码、三份阶段交接文档、档案/记忆/机器校验报告并推送 Gitee；补提交推送交接文档与最终回填。
 - 结果：功能提交 `8966f52`（13 文件 +761/-95），`8e6f95c..8966f52 main -> main` 成功，双向 `0/0`；暂存检查初次抓三份 md 尾随空格，修正后通过。
 - 发现/决策：`.workbuddy/memory-monitor/` 继续未跟踪；交接文档=`docs/交付方案/总体方案/交接记录/提交推送.md`，本文档与回填以独立文档笔提交，不改写历史。
+
+## GTK 外观持久化批计划（2026-12-01）
+- 目标：外观从进程内状态升级为按 Profile 的本地配置，配置文件=`profiles/<p>/config.toml`；DTO/ConfigStore 归 core，app 组装，UI 不直接持存储。
+- 范围：core Profile/ConfigStore、UI 初始外观与保存回调、app 接线、配置示例勘误、跨进程恢复与隔离验证。
+- 验收：三主题四档可保存；同 Profile 新进程恢复；不同 Profile 文件与值隔离；grandpa 无配置默认 Large；未知 TOML 段保留；保存失败可见；fmt/clippy/xtask/workspace check/双文档门禁全绿。
+- 边界：不实现完整 TOML 解析器、watch 热重载、500ms 防抖、单例锁或其他设置 Section；每个最小任务独立验证后立即出七要素交接文档。
+
+### [2026-12-01 09:58] GTK 外观持久化批步骤1：Profile 与外观配置存储
+- 做了什么：core 新增 profile.rs/config.rs 并挂载模块；实现 Profile 解析与路径隔离、三主题四档 DTO、ConfigStore 加载保存、非法值回退、未知配置保留、grandpa 默认大字和临时文件+备份恢复。
+- 结果：`cargo test --offline -p hermitix-core --lib` 22/22 通过，0 失败；交接文档=`docs/交付方案/总体方案/交接记录/配置存储.md`。
+- 发现/决策：配置属于本地偏好 carve-out，归 core 而非 UI/settings 骨架；只解释 `[theme]` 两键，不冒充通用 TOML 解析器；仅完整写盘成功后更新内存。当前尚未接线 GTK/app，不宣称持久化批完成；下一步统一 DTO 并注入初始外观和保存回调。
+
+### [2026-12-01 12:31] GTK 外观持久化批步骤2：GTK/app 持久化接线
+- 做了什么：UI 重导出 core 外观 DTO；app 解析 Profile/加载 ConfigStore 并注入保存回调；壳层区分已保存与仅本次生效；设置说明改为按 Profile 保存；smoke 新增 verify/save-error。
+- 结果：core 22/22、UI 12/12、app build 成功；真实 GTK 普通冒烟保存 Ocean+150%，同 dad 第二进程 verify 恢复成功，save-error 反馈通过；三进程 exit 0/stderr 空，配置文件直读 mode=Ocean/font_scale=1.5，diff check PASS。交接=`docs/交付方案/总体方案/交接记录/持久化接线.md`。
+- 发现/决策：`--profile` 由 core 解析后不再传给 GApplication；headless 不加载 GUI 配置；失败 GUI 反馈采用显式 smoke 注入，真实 I/O 失败由 core 测试覆盖。首次测试命令重复 --lib 被 Cargo 拒收，改单次后全绿，无代码修复。下一步做 Profile 隔离/grandpa/配置示例与全量门禁。
+
+### [2026-12-01 13:48] GTK 外观持久化批步骤3：隔离验证与全量门禁
+- 做了什么：真实 GTK 验证 dad 重启恢复、kid 隔离、grandpa 默认 125%、非法配置状态栏警告和 config.example.toml 可加载；示例修订 version 5/profiles 路径/三主题四档/47850/standard feed；verify 增加启动状态断言。
+- 结果：六个 GUI 进程 exit 0/stderr 空；core 22/22、UI 12/12、fmt/clippy 0 告警、13 成员 all-targets check、headless check、xtask 11/11、s15 2/2 全绿；check_docs 62 篇/107 卡/0 违规，audit_trace 0 问题，diff check PASS。交接=`docs/交付方案/总体方案/交接记录/持久化验证.md`。
+- 发现/决策：文档脚本首次误指仓库根不存在路径，改实际 hermitix-htpc/scripts/ci/docs_probe.py 后 PASS；失败 GUI 仍为注入式证据，不做权限级假闭环；本批不宣称全域业务/服务端测试。下一步提交推送并回填远端基线。
+
+### [2026-12-01 16:12] GTK 外观持久化批步骤4：提交推送与回填
+- 做了什么：提交外观持久化功能代码（12 文件 +1031/-143）为 `c8cd1c9` 并推送 gitee/main；补交接文档 `持久化提交推送.md` 与最终回填（任务档案/当日日志/项目记忆/机器校验 62 篇 PASS）。
+- 结果：`8836f45..c8cd1c9 main -> main` 成功，双向 `0/0`；本地累计 207 笔（b2f4d36 后）；提交前双核验 core 22/22、UI 12/12、fmt clean、clippy 0；文档笔随后接续提交。
+- 发现/决策：`.workbuddy/memory-monitor/` 运行期监控产物保持未跟踪（与上批约定一致）；交接文档=`docs/交付方案/总体方案/交接记录/持久化提交推送.md`；外观持久化批收官，剩项转 UiMsg/阅读语音真实现与 W4+ rusqlite 重写批。

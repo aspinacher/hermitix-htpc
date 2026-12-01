@@ -27,11 +27,12 @@
 - xtask/app（D32-D35）、scripts/CI（D36-D37）打磨轮收官；s15 契约门禁 2/2 PASS，learn/files/book 已入 s15 DOMAINS。
 - server 审计：D38 聚合上限 16MB→128MB；D39-D45 修中间件、Lobby 同步/归属、目录更新与 Remember Me 轮换；Maven 19 模块绿。
 - 第 14 轮交接续跑收官：SEC-01 bc3b231（vision albumPhotos 非属主 403+行尾归一单 hunk）/SEC-02+03 b011aa6（music Visible mapper 族+六读口+歌单三写 404）/SEC-04+06 5965d40（book 读隔离+进度前置校验+dedup 属主作用域）；红绿证据齐；19 模块 reactor BUILD SUCCESS 44s；双文档门禁 PASS。
-- git：本地 194 笔（b2f4d36 后）/代码 HEAD 5965d40+回填笔/与 gitee 齐平 0/0。
+- GTK 外观两批收官：8966f52（三主题四档+PreferencesWindow，进程内）；c8cd1c9（core profile/config 按 Profile 持久化+GTK/app 接线+六进程隔离验证；配置=profiles/<p>/config.toml 属本地偏好 carve-out；保存失败 smoke 注入式验证）。
+- git：本地 207 笔（b2f4d36 后）/代码 HEAD c8cd1c9/与 gitee 齐平 0/0。
 - 存储治理已交付（06-存储治理方案.md+清理工作空间.sh；节奏 T0→T1→T2 观察期后二次确认）。
 
 ## 剩项/待裁
-- GTK4 初始工程/布局重设已交付；gtk4 0.11 必须配 libadwaita 0.9。Light/Ocean+PreferencesWindow 本批已验证（仅进程内状态）；per-profile 持久化、UiMsg、阅读/语音真实现、翻页三输入面与媒体键仍后置；APP_ID/smoke 钩子待裁。W4+ rusqlite 重写批。
+- GTK4 初始工程/布局重设/外观三主题四档+PreferencesWindow+按 Profile 持久化均已交付。UiMsg、阅读/语音真实现、翻页三输入面与媒体键仍后置；APP_ID/smoke 钩子待裁。W4+ rusqlite 重写批。
 - 契约缺口待裁：媒体收藏/取消转码/PIN 校验三件；reader 排版四旋钮 vs 05 面板口径；cards/decks 本地读口无 user 过滤（D-BOO-01 同族）；addAlbumPhoto gallery 可见性。
 - 合法待裁：Q1/Q2/Q9、EV 采购/时间戳、mDNS 终签。
 - 内存治理剩项：P0 用户侧（.wslconfig 8G cap/Docker 限额/logs TTL/WB 升级）；P1 仓内（ws 命令通道限界/vision 上传流式）。
