@@ -29,12 +29,14 @@
 - 第 14 轮交接续跑收官：SEC-01 bc3b231（vision albumPhotos 非属主 403+行尾归一单 hunk）/SEC-02+03 b011aa6（music Visible mapper 族+六读口+歌单三写 404）/SEC-04+06 5965d40（book 读隔离+进度前置校验+dedup 属主作用域）；红绿证据齐；19 模块 reactor BUILD SUCCESS 44s；双文档门禁 PASS。
 - GTK 外观两批收官：8966f52（三主题四档+PreferencesWindow，进程内）；c8cd1c9（core profile/config 按 Profile 持久化+GTK/app 接线+六进程隔离验证；配置=profiles/<p>/config.toml 属本地偏好 carve-out；保存失败 smoke 注入式验证）。
 - 阅读/语音批 RT-1 收官：3e74402（book 新增 epub/page/local 三模块——EPUB 纯内存解析、字符预算分页、BookLocalStore 门面；reader Typography 重对齐 05 §368 四旋钮 font_size12..32/line_height1.2..2.0/margin0..0.25/theme light-dark-sepia + effective_font_size=clamp(font_size×font_scale,12,32) + is_large_text≥18px，旧三字段不兼容直删；workspace quick-xml 0.41 + xtask 白名单 30→31）；120 测试全绿+四门禁 PASS；文档笔 cc11074（交接记录/阅读底座.md）；踩坑存档：quick-xml 自闭合=Event::Empty 须双形态收集、unescape_value deprecated→normalized_value(Implicit1_0)。
-- git：本地 209 笔（b2f4d36 后）/代码 HEAD cc11074/与 gitee 齐平 0/0。
+- 阅读/语音批 RT-2 收官：3193c4e（app/src/speech.rs 314 行——纯函数 sapi_rate/sapi_volume 不挂 cfg(windows) 跨平台可测 + SapiSpeechOutput：MTA 一次初始化+CoCreateInstance SpVoice、Mutex 全串行+unsafe Send/Sync 三要点论证、Speak 带 SPF_ASYNC|SPF_PURGEBEFORESPEAK 起播即返、stop=空 HSTRING+PURGE、is_speaking=GetStatus.dwRunningState；default_speech_output() Windows→SAPI/非 Windows→SilentSpeechOutput；workspace windows features 加 Win32_Media_Speech、app windows 依赖 optional+book 绑 dep:windows）；6/6 测试（含 3 个真构造 SpVoice 零发声行为测试）+四门禁 PASS；文档笔 22909e5（交接记录/语音合成后端.md）；踩坑存档：CoCreateInstance 双泛型须显式 ::<Option<&IUnknown>,T>、CoInitializeEx must_use→let _=、clippy doc_lazy_continuation 编号列表续行须空行。
+- 连带修复 1200e99（learn 测试时序，非 RT-2 引入）：resume grade 改真实 Utc::now（fixed_now+SQLite 'now' 时间炸弹）；mirror 第三次 sync 前 sleep 5ms（upsert updated_at=strftime('now') 毫秒戳 vs pull_stamp 同毫秒→LWW Equal→cards_applied 偶发 0）；30 轮 workspace 复测零 flaky。
+- git：本地 212 笔（b2f4d36 后）/代码 HEAD 22909e5/与 gitee 齐平 0/0。
 - 存储治理已交付（06-存储治理方案.md+清理工作空间.sh；节奏 T0→T1→T2 观察期后二次确认）。
 
 ## 剩项/待裁
 - GTK4 初始工程/布局重设/外观三主题四档+PreferencesWindow+按 Profile 持久化均已交付。UiMsg 通道、翻页三输入面与媒体键仍后置；APP_ID/smoke 钩子待裁。W4+ rusqlite 重写批。
-- 阅读/语音批剩项：RT-2 app SAPI 语音后端（Win32_Media_Speech target 门）/RT-3 GTK 阅读器窗口（hermitix-ui reader.rs）/RT-4 app 组装（async_channel 桥+ConfigStore [reader]/[tts] 段+main.rs≤300 行）/RT-5 冒烟与契约口径回填；P-BOO-12 分页 v1 字符估算（CHAR_ADVANCE_EM=0.85、ANCHOR_CHARS=12 经验值）待真实排版接入后降级。
+- 阅读/语音批剩项：RT-3 GTK 阅读器窗口（hermitix-ui reader.rs：沉浸全屏、工具栏 3s 自动隐藏、Aa 四旋钮、翻页三输入、书签抽屉、进度条、目录、TTS 跟读面板、N 夜间）/RT-4 app 组装（async_channel 桥+ConfigStore [reader]/[tts] 段+main.rs≤300 行）/RT-5 冒烟与契约口径回填；P-BOO-12 分页 v1 字符估算（CHAR_ADVANCE_EM=0.85、ANCHOR_CHARS=12 经验值）待真实排版接入后降级。
 - 契约缺口待裁：媒体收藏/取消转码/PIN 校验三件；cards/decks 本地读口无 user 过滤（D-BOO-01 同族）；addAlbumPhoto gallery 可见性。
 - 合法待裁：Q1/Q2/Q9、EV 采购/时间戳、mDNS 终签。
 - 内存治理剩项：P0 用户侧（.wslconfig 8G cap/Docker 限额/logs TTL/WB 升级）；P1 仓内（ws 命令通道限界/vision 上传流式）。
