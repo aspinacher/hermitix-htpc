@@ -3,8 +3,7 @@ use hermitix_lobby::db::games_ui::*;
 use hermitix_lobby::db::run_migrations;
 
 async fn setup(tag: &str) -> (sqlx::SqlitePool, std::path::PathBuf) {
-    let dir = hermitix_core::tmp::dir().join(format!("hermit-tags-{tag}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = hermitix_core::tmp::unique(&format!("hermit-tags-{tag}"));
     let url = format!(
         "sqlite://{}/t.db?mode=rwc",
         dir.to_string_lossy().replace('\\', "/")

@@ -1,47 +1,42 @@
-//! 外观设置窗（05-前端实现详设 §6.7/§9.1）。
+//! 设置页（05-前端实现详设 §6.7/§9.1；B-2b 弹窗页内化：模态 PreferencesWindow
+//! → 内容栈页）。
 //!
-//! adw 仅承载 PreferencesWindow/ComboRow 设置控件；主壳仍由 GTK4 + 自绘 CSS
-//! 构成。选择变化立即写入共享 ThemeController，并通过壳层回调保存到当前 Profile。
+//! 结构：页头加外观区（adw PreferencesGroup 两行 ComboRow：主题/字体大小）、
+//! 服务端区（ServerSettingsPage 内嵌）、关于区（原 AboutDialog 内容并入，
+//! 模态对话框整体删除）。adw 行（ComboRow/ActionRow）必须收容于
+//! PreferencesGroup（内部 ListBox），禁裸入 Box——Adwaita 告警且样式退化。
+//! 选择变化立即写入共享 ThemeController，并通过壳层回调保存到当前 Profile。
+//! adw 仅承载设置控件行；主壳仍由 GTK4 与自绘 CSS 构成。
 
 use std::rc::Rc;
 
 use gtk4::prelude::*;
 use libadwaita::prelude::*;
 
+use crate::pages::page_header;
 use crate::server_settings::{ServerSettingsContext, ServerSettingsPage};
 use crate::theme::{Appearance, FontScale, Theme, ThemeController};
 
+/// 设置页（B-2b：内容栈页；壳层令牌）。
 #[derive(Clone)]
-pub struct PreferencesWindow {
-    pub(crate) window: libadwaita::PreferencesWindow,
+pub struct SettingsPage {
+    /// 页根（入 stack；与域页同一 CSS 页结构）。
+    pub(crate) page: gtk4::Box,
     pub(crate) theme_row: libadwaita::ComboRow,
     pub(crate) font_scale_row: libadwaita::ComboRow,
-    /// 服务端设置页（任务 B-1：手动地址 + 局域网候选；冒烟经此回归）。
+    /// 服务端设置区（任务 B-1：手动地址 + 局域网候选；冒烟经此回归）。
     pub(crate) server: ServerSettingsPage,
 }
 
-impl PreferencesWindow {
+impl SettingsPage {
     pub fn build(
-        parent: &impl IsA<gtk4::Window>,
         themes: &ThemeController,
         on_changed: impl Fn(Appearance) + 'static,
         server: &ServerSettingsContext,
     ) -> Self {
-        let window = libadwaita::PreferencesWindow::builder()
-            .transient_for(parent)
-            .modal(true)
-            .hide_on_close(true)
-            .title("设置")
-            .default_width(560)
-            .default_height(640)
-            .build();
+        let (page, _hint) = page_header("设置", "外观与服务端 · 即时生效并保存到当前 Profile", &[]);
 
-        let page = libadwaita::PreferencesPage::builder().title("外观").build();
-        let group = libadwaita::PreferencesGroup::builder()
-            .title("外观")
-            .description("主题与字体大小立即生效，并保存到当前 Profile")
-            .build();
-
+        // —— 外观区：主题 + 字体大小（adw PreferencesGroup 两行 ComboRow）——
         let theme_labels: Vec<&str> = Theme::ALL.iter().map(|theme| theme.label()).collect();
         let theme_model = gtk4::StringList::new(&theme_labels);
         let theme_row = libadwaita::ComboRow::builder()
@@ -81,25 +76,43 @@ impl PreferencesWindow {
             callback(appearance);
         });
 
-        group.add(&theme_row);
-        group.add(&font_scale_row);
-        page.add(&group);
-        window.add(&page);
+        let appearance_group = libadwaita::PreferencesGroup::builder()
+            .title("外观")
+            .description("主题与字号即时生效，并保存到当前 Profile")
+            .build();
+        appearance_group.add(&theme_row);
+        appearance_group.add(&font_scale_row);
+        page.append(&appearance_group);
 
-        // 服务端设置页（任务 B-1）：手动地址 + 测试连接 + 局域网候选。
+        // —— 服务端区：手动地址 + 测试连接 + 局域网候选（B-1 原样内嵌）——
         let server = ServerSettingsPage::build(server);
-        window.add(&server.page);
+        page.append(&server.page);
+
+        // —— 关于区（B-2b：原 AboutDialog 内容并入设置页；模态对话框删除）——
+        let about_group = libadwaita::PreferencesGroup::builder()
+            .title("关于")
+            .build();
+        for (title, subtitle) in [
+            ("Hermitix", "融合五域媒体中心 · 桌面客户端"),
+            (
+                concat!("版本 ", env!("CARGO_PKG_VERSION")),
+                "GTK4 壳层 · 本地 SQLite 缓存 · 服务端MySQL/S3 事实源",
+            ),
+        ] {
+            let row = libadwaita::ActionRow::builder()
+                .title(title)
+                .subtitle(subtitle)
+                .build();
+            about_group.add(&row);
+        }
+        page.append(&about_group);
 
         Self {
-            window,
+            page,
             theme_row,
             font_scale_row,
             server,
         }
-    }
-
-    pub fn present(&self) {
-        self.window.present();
     }
 }
 

@@ -319,9 +319,7 @@ mod tests {
     }
 
     fn tmp(tag: &str) -> std::path::PathBuf {
-        let d = hermitix_core::tmp::dir().join(format!("hermit-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        d
+        hermitix_core::tmp::unique(&format!("hermit-{tag}"))
     }
 
     #[test]

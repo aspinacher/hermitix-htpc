@@ -12,7 +12,6 @@
 //!   单一收口保证 active 态与页面切换一致。
 //! - Content 用 ScrolledWindow 承载 Stack：小窗口/窄宽下内容可滚，不被压扁。
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
@@ -22,7 +21,9 @@ use gtk4::{
 };
 
 use crate::log_panel::{LogLevel, LogPanel};
-use crate::preferences::PreferencesWindow;
+use crate::login::{LoggedInUser, LoginContext, LoginPage};
+use crate::pages::{LOGIN_ID, SETTINGS_ID};
+use crate::preferences::SettingsPage;
 use crate::server_settings::{ProbeServerFn, SaveServerFn, ServerSettingsContext};
 use crate::theme::{Appearance, ThemeController};
 
@@ -72,10 +73,17 @@ pub struct UiShell {
     pub window: ApplicationWindow,
     pub stack: Stack,
     pub(crate) theme: ThemeController,
-    pub(crate) preferences: Rc<RefCell<Option<PreferencesWindow>>>,
+    /// 设置页（B-2b 弹窗页内化：模态窗 → 内容栈页；壳层即时构建，冒烟经此回归）。
+    pub(crate) settings: SettingsPage,
     pub(crate) status_label: Label,
     /// 状态栏日志面板（任务 A：折叠/展开 + Paned 拖拽调高；冒烟断言经此暴露）。
     pub log: Rc<LogPanel>,
+    /// 登录页（任务 B-2 登录页 + B-2b 去模态：壳层即时构建入栈）。
+    pub(crate) login: LoginPage,
+    /// HeaderBar 会话状态标签（未登录/已登录；服务端连接口径）。
+    pub(crate) session_label: Label,
+    /// HeaderBar 登录/登出入口按钮。
+    pub(crate) login_button: Button,
     nav_buttons: Vec<(&'static str, Button)>,
 }
 
@@ -87,6 +95,7 @@ impl UiShell {
         startup_status: Option<String>,
         on_save: Rc<dyn Fn(Appearance) -> Result<(), String>>,
         server: ServerSettingsContext,
+        login: LoginContext,
     ) -> UiShell {
         let window = ApplicationWindow::builder()
             .application(app)
@@ -133,13 +142,123 @@ impl UiShell {
         stack.set_vexpand(true);
         stack.set_hexpand(true);
 
+        // —— 登录/设置页（B-2b 弹窗页内化）：壳层即时构建入栈，不再有模态窗 ——
+        // 会话状态收敛目标（header 标签/按钮 + 状态栏 + 日志同一口径）。
+        let session_label = Label::new(None);
+        let login_button = Button::new();
+        let apply_session = {
+            let session_label = session_label.clone();
+            let login_button = login_button.clone();
+            let status_label = status_label.clone();
+            let log = log.clone();
+            let server_url = login.server_url.clone();
+            move |user: Option<LoggedInUser>| match user {
+                Some(user) => {
+                    session_label.set_text(&format!("已登录：{}", user.username));
+                    login_button.set_label("登出");
+                    status_label.set_text(&format!("已登录：{}（{}）", user.username, user.role));
+                    log.append(
+                        LogLevel::Info,
+                        &format!("登录成功：{}（{}）", user.username, user.role),
+                    );
+                }
+                None => {
+                    let unlogged = match &server_url {
+                        Some(url) => format!("{url} · 未登录"),
+                        None => "未配置服务端地址".to_string(),
+                    };
+                    session_label.set_text(&unlogged);
+                    login_button.set_label("登录");
+                    status_label.set_text("未登录");
+                    log.append(LogLevel::Info, "会话已清除：未登录");
+                }
+            }
+        };
+        let login_page = LoginPage::build(&login, apply_session);
+
+        // 服务端保存/探测 wrapper（任务 B-1）：持久化回调由 app 注入，此处只补
+        // 状态栏与日志回写，与外观保存同一反馈口径。
+        let server_save: SaveServerFn = {
+            let inner_save = server.on_save.clone();
+            let save_status = status_label.clone();
+            let save_log = log.clone();
+            Rc::new(move |server_url: Option<String>| {
+                let target = server_url.clone().unwrap_or_else(|| "（清除）".to_string());
+                match inner_save(server_url) {
+                    Ok(()) => {
+                        save_status.set_text(&format!("服务端地址已保存：{target}"));
+                        save_log.append(LogLevel::Info, &format!("服务端地址已保存：{target}"));
+                        Ok(())
+                    }
+                    Err(error) => {
+                        save_status.set_text(&format!("服务端地址保存失败：{error}"));
+                        save_log.append(LogLevel::Warn, &format!("服务端地址保存失败：{error}"));
+                        Err(error)
+                    }
+                }
+            })
+        };
+        let server_probe: ProbeServerFn = {
+            let inner_probe = server.on_probe.clone();
+            let probe_status = status_label.clone();
+            let probe_log = log.clone();
+            Rc::new(move |base_url: &str| match inner_probe(base_url) {
+                Ok(detail) => {
+                    probe_status.set_text(&format!("服务端测试：{detail}"));
+                    probe_log.append(LogLevel::Info, &format!("服务端测试：{detail}"));
+                    Ok(detail)
+                }
+                Err(error) => {
+                    probe_status.set_text(&format!("服务端测试失败：{error}"));
+                    probe_log.append(LogLevel::Warn, &format!("服务端测试失败：{error}"));
+                    Err(error)
+                }
+            })
+        };
+        let server_context = ServerSettingsContext {
+            server_url: server.server_url.clone(),
+            candidates: server.candidates.clone(),
+            on_save: server_save,
+            on_probe: server_probe,
+        };
+        let settings_page = SettingsPage::build(
+            &theme,
+            {
+                let status = status_label.clone();
+                let save_log = log.clone();
+                move |appearance: Appearance| {
+                    let summary = format!(
+                        "{} · 字号 {}",
+                        appearance.theme.label(),
+                        appearance.font_scale.label()
+                    );
+                    match on_save(appearance) {
+                        Ok(()) => {
+                            save_log.append(LogLevel::Info, &format!("外观已保存：{summary}"));
+                            status.set_text(&format!("外观已保存：{summary}"));
+                        }
+                        Err(error) => {
+                            save_log.append(LogLevel::Warn, &format!("外观保存失败：{error}"));
+                            status.set_text(&format!(
+                                "外观仅本次生效（{summary}），保存失败：{error}"
+                            ));
+                        }
+                    }
+                }
+            },
+            &server_context,
+        );
+
         let shell = UiShell {
             window,
             stack,
             theme,
-            preferences: Rc::new(RefCell::new(None)),
+            settings: settings_page,
             status_label,
             log,
+            login: login_page,
+            session_label,
+            login_button,
             nav_buttons,
         };
 
@@ -148,6 +267,13 @@ impl UiShell {
             host.content_slot.append(&page);
             shell.stack.add_titled(host.root(), Some(id), label);
         }
+        // 登录/设置页入栈（与域页同构，经 win.navigate 切页；侧栏「系统」组同源）。
+        shell
+            .stack
+            .add_titled(&shell.login.page, Some(LOGIN_ID), "登录");
+        shell
+            .stack
+            .add_titled(&shell.settings.page, Some(SETTINGS_ID), "设置");
 
         // —— 窗口级导航 action：导航按钮与总览快捷入口共用同一收口 ——
         let navigate = SimpleAction::new("navigate", Some(gtk4::glib::VariantTy::STRING));
@@ -219,9 +345,21 @@ impl UiShell {
             }
         });
 
-        let connection = Label::new(Some("服务已连接"));
-        connection.add_css_class("hermitix-status");
-        header.pack_end(&connection);
+        // 会话状态（任务 B-2）：服务端地址未配置时显式提示，禁「假连接」文案。
+        let initial_session = match &server.server_url {
+            Some(url) => format!("{url} · 未登录"),
+            None => "未配置服务端地址".to_string(),
+        };
+        shell.session_label.set_text(&initial_session);
+        shell.session_label.add_css_class("hermitix-status");
+        header.pack_end(&shell.session_label);
+        // 登录入口：按钮即当前会话状态（未登录=「登录」；已登录=「登出」）。
+        // 动作挂 win.login（未登录=切登录栈页；已登录=本地登出），按钮文案随
+        // 会话状态收敛刷新（apply_session），禁裸 connect_clicked 双收口。
+        shell.login_button.set_action_name(Some("win.login"));
+        shell.login_button.set_label("登录");
+        shell.login_button.add_css_class("hermitix-btn-ghost");
+        header.pack_end(&shell.login_button);
         let settings = Button::builder()
             .label("设置")
             .action_name("win.preferences")
@@ -229,97 +367,39 @@ impl UiShell {
         settings.add_css_class("hermitix-btn-ghost");
         header.pack_end(&settings);
 
-        // 外观设置与导航同属窗口动作：按钮、快捷键、冒烟测试共用唯一入口。
+        // 登录 action（任务 B-2 + B-2b）：按钮与快捷键共用唯一入口——未登录切
+        // 登录栈页（win.navigate，非模态），已登录点击=登出（本地会话清除；
+        // 禁调不存在的服务端 logout 端点）。
+        let login_action = SimpleAction::new("login", None);
+        let login_for_action = shell.login.clone();
+        let window_for_login = shell.window.clone();
+        let log_for_login = shell.log.clone();
+        login_action.connect_activate(move |_, _| {
+            if login_for_action.logout_enabled() {
+                login_for_action.activate_logout();
+                return;
+            }
+            gtk4::gio::prelude::ActionGroupExt::activate_action(
+                &window_for_login,
+                "navigate",
+                Some(&LOGIN_ID.to_variant()),
+            );
+            log_for_login.append(LogLevel::Info, "打开登录页");
+        });
+        shell.window.add_action(&login_action);
+
+        // 外观设置与导航同属窗口动作：按钮、快捷键、冒烟测试共用唯一入口
+        // （B-2b：切设置栈页；设置页由壳层即时构建，动作只负责导航收口）。
         let preferences_action = SimpleAction::new("preferences", None);
         let window_for_preferences = shell.window.clone();
-        let theme_for_preferences = shell.theme.clone();
-        let preferences_slot = shell.preferences.clone();
-        let preferences_status = shell.status_label.clone();
-        let preferences_log = shell.log.clone();
+        let log_for_preferences = shell.log.clone();
         preferences_action.connect_activate(move |_, _| {
-            preferences_log.append(LogLevel::Info, "打开外观设置");
-            if preferences_slot.borrow().is_none() {
-                let status = preferences_status.clone();
-                let save = on_save.clone();
-                let save_log = preferences_log.clone();
-                // 服务端设置反馈包装（任务 B-1）：持久化回调由 app 注入，此处只补
-                // 状态栏与日志回写，与外观保存同一反馈口径。
-                let server_save: SaveServerFn = {
-                    let inner_save = server.on_save.clone();
-                    let save_status = preferences_status.clone();
-                    let save_log = preferences_log.clone();
-                    Rc::new(move |server_url: Option<String>| {
-                        let target = server_url.clone().unwrap_or_else(|| "（清除）".to_string());
-                        match inner_save(server_url) {
-                            Ok(()) => {
-                                save_status.set_text(&format!("服务端地址已保存：{target}"));
-                                save_log
-                                    .append(LogLevel::Info, &format!("服务端地址已保存：{target}"));
-                                Ok(())
-                            }
-                            Err(error) => {
-                                save_status.set_text(&format!("服务端地址保存失败：{error}"));
-                                save_log.append(
-                                    LogLevel::Warn,
-                                    &format!("服务端地址保存失败：{error}"),
-                                );
-                                Err(error)
-                            }
-                        }
-                    })
-                };
-                let server_probe: ProbeServerFn = {
-                    let inner_probe = server.on_probe.clone();
-                    let probe_status = preferences_status.clone();
-                    let probe_log = preferences_log.clone();
-                    Rc::new(move |base_url: &str| match inner_probe(base_url) {
-                        Ok(detail) => {
-                            probe_status.set_text(&format!("服务端测试：{detail}"));
-                            probe_log.append(LogLevel::Info, &format!("服务端测试：{detail}"));
-                            Ok(detail)
-                        }
-                        Err(error) => {
-                            probe_status.set_text(&format!("服务端测试失败：{error}"));
-                            probe_log.append(LogLevel::Warn, &format!("服务端测试失败：{error}"));
-                            Err(error)
-                        }
-                    })
-                };
-                let server_context = ServerSettingsContext {
-                    server_url: server.server_url.clone(),
-                    candidates: server.candidates.clone(),
-                    on_save: server_save,
-                    on_probe: server_probe,
-                };
-                let preferences = PreferencesWindow::build(
-                    &window_for_preferences,
-                    &theme_for_preferences,
-                    move |appearance| {
-                        let summary = format!(
-                            "{} · 字号 {}",
-                            appearance.theme.label(),
-                            appearance.font_scale.label()
-                        );
-                        match save(appearance) {
-                            Ok(()) => {
-                                save_log.append(LogLevel::Info, &format!("外观已保存：{summary}"));
-                                status.set_text(&format!("外观已保存：{summary}"));
-                            }
-                            Err(error) => {
-                                save_log.append(LogLevel::Warn, &format!("外观保存失败：{error}"));
-                                status.set_text(&format!(
-                                    "外观仅本次生效（{summary}），保存失败：{error}"
-                                ));
-                            }
-                        }
-                    },
-                    &server_context,
-                );
-                *preferences_slot.borrow_mut() = Some(preferences);
-            }
-            if let Some(preferences) = preferences_slot.borrow().as_ref() {
-                preferences.present();
-            }
+            log_for_preferences.append(LogLevel::Info, "打开设置页");
+            gtk4::gio::prelude::ActionGroupExt::activate_action(
+                &window_for_preferences,
+                "navigate",
+                Some(&SETTINGS_ID.to_variant()),
+            );
         });
         shell.window.add_action(&preferences_action);
 

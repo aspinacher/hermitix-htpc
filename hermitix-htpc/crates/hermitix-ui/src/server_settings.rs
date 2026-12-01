@@ -1,4 +1,5 @@
-//! 服务端设置页（任务 B-1：可手动配置服务端地址；04 §6.4 发现口径）。
+//! 服务端设置区（任务 B-1：可手动配置服务端地址；04 §6.4 发现口径。
+//! B-2b 弹窗页内化：原 PreferencesWindow 第二页改为设置页内嵌区块）。
 //!
 //! 契约口径（04 §6.4 / 用户任务 B 第一项）：
 //! - 手动地址唯一落点：`[network] server_url`（core config，按 Profile 持久化）；
@@ -83,12 +84,13 @@ fn save_from_entry(url_entry: &adw::EntryRow, status_row: &adw::ActionRow, save:
     }
 }
 
-/// 服务端设置页（PreferencesWindow 第二页「服务端」）。
+/// 服务端设置区（B-2b：设置页内嵌区块；框 + 两组 adw 行，随设置页入栈）。
 ///
-/// Clone 为指针级克隆（GTK 封装类型语义），供 PreferencesWindow 派生 Clone。
+/// Clone 为指针级克隆（GTK 封装类型语义），供壳层持有与冒烟驱动。
 #[derive(Clone)]
 pub struct ServerSettingsPage {
-    pub page: adw::PreferencesPage,
+    /// 区块根（入设置页分区卡）。
+    pub page: gtk4::Box,
     pub(crate) url_entry: adw::EntryRow,
     status_row: adw::ActionRow,
     save_button: gtk4::Button,
@@ -97,10 +99,8 @@ pub struct ServerSettingsPage {
 
 impl ServerSettingsPage {
     pub fn build(context: &ServerSettingsContext) -> Self {
-        let page = adw::PreferencesPage::builder()
-            .title("服务端")
-            .icon_name("network-server-symbolic")
-            .build();
+        let page = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
+        page.add_css_class("hermitix-server-page");
 
         let address_group = adw::PreferencesGroup::builder()
             .title("服务端地址")
@@ -191,7 +191,7 @@ impl ServerSettingsPage {
             }
         });
 
-        page.add(&address_group);
+        page.append(&address_group);
 
         // —— 局域网发现候选（B-3 起汇入 mDNS/子网扫描；本批环境变量兜底）——
         let discovery_group = adw::PreferencesGroup::builder()
@@ -220,7 +220,7 @@ impl ServerSettingsPage {
             row.add_suffix(&use_button);
             discovery_group.add(&row);
         }
-        page.add(&discovery_group);
+        page.append(&discovery_group);
 
         Self {
             page,

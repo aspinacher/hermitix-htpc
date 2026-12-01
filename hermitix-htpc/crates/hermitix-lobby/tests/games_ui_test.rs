@@ -4,8 +4,7 @@ use hermitix_lobby::db::run_migrations;
 
 #[tokio::test]
 async fn list_games_after_scan() {
-    let dir = hermitix_core::tmp::dir().join(format!("hermit-gui-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = hermitix_core::tmp::unique("hermit-gui");
     let url = format!(
         "sqlite://{}/test.db?mode=rwc",
         dir.to_string_lossy().replace('\\', "/")

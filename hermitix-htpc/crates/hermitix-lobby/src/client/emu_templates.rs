@@ -103,14 +103,14 @@ mod tests {
 
     #[test]
     fn probe_finds_existing() {
-        let exe =
-            hermitix_core::tmp::dir().join(format!("hermit-probe-{}.exe", std::process::id()));
+        let dir = hermitix_core::tmp::unique("hermit-probe");
+        let exe = dir.join("probe.exe");
         std::fs::write(&exe, b"x").unwrap();
         let hit = probe_executable(&[
             String::from("Z:/nope.exe"),
             exe.to_string_lossy().to_string(),
         ]);
         assert!(hit.is_some());
-        let _ = std::fs::remove_file(&exe);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

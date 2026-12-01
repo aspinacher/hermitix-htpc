@@ -18,6 +18,11 @@ pub const MUSIC_ID: &str = "music";
 pub const BOOKS_ID: &str = "books";
 pub const GAMES_ID: &str = "games";
 
+/// 系统页 id（B-2b 弹窗页内化：登录页与设置页入内容栈，壳层头部按钮经
+/// win.navigate 切页；关于并入设置页小节，不再有独立模态窗）。
+pub const LOGIN_ID: &str = "login";
+pub const SETTINGS_ID: &str = "settings";
+
 /// 页面注册表（纯数据，单一事实源）：导航分组与页面工厂共用，单测不构造 GTK 控件。
 pub const PAGES: &[(&str, &str)] = &[
     (HOME_ID, "总览"),
@@ -26,16 +31,31 @@ pub const PAGES: &[(&str, &str)] = &[
     (MUSIC_ID, "音乐"),
     (BOOKS_ID, "书籍"),
     (GAMES_ID, "游戏"),
+    (LOGIN_ID, "登录"),
+    (SETTINGS_ID, "设置"),
 ];
 
-/// 导航分组（id, 显示名）——融合后 IA：总览 + 媒体库五域。
-pub fn nav_groups() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
-    vec![("总览", vec![PAGES[0]]), ("媒体库", PAGES[1..].to_vec())]
+/// 占位内容页（前六项：总览 + 五域）；登录/设置页由壳层持上下文构建（B-2b）。
+///
+/// 注：const 上下文不支持切片索引（E0658），故用 fn 暴露同一事实源切片。
+fn domain_entries() -> &'static [(&'static str, &'static str)] {
+    &PAGES[..6]
 }
 
-/// 各域页面清单（id, 导航显示名, 页面根）——工厂按注册表分派，防漏页。
+/// 导航分组（id, 显示名）——融合后 IA：总览 + 媒体库五域 + 系统（登录/设置）。
+pub fn nav_groups() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
+    vec![
+        ("总览", vec![PAGES[0]]),
+        ("媒体库", PAGES[1..6].to_vec()),
+        ("系统", PAGES[6..].to_vec()),
+    ]
+}
+
+/// 各域占位页清单（id, 导航显示名, 页面根）——工厂按注册表分派，防漏页。
+/// 登录/设置页不在其列：两者需 app 注入上下文（登录桥/主题/服务端），由
+/// 壳层 build 时单独构建并入栈（B-2b 弹窗页内化）。
 pub fn domain_pages() -> Vec<(&'static str, &'static str, Widget)> {
-    PAGES
+    domain_entries()
         .iter()
         .map(|(id, label)| {
             let page = match *id {
@@ -53,7 +73,8 @@ pub fn domain_pages() -> Vec<(&'static str, &'static str, Widget)> {
 }
 
 /// 统一页头：标题 + 说明 + 动作区（右侧）+ 反馈行。
-fn page_header(title: &str, subtitle: &str, actions: &[(&str, bool)]) -> (Box, Label) {
+/// 登录/设置页（B-2b）与域页共用同一页头结构，保证页族视觉一致。
+pub(crate) fn page_header(title: &str, subtitle: &str, actions: &[(&str, bool)]) -> (Box, Label) {
     let page = Box::new(Orientation::Vertical, 16);
     page.add_css_class("hermitix-page");
     page.set_hexpand(true);
@@ -91,8 +112,8 @@ fn page_header(title: &str, subtitle: &str, actions: &[(&str, bool)]) -> (Box, L
     (page, hint)
 }
 
-/// 分区卡：标题 + 内容槽。
-fn section(title: &str) -> (Box, Box) {
+/// 分区卡：标题 + 内容槽（登录/设置页复用）。
+pub(crate) fn section(title: &str) -> (Box, Box) {
     let card = Box::new(Orientation::Vertical, 12);
     card.add_css_class("hermitix-section");
     let title_label = Label::new(Some(title));
@@ -361,7 +382,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nav_groups_cover_home_and_five_domains() {
+    fn nav_groups_cover_home_five_domains_and_system_pages() {
         let groups = nav_groups();
         let ids: Vec<&str> = groups
             .iter()
@@ -369,8 +390,18 @@ mod tests {
             .collect();
         assert_eq!(
             ids,
-            vec![HOME_ID, VIDEO_ID, PHOTOS_ID, MUSIC_ID, BOOKS_ID, GAMES_ID]
+            vec![
+                HOME_ID,
+                VIDEO_ID,
+                PHOTOS_ID,
+                MUSIC_ID,
+                BOOKS_ID,
+                GAMES_ID,
+                LOGIN_ID,
+                SETTINGS_ID
+            ]
         );
+        assert_eq!(groups.len(), 3, "IA 应为总览/媒体库/系统三组");
     }
 
     #[test]
@@ -382,6 +413,10 @@ mod tests {
             .collect();
         let page_ids: Vec<&str> = PAGES.iter().map(|(id, _)| *id).collect();
         assert_eq!(nav_ids, page_ids);
-        assert_eq!(page_ids.len(), 6);
+        // 登录/设置页由壳层持上下文构建，不在占位工厂清单内（B-2b）。
+        assert_eq!(page_ids.len(), 8);
+        assert_eq!(domain_entries().len(), 6);
+        assert!(!domain_entries().iter().any(|(id, _)| *id == LOGIN_ID));
+        assert!(!domain_entries().iter().any(|(id, _)| *id == SETTINGS_ID));
     }
 }

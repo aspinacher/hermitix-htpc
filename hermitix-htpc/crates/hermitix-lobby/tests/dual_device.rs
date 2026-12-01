@@ -17,9 +17,7 @@ fn server_up(base: &str) -> bool {
 }
 
 fn temp_db_url(tag: &str) -> String {
-    let dir =
-        hermitix_core::tmp::dir().join(format!("hermit-sync-test-{}-{}", tag, std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = hermitix_core::tmp::unique(&format!("hermit-sync-test-{tag}"));
     format!(
         "sqlite://{}/{}.db?mode=rwc",
         dir.to_string_lossy().replace('\\', "/"),

@@ -8,6 +8,8 @@
 // hermitix-book tts.rs，本模块仅 Win32 出声三动作；真组装在 RT-4）。
 #[cfg(feature = "book")]
 mod speech;
+// 任务 B-2：登录会话桥（tokio runtime + AuthAdapter；渠道回落内建 cfg）。
+mod session;
 
 fn main() -> hermitix_ui::glib::ExitCode {
     // 共享层常驻（非可选依赖）——渠道自证输出
@@ -90,6 +92,9 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         format!("配置警告：{}", store.warnings().join("；"))
     };
     let store = Rc::new(RefCell::new(store));
+    // 任务 B-2：登录会话桥与配置存储共享同一句柄（提交时读当前服务端地址，
+    // 设置页改址即时生效；桥持有 runtime 贯穿 GTK 生命周期）。
+    let login_bridge = session::LoginBridge::new(store.clone());
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
     let server_context = ServerSettingsContext {
         server_url,
@@ -126,5 +131,6 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
                 .map_err(|error| error.to_string())
         },
         server_context,
+        login_bridge.login_context(),
     )
 }

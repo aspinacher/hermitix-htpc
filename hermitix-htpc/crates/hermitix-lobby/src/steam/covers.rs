@@ -119,9 +119,7 @@ mod tests {
                 let _ = std::io::Write::write_all(&mut s, &body);
             }
         });
-        let dir =
-            hermitix_core::tmp::dir().join(format!("hermit-covers-dl-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = hermitix_core::tmp::unique("hermit-covers-dl");
         let url = format!("http://127.0.0.1:{port}/cover.jpg");
         let p1 = ensure_cached_from(&url, "620", &dir).expect("应下载");
         assert!(p1.exists());
@@ -151,9 +149,7 @@ mod tests {
                 );
             }
         });
-        let dir =
-            hermitix_core::tmp::dir().join(format!("hermit-covers-tiny-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = hermitix_core::tmp::unique("hermit-covers-tiny");
         let url = format!("http://127.0.0.1:{port}/c.jpg");
         assert!(
             ensure_cached_from(&url, "730", &dir).is_none(),
@@ -186,9 +182,7 @@ mod tests {
 
     #[test]
     fn unreachable_url_returns_none() {
-        let dir =
-            hermitix_core::tmp::dir().join(format!("hermit-covers-unreach-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = hermitix_core::tmp::unique("hermit-covers-unreach");
         assert!(ensure_cached_from("http://127.0.0.1:1/none.jpg", "999", &dir).is_none());
     }
 }

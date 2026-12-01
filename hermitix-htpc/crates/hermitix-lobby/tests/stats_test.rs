@@ -4,8 +4,7 @@ use hermitix_lobby::db::run_migrations;
 
 #[tokio::test]
 async fn stats_aggregate_sessions() {
-    let dir = hermitix_core::tmp::dir().join(format!("hermit-stats-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = hermitix_core::tmp::unique("hermit-stats");
     let url = format!(
         "sqlite://{}/stats.db?mode=rwc",
         dir.to_string_lossy().replace('\\', "/")
@@ -43,8 +42,7 @@ async fn stats_aggregate_sessions() {
 
 #[tokio::test]
 async fn stats_empty_library_zeroed() {
-    let dir = hermitix_core::tmp::dir().join(format!("hermit-stats0-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = hermitix_core::tmp::unique("hermit-stats0");
     let url = format!(
         "sqlite://{}/stats0.db?mode=rwc",
         dir.to_string_lossy().replace('\\', "/")
@@ -61,8 +59,7 @@ async fn stats_empty_library_zeroed() {
 
 #[tokio::test]
 async fn sessions_for_item_orders_desc_and_filters_item() {
-    let dir = hermitix_core::tmp::dir().join(format!("hermit-sess-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = hermitix_core::tmp::unique("hermit-sess");
     let url = format!(
         "sqlite://{}/sess.db?mode=rwc",
         dir.to_string_lossy().replace('\\', "/")

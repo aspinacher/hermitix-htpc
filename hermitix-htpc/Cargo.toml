@@ -31,9 +31,10 @@ repository = "https://github.com/hermitix/htpc"
 # 核心依赖版本统一管理（GTK 族 M1 壳层开工激活：05-前端实现详设 §9 选型 #1/#2）
 gtk4 = { version = "0.11", features = ["v4_12"] }
 libadwaita = { version = "0.9", features = ["v1_5"] }
-# async-channel = "2"
+# 任务 B-2 登录异步桥（05 §9.3 UiMsg 同款通道；ui/app 消费，INFRA_REGISTRY_OK 内）
+async-channel = "2"
 reqwest = { version = "0.12", features = ["json", "rustls-tls", "stream"] }
-tokio = { version = "1", features = ["rt", "macros", "sync", "time", "fs", "io-util"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "sync", "time", "fs", "io-util"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "1.0"

@@ -131,8 +131,7 @@ mod tests {
 
     #[test]
     fn resolve_core_from_temp_dir() {
-        let dir = hermitix_core::tmp::dir().join(format!("hermit-core-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
+        let dir = hermitix_core::tmp::unique("hermit-core");
         let core = dir.join(format!("nestopia_libretro{CORE_EXT}"));
         std::fs::write(&core, b"core").unwrap();
         let resolved = resolve_core(&dir, "NES").expect("core should resolve");

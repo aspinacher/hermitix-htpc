@@ -2,8 +2,10 @@
 //!
 //! 选型 #1：`gtk::Application::new(Some(APP_ID), Default::default())`；
 //! 选型 #2：adw 仅两用——ThemeController 驱动 StyleManager 明暗，外观设置由
-//! preferences::PreferencesWindow 承载。单例锁（core::single_instance + 47850
-//! 唤醒通道）随 hermitix-core 批次接入，本骨架不做实例互斥。
+//! preferences::SettingsPage 承载（B-2b 弹窗页内化：登录/设置为内容栈页，
+//! 关于并入设置页小节，本壳层不再存在任何模态对话框）。
+//! 单例锁（core::single_instance + 47850 唤醒通道）随 hermitix-core 批次接入，
+//! 本骨架不做实例互斥。
 
 use std::rc::Rc;
 
@@ -12,7 +14,10 @@ use gtk4::Application;
 use libadwaita::prelude::ComboRowExt;
 
 use crate::error::UiError;
-use crate::pages::{BOOKS_ID, GAMES_ID, HOME_ID, MUSIC_ID, PHOTOS_ID, VIDEO_ID};
+use crate::login::LoginContext;
+use crate::pages::{
+    BOOKS_ID, GAMES_ID, HOME_ID, LOGIN_ID, MUSIC_ID, PHOTOS_ID, SETTINGS_ID, VIDEO_ID,
+};
 use crate::server_settings::ServerSettingsContext;
 use crate::theme::Appearance;
 
@@ -25,6 +30,7 @@ pub fn launch(
     startup_status: Option<String>,
     on_save: impl Fn(Appearance) -> Result<(), String> + 'static,
     server: ServerSettingsContext,
+    login: LoginContext,
 ) -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
 
@@ -39,6 +45,7 @@ pub fn launch(
             startup_status.clone(),
             on_save.clone(),
             server.clone(),
+            login.clone(),
         );
         shell.show_home();
         attach_actions(app);
@@ -56,26 +63,21 @@ fn attach_actions(app: &Application) {
     app.set_accels_for_action("win.preferences", &["<Ctrl>comma"]);
     // 任务 A：日志折叠/展开与状态栏按钮共用 win.toggle-log（shell.rs 注册）。
     app.set_accels_for_action("win.toggle-log", &["F12"]);
+    // 任务 B-2：登录/登出入口与 win.login 共用唯一入口（shell.rs 注册）。
+    app.set_accels_for_action("win.login", &["<Ctrl>L"]);
     let app_for_quit = app.clone();
     let quit = gtk4::gio::SimpleAction::new("quit", None);
     quit.connect_activate(move |_, _| app_for_quit.quit());
     app.add_action(&quit);
-
-    let app_for_about = app.clone();
-    let about = gtk4::gio::SimpleAction::new("about", None);
-    about.connect_activate(move |_, _| {
-        let dialog = gtk4::AboutDialog::new();
-        dialog.set_program_name(Some("Hermitix"));
-        dialog.set_version(Some(env!("CARGO_PKG_VERSION")));
-        dialog.set_comments(Some("融合五域媒体中心 · 桌面客户端（GTK4 壳层骨架）"));
-        dialog.set_transient_for(Some(&app_for_about.active_window().unwrap_or_default()));
-        dialog.set_modal(true);
-        dialog.present();
-    });
-    app.add_action(&about);
+    // B-2b 弹窗页内化：原「关于」模态对话框内容并入设置页「关于」区，
+    // app.about 动作整体删除——壳层不再存在任何模态对话框。
 }
 
 /// 冒烟钩子：`1`=导航与保存，`verify`=只核对启动恢复，`save-error`=核对失败反馈。
+///
+/// B-2b 弹窗页内化口径：win.preferences/win.login 均为切栈页（不再 present 模态
+/// 窗）；断言从「窗可见」改为「stack visible child = login/settings」；登录终态
+/// 保留在登录页（页内化），成功后以 header 已登录 + 页内登出入口启用断言。
 fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     let Ok(smoke_mode) = std::env::var("HERMITIX_UI_SMOKE") else {
         return;
@@ -83,7 +85,9 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     let stack = shell.stack.clone();
     let window = shell.window.clone();
     let themes = shell.theme.clone();
-    let preferences_slot = shell.preferences.clone();
+    let settings = shell.settings.clone();
+    let login = shell.login.clone();
+    let session_label = shell.session_label.clone();
     let status = shell.status_label.clone();
     let log = shell.log.clone();
     let app = app.clone();
@@ -119,19 +123,21 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                     status.text()
                 );
             }
-            // 服务端地址恢复（任务 B-1）：设置页入口须回填上一进程保存的地址。
+            // 服务端地址恢复（任务 B-1 + B-2b）：win.preferences 切设置栈页，
+            // 入口框须回填上一进程保存的地址（栈页壳层即时构建，无需等待构窗）。
             if let Ok(expected_server) = std::env::var("HERMITIX_SMOKE_EXPECT_SERVER") {
                 gtk4::gio::prelude::ActionGroupExt::activate_action(
                     &window,
                     "preferences",
                     None,
                 );
-                let preferences = preferences_slot
-                    .borrow()
-                    .clone()
-                    .expect("win.preferences 应构建设置窗");
                 assert_eq!(
-                    preferences.server.url_text(),
+                    stack.visible_child_name().as_deref(),
+                    Some(SETTINGS_ID),
+                    "win.preferences 应切到设置栈页"
+                );
+                assert_eq!(
+                    settings.server.url_text(),
                     expected_server,
                     "服务端地址未从配置恢复到设置页入口"
                 );
@@ -145,7 +151,8 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             return;
         }
         for id in [
-            HOME_ID, VIDEO_ID, PHOTOS_ID, MUSIC_ID, BOOKS_ID, GAMES_ID, HOME_ID,
+            HOME_ID, VIDEO_ID, PHOTOS_ID, MUSIC_ID, BOOKS_ID, GAMES_ID, LOGIN_ID, SETTINGS_ID,
+            HOME_ID,
         ] {
             stack.set_visible_child_name(id);
         }
@@ -160,36 +167,41 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             Some(BOOKS_ID),
             "win.navigate action 未切页"
         );
-        // 外观设置回归：动作打开窗口，三主题与四档字号均实时写回共享控制器。
+        // 设置页回归（B-2b）：win.preferences 切设置栈页（非弹窗），三主题与
+        // 四档字号均实时写回共享控制器。
         gtk4::gio::prelude::ActionGroupExt::activate_action(&window, "preferences", None);
-        let preferences = preferences_slot
-            .borrow()
-            .clone()
-            .expect("win.preferences 应构建设置窗");
-        assert!(preferences.window.is_visible(), "设置窗未呈现");
+        assert_eq!(
+            stack.visible_child_name().as_deref(),
+            Some(SETTINGS_ID),
+            "win.preferences 未切设置栈页"
+        );
         if smoke_mode == "save-error" {
             let next = if themes.current().theme == crate::theme::Theme::Light {
                 0
             } else {
                 1
             };
-            preferences.theme_row.set_selected(next);
+            settings.theme_row.set_selected(next);
             assert!(
                 status.text().contains("仅本次生效"),
                 "保存失败时不得假报成功"
             );
             assert!(status.text().contains("保存失败"), "保存失败必须可见");
-            preferences.window.close();
+            gtk4::gio::prelude::ActionGroupExt::activate_action(
+                &window,
+                "navigate",
+                Some(&HOME_ID.to_variant()),
+            );
             println!("smoke-ok: 保存失败反馈校验通过，自退");
             app.quit();
             return;
         }
         for (index, theme) in crate::theme::Theme::ALL.into_iter().enumerate() {
-            preferences.theme_row.set_selected(index as u32);
+            settings.theme_row.set_selected(index as u32);
             assert_eq!(themes.current().theme, theme, "主题选择未实时生效");
         }
         for (index, font_scale) in crate::theme::FontScale::ALL.into_iter().enumerate() {
-            preferences.font_scale_row.set_selected(index as u32);
+            settings.font_scale_row.set_selected(index as u32);
             assert_eq!(
                 themes.current().font_scale,
                 font_scale,
@@ -197,7 +209,6 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             );
         }
         assert!(status.text().contains("已保存"), "外观变更后未确认写盘成功");
-        preferences.window.close();
         // 日志面板回归（任务 A）：默认折叠 → win.toggle-log 展开（按钮文字同步）
         // → 再次折叠；全程日志行只增不减，位置记忆不涉断言（拖拽行为随人工验收）。
         assert!(!log.is_expanded(), "日志面板应默认折叠");
@@ -225,58 +236,117 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
         );
         // 服务端设置回归（任务 B-1）：入口保存规范化落盘（状态行 + 状态栏双反馈）、
         // 清除回到未配置文案、测试连接落最终结论（环境相关，只断言结论形态）。
-        preferences
-            .server
-            .url_entry
-            .set_text("192.168.1.10");
-        preferences.server.activate_save();
+        settings.server.url_entry.set_text("192.168.1.10");
+        settings.server.activate_save();
         assert!(
-            preferences
+            settings
                 .server
                 .status_text()
                 .contains("已保存：http://192.168.1.10:47850"),
             "保存未按规范化口径反馈：{}",
-            preferences.server.status_text()
+            settings.server.status_text()
         );
         assert!(
             status.text().contains("服务端地址已保存"),
             "保存未回写状态栏：{}",
             status.text()
         );
-        assert_eq!(preferences.server.url_text(), "http://192.168.1.10:47850");
-        preferences.server.url_entry.set_text("");
-        preferences.server.activate_save();
+        assert_eq!(settings.server.url_text(), "http://192.168.1.10:47850");
+        settings.server.url_entry.set_text("");
+        settings.server.activate_save();
         assert!(
-            preferences.server.status_text().contains("已清除"),
+            settings.server.status_text().contains("已清除"),
             "清除未反馈：{}",
-            preferences.server.status_text()
+            settings.server.status_text()
         );
-        preferences.server.url_entry.set_text("127.0.0.1");
-        preferences.server.activate_test();
+        settings.server.url_entry.set_text("127.0.0.1");
+        settings.server.activate_test();
         assert!(
-            preferences
+            settings
                 .server
                 .status_text()
                 .contains("连接失败")
-                || preferences.server.status_text().contains("连接成功"),
+                || settings.server.status_text().contains("连接成功"),
             "测试连接未落结论：{}",
-            preferences.server.status_text()
+            settings.server.status_text()
         );
         // 复位到一个已保存地址：供 verify 模式跨进程恢复断言。
-        preferences.server.url_entry.set_text("192.168.1.10");
-        preferences.server.activate_save();
+        settings.server.url_entry.set_text("192.168.1.10");
+        settings.server.activate_save();
         assert!(
-            preferences
+            settings
                 .server
                 .status_text()
                 .contains("已保存：http://192.168.1.10:47850"),
             "复位保存未反馈：{}",
-            preferences.server.status_text()
+            settings.server.status_text()
         );
-        println!(
-            "smoke-ok: 六页导航 + 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置校验通过，自退"
+        // 登录页回归（任务 B-2 + B-2b）：win.login 切登录栈页（未登录态）；空表单
+        // 客户端校验拦截（不触桥）；填表提交进入忙态，结果经异步桥回合（无桥=失败
+        // 反馈，不可达服务端=连接失败，均含「登录失败」前缀；成功路径以 header
+        // 已登录 + 页内登出入口启用断言）。登录页为栈页：终态停留在登录页。
+        gtk4::gio::prelude::ActionGroupExt::activate_action(&window, "login", None);
+        assert_eq!(
+            stack.visible_child_name().as_deref(),
+            Some(LOGIN_ID),
+            "win.login 未切登录栈页"
         );
-        app.quit();
+        assert_eq!(login.username_text(), "", "登录框初值应为空");
+        login.activate_submit();
+        assert!(
+            login.feedback_text().contains("用户名或密码不能为空"),
+            "空表单未被客户端校验拦截：{}",
+            login.feedback_text()
+        );
+        assert!(!login.submit_busy(), "校验失败不应进入忙态");
+        login.set_credentials("smoke-user", "smoke-password");
+        login.activate_submit();
+        assert!(login.submit_busy(), "提交后应进入忙态");
+        assert!(
+            login.feedback_text().contains("登录中"),
+            "提交未提示进行中：{}",
+            login.feedback_text()
+        );
+        // 异步桥轮询：忙态解除即到达终态（失败反馈或 header 已登录）。
+        let login_for_poll = login.clone();
+        let session_for_poll = session_label.clone();
+        let stack_for_poll = stack.clone();
+        let app_for_login = app.clone();
+        let attempts = Rc::new(std::cell::Cell::new(0u32));
+        gtk4::glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
+            let failure = login_for_poll.feedback_text().contains("登录失败");
+            let logged_in = session_for_poll.text().contains("已登录");
+            if failure || logged_in {
+                assert!(!login_for_poll.submit_busy(), "终态未解除忙态");
+                assert_eq!(
+                    stack_for_poll.visible_child_name().as_deref(),
+                    Some(LOGIN_ID),
+                    "登录栈页：终态应停留在登录页（页内化，不再自动收起）"
+                );
+                if logged_in {
+                    assert!(
+                        login_for_poll.logout_enabled(),
+                        "登录成功后页内登出入口未启用"
+                    );
+                    assert!(
+                        login_for_poll.summary_text().contains("已登录"),
+                        "页内会话摘要未更新：{}",
+                        login_for_poll.summary_text()
+                    );
+                }
+                println!(
+                    "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 登录页表单/校验/异步桥校验通过，自退"
+                );
+                app_for_login.quit();
+                return gtk4::glib::ControlFlow::Break;
+            }
+            let seen = attempts.get() + 1;
+            attempts.set(seen);
+            if seen > 100 {
+                panic!("登录异步桥 20s 未回传结果");
+            }
+            gtk4::glib::ControlFlow::Continue
+        });
     });
 }
 

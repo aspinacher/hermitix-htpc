@@ -36,6 +36,10 @@ hermitix-book = { path = "../crates/hermitix-book", optional = true }
 hermitix-lobby = { path = "../crates/hermitix-lobby", optional = true }
 hermitix-office = { path = "../crates/hermitix-office", optional = true }
 hermitix-learn = { path = "../crates/hermitix-learn", optional = true }
+# 任务 B-2 登录会话桥：auth/login 经 lobby→net 在 tokio 任务执行，结果回合
+# async_channel 给 GTK 主循环（05 §9.3 UiMsg 同款通道；特性 hub 侧接线端）。
+tokio = { workspace = true }
+async-channel = { workspace = true }
 
 # M7-e 阅读器朗读后端（BOO-14 播放非生成：app SAPI Speech 出声，仅 Windows 目标；
 # 07 §7 白名单三步走已随 workspace windows feature Win32_Media_Speech 扩列评审；
