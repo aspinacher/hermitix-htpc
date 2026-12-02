@@ -117,6 +117,8 @@ pub fn classify_code(code: &str) -> NetError {
         "external" => NetError::External,
         "internal" => NetError::Internal(String::new()),
         "range_not_satisfiable" => NetError::Validation("Range 越界".into()),
+        // P1-4 尺寸守卫：宿主 ErrorCode.PAYLOAD_TOO_LARGE / media 平铺 payload_too_large（413）
+        "payload_too_large" => NetError::Validation("内容超过大小上限".into()),
         other => NetError::Internal(format!("（错误码 {other}）")),
     }
 }
@@ -132,6 +134,8 @@ pub fn classify_status(status: u16) -> NetError {
         410 => NetError::Gone,
         416 => NetError::Validation("Range 越界".into()),
         422 => NetError::Validation(String::new()),
+        // P1-4 尺寸守卫（BodyReads 出口）：读取体超 128MB 上限的 413 归验证类而非 Internal
+        413 => NetError::Validation("内容超过大小上限".into()),
         429 => NetError::RateLimited { retry_after: None },
         502 => NetError::External,
         500..=599 => NetError::Internal(String::new()),
@@ -192,6 +196,21 @@ mod tests {
             NetError::RateLimited { retry_after: None }
         );
         assert_eq!(classify_status(502), NetError::External);
+        // P1-4：413 不再落 Internal，归验证类
+        assert!(matches!(classify_status(413), NetError::Validation(_)));
+    }
+
+    #[test]
+    fn payload_too_large_codes_map() {
+        // 宿主信封码 PAYLOAD_TOO_LARGE 与 media 平铺码 payload_too_large 同归一类
+        assert!(matches!(
+            classify_code("PAYLOAD_TOO_LARGE"),
+            NetError::Validation(_)
+        ));
+        assert!(matches!(
+            classify_code("payload_too_large"),
+            NetError::Validation(_)
+        ));
     }
 
     #[test]
