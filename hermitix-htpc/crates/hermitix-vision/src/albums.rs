@@ -1,7 +1,8 @@
 //! albums（M4-c，vision-albums-worker 施工）：图库相册=相册/智能分组/连拍浏览与管理。
 //! 页面 vision.albums｜功能点 VIS-03/05/23｜契约锚点 albums 族（POST 回 200 非 201）+gallery/members 族。
-//! 注意 D-VIS-03：albums/{id}/photos GET 服务端缺属主校验（越权读面，服务端缺陷照发，
-//! 客户端不本地补校验逻辑只如实呈现）；D-VIS-02：删图库=DB 级联硬删无恢复（客户端加强确认二次提示）。
+//! D-VIS-03（已修复，SEC-01/bc3b231）：albums/{id}/photos GET 服务端已补属主校验
+//! （缺失 404/非属主 403/属主 200，`VisionEndpoints.java:718-731`），客户端不本地补校验
+//! 逻辑只如实呈现；D-VIS-02：删图库=DB 级联硬删无恢复（客户端加强确认二次提示）。
 //! 批量操作（VIS-23）经相册成员增删+分类打标组合实现，服务端无批量端点禁臆造。
 //!
 //! 契约锚点（事实来源=docs/交付方案/领域细分/图片领域/契约盘点.md §3 十二列盘点表）：
@@ -14,10 +15,10 @@
 //!   非属主服务端 403（net_to_vision → VisionError::Forbidden，客户端不本地判属主）。
 //! - `DELETE /api/vision/albums/{id}`：**204 无体**（级联删 album_photo 链接；相册为逻辑集合
 //!   不动物体）→ `delete_req::<Value>` 得 Ok(None) 即成功（detail 双形态分流口径）。
-//! - `GET /api/vision/albums/{id}/photos`：List<Photo> 全量（album_photo JOIN）。**D-VIS-03**：
-//!   服务端 handler 仅 requireNonBlank 后直接 listPhotos，无属主/成员校验=任意认证用户可读
-//!   任意相册照片清单（`VisionEndpoints.java:718-722` 实证）——服务端缺陷照发，客户端不本地补
-//!   校验逻辑、只如实呈现（doc 留证；服务端修复 P0 后本注释随之收敛）。
+//! - `GET /api/vision/albums/{id}/photos`：List<Photo> 全量（album_photo JOIN）。**D-VIS-03
+//!   已修复（SEC-01/bc3b231）**：服务端 handler 现先 findById 缺失 404、非属主 403
+//!   （`VisionEndpoints.java:718-731`）后 listPhotos——属主隔离由服务端收口，客户端不本地
+//!   补校验逻辑、只如实呈现（403→VisionError::Forbidden，404→VisionError::NotFound）。
 //! - `POST /api/vision/albums/{id}/photos` body `{photoId}` 回
 //!   `{albumId,photoId,alreadyLinked}`（uk_vision_album_photo 唯一索引+预查幂等）。
 //! - `DELETE /api/vision/albums/{id}/photos/{photoId}`：**204 无体**。
@@ -80,7 +81,7 @@ pub struct AlbumDto {
     pub photo_count: Option<i64>,
 }
 
-/// albums/{id}/photos GET 实体（List<Photo>：album_photo JOIN 全量；D-VIS-03 越权读面照发）。
+/// albums/{id}/photos GET 实体（List<Photo>：album_photo JOIN 全量；D-VIS-03 已修复=SEC-01 属主 403）。
 /// Photo 实体列集=盘点 §3 photos GET 行（camelCase + snake alias 双收）。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -555,10 +556,10 @@ async fn remove_album_local(pool: &SqlitePool, id: &str) -> Result<(), VisionErr
 }
 
 /// albums/{id}/photos GET：相册照片清单（List<Photo> 全量）。
-/// **D-VIS-03 留证**：服务端 handler 无属主校验（`VisionEndpoints.java:718-722`：
-/// 仅 requireNonBlank 后直接 listPhotos）——任意认证用户可读任意相册照片清单。
-/// 客户端纪律：服务端缺陷照发，**不本地补服务端校验逻辑**，只如实呈现返回内容；
-/// 服务端修复（P0：补 album.getUserId()==userId → 403）后本注释随之收敛。
+/// **D-VIS-03 已修复（SEC-01/bc3b231）**：服务端 handler 现先 findById 缺失 404、非属主
+/// 403（`VisionEndpoints.java:718-731`：`album.getUserId()!=userId` → FORBIDDEN「仅相册
+/// 所有者可查看」）后 listPhotos。客户端纪律不变：**不本地补服务端校验逻辑**，只如实呈现
+/// 返回内容（非属主经 net_to_vision → VisionError::Forbidden，缺失 → NotFound）。
 pub async fn fetch_album_photos(
     client: &VisionClient,
     album_id: &str,
@@ -883,7 +884,7 @@ mod tests {
         assert_eq!(snake.created_at, None);
     }
 
-    /// 相册照片实体（List<Photo>）双形态解析（albums/{id}/photos GET；D-VIS-03 照发）。
+    /// 相册照片实体（List<Photo>）双形态解析（albums/{id}/photos GET；D-VIS-03 已修复属主 403）。
     #[tokio::test]
     async fn album_photo_dto_parses_both_cases() {
         let camel: Vec<AlbumPhotoDto> = serde_json::from_str(

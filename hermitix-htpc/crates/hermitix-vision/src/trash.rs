@@ -8,7 +8,7 @@
 //! 契约锚点（事实来源=docs/交付方案/领域细分/图片领域/契约盘点.md §3 差异明细 D-VIS-01）：
 //! - 服务端事实：`DELETE /api/vision/photo/{id}` 回 `{deleted:true}`——**硬删**：
 //!   deleteObject 删原图+缩略图对象，deleteRow 级联批注/分类链接/标签链接/相册链接
-//!   （`VisionEndpoints.java:1070-1095` 实证）；V1~V6 十表无 deleted_at/软删/回收站字段
+//!   （`VisionEndpoints.java:1079-1104` 实证）；V1~V6 十表无 deleted_at/软删/回收站字段
 //!   → 30 天恢复在服务端侧不可实现（VIS-35「误删进回收站、30 天内 100% 可恢复」G5 受损）。
 //! - 处置（D-VIS-01 裁）：客户端本地软删镜像，**仅元数据级**——服务端已销毁的原图不可还原，
 //!   本模块所有还原路径恒带 `is_metadata_only_restore` 降级标记（调用方据此如实提示，

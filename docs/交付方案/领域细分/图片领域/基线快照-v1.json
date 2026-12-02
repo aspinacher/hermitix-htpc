@@ -3,12 +3,12 @@
   "domain": "vision",
   "domain_dir": "图片领域",
   "generated_at": "2026-11-27T00:00:00+0800",
-  "baseline_source": "hermitix-htpc-server/plugins/vision/src/main/java/com/bb_docs/hermitix/vision/VisionEndpoints.java:64-118（register 实注册 45 条路由逐条实测，VisionPlugin.java:55 单次装配）+ VisionGuard.java:19-36（Authorization 头或 ?token= 双通道鉴权，userIdOf L38-44，resolveGalleryId L50-78 成员/角色校验）+ VisionEndpoints.java:144-166（timeline limit clamp 1..500 默认 60 + offset 默认 0，响应 {items,date,limit,offset,filter?} 无 total）+ PhotoMapper.xml:24-33/69-79（timeline LIMIT/OFFSET，ORDER BY taken_at DESC）+ model/Photo.java（{id,userId,objectKey,fileSize,width,height,format,takenAt,createdAt,thumbKey,galleryId,contentHash,categoriesCsv,tagsCsv,annoCount} 驼峰映射；无 camera/lens/iso/aperture/shutter/gps 字段）+ V1~V6 migration（vision_photo/vision_album/vision_album_photo/vision_category/vision_photo_category/vision_annotation/vision_gallery/vision_gallery_member/vision_tag/vision_photo_tag 十表；无 deleted_at/软删/回收站字段）+ VisionEndpoints.java:1070-1095（deletePhoto 硬删 deleteObject+deleteRow 级联）+ VisionEndpoints.java:515-555（deleteGallery 级联硬删，deleteFiles 查询参数）+ VisionUploadService.java:36-138（raw body 上传，uploadMaxBytes 默认 50MB，IMAGE_EXT 白名单 9 种，sha256 同图库幂等去重）+ VisionThumbService.java:22-92（ImageIO 512px 缩略图，HEIC 不可解码走客户端 WIC 转码+thumb-source 登记）+ VisionScanService.java:52/81-244（同步扫描 Result 计数，DEFAULT_LIMIT=2000）+ VisionConfig.java:50/53/67（uploadMaxBytes 50MB / visionPrefix photos/ / s3PresignTtl 900s）+ server-host HttpResponseImpl.java:25-31（json() 恒包 Envelope.ok，Host 信封 {code,message,data,traceId}；raw() L40-44 绕过信封仅 photo/{id}/original 用）+ server-api Envelope.java:7-15 + ErrorCode.java:5-16（12 项错误码枚举及 HTTP 映射）+ 旧客户端 备份/旧项目-20261127/hermitix-vision/client/desktop/pc-windows/src/api_client.rs（31 处 api/vision 消费点行号实测）",
+  "baseline_source": "hermitix-htpc-server/plugins/vision/src/main/java/com/bb_docs/hermitix/vision/VisionEndpoints.java:64-118（register 实注册 45 条路由逐条实测，VisionPlugin.java:55 单次装配）+ VisionGuard.java:19-36（Authorization 头或 ?token= 双通道鉴权，userIdOf L38-44，resolveGalleryId L50-78 成员/角色校验）+ VisionEndpoints.java:144-166（timeline limit clamp 1..500 默认 60 + offset 默认 0，响应 {items,date,limit,offset,filter?} 无 total）+ PhotoMapper.xml:24-33/69-79（timeline LIMIT/OFFSET，ORDER BY taken_at DESC）+ model/Photo.java（{id,userId,objectKey,fileSize,width,height,format,takenAt,createdAt,thumbKey,galleryId,contentHash,categoriesCsv,tagsCsv,annoCount} 驼峰映射；无 camera/lens/iso/aperture/shutter/gps 字段）+ V1~V6 migration（vision_photo/vision_album/vision_album_photo/vision_category/vision_photo_category/vision_annotation/vision_gallery/vision_gallery_member/vision_tag/vision_photo_tag 十表；无 deleted_at/软删/回收站字段）+ VisionEndpoints.java:1079-1104（deletePhoto 硬删 deleteObject+deleteRow 级联）+ VisionEndpoints.java:515-555（deleteGallery 级联硬删，deleteFiles 查询参数）+ VisionUploadService.java:36-138（raw body 上传，uploadMaxBytes 默认 50MB，IMAGE_EXT 白名单 9 种，sha256 同图库幂等去重）+ VisionThumbService.java:22-92（ImageIO 512px 缩略图，HEIC 不可解码走客户端 WIC 转码+thumb-source 登记）+ VisionScanService.java:52/81-244（同步扫描 Result 计数，DEFAULT_LIMIT=2000）+ VisionConfig.java:50/53/67（uploadMaxBytes 50MB / visionPrefix photos/ / s3PresignTtl 900s）+ server-host HttpResponseImpl.java:25-31（json() 恒包 Envelope.ok，Host 信封 {code,message,data,traceId}；raw() L40-44 绕过信封仅 photo/{id}/original 用）+ server-api Envelope.java:7-15 + ErrorCode.java:5-16（12 项错误码枚举及 HTTP 映射）+ 旧客户端 备份/旧项目-20261127/hermitix-vision/client/desktop/pc-windows/src/api_client.rs（31 处 api/vision 消费点行号实测）",
   "envelope": "Host",
   "endpoint_count": 45,
   "status_summary": {
-    "verified": 42,
-    "diff": 3,
+    "verified": 43,
+    "diff": 2,
     "gap": 0
   },
   "planned_endpoint_count": 8,
@@ -171,14 +171,14 @@
       "method": "GET",
       "path": "/api/vision/albums/{id}/photos",
       "response_form": "Host",
-      "entity_naming": "camelCase（data=List<Photo>（album_photo JOIN，ORDER BY ap.created_at DESC 全量）；handler 仅 requireNonBlank 后直接 listPhotos，无属主/成员校验——任意认证用户可读任意相册照片清单，见 D-VIS-03）",
-      "error_codes": ["400", "401"],
+      "entity_naming": "camelCase（data=List<Photo>（album_photo JOIN，ORDER BY ap.created_at DESC 全量）；handler 先 findById 缺失 404、非属主 403「仅相册所有者可查看」、属主 200 listPhotos（handler 718-731）；D-VIS-03 越权读面已由 SEC-01/bc3b231 修复",
+      "error_codes": ["400", "401", "403", "404"],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "VisionEndpoints.java:73-73",
       "legacy_client_ref": "—",
-      "diff_ids": ["D-VIS-03"],
-      "status": "diff",
+      "diff_ids": [],
+      "status": "verified",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
@@ -790,5 +790,5 @@
     {"id": "T-VIS-08", "summary": "时间语义全链路 LocalDateTime 无时区（客户端按部署时区假设兜底，同 LEARN-G12 型）"},
     {"id": "T-VIS-09", "summary": "scan 同步阻塞 DEFAULT_LIMIT 2000（长任务异步化+进度端点 P1，客户端已有单在飞锁）"}
   ],
-  "notes": "绿地声明：vision 插件现有 45 条路由（VisionEndpoints.java:64-118 register 块实测）为本批全部在役端点；04 卷 §1.2/§4.2 记 46 为多计（疑与 11-23 重复端点 DELETE /gallery/{id}/tags/{tagId} 增删时点交叉，commit aa9db4e→61735bf），差异见 T-VIS-02。功能点需要但服务端未提供的端点预估 planned_endpoint_count=8：回收站三路由（已删照片列表/单张还原/清空回收站，VIS-35）+ captions 1 + slideshow-config 2（GET/PUT，VIS-16）+ 人物 2（persons 列表/人物照片，VIS-33），属服务端先行扩展项，不占本批 45 条契约行。差异条目全文见契约盘点.md「## 差异明细」（D-VIS-01 照片硬删、D-VIS-02 删图库级联硬删、D-VIS-03 相册清单越权读）。样本 M0 禁网络联调全 pending-live-capture，M1 mockito 回填。"
+  "notes": "绿地声明：vision 插件现有 45 条路由（VisionEndpoints.java:64-118 register 块实测）为本批全部在役端点；04 卷 §1.2/§4.2 记 46 为多计（疑与 11-23 重复端点 DELETE /gallery/{id}/tags/{tagId} 增删时点交叉，commit aa9db4e→61735bf），差异见 T-VIS-02。功能点需要但服务端未提供的端点预估 planned_endpoint_count=8：回收站三路由（已删照片列表/单张还原/清空回收站，VIS-35）+ captions 1 + slideshow-config 2（GET/PUT，VIS-16）+ 人物 2（persons 列表/人物照片，VIS-33），属服务端先行扩展项，不占本批 45 条契约行。差异条目全文见契约盘点.md「## 差异明细」（D-VIS-01 照片硬删、D-VIS-02 删图库级联硬删；D-VIS-03 相册清单越权读已由 SEC-01/bc3b231 修复降 verified，收敛记录见 2026-12-02 RT-8）。样本 M0 禁网络联调全 pending-live-capture，M1 mockito 回填。"
 }
