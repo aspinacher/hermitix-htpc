@@ -101,6 +101,8 @@ replay_pid*.log
 .dsh-ops/
 .dsh-memory/
 .tmp-*/
+# 会话级内存监控工具产物（Start-MemWatch.ps1/counters/csv，非项目交付）
+.workbuddy/memory-monitor/
 
 # ---------- 机密与本地覆盖 ----------
 *.env
