@@ -24,8 +24,9 @@
 //!
 //! client（M7-b）：net 收敛态门面绿地落地（照 music M6-b client 三文件同构范式，
 //! 经 learn M5-b / vision M4-b 闭环迁移）。动词面 = learn 同款五动词冻结构
-//! get/get_query/post_json/put_json/delete_req + 上传链路 `post_raw_query`
-//! （upload = query title/author/format + raw octet-stream，非 multipart）；
+//! get/get_query/post_json/put_json/delete_req + 上传链路 `post_file_query`
+//! （upload = query title/author/format + raw octet-stream，非 multipart；
+//! P1-2 文件经 net RawBody::File 分块流转发，禁整读堆）；
 //! 禁实现 post_raw 裸形态 / stream_get / put_presigned（book 零裸字节读端点、
 //! 零 presign PUT 消费点——read 回 presign JSON {bookId,format,url,
 //! expiresInSeconds} TTL 900s）。auth 四线 Wire + login/pair 三动词复用全域

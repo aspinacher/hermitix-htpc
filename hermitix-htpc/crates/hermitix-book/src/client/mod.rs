@@ -1,5 +1,5 @@
 //! client（M7-b：book client 层施工）：book 域客户端门面（net 收敛态）
-//! = 五动词冻结构 + post_raw_query（上传链路）+ auth（login/pair）+ discovery（候选薄化层）。
+//! = 五动词冻结构 + post_file_query（上传链路）+ auth（login/pair）+ discovery（候选薄化层）。
 //! 范本 music M6-b client/mod.rs（经 learn M5-b / vision M4-b 同款闭环迁移）。
 //!
 //! 铁律 B1/B3：域禁 import reqwest/mdns-sd/tungstenite/libmpv/async-std；一切 HTTP
@@ -15,7 +15,7 @@
 //! - 动词面统计：GET×4（shelf / getBook / read / progress GET）/ PUT×1
 //!   （progress）/ POST×1（upload，裸字节）/ DELETE×0。通用动词 = learn 同款五动词
 //!   冻结构 `get`/`get_query`/`post_json`/`put_json`/`delete_req` + 上传链路
-//!   `post_raw_query`；**禁实现** `post_raw`（裸形态无 query——upload 恒带
+//!   `post_file_query`；**禁实现** `post_raw`（裸形态无 query——upload 恒带
 //!   title/author/format 元数据，无裸 POST 消费点）、`stream_get`（book 零裸字节读
 //!   端点——read 回 presign JSON {bookId,format,url,expiresInSeconds}，非 206 二进制，
 //!   Range 由客户端对 S3 直链自理，字节拉取归 M7-c 业务层 net::download）、
@@ -62,6 +62,7 @@
 pub mod auth;
 pub mod discovery;
 
+use std::path::Path;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -219,13 +220,15 @@ fn put_json_opts<B: Serialize>(
     Ok(verb_opts("PUT", path, queue).body(payload))
 }
 
-/// POST 裸字节体 + query 选项（upload 链路：title/author/format 走 query，body 为
-/// 书籍文件裸字节 + application/octet-stream；契约=盘点 §3 upload 行：query 元数据
-/// + raw octet-stream，**非 multipart**；回 200 Book 实体非 201）。
-fn post_raw_query_opts(
+/// POST 文件流式体 + query 选项（upload 链路：title/author/format 走 query，body 为
+/// 书籍文件分块流；契约=盘点 §3 upload 行：query 元数据 + raw octet-stream，**非
+/// multipart**；回 200 Book 实体非 201）。P1-2 大文件上传禁整读堆（上限
+/// uploadMaxBytes 默认 100MB，整读峰值=全文件）：体经 net `RawBody::File` 分块流
+/// 转发（net send_once 文件分支逐 64KB 读出发送）。
+fn post_file_query_opts(
     path: &str,
     params: &[(&str, &str)],
-    bytes: Vec<u8>,
+    file: &Path,
     content_type: &str,
     queue: Queue,
 ) -> RequestOpts {
@@ -233,7 +236,7 @@ fn post_raw_query_opts(
     for &(key, value) in params {
         opts = opts.query(key, value);
     }
-    opts.raw_body(bytes, content_type)
+    opts.raw_file(file, content_type)
 }
 
 /// DELETE 选项（有无响应体由服务端端点决定，见 `delete_req` 双形态注释；book 在役
@@ -329,7 +332,7 @@ impl BookClient {
     }
 
     /// 通用 POST（JSON 体；冻结构保留）：book 在役 6 路由零 JSON POST 消费点
-    /// （upload 为裸字节见 `post_raw_query`；planned POST 端点禁实现）；服务端
+    /// （upload 为裸字节见 `post_file_query`；planned POST 端点禁实现）；服务端
     /// 扩展后调用方透传即可。
     pub async fn post_json<T: serde::de::DeserializeOwned, B: Serialize>(
         &self,
@@ -355,24 +358,25 @@ impl BookClient {
         serde_json::from_value(data).map_err(decode_err)
     }
 
-    /// POST 裸字节体 + query 传参（upload 链路：title/author/format → query，body 为
-    /// 书籍文件裸字节 + application/octet-stream；契约=盘点 §3 upload 行：query 元数据
+    /// POST 文件流式体 + query 传参（upload 链路：title/author/format → query，body 为
+    /// 书籍文件分块流 + application/octet-stream；契约=盘点 §3 upload 行：query 元数据
     /// 加 raw octet-stream（非 multipart）；上限 uploadMaxBytes 默认 100MB——超限由
-    /// 服务端拒 400/422，字节读取与分片归调用方；回 200 Book 实体）。
-    pub async fn post_raw_query<T: serde::de::DeserializeOwned>(
+    /// 服务端拒 400/422；回 200 Book 实体）。P1-2：文件经 net `RawBody::File`
+    /// 分块流转发，禁整读堆（读取与分片归 net 执行器，调用方只交路径）。
+    pub async fn post_file_query<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
         params: &[(&str, &str)],
-        bytes: Vec<u8>,
+        file: &Path,
         content_type: &str,
         queue: Queue,
     ) -> Result<T, BookError> {
         let data = self
             .api
-            .request(post_raw_query_opts(
+            .request(post_file_query_opts(
                 path,
                 params,
-                bytes,
+                file,
                 content_type,
                 queue,
             ))
@@ -653,10 +657,11 @@ mod tests {
         );
 
         // 盘点 §3 upload 行：query 元数据 title/author/format + raw octet-stream body
-        let o = post_raw_query_opts(
+        // （P1-2 流式化：体为文件分块流，非整读 Vec）。
+        let o = post_file_query_opts(
             "/api/books/upload",
             &[("title", "三体"), ("author", "刘慈欣"), ("format", "epub")],
-            vec![0x50, 0x4b, 0x03, 0x04],
+            std::path::Path::new("/books/三体.epub"),
             "application/octet-stream",
             Queue::Background,
         );
@@ -672,14 +677,11 @@ mod tests {
         );
         let raw = o.raw_body.as_ref().expect("upload 必须带裸字节体");
         match raw {
-            hermitix_net::RawBody::Bytes {
-                bytes,
-                content_type,
-            } => {
-                assert_eq!(bytes, &vec![0x50, 0x4b, 0x03, 0x04]);
+            hermitix_net::RawBody::File { path, content_type } => {
+                assert_eq!(path, std::path::Path::new("/books/三体.epub"));
                 assert_eq!(content_type, "application/octet-stream");
             }
-            hermitix_net::RawBody::File { .. } => panic!("book 上传当前产 Bytes 变体"),
+            hermitix_net::RawBody::Bytes { .. } => panic!("book 上传当前产 File 变体"),
         }
         assert!(o.body.is_none(), "raw 与 JSON body 互斥（同给时 raw 优先）");
 
@@ -715,7 +717,7 @@ mod tests {
         let _ = BookClient::get_query::<serde_json::Value>;
         let _ = BookClient::post_json::<serde_json::Value, serde_json::Value>;
         let _ = BookClient::put_json::<serde_json::Value, serde_json::Value>;
-        let _ = BookClient::post_raw_query::<serde_json::Value>;
+        let _ = BookClient::post_file_query::<serde_json::Value>;
         let _ = BookClient::delete_req::<serde_json::Value>;
     }
 
@@ -752,11 +754,16 @@ mod tests {
 
     /// upload 链路契约回归（盘点 §3 upload 行）：POST /api/books/upload = query 元数据
     /// （title/author/format）+ raw octet-stream body → 200 Host data=Book 实体
-    /// （camelCase 八字段）。mockito 双匹配（query 三元组 + 裸字节体），防 query/body
-    /// 形态漂移（如复活 multipart）。
+    /// （camelCase 八字段）。P1-2 流式化：体为文件分块流（net RawBody::File），
+    /// mockito 双匹配（query 三元组 + 完整字节体）防 query/body 形态漂移
+    /// （如复活 multipart）；fixture 落政策临时目录（R8）。
     #[tokio::test]
-    async fn upload_raw_query_returns_book_entity() {
+    async fn upload_file_query_returns_book_entity() {
         let mut server = mockito::Server::new_async().await;
+        let dir = tempfile::tempdir_in(hermitix_core::tmp::unique("book-upload-fixture"))
+            .expect("tempdir in policy dir");
+        let file = dir.path().join("fake.epub");
+        std::fs::write(&file, b"PK\x03\x04fake-epub-bytes").expect("write fixture");
         let m = server
             .mock("POST", "/api/books/upload")
             .match_query(mockito::Matcher::AllOf(vec![
@@ -787,10 +794,10 @@ mod tests {
             .expect("client");
         seed_tokens(&client).await;
         let book: serde_json::Value = client
-            .post_raw_query(
+            .post_file_query(
                 "/api/books/upload",
                 &[("title", "三体"), ("author", "刘慈欣"), ("format", "epub")],
-                b"PK\x03\x04fake-epub-bytes".to_vec(),
+                &file,
                 "application/octet-stream",
                 Queue::Background,
             )
@@ -822,11 +829,15 @@ mod tests {
             .await
             .expect("client");
         seed_tokens(&client).await;
+        let dir = tempfile::tempdir_in(hermitix_core::tmp::unique("book-upload-fixture"))
+            .expect("tempdir in policy dir");
+        let file = dir.path().join("dup.epub");
+        std::fs::write(&file, b"dup").expect("write fixture");
         let err = client
-            .post_raw_query::<serde_json::Value>(
+            .post_file_query::<serde_json::Value>(
                 "/api/books/upload",
                 &[("title", "三体"), ("author", "刘慈欣"), ("format", "epub")],
-                b"dup".to_vec(),
+                &file,
                 "application/octet-stream",
                 Queue::Background,
             )

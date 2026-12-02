@@ -125,7 +125,8 @@ pub fn normalize_format(format: &str) -> Option<&'static str> {
 }
 
 /// 上传前本地预检（None=放行）：题名非空、格式闭集 pdf/epub、体积 (0, MAX]。
-/// size_bytes=None 表示取不到 metadata（体积项放行，读文件后兜底空文件拒）。
+/// size_bytes=None 表示取不到 metadata（体积项放行；P1-2 流式化后无读后兜底，
+/// 空文件/超限的 metadata 不可得边角由服务端「请求体为空」400/422 收敛）。
 pub fn local_precheck(title: &str, format: &str, size_bytes: Option<u64>) -> Option<LocalReject> {
     if title.trim().is_empty() {
         return Some(LocalReject::BlankTitle);
@@ -222,11 +223,12 @@ pub fn book_from_dto(dto: &BookDto, existing: Option<&BookRow>) -> BookRow {
 
 /// 书籍上传入库（POST /api/books/upload）：
 /// ① 本地预检（题名非空 + 格式闭集 + 体积上限，客户端先行收敛省必败往返）；
-/// ② 读本机文件裸字节（错误文案禁夹带路径，§9 纪律）；
+/// ② 开本机文件（错误文案禁夹带路径，§9 纪律；体积取句柄 metadata，dedup 键用）；
 /// ③ D-BOO-02 本地 dedup 预检（同 user_id 下 title+format+file_size 近似即拒，
-///    纠偏服务端全局跨用户误 409）；
-/// ④ query title/author/format + raw octet-stream 上传（**非 multipart**，
-///    author 可空=空串传参，服务端同义处理）；
+///    纠偏服务端全局跨用户误 409；体积不可得时跳过——服务端 409 文案兜底仍闭环）；
+/// ④ query title/author/format + 文件分块流上传（**非 multipart**，
+///    author 可空=空串传参，服务端同义处理；P1-2 禁整读堆，体经 net
+///    `RawBody::File` 分块流转发）；
 /// ⑤ 回 200 Book 实体 upsert 镜像（本地列保留）并回读落库行。
 /// 服务端 409（他人同名同大小）→ Conflict 文案兜底「重命名或换格式重试」。
 pub async fn upload_book(
@@ -245,39 +247,46 @@ pub async fn upload_book(
     let format = normalize_format(format).ok_or_else(|| {
         BookError::Validation(LocalReject::BadFormat(format.trim().to_string()).to_string())
     })?;
-    // 体积先探 metadata（省超限文件整读；取不到放行、读后兜底）。
+    // 体积先探 metadata（省超限文件整读；取不到放行、开后句柄兜底）。
     let size_hint = fs::metadata(file_path).await.ok().map(|m| m.len());
     if let Some(rej) = local_precheck(title, format, size_hint) {
         return Err(BookError::Validation(rej.to_string()));
     }
     let user_id = current_user_id(client).await?;
-    // ② 读文件（raw octet-stream body；失败只报语义不带路径）。
-    let bytes = fs::read(file_path)
+    // ② 开文件（raw octet-stream 体改为分块流转发；打开失败只报语义不带路径）。
+    // 体积取开后句柄 metadata（dedup 作用域键）；句柄取不到回退路径探针，
+    // 两处都取不到则跳本地 dedup（服务端全局 dedup + 409 文案兜底闭环）。
+    let file = fs::File::open(file_path)
         .await
         .map_err(|_| BookError::Internal(String::from("本地书籍文件不可读")))?;
-    if bytes.is_empty() {
-        return Err(BookError::Validation(LocalReject::EmptyFile.to_string()));
-    }
-    // ③ D-BOO-02 本地 dedup 预检（禁跨用户比较——服务端 dedup 本就跨用户误判，
-    //    客户端只做同属主近似）。
-    let file_size = bytes.len() as i64;
-    if books::find_upload_duplicate(pool, &user_id, title, format, file_size)
+    let file_size = file
+        .metadata()
         .await
-        .map_err(db_err)?
-        .is_some()
-    {
-        return Err(BookError::Conflict(String::from(UPLOAD_CONFLICT_HINT)));
+        .ok()
+        .map(|m| m.len() as i64)
+        .or_else(|| size_hint.map(|s| s as i64));
+    drop(file);
+    // ③ D-BOO-02 本地 dedup 预检（禁跨用户比较——服务端 dedup 本就跨用户误判，
+    // 客户端只做同属主近似；体积不可得时无从比较，放行由服务端口径兜底）。
+    if let Some(size) = file_size {
+        if books::find_upload_duplicate(pool, &user_id, title, format, size)
+            .await
+            .map_err(db_err)?
+            .is_some()
+        {
+            return Err(BookError::Conflict(String::from(UPLOAD_CONFLICT_HINT)));
+        }
     }
-    // ④ 上传（query 元数据 + 裸字节体；author 空串=服务端可空同义）。
+    // ④ 上传（query 元数据 + 文件分块流；author 空串=服务端可空同义）。
     let author_q = author
         .map(str::trim)
         .filter(|a| !a.is_empty())
         .unwrap_or("");
     let dto: BookDto = match client
-        .post_raw_query(
+        .post_file_query(
             "/api/books/upload",
             &[("title", title), ("author", author_q), ("format", format)],
-            bytes,
+            file_path,
             "application/octet-stream",
             Queue::Background,
         )
@@ -735,6 +744,28 @@ mod tests {
         assert_eq!(stored.title, "三体");
         assert!(!stored.offline && stored.cover_thumb_id.is_none() && !stored.deleted);
         m.assert_async().await;
+    }
+
+    /// 上传文件缺失：本地预检放行（metadata 取不到）→ 开文件失败落 Internal
+    /// （本地语义，不触网）；§9 文案禁带路径。零 mock 服务器佐证无往返。
+    #[tokio::test]
+    async fn upload_book_missing_file_maps_internal_without_path() {
+        let server = mockito::Server::new_async().await;
+        let client = logged_client(&server).await;
+        let p = pool().await;
+        let dir = tempfile::tempdir_in(hermitix_core::tmp::unique("book-upload-fixture"))
+            .expect("tempdir in policy dir");
+        let ghost = dir.path().join("ghost.epub");
+        let err = upload_book(&client, &p, "三体", Some("刘慈欣"), "epub", &ghost)
+            .await
+            .expect_err("文件不存在应本地失败");
+        match err {
+            BookError::Internal(msg) => {
+                assert_eq!(msg, "本地书籍文件不可读", "§9：只报语义");
+                assert!(!msg.contains("ghost"), "§9：文案不带路径: {msg}");
+            }
+            other => panic!("应落 Internal，实为 {other:?}"),
+        }
     }
 
     /// 上传 author 可空：None → 空串传参（服务端 requireNonBlank 不含 author）；
