@@ -39,7 +39,9 @@ use tokio::sync::OnceCell;
 
 use hermitix_core::config::{ConfigStore, ReaderPrefs, TtsPrefs};
 use hermitix_core::profile::Profile;
-use hermitix_net::download::{DownloadEngine, DownloadPriority, DownloadState, DownloadTask};
+use hermitix_net::download::{
+    DownloadEngine, DownloadId, DownloadPriority, DownloadState, DownloadTask,
+};
 use hermitix_net::TokenStore;
 
 use hermitix_book::client::{BookClient, BookError};
@@ -52,7 +54,7 @@ use hermitix_book::page::{
 };
 use hermitix_book::reader::{
     self, InMemoryProgressStore, ProgressSnapshot, ReaderTheme, ReadingPosition,
-    ReadingProgressStore, Typography,
+    ReadingProgressStore, RenewDecision, Typography,
 };
 use hermitix_book::tts::{self, FollowAlong, SpeechOutput, TtsConfig as DomainTtsConfig, TtsState};
 
@@ -67,6 +69,12 @@ use hermitix_ui::reader::{
 /// `reader::PRESIGN_TTL_FALLBACK_SECS`，下载等待取更宽上限）。
 const OPEN_POLL_INTERVAL: Duration = Duration::from_millis(200);
 const OPEN_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+/// 开书直链握手重取回合（T-BOO-02）：presign TTL 服务端可配，取链后经域
+/// 判定（TTL 余量折减下限 `link_ttl_unusable` + 临期预刷
+/// `renew_decision`==Refetch）筛出可用链；回合内重取封顶 2 次——超限显式
+/// 失败（诚实失败，禁按 `PRESIGN_TTL_FALLBACK_SECS` 兜底假设硬下载）。
+/// 客户端基础设施常量（同 OPEN_DOWNLOAD_TIMEOUT 定位，非业务阈值）。
+const OPEN_LINK_ATTEMPTS: u32 = 2;
 /// 跟读推进轮询 + 段最短发声保护窗（SAPI ASYNC 起播即返；段完成信号=
 /// `SpeechOutput::is_speaking` 回落 false 轮询推进）。保护窗防「起播后
 /// running state 尚未置位」被误判为段完成而跳段——v1 经验常量，登记待裁
@@ -377,6 +385,63 @@ async fn handle_request(
 
 // ====== OpenBook 全链（presign → download → open_epub → Loaded） ======
 
+/// T-BOO-02 开书直链握手：提交下载前筛可用链。网络错误（read_link 失败）
+/// 直接上抛（同 open_book 其它步骤口径，禁回合内空转烧重试）；仅「链本身
+/// 不可用」（TTL 低于余量折减下限 / 临期进入预刷窗口）在回合内重取。
+async fn fetch_fresh_link(
+    client: &BookClient,
+    book_id: &str,
+) -> Result<reader::ReadLink, ReaderEvent> {
+    const LABEL: &str = "打开书籍";
+    let mut last_hint = String::from("阅读直链不可用");
+    for attempt in 1..=OPEN_LINK_ATTEMPTS {
+        let link = match reader::read_link(client, book_id).await {
+            Ok(link) => link,
+            Err(error) => return Err(failed(LABEL, &error.user_message())),
+        };
+        let ttl_unusable = reader::link_ttl_unusable(&link);
+        let stale = reader::renew_decision(&link, reader::now_epoch()) == RenewDecision::Refetch;
+        if !ttl_unusable && !stale {
+            return Ok(link);
+        }
+        let reason = if ttl_unusable {
+            format!("TTL {}s 低于余量折减下限", link.expires_in_seconds)
+        } else {
+            String::from("直链临期（预刷窗口内）")
+        };
+        last_hint = format!("{reason}（重取 {attempt}/{OPEN_LINK_ATTEMPTS}）");
+    }
+    Err(failed(
+        LABEL,
+        &format!("{last_hint}：阅读直链暂不可用，请稍后重试"),
+    ))
+}
+
+/// 下载等待（单任务）：Done → Ok；Failed/超时 → Err(message)。超时即取消
+/// （防泄漏任务句柄）；Failed 为终态无需取消。原 open_book 内联轮询的同
+/// 形态抽出——过期重取握手重提任务复用同一等待口径。
+async fn wait_download(
+    engine: &DownloadEngine,
+    id: DownloadId,
+    deadline: std::time::Instant,
+) -> Result<(), String> {
+    loop {
+        match engine.status(id).await {
+            Some(progress) => match progress.state {
+                DownloadState::Done => return Ok(()),
+                DownloadState::Failed(message) => return Err(format!("下载失败：{message}")),
+                _ => {}
+            },
+            None => return Err(String::from("下载任务丢失（引擎状态异常）")),
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = engine.cancel(id).await;
+            return Err(String::from("下载超时（书籍较大或网络不佳，请重试）"));
+        }
+        tokio::time::sleep(OPEN_POLL_INTERVAL).await;
+    }
+}
+
 async fn open_book(
     shared: &BridgeShared,
     client: &BookClient,
@@ -384,9 +449,9 @@ async fn open_book(
     config: &RequestConfig,
 ) -> Vec<ReaderEvent> {
     const LABEL: &str = "打开书籍";
-    let link = match reader::read_link(client, book_id).await {
+    let link = match fetch_fresh_link(client, book_id).await {
         Ok(link) => link,
-        Err(error) => return vec![failed(LABEL, &error.user_message())],
+        Err(event) => return vec![event],
     };
     // 格式守卫：DDL 闭集（cbz 拒）→ 本批渲染范围仅 EPUB（pdf 直开待裁，诚实失败）。
     let format = match reader::ensure_renderable(&link.format) {
@@ -410,30 +475,46 @@ async fn open_book(
     };
     let dest = shared.cache_dir.join("book").join(file_name);
     // Interactive 优先级：开书是交互等待（offline_read_task 的 Background 属预取）。
-    let task = DownloadTask::new(
-        link.url.clone(),
-        dest.clone(),
-        DownloadPriority::Interactive,
-    );
-    let id = engine.submit(task).await;
-    let deadline = Instant::now() + OPEN_DOWNLOAD_TIMEOUT;
+    let mut link = link;
+    let mut id = engine
+        .submit(DownloadTask::new(
+            link.url.clone(),
+            dest.clone(),
+            DownloadPriority::Interactive,
+        ))
+        .await;
+    let deadline = std::time::Instant::now() + OPEN_DOWNLOAD_TIMEOUT;
+    let mut renewed = false;
     loop {
-        match engine.status(id).await {
-            Some(progress) => match progress.state {
-                DownloadState::Done => break,
-                DownloadState::Failed(message) => {
+        match wait_download(&engine, id, deadline).await {
+            Ok(()) => break,
+            Err(message) => {
+                // T-BOO-02 过期重取握手：下载失败若由直链临期/过期触发
+                // （S3 presign 403/过期），重取新链按断点续传重提交一次
+                // （同 dest → 引擎 .part/.part.meta 接续 + etag 一致性校验）；
+                // 非临期失败原样透传（禁重取掩盖网络/服务端错误）。整链限
+                // 一次重取（防过期震荡死循环）。
+                if !renewed && reader::link_needs_renew(&link, reader::now_epoch()) {
                     let _ = engine.cancel(id).await;
-                    return vec![failed(LABEL, &format!("下载失败：{message}"))];
+                    match fetch_fresh_link(client, book_id).await {
+                        Ok(fresh) => {
+                            link = fresh;
+                            id = engine
+                                .submit(DownloadTask::new(
+                                    link.url.clone(),
+                                    dest.clone(),
+                                    DownloadPriority::Interactive,
+                                ))
+                                .await;
+                            renewed = true;
+                            continue;
+                        }
+                        Err(event) => return vec![event],
+                    }
                 }
-                _ => {}
-            },
-            None => return vec![failed(LABEL, "下载任务丢失（引擎状态异常）")],
+                return vec![failed(LABEL, &message)];
+            }
         }
-        if Instant::now() >= deadline {
-            let _ = engine.cancel(id).await;
-            return vec![failed(LABEL, "下载超时（书籍较大或网络不佳，请重试）")];
-        }
-        tokio::time::sleep(OPEN_POLL_INTERVAL).await;
     }
     let bytes = match BookLocalStore::read_local_bytes(&dest) {
         Ok(bytes) => bytes,

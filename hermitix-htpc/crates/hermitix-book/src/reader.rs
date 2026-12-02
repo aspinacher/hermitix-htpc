@@ -112,6 +112,15 @@ pub fn link_needs_renew(link: &ReadLink, now_epoch_secs: i64) -> bool {
     download::needs_renew(link.expires_at_epoch, now_epoch_secs)
 }
 
+/// TTL 余量折减下限判定（T-BOO-02）：服务端 presign TTL 可配
+/// （BookConfig TTL 可配），客户端不信任「回包即 900s」假设——TTL 低于
+/// net 预刷窗口 `PRESIGN_RENEW_LEAD_SECS`（300s）的直链在客户端余量模型下
+/// 不可用（连一次预刷窗口都撑不满，下载未启即临期）→ 调用方应重取或显式
+/// 失败，禁止按 `PRESIGN_TTL_FALLBACK_SECS` 兜底假设继续。
+pub fn link_ttl_unusable(link: &ReadLink) -> bool {
+    link.expires_in_seconds < download::PRESIGN_RENEW_LEAD_SECS
+}
+
 /// 到期重取决策（阅读中热替换由调用方执行；本模块只出判定，media downloads /
 /// music player 同款）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -724,6 +733,24 @@ mod tests {
             read_link(&client2, "   ").await,
             Err(BookError::Validation(_))
         ));
+    }
+
+    /// T-BOO-02 余量折减下限：TTL 低于预刷窗口（net PRESIGN_RENEW_LEAD_SECS
+    /// 300s）判不可用；达到/超过窗口可用（边界含 300s）。服务端 TTL 可配，
+    /// 客户端禁止按 900s 兜底假设继续。
+    #[test]
+    fn link_ttl_unusable_respects_renew_lead() {
+        let usable = |ttl: i64| ReadLink {
+            book_id: "b1".into(),
+            format: "epub".into(),
+            url: String::new(),
+            expires_in_seconds: ttl,
+            expires_at_epoch: 10_000,
+        };
+        assert!(!link_ttl_unusable(&usable(900)), "缺省 900s 可用");
+        assert!(!link_ttl_unusable(&usable(300)), "边界=预刷窗口可用");
+        assert!(link_ttl_unusable(&usable(299)), "低于窗口不可用");
+        assert!(link_ttl_unusable(&usable(0)), "零 TTL 不可用");
     }
 
     /// read 404 → NotFound 透传（书不存在；调用方据此空态提示）。

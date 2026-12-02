@@ -45,6 +45,6 @@
 - C-3 标签管理、C-4 上传审核：阻塞真实 MySQL 实测环境。契约缺口 P2：批量清空分类（域层已拦截）、分类移动/排序写入口、/api/media q 参数。
 - 媒体收藏/取消转码/PIN 校验三契约缺口；addAlbumPhoto gallery 可见性（SEC-01 同族未裁）。
 - P-BOO-12 收官：书籍域分页字符估算口径作废→em 宽度预算（page.rs `em_per_page` 容量恒等式 + `advance_em` 宽窄权重 1.0/0.5 + `hard_split_em` em 步进硬切；`chars_per_page`/0.85 混合系数删除；lib.rs/local.rs 口径与调用同步；锚定位/段接龙/UTF-8 边界语义保持；门面与 app 桥零改）。book 121 lib+4 smoke 全绿/冒烟 book smoke-ok/clippy 0/fmt 净；check_docs 86 篇；七要素交接（书籍域分页宽度预算.md）+ T-BOO-09 运行态 bullet。
-- 阅读/语音：P-TTS-01 400ms 最短发声窗真机回归；presign TTL 900s 余量折减/过期重取握手（T-BOO-02 开放）；UiMsg 通道/APP_ID/smoke 钩子终裁；音量键实机回归；P-RT-20 真机回归（外观切 1.5 档→开书页 30px；外观页保存→阅读器链路端到端）；P-BOO-12 真机回归（真 EPUB：CJK/拉丁书页充满度目视 + 字号切档页数合理性）。
+- 阅读/语音：P-TTS-01 400ms 最短发声窗真机回归；presign TTL 客户端折减侧已销（T-BOO-02 半，服务端实证采样仍留 M1 mockito）；UiMsg 通道/APP_ID/smoke 钩子终裁；音量键实机回归；P-RT-20 真机回归（外观切 1.5 档→开书页 30px；外观页保存→阅读器链路端到端）；P-BOO-12 真机回归（真 EPUB：CJK/拉丁书页充满度目视 + 字号切档页数合理性）；T-BOO-02 真机弱网大书过期重取握手回归。
 - W4+ rusqlite 重写批；music/book 端点级回归未上真实 MySQL；上传 readAllBytes 全缓冲 P1。
 - 合法待裁：Q1/Q2/Q9、EV 采购/时间戳、mDNS 终签（B-3 代码侧已完工 275b35e，待用户真机签收发现/选定闭环）。
