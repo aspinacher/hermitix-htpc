@@ -30,7 +30,7 @@
 - 阅读/语音批：RT-1 3e74402（epub/page/local 三模块）；RT-2 3193c4e（SAPI speech）；RT-3 2c5f7e5（reader 窗 UI）；RT-4 327df20（reader 桥+TTS 惰性构造 D-RT-19）；RT-5 b37966a（冒烟断言链+T-BOO-09）；RT-6 94b11d4（媒体键 LL 钩子）；RT-7 ae5fb90（learn 本地读口双属主过滤+四场景回归+T-LEARN-08）；RT-8 8f274b4（vision 契约口径收敛：SEC-01 修复后 D-VIS-03 diff→verified + 18 处 handler 行号漂移校正 + albums.rs 陈注释收敛 + JSON 同步，零服务端/零功能变更，8 文件）；RT-10（learn 学习页 UI：纯 UI 零 app 桥，ui 6 文件，workspace 927/927 + 冒烟学习段取证）。
 - 视频分类批：C-0 4f5cb5e（缺口分析裁客户端优先两棒）；C-1 4ebe4e4（分类 UI 18 文件）；C-2 35429b9（批量删除+访问统计）。
 - 踩坑存档：heredoc 写中文 memory 被单引号打断→用 Edit 追加；cut -c 按字节切 UTF-8 乱码→用 python 字符安全读；doc_lazy_continuation 续行须段落式；quick-xml 自闭合=Event::Empty 双形态；windows 0.58 flags 须 .0；SetWindowsHookExW 返 Result；verify 模式禁附 HERMITIX_SMOKE_EXPECT_SERVER；冒烟二进制须 --no-default-features --features media,vision,book,lobby 重建；xtask 须 cd xtask 后 cargo run。
-- git：本地 228 笔（RT-7 ae5fb90、RT-8 8f274b4）；代码 HEAD 与 gitee 齐平 0/0。
+- git：本地 912 笔（`git rev-list --count HEAD` 实算；RT-8 历史条目的「228 笔」口径不可复现已按此校正）；代码 HEAD 与 gitee 齐平 0/0。
 
 ## 剩项/待裁
 - RT-11（下一棒）：learn app 桥接线（LearnBridge + UiMsg 回合 + deck::get_card 按 id 读口补可见性校验 + 冒烟学习段断言）。
