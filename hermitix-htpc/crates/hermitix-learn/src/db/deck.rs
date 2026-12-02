@@ -251,19 +251,32 @@ where
 }
 
 /// 卡组内卡片（命中 idx_card_deck；排 deleted；ORDER BY created_at=服务端口径，id 兜底保序）。
+/// 属主隔离口径（D-BOO-01 同族客户端残口 RT-7）：镜像服务端 `requireDeck`（deck 属主）
+/// 与 `listByDeck(deckId, userId)`（card 属主）双过滤——`card.user_id` 与 JOIN 的
+/// `deck.user_id` 双等于当前用户；跨属主/换账号 stale 缓存残留行一律空结果
+/// （= 服务端 404 语义，不泄存在性）。
+///
+/// 缓存读口不得放大服务端可见集（T-LEARN-06：learn.db 为缓存镜像非权威）。
+/// 只改查询、不改表。
 pub async fn list_cards_by_deck<'e, E>(
     executor: E,
+    user_id: &str,
     deck_id: &str,
 ) -> Result<Vec<CardRow>, sqlx::Error>
 where
     E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
-    const SQL: &str = "SELECT id, deck_id, user_id, front, back, tags_json, lesson_id, ease, \
-         interval_days, due_at, lapses, last_grade, last_reviewed_at, share_code, server_rev, \
-         deleted, deleted_at FROM card \
-         WHERE deck_id = ? AND deleted = 0 ORDER BY created_at, id";
+    const SQL: &str = "SELECT c.id, c.deck_id, c.user_id, c.front, c.back, c.tags_json, \
+         c.lesson_id, c.ease, c.interval_days, c.due_at, c.lapses, c.last_grade, \
+         c.last_reviewed_at, c.share_code, c.server_rev, c.deleted, c.deleted_at \
+         FROM card c JOIN deck d ON d.id = c.deck_id \
+         WHERE c.deck_id = ? AND c.user_id = ? AND c.deleted = 0 \
+         AND d.user_id = ? AND d.deleted = 0 \
+         ORDER BY c.created_at, c.id";
     let rows: Vec<CardRow> = sqlx::query_as(SQL)
         .bind(deck_id)
+        .bind(user_id)
+        .bind(user_id)
         .fetch_all(executor)
         .await?;
     Ok(rows)
@@ -599,9 +612,13 @@ mod tests {
     }
 
     fn deck(id: &str, deleted: bool) -> DeckRow {
+        deck_as(id, "u1", deleted)
+    }
+
+    fn deck_as(id: &str, user_id: &str, deleted: bool) -> DeckRow {
         DeckRow {
             id: id.into(),
-            user_id: "u1".into(),
+            user_id: user_id.into(),
             name: format!("卡组{id}"),
             description: None,
             visibility: "private".into(),
@@ -612,10 +629,14 @@ mod tests {
     }
 
     fn card(id: &str, deck_id: &str, due: &str, deleted: bool) -> CardRow {
+        card_as(id, deck_id, "u1", due, deleted)
+    }
+
+    fn card_as(id: &str, deck_id: &str, user_id: &str, due: &str, deleted: bool) -> CardRow {
         CardRow {
             id: id.into(),
             deck_id: deck_id.into(),
-            user_id: "u1".into(),
+            user_id: user_id.into(),
             front: format!("正面{id}"),
             back: "背面".into(),
             tags_json: Some("[\"数学\"]".into()),
@@ -686,6 +707,13 @@ mod tests {
     #[tokio::test]
     async fn card_upsert_sm2_columns_and_guards() {
         let pool = pool().await;
+        // 先 deck 后 card（镜像拉取顺序不变式：双属主过滤要求 deck 行在场）。
+        assert_eq!(
+            upsert_decks(&pool, &[deck("d1", false), deck("d2", false)])
+                .await
+                .unwrap(),
+            2
+        );
         let rows = vec![
             card("k1", "d1", "2026-11-01T00:00:00.000Z", false),
             card("k2", "d1", "2026-11-02T00:00:00.000Z", false),
@@ -700,7 +728,7 @@ mod tests {
         assert_eq!(read.due_at, "2026-11-01T00:00:00.000Z");
         assert_eq!(read.tags_json.as_deref(), Some("[\"数学\"]"));
         // 卡组内列表：d1 两张存活（按 created_at，id 兜底）；排 deleted。
-        let in_d1 = list_cards_by_deck(&pool, "d1").await.unwrap();
+        let in_d1 = list_cards_by_deck(&pool, "u1", "d1").await.unwrap();
         assert_eq!(
             in_d1.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
             vec!["k1", "k2"]
@@ -727,6 +755,83 @@ mod tests {
         .await
         .is_err());
         assert_eq!(upsert_cards(&pool, &[]).await.unwrap(), 0);
+    }
+
+    /// 读口属主隔离（D-BOO-01 同族客户端残口 RT-7 修复回归；镜像服务端双过滤）：
+    /// ① 本属主卡组照常全出（排他人残留卡 + tombstone）；
+    /// ② 换账号 stale 残留（他人卡组+他人卡）一律不可见（服务端 requireDeck 404 语义）；
+    /// ③ 共享成员壳（deck_member active viewer）不放大为卡可见（服务端成员读=404，
+    ///    本地先行壳无跨属主卡语义，T-LEARN-05 零端点）。
+    #[tokio::test]
+    async fn list_cards_by_deck_scopes_owner_double_filter() {
+        let pool = pool().await;
+        assert_eq!(
+            upsert_decks(
+                &pool,
+                &[deck_as("d1", "u1", false), deck_as("d2", "u2", false)]
+            )
+            .await
+            .unwrap(),
+            2
+        );
+        assert_eq!(
+            upsert_cards(
+                &pool,
+                &[
+                    card_as("k1", "d1", "u1", "2026-11-01T00:00:00.000Z", false),
+                    card_as("k2", "d1", "u2", "2026-11-02T00:00:00.000Z", false), // 卡属主≠卡组属主残留
+                    card_as("k3", "d2", "u2", "2026-11-03T00:00:00.000Z", false),
+                    card_as("k9", "d1", "u1", "2026-11-04T00:00:00.000Z", true),
+                ]
+            )
+            .await
+            .unwrap(),
+            4
+        );
+        // ① u1 读自己的 d1：仅属主为 u1 的存活卡（k2 他人残留被双过滤挡下，k9 tombstone 排除）。
+        let mine = list_cards_by_deck(&pool, "u1", "d1").await.unwrap();
+        assert_eq!(
+            mine.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            vec!["k1"],
+            "card 属主 + deck 属主双过滤；tombstone 仍排"
+        );
+        // ② 换账号（u2）读 u1 的 d1：空（服务端口径 404，不泄存在性）。
+        assert!(list_cards_by_deck(&pool, "u2", "d1")
+            .await
+            .unwrap()
+            .is_empty());
+        // ③ u2 是 d1 的 active 共享成员（本地先行壳）→ 仍空（成员读服务端即 404）。
+        assert_eq!(
+            upsert_deck_members(
+                &pool,
+                &[DeckMemberRow {
+                    id: "m1".into(),
+                    deck_id: "d1".into(),
+                    user_id: "u2".into(),
+                    role: "viewer".into(),
+                    status: "active".into(),
+                    invited_by: None,
+                    share_code: None,
+                    server_rev: 0,
+                }]
+            )
+            .await
+            .unwrap(),
+            1
+        );
+        assert!(
+            list_cards_by_deck(&pool, "u2", "d1")
+                .await
+                .unwrap()
+                .is_empty(),
+            "共享成员壳不放大为卡可见（无跨属主卡共享语义）"
+        );
+        // u2 读自己的 d2：正常照出（隔离不误伤本属主）。
+        let theirs = list_cards_by_deck(&pool, "u2", "d2").await.unwrap();
+        assert_eq!(
+            theirs.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+            vec!["k3"]
+        );
     }
 
     /// 复习队列：due 到期升序 + 未来卡/已删卡排除 + 按卡组本地过滤（D-LEARN-01/02 兜底）。

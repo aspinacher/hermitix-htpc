@@ -193,7 +193,8 @@ pub fn day_metrics(
     }
 }
 
-/// 镜像卡片装载（按卡组遍历复用仓储；只收本用户、非 tombstone）。
+/// 镜像卡片装载（按卡组遍历复用仓储；只收本用户、非 tombstone——
+/// db 层 `list_cards_by_deck` 已按 deck+card 双属主过滤，D-BOO-01 同族 RT-7 口径）。
 async fn load_cards(
     pool: &SqlitePool,
     user_id: &str,
@@ -203,10 +204,10 @@ async fn load_cards(
         .map_err(db_err)?;
     let mut out = Vec::new();
     for d in &decks {
-        let rows = deck::list_cards_by_deck(pool, &d.id)
+        let rows = deck::list_cards_by_deck(pool, user_id, &d.id)
             .await
             .map_err(db_err)?;
-        out.extend(rows.into_iter().filter(|c| c.user_id == user_id));
+        out.extend(rows);
     }
     Ok(out)
 }

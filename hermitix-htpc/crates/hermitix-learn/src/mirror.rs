@@ -827,7 +827,10 @@ mod tests {
         let third = sync_once(&client, &p, "u1").await.expect("sync_once #3");
         assert_eq!(third.cards_applied, 2);
         assert_eq!(
-            deck::list_cards_by_deck(&p, "d1").await.unwrap().len(),
+            deck::list_cards_by_deck(&p, "u1", "d1")
+                .await
+                .unwrap()
+                .len(),
             2,
             "镜像行数稳定（重复同步不膨胀）"
         );

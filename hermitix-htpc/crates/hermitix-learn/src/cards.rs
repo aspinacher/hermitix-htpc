@@ -165,6 +165,8 @@ pub async fn refresh(
 
 /// LRN-12 卡片列表（缓存优先读：先本地后服务端刷新；刷新失败=离线可读）。
 /// cap=200 上限保护（G3；db 层已按 created_at 升序稳定排序）。
+/// 读口属主隔离（D-BOO-01 同族 RT-7）：本地回读镜像服务端双过滤（deck+card 属主），
+/// 跨属主/换账号 stale 残留一律空结果（服务端 404 语义，不泄存在性）。
 pub async fn list(
     client: &LearnClient,
     pool: &SqlitePool,
@@ -174,7 +176,7 @@ pub async fn list(
     if let Err(e) = refresh(client, pool, deck_id, &user_id).await {
         eprintln!("[learn-cards] refresh skipped: {e}");
     }
-    let rows = deck::list_cards_by_deck(pool, deck_id)
+    let rows = deck::list_cards_by_deck(pool, &user_id, deck_id)
         .await
         .map_err(db_err)?;
     Ok(rows.into_iter().take(LIST_CAP).collect())
@@ -430,6 +432,21 @@ mod tests {
         client
     }
 
+    /// deck 行夹具（属主 u1；卡片镜像读口要求 deck 行在场=镜像拉取顺序先 deck 后 card，
+    /// RT-7 双属主过滤回归不变式）。
+    fn deck_row(id: &str) -> crate::db::deck::DeckRow {
+        crate::db::deck::DeckRow {
+            id: id.into(),
+            user_id: String::from("u1"),
+            name: format!("卡组{id}"),
+            description: None,
+            visibility: String::from("private"),
+            server_rev: 0,
+            deleted: false,
+            deleted_at: None,
+        }
+    }
+
     fn card_row(id: &str, deck_id: &str, front: &str, back: &str) -> CardRow {
         CardRow {
             id: id.into(),
@@ -493,6 +510,8 @@ mod tests {
             .await;
         let client = logged_client(&server).await;
         let p = pool().await;
+        // 先 deck 后 card（镜像拉取顺序不变式：cards refresh 只 upsert 卡不建卡组行）。
+        deck::upsert_decks(&p, &[deck_row("d1")]).await.unwrap();
         // 本地 199 行（含服务端没有的）+ 服务端 2 行（1 行属 u2 被防御性过滤）。
         let locals: Vec<CardRow> = (0..199)
             .map(|i| card_row(&format!("x{i}"), "d1", &format!("本地{i}"), "背"))
@@ -522,6 +541,7 @@ mod tests {
             .await;
         let client = logged_client(&server).await;
         let p = pool().await;
+        deck::upsert_decks(&p, &[deck_row("d1")]).await.unwrap();
         let locals: Vec<CardRow> = (0..205)
             .map(|i| card_row(&format!("x{i}"), "d1", &format!("本地{i}"), "背"))
             .collect();
@@ -649,7 +669,10 @@ mod tests {
         delete(&client, &p, "c1").await.expect("delete");
         let row = deck::get_card(&p, "c1").await.unwrap().unwrap();
         assert!(row.deleted, "本地 tombstone");
-        assert!(deck::list_cards_by_deck(&p, "d1").await.unwrap().is_empty());
+        assert!(deck::list_cards_by_deck(&p, "u1", "d1")
+            .await
+            .unwrap()
+            .is_empty());
         m.assert_async().await;
     }
 
@@ -750,6 +773,7 @@ mod tests {
         }
         let client = logged_client(&server).await;
         let p = pool().await;
+        deck::upsert_decks(&p, &[deck_row("d1")]).await.unwrap();
         let (created, errors) = import_cards(
             &client,
             &p,
@@ -761,7 +785,13 @@ mod tests {
         assert_eq!(created, 3);
         assert_eq!(errors.len(), 1);
         assert_eq!(errors[0].line, 4, "失败行号定位");
-        assert_eq!(deck::list_cards_by_deck(&p, "d1").await.unwrap().len(), 3);
+        assert_eq!(
+            deck::list_cards_by_deck(&p, "u1", "d1")
+                .await
+                .unwrap()
+                .len(),
+            3
+        );
     }
 
     /// 搜索：LIKE 通配符按字面（escape）；front/back 双列模糊；tombstone 不出。

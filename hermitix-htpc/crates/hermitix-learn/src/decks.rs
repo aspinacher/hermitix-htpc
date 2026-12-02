@@ -230,7 +230,7 @@ pub async fn rename(
 /// = 204 无体是唯一成功回包 → `resp` 恒 None；`Some` 分支为通用承接（服务端后续若
 /// 有体回包时按 Value 解析，非预期有体一律 Conflict 上抛，禁静默吞）。
 pub async fn delete(client: &LearnClient, pool: &SqlitePool, id: &str) -> Result<(), LearnError> {
-    let _user_id = current_user_id(client).await?;
+    let user_id = current_user_id(client).await?;
     let resp: Option<serde_json::Value> = client
         .delete_req(&format!("/api/learn/decks/{id}"), Queue::Interactive)
         .await?;
@@ -239,8 +239,10 @@ pub async fn delete(client: &LearnClient, pool: &SqlitePool, id: &str) -> Result
         return Err(LearnError::Conflict(String::from("删除回包非预期，请刷新")));
     }
     // 本地级联：先卡片后 deck（同事务，UI 30 天兜底一致性）。
+    // 卡片级联带属主过滤=服务端 deleteCards by userId 同口径（D-BOO-01 同族 RT-7）：
+    // 换账号 stale 场景下他人残留卡不被本地 tombstone。
     let mut tx = pool.begin().await.map_err(db_err)?;
-    let cards = deck::list_cards_by_deck(&mut *tx, id)
+    let cards = deck::list_cards_by_deck(&mut *tx, &user_id, id)
         .await
         .map_err(db_err)?;
     for card in &cards {
@@ -545,7 +547,10 @@ mod tests {
         delete(&client, &p, "d1").await.expect("delete");
         assert!(deck::get_deck(&p, "d1").await.unwrap().unwrap().deleted);
         assert!(
-            deck::list_cards_by_deck(&p, "d1").await.unwrap().is_empty(),
+            deck::list_cards_by_deck(&p, "u1", "d1")
+                .await
+                .unwrap()
+                .is_empty(),
             "卡片本地级联 tombstone"
         );
         // 幂等：重复 tombstone 返 0（服务端已硬删，本地仅 UI 兜底）。
