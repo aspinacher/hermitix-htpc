@@ -20,10 +20,10 @@
 - 渠道=编译期常量+运行期 experiments；MSI/AppInstaller 分发，便携 ZIP 被否、ZIP 仅备份。
 - WS=tokio-tungstenite；音频互斥=后到者胜+降级共享+退出恢复无爆音；presign JSON 900s；media_mark push-only、unknown entity 永驻 pending；history=limit(50) 域内双轨。
 - 跨域 DELETE 收口（D31）：net Host 信封 JSON 失败一律落 classify_status(status)（Decode 只能来自传输层、可发生于 5xx）；四域 client 删 Decode=>Ok(None) 分支、settle_delete 唯一收口；media 为 Raw 信封保留原分支。
-- 属主隔离口径（SEC 批）：vision 相册非属主 403/缺失 404；music/book 契约无 403→统一「不可见=404」；music 可见性经 music_track.user_id EXISTS 派生（artist/album 无 user_id 全局共享）；book 进度读写前置可见性校验、upload dedup 按属主作用域；learn cards/decks 本地读口双属主过滤（RT-7）。
+- 属主隔离口径（SEC 批）：vision 相册非属主 403/缺失 404；music/book 契约无 403→统一「不可见=404」；music 可见性经 music_track.user_id EXISTS 派生（artist/album 无 user_id 全局共享）；本地读口镜像同一口径——music track 五读口+soft_delete user_id=? / playlist get_visible+写口属主收敛+曲目读口（user_id=? OR shared=1 共建面）/get_track、get_playlist 保留为写路径原语（RT-9）；book 进度读写前置可见性校验、upload dedup 按属主作用域；learn cards/decks 本地读口双属主过滤（RT-7）。
 - 密钥/会话：session_handle()→AuthAdapter::tokens()→XxxClient::connect_with_tokens（D-C-01/D-RT-12）；db::connect_file(&Path) 绕 URL 转义；cache/<domain>.db 落 <profile>/cache/。
 
-## 进度基线（2026-12-02，B-3/REL-1/RT-11 收官）
+## 进度基线（2026-12-02，B-3/REL-1/RT-11/RT-9 收官）
 - 批次序 M1 net/M2 lobby/M3 media/M4 vision/M5 learn/M6 music/M7 book；七域精读审计+打磨轮全收官；server 审计 D38-D45（19 模块绿）。
 - SEC 批（第 14 轮）收官：SEC-01 bc3b231（vision albumPhotos 非属主 403+缺失 404）/SEC-02+03 b011aa6（music Visible mapper 族）/SEC-04+06 5965d40（book 读隔离+进度前置+dedup 属主）；红绿证据齐；Maven 19 模块 BUILD SUCCESS。
 - GTK 外观两批：8966f52（三主题四档+PreferencesWindow）；c8cd1c9（core profile/config 按 Profile 持久化+GTK/app 接线）。
@@ -33,8 +33,9 @@
 - B-3 收官（task #25，用户实机插入指令「服务端的配置地址不要藏那么深，直接在登录页，通过 mdns 自动发现，然后下拉选择即可」）：275b35e——net browse_mdns（MDNS_BROWSE_TIMEOUT=3s）+ ui login 服务端发现区（DropDown 行0占位+候选行/手动 Entry/连接+重新发现钮/反馈行，build 自动触发一次，header_session_text 单一事实源，测试 74→79）+ shell on_server_changed + app session discover_fn/select_fn（冒烟 400ms）；xtask R3 白名单 33→34 扩列 mdns-sd；net 65 lib/ui 79/冒烟 smoke-ok 全绿。
 - REL-1 收官（用户插入指令「需要一键发版脚本，制品上传 gitee」）：c428f72（amend×2 保 755  exec bit）——scripts/release.sh 一键链（版本 bump+「新版>旧版」护栏+工作区/main/tag 冲撞检查+门禁+四处记录同步幂等+隔离冒烟+MSI/ZIP+gitee Release attach_files+删旧）+build_msi.sh（WiX 7 `wix build -arch x64 -out`；WIX0230 拆两组固定 GUID；cygpath -w）+packaging/hermitix.wxs.in+七要素交接（docs 81 篇/机器校验 107 卡）；dry-run×4+记录同步幂等已实证。
 - RT-11 收官（task #24）：4f41dc9——接 6c0b89e 底座全链落地：learn 域 get_card_visible 双属主读口+cards::get 改签名、app/src/learn.rs 学习桥（BridgeShared+D-C-01 会话令牌共享+缓存优先读+显式失败）、UI bridge_enabled/shell Option 消费/launch 8 参 allow、冒烟 learn 特性分流（未登录→显式失败 hint→选中态保持 Some(d2)→smoke-ok）。全门禁绿（learn 110+4/app 5/ui 79/clippy 0/conflicts 11/xtask 32/check_docs 83 篇/audit_trace PASS/冒烟 smoke-ok）；Cargo.lock 未动。本轮踩坑：connect_map 巨闭包内嵌套断言/轮询闭包的三层克隆范式（L1 预克隆 own→L2 shadow→L3 只用局部；违者 E0507 FnOnce，tc2/tc3 最小复现存证）——详见 2026-12-02.md。
-- 踩坑存档：heredoc 写中文 memory 被单引号打断→用 Edit 追加；cut -c 按字节切 UTF-8 乱码→用 python 字符安全读；doc_lazy_continuation 续行须段落式；quick-xml 自闭合=Event::Empty 双形态；windows 0.58 flags 须 .0；SetWindowsHookExW 返 Result；verify 模式禁附 HERMITIX_SMOKE_EXPECT_SERVER；冒烟二进制须 --no-default-features --features media,vision,book,lobby[,learn] 重建；xtask 须 cd xtask 后 cargo run；巨闭包内嵌套闭包禁直接引用外层 captured 变量（预克隆/shadow 三层范式，违者 E0507）。
-- git：本地 920 笔（`git rev-list --count HEAD` 实算；B-3 275b35e/REL-1 c428f72/RT-11 6c0b89e+4f41dc9 等提交后；本篇 memory 回填提交再 +1，推送后以 rev-list 复核）。
+- RT-9 收官：56b8b24——music 本地读口属主隔离（D-MUS-01 同族，SEC-02/b011aa6 终裁后客户端残口收口；零服务端/零表变更只改查询）：db/tracks.rs 五读口+soft_delete 加 user_id=?、get_track 转写路径原语+新 get_track_visible；db/playlists.rs 新 get_playlist_visible、rename/set_shared/soft_delete 越权 0、add_track 改 INSERT..SELECT..WHERE EXISTS 歌单可见面（user_id=? OR shared=1 共建面）返 Option、list_tracks JOIN 属主/共建面（新常量 TRACK_JOIN_SELECT_COLS 消 id 列歧义）；域层经 current_user_id 取 user_id（未登录/不可见显式 Validation=fail-closed）、list_favorites 联查改 visible。三新隔离回归+冒烟隔离段；music 86 lib+4 smoke/clippy 0/conflicts 11/check_docs 84 篇 107 卡/audit_trace PASS；T-MUS-12 实现态回填+七要素交接。
+- 踩坑存档：heredoc 写中文 memory 被单引号打断→用 Edit 追加；cut -c 按字节切 UTF-8 乱码→用 python 字符安全读；doc_lazy_continuation 续行须段落式；quick-xml 自闭合=Event::Empty 双形态；windows 0.58 flags 须 .0；SetWindowsHookExW 返 Result；verify 模式禁附 HERMITIX_SMOKE_EXPECT_SERVER；冒烟二进制须 --no-default-features --features media,vision,book,lobby[,learn] 重建；xtask 须 cd xtask 后 cargo run；巨闭包内嵌套闭包禁直接引用外层 captured 变量（预克隆/shadow 三层范式，违者 E0507）；INSERT..RETURNING 无行须 fetch_optional（Option<T>）；JOIN 同名列（id）须表别名前缀，改查询后清理无引用常量防 dead_code。
+- git：本地 922 笔（`git rev-list --count HEAD` 实算；52b8b24=RT-9，其前 4f41dc9=RT-11；本地 memory 回填提交再 +1，推送后以 rev-list 复核）。
 
 ## 剩项/待裁
 - RT-11 已收官（4f41dc9）；剩项归入既有清单：复习入口（SM-2 会话 UI）随后续批次；learn 真实 MySQL 端点级回归（阻塞真实环境）；UiMsg 通道/APP_ID/smoke 钩子终裁；W4+ rusqlite 重写批。
