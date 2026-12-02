@@ -1,5 +1,6 @@
 //! ROM 扫描器（T-E5-02/03/04/05）：文件名解析、walkdir、增量、去重。
 use std::collections::HashSet;
+use std::io::Read;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -192,6 +193,29 @@ pub struct ScanOptions {
     pub max_hash_bytes: u64,
 }
 
+/// 流式 crc32 分块尺寸（P1-3：禁整读，堆峰值=单块；与 net `RAW_STREAM_CHUNK_BYTES`
+/// 同值不同源——域级常量不跨 crate 引，避免 scanner 依赖 net）。
+const HASH_CHUNK_BYTES: usize = 64 * 1024;
+
+/// 流式 crc32（P1-3）：分块读入 Hasher，禁整读进堆（旧 `fs::read` 对 ≤64MB
+/// 文件峰值=全尺寸）。任一块读失败即整体失败返 None（调用方不计入 hashed
+/// ——同旧 `fs::read` 原子失败语义；`ErrorKind::Interrupted` 按 std 惯例重试，
+/// `fs::read` 内部同样重试，语义对齐）。空文件 → Some(0)（同旧口径）。
+fn hash_file_streaming(path: &std::path::Path) -> Option<u32> {
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hasher = crc32fast::Hasher::new();
+    let mut buf = vec![0u8; HASH_CHUNK_BYTES];
+    loop {
+        match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buf[..n]),
+            Err(ref e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        }
+    }
+    Some(hasher.finalize())
+}
+
 impl Default for ScanOptions {
     fn default() -> Self {
         Self {
@@ -242,9 +266,10 @@ pub fn scan_directory(
         };
         let size = meta.len();
         let crc32 = if size <= opts.max_hash_bytes {
-            if let Ok(bytes) = std::fs::read(entry.path()) {
+            // P1-3 流式 Hasher：分块读入，禁整读（失败 None 不计 hashed，同旧语义）。
+            if let Some(hash) = hash_file_streaming(entry.path()) {
                 hashed += 1;
-                Some(crc32fast::hash(&bytes))
+                Some(hash)
             } else {
                 None
             }
@@ -376,5 +401,86 @@ mod tests {
             ok,
             samples.len()
         );
+    }
+
+    /// P1-3 流式 crc32 fixture（R8：政策临时目录）。
+    fn hash_fixture(name: &str, bytes: &[u8]) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir_in(hermitix_core::tmp::unique("lobby-hash-fixture"))
+            .expect("tempdir in policy dir");
+        let path = dir.path().join(name);
+        std::fs::write(&path, bytes).expect("write fixture");
+        (dir, path)
+    }
+
+    /// 流式 Hasher 跨块等价：200KB（>3×64KB 块）与整读基线同哈希；
+    /// 「整读基线」只在测试 fixture 上做（fixture 有界），生产路径禁整读。
+    #[test]
+    fn hash_file_streaming_matches_whole_read() {
+        let bytes: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        let (_dir, path) = hash_fixture("big.nes", &bytes);
+        let expected = crc32fast::hash(&bytes);
+        assert_eq!(hash_file_streaming(&path), Some(expected));
+    }
+
+    /// 块边界对齐：恰为 1 块（64KB）与恰为 2 块（128KB）——末块读返回 0 的
+    /// 收尾路径与中间块同序，防 off-by-one 丢尾块/多读空块。
+    #[test]
+    fn hash_file_streaming_chunk_boundaries() {
+        for size in [HASH_CHUNK_BYTES, HASH_CHUNK_BYTES * 2, HASH_CHUNK_BYTES + 1] {
+            let bytes: Vec<u8> = (0..size).map(|i| (i % 7) as u8).collect();
+            let (_dir, path) = hash_fixture("aligned.nes", &bytes);
+            assert_eq!(
+                hash_file_streaming(&path),
+                Some(crc32fast::hash(&bytes)),
+                "size {size} 跨块哈希应等于整读基线"
+            );
+        }
+    }
+
+    /// 空文件 → Some(0)（同旧 fs::read 空 Vec 口径）；缺失文件 → None
+    /// （不计入 hashed，旧原子失败语义）。
+    #[test]
+    fn hash_file_streaming_empty_and_missing() {
+        let (dir, empty) = hash_fixture("empty.nes", b"");
+        assert_eq!(hash_file_streaming(&empty), Some(0));
+        assert_eq!(hash_file_streaming(&dir.path().join("ghost.nes")), None);
+    }
+
+    /// scan 端到端：小文件出 crc32（正确值）；超 max_hash_bytes 体积门槛的
+    /// 文件 crc32=None 且不计 hashed（门槛语义保持，不为测大文件真造 64MB）。
+    #[test]
+    fn scan_directory_hashes_small_and_gates_oversize() {
+        let dir = tempfile::tempdir_in(hermitix_core::tmp::unique("lobby-scan-fixture"))
+            .expect("tempdir in policy dir");
+        let small = b"PK\x03\x04tiny-rom".to_vec();
+        let large: Vec<u8> = (0..64u32).map(|i| i as u8).collect();
+        std::fs::write(dir.path().join("small.nes"), &small).expect("write small");
+        std::fs::write(dir.path().join("large.nes"), &large).expect("write large");
+        let opts = ScanOptions {
+            max_hash_bytes: 32, // 门槛压到 32B：small(12B)过、large(64B)拦
+            ..Default::default()
+        };
+        let cancel = AtomicBool::new(false);
+        let mut last = ScanProgress {
+            discovered: 0,
+            hashed: 0,
+            current: String::new(),
+        };
+        let entries = scan_directory(dir.path(), &opts, &cancel, |p| last = p);
+        assert_eq!(last.discovered, 2);
+        assert_eq!(last.hashed, 1, "仅一个文件过体积门槛");
+        let small_entry = entries
+            .iter()
+            .find(|e| {
+                e.path.extension().and_then(|x| x.to_str()) == Some("nes")
+                    && e.size as usize == small.len()
+            })
+            .expect("small.nes 应入列");
+        assert_eq!(small_entry.crc32, Some(crc32fast::hash(&small)));
+        let large_entry = entries
+            .iter()
+            .find(|e| e.size as usize == large.len())
+            .expect("large.nes 应入列");
+        assert_eq!(large_entry.crc32, None, "超门槛文件不哈希");
     }
 }
