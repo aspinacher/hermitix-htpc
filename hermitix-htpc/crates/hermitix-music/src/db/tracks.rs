@@ -4,7 +4,10 @@
 //! （MUS-04，服务端实体无 rating 字段【04 #17】，不跨 Profile 同步、不入 outbox）；
 //! cover_key 本地派生列（T-MUS-07，非投影列、不同步）；favoriteTime/playlistPosition 不落本表
 //! （查询带出态 → music_favorites.favorited_at / music_playlist_tracks.position）。
-//! D-MUS-01：user_id 列溯源、当前共享库呈现（list 不加过滤，私有库终裁后只改查询不改表）。
+//! D-MUS-01（SEC-02/b011aa6 服务端终裁后）：user_id 私有库读口一律 `user_id=?`
+//! 过滤（list_*/search_*/soft_delete 全族；artist/album 无 user_id 列全局共享不适用）；
+//! `get_track` 保留为写路径原语（upsert 前置 existing 合并本地派生列），
+//! 用户可见读口一律走 `get_track_visible`。
 //! upsert=整批单语句多行 INSERT（常量拼头+逐行占位，绝不拼值）；ON CONFLICT(id) 为幂等锚，
 //! created_at=服务端 createdAt 镜像随行刷新，fetched_at/updated_at=本地拉取时刻走 TXT_NOW。
 //! 全部函数泛型 Executor：调用方可传 &pool 或 &mut tx，兑现 P1 同库同事务红线。
@@ -14,7 +17,7 @@
 pub struct TrackRow {
     pub id: String,
     pub album_id: String,
-    /// 服务端归属（D-MUS-01 全库可见，本列溯源；共享库呈现不加过滤）。
+    /// 服务端归属（D-MUS-01 私有库读口过滤键；SEC-02 后可见读口一律 user_id=?）。
     pub user_id: String,
     /// S3 键（stream=presign JSON 直链，非 206 二进制流；Range 客户端自理）。
     pub object_key: String,
@@ -125,6 +128,7 @@ where
 }
 
 /// 全列回读（单 id：「读原行→改字段→upsert 回写」流程的取行口；不存在返 None）。
+/// 写路径原语——**无属主过滤**；用户可见读口一律走 `get_track_visible`。
 pub async fn get_track<'e, E>(executor: E, id: &str) -> Result<Option<TrackRow>, sqlx::Error>
 where
     E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
@@ -136,10 +140,31 @@ where
     Ok(row)
 }
 
+/// 属主可见读口（单 id：`id = ? AND user_id = ?`；他人曲目 None=不可见，
+/// 服务端 SEC-02 404 语义客户端镜像；含 tombstone 行——tombstone 仍属原属主）。
+pub async fn get_track_visible<'e, E>(
+    executor: E,
+    user_id: &str,
+    id: &str,
+) -> Result<Option<TrackRow>, sqlx::Error>
+where
+    E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    let row: Option<TrackRow> =
+        sqlx::query_as(&format!("{SELECT_COLS} WHERE id = ? AND user_id = ?"))
+            .bind(id)
+            .bind(user_id)
+            .fetch_optional(executor)
+            .await?;
+    Ok(row)
+}
+
 /// 曲目分页（排 deleted；updated_at 倒序+ id tiebreak；limit clamp 1..500 默认 50 + offset）。
 /// 深翻页 keyset(updated_at,id) 口径（响应无 total，03 §4.3 演进注意②）。
+/// D-MUS-01：`user_id=?` 属主过滤（私有库读口；他人曲目不可见）。
 pub async fn list_tracks<'e, E>(
     executor: E,
+    user_id: &str,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<TrackRow>, sqlx::Error>
@@ -147,8 +172,10 @@ where
     E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
     let rows: Vec<TrackRow> = sqlx::query_as(&format!(
-        "{SELECT_COLS} WHERE deleted = 0 ORDER BY updated_at DESC, id LIMIT ? OFFSET ?"
+        "{SELECT_COLS} WHERE deleted = 0 AND user_id = ? ORDER BY updated_at DESC, id \
+         LIMIT ? OFFSET ?"
     ))
+    .bind(user_id)
     .bind(clamp_limit(limit))
     .bind(clamp_offset(offset))
     .fetch_all(executor)
@@ -157,31 +184,41 @@ where
 }
 
 /// 专辑内曲目（命中 idx_music_track_album；排 deleted；ORDER BY track_no,title=服务端口径）。
-pub async fn list_by_album<'e, E>(executor: E, album_id: &str) -> Result<Vec<TrackRow>, sqlx::Error>
+/// D-MUS-01：`user_id=?` 属主过滤（album 表无 user_id 列全局共享；track 侧强制过滤）。
+pub async fn list_by_album<'e, E>(
+    executor: E,
+    user_id: &str,
+    album_id: &str,
+) -> Result<Vec<TrackRow>, sqlx::Error>
 where
     E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
     let rows: Vec<TrackRow> = sqlx::query_as(&format!(
-        "{SELECT_COLS} WHERE album_id = ? AND deleted = 0 ORDER BY track_no, title"
+        "{SELECT_COLS} WHERE album_id = ? AND user_id = ? AND deleted = 0 \
+         ORDER BY track_no, title"
     ))
     .bind(album_id)
+    .bind(user_id)
     .fetch_all(executor)
     .await?;
     Ok(rows)
 }
 
 /// 曲目按艺人浏览兜底（命中 idx_music_track_artist；artist_name 精确匹配、排 deleted、按 title）。
+/// D-MUS-01：`user_id=?` 属主过滤（artist 表无 user_id 列全局共享；track 侧强制过滤）。
 pub async fn list_by_artist<'e, E>(
     executor: E,
+    user_id: &str,
     artist_name: &str,
 ) -> Result<Vec<TrackRow>, sqlx::Error>
 where
     E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
     let rows: Vec<TrackRow> = sqlx::query_as(&format!(
-        "{SELECT_COLS} WHERE artist_name = ? AND deleted = 0 ORDER BY title"
+        "{SELECT_COLS} WHERE artist_name = ? AND user_id = ? AND deleted = 0 ORDER BY title"
     ))
     .bind(artist_name)
+    .bind(user_id)
     .fetch_all(executor)
     .await?;
     Ok(rows)
@@ -189,8 +226,10 @@ where
 
 /// q 检索（命中 idx_music_track_title：title LIKE '%q%'、排 deleted、按 title；
 /// limit clamp 1..500 默认 50 + offset）。
+/// D-MUS-01：`user_id=?` 属主过滤（私有库读口；他人曲目不命中）。
 pub async fn search_tracks<'e, E>(
     executor: E,
+    user_id: &str,
     q: &str,
     limit: i64,
     offset: i64,
@@ -199,9 +238,10 @@ where
     E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
     let rows: Vec<TrackRow> = sqlx::query_as(&format!(
-        "{SELECT_COLS} WHERE deleted = 0 AND title LIKE '%' || ? || '%' \
-         ORDER BY title LIMIT ? OFFSET ?"
+        "{SELECT_COLS} WHERE deleted = 0 AND user_id = ? \
+         AND title LIKE '%' || ? || '%' ORDER BY title LIMIT ? OFFSET ?"
     ))
+    .bind(user_id)
     .bind(q)
     .bind(clamp_limit(limit))
     .bind(clamp_offset(offset))
@@ -211,16 +251,19 @@ where
 }
 
 /// 本地 tombstone（deleted=1 + deleted_at=now + updated_at 刷新；仅命中存活行，重复删返 0；幂等）。
-pub async fn soft_delete<'e, E>(executor: E, id: &str) -> Result<u64, sqlx::Error>
+/// D-MUS-01：`user_id=?` 属主过滤——他人曲目 tombstone 不得经本口发生（命中返 0=越权不可见）。
+pub async fn soft_delete<'e, E>(executor: E, user_id: &str, id: &str) -> Result<u64, sqlx::Error>
 where
     E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
 {
     let res = sqlx::query(
         "UPDATE music_track_cache SET deleted = 1, \
          deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), \
-         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND deleted = 0",
+         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') \
+         WHERE id = ? AND user_id = ? AND deleted = 0",
     )
     .bind(id)
+    .bind(user_id)
     .execute(executor)
     .await?;
     Ok(res.rows_affected())
@@ -239,10 +282,21 @@ mod tests {
     }
 
     fn track(id: &str, album: &str, title: &str, track_no: Option<i64>) -> TrackRow {
+        track_as(id, "u1", album, title, track_no)
+    }
+
+    /// 属主可变夹具（D-MUS-01 隔离断言用：u2 行对 u1 读口不可见）。
+    fn track_as(
+        id: &str,
+        user_id: &str,
+        album: &str,
+        title: &str,
+        track_no: Option<i64>,
+    ) -> TrackRow {
         TrackRow {
             id: id.into(),
             album_id: album.into(),
-            user_id: "u1".into(),
+            user_id: user_id.into(),
             object_key: format!("music/{id}.flac"),
             file_size: Some(4096),
             title: title.into(),
@@ -275,6 +329,15 @@ mod tests {
         let read = get_track(&pool, "t1").await.unwrap().expect("应读到");
         assert_eq!(read, rows[0], "全列回读应与写入行一致");
         assert!(get_track(&pool, "nope").await.unwrap().is_none());
+        // get_track_visible：属主命中 + 他人 None（无全列回读原语歧义）。
+        assert_eq!(
+            get_track_visible(&pool, "u1", "t1").await.unwrap(),
+            Some(rows[0].clone())
+        );
+        assert!(get_track_visible(&pool, "u2", "t1")
+            .await
+            .unwrap()
+            .is_none());
         assert_eq!(clamp_limit(0), 50);
         assert_eq!(clamp_limit(-7), 50);
         assert_eq!(clamp_limit(1), 1);
@@ -298,34 +361,89 @@ mod tests {
         .await
         .unwrap();
         // list：limit clamp + offset 翻页。
-        assert_eq!(list_tracks(&pool, 2, 0).await.unwrap().len(), 2);
-        assert_eq!(list_tracks(&pool, 2, 2).await.unwrap().len(), 1);
-        assert_eq!(list_tracks(&pool, 501, 0).await.unwrap().len(), 3);
+        assert_eq!(list_tracks(&pool, "u1", 2, 0).await.unwrap().len(), 2);
+        assert_eq!(list_tracks(&pool, "u1", 2, 2).await.unwrap().len(), 1);
+        assert_eq!(list_tracks(&pool, "u1", 501, 0).await.unwrap().len(), 3);
         // by_album：ORDER BY track_no,title（NULL track_no 在前）。
-        let in_al1 = list_by_album(&pool, "al1").await.unwrap();
+        let in_al1 = list_by_album(&pool, "u1", "al1").await.unwrap();
         assert_eq!(
             in_al1.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
             vec!["t2", "t1"]
         );
         // by_artist 兜底：artist_name 精确匹配。
-        let by_artist = list_by_artist(&pool, "夜鹿").await.unwrap();
+        let by_artist = list_by_artist(&pool, "u1", "夜鹿").await.unwrap();
         assert_eq!(by_artist.len(), 3);
-        assert!(list_by_artist(&pool, "周杰伦").await.unwrap().is_empty());
+        assert!(list_by_artist(&pool, "u1", "周杰伦")
+            .await
+            .unwrap()
+            .is_empty());
         // search：title LIKE '%夜%' 命中 t1/t3。
-        let hits = search_tracks(&pool, "夜", 10, 0).await.unwrap();
+        let hits = search_tracks(&pool, "u1", "夜", 10, 0).await.unwrap();
         assert_eq!(hits.len(), 2);
         assert_eq!(
-            search_tracks(&pool, "不存在", 10, 0).await.unwrap().len(),
+            search_tracks(&pool, "u1", "不存在", 10, 0)
+                .await
+                .unwrap()
+                .len(),
             0
         );
         // soft_delete：列表排除、get 仍可见（tombstone 保留供 UI 兜底）。
-        assert_eq!(soft_delete(&pool, "t1").await.unwrap(), 1);
-        assert_eq!(soft_delete(&pool, "t1").await.unwrap(), 0);
-        assert_eq!(soft_delete(&pool, "ghost").await.unwrap(), 0);
-        assert_eq!(list_tracks(&pool, 10, 0).await.unwrap().len(), 2);
-        assert_eq!(list_by_album(&pool, "al1").await.unwrap().len(), 1);
+        assert_eq!(soft_delete(&pool, "u1", "t1").await.unwrap(), 1);
+        assert_eq!(soft_delete(&pool, "u1", "t1").await.unwrap(), 0);
+        // 不存在 id：命中 0。
+        assert_eq!(soft_delete(&pool, "u1", "ghost").await.unwrap(), 0);
+        // 他人 id：越权 tombstone 不得发生（命中 0，行仍存活）。
+        upsert_tracks(&pool, &[track_as("t9", "u2", "al1", "夜色", None)])
+            .await
+            .unwrap();
+        assert_eq!(soft_delete(&pool, "u1", "t9").await.unwrap(), 0);
+        assert_eq!(list_tracks(&pool, "u1", 10, 0).await.unwrap().len(), 2);
+        assert_eq!(list_by_album(&pool, "u1", "al1").await.unwrap().len(), 1);
         assert!(get_track(&pool, "t1").await.unwrap().unwrap().deleted);
-        assert_eq!(search_tracks(&pool, "夜", 10, 0).await.unwrap().len(), 1);
+        assert_eq!(
+            search_tracks(&pool, "u1", "夜", 10, 0).await.unwrap().len(),
+            1
+        );
         assert_eq!(crate::db::quick_check(&pool).await.unwrap(), "ok");
+    }
+
+    /// D-MUS-01 属主隔离：u2 行对 u1 全部读口不可见（list/by_album/by_artist/search/visible 全族）。
+    #[tokio::test]
+    async fn track_read_mouths_filter_other_owner() {
+        let pool = pool().await;
+        upsert_tracks(
+            &pool,
+            &[
+                track("t1", "al1", "夜行", Some(2)),
+                track_as("o1", "u2", "al1", "夜风", None),
+                track_as("o2", "u2", "al2", "夜雨", Some(1)),
+            ],
+        )
+        .await
+        .unwrap();
+        // list/search/by_album/by_artist：u1 只见自有 1 行。
+        assert_eq!(list_tracks(&pool, "u1", 50, 0).await.unwrap().len(), 1);
+        assert_eq!(list_by_album(&pool, "u1", "al1").await.unwrap().len(), 1);
+        assert_eq!(list_by_artist(&pool, "u1", "夜鹿").await.unwrap().len(), 1);
+        assert_eq!(
+            search_tracks(&pool, "u1", "夜", 50, 0).await.unwrap().len(),
+            1
+        );
+        // 他人 user_id 反向不可见。
+        assert_eq!(list_tracks(&pool, "u9", 50, 0).await.unwrap().len(), 0);
+        // u2 视角见自有 2 行（共享 artist_name 但不串味）。
+        assert_eq!(list_tracks(&pool, "u2", 50, 0).await.unwrap().len(), 2);
+        assert_eq!(list_by_album(&pool, "u2", "al1").await.unwrap().len(), 1);
+        // 单 id 可见读：u1 不可读 o1/o2。
+        assert!(get_track_visible(&pool, "u1", "o1")
+            .await
+            .unwrap()
+            .is_none());
+        assert!(get_track_visible(&pool, "u2", "o1")
+            .await
+            .unwrap()
+            .is_some());
+        // 写路径原语 get_track 无过滤（upsert 合并前置），文档标注保留。
+        assert!(get_track(&pool, "o1").await.unwrap().is_some());
     }
 }

@@ -17,14 +17,14 @@ use hermitix_music::db::{
     },
     mark_attempt as outbox_mark_attempt, mark_pushed as outbox_mark_pushed,
     playlists::{
-        add_track, get_playlist, list_playlists, list_shared_playlists,
+        add_track, get_playlist, get_playlist_visible, list_playlists, list_shared_playlists,
         list_tracks as list_playlist_tracks, remove_track, rename_playlist, set_playlist_shared,
         soft_delete_playlist, upsert_playlists, PlaylistRow, PlaylistTrackRow,
     },
     quick_check, run_migrations, set_schema_mirror,
     tracks::{
-        clamp_limit, clamp_offset, get_track, list_by_album, list_by_artist, list_tracks,
-        search_tracks, soft_delete, upsert_tracks, TrackRow,
+        clamp_limit, clamp_offset, get_track, get_track_visible, list_by_album, list_by_artist,
+        list_tracks, search_tracks, soft_delete, upsert_tracks, TrackRow,
     },
 };
 
@@ -35,10 +35,19 @@ async fn pool() -> sqlx::SqlitePool {
 }
 
 fn track(id: &str, album: &str, title: &str, track_no: Option<i64>) -> TrackRow {
+    track_as(id, "u1", album, title, track_no)
+}
+
+/// u2 属主曲目（RT-09 隔离断言：对 u1 读口全不可见）。
+fn foreign_track() -> TrackRow {
+    track_as("o1", "u2", "al1", "夜风", None)
+}
+
+fn track_as(id: &str, user_id: &str, album: &str, title: &str, track_no: Option<i64>) -> TrackRow {
     TrackRow {
         id: id.into(),
         album_id: album.into(),
-        user_id: "u1".into(),
+        user_id: user_id.into(),
         object_key: format!("music/{id}.flac"),
         file_size: Some(8192),
         title: title.into(),
@@ -82,20 +91,47 @@ async fn music_db_greenfield_smoke() {
     let read = get_track(&pool, "t1").await.unwrap().expect("应读到");
     assert_eq!(read, tracks[0], "全列回读一致");
     assert!(get_track(&pool, "nope").await.unwrap().is_none());
-    assert_eq!(list_tracks(&pool, 2, 0).await.unwrap().len(), 2);
-    assert_eq!(list_tracks(&pool, 2, 2).await.unwrap().len(), 1);
-    assert_eq!(list_by_album(&pool, "al1").await.unwrap().len(), 2);
-    assert_eq!(list_by_artist(&pool, "夜鹿").await.unwrap().len(), 3);
-    assert_eq!(search_tracks(&pool, "夜", 10, 0).await.unwrap().len(), 2);
+    assert_eq!(list_tracks(&pool, "u1", 2, 0).await.unwrap().len(), 2);
+    assert_eq!(list_tracks(&pool, "u1", 2, 2).await.unwrap().len(), 1);
+    assert_eq!(list_by_album(&pool, "u1", "al1").await.unwrap().len(), 2);
+    assert_eq!(list_by_artist(&pool, "u1", "夜鹿").await.unwrap().len(), 3);
+    assert_eq!(
+        search_tracks(&pool, "u1", "夜", 10, 0).await.unwrap().len(),
+        2
+    );
     assert_eq!(clamp_limit(0), 50);
     assert_eq!(clamp_limit(501), 500);
     assert_eq!(clamp_offset(-1), 0);
     // soft_delete：列表/search/album 排除，get 仍可见（tombstone）。
-    assert_eq!(soft_delete(&pool, "t1").await.unwrap(), 1);
-    assert_eq!(soft_delete(&pool, "t1").await.unwrap(), 0);
-    assert_eq!(list_tracks(&pool, 10, 0).await.unwrap().len(), 2);
-    assert_eq!(search_tracks(&pool, "夜", 10, 0).await.unwrap().len(), 1);
+    assert_eq!(soft_delete(&pool, "u1", "t1").await.unwrap(), 1);
+    assert_eq!(soft_delete(&pool, "u1", "t1").await.unwrap(), 0);
+    assert_eq!(list_tracks(&pool, "u1", 10, 0).await.unwrap().len(), 2);
+    assert_eq!(
+        search_tracks(&pool, "u1", "夜", 10, 0).await.unwrap().len(),
+        1
+    );
     assert!(get_track(&pool, "t1").await.unwrap().unwrap().deleted);
+    // RT-09：他人曲目对 u1 读口全不可见（list/by_album/search/visible/soft_delete 越权 0）。
+    upsert_tracks(&pool, &[foreign_track()]).await.unwrap();
+    assert_eq!(list_tracks(&pool, "u1", 10, 0).await.unwrap().len(), 2);
+    assert_eq!(
+        search_tracks(&pool, "u1", "夜", 10, 0).await.unwrap().len(),
+        1
+    );
+    assert_eq!(list_by_album(&pool, "u1", "al1").await.unwrap().len(), 1);
+    assert!(get_track_visible(&pool, "u1", "o1")
+        .await
+        .unwrap()
+        .is_none());
+    assert!(get_track_visible(&pool, "u2", "o1")
+        .await
+        .unwrap()
+        .is_some());
+    assert_eq!(
+        soft_delete(&pool, "u1", "o1").await.unwrap(),
+        0,
+        "越权 tombstone 不得发生"
+    );
 
     // 浏览树：artists→albums→tracks（极简镜像 + ORDER BY name）。
     upsert_artists(
@@ -221,22 +257,39 @@ async fn music_db_greenfield_smoke() {
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(rename_playlist(&pool, "p1", "夜跑二号").await.unwrap(), 1);
+    assert_eq!(
+        rename_playlist(&pool, "u1", "p1", "夜跑二号")
+            .await
+            .unwrap(),
+        1
+    );
     let after: String =
         sqlx::query_scalar("SELECT updated_at FROM music_playlists WHERE id = 'p1'")
             .fetch_one(&pool)
             .await
             .unwrap();
     assert!(after >= before, "LWW updated_at 单调不减");
-    assert_eq!(set_playlist_shared(&pool, "p1", true).await.unwrap(), 1);
+    assert_eq!(
+        set_playlist_shared(&pool, "u1", "p1", true).await.unwrap(),
+        1
+    );
     assert_eq!(list_shared_playlists(&pool).await.unwrap().len(), 1);
     assert_eq!(list_playlists(&pool, "u1").await.unwrap().len(), 1);
     // D-MUS-03：同一曲目两次入队 → 两行共存（无唯一索引忠实镜像）；一次删全部。
-    let r1 = add_track(&pool, "p1", "t2").await.unwrap();
-    let r2 = add_track(&pool, "p1", "t3").await.unwrap();
-    let r3 = add_track(&pool, "p1", "t2").await.unwrap();
+    let r1 = add_track(&pool, "u1", "p1", "t2")
+        .await
+        .unwrap()
+        .expect("属主歌单应插得入");
+    let r2 = add_track(&pool, "u1", "p1", "t3")
+        .await
+        .unwrap()
+        .expect("属主歌单应插得入");
+    let r3 = add_track(&pool, "u1", "p1", "t2")
+        .await
+        .unwrap()
+        .expect("属主歌单应插得入");
     assert!(r1 < r2 && r2 < r3);
-    let rows: Vec<PlaylistTrackRow> = list_playlist_tracks(&pool, "p1").await.unwrap();
+    let rows: Vec<PlaylistTrackRow> = list_playlist_tracks(&pool, "u1", "p1").await.unwrap();
     assert_eq!(rows.len(), 3, "重复曲目各自占位");
     assert_eq!(
         rows.iter().map(|r| r.position).collect::<Vec<_>>(),
@@ -244,14 +297,75 @@ async fn music_db_greenfield_smoke() {
         "position=max+1 从 1 递增"
     );
     assert_eq!(
-        remove_track(&pool, "p1", "t2").await.unwrap(),
+        remove_track(&pool, "u1", "p1", "t2").await.unwrap(),
         2,
         "一次删全部同曲目行"
     );
-    assert_eq!(list_playlist_tracks(&pool, "p1").await.unwrap().len(), 1);
-    assert_eq!(soft_delete_playlist(&pool, "p1").await.unwrap(), 1);
+    assert_eq!(
+        list_playlist_tracks(&pool, "u1", "p1").await.unwrap().len(),
+        1
+    );
+    assert_eq!(soft_delete_playlist(&pool, "u1", "p1").await.unwrap(), 1);
     assert!(list_playlists(&pool, "u1").await.unwrap().is_empty());
     assert!(get_playlist(&pool, "p1").await.unwrap().unwrap().deleted);
+
+    // ====== RT-09：歌单属主隔离（u2 私有 po / u2 共建 ps） ======
+    upsert_playlists(
+        &pool,
+        &[
+            PlaylistRow {
+                id: "po".into(),
+                user_id: "u2".into(),
+                name: "他人私有".into(),
+                shared: false,
+                created_at: None,
+                deleted: false,
+                deleted_at: None,
+            },
+            PlaylistRow {
+                id: "ps".into(),
+                user_id: "u2".into(),
+                name: "家庭共建".into(),
+                shared: true,
+                created_at: None,
+                deleted: false,
+                deleted_at: None,
+            },
+        ],
+    )
+    .await
+    .unwrap();
+    // u1 对他人私有歌单：写口全 0 + visible None + 曲目读口空。
+    assert_eq!(rename_playlist(&pool, "u1", "po", "x").await.unwrap(), 0);
+    assert_eq!(
+        set_playlist_shared(&pool, "u1", "po", true).await.unwrap(),
+        0
+    );
+    assert_eq!(soft_delete_playlist(&pool, "u1", "po").await.unwrap(), 0);
+    assert!(get_playlist_visible(&pool, "u1", "po")
+        .await
+        .unwrap()
+        .is_none());
+    assert!(get_playlist_visible(&pool, "u2", "po")
+        .await
+        .unwrap()
+        .is_some());
+    assert!(add_track(&pool, "u1", "po", "t1").await.unwrap().is_none());
+    assert_eq!(remove_track(&pool, "u1", "po", "t1").await.unwrap(), 0);
+    assert!(list_playlist_tracks(&pool, "u1", "po")
+        .await
+        .unwrap()
+        .is_empty());
+    // 共建面放行（MUS-24 设计内跨用户语义）：u1 可写、双方可读。
+    assert!(add_track(&pool, "u1", "ps", "t1").await.unwrap().is_some());
+    assert_eq!(
+        list_playlist_tracks(&pool, "u1", "ps").await.unwrap().len(),
+        1
+    );
+    assert_eq!(
+        list_playlist_tracks(&pool, "u2", "ps").await.unwrap().len(),
+        1
+    );
 
     // ====== 本地三表：play_queues 快照 / lyrics 兜底 / scan_state 单行 ======
     let q = upsert_queue(&pool, "local", Some("[\"t2\",\"t3\"]"), 1)

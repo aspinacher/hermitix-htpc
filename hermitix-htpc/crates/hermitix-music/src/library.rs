@@ -308,16 +308,21 @@ pub async fn refresh_album_tracks(
 }
 
 /// MUS-02 专辑内曲目（本地优先 + 离线兜底；ORDER BY track_no,title=服务端口径）。
+/// RT-9：user_id 来自登录会话（current_user_id；未登录→显式失败而非泄漏他人曲目），
+/// 本地读口按属主过滤（D-MUS-01）；镜像刷新 write 原语路径不受影响。
 pub async fn browse_album_tracks(
     client: &MusicClient,
     pool: &SqlitePool,
     album_id: &str,
 ) -> Result<Vec<TrackRow>, MusicError> {
     let album_id = validate_id(album_id, "专辑")?;
+    let user_id = current_user_id(client).await?;
     if let Err(e) = refresh_album_tracks(client, pool, &album_id).await {
         eprintln!("[music-library] album tracks refresh skipped: {e}");
     }
-    tracks::list_by_album(pool, &album_id).await.map_err(db_err)
+    tracks::list_by_album(pool, &user_id, &album_id)
+        .await
+        .map_err(db_err)
 }
 
 // ====== q 检索（迁移通道 A：/tracks 分页 upsert；无 total → 空批/短批终止） ======
@@ -377,13 +382,16 @@ pub async fn refresh_tracks_search(
 
 /// MUS-01 本地检索读口（title LIKE '%q%'；limit clamp 1..500 默认 50 + offset；
 /// 本地优先：离线亦可检索既有镜像，重连经 refresh_tracks_search 收敛）。
+/// RT-9：user_id 由调用方自登录会话提供（读口属主过滤 D-MUS-01——本地镜像不越界
+/// 出他人曲目；服务端 /tracks 检索路由仍为全库可见口径，照发不过滤）。
 pub async fn search_local(
     pool: &SqlitePool,
+    user_id: &str,
     q: &str,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<TrackRow>, MusicError> {
-    tracks::search_tracks(pool, q, limit, offset)
+    tracks::search_tracks(pool, user_id, q, limit, offset)
         .await
         .map_err(db_err)
 }
@@ -425,7 +433,8 @@ pub async fn refresh_favorites(
 }
 
 /// MUS-01 收藏清单（本地优先 + 离线兜底；favorited_at 倒序=服务端 created_at DESC 口径；
-/// 逐条联查曲目镜像，D-MUS-01 收藏写模型 per-user 过滤照 db 仓储）。
+/// 逐条联查曲目镜像走 `get_track_visible` 属主读口，D-MUS-01 收藏写模型 per-user 过滤：
+/// 他人曲目（收藏行存在但镜像 user_id 不匹配）联查出 None=占位不展示，不越界出内容）。
 pub async fn list_favorites(
     client: &MusicClient,
     pool: &SqlitePool,
@@ -439,7 +448,7 @@ pub async fn list_favorites(
         .map_err(db_err)?;
     let mut views = Vec::with_capacity(favs.len());
     for favorite in favs {
-        let track = tracks::get_track(pool, &favorite.track_id)
+        let track = tracks::get_track_visible(pool, &user_id, &favorite.track_id)
             .await
             .map_err(db_err)?;
         views.push(FavoriteView { favorite, track });
@@ -805,8 +814,8 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(n, 3);
-        // 本地检索读口（离线亦可检索既有镜像）。
-        let hits = search_local(&p, "夜", 10, 0).await.unwrap();
+        // 本地检索读口（离线亦可检索既有镜像；user_id 属主过滤 D-MUS-01）。
+        let hits = search_local(&p, "u1", "夜", 10, 0).await.unwrap();
         assert_eq!(hits.len(), 2);
         page1.assert_async().await;
         page2.assert_async().await;
@@ -843,6 +852,18 @@ mod tests {
         let views2 = list_favorites(&client2, &p).await.unwrap();
         assert_eq!(views2.len(), 1);
         assert_eq!(views2[0].favorite.track_id, "t1");
+        // RT-9：曲目镜像属主变更（服务端 ownership 转移）→ 联查走 visible 读口，
+        // 他人曲目不越界带出（None=占位，UI 侧按 track_id 兜底展示）。
+        sqlx::query("UPDATE music_track_cache SET user_id = 'u2' WHERE id = 't1'")
+            .execute(&p)
+            .await
+            .unwrap();
+        let views3 = list_favorites(&client2, &p).await.unwrap();
+        assert_eq!(views3.len(), 1, "收藏行仍在（per-user  favorites 表）");
+        assert!(
+            views3[0].track.is_none(),
+            "属主已转移的曲目不得联查带出内容"
+        );
     }
 
     /// scan 同步回包 → 单行投影（running→idle+五计数）；失败回落 idle 不残留 running 假态。

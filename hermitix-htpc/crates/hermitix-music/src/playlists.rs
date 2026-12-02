@@ -11,7 +11,9 @@
 //! - 读取端点 planned 前（服务端无 playlist 内容读取端点）=本地累积态为展示源；
 //! - 写侧 outbox 同事务红线（§1.5）：歌单/favorite 变更=本地缓存 upsert+sync_outbox enqueue
 //!   同一 &mut tx，实体仅 music_playlist/music_favorite（ADR 前仅此两实体）；
-//!   MUS-24 家庭共建=shared 列 LWW（updated_at 主比较键），客户端不做越权兜底。
+//! - MUS-24 家庭共建=shared 列 LWW（updated_at 主比较键），服务端无属主校验照发；
+//!   RT-9 本地侧读口/写口一律按 user_id 属主收敛（shared=1 共建面按设计放行），
+//!   本地镜像防跨用户污染（非服务端策略覆写）。
 //!
 //! 范本：hermitix-media src/library.rs 写侧（M3-b 续派）、hermitix-learn src/decks.rs（M5-c）。
 //!
@@ -191,11 +193,13 @@ pub async fn list_shared(pool: &SqlitePool) -> Result<Vec<PlaylistRow>, MusicErr
 
 /// 歌单曲目清单（**本地累积态=展示源**：读取端点 planned 前唯一内容视图；
 /// position 升序；重复 trackId 各行在册，D-MUS-03 忠实容纳）。
+/// RT-9：user_id 属主过滤（shared=1 家庭共建面按设计放行，见 db 仓储）。
 pub async fn list_playlist_tracks(
     pool: &SqlitePool,
+    user_id: &str,
     playlist_id: &str,
 ) -> Result<Vec<PlaylistTrackRow>, MusicError> {
-    playlists::list_tracks(pool, playlist_id)
+    playlists::list_tracks(pool, user_id, playlist_id)
         .await
         .map_err(db_err)
 }
@@ -241,13 +245,15 @@ pub async fn create_playlist(
 
 /// 删除歌单（DELETE /api/music/playlists/{id} 204 无体；服务端级联删曲目）：
 /// 服务端先行；同一 &mut tx 本地 tombstone + outbox delete 入队。
-/// D-MUS-02 无属主校验照发（客户端不做越权兜底）。
+/// D-MUS-02 无属主校验照发（客户端不做越权兜底——服务端行为照实反射）；
+/// RT-9：本地 tombstone 按属主收敛（user_id），他人歌单本地不落 tombstone。
 pub async fn delete_playlist(
     client: &MusicClient,
     pool: &SqlitePool,
     playlist_id: &str,
 ) -> Result<(), MusicError> {
     let playlist_id = validate_id(playlist_id, "歌单")?;
+    let user_id = current_user_id(client).await?;
     let _: Option<PlaylistDto> = client
         .delete_req(
             &format!("/api/music/playlists/{playlist_id}"),
@@ -256,7 +262,7 @@ pub async fn delete_playlist(
         .await?;
     let payload = payload_json(&serde_json::json!({"id": playlist_id}))?;
     let mut tx = pool.begin().await.map_err(db_err)?;
-    playlists::soft_delete_playlist(&mut *tx, &playlist_id)
+    playlists::soft_delete_playlist(&mut *tx, &user_id, &playlist_id)
         .await
         .map_err(db_err)?;
     mirror_and_enqueue(
@@ -285,12 +291,16 @@ pub async fn add_playlist_track(
 ) -> Result<i64, MusicError> {
     let playlist_id = validate_id(playlist_id, "歌单")?;
     let track_id = validate_id(track_id, "曲目")?;
+    let user_id = current_user_id(client).await?;
     let mut tx = pool.begin().await.map_err(db_err)?;
-    let row_id = playlists::add_track(&mut *tx, &playlist_id, &track_id)
+    let row_id = playlists::add_track(&mut *tx, &user_id, &playlist_id, &track_id)
         .await
-        .map_err(db_err)?;
+        .map_err(db_err)?
+        .ok_or_else(|| {
+            MusicError::Validation(String::from("歌单不存在或不属于当前用户（越权不可见）"))
+        })?;
     // 本行 position=刚插入的 max+1（累积态末行即本行）。
-    let position = playlists::list_tracks(&mut *tx, &playlist_id)
+    let position = playlists::list_tracks(&mut *tx, &user_id, &playlist_id)
         .await
         .map_err(db_err)?
         .last()
@@ -347,8 +357,9 @@ pub async fn remove_playlist_track(
 ) -> Result<u64, MusicError> {
     let playlist_id = validate_id(playlist_id, "歌单")?;
     let track_id = validate_id(track_id, "曲目")?;
+    let user_id = current_user_id(client).await?;
     let mut tx = pool.begin().await.map_err(db_err)?;
-    let removed = playlists::remove_track(&mut *tx, &playlist_id, &track_id)
+    let removed = playlists::remove_track(&mut *tx, &user_id, &playlist_id, &track_id)
         .await
         .map_err(db_err)?;
     if removed > 0 {
@@ -507,6 +518,12 @@ mod tests {
     }
 
     async fn logged_client(server: &mockito::Server) -> MusicClient {
+        logged_client_as(server, "u1").await
+    }
+
+    /// 任意 user_id 的已登录客户端（Bearer 由 TokenStore 注入，mock 不校验令牌；
+    /// 越权回归用 u2 身份打 u1 的私有歌单）。
+    async fn logged_client_as(server: &mockito::Server, user_id: &str) -> MusicClient {
         let client = MusicClient::connect(server.url().as_str())
             .await
             .expect("client");
@@ -517,7 +534,7 @@ mod tests {
                 Some(String::from("rt-test")),
                 3600,
                 Some(UserInfo {
-                    user_id: String::from("u1"),
+                    user_id: user_id.into(),
                     username: String::from("tester"),
                     ..Default::default()
                 }),
@@ -763,7 +780,7 @@ mod tests {
             add_playlist_track(&client, &p, "p1", "t1").await.unwrap(),
             2
         );
-        let rows = list_playlist_tracks(&p, "p1").await.unwrap();
+        let rows = list_playlist_tracks(&p, "u1", "p1").await.unwrap();
         assert_eq!(rows.len(), 2, "D-MUS-03 忠实容纳重复行");
         assert_eq!(
             rows.iter().map(|r| r.position).collect::<Vec<_>>(),
@@ -805,10 +822,45 @@ mod tests {
             add_playlist_track(&client, &p, "p1", "t9").await.unwrap(),
             1
         );
-        let rows = list_playlist_tracks(&p, "p1").await.unwrap();
+        let rows = list_playlist_tracks(&p, "u1", "p1").await.unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].dirty, "离线保留 dirty 待重推");
         assert_eq!(rows[0].track_id, "t9");
+    }
+
+    /// RT-9 越权写回归：u2 客户端对 u1 私有歌单 add/remove → 本地前置拒（Validation）、
+    /// 零落账（无 dirty 行/无 outbox）、不发在线请求（零 mock 暴露即证）。
+    #[tokio::test]
+    async fn playlist_track_write_rejects_foreign_playlist_locally() {
+        let server = mockito::Server::new_async().await; // 零 mock：任何在线请求即 404
+        let client = logged_client_as(&server, "u2").await;
+        let p = pool().await;
+        playlists::upsert_playlists(&p, &[playlist_row("p1", "夜曲")]) // u1 私有歌单
+            .await
+            .unwrap();
+        assert!(
+            matches!(
+                add_playlist_track(&client, &p, "p1", "t1").await,
+                Err(MusicError::Validation(_))
+            ),
+            "越权写入本地前置拒（该私有歌单对 u2 不可见）"
+        );
+        assert!(
+            playlists::list_tracks(&p, "u1", "p1")
+                .await
+                .unwrap()
+                .is_empty(),
+            "越权写不落本地行"
+        );
+        assert!(outbox_rows(&p).await.is_empty(), "越权写不入队");
+        // remove 同按属主收敛：0 且不发在线请求。
+        assert_eq!(
+            remove_playlist_track(&client, &p, "p1", "t1")
+                .await
+                .unwrap(),
+            0
+        );
+        assert!(outbox_rows(&p).await.is_empty());
     }
 
     /// 移除曲目：一次删全部同 trackId 行（2 行）+ outbox delete + 在线 204。
@@ -827,15 +879,24 @@ mod tests {
             .await
             .unwrap();
         // 直接灌两行同曲目（绕过在线路径）。
-        playlists::add_track(&p, "p1", "t1").await.unwrap();
-        playlists::add_track(&p, "p1", "t1").await.unwrap();
+        assert!(playlists::add_track(&p, "u1", "p1", "t1")
+            .await
+            .unwrap()
+            .is_some());
+        assert!(playlists::add_track(&p, "u1", "p1", "t1")
+            .await
+            .unwrap()
+            .is_some());
         assert_eq!(
             remove_playlist_track(&client, &p, "p1", "t1")
                 .await
                 .unwrap(),
             2
         );
-        assert!(list_playlist_tracks(&p, "p1").await.unwrap().is_empty());
+        assert!(list_playlist_tracks(&p, "u1", "p1")
+            .await
+            .unwrap()
+            .is_empty());
         let entries = outbox_rows(&p).await;
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].2, "delete");
@@ -932,14 +993,17 @@ mod tests {
             .unwrap();
         // 手工复刻写路径：本地写 + 非法 op enqueue（DB CHECK 拒）→ 回滚。
         let mut tx = p.begin().await.unwrap();
-        let row_id = playlists::add_track(&mut *tx, "p1", "t1").await.unwrap();
+        let row_id = playlists::add_track(&mut *tx, "u1", "p1", "t1")
+            .await
+            .unwrap()
+            .expect("属主歌单应插得入");
         assert!(row_id > 0);
         // enqueue op='merge' 越界 → CHECK 拒收；随后 commit 必败（tx 已 poisoned）。
         let bad = db::enqueue(&mut *tx, ENTITY_PLAYLIST, "p1", "merge", None, 1, None).await;
         assert!(bad.is_err(), "非法 op 由 DB CHECK 拒收");
         drop(tx); // 未 commit → 回滚（连接归还池时丢弃）
                   // 池上新起读：本地行不可见（tx 回滚），镜像行仍在此前已提交。
-        let tracks = playlists::list_tracks(&p, "p1").await.unwrap();
+        let tracks = playlists::list_tracks(&p, "u1", "p1").await.unwrap();
         assert!(tracks.is_empty(), "未提交 tx 整体回滚");
         assert!(outbox_rows(&p).await.is_empty());
     }
