@@ -31,7 +31,7 @@
 - 视频分类批：C-0 4f5cb5e（缺口分析裁客户端优先两棒）；C-1 4ebe4e4（分类 UI 18 文件）；C-2 35429b9（批量删除+访问统计）。
 - 布局批：L-1（用户实机插入指令：rail↔content 水平 Paned 拖拽调宽；theme 令牌 SIDEBAR_MIN 176/CONTENT_MIN 480；CSS 分栏分隔条+hover；冒烟布局四级下钻；reader font_scale_value() 钩子；P-RT-20 reader 字号运行期同步缺口立项——reader.rs 607 行「RT-4 起同步」为陈旧声明；GTK4 Paned 口径：min/max-position 只读派生无 setter、width-request 兼作最小宽、resize-start-child=首子级伸缩默认 TRUE）。
 - 踩坑存档：heredoc 写中文 memory 被单引号打断→用 Edit 追加；cut -c 按字节切 UTF-8 乱码→用 python 字符安全读；doc_lazy_continuation 续行须段落式；quick-xml 自闭合=Event::Empty 双形态；windows 0.58 flags 须 .0；SetWindowsHookExW 返 Result；verify 模式禁附 HERMITIX_SMOKE_EXPECT_SERVER；冒烟二进制须 --no-default-features --features media,vision,book,lobby 重建；xtask 须 cd xtask 后 cargo run。
-- git：本地 912 笔（`git rev-list --count HEAD` 实算；RT-8 历史条目的「228 笔」口径不可复现已按此校正）；代码 HEAD 与 gitee 齐平 0/0。
+- git：本地 913 笔（`git rev-list --count HEAD` 实算；RT-8 历史条目的「228 笔」口径不可复现已按此校正；L-1 d62f5f2 已推 gitee 齐平）。
 
 ## 剩项/待裁
 - B-3（task #25，暂停待恢复）：mdns-sd 0.22 激活→net discovery.rs 接通 TODO(net-mdns)→ui login 页服务端区（on_discover/on_select）→app session discover/select→冒烟登录段；侦察已定型，实施前读 .workbuddy/memory/2026-12-02.md B-3 段。
