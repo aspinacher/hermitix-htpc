@@ -107,8 +107,9 @@ impl LoginBridge {
     }
 
     /// 服务端地址快照（批次 C-1：媒体页上下文展示用；与 login_context 同口径）。
-    /// 渠道门同 media 桥（media+lobby）——minimal 渠道无媒体桥，快照口不进。
-    #[cfg(all(feature = "media", feature = "lobby"))]
+    /// 渠道门随消费者放宽：media+lobby（C-1 媒体桥）与 learn+lobby（RT-11 学习桥）
+    /// 共用本快照口；无 lobby 渠道两桥均不进，快照口随之不进。
+    #[cfg(feature = "lobby")]
     pub fn server_url_snapshot(&self) -> Option<String> {
         self.store.borrow().config().server_url.clone()
     }

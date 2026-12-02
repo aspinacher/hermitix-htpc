@@ -24,7 +24,7 @@ use gtk4::{
     PolicyType, ScrolledWindow, Stack, StackTransitionType,
 };
 
-use crate::learn::LearnPage;
+use crate::learn::{LearnPage, LearnPageContext};
 use crate::log_panel::{LogLevel, LogPanel};
 use crate::login::{header_session_text, LoggedInUser, LoginContext, LoginPage};
 use crate::media::{MediaPage, MediaPageContext};
@@ -85,6 +85,9 @@ pub struct PageContexts {
     pub media: Option<MediaPageContext>,
     /// 阅读器上下文（None=渠道未启用阅读接线，RT-4 翻转）。
     pub reader: Option<ReaderPageContext>,
+    /// 学习页上下文（None=渠道未启用学习接线，RT-11 起：learn+lobby 双渠道
+    /// 注入 LearnBridge 生产执行器；单渠道回落，页内给显式未启用反馈）。
+    pub learn: Option<LearnPageContext>,
 }
 
 /// 壳层：HeaderBar + NavRail(可收起,Paned 拖拽调宽) + Content(滚动 Stack) + StatusBar(折叠日志)。
@@ -134,6 +137,7 @@ impl UiShell {
             login,
             media,
             reader,
+            learn,
         } = pages;
         let window = ApplicationWindow::builder()
             .application(app)
@@ -408,9 +412,14 @@ impl UiShell {
             (reader_root, reader_window)
         });
 
-        // 批次 RT-10：学习域页（纯 UI 零 app 桥）——壳层即时构建入栈，冒烟经此
-        // 回归；on_request 恒 None（桥接线随 RT-11），页内动作给显式未启用反馈。
-        let learn_context = crate::learn::LearnPageContext { on_request: None };
+        // 批次 RT-11：学习域页（RT-10 UI 闭环 + 本批 app 桥接线）——壳层即时
+        // 构建入栈；上下文缺省回落 None=未接线（页内动作给显式未启用反馈）。
+        let learn_wired = learn
+            .as_ref()
+            .map(|context| context.on_request.is_some())
+            .unwrap_or(false);
+        let learn_context =
+            learn.unwrap_or_else(|| crate::learn::LearnPageContext { on_request: None });
         let learn_page = LearnPage::build(&learn_context);
 
         let shell = UiShell {
@@ -449,7 +458,11 @@ impl UiShell {
         // 装配日志：学习页恒入栈（与设置页同定位）；接线态显式落日志，禁静默。
         shell.log.append(
             LogLevel::Info,
-            "学习页已装配：卡组/卡片两级呈现就绪（桥接线随 RT-11）",
+            if learn_wired {
+                "学习页已装配：卡组/卡片两级呈现就绪（桥已接线：刷新/选卡组走 LearnBridge 生产执行器）"
+            } else {
+                "学习页已装配：卡组/卡片两级呈现就绪（桥未接线：动作给显式未启用反馈）"
+            },
         );
 
         for (id, label, page) in

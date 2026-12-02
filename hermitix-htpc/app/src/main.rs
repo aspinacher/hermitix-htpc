@@ -21,6 +21,11 @@ mod media;
 // 回落 None，standard 渠道无 book 特性→reader_context 恒 None）。
 #[cfg(all(feature = "book", feature = "lobby"))]
 mod reader;
+// 批次 RT-11：学习桥（learn 域 app 组装层——decks::list/cards::list 缓存优先
+// 读 + 会话令牌库共享 D-C-01；双渠道门：learn 域客户端 + lobby 登录会话缺一
+// 即回落 None，无 learn 渠道→learn_context 恒 None，页内显式未启用反馈）。
+#[cfg(all(feature = "learn", feature = "lobby"))]
+mod learn;
 // 任务 B-2：登录会话桥（tokio runtime + AuthAdapter；渠道回落内建 cfg）。
 mod session;
 
@@ -115,6 +120,9 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     // 阅读/语音批 RT-4：阅读器上下文（双渠道才构造：book 域客户端 + lobby
     // 登录会话；桥内持朗读后端与 user_id 实时单元，配置权威源=ConfigStore）。
     let reader_context = reader_context(&login_bridge, &profile, store.clone());
+    // 批次 RT-11：学习页上下文（双渠道才构造：learn 域客户端 + lobby 登录
+    // 会话；Refresh/SelectDeck 请求经 LearnBridge 执行器走域层缓存优先读）。
+    let learn_context = learn_context(&login_bridge, &profile, store.clone());
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
     let server_context = ServerSettingsContext {
         server_url,
@@ -154,6 +162,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         login_bridge.login_context(),
         media_context,
         reader_context,
+        learn_context,
     )
 }
 
@@ -197,5 +206,25 @@ fn reader_context(
     _profile: &hermitix_core::profile::Profile,
     _store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
 ) -> Option<hermitix_ui::reader::ReaderPageContext> {
+    None
+}
+
+/// 学习页上下文（批次 RT-11）：learn+lobby 双渠道才具备域客户端与登录会话；
+/// minimal 等单渠道显式回落 None（学习页占位骨架，禁渠道外假功能）。
+#[cfg(all(feature = "learn", feature = "lobby"))]
+fn learn_context(
+    login_bridge: &session::LoginBridge,
+    profile: &hermitix_core::profile::Profile,
+    store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
+) -> Option<hermitix_ui::learn::LearnPageContext> {
+    Some(learn::context(login_bridge, profile, store))
+}
+
+#[cfg(not(all(feature = "learn", feature = "lobby")))]
+fn learn_context(
+    _login_bridge: &session::LoginBridge,
+    _profile: &hermitix_core::profile::Profile,
+    _store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
+) -> Option<hermitix_ui::learn::LearnPageContext> {
     None
 }

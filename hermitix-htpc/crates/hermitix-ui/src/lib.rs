@@ -34,13 +34,18 @@ pub use gtk4::glib;
 pub const CRATE_NAME: &str = "hermitix-ui";
 
 /// 应用入口：app 注入 Profile 初始外观、保存回调、服务端设置、登录上下文、
-/// 媒体上下文（批次 C-1：视频域分类管理页）与阅读器上下文（批次 RT-3：书籍
-/// 阅读器窗；None=当前渠道未启用阅读接线，书籍页「打开阅读器」给显式未启用
-/// 反馈——同媒体页 Option 范式），UI 不直接持有配置存储与网络执行器。
+/// 媒体上下文（批次 C-1：视频域分类管理页）、阅读器上下文（批次 RT-3：书籍
+/// 阅读器窗）与学习上下文（批次 RT-11：卡组/卡片两级呈现 + LearnBridge 生产
+/// 执行器；None=当前渠道未启用学习接线，页内动作给显式未启用反馈——同媒体页
+/// Option 范式），UI 不直接持有配置存储与网络执行器。
 ///
 /// 错误处理约定（error.rs）：初始化失败落 `UiError`，终端环境打印 stderr 返回
 /// FAILURE；有显示环境时由 `error::show_error_dialog` 呈现（当前骨架以 stderr
 /// 兜底，对话框助手供页面层复用）。
+/// 壳层入口参数集随域页接线增长（media/reader/learn 三可选上下文 +
+/// 外观/状态/保存/服务端/登录共 8）；逐个折叠为 bundle 反而切断调用方
+/// 与签名的同构演进（main.rs 组装层镜像），同 lobby 域 allow 范式。
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     initial_appearance: theme::Appearance,
     startup_status: Option<String>,
@@ -49,6 +54,7 @@ pub fn run(
     login: login::LoginContext,
     media: Option<media::MediaPageContext>,
     reader: Option<reader::ReaderPageContext>,
+    learn: Option<learn::LearnPageContext>,
 ) -> glib::ExitCode {
     match app::launch(
         initial_appearance,
@@ -58,6 +64,7 @@ pub fn run(
         login,
         media,
         reader,
+        learn,
     ) {
         Ok(code) => code,
         Err(err) => {

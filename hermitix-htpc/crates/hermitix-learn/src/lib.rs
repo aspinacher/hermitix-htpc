@@ -27,6 +27,9 @@
 
 pub const CRATE_NAME: &str = "hermitix-learn";
 
+/// 池类型重导出（各域 crate 同款口径：app 组装层 OnceCell 持有，零 sqlx 直依）。
+pub use sqlx::SqlitePool;
+
 pub mod db;
 
 pub mod client;

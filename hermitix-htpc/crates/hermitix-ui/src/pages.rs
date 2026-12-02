@@ -62,8 +62,8 @@ pub fn nav_groups() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
 /// 原占位骨架（渠道未启用媒体接线时保持可导航）。
 /// 批次 RT-3：书籍页经 `open_reader` 唤起沉浸阅读器窗（壳层注入 present 闭包）；
 /// None=书籍域阅读接线未启用（RT-4 翻转），入口给显式未启用反馈，禁假功能。
-/// 批次 RT-10：学习页传入壳层构建的 `LearnPage`（学习域 UI 闭环；on_request 恒
-/// None=桥未接线，RT-11 接线后 app 注入执行器）——学习页恒入栈（与设置页同定位）。
+/// 批次 RT-11：学习页传入壳层构建的 `LearnPage`（学习域 UI 闭环 + app 桥接线
+/// 后经 PageContexts.learn 注入生产执行器）——学习页恒入栈（与设置页同定位）。
 pub fn domain_pages(
     media: Option<&crate::media::MediaPage>,
     open_reader: Option<std::rc::Rc<dyn Fn()>>,

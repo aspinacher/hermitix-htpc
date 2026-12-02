@@ -236,6 +236,9 @@ where
 }
 
 /// 全列回读（单 id；SM-2 读-改-写流程的取行口；不存在返 None）。
+/// **写路径原语**（镜像 upsert 既有行保列、review flip 取全文）：行源自信会话
+/// 服务端响应/已按属主过滤的队列，本函数不过滤属主；**用户可见读口一律走
+/// `get_card_visible`**（RT-11 补残，D-BOO-01 同族）。
 pub async fn get_card<'e, E>(executor: E, id: &str) -> Result<Option<CardRow>, sqlx::Error>
 where
     E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
@@ -245,6 +248,35 @@ where
          deleted, deleted_at FROM card WHERE id = ?";
     let row: Option<CardRow> = sqlx::query_as(SQL)
         .bind(id)
+        .fetch_optional(executor)
+        .await?;
+    Ok(row)
+}
+
+/// 按 id **可见**读（RT-11 补残：读口属主隔离 D-BOO-01 同族，镜像
+/// `list_cards_by_deck` 双过滤口径）：镜像服务端 `GET cards/{id}`
+/// （requireCard + requireOwner——他人卡 404 不泄存在性）——`card.user_id`
+/// 与 JOIN 的 `deck.user_id` 双等于当前用户，任一不中即 None；排 deleted 行。
+/// 缓存读口不得放大服务端可见集（T-LEARN-06：learn.db 为缓存镜像非权威）。
+/// 只改查询、不改表。
+pub async fn get_card_visible<'e, E>(
+    executor: E,
+    user_id: &str,
+    id: &str,
+) -> Result<Option<CardRow>, sqlx::Error>
+where
+    E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    const SQL: &str = "SELECT c.id, c.deck_id, c.user_id, c.front, c.back, c.tags_json, \
+         c.lesson_id, c.ease, c.interval_days, c.due_at, c.lapses, c.last_grade, \
+         c.last_reviewed_at, c.share_code, c.server_rev, c.deleted, c.deleted_at \
+         FROM card c JOIN deck d ON d.id = c.deck_id \
+         WHERE c.id = ? AND c.user_id = ? AND c.deleted = 0 \
+         AND d.user_id = ? AND d.deleted = 0";
+    let row: Option<CardRow> = sqlx::query_as(SQL)
+        .bind(id)
+        .bind(user_id)
+        .bind(user_id)
         .fetch_optional(executor)
         .await?;
     Ok(row)
@@ -832,6 +864,67 @@ mod tests {
             theirs.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
             vec!["k3"]
         );
+    }
+
+    /// 按 id 可见读口（RT-11 补残：读口属主隔离 D-BOO-01 同族，镜像服务端
+    /// `GET cards/{id}` 404 语义）：① 本属主持有卡照出全列；② 他人卡
+    /// （卡属主≠当前用户）None；③ 卡组属主≠当前用户 None（含共享成员壳场景）；
+    /// ④ 卡组被 tombstone → None（deck 属主维度一并排）；⑤ 不存在 id → None。
+    #[tokio::test]
+    async fn get_card_visible_scopes_owner_double_filter() {
+        let pool = pool().await;
+        assert_eq!(
+            upsert_decks(
+                &pool,
+                &[
+                    deck_as("d1", "u1", false),
+                    deck_as("d2", "u2", false),
+                    deck_as("d3", "u3", false),
+                ]
+            )
+            .await
+            .unwrap(),
+            3
+        );
+        assert_eq!(
+            upsert_cards(
+                &pool,
+                &[
+                    card_as("k1", "d1", "u1", "2026-11-01T00:00:00.000Z", false),
+                    card_as("k2", "d1", "u2", "2026-11-02T00:00:00.000Z", false), // 卡属主残留
+                    card_as("k3", "d2", "u2", "2026-11-03T00:00:00.000Z", false),
+                    card_as("k4", "d3", "u3", "2026-11-04T00:00:00.000Z", false),
+                ]
+            )
+            .await
+            .unwrap(),
+            4
+        );
+        // ① u1 读自己的 k1：全列照出（SM-2 列/tags 原样）。
+        let mine = get_card_visible(&pool, "u1", "k1")
+            .await
+            .unwrap()
+            .expect("k1");
+        assert_eq!(mine.front, "正面k1");
+        assert_eq!(mine.ease, 250);
+        assert_eq!(mine.tags_json.as_deref(), Some("[\"数学\"]"));
+        // ② 他人卡（卡属主 u2 挂在 u1 的 d1 下）：None，不泄存在性。
+        assert!(get_card_visible(&pool, "u1", "k2").await.unwrap().is_none());
+        // ③ 卡组属主不匹配（u1 读 u2 的 d2 内 k3）：None。
+        assert!(get_card_visible(&pool, "u1", "k3").await.unwrap().is_none());
+        // ④ 卡组 tombstone（d3 → deleted）：即便卡属主是 u3 也 None。
+        assert_eq!(
+            upsert_decks(&pool, &[deck_as("d3", "u3", true)])
+                .await
+                .unwrap(),
+            1
+        );
+        assert!(get_card_visible(&pool, "u3", "k4").await.unwrap().is_none());
+        // ⑤ 不存在 id：None。
+        assert!(get_card_visible(&pool, "u1", "ghost")
+            .await
+            .unwrap()
+            .is_none());
     }
 
     /// 复习队列：due 到期升序 + 未来卡/已删卡排除 + 按卡组本地过滤（D-LEARN-01/02 兜底）。

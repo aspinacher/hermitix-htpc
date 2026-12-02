@@ -279,9 +279,18 @@ pub async fn delete(
     Ok(())
 }
 
-/// 本地读卡（镜像库；供会话/详情复用）。
-pub async fn get(pool: &SqlitePool, card_id: &str) -> Result<Option<CardRow>, LearnError> {
-    deck::get_card(pool, card_id).await.map_err(db_err)
+/// 本地读卡（镜像库；供会话/详情复用）。**属主隔离口径**（RT-11 补残，
+/// D-BOO-01 同族）：card 属主 + deck 属主双过滤——他人卡/换账号 stale 残留
+/// 一律 None（服务端 `GET cards/{id}` 404 语义，不泄存在性；T-LEARN-06 缓存
+/// 镜像不得放大可见集）。
+pub async fn get(
+    pool: &SqlitePool,
+    user_id: &str,
+    card_id: &str,
+) -> Result<Option<CardRow>, LearnError> {
+    deck::get_card_visible(pool, user_id, card_id)
+        .await
+        .map_err(db_err)
 }
 
 // ====== G7 扩展点（错题转卡片，Could/M6）=====

@@ -5,14 +5,15 @@
 //! - **UI/域隔离**（D-C-03 同款）：本模块不依赖 `hermitix-learn`；`DeckItem`/
 //!   `CardItem` 为域类型的**镜像**（同 LoginRequest 范式），转换归 app 组装层
 //!   （RT-11 `LearnBridge`）。
-//! - **异步桥占位**（05 §9.3 同款通道）：用户动作 → `LearnRequest` 经 app 注入的
-//!   `LearnRequestFn` 执行；`context.on_request=None`=桥未接线（RT-10 恒 None），
-//!   刷新/选卡组给**显式未启用反馈**，禁假功能（同 RT-3 书籍页 Option 范式）。
+//! - **异步桥**（05 §9.3 同款通道）：用户动作 → `LearnRequest` 经 app 注入的
+//!   `LearnRequestFn` 执行（RT-11 `LearnBridge` 生产执行器；learn/lobby 单渠道
+//!   回落 None=桥未接线），刷新/选卡组给**显式未启用反馈**，禁假功能（同 RT-3
+//!   书籍页 Option 范式）。
 //! - **两级呈现**：卡组清单 → 当前选中卡组的卡片清单。卡片行=服务端可见集投影：
 //!   属主隔离由服务端与查询层收口（RT-7 `list_cards_by_deck` 双属主过滤、
 //!   T-LEARN-08），**UI 不本地判属主**，只如实呈现回传条目。
-//! - **复习入口不预造**：SM-2 调度/复习会话域层已实现（M5-c），UI 入口随 RT-11
-//!   桥接线批交付——本页只呈现卡组/卡片，禁占位假按钮。
+//! - **复习入口不预造**：SM-2 调度/复习会话域层已实现（M5-c），UI 入口随后续
+//!   批次交付——本页只呈现卡组/卡片，禁占位假按钮。
 //! - **冒烟钩子**（`inject_loaded`/`activate_*`）：供无服务端环境驱动页面状态机
 //!   （与登录页 `set_credentials`、媒体页 `inject_loaded` 同定位——测试注入面，
 //!   不承担生产数据通路；生产事件只从 `LearnEvent` 来）。
@@ -105,7 +106,7 @@ pub struct LearnPage {
 
 impl LearnPage {
     pub fn build(context: &LearnPageContext) -> Self {
-        let (page, hint) = page_header("学习", "卡组与记忆卡 · 复习调度随 RT-11 桥接线批交付", &[]);
+        let (page, hint) = page_header("学习", "卡组与记忆卡 · 复习调度随后续批次交付", &[]);
         hint.set_wrap(true);
 
         // —— 左列：卡组卡 ——
@@ -178,7 +179,7 @@ impl LearnPage {
     /// 信号接线（build 之后 Self 完整，闭包一律克隆页句柄）。
     fn wire(&self) {
         self.hint
-            .set_text("点击「刷新」加载卡组与卡片；学习域桥随 RT-11 接线（当前未启用）。");
+            .set_text("点击「刷新」加载卡组与卡片；未接线渠道下动作给显式未启用反馈。");
 
         // 刷新：有桥发 Refresh；无桥显式未启用反馈（禁假功能）。
         let for_refresh = self.clone();
@@ -210,7 +211,7 @@ impl LearnPage {
         match &self.context.on_request {
             Some(fun) => fun(request, self.events_sender.clone()),
             None => self.hint.set_text(&format!(
-                "{}未发送：学习域桥未接线（RT-11 交付）",
+                "{}未发送：学习域桥未接线（当前渠道未启用学习接线）",
                 request_label(&request)
             )),
         }
@@ -312,6 +313,12 @@ impl LearnPage {
     }
 
     // —— 冒烟钩子（测试/冒烟注入面；生产事件只从 LearnEvent 来）——
+
+    /// 桥接线态（RT-11：true=app 执行器已注入，请求走生产通路；
+    /// false=未接线，页内动作给显式未启用反馈）。冒烟分流断言用。
+    pub fn bridge_enabled(&self) -> bool {
+        self.context.on_request.is_some()
+    }
 
     /// 注入载入态（ decks + cards 全量回填；选中态按 apply_event 同规则收敛）。
     pub fn inject_loaded(&self, decks: Vec<DeckItem>, cards: Vec<CardItem>) {

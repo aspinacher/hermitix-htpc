@@ -14,7 +14,7 @@ use gtk4::Application;
 use libadwaita::prelude::ComboRowExt;
 
 use crate::error::UiError;
-use crate::learn::{CardItem, DeckItem};
+use crate::learn::{CardItem, DeckItem, LearnPageContext};
 use crate::login::LoginContext;
 use crate::media::{CategoryRow, MediaCardItem, MediaPageContext, StatRow};
 use crate::pages::{
@@ -28,6 +28,10 @@ use crate::theme::Appearance;
 pub const APP_ID: &str = "cn.hermitix.app";
 
 /// 构建 Application 并进入主循环；Profile 配置由 app 组装层加载并注入。
+/// 参数随域页接线增长（RT-11 起 8 个：外观/状态/保存/服务端/登录/media/
+/// reader/learn）；bundle 折叠会切断 main.rs 组装层同构演进，同 lobby
+/// 域 allow 范式。
+#[allow(clippy::too_many_arguments)]
 pub fn launch(
     initial_appearance: Appearance,
     startup_status: Option<String>,
@@ -36,6 +40,7 @@ pub fn launch(
     login: LoginContext,
     media: Option<MediaPageContext>,
     reader: Option<ReaderPageContext>,
+    learn: Option<LearnPageContext>,
 ) -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
 
@@ -54,6 +59,7 @@ pub fn launch(
                 login: login.clone(),
                 media: media.clone(),
                 reader: reader.clone(),
+                learn: learn.clone(),
             },
         );
         shell.show_home();
@@ -222,16 +228,20 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             "win.navigate 未切到学习栈页"
         );
         assert!(
-            learn.hint_text().contains("RT-11"),
-            "学习页未接线态应显式反馈：{}",
+            learn.hint_text().contains("点击「刷新」加载卡组与卡片"),
+            "学习页初始 hint 应为刷新引导文案（RT-11 wire 口径）：{}",
             learn.hint_text()
         );
-        learn.activate_refresh();
-        assert!(
-            learn.hint_text().contains("未接线"),
-            "无桥刷新应显式未接线反馈（禁假功能）：{}",
-            learn.hint_text()
-        );
+        // RT-11 分流：无桥=刷新显式未接线（同步可断）；有桥=走生产执行器，
+        // 异步回合由登录段终态轮询链断言（禁同步块依赖异步回传）。
+        if !learn.bridge_enabled() {
+            learn.activate_refresh();
+            assert!(
+                learn.hint_text().contains("未接线"),
+                "无桥刷新应显式未接线反馈（禁假功能）：{}",
+                learn.hint_text()
+            );
+        }
         learn.inject_loaded(
             vec![
                 DeckItem {
@@ -278,13 +288,15 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
         assert_eq!(
             learn.selected_deck(),
             Some("d2".to_string()),
-            "选中卡组应本地切换"
+            "选中卡组应本地切换（选中态与请求分发同源）"
         );
-        assert!(
-            learn.hint_text().contains("未接线"),
-            "无桥选卡组应显式未接线反馈：{}",
-            learn.hint_text()
-        );
+        if !learn.bridge_enabled() {
+            assert!(
+                learn.hint_text().contains("未接线"),
+                "无桥选卡组应显式未接线反馈（禁假功能）：{}",
+                learn.hint_text()
+            );
+        }
         // 新布局导航收口：侧栏与快捷入口共用 win.navigate，action 必须可达。
         gtk4::gio::prelude::ActionGroupExt::activate_action(
             &window,
@@ -422,6 +434,10 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             let window = window.clone();
             let reader = reader.clone();
             let reader_window = reader_window.clone();
+            // RT-11：学习页句柄预克隆（learn 已被 164 map 巨闭包借用；此处
+            // clone 出本闭包可 own 的独立句柄——429-435 reader 同款预克隆
+            // 范式，Fn 保持）。
+            let learn_for_terminal_outer = learn.clone();
             move || {
                 gtk4::gio::prelude::ActionGroupExt::activate_action(
                     &window,
@@ -446,6 +462,11 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 let reader_for_poll = reader.clone();
                 let reader_window_for_poll = reader_window.clone();
                 let window_for_poll = window.clone();
+                // RT-11：学习页句柄在本闭包体内再克隆为局部（461 轮询闭包
+                // 体内禁直接引用外层 captured 变量——否则外层闭包升格
+                // FnOnce（J1/E0507 同族）；clone 后段内只持局部（J2 范式，
+                // 与 reader 三件同思路）。
+                let learn_for_terminal = learn_for_terminal_outer.clone();
                 let step = Rc::new(std::cell::Cell::new(0u32));
                 let attempts = Rc::new(std::cell::Cell::new(0u32));
                 gtk4::glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
@@ -575,6 +596,48 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                             reader_window_for_poll.as_ref(),
                             &window_for_poll,
                         );
+                                                // RT-11：学习域桥接线态——有桥（learn 特征渠道）经轮询链
+                        // 断言生产执行器失败路径：服务端已由发现区手动连接落盘
+                        // （nas.lan）而冒烟无真实服务端、会话未建立→「未登录」
+                        // 显式失败回传 hint（无网络往返的确定性路径）；无桥态
+                        // 断言已在同步段收口，此处直退。
+                        if learn_for_terminal.bridge_enabled() {
+                            let learn_for_fire = learn_for_terminal.clone();
+                            gtk4::glib::timeout_add_local_once(
+                                std::time::Duration::from_millis(50),
+                                move || {
+                                    learn_for_fire.activate_refresh();
+                                },
+                            );
+                            let learn_for_poll = learn_for_terminal.clone();
+                            let learn_attempts = Rc::new(std::cell::Cell::new(0u32));
+                            let app_for_learn = app_for_login.clone();
+                            gtk4::glib::timeout_add_local(
+                                std::time::Duration::from_millis(200),
+                                move || {
+                                    if learn_for_poll.hint_text().contains("未登录") {
+assert_eq!(
+                                        learn_for_poll.selected_deck(),
+                                        Some("d2".to_string()),
+                                        "失败回合不得改写选中态（同步段遗留 d2 应保持）：{:?}",
+                                        learn_for_poll.selected_deck()
+                                    );
+                                        println!(
+                                            "smoke-ok: 学习域桥（未登录→显式失败回传 hint）校验通过，自退"
+                                        );
+                                        app_for_learn.quit();
+                                        return gtk4::glib::ControlFlow::Break;
+                                    }
+                                    let seen = learn_attempts.get() + 1;
+                                    learn_attempts.set(seen);
+                                    if seen > 100 {
+                                        panic!("学习域桥 20s 未回传结果");
+                                    }
+                                    gtk4::glib::ControlFlow::Continue
+                                },
+                            );
+                            return gtk4::glib::ControlFlow::Continue;
+                        }
                         println!(
                             "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/统计卡渲染/行内新建拦截/勾选计数/批量删除两步确认/刷新与批量归类桥失败路径）+ 阅读器（inject_loaded 直渲/翻页边界沉默/边缘点击与工具栏/面板互斥单开/夜间可逆/四旋钮钳制/书签未登录态拒绝/TTS 三态切换链/媒体键翻页与 TTS 段导航）+ 学习域页（栈页可达/无桥显式未接线/inject_loaded 直渲/选中收敛）+ 登录页表单/校验/异步桥 + 服务端发现区（自动发现有界收敛/直灌候选渲染/下拉选定即保存与链路同步/手动连接归一化）校验通过，自退"
                         );
