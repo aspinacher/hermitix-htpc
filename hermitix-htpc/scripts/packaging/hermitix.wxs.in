@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- hermitix-htpc 安装包模板（per-user MSI；WiX 4/7 schema）。
+     占位符由 scripts/build_msi.sh 渲染：
+       {{VERSION}}        语义化版本（与 Cargo.toml workspace 版本一致）
+       {{UPGRADE_CODE}}   跨版本固定升级码（换码=全新产品，禁止随版本漂移）
+       {{PAYLOAD_DIR}}    制品暂存目录（安装时拷入 INSTALLFOLDER 的文件源）
+       {{EXTRA_FILES}}    追加 <File> 行（GTK 运行时等可选捆绑）
+     形态（06-实施运维 §6.2/MSI 分发口径）：per-user 安装到
+     %LOCALAPPDATA%\Programs\hermitix-htpc，与 ADR-008 的 Profile 数据目录
+     %LOCALAPPDATA%\hermitix-htpc 分层不混。 -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="hermitix-htpc"
+           Manufacturer="hermitix team"
+           Version="{{VERSION}}"
+           Scope="perUser"
+           UpgradeCode="{{UPGRADE_CODE}}">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of hermitix-htpc is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- 安装目录：per-user Programs（与 Profile 数据目录分层）。
+         组件 GUID=跨版本固定基础设施常量（换 GUID=重装残留，禁止随版本漂移）；
+         KeyPath 取 File（WiX v4：文件+注册表双 KeyPath 组件禁自动 GUID）。 -->
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="Programs\hermitix-htpc">
+        <Component Id="MainFiles" Guid="3E9A5C71-4B2D-4E8F-A6C1-7D2F9B0E5A34">
+          <File Source="{{PAYLOAD_DIR}}\hermitix-app.exe" KeyPath="yes" />
+{{EXTRA_FILES}}
+          <RemoveFolder Id="INSTALLFOLDER" On="uninstall" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <!-- 开始菜单快捷方式 + 卸载清理（注册表键作 KeyPath，卸载即移除本产品写入项） -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuDir" Name="hermitix-htpc">
+        <Component Id="AppShortcut" Guid="8B4D2F60-1A3E-4C59-9D72-5E1A0C3B6F28">
+          <Shortcut Id="StartMenuShortcut" Name="hermitix-htpc" Target="[INSTALLFOLDER]hermitix-app.exe" WorkingDirectory="INSTALLFOLDER" />
+          <RemoveFolder Id="AppMenuDir" On="uninstall" />
+          <RegistryValue Root="HKCU" Key="Software\hermitix-htpc" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="hermitix-htpc" Level="1">
+      <ComponentRef Id="MainFiles" />
+      <ComponentRef Id="AppShortcut" />
+    </Feature>
+  </Package>
+</Wix>
