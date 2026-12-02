@@ -54,3 +54,6 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 mockito = { workspace = true }
 # mockito server 文件态隔离备用（media/lobby 同款；sqlite::memory: 为主，tempfile 兜底）。
 tempfile = { workspace = true }
+# RT-11 connect_file 回归：临时目录走 hermitix-core::tmp 政策目录（R8 C 盘禁令，
+# book M7-c 同款范式置 dev-dependencies，避开 cargo unused_dependencies 误报）。
+hermitix-core = { path = "../hermitix-core" }
