@@ -100,6 +100,9 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     let status = shell.status_label.clone();
     let log = shell.log.clone();
     let app = app.clone();
+    // 批次 RT-5：阅读器断言链句柄（None=无 book 渠道；reader.rs 钩子面全克隆）。
+    let reader = shell.reader.clone();
+    let reader_window = shell.reader_window.clone();
     // 标题栏结构回归：自定义 HeaderBar 必须挂窗口层，内容区不得再出现第二条。
     assert!(window.titlebar().is_some(), "标题栏未挂到窗口层");
     let root = window
@@ -300,6 +303,8 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             let session_label = session_label.clone();
             let app = app.clone();
             let window = window.clone();
+            let reader = reader.clone();
+            let reader_window = reader_window.clone();
             move || {
                 gtk4::gio::prelude::ActionGroupExt::activate_action(
                     &window,
@@ -332,6 +337,12 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 let session_for_poll = session_label.clone();
                 let stack_for_poll = stack.clone();
                 let app_for_login = app.clone();
+                // RT-5：轮询闭包按值捕获句柄（Fn 保持，外层可经 Rc 复用）；
+                // 预克隆 reader 三件，避免终态调用把 reader/reader_window/window
+                // 拖进 FnOnce（E0507 同族：非 Copy 捕获即升格 FnOnce）。
+                let reader_for_poll = reader.clone();
+                let reader_window_for_poll = reader_window.clone();
+                let window_for_poll = window.clone();
                 let attempts = Rc::new(std::cell::Cell::new(0u32));
                 gtk4::glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
                     let failure = login_for_poll.feedback_text().contains("登录失败");
@@ -350,12 +361,17 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                             );
                             assert!(
                                 login_for_poll.summary_text().contains("已登录"),
-                                "页内会话摘要未更新：{}",
-                                login_for_poll.summary_text()
+                                "页内会话摘要未更新"
                             );
                         }
+                        // RT-5：阅读器断言链（同步段执行；完成即隐藏沉浸窗）。
+                        run_reader_checks(
+                            reader_for_poll.as_ref(),
+                            reader_window_for_poll.as_ref(),
+                            &window_for_poll,
+                        );
                         println!(
-                            "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/统计卡渲染/行内新建拦截/勾选计数/批量删除两步确认/刷新与批量归类桥失败路径）+ 登录页表单/校验/异步桥校验通过，自退"
+                            "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/统计卡渲染/行内新建拦截/勾选计数/批量删除两步确认/刷新与批量归类桥失败路径）+ 阅读器（inject_loaded 直渲/翻页边界沉默/边缘点击与工具栏/面板互斥单开/夜间可逆/四旋钮钳制/书签未登录态拒绝/TTS 三态切换链）+ 登录页表单/校验/异步桥校验通过，自退"
                         );
                         app_for_login.quit();
                         return gtk4::glib::ControlFlow::Break;
@@ -502,6 +518,188 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             run_login_checks();
         }
     });
+}
+
+/// 批次 RT-5：阅读器断言链（RT-4 宿主接线 + RT-3 UI 态机冒烟取证）。
+///
+/// 设计口径（同 C-1 媒体范式）：`inject_loaded` 直渲（绕过桥）驱动页面状态机
+/// → 翻页边界沉默 → 面板互斥单开 → 夜间幂等可逆 → 四旋钮钳制 → 书签两态
+/// gate（未登录侧客户端直拒；已登录侧归 D-RT-14 单测 `current_user_id_
+/// reflects_live_cell_writes`）→ TTS 切换链（`inject_tts_state` 驱动 UI 态
+/// 机——真出声有可闻副作用，冒烟不制造，行为归 RT-2 单测）。断言全部落在
+/// 主循环同步段（异步回合不可见于同步块，禁依赖）。收尾隐藏沉浸窗
+/// （防销毁，close_request/Escape/工具栏退出三入口同款收敛）。
+fn run_reader_checks(
+    reader: Option<&crate::reader::ReaderPage>,
+    reader_window: Option<&gtk4::ApplicationWindow>,
+    window: &gtk4::ApplicationWindow,
+) {
+    let Some(reader) = reader else {
+        return; // 无 book 渠道：reader 桥未接线，诚实跳过（禁渠道外假功能）
+    };
+    // 程序化入口：win.reader action 呈现沉浸窗（与书籍页「打开阅读器」同收口）。
+    gtk4::gio::prelude::ActionGroupExt::activate_action(window, "reader", None);
+    reader.inject_loaded(crate::reader::LoadedBook {
+        book_id: "b1".into(),
+        title: "春江花月夜".into(),
+        author: Some("冒烟桥".into()),
+        toc: vec![
+            crate::reader::TocRow {
+                label: "第一章".into(),
+                chapter: 0,
+            },
+            crate::reader::TocRow {
+                label: "第二章".into(),
+                chapter: 1,
+            },
+        ],
+        chapter_starts: vec![0, 2, 3],
+        pages: vec![
+            crate::reader::PageView {
+                chapter: 0,
+                text: "春江潮水连海平".into(),
+            },
+            crate::reader::PageView {
+                chapter: 0,
+                text: "海上明月共潮生".into(),
+            },
+            crate::reader::PageView {
+                chapter: 1,
+                text: "滟滟随波千万里".into(),
+            },
+        ],
+        position: crate::reader::ReadingPosition {
+            book_id: "b1".into(),
+            page: 1,
+            total_pages: Some(3),
+        },
+        typography: crate::reader::Typography::default(),
+        bookmarks: vec![],
+    });
+    // 首排态：第 1/3 页，提示含书名与总页数。
+    assert_eq!(reader.page_number(), 1, "首排应在第 1 页");
+    assert_eq!(reader.total_pages(), Some(3));
+    assert!(
+        reader.progress_line().contains("第 1 / 3 页"),
+        "进度行应为第 1/3 页：{}",
+        reader.progress_line()
+    );
+    assert!(
+        reader.feedback_text().contains("春江花月夜"),
+        "开书提示应含书名：{}",
+        reader.feedback_text()
+    );
+    // 翻页链：next 推进至末页边界沉默；prev 回落至首页边界沉默。
+    reader.activate_next();
+    assert_eq!(reader.page_number(), 2);
+    reader.activate_next();
+    assert_eq!(reader.page_number(), 3);
+    reader.activate_next();
+    assert_eq!(reader.page_number(), 3, "末页后翻应沉默（can_turn 前置）");
+    reader.activate_prev();
+    reader.activate_prev();
+    assert_eq!(reader.page_number(), 1);
+    reader.activate_prev();
+    assert_eq!(reader.page_number(), 1, "首页前翻应沉默");
+    // 边缘点击翻页 + 中段唤工具栏（三输入面之点击面取证）。
+    reader.simulate_tap(0.98);
+    assert_eq!(reader.page_number(), 2, "右缘点击应翻下页");
+    let shown = reader.toolbar_visible();
+    reader.simulate_tap(0.5);
+    assert_ne!(
+        reader.toolbar_visible(),
+        shown,
+        "中段点击应翻转工具栏可见性"
+    );
+    // 面板互斥单开：开新关旧；再点同钮收起。
+    reader.activate_aa();
+    assert!(reader.aa_open(), "Aa 面板应开");
+    reader.activate_toc();
+    assert!(
+        !reader.aa_open() && reader.toc_open(),
+        "目录开时应关旧面板（互斥单开）"
+    );
+    reader.activate_bookmarks();
+    assert!(
+        !reader.toc_open() && reader.bookmarks_open(),
+        "书签开时应关目录"
+    );
+    reader.activate_tts_panel();
+    assert!(
+        !reader.bookmarks_open() && reader.tts_panel_open(),
+        "TTS 开时应关书签"
+    );
+    reader.activate_tts_panel();
+    assert!(!reader.tts_panel_open(), "再点同钮应收面板");
+    // 夜间切换幂等可逆（night_toggle：Dark→Sepia，其余→Dark）。
+    let before = reader.current_theme();
+    reader.activate_night();
+    let night = reader.current_theme();
+    assert_eq!(night, crate::reader::night_toggle(before), "夜间切换口径");
+    reader.activate_night();
+    assert_eq!(reader.current_theme(), before, "夜间应可逆");
+    // 四旋钮钳制（域 normalize 边界 12..32 / 1.2..2.0 / 0..0.25）。
+    reader.set_font_size(99.0);
+    assert_eq!(
+        reader.typography_snapshot().font_size,
+        32.0,
+        "字号上限钳 32"
+    );
+    reader.set_font_size(2.0);
+    assert_eq!(
+        reader.typography_snapshot().font_size,
+        12.0,
+        "字号下限钳 12"
+    );
+    reader.set_line_height(9.0);
+    assert_eq!(
+        reader.typography_snapshot().line_height,
+        2.0,
+        "行高上限钳 2.0"
+    );
+    reader.set_margin(1.0);
+    assert_eq!(reader.typography_snapshot().margin, 0.25, "边距上限钳 0.25");
+    reader.set_font_size(20.0);
+    // effective = clamp(font_size × font_scale, 12, 32)；冒烟外观末档=1.5 → 30。
+    assert_eq!(
+        reader.effective_font_px(),
+        30.0,
+        "有效字号应按 1.5 倍缩放钳制"
+    );
+    // 书签两态 gate：未登录态客户端直拒（属主不可判定）+ 零请求分发。
+    reader.activate_bookmarks();
+    reader.activate_bookmark_add();
+    assert!(
+        reader.feedback_text().contains("未登录"),
+        "未登录添加书签应显式拒绝：{}",
+        reader.feedback_text()
+    );
+    assert_eq!(reader.bookmark_count(), 0, "拒绝后书签数不得增长");
+    // TTS 切换链（inject 驱动 UI 态机：Idle→Speaking→Paused→Finished）。
+    reader.activate_tts_panel();
+    reader.inject_tts_state(
+        crate::reader::ReaderTtsState::Speaking,
+        0,
+        3,
+        Some("春江潮水连海平".into()),
+    );
+    assert_eq!(reader.tts_state(), crate::reader::ReaderTtsState::Speaking);
+    assert_eq!(reader.tts_highlight(), Some(0), "仅 Speaking 态有跟读高亮");
+    assert!(
+        reader.tts_preview_text().contains("春江潮水连海平"),
+        "跟读预览应含当前段文本：{}",
+        reader.tts_preview_text()
+    );
+    reader.inject_tts_state(crate::reader::ReaderTtsState::Paused, 1, 3, None);
+    assert_eq!(reader.tts_state(), crate::reader::ReaderTtsState::Paused);
+    assert_eq!(reader.tts_highlight(), None, "非 Speaking 态无高亮");
+    reader.inject_tts_state(crate::reader::ReaderTtsState::Finished, 2, 3, None);
+    assert_eq!(reader.tts_state(), crate::reader::ReaderTtsState::Finished);
+    assert_eq!(reader.tts_segment_count(), 3);
+    // 收口：隐藏防销毁（close_request/Escape/工具栏退出三入口同款收敛）。
+    if let Some(reader_window) = reader_window {
+        reader_window.set_visible(false);
+    }
 }
 
 #[cfg(test)]
