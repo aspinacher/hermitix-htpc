@@ -266,7 +266,7 @@ API="https://gitee.com/api/v5/repos/$OWNER_REPO"
 BRANCH_SHA="$(git rev-parse HEAD)"
 
 step "推送：tag + 提交至 gitee"
-git push -q "https://x-access-token:$TOKEN@gitee.com/$OWNER_REPO.git" HEAD:main "v$NEW" || die "git push 失败（令牌权限/网络）"
+git push -q "https://oauth2:$TOKEN@gitee.com/$OWNER_REPO.git" HEAD:main "v$NEW" || die "git push 失败（令牌权限/网络）"
 
 step "gitee：创建 Release v$NEW（tag 已先行推送，target_commitish 指向本提交）"
 NOTES_FILE="$WS_ROOT/target/tmp/release-notes-$NEW.json"
