@@ -5,6 +5,7 @@
 //! 一切经各域 `api.rs` 门面调 `ApiClient::request`。本文件是 hermitix-net
 //! 对外的唯一 HTTP 出口。
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -60,7 +61,10 @@ pub struct RequestOpts {
     pub query: Vec<(String, String)>,
     /// 裸字节体（Content-Type 由调用方给，如 `application/octet-stream`）：
     /// 上传链路用。与 JSON `body` 互斥——同给时 **raw 优先**（send_once 分支序）。
+    /// `RawBody::File` 为流式体（P1-2 大文件上传禁整读），配 `raw_progress` 上报。
     pub raw_body: Option<RawBody>,
+    /// 流式体进度回调（Bytes 体忽略；File 体按已送字节/总字节上报）。
+    pub raw_progress: Option<RawProgress>,
     pub auth: AuthMode,
     pub idempotency_key: Option<String>,
     /// true=流式：禁 total 超时、跳过信封解析，返回原始 `Response`。
@@ -70,11 +74,69 @@ pub struct RequestOpts {
 
 /// 裸字节请求体（04 §2.1 逐端点例外=VISION-05 裸字节同构；media upload
 /// 03/04 实测 query 传参 + raw octet-stream body，**非 multipart**）。
+///
+/// P1-2 内存治理（07 §3.3 整读峰值）：`File` 变体为大文件上传提供**流式体**
+/// ——发送时分块读文件（`futures_util::stream::unfold` 适配，禁整读进堆）；
+/// 路径可重开，401 单飞重试与整文件重传各自重新打开流，语义安全。
+/// 两变体互斥（同 `raw_body`/`raw_file` builder 槽位）。
 #[derive(Debug, Clone)]
-pub struct RawBody {
-    pub bytes: Vec<u8>,
-    pub content_type: String,
+pub enum RawBody {
+    /// 已缓冲字节体（小 payload / 内存直产数据；重试安全）。
+    Bytes {
+        bytes: Vec<u8>,
+        content_type: String,
+    },
+    /// 文件流式体（路径 + content-type；分块流转发，进度经 `raw_progress` 上报）。
+    File { path: PathBuf, content_type: String },
 }
+
+/// 进度回调装箱（clippy type_complexity 收编第一层）。
+type RawProgressBox = Box<dyn FnMut(u64, u64) + Send>;
+
+/// 进度回调装箱槽（`Arc<Mutex<Box<dyn FnMut>>>`：Clone 安全 + 同步互斥）
+/// ——clippy type_complexity 按项目范式以 pub type alias 收编（拆两层避 `>>>` 歧义）。
+pub type RawProgressSlot = Arc<std::sync::Mutex<RawProgressBox>>;
+
+/// 流式体进度回调槽（P1-2；`RawBody::Bytes` 体忽略——本槽无帧）。
+///
+/// Clone 安全：`Arc<Mutex<Box<dyn FnMut>>>` 装箱，`RequestOpts`（含 raw_file 体）
+/// 可整体克隆，401 重试重发同一槽。回调参数=(已送字节, 总字节；总字节 0=未知)。
+///
+/// 纪律：回调内禁阻塞/禁 await（std Mutex 持锁期间执行，同 `UploadSession`
+/// 会话表口径）；进度帧由流分块消费驱动，401 重试重发会从 0 重新上报。
+#[derive(Clone)]
+pub struct RawProgress {
+    inner: Option<RawProgressSlot>,
+}
+
+impl std::fmt::Debug for RawProgress {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self.inner.is_some() {
+            true => "RawProgress(Some)",
+            false => "RawProgress(None)",
+        })
+    }
+}
+
+impl RawProgress {
+    fn new<F: FnMut(u64, u64) + Send + 'static>(f: F) -> Self {
+        RawProgress {
+            inner: Some(Arc::new(std::sync::Mutex::new(Box::new(f)))),
+        }
+    }
+
+    /// 上报一帧（无槽=空操作）。
+    pub fn report(&self, done: u64, total: u64) {
+        if let Some(slot) = &self.inner {
+            let mut cb = slot.lock().unwrap_or_else(|p| p.into_inner());
+            cb(done, total);
+        }
+    }
+}
+
+/// 流式体分块大小（64KB）：进度帧粒度 + 单块堆占用；大文件上传峰值 = 本值。
+/// 契约无关的内部容量常量（同域 RETRY_BASE_MS 等口径，非用户可配阈值）。
+pub const RAW_STREAM_CHUNK_BYTES: usize = 64 * 1024;
 
 impl RequestOpts {
     pub fn new(method: Method, path: impl Into<String>, queue: Queue) -> Self {
@@ -84,6 +146,7 @@ impl RequestOpts {
             body: None,
             query: Vec::new(),
             raw_body: None,
+            raw_progress: None,
             auth: AuthMode::Bearer,
             idempotency_key: None,
             stream: false,
@@ -104,10 +167,26 @@ impl RequestOpts {
 
     /// 裸字节体（与 JSON body 互斥；同给时 raw 优先）。
     pub fn raw_body(mut self, bytes: Vec<u8>, content_type: impl Into<String>) -> Self {
-        self.raw_body = Some(RawBody {
+        self.raw_body = Some(RawBody::Bytes {
             bytes,
             content_type: content_type.into(),
         });
+        self
+    }
+
+    /// 文件流式体（P1-2 大文件上传：分块流转发禁整读堆；路径可重开，
+    /// 401 重试与整文件重传安全——见 `ApiClient::send_once` 文件分支）。
+    pub fn raw_file(mut self, path: impl Into<PathBuf>, content_type: impl Into<String>) -> Self {
+        self.raw_body = Some(RawBody::File {
+            path: path.into(),
+            content_type: content_type.into(),
+        });
+        self
+    }
+
+    /// 流式体进度回调（Bytes 体忽略；File 体按已送字节上报）。
+    pub fn raw_progress<F: FnMut(u64, u64) + Send + 'static>(mut self, f: F) -> Self {
+        self.raw_progress = Some(RawProgress::new(f));
         self
     }
 
@@ -232,13 +311,75 @@ impl ApiClient {
         let url = self.build_url(opts).await?;
         let mut req = self.http.request(opts.method.clone(), url);
         req = self.inject_auth(req, opts).await;
-        if let Some(raw) = &opts.raw_body {
+        match &opts.raw_body {
             // raw 优先：裸字节体走显式 Content-Type，不经 serde_json 序列化。
-            req = req
-                .header(reqwest::header::CONTENT_TYPE, raw.content_type.as_str())
-                .body(raw.bytes.clone());
-        } else if let Some(body) = &opts.body {
-            req = req.json(body);
+            Some(RawBody::Bytes {
+                bytes,
+                content_type,
+            }) => {
+                req = req
+                    .header(reqwest::header::CONTENT_TYPE, content_type.as_str())
+                    .body(bytes.clone());
+            }
+            // P1-2 文件流式体：分块读文件转发（禁整读进堆）；打开失败=本地
+            // 文件不可读（Validation 不重试——重开同一路径无意义，同旧
+            // upload.rs read 失败的本地失败语义）；总字节取 metadata，取不到记 0。
+            Some(RawBody::File { path, content_type }) => {
+                use tokio::io::AsyncReadExt;
+                let (file, total) = match tokio::fs::File::open(path).await {
+                    Ok(f) => {
+                        let total = f.metadata().await.map(|m| m.len()).unwrap_or(0);
+                        (f, total)
+                    }
+                    // §9 纪律：文案不带 file_path（io::Error Display 本就不含路径）。
+                    Err(e) => {
+                        return Err(NetError::Validation(format!("本地文件不可读: {e}")));
+                    }
+                };
+                let progress = opts.raw_progress.clone();
+                let state = (
+                    file,
+                    vec![0u8; RAW_STREAM_CHUNK_BYTES],
+                    0u64,
+                    total,
+                    progress,
+                    false,
+                );
+                let stream = futures_util::stream::unfold(
+                    state,
+                    |(mut file, mut buf, mut done, total, progress, mut errored)| async move {
+                        if errored {
+                            return None;
+                        }
+                        match file.read(&mut buf).await {
+                            Ok(0) => None,
+                            Ok(n) => {
+                                done += n as u64;
+                                if let Some(sink) = &progress {
+                                    sink.report(done, total);
+                                }
+                                let chunk = buf[..n].to_vec();
+                                Some((Ok(chunk), (file, buf, done, total, progress, errored)))
+                            }
+                            Err(e) => {
+                                // 出错的流自终止：Err 仅产一帧，后续轮询回 None
+                                // （http_body 错误后不应再被拉取，双保险）。
+                                errored = true;
+                                Some((Err(e), (file, buf, done, total, progress, errored)))
+                            }
+                        }
+                    },
+                );
+                req = req
+                    .header(reqwest::header::CONTENT_TYPE, content_type.as_str())
+                    .body(reqwest::Body::wrap_stream(stream));
+            }
+            None => {
+                // raw 与 JSON body 互斥（同给时 raw 已在上两分支生效，本分支不触 body）。
+                if let Some(body) = &opts.body {
+                    req = req.json(body);
+                }
+            }
         }
         if let Some(key) = &opts.idempotency_key {
             req = req.header("Idempotency-Key", key);
@@ -595,13 +736,44 @@ mod tests {
         assert_eq!(opts.query[0].0, "object_key");
         assert_eq!(opts.query[0].1, "media/space in name.mp4");
         let raw = opts.raw_body.as_ref().expect("raw body 应已设置");
-        assert_eq!(raw.content_type, "application/octet-stream");
-        assert_eq!(raw.bytes, vec![1, 2, 3]);
+        match raw {
+            RawBody::Bytes {
+                bytes,
+                content_type,
+            } => {
+                assert_eq!(bytes, &vec![1u8, 2, 3]);
+                assert_eq!(content_type, "application/octet-stream");
+            }
+            RawBody::File { .. } => panic!("raw_body builder 应产 Bytes 变体"),
+        }
+        assert!(opts.raw_progress.is_none(), "Bytes 体不配进度槽");
         // 与 JSON body 互斥由 send_once 分支序保证（raw 优先）；builder 层不拦截同置。
         let both = RequestOpts::new(Method::POST, "/api/media/upload", Queue::Background)
             .body(serde_json::json!({"unused": true}))
             .raw_body(vec![9], "text/plain");
         assert!(both.raw_body.is_some() && both.body.is_some());
+    }
+
+    /// P1-2 builder 形态：raw_file 产 File 变体 + raw_progress 独立挂槽；
+    /// 文件路径/类型与回调槽解耦（Bytes 体无槽也合法）。
+    #[test]
+    fn raw_file_builder_and_progress_slot_shape() {
+        let opts = RequestOpts::new(Method::POST, "/api/vision/upload", Queue::Background)
+            .query("filename", "holiday.jpg")
+            .raw_file("D:/photos/holiday.jpg", "application/octet-stream")
+            .raw_progress(|_done: u64, _total: u64| {});
+        assert_eq!(opts.query.len(), 1);
+        match opts.raw_body.as_ref().expect("raw body 应已设置") {
+            RawBody::Bytes { .. } => panic!("raw_file builder 应产 File 变体"),
+            RawBody::File { path, content_type } => {
+                assert_eq!(path, &PathBuf::from("D:/photos/holiday.jpg"));
+                assert_eq!(content_type, "application/octet-stream");
+            }
+        }
+        assert!(opts.raw_progress.is_some(), "File 体可配进度槽");
+        // Clone 安全（RequestOpts 整体克隆：Arc 槽共享，401 重试复用同一回调）。
+        let cloned = opts.clone();
+        assert!(cloned.raw_body.is_some() && cloned.raw_progress.is_some());
     }
 
     #[tokio::test]

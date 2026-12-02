@@ -24,7 +24,9 @@ pub mod ws;
 //   download.rs（全域唯一下载引擎）、discovery.rs（mDNS+TCP 兜底）、
 //   ws.rs（/ws/sync）、capability.rs（能力协商）。
 
-pub use client::{envelope_for_path, ApiClient, AuthMode, Envelope, RequestOpts};
+pub use client::{
+    envelope_for_path, ApiClient, AuthMode, Envelope, RawBody, RawProgress, RequestOpts,
+};
 pub use error::NetError;
 pub use limiter::{DomainLimiter, Queue};
 pub use token_store::{TokenSnapshot, TokenStore, UserInfo};

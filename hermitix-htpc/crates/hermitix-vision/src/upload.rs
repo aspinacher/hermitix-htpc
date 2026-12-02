@@ -53,7 +53,7 @@ pub const UPLOAD_EXT_WHITELIST: [&str; 9] = [
     "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff",
 ];
 
-/// 退避重试：指数基址（毫秒；第 1 次重试等待）。
+/// 退避重试：基址（毫秒；第 1 次重试等待）。
 pub const RETRY_BASE_MS: u64 = 1_000;
 /// 退避重试：单次等待上限（毫秒；基址×2³，第 4 次重试即封顶——与最大 5 次尝试匹配）。
 pub const RETRY_MAX_MS: u64 = 8_000;
@@ -61,8 +61,6 @@ pub const RETRY_MAX_MS: u64 = 8_000;
 pub const MAX_UPLOAD_ATTEMPTS: u32 = 5;
 /// 429 Retry-After 秒数采纳上限（服务端指令优先，但防异常大值挂死队列）。
 pub const MAX_RETRY_AFTER_SECS: u64 = 300;
-/// 读文件分块（64KB）：进度回调粒度，禁整读无进度形态。
-pub const READ_CHUNK_BYTES: usize = 64 * 1024;
 /// 崩溃恢复扫描条数上限（按 created_at 升序，防一次扫全表）。
 pub const RECOVER_SCAN_LIMIT: i64 = 100;
 
@@ -281,31 +279,9 @@ pub async fn sleep_before_retry(err: &VisionError, attempt: u32) -> bool {
     }
 }
 
-/// 读文件并按 64KB 分块回调本地进度（已读字节/总字节；总字节取 metadata，取不到记 0）。
-pub async fn read_file_with_progress(
-    path: &Path,
-    mut on_progress: impl FnMut(u64, u64),
-) -> Result<Vec<u8>, std::io::Error> {
-    use tokio::io::AsyncReadExt;
-    let mut f = tokio::fs::File::open(path).await?;
-    let total = f.metadata().await.map(|m| m.len()).unwrap_or(0);
-    let mut out: Vec<u8> = Vec::new();
-    let mut chunk = vec![0u8; READ_CHUNK_BYTES];
-    loop {
-        let n = f.read(&mut chunk).await?;
-        if n == 0 {
-            break;
-        }
-        out.extend_from_slice(&chunk[..n]);
-        on_progress(out.len() as u64, total);
-    }
-    if out.is_empty() {
-        on_progress(0, total);
-    }
-    Ok(out)
-}
-
-/// 上传进度（已读字节/总字节本地计算；attempt 从 1 起）。
+/// 上传进度（已送字节/总字节由文件流分块消费驱动上报；attempt 从 1 起）。
+/// P1-2 口径：进度帧在**发送中**产生（网络态），非旧整读版的读文件态——
+/// 总字节取 metadata，取不到记 0；401 重试重发会从 0 重新上报。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UploadProgress {
     pub id: String,
@@ -343,15 +319,16 @@ async fn fail_local(pool: &SqlitePool, id: &str, msg: &str) -> UploadOutcome {
     UploadOutcome::Failed(String::from(msg))
 }
 
-/// 执行一次完整上传（本地预检→读文件(进度)→uploading→raw POST→终态迁移）；
-/// 可重试错误按退避睡眠后整文件重传（服务端无 Range 断点端点，sha256 幂等兜底）；
+/// 执行一次完整上传（本地预检→uploading→文件流式 raw POST→终态迁移）；
+/// 可重试错误按退避睡眠后整文件重传（服务端无 Range 断点端点，sha256 幂等兜底；
+/// 重传=重开文件分块流，进度从 0 重新上报）；
 /// 控制通道每轮循环顶部检查（暂停/取消及时生效）；done 即出队（canceled 留待恢复清扫）。
 pub async fn run_upload(
     client: &VisionClient,
     pool: &SqlitePool,
     task: &UploadTask,
     control: &watch::Receiver<RunnerControl>,
-    mut on_progress: impl FnMut(UploadProgress),
+    on_progress: impl FnMut(UploadProgress) + Send + 'static,
 ) -> UploadOutcome {
     // D19：本地 attempt 从 task.attempts 起步（db attempts 延续进本轮预算）——
     // 恢复的 task 若历史尝试已累计≥MAX_UPLOAD_ATTEMPTS（跨进程重启后恢复的 failed 行），
@@ -360,6 +337,9 @@ pub async fn run_upload(
     // 预算耗尽的任务恢复后仍会发一次上传（瞬时故障给最后一次机会），失败即终态。
     let mut attempt: u32 = task.attempts;
     let mut in_flight = false;
+    // 进度回调装箱（Arc<Mutex>）：'static 流式体回调槽可跨重试迭代克隆
+    // （net `RawProgress` 同款范式；锁内仅做 UI 通知，禁阻塞）。
+    let progress_hook = std::sync::Arc::new(std::sync::Mutex::new(on_progress));
     loop {
         match *control.borrow() {
             RunnerControl::Pause => {
@@ -385,7 +365,8 @@ pub async fn run_upload(
         }
 
         attempt += 1;
-        // 体积/扩展名本地先行预检（size_hint 取自 metadata，省 50MB 白读）。
+        // 体积/扩展名本地先行预检（size_hint 取自 metadata，省 50MB 白读；
+        // 空文件在 metadata 可得时即本地拒，服务端 422 同语义）。
         let size_hint = tokio::fs::metadata(&task.file_path)
             .await
             .ok()
@@ -393,43 +374,37 @@ pub async fn run_upload(
         if let Some(rej) = local_precheck(&task.filename, size_hint) {
             return fail_local(pool, &task.id, &rej.to_string()).await;
         }
-        // 读文件（进度=已读字节/总字节本地计算）。
-        let bytes = match read_file_with_progress(&task.file_path, |done, total| {
-            on_progress(UploadProgress {
-                id: task.id.clone(),
-                bytes_done: done,
-                bytes_total: total,
-                attempt,
-            });
-        })
-        .await
-        {
-            Ok(b) => b,
-            Err(e) => return fail_local(pool, &task.id, &format!("本地文件不可读: {e}")).await,
-        };
-        // 空文件本地拒（服务端 422 同语义，省一次往返）。
-        if bytes.is_empty() {
-            return fail_local(pool, &task.id, &LocalReject::EmptyFile.to_string()).await;
-        }
         let _ =
             uploads::transition_upload(pool, &task.id, UploadStatus::Uploading.as_db_str()).await;
         in_flight = true;
         // 契约：raw octet-stream + query filename（必填）/galleryId?，非 multipart。
+        // P1-2：文件流式体（net RawBody::File 分块转发，禁整读进堆）——
+        // 进度帧=已送字节（发送态，网络驱动）；文件不可读由 net send_once
+        // 落 NetError::Validation → 本层同本地失败语义（不可重试）。
         let mut params: Vec<(&str, &str)> = Vec::with_capacity(2);
         params.push(("filename", task.filename.as_str()));
         if let Some(gid) = &task.gallery_id {
             params.push(("galleryId", gid.as_str()));
         }
-        match client
-            .post_raw_query::<PhotoDto>(
-                "/api/vision/upload",
-                &params,
-                bytes,
-                "application/octet-stream",
-                Queue::Background,
-            )
-            .await
-        {
+        let progress_id = task.id.clone();
+        let hook = std::sync::Arc::clone(&progress_hook);
+        let send = client.post_file_query::<PhotoDto>(
+            "/api/vision/upload",
+            &params,
+            &task.file_path,
+            "application/octet-stream",
+            Queue::Background,
+            move |done, total| {
+                let mut cb = hook.lock().unwrap_or_else(|p| p.into_inner());
+                cb(UploadProgress {
+                    id: progress_id.clone(),
+                    bytes_done: done,
+                    bytes_total: total,
+                    attempt,
+                });
+            },
+        );
+        match send.await {
             Ok(photo) => {
                 let _ = uploads::transition_upload(pool, &task.id, UploadStatus::Done.as_db_str())
                     .await;
@@ -448,7 +423,8 @@ pub async fn run_upload(
                     .await;
                     return UploadOutcome::Failed(msg);
                 }
-                // 退避（429 优先 Retry-After；否则指数+抖动）后整文件重传。
+                // 退避（429 优先 Retry-After；否则指数+抖动）后整文件重传
+                // （流式体重开文件重新分块，进度从 0 重新上报）。
                 let _ = sleep_before_retry(&e, attempt).await;
             }
         }
@@ -866,31 +842,9 @@ mod tests {
         }
     }
 
-    /// 读文件进度：64KB 分块帧、总字节取自 metadata、末尾帧=读完、空文件 0/0 回调。
-    #[tokio::test]
-    async fn read_file_with_progress_reports_local_bytes() {
-        let dir = tmp_dir("read").await;
-        let file = dir.join("a.jpg");
-        tokio::fs::write(&file, vec![7u8; 200_000]).await.unwrap();
-        let mut seen: Vec<(u64, u64)> = Vec::new();
-        let bytes = read_file_with_progress(&file, |done, total| seen.push((done, total)))
-            .await
-            .unwrap();
-        assert_eq!(bytes.len(), 200_000);
-        let total = seen.iter().map(|(_, t)| *t).max().unwrap();
-        assert_eq!(total, 200_000, "总字节取自 metadata");
-        assert_eq!(seen.last().copied(), Some((200_000, 200_000)), "末帧=读完");
-        assert!(seen.len() >= 4, "64KB 分块：200KB ≈ 4 帧");
-        let empty = dir.join("empty.jpg");
-        tokio::fs::write(&empty, Vec::new()).await.unwrap();
-        let mut seen_empty = Vec::new();
-        let out = read_file_with_progress(&empty, |d, t| seen_empty.push((d, t)))
-            .await
-            .unwrap();
-        assert!(out.is_empty());
-        assert_eq!(seen_empty, vec![(0, 0)], "空文件也有终帧");
-        let _ = tokio::fs::remove_dir_all(&dir).await;
-    }
+    // 注：读文件进度测试已随流式化删除（P1-2，run_upload 不再整读文件，
+    // 进度=发送态）；覆盖见 `run_upload_streams_file_body_and_reports_progress`
+    // 与 net 层 `file_raw_body_streams_chunks_and_reports_progress`（双口径）。
 
     /// 入队持久化：queued 行 + photo_ref=None + 会话登记（路径/图库恢复解析源）。
     #[tokio::test]
@@ -941,8 +895,12 @@ mod tests {
         let task = UploadTask::new(file.clone(), None);
         enqueue_upload_task(&pool, &task, &session).await.unwrap();
         let (_tx, rx) = watch::channel(RunnerControl::Run);
-        let mut progresses: Vec<UploadProgress> = Vec::new();
-        let outcome = run_upload(&client, &pool, &task, &rx, |p| progresses.push(p)).await;
+        let progresses = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = std::sync::Arc::clone(&progresses);
+        let outcome = run_upload(&client, &pool, &task, &rx, move |p| {
+            sink.lock().unwrap().push(p)
+        })
+        .await;
         assert_eq!(
             outcome,
             UploadOutcome::Failed(String::from("不支持的图片扩展名: txt"))
@@ -954,7 +912,10 @@ mod tests {
         assert_eq!(row.status, "failed", "本地预检拒→failed 终态");
         assert_eq!(row.attempts, 1, "mark_attempt 登记一次");
         assert_eq!(row.last_error.as_deref(), Some("不支持的图片扩展名: txt"));
-        assert!(progresses.is_empty(), "预检在读文件前拒，无进度帧");
+        assert!(
+            progresses.lock().unwrap().is_empty(),
+            "预检在读文件前拒，无进度帧"
+        );
         let _ = tokio::fs::remove_dir_all(&dir).await;
     }
 
@@ -1177,6 +1138,76 @@ mod tests {
             "仅再记 1 次（无重试往返：attempt 从 task.attempts 起步即 ≥MAX）"
         );
         m.assert_async().await;
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    /// P1-2 流式上传端到端：文件经 net `RawBody::File` 分块流转发（禁整读进堆），
+    /// mockito 收完整字节 + content-type 头；进度帧=已送字节/总字节（末帧=读完、
+    /// 单调不减、200KB/64KB=4 帧、attempt=1）；done → db 行出队清、回 Photo 实体。
+    #[tokio::test]
+    async fn run_upload_streams_file_body_and_reports_progress() {
+        let pool = pool().await;
+        let session = UploadSession::new();
+        let payload = vec![7u8; 200_000];
+        let mut server = mockito::Server::new_async().await;
+        let m = server
+            .mock("POST", "/api/vision/upload")
+            .match_query(mockito::Matcher::Any)
+            .match_header("content-type", "application/octet-stream")
+            .match_body(payload.clone())
+            .with_status(200)
+            .with_header("content-type", "application/json")
+            .with_body(
+                r#"{"code":"ok","message":"","traceId":"t_u","data":{"id":"p_stream","format":"jpg"}}"#,
+            )
+            .create_async()
+            .await;
+        let client = VisionClient::connect(server.url().as_str())
+            .await
+            .expect("client");
+        // Host 信封 Bearer（user 信息非上传链路必需，传 None）。
+        client
+            .tokens()
+            .apply(String::from("at-test"), None, 3600, None)
+            .await;
+        let dir = tmp_dir("stream").await;
+        let file = dir.join("big.jpg");
+        tokio::fs::write(&file, &payload).await.unwrap();
+        let task = UploadTask::new(file.clone(), None);
+        enqueue_upload_task(&pool, &task, &session).await.unwrap();
+        let (_tx, rx) = watch::channel(RunnerControl::Run);
+        let progress = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = std::sync::Arc::clone(&progress);
+        let outcome = run_upload(&client, &pool, &task, &rx, move |p| {
+            sink.lock().unwrap().push(p);
+        })
+        .await;
+        match outcome {
+            UploadOutcome::Done(photo) => assert_eq!(photo.id, "p_stream"),
+            other => panic!("应 Done，实为 {other:?}"),
+        }
+        m.assert_async().await;
+        assert!(
+            uploads::get_upload(&pool, &task.id)
+                .await
+                .unwrap()
+                .is_none(),
+            "done 即出队"
+        );
+        {
+            let frames = progress.lock().unwrap();
+            assert_eq!(frames.len(), 4, "200KB/64KB=4 帧（末帧 4096 不齐）");
+            let last = frames.last().expect("应有帧");
+            assert_eq!(last.bytes_done, 200_000, "末帧=读完");
+            assert_eq!(last.bytes_total, 200_000, "总字节取自 metadata");
+            assert!(frames.iter().all(|p| p.attempt == 1), "attempt 从 1 起");
+            assert!(
+                frames
+                    .windows(2)
+                    .all(|w| w[0].bytes_done <= w[1].bytes_done),
+                "进度帧单调不减: {frames:?}"
+            );
+        }
         let _ = tokio::fs::remove_dir_all(&dir).await;
     }
 }

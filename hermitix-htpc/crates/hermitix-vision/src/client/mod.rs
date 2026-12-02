@@ -40,6 +40,7 @@
 pub mod auth;
 pub mod discovery;
 
+use std::path::Path;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -178,25 +179,28 @@ fn put_json_opts<B: Serialize>(
 }
 
 /// POST 裸字节体选项（上传链路：文件字节 + content_type，query 传参另见
-/// `post_raw_query`；契约=盘点 §3 upload 行）。
+/// `post_file_query`；契约=盘点 §3 upload 行）。
 fn post_raw_opts(path: &str, bytes: Vec<u8>, content_type: &str, queue: Queue) -> RequestOpts {
     verb_opts("POST", path, queue).raw_body(bytes, content_type)
 }
 
-/// POST 裸字节体 + query 选项（filename/galleryId 走 query，body 为文件裸字节；
-/// 契约=盘点 §3 upload 行：raw octet-stream + query filename，非 multipart）。
-fn post_raw_query_opts(
+/// POST 文件流式体 + query 选项（filename/galleryId 走 query，body 为文件
+/// 分块流；契约=盘点 §3 upload 行：raw octet-stream + query filename，非 multipart）。
+/// P1-2 大文件上传禁整读堆：体经 net `RawBody::File` 分块流转发，
+/// progress=(已送字节, 总字节) 由流消费驱动上报（UI 上传进度帧）。
+fn post_file_query_opts(
     path: &str,
     params: &[(&str, &str)],
-    bytes: Vec<u8>,
+    file: &Path,
     content_type: &str,
     queue: Queue,
+    progress: impl FnMut(u64, u64) + Send + 'static,
 ) -> RequestOpts {
     let mut opts = verb_opts("POST", path, queue);
     for &(key, value) in params {
         opts = opts.query(key, value);
     }
-    opts.raw_body(bytes, content_type)
+    opts.raw_file(file, content_type).raw_progress(progress)
 }
 
 /// DELETE 选项（有无响应体由服务端端点决定，见 `delete_req` 双形态注释）。
@@ -205,7 +209,7 @@ fn delete_opts(path: &str, queue: Queue) -> RequestOpts {
 }
 
 /// DELETE + query 选项（gallery DELETE 的 `deleteFiles` 走 query，见 `delete_req_query`；
-/// url crate `query_pairs_mut().append_pair` 自动编码，同 post_raw_query_opts 范式）。
+/// url crate `query_pairs_mut().append_pair` 自动编码，同 post_file_query_opts 范式）。
 fn delete_req_query_opts(path: &str, params: &[(&str, &str)], queue: Queue) -> RequestOpts {
     let mut opts = verb_opts("DELETE", path, queue);
     for &(key, value) in params {
@@ -320,7 +324,7 @@ impl VisionClient {
     }
 
     /// POST 裸字节体（上传链路：文件字节 + content_type，query 传参另见
-    /// `post_raw_query`；契约=盘点 §3 upload 行）。
+    /// `post_file_query`；契约=盘点 §3 upload 行）。
     pub async fn post_raw<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
@@ -336,25 +340,29 @@ impl VisionClient {
         serde_json::from_value(data).map_err(decode_err)
     }
 
-    /// POST 裸字节体 + query 传参（filename/galleryId → query，body 为文件裸字节；
+    /// POST 文件流式体 + query 传参（filename/galleryId → query，body 为文件分块流；
     /// 契约=盘点 §3 upload 行：raw octet-stream + query filename（必填）/galleryId?，
     /// 非 multipart；上限 50MB、sha256 同图库幂等去重；回 Photo 实体 200）。
-    pub async fn post_raw_query<T: serde::de::DeserializeOwned>(
+    /// P1-2 内存治理：体禁整读进堆（net `RawBody::File` 分块流转发），
+    /// progress=(已送字节, 总字节) 由流消费驱动上报。
+    pub async fn post_file_query<T: serde::de::DeserializeOwned>(
         &self,
         path: &str,
         params: &[(&str, &str)],
-        bytes: Vec<u8>,
+        file: &Path,
         content_type: &str,
         queue: Queue,
+        progress: impl FnMut(u64, u64) + Send + 'static,
     ) -> Result<T, VisionError> {
         let data = self
             .api
-            .request(post_raw_query_opts(
+            .request(post_file_query_opts(
                 path,
                 params,
-                bytes,
+                file,
                 content_type,
                 queue,
+                progress,
             ))
             .await
             .map_err(net_to_vision)?;
@@ -645,25 +653,38 @@ mod tests {
         assert_eq!(o.method.as_str(), "POST");
         assert_eq!(o.queue, Queue::Background);
         let raw = o.raw_body.as_ref().expect("raw body 应已设置");
-        assert_eq!(raw.bytes, vec![1, 2, 3]);
-        assert_eq!(raw.content_type, "application/octet-stream");
+        match raw {
+            hermitix_net::RawBody::Bytes {
+                bytes,
+                content_type,
+            } => {
+                assert_eq!(bytes, &vec![1u8, 2, 3]);
+                assert_eq!(content_type, "application/octet-stream");
+            }
+            hermitix_net::RawBody::File { .. } => panic!("post_raw 应产 Bytes 变体"),
+        }
         assert!(o.body.is_none(), "raw 场景无 JSON body");
 
-        // 盘点 §3 upload 行：filename/galleryId 走 query + 裸字节 body（非 multipart）
-        let o = post_raw_query_opts(
+        // 盘点 §3 upload 行：filename/galleryId 走 query + 文件流式体（非 multipart）
+        let o = post_file_query_opts(
             "/api/vision/upload",
             &[("filename", " holiday a b.jpg "), ("galleryId", "g_1")],
-            vec![9],
+            Path::new("D:/photos/holiday.jpg"),
             "application/octet-stream",
             Queue::Background,
+            |_done: u64, _total: u64| {},
         );
         assert_eq!(o.query.len(), 2);
         assert_eq!(o.query[0].0, "filename");
         assert_eq!(o.query[0].1, " holiday a b.jpg ", "值原样保留（未预编码）");
-        assert_eq!(
-            o.raw_body.as_ref().map(|r| r.bytes.as_slice()),
-            Some(vec![9u8].as_slice())
-        );
+        match o.raw_body.as_ref().expect("raw body 应已设置") {
+            hermitix_net::RawBody::Bytes { .. } => panic!("post_file_query 应产 File 变体"),
+            hermitix_net::RawBody::File { path, content_type } => {
+                assert_eq!(path, Path::new("D:/photos/holiday.jpg"));
+                assert_eq!(content_type, "application/octet-stream");
+            }
+        }
+        assert!(o.raw_progress.is_some(), "File 体挂进度回调槽");
 
         let o = delete_opts("/api/vision/albums/{id}", Queue::Interactive);
         assert_eq!(o.method.as_str(), "DELETE");

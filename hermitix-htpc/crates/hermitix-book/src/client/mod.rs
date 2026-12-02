@@ -671,8 +671,16 @@ mod tests {
             ]
         );
         let raw = o.raw_body.as_ref().expect("upload 必须带裸字节体");
-        assert_eq!(raw.bytes, vec![0x50, 0x4b, 0x03, 0x04]);
-        assert_eq!(raw.content_type, "application/octet-stream");
+        match raw {
+            hermitix_net::RawBody::Bytes {
+                bytes,
+                content_type,
+            } => {
+                assert_eq!(bytes, &vec![0x50, 0x4b, 0x03, 0x04]);
+                assert_eq!(content_type, "application/octet-stream");
+            }
+            hermitix_net::RawBody::File { .. } => panic!("book 上传当前产 Bytes 变体"),
+        }
         assert!(o.body.is_none(), "raw 与 JSON body 互斥（同给时 raw 优先）");
 
         // 盘点 §3 progress PUT 行：JSON 体 {position,percent}

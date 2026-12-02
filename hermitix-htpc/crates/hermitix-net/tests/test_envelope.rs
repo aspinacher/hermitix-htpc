@@ -481,6 +481,83 @@ async fn media_upload_sends_query_and_octet_stream() {
     m.assert_async().await;
 }
 
+/// P1-2 流式文件体：raw_file 路径分块流转发（禁整读堆），mockito 收完整字节 +
+/// content-type 头；raw_progress 按已送字节/总字节逐帧上报（末帧=读完，单调不减，
+/// 64KB 分块 ≈ 200KB 至少 4 帧）。峰值堆 = 单块 64KB（200KB 文件不进堆）。
+#[tokio::test]
+async fn file_raw_body_streams_chunks_and_reports_progress() {
+    let dir = tempfile::tempdir_in(hermitix_core::tmp::dir()).expect("tempdir");
+    let file = dir.path().join("big.bin");
+    // 200KB 跨 4 个 64KB 分块（末块 4096 不齐），非零内容可查串帧。
+    let payload = vec![7u8; 200_000];
+    std::fs::write(&file, &payload).expect("写测试文件");
+    let mut server = mockito::Server::new_async().await;
+    let m = server
+        .mock("POST", "/api/vision/upload")
+        .match_query(mockito::Matcher::Any)
+        .match_header("content-type", "application/octet-stream")
+        .match_body(payload.clone())
+        .with_status(200)
+        .with_header("content-type", "application/json")
+        .with_body(r#"{"code":"ok","message":"","traceId":"t_s","data":{"id":"p_s"}}"#)
+        .create_async()
+        .await;
+
+    let frames = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = Arc::clone(&frames);
+    let tokens = Arc::new(TokenStore::new());
+    let client = make_client(&server.url(), tokens).await;
+    let data = client
+        .request(
+            RequestOpts::new(Method::POST, "/api/vision/upload", Queue::Background)
+                .query("filename", "big.bin")
+                .raw_file(&file, "application/octet-stream")
+                .raw_progress(move |done: u64, total: u64| {
+                    sink.lock().unwrap().push((done, total));
+                }),
+        )
+        .await
+        .expect("流式文件上传应成功并解析信封");
+    assert_eq!(data["id"], "p_s");
+    m.assert_async().await;
+
+    let frames = frames.lock().unwrap();
+    assert_eq!(frames.len(), 4, "200KB/64KB = 4 帧（末帧 4096 不齐）");
+    assert_eq!(
+        frames.last().copied(),
+        Some((200_000, 200_000)),
+        "末帧=读完，总字节取自 metadata"
+    );
+    assert!(
+        frames.windows(2).all(|w| w[0].0 <= w[1].0),
+        "进度帧单调不减: {frames:?}"
+    );
+}
+
+/// P1-2 红链对：流式体打开失败（文件不存在）= 本地文件不可读 →
+/// Validation（不可重试，同旧 read 失败的本地失败语义；§9 文案不带路径）。
+#[tokio::test]
+async fn file_raw_body_unreadable_maps_validation() {
+    let tokens = Arc::new(TokenStore::new());
+    let client = make_client("http://127.0.0.1:9", tokens).await;
+    let e = client
+        .request(
+            RequestOpts::new(Method::POST, "/api/vision/upload", Queue::Background).raw_file(
+                "Z:/definitely-not-exist/ghost.jpg",
+                "application/octet-stream",
+            ),
+        )
+        .await
+        .expect_err("不存在的文件应失败");
+    match e {
+        NetError::Validation(msg) => {
+            assert!(msg.contains("本地文件不可读"), "语义文案: {msg}");
+            assert!(!msg.contains("ghost.jpg"), "§9：文案不带路径: {msg}");
+        }
+        other => panic!("应落 Validation，实为 {other:?}"),
+    }
+}
+
 #[tokio::test]
 async fn presign_put_success_and_forbidden() {
     let mut server = mockito::Server::new_async().await;

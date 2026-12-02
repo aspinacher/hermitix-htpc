@@ -572,8 +572,16 @@ mod tests {
         assert_eq!(o.method.as_str(), "POST");
         assert_eq!(o.queue, Queue::Background);
         let raw = o.raw_body.as_ref().expect("raw body 应已设置");
-        assert_eq!(raw.bytes, vec![1, 2, 3]);
-        assert_eq!(raw.content_type, "application/octet-stream");
+        match raw {
+            hermitix_net::RawBody::Bytes {
+                bytes,
+                content_type,
+            } => {
+                assert_eq!(bytes, &vec![1u8, 2, 3]);
+                assert_eq!(content_type, "application/octet-stream");
+            }
+            hermitix_net::RawBody::File { .. } => panic!("post_raw_opts 应产 Bytes 变体"),
+        }
         assert!(o.body.is_none(), "raw 场景无 JSON body");
 
         // MEDIA-22：object_key/title/content_type 走 query + 裸字节 body
@@ -591,10 +599,12 @@ mod tests {
         assert_eq!(o.query.len(), 3);
         assert_eq!(o.query[0].0, "object_key");
         assert_eq!(o.query[0].1, "media/a b.mp4", "值原样保留（未预编码）");
-        assert_eq!(
-            o.raw_body.as_ref().map(|r| r.bytes.as_slice()),
-            Some(vec![9u8].as_slice())
-        );
+        match o.raw_body.as_ref().expect("raw body 应已设置") {
+            hermitix_net::RawBody::Bytes { bytes, .. } => {
+                assert_eq!(bytes, &vec![9u8]);
+            }
+            hermitix_net::RawBody::File { .. } => panic!("post_raw_query_opts 应产 Bytes 变体"),
+        }
 
         let o = delete_opts("/api/categories/{id}", Queue::Interactive);
         assert_eq!(o.method.as_str(), "DELETE");
