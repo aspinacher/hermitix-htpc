@@ -27,6 +27,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use async_channel::Sender;
 use gtk4::gdk;
@@ -587,13 +588,28 @@ pub enum ReaderEvent {
 /// `sender` 回传主循环。
 pub type ReaderRequestFn = Rc<dyn Fn(ReaderRequest, Sender<ReaderEvent>) + 'static>;
 
+/// user_id 实时单元（RT-4 D-RT-14）：`std::sync::Mutex`（非 tokio）——写入方
+/// （app session 桥 tokio 任务）持锁仅做克隆赋值、不在持锁期 await；读取方
+/// 为 GTK 主线程 `try_lock` 快照，同 media 桥会话槽的线程纪律。UI crate 不
+/// 引 tokio 依赖（本类型只用 std）。
+pub type UserIdCell = Arc<Mutex<Option<String>>>;
+
+/// user_id 快照（try_lock 非阻塞；写入方持锁微秒级，读侧永不阻塞主线程）。
+/// 取锁失败（极端竞争）保守按未登录处理——书签 gate 误判为「未登录」只是
+/// 显式反馈，不产生错误写入。
+pub fn current_user_id(cell: &UserIdCell) -> Option<String> {
+    cell.try_lock().ok().and_then(|guard| guard.clone())
+}
+
 /// 阅读器上下文（app 组装层注入；UI 不持有令牌与执行器）。
 #[derive(Clone)]
 pub struct ReaderPageContext {
     /// 全局 font_scale（外观四档 0.9/1.0/1.25/1.5；RT-4 起随设置页变更同步）。
     pub font_scale: f32,
-    /// 当前登录用户 id（书签属主键；None=未登录——书签动作显式禁用并反馈）。
-    pub user_id: Option<String>,
+    /// 当前登录用户 id 实时单元（书签属主键；cell 内 None=未登录——书签动作
+    /// 显式禁用并反馈）。改 cell 而非快照的原因：登录发生在壳层构造之后，
+    /// 构造期快照会永久 None，使 gate 结构性失效（D-RT-14）。
+    pub user_id: UserIdCell,
     /// 退出沉浸（壳层注入：隐藏/关闭阅读器窗；Escape 与工具栏「退出」共用）。
     pub on_exit: Rc<dyn Fn()>,
     pub on_request: ReaderRequestFn,
@@ -1383,7 +1399,7 @@ impl ReaderPage {
     // —— 书签抽屉（本地累积；属主键由上下文携带）——
 
     fn add_bookmark(&self) {
-        if self.context.user_id.is_none() {
+        if current_user_id(&self.context.user_id).is_none() {
             self.hint.set_text("未登录：书签属主不可判定，请先登录");
             return;
         }
@@ -1444,6 +1460,10 @@ impl ReaderPage {
                 self.render_bookmarks();
                 self.render_current_page();
                 self.sync_tts_panel();
+                // 首排补发：开书时视口未布局——Loaded 携空页表（不发明尺寸），
+                // 布局已知后补一次防抖重排回填真页表（FM-BOO-12 位置保持；
+                // 未开书/smoke 注入态 book_id 空时 send_repaginate 内部短路）。
+                self.schedule_repaginate();
             }
             ReaderEvent::LayoutChanged {
                 pages,
@@ -2189,6 +2209,21 @@ mod tests {
             color: None,
             updated_at: None,
         }
+    }
+
+    // ====== user_id cell 族（RT-4 D-RT-14） ======
+
+    #[test]
+    fn current_user_id_reflects_live_cell_writes() {
+        let cell: UserIdCell = Arc::new(Mutex::new(None));
+        // 未登录 gate：None → 书签禁用态（原 is_none() 快照语义）
+        assert_eq!(current_user_id(&cell), None);
+        // 登录成功写（session 桥 login_via_server 路径同形态）
+        *cell.lock().unwrap() = Some("u-42".to_string());
+        assert_eq!(current_user_id(&cell).as_deref(), Some("u-42"));
+        // 登出清空 → gate 回落
+        *cell.lock().unwrap() = None;
+        assert_eq!(current_user_id(&cell), None);
     }
 
     // ====== 主题闭集族 ======

@@ -27,6 +27,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(feature = "lobby")]
+use std::sync::Mutex as StdMutex;
+#[cfg(feature = "lobby")]
 use tokio::sync::Mutex;
 
 use hermitix_core::config::ConfigStore;
@@ -48,6 +50,18 @@ const LOGIN_TIMEOUT: Duration = Duration::from_secs(12);
 #[cfg(feature = "lobby")]
 pub type SessionSlot = Arc<Mutex<Option<Arc<AuthAdapter>>>>;
 
+/// user_id 实时单元（RT-4 D-RT-14）：书签 gate 的属主口径来源。
+///
+/// 为什么不是 `Option<String>` 快照：ReaderPageContext 在壳层构造时定型，而
+/// 登录发生在壳层构造之后——构造快照=永久 None，书签 gate 结构性失效。本 cell
+/// 由登录成功写入、登出清空；GTK 侧 `try_lock` 快照（不阻塞主线程），tokio
+/// 侧 `lock().unwrap()` 短临界区（禁持锁 await——UI crate 不引 tokio，锁型必须
+/// 是 std，跨 crate 同一实例才能满足 `Send + Sync` 收窄约束）。值源=
+/// `AuthAdapter::tokens().user()` 的 `UserInfo.user_id`（TokenStore::apply
+/// 登录回填;空串按未记录处理）。
+#[cfg(feature = "lobby")]
+pub type UserIdCell = Arc<StdMutex<Option<String>>>;
+
 /// 登录桥：持有 tokio runtime（multi_thread：`Handle::spawn` 的任务必须由
 /// runtime worker 线程驱动——current_thread 下无 `block_on` 持锁时 spawned
 /// 任务永不推进（B-2 冒烟实测：登录桥 20s 无结果即此因）；worker 自驱动，
@@ -58,6 +72,8 @@ pub struct LoginBridge {
     store: Rc<RefCell<ConfigStore>>,
     #[cfg(feature = "lobby")]
     session: SessionSlot,
+    #[cfg(feature = "lobby")]
+    user_id: UserIdCell,
 }
 
 impl LoginBridge {
@@ -73,6 +89,7 @@ impl LoginBridge {
                 runtime,
                 store,
                 session: Arc::new(Mutex::new(None)),
+                user_id: Arc::new(StdMutex::new(None)),
             }
         }
         #[cfg(not(feature = "lobby"))]
@@ -89,6 +106,8 @@ impl LoginBridge {
     }
 
     /// 服务端地址快照（批次 C-1：媒体页上下文展示用；与 login_context 同口径）。
+    /// 渠道门同 media 桥（media+lobby）——minimal 渠道无媒体桥，快照口不进。
+    #[cfg(all(feature = "media", feature = "lobby"))]
     pub fn server_url_snapshot(&self) -> Option<String> {
         self.store.borrow().config().server_url.clone()
     }
@@ -109,12 +128,21 @@ impl LoginBridge {
         Arc::clone(&self.session)
     }
 
+    /// user_id 实时单元句柄（RT-4 D-RT-14：ReaderPageContext.user_id 共享，
+    /// 登录成功写/登出清；书签两态 gate 与 reader 桥执行器共用本实例）。
+    /// 渠道门与 reader 桥同（book+lobby）——标准渠道无 book，槽位不进无书渠道。
+    #[cfg(all(feature = "book", feature = "lobby"))]
+    pub fn user_id_handle(&self) -> UserIdCell {
+        Arc::clone(&self.user_id)
+    }
+
     /// 提交执行器（注入 ui/login.rs）：非 GTK 线程执行登录，结果回合 sender。
     #[cfg(feature = "lobby")]
     fn submit_fn(&self) -> Rc<dyn Fn(LoginRequest, async_channel::Sender<LoginOutcome>) + 'static> {
         let store = self.store.clone();
         let handle = self.runtime.handle().clone();
         let session = self.session.clone();
+        let user_id = self.user_id.clone();
         Rc::new(
             move |request: LoginRequest, sender: async_channel::Sender<LoginOutcome>| {
                 // 服务端地址取当前配置快照（设置页改址即时生效）；None=未配置，
@@ -126,8 +154,9 @@ impl LoginBridge {
                     return;
                 };
                 let session = session.clone();
+                let user_id = user_id.clone();
                 handle.spawn(async move {
-                    let outcome = login_via_server(&server_url, &request, &session).await;
+                    let outcome = login_via_server(&server_url, &request, &session, &user_id).await;
                     // 收件方（登录窗）已销毁时静默丢弃：GTK 态由壳层自理。
                     let _ = sender.send(outcome).await;
                 });
@@ -147,16 +176,20 @@ impl LoginBridge {
         )
     }
 
-    /// 登出执行器：本地释放会话（适配器连同令牌库一起 drop）。
+    /// 登出执行器：本地释放会话（适配器连同令牌库一起 drop）+ 清 user_id cell
+    /// （书签 gate 随之回到未登录两态；cell 与 SessionSlot 同生命周期）。
     #[cfg(feature = "lobby")]
     fn logout_fn(&self) -> Rc<dyn Fn() + 'static> {
         let handle = self.runtime.handle().clone();
         let session = self.session.clone();
+        let user_id = self.user_id.clone();
         Rc::new(move || {
             // 登出可重复触发：每次克隆一份入任务（Fn 不得消耗捕获值）。
             let released = session.clone();
+            let cleared = user_id.clone();
             handle.spawn(async move {
                 *released.lock().await = None;
+                *cleared.lock().unwrap() = None;
             });
         })
     }
@@ -168,17 +201,27 @@ impl LoginBridge {
     }
 }
 
-/// 登录执行：构造适配器 → `/api/auth/login` → 成功入会话槽。
+/// 登录执行：构造适配器 → `/api/auth/login` → 成功入会话槽 + 回填 user_id cell。
 /// 401 归因为凭证错误（人读化）；其余错误透传 Display（保诊断信息）。
 #[cfg(feature = "lobby")]
 async fn login_via_server(
     server_url: &str,
     request: &LoginRequest,
     session: &SessionSlot,
+    user_id: &UserIdCell,
 ) -> LoginOutcome {
     let attempt = tokio::time::timeout(LOGIN_TIMEOUT, login_attempt(server_url, request));
     match attempt.await {
         Ok(Ok((adapter, user))) => {
+            // 先入会话槽（令牌库就位），再从 TokenStore.user 取 user_id 回填 cell
+            // ——书签 gate/reader 桥的属主口径单一来源（服务端登录响应 userId）。
+            let recorded = adapter
+                .tokens()
+                .user()
+                .await
+                .map(|info| info.user_id)
+                .filter(|id| !id.is_empty());
+            *user_id.lock().unwrap() = recorded;
             *session.lock().await = Some(adapter);
             LoginOutcome::Success(user)
         }

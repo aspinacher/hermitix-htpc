@@ -37,6 +37,20 @@ pub async fn connect(url: &str) -> Result<SqlitePool, sqlx::Error> {
         .await
 }
 
+/// 文件路径直连（RT-4 app 阅读桥）：不经 URL 解析——Windows 路径反斜杠/非 ASCII
+/// 段（Profile 目录可含中文名）零转义负担；create_if_missing 允许首次建库。
+/// connect() 的 URL 形态保留给测试与内存场景，两条路径同策略同池参
+/// （镜像批次 C-1 media `db::connect_file`）。
+pub async fn connect_file(path: &std::path::Path) -> Result<SqlitePool, sqlx::Error> {
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(true);
+    SqlitePoolOptions::new()
+        .max_connections(4)
+        .connect_with(options)
+        .await
+}
+
 /// 跑迁移（幂等：CREATE ... IF NOT EXISTS；sqlx migrate 二次执行为 no-op）。
 /// sqlx 自维护 `_sqlx_migrations` 表，但 §4 共同件口径以 PRAGMA user_version 为权威，
 /// 故迁移后由应用层显式置位，并回写 schema_version 可读镜像行（db_name 固定 'book'）。
@@ -234,6 +248,19 @@ mod tests {
         let (db, version) = get_schema_mirror(&pool).await.unwrap().unwrap();
         assert_eq!(db, "book");
         assert_eq!(version, 1);
+    }
+
+    /// connect_file 直连文件库（RT-4 阅读桥缓存库）：政策目录临时文件 + 迁移 +
+    /// 快检 ok；非 ASCII 文件名同样可建（Windows 路径不走 URL 转义）。
+    #[tokio::test]
+    async fn connect_file_builds_and_migrates_file_db() {
+        let dir = tempfile::tempdir_in(hermitix_core::tmp::unique("book-connect-file"))
+            .expect("tempdir in policy dir");
+        let path = dir.path().join("缓存-书籍.db");
+        let pool = connect_file(&path).await.expect("connect_file");
+        run_migrations(&pool).await.expect("migrate");
+        assert_eq!(quick_check(&pool).await.unwrap(), "ok");
+        assert!(path.exists(), "文件库应落盘");
     }
 
     /// schema_version 镜像 roundtrip：迁移自动写入，set 可覆写（不动权威 user_version）。

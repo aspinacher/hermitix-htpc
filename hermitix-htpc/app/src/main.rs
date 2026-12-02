@@ -5,13 +5,22 @@
 //! GTK 全部收敛于 hermitix-ui（主文档裁决：core 不得出现 use gtk；app 不直接依赖 gtk 族）。
 
 // 阅读/语音批 RT-2：朗读后端（BOO-14 app 层 SAPI 实现；端口与跟读态归
-// hermitix-book tts.rs，本模块仅 Win32 出声三动作；真组装在 RT-4）。
+// hermitix-book tts.rs，本模块仅 Win32 出声三动作）。
+// cfg 收敛到 feature="book"（不再要求 not(lobby)）：book+lobby 渠道由 RT-4
+// reader 桥消费 default_speech_output()；book 无 lobby 渠道由 main 末尾
+// _speech_backend 保活（防 dead_code，零调用）。无 book 渠道整模块不进依赖图。
 #[cfg(feature = "book")]
 mod speech;
 // 批次 C-1：媒体桥（视频域分类管理/检索/批量的组装层；双渠道门：media 域
 // 客户端 + lobby 登录会话缺一即回落占位页，禁渠道外假功能）。
 #[cfg(all(feature = "media", feature = "lobby"))]
 mod media;
+// 阅读/语音批 RT-4：阅读桥（app 侧阅读宿主组装——presign → net::download →
+// BookLocalStore → FollowAlong/SpeechOutput + ConfigStore [book]/[tts] 段 +
+// font_scale/user_id 注入；双渠道门：book 域客户端 + lobby 登录会话缺一即
+// 回落 None，standard 渠道无 book 特性→reader_context 恒 None）。
+#[cfg(all(feature = "book", feature = "lobby"))]
+mod reader;
 // 任务 B-2：登录会话桥（tokio runtime + AuthAdapter；渠道回落内建 cfg）。
 mod session;
 
@@ -50,10 +59,12 @@ fn main() -> hermitix_ui::glib::ExitCode {
         feature = "learn"
     )))]
     println!("domain: (none enabled)");
-    // 阅读/语音批 RT-2：朗读后端编译期接线（Win32 SAPI / 非 Windows 静音回落；
-    // 贯穿 GTK 生命周期持有——出声动作零调用，真跟读组装在 RT-4 消费）。
-    #[cfg(feature = "book")]
-    let _speech_backend = speech::default_speech_output();
+    // 阅读/语音批 RT-2：朗读后端编译期接线（Win32 SAPI / 非 Windows 静音回落）。
+    // book+lobby 渠道由 RT-4 阅读桥惰性持有实例（首播才在 tokio 线程构造，
+    // 规避 GDK 主线程 STA 与 SAPI MTA 初始化冲突）；仅 book 无 lobby 渠道
+    // 在此保活（取函数引用防 dead_code——不在主线程真构造，同规避）。
+    #[cfg(all(feature = "book", not(feature = "lobby")))]
+    let _speech_backend = speech::default_speech_output;
     // GTK4 壳层入口（05-前端实现详设 §9）；headless 渠道不解析 GUI 配置。
     #[cfg(not(feature = "headless"))]
     return run_gui();
@@ -101,10 +112,9 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     let login_bridge = session::LoginBridge::new(store.clone());
     // 批次 C-1：媒体页上下文（双渠道才构造；否则 None=视频页回落占位骨架）。
     let media_context = media_context(&login_bridge, &profile, store.clone());
-    // 阅读/语音批 RT-3：阅读器上下文（恒 None——app 桥组装归 RT-4：presign
-    // → net::download → BookLocalStore → FollowAlong/SpeechOutput + ConfigStore
-    // [reader]/[tts] 段；翻转前书籍页「打开阅读器」给显式未启用反馈）。
-    let reader_context = reader_context();
+    // 阅读/语音批 RT-4：阅读器上下文（双渠道才构造：book 域客户端 + lobby
+    // 登录会话；桥内持朗读后端与 user_id 实时单元，配置权威源=ConfigStore）。
+    let reader_context = reader_context(&login_bridge, &profile, store.clone());
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
     let server_context = ServerSettingsContext {
         server_url,
@@ -167,12 +177,25 @@ fn media_context(
     None
 }
 
-/// 阅读器上下文（阅读/语音批 RT-3）：RT-3 只交付 UI 模块与壳层铺设，app 桥
-/// （read presign → `net::download` 落盘 → `BookLocalStore::open_epub` → 分页/
-/// 进度/书签本地投影 + `FollowAlong`/SpeechOutput 跟读 + ConfigStore
-/// `[reader]`/`[tts]` 段持久化 + `font_scale`/`user_id` 注入）归 RT-4 组装后
-/// 在此翻 Some。恒 None 期间书籍页「打开阅读器」给显式未启用反馈（诚实回落，
-/// 禁渠道外假功能）；此处不预造桥结构，防双倍体量。
-fn reader_context() -> Option<hermitix_ui::reader::ReaderPageContext> {
+/// 阅读器上下文（阅读/语音批 RT-4）：双渠道门（book + lobby）才具备阅读域
+/// 客户端与登录会话——presign → net::download → BookLocalStore →
+/// FollowAlong/SpeechOutput + ConfigStore [book]/[tts] 段 + font_scale/user_id
+/// 注入均由 reader 桥承载。缺任一渠道（standard=media+vision+lobby 无 book）
+/// 显式回落 None：书籍页「打开阅读器」给未启用反馈（诚实回落，禁渠道外假功能）。
+#[cfg(all(feature = "book", feature = "lobby"))]
+fn reader_context(
+    login_bridge: &session::LoginBridge,
+    profile: &hermitix_core::profile::Profile,
+    store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
+) -> Option<hermitix_ui::reader::ReaderPageContext> {
+    Some(reader::context(login_bridge, profile, store))
+}
+
+#[cfg(not(all(feature = "book", feature = "lobby")))]
+fn reader_context(
+    _login_bridge: &session::LoginBridge,
+    _profile: &hermitix_core::profile::Profile,
+    _store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
+) -> Option<hermitix_ui::reader::ReaderPageContext> {
     None
 }

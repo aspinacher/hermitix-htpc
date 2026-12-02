@@ -131,12 +131,48 @@ impl Appearance {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// 阅读排版四旋钮（`[book]` 段持久化形态；键名与 `config.example.toml` 同源：
+/// `font_size`/`line_height`/`margin_ratio`/`theme`）。
+///
+/// 边界（RT-4）：core 零 hermitix-book 依赖——字段为原语，`theme` 为字符串
+/// （域 `ReaderTheme::parse` 三值 light/dark/sepia），值域钳制的单一事实源在
+/// 域层 `normalize_typography`；本结构只承接「显式配置过的值」。整节缺键/非法
+/// 值 → `None` + warning（小步解释器口径，同 `[theme]` 未知值回退），app 侧用
+/// 域缺省兜底（不是本层兜底）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReaderPrefs {
+    /// 字号 px（域钳制 12..=32）。
+    pub font_size: f32,
+    /// 行距倍率（域钳制 1.2..=2.0）。
+    pub line_height: f32,
+    /// 页边距占屏宽比（域钳制 0.0..=0.25）。
+    pub margin_ratio: f32,
+    /// 阅读主题键（light/dark/sepia；域 `ReaderTheme::parse`）。
+    pub theme: String,
+}
+
+/// 朗读两旋钮（`[tts]` 段持久化形态；键名 `rate`/`volume`，随 RT-4 批次入
+/// `config.example.toml`）。值域钳制同域 `normalize_config`（0.5..=2.0 / 0.0..=1.0）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct TtsPrefs {
+    /// 语速倍率。
+    pub rate: f32,
+    /// 音量。
+    pub volume: f32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub appearance: Appearance,
     /// 服务端地址（`[network] server_url`，本地偏好 carve-out；None=未配置——
     /// 反硬编码纪律：不落任何默认地址，缺省由设置页/发现流程显式提供）。
     pub server_url: Option<String>,
+    /// 阅读排版四旋钮（`[book]` 段；None=未配置——app 侧回落 hermitix-book 域
+    /// `Typography` 缺省，缺省值单一事实源在域层，本层不复制第二份）。
+    pub reader: Option<ReaderPrefs>,
+    /// 朗读两旋钮（`[tts]` 段；None=未配置——app 侧回落 hermitix-book `tts::TtsConfig`
+    /// 域缺省，同上）。
+    pub tts: Option<TtsPrefs>,
 }
 
 impl Config {
@@ -151,6 +187,8 @@ impl Config {
                 },
             },
             server_url: None,
+            reader: None,
+            tts: None,
         }
     }
 }
@@ -187,6 +225,54 @@ impl ConfigStore {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// 保存阅读排版四旋钮（`[book]` 段；键名与 `config.example.toml` 同源）。
+    ///
+    /// 整节四键一次性重写（同 save_appearance 口径：先整体重写文本再原子落盘，
+    /// 成功后推进内存快照）；钳制不做——值域单一事实源在域 `normalize_typography`，
+    /// 调用方（app 桥）落盘前已完成域侧钳制。None→Some 的「首次显式配置」由段缺失
+    /// 分支处理（文末追加带空行分隔），其余节与注释原文保留。
+    pub fn save_reader_prefs(&mut self, prefs: ReaderPrefs) -> Result<(), ConfigError> {
+        let updated = update_section(
+            &self.source,
+            "book",
+            &[
+                ("font_size", format!("font_size = {}", prefs.font_size)),
+                (
+                    "line_height",
+                    format!("line_height = {}", prefs.line_height),
+                ),
+                (
+                    "margin_ratio",
+                    format!("margin_ratio = {}", prefs.margin_ratio),
+                ),
+                ("theme", format!("theme = \"{}\"", prefs.theme)),
+            ],
+        );
+        write_recoverable(&self.path, updated.as_bytes())?;
+        self.source = updated;
+        self.config.reader = Some(prefs);
+        self.warnings.clear();
+        Ok(())
+    }
+
+    /// 保存朗读两旋钮（`[tts]` 段；键名 `rate`/`volume`）。口径同
+    /// save_reader_prefs：整节重写 + 原子落盘 + 内存推进，钳制归域。
+    pub fn save_tts_prefs(&mut self, prefs: TtsPrefs) -> Result<(), ConfigError> {
+        let updated = update_section(
+            &self.source,
+            "tts",
+            &[
+                ("rate", format!("rate = {}", prefs.rate)),
+                ("volume", format!("volume = {}", prefs.volume)),
+            ],
+        );
+        write_recoverable(&self.path, updated.as_bytes())?;
+        self.source = updated;
+        self.config.tts = Some(prefs);
+        self.warnings.clear();
+        Ok(())
     }
 
     pub fn config(&self) -> Config {
@@ -233,14 +319,30 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     let mut warnings = Vec::new();
     let mut in_theme = false;
     let mut in_network = false;
+    let mut in_reader = false;
+    let mut in_tts = false;
+    let mut seen_reader = false;
+    let mut seen_tts = false;
+    // [book]/[tts] 段累积（整节键齐才 Some；缺键/非法 → warning 段丢弃，
+    // app 侧回落域缺省——core 不自备缺省值，反硬编码纪律）。
+    let mut rd_font: Option<f32> = None;
+    let mut rd_line: Option<f32> = None;
+    let mut rd_margin: Option<f32> = None;
+    let mut rd_theme: Option<String> = None;
+    let mut tts_rate: Option<f32> = None;
+    let mut tts_volume: Option<f32> = None;
     for raw_line in source.lines() {
         let line = raw_line.trim();
         if is_section_header(line) {
             in_theme = line.eq_ignore_ascii_case("[theme]");
             in_network = line.eq_ignore_ascii_case("[network]");
+            in_reader = line.eq_ignore_ascii_case("[book]");
+            in_tts = line.eq_ignore_ascii_case("[tts]");
+            seen_reader |= in_reader;
+            seen_tts |= in_tts;
             continue;
         }
-        if !in_theme && !in_network {
+        if !in_theme && !in_network && !in_reader && !in_tts {
             continue;
         }
         let content = line.split('#').next().unwrap_or_default().trim();
@@ -253,6 +355,33 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
             if key.eq_ignore_ascii_case("server_url") {
                 let unquoted = value.trim_matches(['"', '\'']).trim();
                 config.server_url = (!unquoted.is_empty()).then(|| unquoted.to_string());
+            }
+            continue;
+        }
+        if in_reader {
+            if key.eq_ignore_ascii_case("font_size") {
+                rd_font = parse_f32_field(key, value, &mut warnings).or(rd_font);
+            } else if key.eq_ignore_ascii_case("line_height") {
+                rd_line = parse_f32_field(key, value, &mut warnings).or(rd_line);
+            } else if key.eq_ignore_ascii_case("margin_ratio") {
+                rd_margin = parse_f32_field(key, value, &mut warnings).or(rd_margin);
+            } else if key.eq_ignore_ascii_case("theme") {
+                let unquoted = value.trim_matches(['"', '\'']).trim();
+                if unquoted.is_empty() {
+                    warnings.push(format!("阅读主题 {value:?} 为空，[book] 段按未配置处理"));
+                } else {
+                    // 合法性（light/dark/sepia 闭集）在域 ReaderTheme::parse 单点裁决，
+                    // core 不复制闭集（反硬编码：单一事实源）。
+                    rd_theme = Some(unquoted.to_string());
+                }
+            }
+            continue;
+        }
+        if in_tts {
+            if key.eq_ignore_ascii_case("rate") {
+                tts_rate = parse_f32_field(key, value, &mut warnings).or(tts_rate);
+            } else if key.eq_ignore_ascii_case("volume") {
+                tts_volume = parse_f32_field(key, value, &mut warnings).or(tts_volume);
             }
             continue;
         }
@@ -277,7 +406,70 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
             }
         }
     }
+    config.reader = seen_reader
+        .then(|| reader_prefs(rd_font, rd_line, rd_margin, rd_theme, &mut warnings))
+        .flatten();
+    // 段头缺席 = 未配置（None，静默；不是告警）；段头有而键不齐才 warning 丢弃。
+    config.tts = seen_tts
+        .then(|| tts_prefs(tts_rate, tts_volume, &mut warnings))
+        .flatten();
     (config, warnings)
+}
+
+/// f32 键解析（非数字/空 → None + warning；NaN/inf 透传——钳制归域 normalize）。
+fn parse_f32_field(key: &str, value: &str, warnings: &mut Vec<String>) -> Option<f32> {
+    match value.trim().parse::<f32>() {
+        Ok(parsed) => Some(parsed),
+        Err(_) => {
+            warnings.push(format!(
+                "配置值 {value:?} 不是数字（{key}），[段] 按未配置处理"
+            ));
+            None
+        }
+    }
+}
+
+/// [book] 四键齐 → ReaderPrefs；缺键 → warning + None（app 回落域缺省）。
+fn reader_prefs(
+    font_size: Option<f32>,
+    line_height: Option<f32>,
+    margin_ratio: Option<f32>,
+    theme: Option<String>,
+    warnings: &mut Vec<String>,
+) -> Option<ReaderPrefs> {
+    match (font_size, line_height, margin_ratio, theme) {
+        (Some(font_size), Some(line_height), Some(margin_ratio), Some(theme)) => {
+            Some(ReaderPrefs {
+                font_size,
+                line_height,
+                margin_ratio,
+                theme,
+            })
+        }
+        _ => {
+            warnings.push(String::from(
+                "[book] 阅读四旋钮配置不完整，已回退域缺省（font_size/line_height/margin_ratio/theme 需齐备）",
+            ));
+            None
+        }
+    }
+}
+
+/// [tts] 两键齐 → TtsPrefs；缺键 → warning + None（app 回落域缺省）。
+fn tts_prefs(
+    rate: Option<f32>,
+    volume: Option<f32>,
+    warnings: &mut Vec<String>,
+) -> Option<TtsPrefs> {
+    match (rate, volume) {
+        (Some(rate), Some(volume)) => Some(TtsPrefs { rate, volume }),
+        _ => {
+            warnings.push(String::from(
+                "[tts] 朗读两旋钮配置不完整，已回退域缺省（rate/volume 需齐备）",
+            ));
+            None
+        }
+    }
 }
 
 /// 仅替换本批拥有的两个键；未知行与 Section 均保留，重复自有键收敛为一个。
@@ -429,6 +621,78 @@ fn update_network(source: &str, server_url: Option<&str>) -> String {
 
 fn is_section_header(line: &str) -> bool {
     line.starts_with('[') && line.ends_with(']')
+}
+
+/// 泛化键级重写：目标 Section 的键集合（键名 + 完整值行，值行格式由调用方定）。
+/// 不变量与 update_appearance/update_network 同源：
+/// - 段内已有键：首次出现替换为新行，后续重复行删除（键收敛为一次）；
+/// - 段内缺键：追加到段尾（节切换/EOF 处），不插到段首——与既有 save 语义一致；
+/// - 整节缺失：文末追加空行分隔 + 段头 + 全部键行；
+/// - 其余行/节（含注释、未知键）原文保留；重复目标节（非法但宽容）键仍收敛为一次。
+fn update_section(source: &str, section: &str, keys: &[(&str, String)]) -> String {
+    let header = format!("[{section}]");
+    let mut output = Vec::new();
+    let mut in_section = false;
+    let mut seen_section = false;
+    // wrote 不随节重置：重复 [section] 节时键仍只写一次（同 update_network）。
+    let mut wrote = vec![false; keys.len()];
+
+    for raw_line in source.lines() {
+        let trimmed = raw_line.trim();
+        if is_section_header(trimmed) {
+            if in_section {
+                append_missing_section_keys(&mut output, &mut wrote, keys);
+            }
+            in_section = trimmed.eq_ignore_ascii_case(&header);
+            seen_section |= in_section;
+            output.push(raw_line.to_string());
+            continue;
+        }
+        if in_section {
+            let content = trimmed.split('#').next().unwrap_or_default().trim();
+            if let Some((key, _)) = content.split_once('=') {
+                if let Some(index) = keys
+                    .iter()
+                    .position(|(name, _)| name.eq_ignore_ascii_case(key.trim()))
+                {
+                    if !wrote[index] {
+                        output.push(keys[index].1.clone());
+                        wrote[index] = true;
+                    }
+                    continue;
+                }
+            }
+        }
+        output.push(raw_line.to_string());
+    }
+    if in_section {
+        append_missing_section_keys(&mut output, &mut wrote, keys);
+    }
+    if !seen_section {
+        if !output.is_empty() && !output.last().is_some_and(|line| line.is_empty()) {
+            output.push(String::new());
+        }
+        output.push(header);
+        for (_, line) in keys {
+            output.push(line.clone());
+        }
+    }
+    let mut result = output.join("\n");
+    result.push('\n');
+    result
+}
+
+fn append_missing_section_keys(
+    output: &mut Vec<String>,
+    wrote: &mut [bool],
+    keys: &[(&str, String)],
+) {
+    for (index, (_, line)) in keys.iter().enumerate() {
+        if !wrote[index] {
+            output.push(line.clone());
+            wrote[index] = true;
+        }
+    }
 }
 
 fn recover_interrupted_swap(path: &Path) -> Result<(), ConfigError> {
@@ -775,5 +1039,181 @@ mod tests {
         let profile = profile(&blocking_file, "dad");
         let mut store = ConfigStore::load(&profile).unwrap();
         assert!(store.save_appearance(Appearance::default()).is_err());
+    }
+
+    #[test]
+    fn reader_section_parses_and_passes_theme_through_unvalidated() {
+        let root = crate::tmp::unique("config-reader-parse");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "version = 5\n[book]\nfont_size = 18.5\nline_height = 1.4\nmargin_ratio = 0.1\ntheme = \"midnight\" # 未知主题键\n",
+        )
+        .unwrap();
+        let store = ConfigStore::load(&profile).unwrap();
+        let reader = store.config().reader.expect("四键齐应为 Some");
+        assert_eq!(reader.font_size, 18.5);
+        assert_eq!(reader.line_height, 1.4);
+        assert_eq!(reader.margin_ratio, 0.1);
+        // core 不复制域闭集：未知键原样透传（合法性归域 ReaderTheme::parse），
+        // 且不产生 warning——值域裁决单一事实源在域层。
+        assert_eq!(reader.theme, "midnight");
+        assert!(store.warnings().is_empty(), "未知主题不应记 warning");
+    }
+
+    #[test]
+    fn reader_section_incomplete_falls_back_with_warning() {
+        let root = crate::tmp::unique("config-reader-incomplete");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "[book]\nfont_size = 18\nline_height = oops\n[tts]\nrate = 1.5\n",
+        )
+        .unwrap();
+        let store = ConfigStore::load(&profile).unwrap();
+        assert_eq!(
+            store.config().reader,
+            None,
+            "缺键段应整体回退（app 侧用域缺省）"
+        );
+        assert_eq!(store.config().tts, None, "[tts] 缺 volume 键同理");
+        let joined = store.warnings().join("\n");
+        assert!(
+            joined.contains("不是数字"),
+            "非数字键应记 warning：{joined}"
+        );
+        assert!(
+            joined.contains("阅读四旋钮配置不完整"),
+            "段丢弃应记 warning：{joined}"
+        );
+        assert!(
+            joined.contains("朗读两旋钮配置不完整"),
+            "[tts] 缺键应记 warning：{joined}"
+        );
+    }
+
+    #[test]
+    fn save_reader_prefs_round_trips_and_preserves_sections() {
+        let root = crate::tmp::unique("config-reader-roundtrip");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "version = 5\n# 保留注释\n[network]\nserver_url = \"http://nas:47850\"\n\n[tts]\nrate = 1.25\nvolume = 0.8\n\n[book]\nfont_size = 12 # 旧值\nline_height = 1.2\nmargin_ratio = 0.0\ntheme = \"light\"\n",
+        )
+        .unwrap();
+        let mut store = ConfigStore::load(&profile).unwrap();
+        let expected = ReaderPrefs {
+            font_size: 24.0,
+            line_height: 1.8,
+            margin_ratio: 0.15,
+            theme: "sepia".to_string(),
+        };
+        store.save_reader_prefs(expected.clone()).unwrap();
+        let source = fs::read_to_string(profile.config_path()).unwrap();
+        assert_eq!(source.matches("font_size =").count(), 1, "重复键应收敛");
+        assert!(source.contains("font_size = 24"));
+        assert!(source.contains("line_height = 1.8"));
+        assert!(source.contains("margin_ratio = 0.15"));
+        assert!(source.contains("theme = \"sepia\""));
+        // 其余键/节原文保留
+        assert!(source.contains("# 保留注释"));
+        assert!(source.contains("server_url = \"http://nas:47850\""));
+        assert!(source.contains("rate = 1.25"));
+        assert!(source.contains("volume = 0.8"));
+        assert_eq!(
+            ConfigStore::load(&profile).unwrap().config().reader,
+            Some(expected),
+            "重载后应读回新值（[tts] 不受影响）"
+        );
+        assert!(
+            store.config().tts.is_some(),
+            "save_reader 不动内存 tts 快照"
+        );
+    }
+
+    #[test]
+    fn save_reader_and_tts_prefs_append_missing_sections() {
+        let root = crate::tmp::unique("config-reader-tts-append");
+        let profile = profile(&root, "dad");
+        let mut store = ConfigStore::load(&profile).unwrap();
+        store
+            .save_reader_prefs(ReaderPrefs {
+                font_size: 18.0,
+                line_height: 1.6,
+                margin_ratio: 0.05,
+                theme: "dark".to_string(),
+            })
+            .unwrap();
+        store
+            .save_tts_prefs(TtsPrefs {
+                rate: 1.0,
+                volume: 0.6,
+            })
+            .unwrap();
+        let source = fs::read_to_string(profile.config_path()).unwrap();
+        assert!(source.contains("[book]"), "缺节时应追加 [book] 节");
+        assert!(source.contains("font_size = 18"));
+        assert!(source.contains("theme = \"dark\""));
+        assert!(source.contains("[tts]"), "缺节时应追加 [tts] 节");
+        assert!(source.contains("rate = 1"));
+        assert!(source.contains("volume = 0.6"));
+        let reloaded = ConfigStore::load(&profile).unwrap();
+        assert_eq!(
+            reloaded.config().reader.unwrap().font_size,
+            18.0,
+            "追加节不得破坏 theme 段（外观仍可读回）"
+        );
+        assert_eq!(
+            reloaded.config().appearance,
+            store.config().appearance,
+            "缺文件起步时 appearance 保持 Profile 缺省"
+        );
+        assert_eq!(
+            reloaded.config().tts,
+            Some(TtsPrefs {
+                rate: 1.0,
+                volume: 0.6
+            })
+        );
+    }
+
+    #[test]
+    fn save_tts_prefs_rewrites_only_its_own_keys() {
+        let root = crate::tmp::unique("config-tts-rewrite");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "[book]\nfont_size = 20\nline_height = 1.5\nmargin_ratio = 0.1\ntheme = \"dark\"\n\n[tts]\nrate = 0.5\nvolume = 1.0\nvoice = \"custom\"\n",
+        )
+        .unwrap();
+        let mut store = ConfigStore::load(&profile).unwrap();
+        store
+            .save_tts_prefs(TtsPrefs {
+                rate: 2.0,
+                volume: 0.0,
+            })
+            .unwrap();
+        let source = fs::read_to_string(profile.config_path()).unwrap();
+        assert!(source.contains("rate = 2"));
+        assert!(source.contains("volume = 0"));
+        // 同节未知键原文保留（不是本批拥有的键不删）
+        assert!(source.contains("voice = \"custom\""));
+        // [book] 段不动
+        assert!(source.contains("font_size = 20"));
+        assert_eq!(
+            ConfigStore::load(&profile).unwrap().config().tts,
+            Some(TtsPrefs {
+                rate: 2.0,
+                volume: 0.0
+            })
+        );
+        assert!(
+            store.config().reader.is_some(),
+            "save_tts 不动内存 reader 快照"
+        );
     }
 }
