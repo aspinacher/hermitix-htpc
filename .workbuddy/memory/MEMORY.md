@@ -23,7 +23,7 @@
 - 属主隔离口径（SEC 批）：vision 相册非属主 403/缺失 404；music/book 契约无 403→统一「不可见=404」；music 可见性经 music_track.user_id EXISTS 派生（artist/album 无 user_id 全局共享）；book 进度读写前置可见性校验、upload dedup 按属主作用域；learn cards/decks 本地读口双属主过滤（RT-7）。
 - 密钥/会话：session_handle()→AuthAdapter::tokens()→XxxClient::connect_with_tokens（D-C-01/D-RT-12）；db::connect_file(&Path) 绕 URL 转义；cache/<domain>.db 落 <profile>/cache/。
 
-## 进度基线（2026-12-02，B-3/REL-1 收官，RT-11 部分）
+## 进度基线（2026-12-02，B-3/REL-1/RT-11 收官）
 - 批次序 M1 net/M2 lobby/M3 media/M4 vision/M5 learn/M6 music/M7 book；七域精读审计+打磨轮全收官；server 审计 D38-D45（19 模块绿）。
 - SEC 批（第 14 轮）收官：SEC-01 bc3b231（vision albumPhotos 非属主 403+缺失 404）/SEC-02+03 b011aa6（music Visible mapper 族）/SEC-04+06 5965d40（book 读隔离+进度前置+dedup 属主）；红绿证据齐；Maven 19 模块 BUILD SUCCESS。
 - GTK 外观两批：8966f52（三主题四档+PreferencesWindow）；c8cd1c9（core profile/config 按 Profile 持久化+GTK/app 接线）。
@@ -32,12 +32,12 @@
 - 布局批：L-1（用户实机插入指令：rail↔content 水平 Paned 拖拽调宽；theme 令牌 SIDEBAR_MIN 176/CONTENT_MIN 480；CSS 分栏分隔条+hover；冒烟布局四级下钻；reader font_scale_value() 钩子；P-RT-20 reader 字号运行期同步缺口立项——reader.rs 607 行「RT-4 起同步」为陈旧声明；GTK4 Paned 口径：min/max-position 只读派生无 setter、width-request 兼作最小宽、resize-start-child=首子级伸缩默认 TRUE）。
 - B-3 收官（task #25，用户实机插入指令「服务端的配置地址不要藏那么深，直接在登录页，通过 mdns 自动发现，然后下拉选择即可」）：275b35e——net browse_mdns（MDNS_BROWSE_TIMEOUT=3s）+ ui login 服务端发现区（DropDown 行0占位+候选行/手动 Entry/连接+重新发现钮/反馈行，build 自动触发一次，header_session_text 单一事实源，测试 74→79）+ shell on_server_changed + app session discover_fn/select_fn（冒烟 400ms）；xtask R3 白名单 33→34 扩列 mdns-sd；net 65 lib/ui 79/冒烟 smoke-ok 全绿。
 - REL-1 收官（用户插入指令「需要一键发版脚本，制品上传 gitee」）：c428f72（amend×2 保 755  exec bit）——scripts/release.sh 一键链（版本 bump+「新版>旧版」护栏+工作区/main/tag 冲撞检查+门禁+四处记录同步幂等+隔离冒烟+MSI/ZIP+gitee Release attach_files+删旧）+build_msi.sh（WiX 7 `wix build -arch x64 -out`；WIX0230 拆两组固定 GUID；cygpath -w）+packaging/hermitix.wxs.in+七要素交接（docs 81 篇/机器校验 107 卡）；dry-run×4+记录同步幂等已实证。
-- RT-11 部分（task #24）：6c0b89e——learn client connect_with_tokens（共享登录会话令牌库，D-C-01）+ db connect_file（绕 URL 转义，镜像 C-1 media）+双回归，learn 109 lib+4 db-smoke 绿；Cargo.lock 按提交点拆 hunk 提交（mdns-sd 族归 B-3/hermitix-core 一行归 RT-11，CI cargo fetch --locked 逐点自洽）。
-- 踩坑存档：heredoc 写中文 memory 被单引号打断→用 Edit 追加；cut -c 按字节切 UTF-8 乱码→用 python 字符安全读；doc_lazy_continuation 续行须段落式；quick-xml 自闭合=Event::Empty 双形态；windows 0.58 flags 须 .0；SetWindowsHookExW 返 Result；verify 模式禁附 HERMITIX_SMOKE_EXPECT_SERVER；冒烟二进制须 --no-default-features --features media,vision,book,lobby 重建；xtask 须 cd xtask 后 cargo run。
-- git：本地 917 笔（`git rev-list --count HEAD` 实算；B-3 275b35e/REL-1 c428f72/RT-11 部分 6c0b89e 三提交后；本篇 memory 回填提交再 +1，推送后以 rev-list 复核）。
+- RT-11 收官（task #24）：4f41dc9——接 6c0b89e 底座全链落地：learn 域 get_card_visible 双属主读口+cards::get 改签名、app/src/learn.rs 学习桥（BridgeShared+D-C-01 会话令牌共享+缓存优先读+显式失败）、UI bridge_enabled/shell Option 消费/launch 8 参 allow、冒烟 learn 特性分流（未登录→显式失败 hint→选中态保持 Some(d2)→smoke-ok）。全门禁绿（learn 110+4/app 5/ui 79/clippy 0/conflicts 11/xtask 32/check_docs 83 篇/audit_trace PASS/冒烟 smoke-ok）；Cargo.lock 未动。本轮踩坑：connect_map 巨闭包内嵌套断言/轮询闭包的三层克隆范式（L1 预克隆 own→L2 shadow→L3 只用局部；违者 E0507 FnOnce，tc2/tc3 最小复现存证）——详见 2026-12-02.md。
+- 踩坑存档：heredoc 写中文 memory 被单引号打断→用 Edit 追加；cut -c 按字节切 UTF-8 乱码→用 python 字符安全读；doc_lazy_continuation 续行须段落式；quick-xml 自闭合=Event::Empty 双形态；windows 0.58 flags 须 .0；SetWindowsHookExW 返 Result；verify 模式禁附 HERMITIX_SMOKE_EXPECT_SERVER；冒烟二进制须 --no-default-features --features media,vision,book,lobby[,learn] 重建；xtask 须 cd xtask 后 cargo run；巨闭包内嵌套闭包禁直接引用外层 captured 变量（预克隆/shadow 三层范式，违者 E0507）。
+- git：本地 920 笔（`git rev-list --count HEAD` 实算；B-3 275b35e/REL-1 c428f72/RT-11 6c0b89e+4f41dc9 等提交后；本篇 memory 回填提交再 +1，推送后以 rev-list 复核）。
 
 ## 剩项/待裁
-- RT-11（task #24，部分完工 6c0b89e）：learn 域底座已提交（connect_with_tokens/connect_file+双回归）；剩项=app/src/learn.rs 桥（LearnBridge+UiMsg 回合）、lib.rs PageContexts 上移、shell.rs 消费 Option、main.rs learn_context、LearnPage::bridge_enabled、deck::get_card 按 id 读口补可见性校验、smoke features 加 learn+学习段断言。
+- RT-11 已收官（4f41dc9）；剩项归入既有清单：复习入口（SM-2 会话 UI）随后续批次；learn 真实 MySQL 端点级回归（阻塞真实环境）；UiMsg 通道/APP_ID/smoke 钩子终裁；W4+ rusqlite 重写批。
 - REL-1 首跑真实发版：`GITEE_TOKEN=… scripts/release.sh --bump patch`（用户令牌随运行环境注入，禁入库；按发版零确认直跑）→ 复核 gitee Release/删旧/rollout-log 记录；AppInstaller 更新链/MSI 签名/size-gate 接入未做。
 - SEC 批剩项：SEC-05（music 唯一索引/删除按行 P1）未修复；SEC-07（P2 能力缺失）判客户端本地回收站镜像兜底；SEC-01 同族 addAlbumPhoto 向他人相册/图库加照片可见性未裁（P2 观察）。D-VIS-03 已于 RT-8 销项（diff→verified）。
 - P-RT-20（L-1 立项）：reader 页 font_scale/四旋钮随外观变更的运行期同步缺口（构期快照；接线 appearance 变更→reader Cell+重排通道 + 冒烟回归）。
