@@ -38,4 +38,26 @@ class SlidingWindowLimiterTest {
         limiter.clear();
         assertEquals(0, limiter.trackedKeys());
     }
+
+    /**
+     * P1-5 修补回归：容量超限时，除空队外还须清「整队已滑出当前 window」的陈旧 key
+     * ——否则一次性命中后被弃用的 key（队内残留窗口外时间戳）会静默越过 MAX_KEYS。
+     *
+     * <p>window 全程统一（对齐生产：CacheServiceImpl 由配置统一下发同一 window），
+     * 陈旧判别以当前 window 为准。
+     */
+    @Test
+    void staleKeysPrunedWhenOverCap() throws Exception {
+        SlidingWindowLimiter limiter = new SlidingWindowLimiter();
+        Duration window = Duration.ofSeconds(2);
+        for (int i = 0; i < 600; i++) {
+            limiter.tryAcquire("stale-" + i, 5, window);
+        }
+        Thread.sleep(2200); // 陈旧 key 的窗口全部滑过
+        for (int i = 0; i < 10_001; i++) {
+            limiter.tryAcquire("fresh-" + i, 5, window);
+        }
+        assertEquals(10_001, limiter.trackedKeys(),
+                "陈旧 key 应随溢出清除，仅留窗口内的活跃 key");
+    }
 }

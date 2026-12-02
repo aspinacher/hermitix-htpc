@@ -19,7 +19,7 @@
 //! ApiClient 双信封解析（206/Range 裸字节流，`client.rs` 信封只服务 JSON 端点），
 //! 因此持有独立 reqwest::Client，但仍受本文件 TokenBucket 限速。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -460,6 +460,55 @@ struct TaskEntry {
     handle: Option<JoinHandle<()>>,
 }
 
+/// 终态快照保留上限（P1-5 无界缓存清零：终态条目改为有界 FIFO 墓碑环——
+/// 超过即淘汰最旧终态；活动任务（Queued/Running/Paused）永不入选淘汰）。
+const TERMINAL_SNAPSHOT_CAP: usize = 128;
+
+/// 终态判定（Done / Failed 均终态；Queued/Running/Paused 为活动态）。
+fn is_terminal_state(state: &DownloadState) -> bool {
+    matches!(state, DownloadState::Done | DownloadState::Failed(_))
+}
+
+/// 任务表（P1-5）：活动任务 map + 终态到达序 FIFO。终态条目有界留存，
+/// 防长会话进程内任务表无界增长（每条目持 task + progress + Notify/句柄）。
+#[derive(Default)]
+struct TaskTable {
+    map: HashMap<DownloadId, TaskEntry>,
+    /// 终态到达序（含取消）；淘汰时只删仍为终态的条目（重提交会翻新为活动态，
+    /// 其旧 fifo 标记自然作废）。
+    terminal_fifo: VecDeque<DownloadId>,
+}
+
+impl TaskTable {
+    /// 标记终态并入 fifo，随即淘汰（持锁调用）。
+    fn mark_terminal(&mut self, id: DownloadId) {
+        self.terminal_fifo.push_back(id);
+        self.evict_oldest_terminal();
+    }
+
+    /// 淘汰最旧终态直至终态数 ≤ cap（活动任务不淘汰；fifo 陈旧标记跳过）。
+    fn evict_oldest_terminal(&mut self) {
+        while self
+            .map
+            .values()
+            .filter(|e| is_terminal_state(&e.progress.state))
+            .count()
+            > TERMINAL_SNAPSHOT_CAP
+        {
+            let Some(oldest) = self.terminal_fifo.pop_front() else {
+                return;
+            };
+            if self
+                .map
+                .get(&oldest)
+                .is_some_and(|e| is_terminal_state(&e.progress.state))
+            {
+                self.map.remove(&oldest);
+            }
+        }
+    }
+}
+
 /// 全域下载引擎（04 §6.3；进程内单实例语义，经 `Arc<DownloadEngine>` 共享）。
 pub struct DownloadEngine {
     http: reqwest::Client,
@@ -467,7 +516,7 @@ pub struct DownloadEngine {
     /// ApiClient 四队列限流（下载任务归属 `Queue::Background`；M1 默认不挂，
     /// 令牌桶按字节限速已覆盖下载场景，QPS 桶语义不适配长连接流）。
     limiter: Option<Arc<DomainLimiter>>,
-    tasks: Mutex<HashMap<DownloadId, TaskEntry>>,
+    tasks: Mutex<TaskTable>,
 }
 
 impl DownloadEngine {
@@ -481,7 +530,7 @@ impl DownloadEngine {
             http,
             bucket: TokenBucket::new(bandwidth_limit_kbps),
             limiter: None,
-            tasks: Mutex::new(HashMap::new()),
+            tasks: Mutex::new(TaskTable::default()),
         })
     }
 
@@ -501,7 +550,7 @@ impl DownloadEngine {
         let priority = task.priority;
         let handle = {
             let mut g = self.tasks.lock().await;
-            g.insert(
+            g.map.insert(
                 id,
                 TaskEntry {
                     task,
@@ -524,7 +573,7 @@ impl DownloadEngine {
         // 句柄在持锁内存放，规避「worker 先完成再存句柄」竞态。
         {
             let mut g = self.tasks.lock().await;
-            if let Some(e) = g.get_mut(&id) {
+            if let Some(e) = g.map.get_mut(&id) {
                 e.handle = Some(handle);
             }
         }
@@ -535,7 +584,7 @@ impl DownloadEngine {
     /// 暂停：任务循环停止取令牌/不发请求但不杀任务（状态 Paused，04 §6.3）。
     pub async fn pause(&self, id: DownloadId) -> bool {
         let mut g = self.tasks.lock().await;
-        let e = match g.get_mut(&id) {
+        let e = match g.map.get_mut(&id) {
             Some(e) => e,
             None => return false,
         };
@@ -554,7 +603,7 @@ impl DownloadEngine {
     pub async fn resume(&self, id: DownloadId) -> bool {
         let notify = {
             let mut g = self.tasks.lock().await;
-            let e = match g.get_mut(&id) {
+            let e = match g.map.get_mut(&id) {
                 Some(e) => e,
                 None => return false,
             };
@@ -572,11 +621,13 @@ impl DownloadEngine {
         true
     }
 
-    /// 取消（04 §6.3 → Aborted）：停任务不杀表项；删 `.part`/`.meta`，已完成 dest 不动。
+    /// 取消（04 §6.3 → Aborted）：删 `.part`/`.meta`，已完成 dest 不动。
+    /// P1-5：取消=终态入墓碑环（有界留存，替代旧「停任务不杀表项」的无界增长；
+    /// status 仍可读到取消快照，直至被更新下载依 FIFO 淘汰）。
     pub async fn cancel(&self, id: DownloadId) -> bool {
         let (dest, notify, handle) = {
             let mut g = self.tasks.lock().await;
-            match g.get_mut(&id) {
+            let tuple = match g.map.get_mut(&id) {
                 Some(e) => {
                     if matches!(
                         e.progress.state,
@@ -593,7 +644,9 @@ impl DownloadEngine {
                     )
                 }
                 None => return false,
-            }
+            };
+            g.mark_terminal(id);
+            tuple
         };
         notify.notify_one(); // 唤醒 Paused 等待，让 worker 尽快退出
         if let Some(h) = handle {
@@ -606,7 +659,12 @@ impl DownloadEngine {
     }
 
     pub async fn status(&self, id: DownloadId) -> Option<DownloadProgress> {
-        self.tasks.lock().await.get(&id).map(|e| e.progress.clone())
+        self.tasks
+            .lock()
+            .await
+            .map
+            .get(&id)
+            .map(|e| e.progress.clone())
     }
 
     /// 崩溃恢复扫描（04 §6.3）：孤儿 `.part`（无对应 `.part.meta`）→ Background 低优先级回收。
@@ -661,7 +719,7 @@ impl DownloadEngine {
             }
             let step = {
                 let mut g = self.tasks.lock().await;
-                match g.get_mut(&id) {
+                match g.map.get_mut(&id) {
                     Some(e) => {
                         if e.task.cancelled.load(Ordering::Relaxed) {
                             Step::Stop
@@ -685,7 +743,7 @@ impl DownloadEngine {
                         AttemptOutcome::Completed { sha256_hex, total } => {
                             let (dest, expect) = {
                                 let g = self.tasks.lock().await;
-                                match g.get(&id) {
+                                match g.map.get(&id) {
                                     Some(e) => {
                                         (e.task.dest_path.clone(), e.task.sha256_expect.clone())
                                     }
@@ -698,13 +756,15 @@ impl DownloadEngine {
                             if verified {
                                 {
                                     let mut g = self.tasks.lock().await;
-                                    if let Some(e) = g.get_mut(&id) {
+                                    if let Some(e) = g.map.get_mut(&id) {
                                         e.progress.state = DownloadState::Done;
                                         if total.is_some() {
                                             e.progress.total = total;
                                         }
                                         e.progress.sha256_ok = true;
                                     }
+                                    // P1-5：完成=终态，入墓碑环（有界留存）。
+                                    g.mark_terminal(id);
                                 }
                                 info!(task_id = %id, ?total, "下载完成，sha256 校验通过");
                                 return;
@@ -719,7 +779,7 @@ impl DownloadEngine {
                         AttemptOutcome::Restart { reason } => {
                             let dest = {
                                 let g = self.tasks.lock().await;
-                                g.get(&id).map(|e| e.task.dest_path.clone())
+                                g.map.get(&id).map(|e| e.task.dest_path.clone())
                             };
                             if let Some(d) = dest {
                                 self.cleanup_part(&d).await;
@@ -1009,7 +1069,7 @@ impl DownloadEngine {
         id: DownloadId,
     ) -> Option<(String, PathBuf, DownloadPriority, Option<u64>)> {
         let g = self.tasks.lock().await;
-        g.get(&id).map(|e| {
+        g.map.get(&id).map(|e| {
             (
                 e.task.url.clone(),
                 e.task.dest_path.clone(),
@@ -1022,7 +1082,7 @@ impl DownloadEngine {
     /// (cancelled, paused, resume_notify)；任务不在表中视为取消。
     async fn flags(&self, id: DownloadId) -> (bool, bool, Option<Arc<Notify>>) {
         let g = self.tasks.lock().await;
-        match g.get(&id) {
+        match g.map.get(&id) {
             Some(e) => (
                 e.task.cancelled.load(Ordering::Relaxed),
                 e.task.paused.load(Ordering::Relaxed),
@@ -1040,7 +1100,7 @@ impl DownloadEngine {
         state: DownloadState,
     ) {
         let mut g = self.tasks.lock().await;
-        if let Some(e) = g.get_mut(&id) {
+        if let Some(e) = g.map.get_mut(&id) {
             e.progress.received = received;
             if total.is_some() {
                 e.progress.total = total;
@@ -1058,7 +1118,7 @@ impl DownloadEngine {
     async fn consume_retry(&self, id: DownloadId, reason: &str, err: Option<&NetError>) -> bool {
         let (count, over) = {
             let mut g = self.tasks.lock().await;
-            match g.get_mut(&id) {
+            match g.map.get_mut(&id) {
                 Some(e) => {
                     e.task.retry_count += 1;
                     let c = e.task.retry_count;
@@ -1071,9 +1131,11 @@ impl DownloadEngine {
         if over {
             let msg = format!("{reason}（重下 {count} 次后仍失败）");
             let mut g = self.tasks.lock().await;
-            if let Some(e) = g.get_mut(&id) {
+            if let Some(e) = g.map.get_mut(&id) {
                 e.progress.state = DownloadState::Failed(msg.clone());
             }
+            // P1-5：重试耗尽=终态，入墓碑环（有界留存）。
+            g.mark_terminal(id);
             warn!(task_id = %id, retry = count, "下载最终失败：{}", msg);
             false
         } else {
@@ -1089,7 +1151,7 @@ impl DownloadEngine {
 
     async fn is_terminal(&self, id: DownloadId) -> bool {
         let g = self.tasks.lock().await;
-        g.get(&id).is_some_and(|e| {
+        g.map.get(&id).is_some_and(|e| {
             matches!(
                 e.progress.state,
                 DownloadState::Done | DownloadState::Failed(_)
@@ -1203,6 +1265,136 @@ mod tests {
         assert!(
             started.elapsed() >= Duration::from_millis(300),
             "Background 4MB/s 子配额必须限速"
+        );
+    }
+
+    // ---------- P1-5 任务表有界性（终态墓碑环） ----------
+
+    /// 测试用确定性 DownloadId（复刻终态路径用；uuid v4 值域内任意定值）。
+    fn tid(i: u64) -> DownloadId {
+        DownloadId(uuid::Uuid::from_u128(i as u128))
+    }
+
+    /// 测试用 TaskEntry（id 覆写为入参确定性 id；不启 worker）。
+    fn terminal_entry(id: DownloadId, state: DownloadState) -> TaskEntry {
+        let mut task = DownloadTask::new(
+            "http://127.0.0.1/x",
+            "/tmp/x.part",
+            DownloadPriority::Background,
+        );
+        task.id = id;
+        TaskEntry {
+            progress: DownloadProgress {
+                id,
+                priority: DownloadPriority::Background,
+                received: 0,
+                total: None,
+                retry_count: 0,
+                state,
+                sha256_ok: false,
+            },
+            task,
+            resume_notify: Arc::new(Notify::new()),
+            handle: None,
+        }
+    }
+
+    /// 终态条目超 cap 时 FIFO 淘汰最旧（P1-5 前任务表只增不减）。
+    #[tokio::test]
+    async fn terminal_snapshots_bounded_oldest_first() {
+        let engine = DownloadEngine::new(0).expect("engine");
+        let total = (TERMINAL_SNAPSHOT_CAP + 8) as u64;
+        for i in 0..total {
+            let id = tid(i);
+            let mut g = engine.tasks.lock().await;
+            g.map.insert(id, terminal_entry(id, DownloadState::Done));
+            g.mark_terminal(id);
+        }
+        {
+            let g = engine.tasks.lock().await;
+            assert_eq!(
+                g.map.len(),
+                TERMINAL_SNAPSHOT_CAP,
+                "终态数应封顶在 cap（P1-5 有界）"
+            );
+            for i in 0..8u64 {
+                assert!(!g.map.contains_key(&tid(i)), "最旧终态 {i} 应已被淘汰");
+            }
+            for i in 8..total {
+                assert!(g.map.contains_key(&tid(i)), "较新终态 {i} 应留存");
+            }
+        }
+        // 终态快照经 status 仍可读（墓碑留存语义）；status 内部需再取同一把
+        // tokio Mutex，故必须先放掉上面的直读锁（不可重入，否则自锁）。
+        let kept = engine.status(tid(total - 1)).await;
+        assert!(matches!(kept, Some(p) if p.state == DownloadState::Done));
+        assert!(engine.status(tid(0)).await.is_none(), "已淘汰终态应 None");
+    }
+
+    /// 活动任务（Queued/Running/Paused）永不入选淘汰：cap 个终态 + 5 个活动
+    /// 任务后，活动任务全在，终态仍封顶。
+    #[tokio::test]
+    async fn active_tasks_are_never_evicted() {
+        let engine = DownloadEngine::new(0).expect("engine");
+        for i in 0..TERMINAL_SNAPSHOT_CAP {
+            let id = tid(i as u64);
+            let mut g = engine.tasks.lock().await;
+            g.map.insert(id, terminal_entry(id, DownloadState::Done));
+            g.mark_terminal(id);
+        }
+        let active_ids: Vec<DownloadId> = (1000..1005).map(tid).collect();
+        for &id in &active_ids {
+            let mut g = engine.tasks.lock().await;
+            g.map.insert(id, terminal_entry(id, DownloadState::Running));
+        }
+        let g = engine.tasks.lock().await;
+        for &id in &active_ids {
+            assert!(
+                g.map
+                    .get(&id)
+                    .is_some_and(|e| e.progress.state == DownloadState::Running),
+                "活动任务 {id:?} 不因终态淘汰而消失"
+            );
+        }
+        assert_eq!(
+            g.map
+                .values()
+                .filter(|e| is_terminal_state(&e.progress.state))
+                .count(),
+            TERMINAL_SNAPSHOT_CAP
+        );
+    }
+
+    /// 重提交翻新：终态条目被同 id 重新提交（活动态）后，旧终态 fifo 标记
+    /// 不得把活动条目误淘汰。
+    #[tokio::test]
+    async fn resubmit_refreshes_stale_terminal_marker() {
+        let engine = DownloadEngine::new(0).expect("engine");
+        let id = tid(42);
+        {
+            let mut g = engine.tasks.lock().await;
+            g.map.insert(id, terminal_entry(id, DownloadState::Done));
+            g.mark_terminal(id);
+        }
+        // 同 id 重新提交：翻新为活动态（submit 的 insert 覆盖面）。
+        {
+            let mut g = engine.tasks.lock().await;
+            g.map.insert(id, terminal_entry(id, DownloadState::Queued));
+        }
+        // 再灌满终态触发淘汰：42 是活动态，fifo 标记陈旧但不得被删。
+        for i in 0..(TERMINAL_SNAPSHOT_CAP + 4) {
+            let filler = tid(100 + i as u64);
+            let mut g = engine.tasks.lock().await;
+            g.map
+                .insert(filler, terminal_entry(filler, DownloadState::Done));
+            g.mark_terminal(filler);
+        }
+        let g = engine.tasks.lock().await;
+        assert!(
+            g.map
+                .get(&id)
+                .is_some_and(|e| e.progress.state == DownloadState::Queued),
+            "重提交后的活动条目不得被陈旧 fifo 标记误淘汰"
         );
     }
 }
