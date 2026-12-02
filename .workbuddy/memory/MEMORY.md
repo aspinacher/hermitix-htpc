@@ -29,12 +29,15 @@
 - GTK 外观两批：8966f52（三主题四档+PreferencesWindow）；c8cd1c9（core profile/config 按 Profile 持久化+GTK/app 接线）。
 - 阅读/语音批：RT-1 3e74402（epub/page/local 三模块）；RT-2 3193c4e（SAPI speech）；RT-3 2c5f7e5（reader 窗 UI）；RT-4 327df20（reader 桥+TTS 惰性构造 D-RT-19）；RT-5 b37966a（冒烟断言链+T-BOO-09）；RT-6 94b11d4（媒体键 LL 钩子）；RT-7 ae5fb90（learn 本地读口双属主过滤+四场景回归+T-LEARN-08）；RT-8 8f274b4（vision 契约口径收敛：SEC-01 修复后 D-VIS-03 diff→verified + 18 处 handler 行号漂移校正 + albums.rs 陈注释收敛 + JSON 同步，零服务端/零功能变更，8 文件）；RT-10（learn 学习页 UI：纯 UI 零 app 桥，ui 6 文件，workspace 927/927 + 冒烟学习段取证）。
 - 视频分类批：C-0 4f5cb5e（缺口分析裁客户端优先两棒）；C-1 4ebe4e4（分类 UI 18 文件）；C-2 35429b9（批量删除+访问统计）。
+- 布局批：L-1（用户实机插入指令：rail↔content 水平 Paned 拖拽调宽；theme 令牌 SIDEBAR_MIN 176/CONTENT_MIN 480；CSS 分栏分隔条+hover；冒烟布局四级下钻；reader font_scale_value() 钩子；P-RT-20 reader 字号运行期同步缺口立项——reader.rs 607 行「RT-4 起同步」为陈旧声明；GTK4 Paned 口径：min/max-position 只读派生无 setter、width-request 兼作最小宽、resize-start-child=首子级伸缩默认 TRUE）。
 - 踩坑存档：heredoc 写中文 memory 被单引号打断→用 Edit 追加；cut -c 按字节切 UTF-8 乱码→用 python 字符安全读；doc_lazy_continuation 续行须段落式；quick-xml 自闭合=Event::Empty 双形态；windows 0.58 flags 须 .0；SetWindowsHookExW 返 Result；verify 模式禁附 HERMITIX_SMOKE_EXPECT_SERVER；冒烟二进制须 --no-default-features --features media,vision,book,lobby 重建；xtask 须 cd xtask 后 cargo run。
 - git：本地 912 笔（`git rev-list --count HEAD` 实算；RT-8 历史条目的「228 笔」口径不可复现已按此校正）；代码 HEAD 与 gitee 齐平 0/0。
 
 ## 剩项/待裁
-- RT-11（下一棒）：learn app 桥接线（LearnBridge + UiMsg 回合 + deck::get_card 按 id 读口补可见性校验 + 冒烟学习段断言）。
+- B-3（task #25，暂停待恢复）：mdns-sd 0.22 激活→net discovery.rs 接通 TODO(net-mdns)→ui login 页服务端区（on_discover/on_select）→app session discover/select→冒烟登录段；侦察已定型，实施前读 .workbuddy/memory/2026-12-02.md B-3 段。
+- RT-11（task #24，暂停）：learn 域两补齐已落地未提交（client/mod.rs connect_with_tokens + 单测；db/mod.rs connect_file + 单测；Cargo.toml dev-dep hermitix-core——fmt 已归一）待跑测试+提交；后续 app/src/learn.rs 桥、lib.rs PageContexts 上移、shell.rs 消费 Option、main.rs learn_context、LearnPage::bridge_enabled、smoke features 加 learn。
 - SEC 批剩项：SEC-05（music 唯一索引/删除按行 P1）未修复；SEC-07（P2 能力缺失）判客户端本地回收站镜像兜底；SEC-01 同族 addAlbumPhoto 向他人相册/图库加照片可见性未裁（P2 观察）。D-VIS-03 已于 RT-8 销项（diff→verified）。
+- P-RT-20（L-1 立项）：reader 页 font_scale/四旋钮随外观变更的运行期同步缺口（构期快照；接线 appearance 变更→reader Cell+重排通道 + 冒烟回归）。
 - C-3 标签管理、C-4 上传审核：阻塞真实 MySQL 实测环境。契约缺口 P2：批量清空分类（域层已拦截）、分类移动/排序写入口、/api/media q 参数。
 - 媒体收藏/取消转码/PIN 校验三契约缺口；addAlbumPhoto gallery 可见性（SEC-01 同族未裁）。
 - 阅读/语音：P-TTS-01 400ms 最短发声窗真机回归；P-BOO-12 分页字符估算降级；presign TTL 900s 余量折减/过期重取握手（T-BOO-02 开放）；UiMsg 通道/APP_ID/smoke 钩子终裁；音量键实机回归。

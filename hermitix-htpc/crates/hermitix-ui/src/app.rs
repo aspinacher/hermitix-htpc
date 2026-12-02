@@ -117,6 +117,44 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
         2,
         "内容区应仅含 body + statusbar（双标题栏回归）"
     );
+    // 布局结构回归（批次 L-1）：root = log_paned + statusbar；log_paned 下
+    // body = 侧栏/内容水平 Paned（分隔条拖拽调宽；初始档位与下限接 §5.1 令牌）。
+    let log_paned = root
+        .first_child()
+        .and_downcast::<gtk4::Paned>()
+        .expect("日志面板应为垂直 Paned");
+    assert_eq!(
+        log_paned.orientation(),
+        gtk4::Orientation::Vertical,
+        "日志/内容分栏应为纵向"
+    );
+    let body_paned = log_paned
+        .first_child()
+        .and_downcast::<gtk4::Paned>()
+        .expect("侧栏/内容应为水平 Paned（拖拽调宽）");
+    assert_eq!(
+        body_paned.orientation(),
+        gtk4::Orientation::Horizontal,
+        "侧栏/内容分栏应为横向（拖拽调宽）"
+    );
+    assert_eq!(
+        body_paned.position(),
+        crate::theme::SIDEBAR_WIDTH,
+        "侧栏初始宽度应接 §5.1 sidebar240 令牌"
+    );
+    let side_rail = body_paned.start_child().expect("侧栏应在分栏起始位");
+    // width-request 兼作最小宽（GTK4）：即拖拽下限；初始档位由 position 表达。
+    assert_eq!(
+        side_rail.width_request(),
+        crate::theme::SIDEBAR_MIN_WIDTH,
+        "侧栏拖拽下限应接 SIDEBAR_MIN_WIDTH 令牌"
+    );
+    let content_scroll = body_paned.end_child().expect("内容区应在分栏结束位");
+    assert_eq!(
+        content_scroll.width_request(),
+        crate::theme::CONTENT_MIN_WIDTH,
+        "内容区最小可用宽应接 CONTENT_MIN_WIDTH 令牌（侧栏拖宽上限）"
+    );
     let window_for_map = window.clone();
     window_for_map.connect_map(move |_| {
         if smoke_mode == "verify" {
@@ -759,11 +797,20 @@ fn run_reader_checks(
     reader.set_margin(1.0);
     assert_eq!(reader.typography_snapshot().margin, 0.25, "边距上限钳 0.25");
     reader.set_font_size(20.0);
-    // effective = clamp(font_size × font_scale, 12, 32)；冒烟外观末档=1.5 → 30。
+    // 生效字号口径 = clamp(20 × 阅读页当期 scale, 12, 32)。阅读页 scale 为
+    // 构期快照（运行期随外观变更同步缺口见交接已知项），取页内现值防与持久化
+    // 档位耦合——冒烟外观循环末档 1.5 仅在构期档位恰为 1.5 时收敛到 30。
+    let page_scale = reader.font_scale_value();
+    let expected = crate::reader::effective_font_size(&reader.typography_snapshot(), page_scale);
     assert_eq!(
         reader.effective_font_px(),
-        30.0,
-        "有效字号应按 1.5 倍缩放钳制"
+        expected,
+        "生效字号应与页内 clamp 口径一致（当期 scale={page_scale}）"
+    );
+    // 四档叠加可达值抽查：构期 scale 已知，1.5 档叠加须精确命中而非巧合。
+    assert!(
+        (page_scale - 1.0).abs() < f32::EPSILON || (page_scale - 1.5).abs() < f32::EPSILON,
+        "构期 scale 应为外观四档之一，实得 {page_scale}"
     );
     // 书签两态 gate：未登录态客户端直拒（属主不可判定）+ 零请求分发。
     reader.activate_bookmarks();

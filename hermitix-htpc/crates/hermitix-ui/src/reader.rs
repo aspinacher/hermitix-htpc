@@ -1822,6 +1822,11 @@ impl ReaderPage {
         effective_font_size(&self.typography.borrow(), self.font_scale.get())
     }
 
+    /// 阅读页当期全局字号档（构期快照；运行期随外观同步缺口见交接已知项）。
+    pub fn font_scale_value(&self) -> f32 {
+        self.font_scale.get()
+    }
+
     pub fn activate_tts_toggle(&self) {
         self.tts_toggle_button.emit_clicked();
     }

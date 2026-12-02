@@ -11,6 +11,9 @@
 //! - NavRail 可收起；导航与总览快捷入口共用窗口级 `win.navigate` action，
 //!   单一收口保证 active 态与页面切换一致。
 //! - Content 用 ScrolledWindow 承载 Stack：小窗口/窄宽下内容可滚，不被压扁。
+//! - NavRail 与 Content 以水平 Paned 承载（批次 L-1）：分隔条即拖拽手柄，
+//!   拖动区间由子级最小尺寸收敛（侧栏下限 176 / 内容最小 480），窗口缩放由
+//!   内容区吸收（resize-start-child=false）；目录键收起/展开带回位。
 
 use std::rc::Rc;
 
@@ -83,7 +86,7 @@ pub struct PageContexts {
     pub reader: Option<ReaderPageContext>,
 }
 
-/// 壳层：HeaderBar + NavRail(可收起) + Content(滚动 Stack) + StatusBar(折叠日志)。
+/// 壳层：HeaderBar + NavRail(可收起,Paned 拖拽调宽) + Content(滚动 Stack) + StatusBar(折叠日志)。
 pub struct UiShell {
     pub window: ApplicationWindow,
     pub stack: Stack,
@@ -148,7 +151,9 @@ impl UiShell {
         // —— NavRail（总览 + 媒体库五域；可通过 HeaderBar 目录键收起）——
         let rail = gtk4::Box::new(Orientation::Vertical, 0);
         rail.add_css_class("hermitix-sidebar");
-        rail.set_width_request(crate::theme::SIDEBAR_WIDTH);
+        // 批次 L-1：width-request 兼作最小宽（Paned min-position 只读派生，经子级
+        // 最小尺寸收敛）= 拖拽下限；初始档位由 body Paned position 单独表达。
+        rail.set_width_request(crate::theme::SIDEBAR_MIN_WIDTH);
         rail.set_valign(Align::Fill);
 
         let mut nav_buttons = Vec::new();
@@ -175,6 +180,30 @@ impl UiShell {
         stack.set_transition_type(StackTransitionType::Crossfade);
         stack.set_vexpand(true);
         stack.set_hexpand(true);
+
+        // —— Content：ScrolledWindow 承载 Stack（内容区最小可用宽=侧栏拖宽上限）——
+        let scroll = ScrolledWindow::new();
+        scroll.set_hscrollbar_policy(PolicyType::Never);
+        scroll.set_child(Some(&stack));
+        scroll.set_vexpand(true);
+        scroll.set_hexpand(true);
+        // 内容区最小宽（width-request 兼作最小宽）：侧栏拖宽上限随之收敛。
+        scroll.set_width_request(crate::theme::CONTENT_MIN_WIDTH);
+
+        // —— body：NavRail + Content 水平 Paned（批次 L-1：分隔条拖拽调宽；
+        // 先于 HeaderBar 目录钮构造——收起/展开闭包须持有本 Paned 回位）——
+        let body = Paned::new(Orientation::Horizontal);
+        body.add_css_class("hermitix-body-paned");
+        body.set_position(crate::theme::SIDEBAR_WIDTH);
+        // 窗口缩放由内容区吸收：侧栏保持用户拖出的宽度，不随窗口伸缩。
+        body.set_resize_start_child(false);
+        body.set_resize_end_child(true);
+        // 拖拽手柄加宽（视觉分离提示 + 易抓取），分隔条样式见 theme::css。
+        body.set_wide_handle(true);
+        body.set_vexpand(true);
+        body.set_hexpand(true);
+        body.set_start_child(Some(&rail));
+        body.set_end_child(Some(&scroll));
 
         // —— 登录/设置页（B-2b 弹窗页内化）：壳层即时构建入栈，不再有模态窗 ——
         // 会话状态收敛目标（header 标签/按钮 + 状态栏 + 日志同一口径）。
@@ -435,10 +464,18 @@ impl UiShell {
         let toggle = Button::with_label("目录");
         toggle.add_css_class("hermitix-btn-ghost");
         let rail_for_toggle = rail.clone();
+        let paned_for_toggle = body.clone();
         let rail_log = shell.log.clone();
         toggle.connect_clicked(move |_| {
             let shown = !rail_for_toggle.is_visible();
             rail_for_toggle.set_visible(shown);
+            if shown {
+                // 收起→展开：子级隐藏会把 Paned 位置压到 0，低于拖拽下限时
+                // 回默认档位（§5.1 sidebar240），避免展开即贴边。
+                if paned_for_toggle.position() < crate::theme::SIDEBAR_MIN_WIDTH {
+                    paned_for_toggle.set_position(crate::theme::SIDEBAR_WIDTH);
+                }
+            }
             rail_log.append(
                 LogLevel::Info,
                 if shown {
@@ -551,16 +588,6 @@ impl UiShell {
         });
         shell.window.add_action(&log_action);
         shell.window.set_titlebar(Some(&header));
-
-        // —— body：可收起 NavRail + 可滚动 Content ——
-        let body = gtk4::Box::new(Orientation::Horizontal, 0);
-        body.append(&rail);
-        let scroll = ScrolledWindow::new();
-        scroll.set_hscrollbar_policy(PolicyType::Never);
-        scroll.set_child(Some(&shell.stack));
-        scroll.set_vexpand(true);
-        scroll.set_hexpand(true);
-        body.append(&scroll);
 
         // —— 日志面板（任务 A）：Paned 承载 body + Revealer(log)，分隔条即拖拽调高手柄 ——
         let log_paned = Paned::new(Orientation::Vertical);

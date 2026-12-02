@@ -135,6 +135,11 @@ pub const READER_PALETTES: [ReaderPalette; 3] = [
 /// 布局常量（§5.1 间距行：pageMargin24 / toolbar48 / sidebar240 / header64 / footer32）。
 pub const PAGE_MARGIN: i32 = 24;
 pub const SIDEBAR_WIDTH: i32 = 240;
+/// 侧栏拖拽下限（§5.1 sidebar240 族派生）：图标+短标签可读下限，防拖至不可读宽。
+pub const SIDEBAR_MIN_WIDTH: i32 = 176;
+/// 内容区最小可用宽（§5.1 间距行派生）：侧栏拖宽上限 = 窗宽 − 本值，由 Paned
+/// 按子级最小尺寸自动收敛（min/max-position 为只读派生属性，不设死上限令牌）。
+pub const CONTENT_MIN_WIDTH: i32 = 480;
 pub const HEADER_HEIGHT: i32 = 64;
 pub const STATUSBAR_HEIGHT: i32 = 32;
 
@@ -152,7 +157,7 @@ pub fn css(appearance: Appearance) -> String {
          .hermitix-card {{ background-color: {surface}; border: 1px solid {border}; border-radius: 12px; padding: 16px; }}\n\
          .hermitix-card:hover {{ background-color: {surface_hover}; }}\n\
          /* 侧栏与导航（sidebar240 / 折叠64 预留） */\n\
-         .hermitix-sidebar {{ background-color: {pane}; border-right: 1px solid {border}; }}\n\
+         .hermitix-sidebar {{ background-color: {pane}; }}\n\
          .hermitix-nav-item {{ all: unset; padding: 10px 16px; border-radius: 8px; color: {ink3}; font-size: {label}; }}\n\
          .hermitix-nav-item:hover {{ background-color: {surface_hover}; color: {ink2}; }}\n\
          .hermitix-nav-item.active {{ background-color: {sel}; color: {ink}; font-weight: 600; }}\n\
@@ -197,6 +202,9 @@ pub fn css(appearance: Appearance) -> String {
          textview.hermitix-log {{ background-color: {surface}; color: {ink2}; font-size: {caption}; }}
          textview.hermitix-log text {{ background-color: {surface}; }}
          paned.hermitix-log-paned > separator {{ background-color: {border}; min-height: 1px; }}
+         /* 侧栏/内容分栏（批次 L-1：水平 Paned，分隔条即拖拽手柄，与日志面板同族描边） */
+         paned.hermitix-body-paned > separator {{ background-color: {border}; min-width: 1px; }}
+         paned.hermitix-body-paned > separator:hover {{ background-color: {primary}; }}
          button.hermitix-log-toggle {{ background-color: transparent; color: {ink3}; border: 1px solid {border}; border-radius: 6px; padding: 2px 10px; font-size: {caption}; }}
          button.hermitix-log-toggle:hover {{ background-color: {surface_hover}; color: {ink2}; }}
          /* 阅读器（RT-3：三阅读主题自含色板 + chrome/抽屉/面板/进度/段表令牌） */
@@ -403,6 +411,36 @@ mod tests {
             assert!(
                 sheet.contains("textview.hermitix-log { background-color:"),
                 "{theme:?} 日志面板底色未接 surface 令牌"
+            );
+        }
+    }
+
+    /// 批次 L-1：侧栏/内容分栏分隔条（水平 Paned 拖拽手柄）三主题齐备——
+    /// 分隔条即拖拽入口，底色接当前主题 border，悬停接 primary 交互态。
+    #[test]
+    fn css_contains_body_paned_separator() {
+        for theme in Theme::ALL {
+            let sheet = css(Appearance {
+                theme,
+                font_scale: FontScale::Normal,
+            });
+            assert!(
+                sheet.contains("paned.hermitix-body-paned > separator {"),
+                "{theme:?} 缺少侧栏/内容分栏分隔条选择器"
+            );
+            assert!(
+                sheet.contains(&format!(
+                    "paned.hermitix-body-paned > separator {{ background-color: {};",
+                    palette(theme).border
+                )),
+                "{theme:?} 分栏分隔条底色未接 border 令牌"
+            );
+            assert!(
+                sheet.contains(&format!(
+                    "paned.hermitix-body-paned > separator:hover {{ background-color: {};",
+                    palette(theme).primary
+                )),
+                "{theme:?} 分栏分隔条悬停态未接 primary 令牌"
             );
         }
     }
