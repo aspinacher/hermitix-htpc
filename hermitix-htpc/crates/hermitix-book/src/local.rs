@@ -89,7 +89,7 @@ impl BookLocalStore {
 
     /// 分页装配（渲染三参由调用方每帧传入：排版四旋钮 / 全局 font_scale /
     /// 视口；effective 字号按 05 §2.3 `clamp(font_size × font_scale, 12, 32)`
-    /// 叠加后算字符预算，行距/边距不乘全局）。
+    /// 叠加后算 em 预算，行距/边距不乘全局）。
     pub fn paginate(
         doc: &EpubDoc,
         typography: &Typography,
@@ -97,8 +97,8 @@ impl BookLocalStore {
         viewport: &Viewport,
     ) -> BookLayout {
         let effective_px = reader::effective_font_size(typography, font_scale);
-        let budget = page::chars_per_page(typography, effective_px, viewport);
-        page::paginate_book(doc, budget)
+        let budget_em = page::em_per_page(typography, effective_px, viewport);
+        page::paginate_book(doc, budget_em)
     }
 
     // ====== 书签/笔记（委托 reader 本地累积；属主隔离/不透明串口径不变） ======

@@ -44,6 +44,7 @@
 - P-RT-20 收官：reader 页字号档运行期同步销项——reader.rs `set_font_scale`（同值/非正/非有限保守不动 + apply_text_metrics + 防抖重排）+ `FontScaleSyncCell` 别名；shell.rs 壳层 sink 槽（设置页 on_changed 保存成败均推达、reader_page 构建后登记）；app.rs 冒烟断言链（登记态 Some、推达 1.5 → effective 30px、无效档不动）。同批修 reader.rs latent panic：once 源触发即自毁、槽存陈旧 id 再 remove 必 panic → `remove_pending_source`（MainContext::default().find_source_by_id 判活后移除，repaginate/hide 双槽同修）。ui 79 lib/冒烟 book 渠道 smoke-ok/clippy 0/conflicts 11/11/check_docs 85 篇 107 卡/audit_trace PASS；七要素交接 + T-BOO-09 运行态 bullet 销项。
 - C-3 标签管理、C-4 上传审核：阻塞真实 MySQL 实测环境。契约缺口 P2：批量清空分类（域层已拦截）、分类移动/排序写入口、/api/media q 参数。
 - 媒体收藏/取消转码/PIN 校验三契约缺口；addAlbumPhoto gallery 可见性（SEC-01 同族未裁）。
-- 阅读/语音：P-TTS-01 400ms 最短发声窗真机回归；P-BOO-12 分页字符估算降级；presign TTL 900s 余量折减/过期重取握手（T-BOO-02 开放）；UiMsg 通道/APP_ID/smoke 钩子终裁；音量键实机回归；P-RT-20 真机回归（外观切 1.5 档→开书页 30px；外观页保存→阅读器链路端到端）。
+- P-BOO-12 收官：书籍域分页字符估算口径作废→em 宽度预算（page.rs `em_per_page` 容量恒等式 + `advance_em` 宽窄权重 1.0/0.5 + `hard_split_em` em 步进硬切；`chars_per_page`/0.85 混合系数删除；lib.rs/local.rs 口径与调用同步；锚定位/段接龙/UTF-8 边界语义保持；门面与 app 桥零改）。book 121 lib+4 smoke 全绿/冒烟 book smoke-ok/clippy 0/fmt 净；check_docs 86 篇；七要素交接（书籍域分页宽度预算.md）+ T-BOO-09 运行态 bullet。
+- 阅读/语音：P-TTS-01 400ms 最短发声窗真机回归；presign TTL 900s 余量折减/过期重取握手（T-BOO-02 开放）；UiMsg 通道/APP_ID/smoke 钩子终裁；音量键实机回归；P-RT-20 真机回归（外观切 1.5 档→开书页 30px；外观页保存→阅读器链路端到端）；P-BOO-12 真机回归（真 EPUB：CJK/拉丁书页充满度目视 + 字号切档页数合理性）。
 - W4+ rusqlite 重写批；music/book 端点级回归未上真实 MySQL；上传 readAllBytes 全缓冲 P1。
 - 合法待裁：Q1/Q2/Q9、EV 采购/时间戳、mDNS 终签（B-3 代码侧已完工 275b35e，待用户真机签收发现/选定闭环）。

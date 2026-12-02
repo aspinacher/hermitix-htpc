@@ -52,10 +52,11 @@
 //! （EPUB3 nav 优先、NCX 兜底）→ 内容文档 XHTML 抽取（BLOCK_TAGS 断段、剔
 //! head、实体解码）；非内容 media-type 不进阅读序；空正文不占章号。
 //!
-//! page（RT-1）：字符预算分页（05 §368 reader 排版页模型半）——chars_per_page
-//! 字符预算（视口 × 排版四旋钮 × effective 字号纯函数）+ paginate_book 段落
-//! 优先整段入页 + locate_page 页首锚定位（FM-BOO-12 重排不丢阅读位置；
-//! ANCHOR_CHARS 锚长登记待裁 P-BOO-12）。
+//! page（RT-1）：宽度预算分页（05 §368 reader 排版页模型半）——em_per_page
+//! em 预算（视口 × 排版四旋钮 × effective 字号纯函数；容量 em 恒等式 × 每字符
+//! 宽窄权重，P-BOO-12 销项后口径）+ paginate_book 段落优先整段入页 +
+//! locate_page 页首锚定位（FM-BOO-12 重排不丢阅读位置；
+//! ANCHOR_CHARS 锚长沿用）。
 //!
 //! local（RT-1）：阅读本地优先门面（BookLocalStore）——EPUB 字节读取 + 书签
 //! 本地累积（book.db bookmarks 表）+ 阅读进度投影（ReadingProgressStore 端口，
