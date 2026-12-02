@@ -112,6 +112,9 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     // 批次 RT-5：阅读器断言链句柄（None=无 book 渠道；reader.rs 钩子面全克隆）。
     let reader = shell.reader.clone();
     let reader_window = shell.reader_window.clone();
+    // P-RT-20：阅读器运行期字号同步通道（设置页外观变更 sink；冒烟经此取证
+    // 登记态与推达行为——构期快照缺口销项）。
+    let reader_scale_sync = shell.reader_scale_sync.clone();
     // 标题栏结构回归：自定义 HeaderBar 必须挂窗口层，内容区不得再出现第二条。
     assert!(window.titlebar().is_some(), "标题栏未挂到窗口层");
     let root = window
@@ -434,6 +437,8 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             let window = window.clone();
             let reader = reader.clone();
             let reader_window = reader_window.clone();
+            // P-RT-20：字号同步通道同族预克隆（reader 句柄同思路，Fn 保持）。
+            let reader_scale_sync = reader_scale_sync.clone();
             // RT-11：学习页句柄预克隆（learn 已被 164 map 巨闭包借用；此处
             // clone 出本闭包可 own 的独立句柄——429-435 reader 同款预克隆
             // 范式，Fn 保持）。
@@ -461,6 +466,8 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 // 拖进 FnOnce（E0507 同族：非 Copy 捕获即升格 FnOnce）。
                 let reader_for_poll = reader.clone();
                 let reader_window_for_poll = reader_window.clone();
+                // P-RT-20：同步通道按值克隆（polling 闭包按值捕获族）。
+                let reader_scale_sync_for_poll = reader_scale_sync.clone();
                 let window_for_poll = window.clone();
                 // RT-11：学习页句柄在本闭包体内再克隆为局部（461 轮询闭包
                 // 体内禁直接引用外层 captured 变量——否则外层闭包升格
@@ -594,6 +601,7 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                         run_reader_checks(
                             reader_for_poll.as_ref(),
                             reader_window_for_poll.as_ref(),
+                            Some(&reader_scale_sync_for_poll),
                             &window_for_poll,
                         );
                                                 // RT-11：学习域桥接线态——有桥（learn 特征渠道）经轮询链
@@ -793,7 +801,9 @@ assert_eq!(
 ///
 /// 设计口径（同 C-1 媒体范式）：`inject_loaded` 直渲（绕过桥）驱动页面状态机
 /// → 翻页边界沉默 → 边缘点击/工具栏 → 媒体键翻页面（音量键面，与方向键同路）
-/// → 面板互斥单开 → 夜间幂等可逆 → 四旋钮钳制 → 书签两态
+/// → 面板互斥单开 → 夜间幂等可逆 → 四旋钮钳制 → P-RT-20 字号同步链
+/// （sink 登记态 + 推达 1.5 档收敛 clamp(20×1.5)=30 + 无效档位保守不动）
+/// → 书签两态
 /// gate（未登录侧客户端直拒；已登录侧归 D-RT-14 单测 `current_user_id_
 /// reflects_live_cell_writes`）→ TTS 切换链（`inject_tts_state` 驱动 UI 态
 /// 机——真出声有可闻副作用，冒烟不制造，行为归 RT-2 单测）→ 媒体键 TTS 动作
@@ -803,6 +813,9 @@ assert_eq!(
 fn run_reader_checks(
     reader: Option<&crate::reader::ReaderPage>,
     reader_window: Option<&gtk4::ApplicationWindow>,
+    // P-RT-20：字号同步通道（None 仅无 book 渠道；reader Some 时该槽恒已登记
+    // ——登记在壳层 reader_page 构建段无条件执行，与 reader 句柄同生共死）。
+    reader_scale_sync: Option<&crate::reader::FontScaleSyncCell>,
     window: &gtk4::ApplicationWindow,
 ) {
     let Some(reader) = reader else {
@@ -948,9 +961,50 @@ fn run_reader_checks(
     reader.set_margin(1.0);
     assert_eq!(reader.typography_snapshot().margin, 0.25, "边距上限钳 0.25");
     reader.set_font_size(20.0);
-    // 生效字号口径 = clamp(20 × 阅读页当期 scale, 12, 32)。阅读页 scale 为
-    // 构期快照（运行期随外观变更同步缺口见交接已知项），取页内现值防与持久化
-    // 档位耦合——冒烟外观循环末档 1.5 仅在构期档位恰为 1.5 时收敛到 30。
+    // P-RT-20：运行期字号档同步链（销「构期快照永久失效」缺口）——壳层
+    // reader_page 构建段已登记 sink（设置页外观变更回调经此触达
+    // ReaderPage::set_font_scale）：推达 1.5 档后页内 scale 与生效字号须
+    // 精确收敛；无效输入（0/NaN/负值）与同值调用保守不动（防抖幂等）。
+    let sync_slot = reader_scale_sync.expect("reader Some 时字号同步通道应随壳层同在");
+    {
+        let slot = sync_slot.borrow();
+        assert!(
+            slot.is_some(),
+            "阅读器页构建后字号同步 sink 应为 Some（构期快照缺口销项）"
+        );
+        let scale = slot.clone().expect("sink 已断言 Some");
+        scale(1.5);
+    }
+    assert_eq!(
+        reader.font_scale_value(),
+        1.5,
+        "同步通道应推达 1.5 字号档（构期快照外的运行期推达）"
+    );
+    assert_eq!(
+        reader.effective_font_px(),
+        30.0,
+        "clamp(20×1.5, 12, 32)=30 精确收敛（非构期巧合）"
+    );
+    {
+        let slot = sync_slot.borrow();
+        let scale = slot.clone().expect("sink 已断言 Some");
+        scale(0.0);
+        scale(-1.0);
+        scale(f32::NAN);
+        scale(1.5); // 同值：空转不重排
+    }
+    assert_eq!(
+        reader.font_scale_value(),
+        1.5,
+        "无效档位（0/负/NaN）与同值调用不得改动页内 scale"
+    );
+    assert_eq!(
+        reader.effective_font_px(),
+        30.0,
+        "无效输入后生效字号保持 30"
+    );
+    // 生效字号口径 = clamp(20 × 阅读页当期 scale, 12, 32)——取页内现值防与
+    // 持久化档位耦合；当期 scale 由同步链推达（1.5）。
     let page_scale = reader.font_scale_value();
     let expected = crate::reader::effective_font_size(&reader.typography_snapshot(), page_scale);
     assert_eq!(

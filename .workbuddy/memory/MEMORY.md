@@ -1,6 +1,6 @@
 # hermitix-htpc 项目长期记忆（fusion-refactor）
 
-> 逐轮审计档案（D 编号/判据串/方法论）见 `.task-memory/fusion-refactor.md` 与 `.workbuddy/memory/2026-12-02.md`；本文件只留硬规则+架构裁决+进度基线与剩项。
+> 逐轮审计档案（D 编号/判据串/方法论）见 `.task-memory/fusion-refactor.md` 与 `.workbuddy/memory/2026-12-03.md`（新）；本文件只留硬规则+架构裁决+进度基线与剩项。
 
 ## 硬规则（用户裁决，不得违反）
 - 功能点为纲：方案驱动目标态契约；旧代码仅作①服务端契约事实证据②迁移追溯。
@@ -34,16 +34,16 @@
 - REL-1 收官（用户插入指令「需要一键发版脚本，制品上传 gitee」）：c428f72（amend×2 保 755  exec bit）——scripts/release.sh 一键链（版本 bump+「新版>旧版」护栏+工作区/main/tag 冲撞检查+门禁+四处记录同步幂等+隔离冒烟+MSI/ZIP+gitee Release attach_files+删旧）+build_msi.sh（WiX 7 `wix build -arch x64 -out`；WIX0230 拆两组固定 GUID；cygpath -w）+packaging/hermitix.wxs.in+七要素交接（docs 81 篇/机器校验 107 卡）；dry-run×4+记录同步幂等已实证。
 - RT-11 收官（task #24）：4f41dc9——接 6c0b89e 底座全链落地：learn 域 get_card_visible 双属主读口+cards::get 改签名、app/src/learn.rs 学习桥（BridgeShared+D-C-01 会话令牌共享+缓存优先读+显式失败）、UI bridge_enabled/shell Option 消费/launch 8 参 allow、冒烟 learn 特性分流（未登录→显式失败 hint→选中态保持 Some(d2)→smoke-ok）。全门禁绿（learn 110+4/app 5/ui 79/clippy 0/conflicts 11/xtask 32/check_docs 83 篇/audit_trace PASS/冒烟 smoke-ok）；Cargo.lock 未动。本轮踩坑：connect_map 巨闭包内嵌套断言/轮询闭包的三层克隆范式（L1 预克隆 own→L2 shadow→L3 只用局部；违者 E0507 FnOnce，tc2/tc3 最小复现存证）——详见 2026-12-02.md。
 - RT-9 收官：56b8b24——music 本地读口属主隔离（D-MUS-01 同族，SEC-02/b011aa6 终裁后客户端残口收口；零服务端/零表变更只改查询）：db/tracks.rs 五读口+soft_delete 加 user_id=?、get_track 转写路径原语+新 get_track_visible；db/playlists.rs 新 get_playlist_visible、rename/set_shared/soft_delete 越权 0、add_track 改 INSERT..SELECT..WHERE EXISTS 歌单可见面（user_id=? OR shared=1 共建面）返 Option、list_tracks JOIN 属主/共建面（新常量 TRACK_JOIN_SELECT_COLS 消 id 列歧义）；域层经 current_user_id 取 user_id（未登录/不可见显式 Validation=fail-closed）、list_favorites 联查改 visible。三新隔离回归+冒烟隔离段；music 86 lib+4 smoke/clippy 0/conflicts 11/check_docs 84 篇 107 卡/audit_trace PASS；T-MUS-12 实现态回填+七要素交接。
-- 踩坑存档：heredoc 写中文 memory 被单引号打断→用 Edit 追加；cut -c 按字节切 UTF-8 乱码→用 python 字符安全读；doc_lazy_continuation 续行须段落式；quick-xml 自闭合=Event::Empty 双形态；windows 0.58 flags 须 .0；SetWindowsHookExW 返 Result；verify 模式禁附 HERMITIX_SMOKE_EXPECT_SERVER；冒烟二进制须 --no-default-features --features media,vision,book,lobby[,learn] 重建；xtask 须 cd xtask 后 cargo run；巨闭包内嵌套闭包禁直接引用外层 captured 变量（预克隆/shadow 三层范式，违者 E0507）；INSERT..RETURNING 无行须 fetch_optional（Option<T>）；JOIN 同名列（id）须表别名前缀，改查询后清理无引用常量防 dead_code。
+- 踩坑存档：heredoc 写中文 memory 被单引号打断→用 Edit 追加；cut -c 按字节切 UTF-8 乱码→用 python 字符安全读；doc_lazy_continuation 续行须段落式；quick-xml 自闭合=Event::Empty 双形态；windows 0.58 flags 须 .0；SetWindowsHookExW 返 Result；verify 模式禁附 HERMITIX_SMOKE_EXPECT_SERVER；冒烟二进制须 --no-default-features --features media,vision,book,lobby[,learn] 重建；xtask 须 cd xtask 后 cargo run；巨闭包内嵌套闭包禁直接引用外层 captured 变量（预克隆/shadow 三层范式，违者 E0507）；glib 一次性 once 源（timeout_add_local_once）触发即自毁，槽存 SourceId 再 remove() 必 panic（glib 0.22 SourceId::remove 对失效 id result_from_gboolean unwrap）→ remove_pending_source 判活后移除（真机连续交互必现，冒烟同步段接入同步链首跑即复现）；`Option<Rc<T>>::as_ref()` 经 Rc AsRef<T> 解引用给出 `&T` 非 `&Rc<T>`，需传 `&Rc` 时写 `Some(&x)`；函数形参位禁 `///`（编译错）须 `//`；`Rc<RefCell<Option<Rc<dyn Fn(f32)>>>>>` 触发 clippy type_complexity → pub type alias 收编；INSERT..RETURNING 无行须 fetch_optional（Option<T>）；JOIN 同名列（id）须表别名前缀，改查询后清理无引用常量防 dead_code。
 - git：本地 922 笔（`git rev-list --count HEAD` 实算；52b8b24=RT-9，其前 4f41dc9=RT-11；本地 memory 回填提交再 +1，推送后以 rev-list 复核）。
 
 ## 剩项/待裁
 - RT-11 已收官（4f41dc9）；剩项归入既有清单：复习入口（SM-2 会话 UI）随后续批次；learn 真实 MySQL 端点级回归（阻塞真实环境）；UiMsg 通道/APP_ID/smoke 钩子终裁；W4+ rusqlite 重写批。
 - REL-1 首跑真实发版：`GITEE_TOKEN=… scripts/release.sh --bump patch`（用户令牌随运行环境注入，禁入库；按发版零确认直跑）→ 复核 gitee Release/删旧/rollout-log 记录；AppInstaller 更新链/MSI 签名/size-gate 接入未做。
 - SEC 批剩项：SEC-05（music 唯一索引/删除按行 P1）未修复；SEC-07（P2 能力缺失）判客户端本地回收站镜像兜底；SEC-01 同族 addAlbumPhoto 向他人相册/图库加照片可见性未裁（P2 观察）。D-VIS-03 已于 RT-8 销项（diff→verified）。
-- P-RT-20（L-1 立项）：reader 页 font_scale/四旋钮随外观变更的运行期同步缺口（构期快照；接线 appearance 变更→reader Cell+重排通道 + 冒烟回归）。
+- P-RT-20 收官：reader 页字号档运行期同步销项——reader.rs `set_font_scale`（同值/非正/非有限保守不动 + apply_text_metrics + 防抖重排）+ `FontScaleSyncCell` 别名；shell.rs 壳层 sink 槽（设置页 on_changed 保存成败均推达、reader_page 构建后登记）；app.rs 冒烟断言链（登记态 Some、推达 1.5 → effective 30px、无效档不动）。同批修 reader.rs latent panic：once 源触发即自毁、槽存陈旧 id 再 remove 必 panic → `remove_pending_source`（MainContext::default().find_source_by_id 判活后移除，repaginate/hide 双槽同修）。ui 79 lib/冒烟 book 渠道 smoke-ok/clippy 0/conflicts 11/11/check_docs 85 篇 107 卡/audit_trace PASS；七要素交接 + T-BOO-09 运行态 bullet 销项。
 - C-3 标签管理、C-4 上传审核：阻塞真实 MySQL 实测环境。契约缺口 P2：批量清空分类（域层已拦截）、分类移动/排序写入口、/api/media q 参数。
 - 媒体收藏/取消转码/PIN 校验三契约缺口；addAlbumPhoto gallery 可见性（SEC-01 同族未裁）。
-- 阅读/语音：P-TTS-01 400ms 最短发声窗真机回归；P-BOO-12 分页字符估算降级；presign TTL 900s 余量折减/过期重取握手（T-BOO-02 开放）；UiMsg 通道/APP_ID/smoke 钩子终裁；音量键实机回归。
+- 阅读/语音：P-TTS-01 400ms 最短发声窗真机回归；P-BOO-12 分页字符估算降级；presign TTL 900s 余量折减/过期重取握手（T-BOO-02 开放）；UiMsg 通道/APP_ID/smoke 钩子终裁；音量键实机回归；P-RT-20 真机回归（外观切 1.5 档→开书页 30px；外观页保存→阅读器链路端到端）。
 - W4+ rusqlite 重写批；music/book 端点级回归未上真实 MySQL；上传 readAllBytes 全缓冲 P1。
 - 合法待裁：Q1/Q2/Q9、EV 采购/时间戳、mDNS 终签（B-3 代码侧已完工 275b35e，待用户真机签收发现/选定闭环）。

@@ -157,6 +157,31 @@ pub fn effective_font_size(t: &Typography, font_scale: f32) -> f32 {
     (t.font_size * scale).clamp(FONT_SIZE_MIN, FONT_SIZE_MAX)
 }
 
+/// 移除槽内的待触发定时源（防抖重排/工具栏自动收起共用）。
+///
+/// glib `SourceId::remove` 对失效 id 直接 panic：一次性 once 源触发后即自行
+/// 销毁，而槽内仍持有已触发的 id——再次排程时无判活直移除即踩雷（RT-6 期
+/// 冒烟同步段无主循环迭代间隙未暴露；真机连续交互必现）。故 find 判活后
+/// 再移除。调用点恒在主线程同步段（交互回调/主循环单次迭代内），判活与
+/// 移除之间无到期窗口。
+fn remove_pending_source(slot: &RefCell<Option<glib::SourceId>>) {
+    let Some(id) = slot.borrow_mut().take() else {
+        return;
+    };
+    if glib::MainContext::default()
+        .find_source_by_id(&id)
+        .is_some()
+    {
+        id.remove();
+    }
+}
+
+/// P-RT-20：阅读器运行期字号档同步槽——壳层 reader 页构建后登记 Some
+/// （闭包 = `ReaderPage::set_font_scale` 受调信道）；None=阅读器渠道未接线
+/// 或设置页变更后无阅读器页可推达。壳层/app 冒烟经此取证登记态与推达行为，
+/// 收口「font_scale 构期快照永久失效」缺口。类型别名收 clippy::type_complexity。
+pub type FontScaleSyncCell = Rc<RefCell<Option<Rc<dyn Fn(f32)>>>>;
+
 /// 大字判定（域 `is_large_text` 镜像：≥18px 触发排版面板大字模式）。
 pub fn is_large_text(effective_font_px: f32) -> bool {
     effective_font_px >= 18.0
@@ -604,7 +629,8 @@ pub fn current_user_id(cell: &UserIdCell) -> Option<String> {
 /// 阅读器上下文（app 组装层注入；UI 不持有令牌与执行器）。
 #[derive(Clone)]
 pub struct ReaderPageContext {
-    /// 全局 font_scale（外观四档 0.9/1.0/1.25/1.5；RT-4 起随设置页变更同步）。
+    /// 全局 font_scale（外观四档 0.9/1.0/1.25/1.5；构期初值 + P-RT-20 运行期
+    /// 同步：壳层外观变更经 `ReaderPage::set_font_scale` 推达本页）。
     pub font_scale: f32,
     /// 当前登录用户 id 实时单元（书签属主键；cell 内 None=未登录——书签动作
     /// 显式禁用并反馈）。改 cell 而非快照的原因：登录发生在壳层构造之后，
@@ -1187,17 +1213,13 @@ impl ReaderPage {
     }
 
     fn hide_toolbar_now(&self) {
-        if let Some(id) = self.hide_source.borrow_mut().take() {
-            id.remove();
-        }
+        remove_pending_source(&self.hide_source);
         self.toolbar.set_visible(false);
     }
 
     /// 工具栏续期（任何活跃交互重置 3s 计时）。
     fn schedule_hide(&self) {
-        if let Some(id) = self.hide_source.borrow_mut().take() {
-            id.remove();
-        }
+        remove_pending_source(&self.hide_source);
         let page = self.clone();
         let id = glib::timeout_add_local_once(
             std::time::Duration::from_millis(TOOLBAR_AUTO_HIDE_MS),
@@ -1342,9 +1364,7 @@ impl ReaderPage {
     }
 
     fn schedule_repaginate(&self) {
-        if let Some(id) = self.repaginate_source.borrow_mut().take() {
-            id.remove();
-        }
+        remove_pending_source(&self.repaginate_source);
         let page = self.clone();
         let id = glib::timeout_add_local_once(
             std::time::Duration::from_millis(REPAGINATE_DEBOUNCE_MS),
@@ -1822,9 +1842,27 @@ impl ReaderPage {
         effective_font_size(&self.typography.borrow(), self.font_scale.get())
     }
 
-    /// 阅读页当期全局字号档（构期快照；运行期随外观同步缺口见交接已知项）。
+    /// 阅读页当期全局字号档（外观四档 0.9/1.0/1.25/1.5；构期快照 + P-RT-20
+    /// 起运行期同步：壳层外观变更经 `set_font_scale` 推达本页并触发布局重排）。
     pub fn font_scale_value(&self) -> f32 {
         self.font_scale.get()
+    }
+
+    /// P-RT-20：运行期全局字号档同步（壳层外观设置变更 → 本口 → Cell 更新 +
+    /// 文本度量 CSS 重载 + 防抖重排请求）。构期快照在「登录/外观变更发生在壳层
+    /// 构造之后」的场景永久失效（D-RT-14 同族教训：静态快照须让位运行期推达），
+    /// 本口即运行期推达收口。同值空转；无效输入（非正/非有限）保守不动现有排版
+    /// （域源为编译期闭集，无效档不可达，禁发明默认值兜底）。
+    pub fn set_font_scale(&self, font_scale: f32) {
+        if !font_scale.is_finite() || font_scale <= 0.0 {
+            return;
+        }
+        if self.font_scale.get() == font_scale {
+            return;
+        }
+        self.font_scale.set(font_scale);
+        self.apply_text_metrics();
+        self.schedule_repaginate();
     }
 
     pub fn activate_tts_toggle(&self) {

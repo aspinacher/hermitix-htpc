@@ -120,6 +120,10 @@ pub struct UiShell {
     pub(crate) session_label: Label,
     /// HeaderBar 登录/登出入口按钮。
     pub(crate) login_button: Button,
+    /// P-RT-20：阅读器运行期字号档同步通道（壳层先于阅读器页构建而置 None，
+    /// 页构建后登记；设置页外观变更回调经此触达 `ReaderPage::set_font_scale`，
+    /// 收口「构期快照永久失效」缺口）。冒烟钩子经此取证登记态。
+    pub(crate) reader_scale_sync: crate::reader::FontScaleSyncCell,
     nav_buttons: Vec<(&'static str, Button)>,
 }
 
@@ -322,11 +326,15 @@ impl UiShell {
             on_save: server_save,
             on_probe: server_probe,
         };
+        // P-RT-20：阅读器运行期字号同步通道（设置页构建在先、阅读器页在后，
+        // 故先置空槽、页构建后登记）。
+        let reader_scale_sync: crate::reader::FontScaleSyncCell = Rc::new(RefCell::new(None));
         let settings_page = SettingsPage::build(
             &theme,
             {
                 let status = status_label.clone();
                 let save_log = log.clone();
+                let reader_scale_sync = reader_scale_sync.clone();
                 move |appearance: Appearance| {
                     let summary = format!(
                         "{} · 字号 {}",
@@ -344,6 +352,11 @@ impl UiShell {
                                 "外观仅本次生效（{summary}），保存失败：{error}"
                             ));
                         }
+                    }
+                    // P-RT-20：外观字号档运行期推达阅读器页（保存成败均同步——
+                    // 主题已由 ThemeController 即时应用，阅读页字体度量不得滞留旧档）。
+                    if let Some(sync) = reader_scale_sync.borrow().as_ref() {
+                        sync(appearance.font_scale.value());
                     }
                 }
             },
@@ -412,6 +425,14 @@ impl UiShell {
             (reader_root, reader_window)
         });
 
+        // P-RT-20：阅读器页构建后登记运行期同步通道（set_font_scale 收口构期
+        // 快照缺口：外观设置在阅读器构造后变更时字号档仍可推达）。
+        if let Some((page, _)) = reader_page.as_ref() {
+            let page = page.clone();
+            *reader_scale_sync.borrow_mut() =
+                Some(Rc::new(move |scale: f32| page.set_font_scale(scale)));
+        }
+
         // 批次 RT-11：学习域页（RT-10 UI 闭环 + 本批 app 桥接线）——壳层即时
         // 构建入栈；上下文缺省回落 None=未接线（页内动作给显式未启用反馈）。
         let learn_wired = learn
@@ -437,6 +458,7 @@ impl UiShell {
             session_label,
             login_button,
             nav_buttons,
+            reader_scale_sync: reader_scale_sync.clone(),
         };
 
         // 阅读器 present 收口（RT-3）：书籍页入口闭包（None=未接线，入口显式未启用）。
