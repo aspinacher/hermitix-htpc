@@ -1,4 +1,4 @@
-//! 域占位页面工厂（总览 + 五域：视频/图片/音乐/书籍/游戏）。
+//! 域占位页面工厂（总览 + 五域：视频/图片/音乐/书籍/游戏 + 学习）。
 //!
 //! 布局改版：每页统一「页头（标题+说明+动作区）→ 分区卡片 → 反馈行」结构；
 //! 总览提供五域快捷入口（走窗口级 win.navigate action，与侧栏同源）；
@@ -17,6 +17,8 @@ pub const PHOTOS_ID: &str = "photos";
 pub const MUSIC_ID: &str = "music";
 pub const BOOKS_ID: &str = "books";
 pub const GAMES_ID: &str = "games";
+/// 学习域 id（域 crate `hermitix-learn`；批次 RT-10 学习页 UI）。
+pub const LEARN_ID: &str = "learn";
 
 /// 系统页 id（B-2b 弹窗页内化：登录页与设置页入内容栈，壳层头部按钮经
 /// win.navigate 切页；关于并入设置页小节，不再有独立模态窗）。
@@ -31,23 +33,25 @@ pub const PAGES: &[(&str, &str)] = &[
     (MUSIC_ID, "音乐"),
     (BOOKS_ID, "书籍"),
     (GAMES_ID, "游戏"),
+    (LEARN_ID, "学习"),
     (LOGIN_ID, "登录"),
     (SETTINGS_ID, "设置"),
 ];
 
-/// 占位内容页（前六项：总览 + 五域）；登录/设置页由壳层持上下文构建（B-2b）。
+/// 占位内容页（前七项：总览 + 五域 + 学习）；登录/设置页由壳层持上下文构建（B-2b）。
 ///
 /// 注：const 上下文不支持切片索引（E0658），故用 fn 暴露同一事实源切片。
 fn domain_entries() -> &'static [(&'static str, &'static str)] {
-    &PAGES[..6]
+    &PAGES[..7]
 }
 
-/// 导航分组（id, 显示名）——融合后 IA：总览 + 媒体库五域 + 系统（登录/设置）。
+/// 导航分组（id, 显示名）——融合后 IA：总览 + 媒体库五域 + 学习 + 系统（登录/设置）。
 pub fn nav_groups() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
     vec![
         ("总览", vec![PAGES[0]]),
         ("媒体库", PAGES[1..6].to_vec()),
-        ("系统", PAGES[6..].to_vec()),
+        ("学习", vec![PAGES[6]]),
+        ("系统", PAGES[7..].to_vec()),
     ]
 }
 
@@ -58,9 +62,12 @@ pub fn nav_groups() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
 /// 原占位骨架（渠道未启用媒体接线时保持可导航）。
 /// 批次 RT-3：书籍页经 `open_reader` 唤起沉浸阅读器窗（壳层注入 present 闭包）；
 /// None=书籍域阅读接线未启用（RT-4 翻转），入口给显式未启用反馈，禁假功能。
+/// 批次 RT-10：学习页传入壳层构建的 `LearnPage`（学习域 UI 闭环；on_request 恒
+/// None=桥未接线，RT-11 接线后 app 注入执行器）——学习页恒入栈（与设置页同定位）。
 pub fn domain_pages(
     media: Option<&crate::media::MediaPage>,
     open_reader: Option<std::rc::Rc<dyn Fn()>>,
+    learn: &crate::learn::LearnPage,
 ) -> Vec<(&'static str, &'static str, Widget)> {
     domain_entries()
         .iter()
@@ -75,6 +82,7 @@ pub fn domain_pages(
                 MUSIC_ID => music_page(),
                 BOOKS_ID => books_page(open_reader.clone()),
                 GAMES_ID => games_page(),
+                LEARN_ID => learn.page.clone().upcast(),
                 _ => unreachable!("页面注册表存在未实现的工厂：{id}"),
             };
             (*id, *label, page)
@@ -174,6 +182,7 @@ fn home_page() -> Widget {
         (BOOKS_ID, "书籍", "书架与阅读"),
         (VIDEO_ID, "视频", "媒体库 · 外链"),
         (GAMES_ID, "游戏", "模拟器 · 外链"),
+        (LEARN_ID, "学习", "卡组与记忆卡"),
     ] {
         let card = Box::new(Orientation::Vertical, 6);
         card.add_css_class("hermitix-quick-card");
@@ -426,11 +435,12 @@ mod tests {
                 MUSIC_ID,
                 BOOKS_ID,
                 GAMES_ID,
+                LEARN_ID,
                 LOGIN_ID,
                 SETTINGS_ID
             ]
         );
-        assert_eq!(groups.len(), 3, "IA 应为总览/媒体库/系统三组");
+        assert_eq!(groups.len(), 4, "IA 应为总览/媒体库/学习/系统四组");
     }
 
     #[test]
@@ -443,8 +453,8 @@ mod tests {
         let page_ids: Vec<&str> = PAGES.iter().map(|(id, _)| *id).collect();
         assert_eq!(nav_ids, page_ids);
         // 登录/设置页由壳层持上下文构建，不在占位工厂清单内（B-2b）。
-        assert_eq!(page_ids.len(), 8);
-        assert_eq!(domain_entries().len(), 6);
+        assert_eq!(page_ids.len(), 9);
+        assert_eq!(domain_entries().len(), 7);
         assert!(!domain_entries().iter().any(|(id, _)| *id == LOGIN_ID));
         assert!(!domain_entries().iter().any(|(id, _)| *id == SETTINGS_ID));
     }

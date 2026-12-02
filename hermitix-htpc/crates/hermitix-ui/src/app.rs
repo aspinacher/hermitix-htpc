@@ -14,10 +14,11 @@ use gtk4::Application;
 use libadwaita::prelude::ComboRowExt;
 
 use crate::error::UiError;
+use crate::learn::{CardItem, DeckItem};
 use crate::login::LoginContext;
 use crate::media::{CategoryRow, MediaCardItem, MediaPageContext, StatRow};
 use crate::pages::{
-    BOOKS_ID, GAMES_ID, HOME_ID, LOGIN_ID, MUSIC_ID, PHOTOS_ID, SETTINGS_ID, VIDEO_ID,
+    BOOKS_ID, GAMES_ID, HOME_ID, LEARN_ID, LOGIN_ID, MUSIC_ID, PHOTOS_ID, SETTINGS_ID, VIDEO_ID,
 };
 use crate::reader::ReaderPageContext;
 use crate::server_settings::ServerSettingsContext;
@@ -96,6 +97,8 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     let settings = shell.settings.clone();
     let login = shell.login.clone();
     let media = shell.media.clone();
+    // 批次 RT-10：学习域页句柄（壳层恒构建；无桥=页内显式未启用反馈）。
+    let learn = shell.learn.clone();
     let session_label = shell.session_label.clone();
     let status = shell.status_label.clone();
     let log = shell.log.clone();
@@ -163,11 +166,87 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             return;
         }
         for id in [
-            HOME_ID, VIDEO_ID, PHOTOS_ID, MUSIC_ID, BOOKS_ID, GAMES_ID, LOGIN_ID, SETTINGS_ID,
-            HOME_ID,
+            HOME_ID, VIDEO_ID, PHOTOS_ID, MUSIC_ID, BOOKS_ID, GAMES_ID, LEARN_ID, LOGIN_ID,
+            SETTINGS_ID, HOME_ID,
         ] {
             stack.set_visible_child_name(id);
         }
+        // 学习域页回归（批次 RT-10：纯 UI 零 app 桥）——栈页可达 + 无桥显式
+        // 未接线反馈（禁假功能）+ inject_loaded 直渲两级清单 + 选中收敛。
+        gtk4::gio::prelude::ActionGroupExt::activate_action(
+            &window,
+            "navigate",
+            Some(&LEARN_ID.to_variant()),
+        );
+        assert_eq!(
+            stack.visible_child_name().as_deref(),
+            Some(LEARN_ID),
+            "win.navigate 未切到学习栈页"
+        );
+        assert!(
+            learn.hint_text().contains("RT-11"),
+            "学习页未接线态应显式反馈：{}",
+            learn.hint_text()
+        );
+        learn.activate_refresh();
+        assert!(
+            learn.hint_text().contains("未接线"),
+            "无桥刷新应显式未接线反馈（禁假功能）：{}",
+            learn.hint_text()
+        );
+        learn.inject_loaded(
+            vec![
+                DeckItem {
+                    id: "d1".into(),
+                    name: "英语".into(),
+                    card_count: Some(2),
+                },
+                DeckItem {
+                    id: "d2".into(),
+                    name: "日语".into(),
+                    card_count: Some(1),
+                },
+            ],
+            vec![
+                CardItem {
+                    id: "k1".into(),
+                    deck_id: "d1".into(),
+                    front: "abandon".into(),
+                    back: "放弃".into(),
+                    due_at: Some("2026-12-09T00:00:00.000Z".into()),
+                    lapses: Some(1),
+                },
+                CardItem {
+                    id: "k2".into(),
+                    deck_id: "d2".into(),
+                    front: "わかる".into(),
+                    back: "明白".into(),
+                    due_at: None,
+                    lapses: None,
+                },
+            ],
+        );
+        assert_eq!(
+            learn.selected_deck(),
+            Some("d1".to_string()),
+            "载入后应落首个卡组（服务端返回序）"
+        );
+        assert!(
+            learn.hint_text().contains("已加载"),
+            "载入后 hint 应确认：{}",
+            learn.hint_text()
+        );
+        learn.activate_select_deck("d2");
+        assert_eq!(
+            learn.selected_deck(),
+            Some("d2".to_string()),
+            "选中卡组应本地切换"
+        );
+        assert!(
+            learn.hint_text().contains("未接线"),
+            "无桥选卡组应显式未接线反馈：{}",
+            learn.hint_text()
+        );
         // 新布局导航收口：侧栏与快捷入口共用 win.navigate，action 必须可达。
         gtk4::gio::prelude::ActionGroupExt::activate_action(
             &window,
@@ -371,7 +450,7 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                             &window_for_poll,
                         );
                         println!(
-                            "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/统计卡渲染/行内新建拦截/勾选计数/批量删除两步确认/刷新与批量归类桥失败路径）+ 阅读器（inject_loaded 直渲/翻页边界沉默/边缘点击与工具栏/面板互斥单开/夜间可逆/四旋钮钳制/书签未登录态拒绝/TTS 三态切换链/媒体键翻页与 TTS 段导航）+ 登录页表单/校验/异步桥校验通过，自退"
+                            "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/统计卡渲染/行内新建拦截/勾选计数/批量删除两步确认/刷新与批量归类桥失败路径）+ 阅读器（inject_loaded 直渲/翻页边界沉默/边缘点击与工具栏/面板互斥单开/夜间可逆/四旋钮钳制/书签未登录态拒绝/TTS 三态切换链/媒体键翻页与 TTS 段导航）+ 学习域页（栈页可达/无桥显式未接线/inject_loaded 直渲/选中收敛）+ 登录页表单/校验/异步桥校验通过，自退"
                         );
                         app_for_login.quit();
                         return gtk4::glib::ControlFlow::Break;

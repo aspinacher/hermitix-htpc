@@ -16,6 +16,7 @@
 
 pub mod app;
 pub mod error;
+pub mod learn;
 pub mod log_panel;
 pub mod login;
 pub mod media;

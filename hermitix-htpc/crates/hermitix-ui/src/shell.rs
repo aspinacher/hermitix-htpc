@@ -20,6 +20,7 @@ use gtk4::{
     PolicyType, ScrolledWindow, Stack, StackTransitionType,
 };
 
+use crate::learn::LearnPage;
 use crate::log_panel::{LogLevel, LogPanel};
 use crate::login::{LoggedInUser, LoginContext, LoginPage};
 use crate::media::{MediaPage, MediaPageContext};
@@ -100,6 +101,10 @@ pub struct UiShell {
     /// 书籍阅读器页（批次 RT-3：沉浸全屏阅读面；None=渠道未启用阅读接线，
     /// 书籍页「打开阅读器」给显式未启用反馈；RT-4 起 app 注入执行器后翻转）。
     pub(crate) reader: Option<ReaderPage>,
+    /// 学习域页（批次 RT-10：学习页 UI 闭环，纯 UI 零 app 桥）：壳层即时构建入栈，
+    /// 冒烟钩子经此驱动页内状态机；on_request 恒 None=桥未接线（RT-11 接线后 app
+    /// 注入执行器），页内动作给显式未启用反馈，禁假功能。
+    pub(crate) learn: LearnPage,
     /// 阅读器沉浸窗（独立全屏 ApplicationWindow，非 stack 页）：壳层 build 时
     /// 构造并 hidden；X/Escape/工具栏「退出」统一走 close_request → on_exit
     /// 隐藏防销毁，阅读态保活可再 present（win.reader action）。
@@ -340,6 +345,11 @@ impl UiShell {
             (reader_root, reader_window)
         });
 
+        // 批次 RT-10：学习域页（纯 UI 零 app 桥）——壳层即时构建入栈，冒烟经此
+        // 回归；on_request 恒 None（桥接线随 RT-11），页内动作给显式未启用反馈。
+        let learn_context = crate::learn::LearnPageContext { on_request: None };
+        let learn_page = LearnPage::build(&learn_context);
+
         let shell = UiShell {
             window,
             stack,
@@ -351,6 +361,7 @@ impl UiShell {
             media: media_page.clone(),
             reader: reader_page.as_ref().map(|(page, _)| page.clone()),
             reader_window: reader_page.as_ref().map(|(_, window)| window.clone()),
+            learn: learn_page.clone(),
             session_label,
             login_button,
             nav_buttons,
@@ -372,8 +383,15 @@ impl UiShell {
                 "阅读器已接线：沉浸窗就绪（开书管线随 RT-4）",
             );
         }
+        // 装配日志：学习页恒入栈（与设置页同定位）；接线态显式落日志，禁静默。
+        shell.log.append(
+            LogLevel::Info,
+            "学习页已装配：卡组/卡片两级呈现就绪（桥接线随 RT-11）",
+        );
 
-        for (id, label, page) in crate::pages::domain_pages(media_page.as_ref(), open_reader) {
+        for (id, label, page) in
+            crate::pages::domain_pages(media_page.as_ref(), open_reader, &learn_page)
+        {
             let host = DomainHost::new();
             host.content_slot.append(&page);
             shell.stack.add_titled(host.root(), Some(id), label);
