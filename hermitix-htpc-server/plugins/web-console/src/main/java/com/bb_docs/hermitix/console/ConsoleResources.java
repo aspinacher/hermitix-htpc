@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Set;
 
+import com.bb_docs.hermitix.server.api.http.ApiException;
+
 /**
  * 控制台静态资源（CP-10 FP-C104 资源挂载规范）：jar 内 classpath 单文件 SPA（web/index.html）。
  * 资源随插件 jar 分发；路由层把 /console/ 与 /console/{path}（SPA 回退）都指向 index()，
@@ -37,8 +39,10 @@ public final class ConsoleResources {
             if (in == null) {
                 return null;
             }
-            return in.readAllBytes();
-        } catch (IOException failure) {
+            // P1-4：有界读替代 readAllBytes——jar 内资源超 128MB 上限=打包配置错误，
+            // 按既有「资源缺失」语义回落 null（路由层 404/SPA 回退），不把类初始化炸穿
+            return com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(in);
+        } catch (IOException | ApiException failure) {
             return null;
         }
     }

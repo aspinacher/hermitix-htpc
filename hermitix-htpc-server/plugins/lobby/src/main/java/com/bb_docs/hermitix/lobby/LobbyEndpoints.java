@@ -147,7 +147,8 @@ final class LobbyEndpoints {
             throw new ApiException(com.bb_docs.hermitix.server.api.http.ErrorCode.NOT_FOUND, "封面不存在");
         }
         try {
-            byte[] body = java.nio.file.Files.readAllBytes(target);
+            // P1-4：有界读（先查大小预检，超 128MB 上限直接 413，不再整读穿堆）
+            byte[] body = com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(target);
             e.response().raw(200, contentType(file), body);
         } catch (java.io.IOException failure) {
             throw new ApiException(com.bb_docs.hermitix.server.api.http.ErrorCode.INTERNAL, "封面读取失败: " + failure.getMessage());

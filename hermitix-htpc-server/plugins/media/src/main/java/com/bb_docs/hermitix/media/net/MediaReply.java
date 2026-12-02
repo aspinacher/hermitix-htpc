@@ -74,6 +74,11 @@ public final class MediaReply {
         error(response, 409, "conflict", message);
     }
 
+    /** 内容超过读取/响应上限（413；07 §3.4 P1-4 尺寸守卫，与宿主 PAYLOAD_TOO_LARGE 同义） */
+    public static void payloadTooLarge(HttpResponse response, String message) {
+        error(response, 413, "payload_too_large", message);
+    }
+
     public static void serviceUnavailable(HttpResponse response, String code, String message) {
         error(response, 503, code, message);
     }

@@ -316,8 +316,9 @@ public class StorageService implements MediaStorage, AutoCloseable {
      */
     @Override
     public byte[] readRange(String key, String rangeHeader) throws IOException {
+        // P1-4：有界读替代 readAllBytes——Range 越界/损坏对象不再无界吃堆（超 128MB 即 413）
         try (var in = openRange(key, rangeHeader)) {
-            return in.readAllBytes();
+            return com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(in);
         }
     }
 

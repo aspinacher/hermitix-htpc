@@ -1,6 +1,7 @@
 package com.bb_docs.hermitix.server.host.http;
 
 import com.bb_docs.hermitix.server.api.http.ApiException;
+import com.bb_docs.hermitix.server.api.http.BodyReads;
 import com.bb_docs.hermitix.server.api.http.Envelope;
 import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.http.HttpExchange;
@@ -70,7 +71,8 @@ public final class NettyHttpServer {
                                 // 取 128MB=book 100MB 上限+协议余量；media 大文件走 presign 直传
                                 // S3 不经此链。威胁模型=家庭内网（mDNS+PIN 配对），128MB/连接聚合
                                 // 适度；超业务上限的请求仍由端点业务校验以统一错误码拒绝。
-                                new HttpObjectAggregator(128 * 1024 * 1024),
+                                // 上限值与 BodyReads.MAX_RAW_BYTES 同源（07 §3.4 P1-4 收敛单一常量）。
+                                new HttpObjectAggregator((int) BodyReads.MAX_RAW_BYTES),
                                 new ChunkedWriteHandler());
                         if (!router.wsRoutes().isEmpty()) {
                             ch.pipeline().addLast(new WebSocketServerCompressionHandler());

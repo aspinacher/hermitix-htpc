@@ -669,8 +669,12 @@ final class VisionEndpoints {
         // 自审：读隔离（与 photoDetail 同款——成员即可读）
         requireRole(c.data().mapper(GalleryMapper.class), p.getGalleryId(), userId, "owner", "editor", "viewer");
         try (java.io.InputStream in = c.storage().readContent(p.getObjectKey())) {
-            byte[] bytes = in.readAllBytes();
+            // P1-4：有界读替代 readAllBytes——超 128MB 上限即 413，不再整读穿堆
+            byte[] bytes = com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(in);
             e.response().raw(200, "application/octet-stream", bytes);
+        } catch (com.bb_docs.hermitix.server.api.http.PayloadTooLargeException tooLarge) {
+            // 先于宽泛 catch 重抛：尺寸守卫是 413 语义，不得被吞成 502「读取失败」
+            throw tooLarge;
         } catch (Exception ex) {
             throw new ApiException(ErrorCode.EXTERNAL, "原图读取失败: " + ex.getMessage());
         }

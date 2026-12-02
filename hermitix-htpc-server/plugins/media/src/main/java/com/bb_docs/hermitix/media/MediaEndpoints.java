@@ -26,6 +26,7 @@ import com.bb_docs.hermitix.media.service.MetadataService;
 import com.bb_docs.hermitix.media.service.PlaybackService;
 import com.bb_docs.hermitix.media.service.TranscodeProfileService;
 import com.bb_docs.hermitix.server.api.http.ApiException;
+import com.bb_docs.hermitix.server.api.http.BodyReads;
 import com.bb_docs.hermitix.server.api.http.HttpExchange;
 import com.bb_docs.hermitix.server.api.http.Middleware;
 import com.bb_docs.hermitix.server.api.http.Router;
@@ -457,6 +458,12 @@ final class MediaEndpoints {
             }
             String segKey = base + segName;
             long size = c.storage().size(segKey);
+            // P1-4：无 Range 的全量代理读超 128MB 上限直接拒绝——大文件请走 presign 直链
+            if (size > BodyReads.MAX_RAW_BYTES) {
+                MediaReply.payloadTooLarge(e.response(),
+                        "文件超过代理读取上限（" + BodyReads.MAX_RAW_BYTES + " 字节），请使用直链播放");
+                return;
+            }
             String rangeHeader = e.request().header("Range");
             RangeSpec range = RangeSpec.parse(rangeHeader, size);
             byte[] body;
@@ -478,6 +485,12 @@ final class MediaEndpoints {
             return;
         }
         long size = c.storage().size(item.getObjectKey());
+        // P1-4：无 Range 的全量代理读超 128MB 上限直接拒绝——大文件请走 presign 直链
+        if (size > BodyReads.MAX_RAW_BYTES) {
+            MediaReply.payloadTooLarge(e.response(),
+                    "文件超过代理读取上限（" + BodyReads.MAX_RAW_BYTES + " 字节），请使用直链播放");
+            return;
+        }
         String rangeHeader = e.request().header("Range");
         RangeSpec range = RangeSpec.parse(rangeHeader, size);
         byte[] body;

@@ -36,6 +36,7 @@ class EnvelopeTest {
         assertEquals(401, ErrorCode.UNAUTHORIZED.status());
         assertEquals(404, ErrorCode.NOT_FOUND.status());
         assertEquals(422, ErrorCode.VALIDATION.status());
+        assertEquals(413, ErrorCode.PAYLOAD_TOO_LARGE.status());
         assertEquals(429, ErrorCode.RATE_LIMITED.status());
     }
 

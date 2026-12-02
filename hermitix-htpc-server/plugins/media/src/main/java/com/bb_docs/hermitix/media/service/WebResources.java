@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
+import com.bb_docs.hermitix.server.api.http.ApiException;
+
 /**
  * 内置 Web 播放页：classpath 下的单文件 SPA（web/index.html）+ 离线 hls.js（web/hls.min.js）。
  *
@@ -50,8 +52,9 @@ public final class WebResources {
     /** 从 classpath 读取可选资源；缺失返回 null（不抛错） */
     private static byte[] loadResource(String path) {
         try (InputStream in = WebResources.class.getClassLoader().getResourceAsStream(path)) {
-            return in == null ? null : in.readAllBytes();
-        } catch (IOException e) {
+            return in == null ? null : com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(in);
+        } catch (IOException | ApiException e) {
+            // P1-4：超 128MB 上限的打包资源=构建配置错误，按「资源缺失」语义回落 CDN/默认页
             return null;
         }
     }
@@ -62,8 +65,8 @@ public final class WebResources {
                 return "<h1>Hermit Media</h1><p>web/index.html 缺失（打包配置错误）</p>"
                         .getBytes(StandardCharsets.UTF_8);
             }
-            return in.readAllBytes();
-        } catch (IOException e) {
+            return com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(in);
+        } catch (IOException | ApiException e) {
             return ("<h1>Hermit Media</h1><p>播放页加载失败：" + e + "</p>")
                     .getBytes(StandardCharsets.UTF_8);
         }

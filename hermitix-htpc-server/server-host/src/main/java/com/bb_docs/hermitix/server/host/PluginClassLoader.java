@@ -1,11 +1,8 @@
 package com.bb_docs.hermitix.server.host;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Enumeration;
 import java.util.List;
@@ -85,12 +82,9 @@ public final class PluginClassLoader extends URLClassLoader {
         }
     }
 
-    /** 工具：classpath 上读资源（测试与 DEBUG 用）。 */
+    /** 工具：classpath 上读资源（测试与 DEBUG 用；P1-4 有界读，超 128MB 上限即拒）。 */
     public static byte[] readAll(Path file) throws IOException {
-        try (InputStream in = Files.newInputStream(file); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            in.transferTo(out);
-            return out.toByteArray();
-        }
+        return com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(file);
     }
 
     /** 工具：jar 内是否存在某条目（开发期断言）。 */
