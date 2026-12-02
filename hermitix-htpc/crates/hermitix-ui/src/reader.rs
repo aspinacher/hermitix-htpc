@@ -1113,6 +1113,26 @@ impl ReaderPage {
         self.schedule_hide();
     }
 
+    /// 媒体键分发（批次 RT-6：音量键翻页 + 媒体键 TTS 段导航；媒体键钩子
+    /// 回合主循环后经此入口，与方向键/边缘点击同路）。
+    ///
+    /// - PageNext/PagePrev → `turn`（边界沉默 + 翻页即重置跟读会话禁跨页续播）；
+    /// - TtsNext/TtsPrev/TtsStop → `request`（域层 D3 门控：Idle no-op，禁媒体键
+    ///   绕过 T 键起播跳首段）；
+    /// - TtsToggle → `submit_tts_toggle`（Speaking↔Paused 切换；Idle/Finished
+    ///   起播本页，与 T 键完全同语义）。
+    pub(crate) fn handle_media_key(&self, action: crate::media_key::MediaKeyAction) {
+        use crate::media_key::MediaKeyAction;
+        match action {
+            MediaKeyAction::PageNext => self.turn(PageTurn::Next),
+            MediaKeyAction::PagePrev => self.turn(PageTurn::Prev),
+            MediaKeyAction::TtsToggle => self.submit_tts_toggle(),
+            MediaKeyAction::TtsStop => self.request(ReaderRequest::TtsStop),
+            MediaKeyAction::TtsNext => self.request(ReaderRequest::TtsNext),
+            MediaKeyAction::TtsPrev => self.request(ReaderRequest::TtsPrev),
+        }
+    }
+
     /// 跳页（书签/目录跳转；越界钳；同点 no-op）。
     fn jump_to_page(&self, page: i64) {
         let mut next = self.position.borrow().clone();
@@ -1875,6 +1895,12 @@ impl ReaderPage {
         self.request(ReaderRequest::OpenBook {
             book_id: book_id.to_string(),
         });
+    }
+
+    /// 冒烟注入：媒体键动作（真钩子只进 Windows 输入链路且出声不可见于同步
+    /// 断言；冒烟直渲分发语义——同 activate_* 定位）。
+    pub fn inject_media_key(&self, action: crate::media_key::MediaKeyAction) {
+        self.handle_media_key(action);
     }
 }
 

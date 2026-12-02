@@ -371,7 +371,7 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                             &window_for_poll,
                         );
                         println!(
-                            "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/统计卡渲染/行内新建拦截/勾选计数/批量删除两步确认/刷新与批量归类桥失败路径）+ 阅读器（inject_loaded 直渲/翻页边界沉默/边缘点击与工具栏/面板互斥单开/夜间可逆/四旋钮钳制/书签未登录态拒绝/TTS 三态切换链）+ 登录页表单/校验/异步桥校验通过，自退"
+                            "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/统计卡渲染/行内新建拦截/勾选计数/批量删除两步确认/刷新与批量归类桥失败路径）+ 阅读器（inject_loaded 直渲/翻页边界沉默/边缘点击与工具栏/面板互斥单开/夜间可逆/四旋钮钳制/书签未登录态拒绝/TTS 三态切换链/媒体键翻页与 TTS 段导航）+ 登录页表单/校验/异步桥校验通过，自退"
                         );
                         app_for_login.quit();
                         return gtk4::glib::ControlFlow::Break;
@@ -520,13 +520,16 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     });
 }
 
-/// 批次 RT-5：阅读器断言链（RT-4 宿主接线 + RT-3 UI 态机冒烟取证）。
+/// 批次 RT-5：阅读器断言链（RT-4 宿主接线 + RT-3 UI 态机冒烟取证）；
+/// RT-6 扩段：媒体键翻页与 TTS 段导航（`inject_media_key` 直渲分发语义）。
 ///
 /// 设计口径（同 C-1 媒体范式）：`inject_loaded` 直渲（绕过桥）驱动页面状态机
-/// → 翻页边界沉默 → 面板互斥单开 → 夜间幂等可逆 → 四旋钮钳制 → 书签两态
+/// → 翻页边界沉默 → 边缘点击/工具栏 → 媒体键翻页面（音量键面，与方向键同路）
+/// → 面板互斥单开 → 夜间幂等可逆 → 四旋钮钳制 → 书签两态
 /// gate（未登录侧客户端直拒；已登录侧归 D-RT-14 单测 `current_user_id_
 /// reflects_live_cell_writes`）→ TTS 切换链（`inject_tts_state` 驱动 UI 态
-/// 机——真出声有可闻副作用，冒烟不制造，行为归 RT-2 单测）。断言全部落在
+/// 机——真出声有可闻副作用，冒烟不制造，行为归 RT-2 单测）→ 媒体键 TTS 动作
+/// （无崩溃分发 + 态不被同步改写）。断言全部落在
 /// 主循环同步段（异步回合不可见于同步块，禁依赖）。收尾隐藏沉浸窗
 /// （防销毁，close_request/Escape/工具栏退出三入口同款收敛）。
 fn run_reader_checks(
@@ -611,6 +614,23 @@ fn run_reader_checks(
         shown,
         "中段点击应翻转工具栏可见性"
     );
+    // 媒体键翻页面（三输入面之音量键面；inject 直渲分发语义——与方向键同路：
+    // 边界沉默 + 翻页重置跟读会话）。真钩子只进 Windows 输入链路（RT-6）。
+    reader.inject_media_key(crate::media_key::MediaKeyAction::PageNext);
+    assert_eq!(reader.page_number(), 3, "音量上（下一页）应翻至第 3 页");
+    reader.inject_media_key(crate::media_key::MediaKeyAction::PageNext);
+    assert_eq!(
+        reader.page_number(),
+        3,
+        "末页后音量上应沉默（turn 边界同路）"
+    );
+    reader.inject_media_key(crate::media_key::MediaKeyAction::PagePrev);
+    reader.inject_media_key(crate::media_key::MediaKeyAction::PagePrev);
+    assert_eq!(reader.page_number(), 1, "音量下（上一页）应回落至首页");
+    reader.inject_media_key(crate::media_key::MediaKeyAction::PagePrev);
+    assert_eq!(reader.page_number(), 1, "首页前音量下应沉默");
+    reader.inject_media_key(crate::media_key::MediaKeyAction::PageNext);
+    assert_eq!(reader.page_number(), 2, "复位至第 2 页供后续链");
     // 面板互斥单开：开新关旧；再点同钮收起。
     reader.activate_aa();
     assert!(reader.aa_open(), "Aa 面板应开");
@@ -696,6 +716,16 @@ fn run_reader_checks(
     reader.inject_tts_state(crate::reader::ReaderTtsState::Finished, 2, 3, None);
     assert_eq!(reader.tts_state(), crate::reader::ReaderTtsState::Finished);
     assert_eq!(reader.tts_segment_count(), 3);
+    // 媒体键 TTS 动作（Next/Prev/Toggle 无崩溃分发；Finished 态 toggle 只发
+    // TtsStart 请求不改写本地态——UI 态只认 ReaderEvent，同 D3 门禁口径）。
+    reader.inject_media_key(crate::media_key::MediaKeyAction::TtsNext);
+    reader.inject_media_key(crate::media_key::MediaKeyAction::TtsPrev);
+    reader.inject_media_key(crate::media_key::MediaKeyAction::TtsToggle);
+    assert_eq!(
+        reader.tts_state(),
+        crate::reader::ReaderTtsState::Finished,
+        "媒体键动作不得同步改写跟读态（态只由事件驱动）"
+    );
     // 收口：隐藏防销毁（close_request/Escape/工具栏退出三入口同款收敛）。
     if let Some(reader_window) = reader_window {
         reader_window.set_visible(false);

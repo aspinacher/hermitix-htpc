@@ -83,7 +83,10 @@ tempfile = "3"
 # 「TTS 是播放不是生成……不产出音频文件」；评审=SAPI 为 Windows 本地语音合成唯一
 # 内置途径（离线零外联），SpeechOutput 端口三动作（播/停/查）与本特性机校；
 # DOMAIN_REGISTRY_OK 30→31 已在 M7-d 随 windows crate 入册，本批仅扩 feature 面）
-windows = { version = "0.58", features = ["Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Memory", "Win32_Media_Speech"] }
+# 批次 RT-6 媒体键钩子（音量键翻页/媒体键 TTS 段导航）：WH_KEYBOARD_LL 会话级安装
+# （Win32_UI_WindowsAndMessaging）+ 线程 id 登记/Terminate 消息目标（Win32_System_Threading）；
+# 仅阅读器沉浸窗可见期装钩，零新 crate（windows 已入册）
+windows = { version = "0.58", features = ["Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Memory", "Win32_Media_Speech", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading"] }
 
 [profile.release]
 strip = true

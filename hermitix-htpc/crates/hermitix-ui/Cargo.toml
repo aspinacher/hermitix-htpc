@@ -30,3 +30,9 @@ async-channel = { workspace = true }
 # 版本一律 workspace 池引用（R2/R3 机校：INFRA_REGISTRY_OK 已含 gtk4/libadwaita 族）。
 gtk4 = { workspace = true, features = ["v4_12"] }
 libadwaita = { workspace = true, features = ["v1_5"] }
+
+# 批次 RT-6 媒体键钩子（音量键翻页 + 媒体键 TTS 段导航；仅 Windows 目标）：
+# windows crate 已在 DOMAIN_REGISTRY_OK（M4-c WIC / M7-d SAPI 两次入册），本批仅
+# 扩目标依赖面与 workspace feature 面（Win32_UI_WindowsAndMessaging），零新 crate。
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }

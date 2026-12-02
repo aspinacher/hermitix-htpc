@@ -126,14 +126,22 @@ const DOMAIN_REGISTRY_OK: [&str; 31] = [
     "quick_xml",
 ];
 
-/// R3：net/cache/ui/settings 的 registry 依赖白名单（32 项）。
+/// R3：net/cache/ui/settings 的 registry 依赖白名单（33 项）。
 ///
 /// M1 扩列 4 项（07 §7 spec-listed-prong 白名单三步走，逐项有实现依据）：
 /// - futures-util：ws 模块流式读帧辅助（tokio-tungstenite Stream 适配）
 /// - sha2：download 模块下载完整性 sha256 校验（04 §6.3）
 /// - mockito：契约回归进程内 mock server（test_envelope/test_ws_sync/test_download_resume）
 /// - tempfile：上述测试临时目录隔离
-const INFRA_REGISTRY_OK: [&str; 32] = [
+///
+/// RT-6 扩列 1 项（07 §7 三步走，target='cfg(windows)' 限）：
+/// - windows：媒体键钩子（音量键翻页 + 媒体键 TTS 段导航；spec=05 §368 翻页三
+///   输入之三音量键 BOO-13 + 同节 BOO-14 媒体键映射 + 05 §493 快捷键表；
+///   评审=WH_KEYBOARD_LL 会话级全局键钩为用户态收音量/媒体键唯一途径（标准键盘
+///   以 VK+扫描码双通路到达 LL 钩，AHK Volume_*/Media_* 同款机制先例），无 in-registry
+///   替身；仅阅读器沉浸窗可见期装钩（connect_map/unmap），非册 crate 全零（M4-c vision/
+///   M7-d app 同款 target 门先例））
+const INFRA_REGISTRY_OK: [&str; 33] = [
     "reqwest",
     "tokio",
     "tokio_tungstenite",
@@ -166,6 +174,7 @@ const INFRA_REGISTRY_OK: [&str; 32] = [
     "sha2",
     "mockito",
     "tempfile",
+    "windows",
 ];
 
 /// R4：core 的 registry 依赖白名单（13 项）。

@@ -19,6 +19,7 @@ pub mod error;
 pub mod log_panel;
 pub mod login;
 pub mod media;
+pub mod media_key;
 pub mod pages;
 pub mod preferences;
 pub mod reader;

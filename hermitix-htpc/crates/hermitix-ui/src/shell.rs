@@ -313,6 +313,10 @@ impl UiShell {
             };
             let reader_root = ReaderPage::build(&page_context);
             reader_window.set_child(Some(&reader_root.page));
+            // 批次 RT-6：媒体键钩子（音量键翻页 + 媒体键 TTS 段导航）——仅阅读器
+            // 沉浸窗可见期安装全局 LL 钩（connect_map/unmap 生命周期；非 Windows
+            // 空实现）。分发回合主循环后进 handle_media_key，与方向键同路。
+            crate::media_key::attach(&reader_root, &reader_window);
             // X 键 → 退出收口（返回 Stop 防销毁；窗与阅读态保活）。
             let close_exit = composed_exit.clone();
             reader_window.connect_close_request(move |_| {
