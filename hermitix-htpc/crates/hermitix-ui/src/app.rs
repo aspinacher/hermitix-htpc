@@ -410,10 +410,10 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             "复位保存未反馈：{}",
             settings.server.status_text()
         );
-        // 登录页回归（任务 B-2 + B-2b）：win.login 切登录栈页（未登录态）；空表单
-        // 客户端校验拦截（不触桥）；填表提交进入忙态，结果经异步桥回合（无桥=失败
-        // 反馈，不可达服务端=连接失败，均含「登录失败」前缀；成功路径以 header
-        // 已登录 + 页内登出入口启用断言）。登录页为栈页：终态停留在登录页。
+        // 登录页回归（任务 B-2 + B-2b + B-3）：win.login 切登录栈页（未登录态）；
+        // 服务端发现区先于表单段收敛（build 自动发现有界收敛→直灌候选→下拉选定
+        // 即保存→手动连接归一化，header 同步）；空表单客户端校验拦截（不触桥）；
+        // 填表提交进入忙态，结果经异步桥回合。登录页为栈页：终态停留在登录页。
         let run_login_checks = {
             let stack = stack.clone();
             let login = login.clone();
@@ -433,23 +433,9 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                     Some(LOGIN_ID),
                     "win.login 未切登录栈页"
                 );
-                assert_eq!(login.username_text(), "", "登录框初值应为空");
-                login.activate_submit();
-                assert!(
-                    login.feedback_text().contains("用户名或密码不能为空"),
-                    "空表单未被客户端校验拦截：{}",
-                    login.feedback_text()
-                );
-                assert!(!login.submit_busy(), "校验失败不应进入忙态");
-                login.set_credentials("smoke-user", "smoke-password");
-                login.activate_submit();
-                assert!(login.submit_busy(), "提交后应进入忙态");
-                assert!(
-                    login.feedback_text().contains("登录中"),
-                    "提交未提示进行中：{}",
-                    login.feedback_text()
-                );
-                // 异步桥轮询：忙态解除即到达终态（失败反馈或 header 已登录）。
+                // 发现区先行收敛 + 三段断言（禁与 400ms 真浏览回合竞态）：
+                // 阶段 0=等 build 自动发现忙态解除后直灌候选并断言；阶段 1=表单
+                // 校验/提交；阶段 2=异步桥终态轮询。
                 let login_for_poll = login.clone();
                 let session_for_poll = session_label.clone();
                 let stack_for_poll = stack.clone();
@@ -460,8 +446,110 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 let reader_for_poll = reader.clone();
                 let reader_window_for_poll = reader_window.clone();
                 let window_for_poll = window.clone();
+                let step = Rc::new(std::cell::Cell::new(0u32));
                 let attempts = Rc::new(std::cell::Cell::new(0u32));
                 gtk4::glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
+                    match step.get() {
+                        0 => {
+                            // B-3：等 build 自动发现回合有界收敛（冒烟 400ms 真浏览
+                            // 窗口）后直灌候选——Ready 迟到会覆盖直灌值，故先等忙态。
+                            if login_for_poll.discover_busy() {
+                                let seen = attempts.get() + 1;
+                                attempts.set(seen);
+                                if seen > 50 {
+                                    panic!("服务端发现回合 10s 未收敛（冒烟不应等待真广播）");
+                                }
+                                return gtk4::glib::ControlFlow::Continue;
+                            }
+                            login_for_poll.inject_discovery(vec![
+                                hermitix_net::discovery::DiscoveredServer::new(
+                                    "http://192.168.1.20:47850",
+                                    hermitix_net::discovery::DiscoverySource::Mdns,
+                                ),
+                                hermitix_net::discovery::DiscoveredServer::new(
+                                    "http://192.168.1.30:47850",
+                                    hermitix_net::discovery::DiscoverySource::Mdns,
+                                ),
+                            ]);
+                            assert_eq!(
+                                login_for_poll.server_options().len(),
+                                2,
+                                "发现区应渲染两个候选行"
+                            );
+                            assert!(
+                                login_for_poll.selected_server().is_none(),
+                                "占位行不应当选"
+                            );
+                            assert!(
+                                login_for_poll
+                                    .server_feedback_text()
+                                    .contains("发现 2 个"),
+                                "直灌候选反馈应为计数：{}",
+                                login_for_poll.server_feedback_text()
+                            );
+                            // 下拉选定即保存（on_select 归一化落盘 + 全链路同步）。
+                            login_for_poll.activate_select_server(1);
+                            assert_eq!(
+                                login_for_poll.selected_server().as_deref(),
+                                Some("http://192.168.1.30:47850"),
+                                "第二行应对应第二个候选"
+                            );
+                            assert!(
+                                login_for_poll
+                                    .server_feedback_text()
+                                    .contains("已连接并保存：http://192.168.1.30:47850"),
+                                "下拉选定应落盘并反馈：{}",
+                                login_for_poll.server_feedback_text()
+                            );
+                            assert!(
+                                login_for_poll
+                                    .server_display_text()
+                                    .contains("http://192.168.1.30:47850"),
+                                "账号卡服务端行应同步：{}",
+                                login_for_poll.server_display_text()
+                            );
+                            assert!(
+                                session_for_poll.text().contains("http://192.168.1.30:47850"),
+                                "header 会话标签应同步服务端地址：{}",
+                                session_for_poll.text()
+                            );
+                            // 手动连接：normalize 补 http+47850 口径（同设置页）。
+                            login_for_poll.set_manual_server("nas.lan");
+                            login_for_poll.activate_connect();
+                            assert!(
+                                login_for_poll
+                                    .server_feedback_text()
+                                    .contains("已连接并保存：http://nas.lan:47850"),
+                                "手动连接应归一化并落盘：{}",
+                                login_for_poll.server_feedback_text()
+                            );
+                            step.set(1);
+                            return gtk4::glib::ControlFlow::Continue;
+                        }
+                        1 => {
+                            assert_eq!(login_for_poll.username_text(), "", "登录框初值应为空");
+                            login_for_poll.activate_submit();
+                            assert!(
+                                login_for_poll
+                                    .feedback_text()
+                                    .contains("用户名或密码不能为空"),
+                                "空表单未被客户端校验拦截：{}",
+                                login_for_poll.feedback_text()
+                            );
+                            assert!(!login_for_poll.submit_busy(), "校验失败不应进入忙态");
+                            login_for_poll.set_credentials("smoke-user", "smoke-password");
+                            login_for_poll.activate_submit();
+                            assert!(login_for_poll.submit_busy(), "提交后应进入忙态");
+                            assert!(
+                                login_for_poll.feedback_text().contains("登录中"),
+                                "提交未提示进行中：{}",
+                                login_for_poll.feedback_text()
+                            );
+                            step.set(2);
+                            return gtk4::glib::ControlFlow::Continue;
+                        }
+                        _ => {}
+                    }
                     let failure = login_for_poll.feedback_text().contains("登录失败");
                     let logged_in = session_for_poll.text().contains("已登录");
                     if failure || logged_in {
@@ -488,7 +576,7 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                             &window_for_poll,
                         );
                         println!(
-                            "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/统计卡渲染/行内新建拦截/勾选计数/批量删除两步确认/刷新与批量归类桥失败路径）+ 阅读器（inject_loaded 直渲/翻页边界沉默/边缘点击与工具栏/面板互斥单开/夜间可逆/四旋钮钳制/书签未登录态拒绝/TTS 三态切换链/媒体键翻页与 TTS 段导航）+ 学习域页（栈页可达/无桥显式未接线/inject_loaded 直渲/选中收敛）+ 登录页表单/校验/异步桥校验通过，自退"
+                            "smoke-ok: 页面导航（含登录/设置栈页）+ 设置动作 + 三主题四档字号保存 + 日志面板折叠/展开 + 服务端地址设置 + 视频域页（分类树渲染/统计卡渲染/行内新建拦截/勾选计数/批量删除两步确认/刷新与批量归类桥失败路径）+ 阅读器（inject_loaded 直渲/翻页边界沉默/边缘点击与工具栏/面板互斥单开/夜间可逆/四旋钮钳制/书签未登录态拒绝/TTS 三态切换链/媒体键翻页与 TTS 段导航）+ 学习域页（栈页可达/无桥显式未接线/inject_loaded 直渲/选中收敛）+ 登录页表单/校验/异步桥 + 服务端发现区（自动发现有界收敛/直灌候选渲染/下拉选定即保存与链路同步/手动连接归一化）校验通过，自退"
                         );
                         app_for_login.quit();
                         return gtk4::glib::ControlFlow::Break;

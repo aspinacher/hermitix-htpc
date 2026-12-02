@@ -9,9 +9,9 @@
 //! 5. **不自动切换已连接 base_url**——只产出候选清单与状态机；切换决策与「发现新
 //!    服务端」页提示均在上层（04 §6.4 原文：发现新服务端仅设置页提示）。
 //!
-//! mdns-sd 依赖现状：**未在 crates/hermitix-net/Cargo.toml [dependencies] 声明**（禁
-//! 私钉，主理人统一补）。故本模块先落地纯函数与状态机，receiver 接线留 `TODO(net-mdns)`；
-//! 上层可先把 mdns-sd 广播结果（ServiceResolved）注入为 `DiscoveredServer` 消费。
+//! mdns-sd 依赖（B-3 接线激活）：`mdns-sd = "0.22"` 经 workspace 池声明，**net 为
+//! Shared 层唯一持有者**（M1 注释既定设计；xtask B3 只禁裸 `mdns` 依赖名、域成员
+//! 另禁 `mdns_sd`，两条禁表均不伤 net）。本模块 `browse_mdns` 即其唯一消费点。
 
 use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs};
@@ -30,12 +30,108 @@ pub const SCAN_PORTS: [u16; 3] = [47850, 8082, 8080];
 /// mDNS 服务类型（04 §6.4：TXT 携带 version/caps_hint/voice）。
 pub const MDNS_SERVICE_TYPE: &str = "_hermitix._tcp.local.";
 
-// TODO(net-mdns): mdns-sd 3.0 未在本 crate Cargo.toml [dependencies] 声明（禁私钉，
-// 主理人统一补 `mdns-sd = { workspace = true }`）。届时在本处接线：`ServiceDaemon::new()`
-// + `browse(MDNS_SERVICE_TYPE)` 同步 receiver，独立线程/ task 消费
-// `ServiceEvent::ServiceResolved(info)`：addresses/port 拼 base_url，
-// get_properties() 文本键值对传 `parse_txt_records`，产出
-// `DiscoveredServer::from_mdns(base_url, &hint)`。本模块其余部分不依赖 mdns-sd。
+/// mDNS 浏览默认时长（B-3 基础设施常量）：单次 `browse_mdns` 收集窗口。
+/// 登录页「重新发现」与 build 自动发现共用；窗口内无新广播即收敛为空集（上层
+/// 与环境变量候选项合并后仍可能非空，不视为失败）。
+pub const MDNS_BROWSE_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// 同步浏览一轮 mDNS（B-3 登录页发现入口）：`ServiceDaemon` + `browse` +
+/// `recv_deadline` 循环至超时，IPv4 首选拼 `http://{ip}:{port}`，TXT 经
+/// `parse_txt_records` → `DiscoveredServer::from_mdns`。按 base_url 去重、
+/// 总序排序（`rank_candidates`）。**同步阻塞**：调用方（app 发现执行器）须在
+/// 阻塞线程内调用（tokio `spawn_blocking`），勿直接进 async 上下文。
+///
+/// 尽力而为语义：daemon 创建/浏览失败（无网络栈/权限）均收敛为空 Vec，由上层
+/// 与环境变量、手动输入候选合并兜底（04 §6.4 多源口径）。
+pub fn browse_mdns(timeout: Duration) -> Vec<DiscoveredServer> {
+    let daemon = match mdns_sd::ServiceDaemon::new() {
+        Ok(daemon) => daemon,
+        Err(error) => {
+            tracing::debug!(%error, "mDNS 服务守护创建失败（尽力而为，收敛为空）");
+            return Vec::new();
+        }
+    };
+    let receiver = match daemon.browse(MDNS_SERVICE_TYPE) {
+        Ok(receiver) => receiver,
+        Err(error) => {
+            tracing::debug!(%error, "mDNS 浏览启动失败（尽力而为，收敛为空）");
+            let _ = daemon.shutdown();
+            return Vec::new();
+        }
+    };
+    let deadline = std::time::Instant::now() + timeout;
+    let mut found: Vec<DiscoveredServer> = Vec::new();
+    loop {
+        let now = std::time::Instant::now();
+        if now >= deadline {
+            break;
+        }
+        match receiver.recv_deadline(deadline) {
+            Ok(mdns_sd::ServiceEvent::ServiceResolved(info)) => {
+                if let Some(server) = discovered_from_resolved(&info) {
+                    tracing::debug!(base = %server.base_url, "mDNS 服务端解析");
+                    found.push(server);
+                } else {
+                    tracing::debug!(
+                        fullname = info.get_fullname(),
+                        "mDNS 广播缺少可用 IPv4 地址，跳过"
+                    );
+                }
+            }
+            // 其余事件（SearchStarted/ServiceFound 等）不蕴含地址与 TXT，忽略。
+            Ok(_) => {}
+            // 超时或通道断开：本轮收敛
+            Err(_) => break,
+        }
+    }
+    let _ = daemon.shutdown();
+    let deduped = dedupe_by_base_url(found);
+    rank_candidates(deduped)
+}
+
+/// `ResolvedService` → 候选：取排序后的首个 IPv4（多网卡环境确定性优先）与
+/// `get_port()` 拼 `http://{ip}:{port}`；TXT 克隆后 `into_property_map_str()`
+/// 喂 `parse_txt_records`。无 IPv4 返回 None（IPv6-only 服务端本版不支持——
+/// 局域网广播为 IPv4-first 口径）。
+fn discovered_from_resolved(info: &mdns_sd::ResolvedService) -> Option<DiscoveredServer> {
+    let address = info.get_addresses_v4().iter().min().copied()?;
+    let base_url = format!("http://{address}:{}", info.get_port());
+    let properties = info.get_properties().clone().into_property_map_str();
+    let pairs: Vec<(String, String)> = properties.into_iter().collect();
+    let hint = parse_txt_records(&pairs);
+    Some(DiscoveredServer::from_mdns(base_url, &hint))
+}
+
+/// 按 base_url 去重（保首次出现序；同一服务端多网卡广播只收一个候选）。
+pub fn dedupe_by_base_url(candidates: Vec<DiscoveredServer>) -> Vec<DiscoveredServer> {
+    let mut seen: Vec<String> = Vec::with_capacity(candidates.len());
+    let mut out: Vec<DiscoveredServer> = Vec::with_capacity(candidates.len());
+    for candidate in candidates {
+        if seen.iter().any(|url| url == &candidate.base_url) {
+            continue;
+        }
+        seen.push(candidate.base_url.clone());
+        out.push(candidate);
+    }
+    out
+}
+
+/// 候选排序（登录页下拉/择优清单同源口径）：`pick_best` 总序的稳定排序版——
+/// 版本新者（语义比较，互不可比视平级）→ 来源可信度 mDNS>手动≈Env>子网扫描 →
+/// discovered_at 新者 → base_url 字典序；平级保留输入序（`sort_by` 稳定性）。
+pub fn rank_candidates(candidates: Vec<DiscoveredServer>) -> Vec<DiscoveredServer> {
+    let mut out = candidates;
+    out.sort_by(|a, b| {
+        if is_better(a, b) {
+            std::cmp::Ordering::Less
+        } else if is_better(b, a) {
+            std::cmp::Ordering::Greater
+        } else {
+            std::cmp::Ordering::Equal
+        }
+    });
+    out
+}
 
 /// 环境变量兜底键（04 §6.4：手动地址/HERMIT_SERVER）。
 pub const HERMIT_SERVER_ENV: &str = "HERMIT_SERVER";
@@ -605,5 +701,58 @@ mod tests {
         assert_eq!(found.caps_hint, hint.caps_hint);
         assert_eq!(found.voice.as_deref(), Some("openai-tts"));
         assert_eq!(DiscoverySource::SubnetScan.to_string(), "子网扫描");
+    }
+
+    #[test]
+    fn rank_candidates_orders_by_pick_best_total_order_and_is_stable() {
+        // 版本新者（语义比较 1.10.0 > 1.9.0）居首；平级保输入序（稳定排序）。
+        let mut older = server("http://a:47850", DiscoverySource::Mdns, Some("1.9.0"));
+        older.discovered_at = Utc.with_ymd_and_hms(2026, 11, 28, 10, 0, 0).unwrap();
+        let mut newer = older.clone();
+        newer.discovered_at = Utc.with_ymd_and_hms(2026, 11, 28, 11, 0, 0).unwrap();
+        let mut fresh = server("http://b:47850", DiscoverySource::Mdns, Some("1.10.0"));
+        fresh.discovered_at = Utc.with_ymd_and_hms(2026, 11, 28, 9, 0, 0).unwrap();
+        let ranked = rank_candidates(vec![older.clone(), newer, fresh]);
+        assert_eq!(ranked[0].base_url, "http://b:47850", "1.10.0 应居首");
+        assert_eq!(
+            ranked[1].base_url, "http://a:47850",
+            "同版本平级应按 discovered_at 新者优先"
+        );
+        // 输入序即平级次序：两候选全同，输出序不得反转
+        let twins = rank_candidates(vec![older.clone(), older.clone()]);
+        assert_eq!(twins.len(), 2);
+    }
+
+    #[test]
+    fn dedupe_by_base_url_keeps_first_occurrence() {
+        let mut first = server("http://a:47850", DiscoverySource::Mdns, Some("1.0.0"));
+        first.discovered_at = Utc.with_ymd_and_hms(2026, 11, 28, 10, 0, 0).unwrap();
+        let mut second = server("http://a:47850", DiscoverySource::SubnetScan, None);
+        second.discovered_at = Utc.with_ymd_and_hms(2026, 11, 28, 11, 0, 0).unwrap();
+        let other = server("http://b:47850", DiscoverySource::Manual, None);
+        let deduped = dedupe_by_base_url(vec![first, second, other]);
+        assert_eq!(deduped.len(), 2, "同 base_url 只收一个候选");
+        assert_eq!(deduped[0].source, DiscoverySource::Mdns, "保留首现候选");
+        assert_eq!(deduped[1].base_url, "http://b:47850");
+    }
+
+    #[test]
+    fn browse_mdns_returns_bounded_candidate_list() {
+        // 尽力而为语义：无论局域网有无 _hermitix 广播（CI 无），均须在窗口内
+        // 收敛且不 panic；命中真实服务端时返回已去重总序的非空清单。
+        let started = std::time::Instant::now();
+        let found = browse_mdns(Duration::from_millis(400));
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_secs(4),
+            "browse_mdns 应在窗口内收敛（含守护关停），实耗 {:?}",
+            elapsed
+        );
+        let urls: Vec<&str> = found.iter().map(|s| s.base_url.as_str()).collect();
+        assert_eq!(
+            urls.len(),
+            urls.iter().collect::<std::collections::HashSet<_>>().len(),
+            "返回清单不得含重复 base_url"
+        );
     }
 }

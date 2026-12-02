@@ -23,7 +23,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 #[cfg(feature = "lobby")]
 use std::sync::Arc;
-#[cfg(feature = "lobby")]
 use std::time::Duration;
 
 #[cfg(feature = "lobby")]
@@ -34,7 +33,7 @@ use tokio::sync::Mutex;
 use hermitix_core::config::ConfigStore;
 #[cfg(feature = "lobby")]
 use hermitix_ui::login::LoggedInUser;
-use hermitix_ui::login::{LoginContext, LoginOutcome, LoginRequest};
+use hermitix_ui::login::{DiscoveryEvent, LoginContext, LoginOutcome, LoginRequest};
 
 #[cfg(feature = "lobby")]
 use hermitix_lobby::client::AuthAdapter;
@@ -102,6 +101,8 @@ impl LoginBridge {
             server_url: self.store.borrow().config().server_url.clone(),
             on_submit: self.submit_fn(),
             on_logout: self.logout_fn(),
+            on_discover: Some(self.discover_fn()),
+            on_select: Some(self.select_fn()),
         }
     }
 
@@ -198,6 +199,58 @@ impl LoginBridge {
     #[cfg(not(feature = "lobby"))]
     fn logout_fn(&self) -> Rc<dyn Fn() + 'static> {
         Rc::new(|| {})
+    }
+
+    /// 服务端发现执行器（B-3 登录页服务端发现区）：mDNS 浏览为阻塞型调用，
+    /// 由 std::thread 承载（零 tokio runtime 依赖——发现不碰网络 IO 之外的
+    /// 异步面），结果经 channel 回合主循环；线程 panic 兜底为 Failed 事件
+    /// （禁收件方永久挂起）。
+    ///
+    /// 浏览窗口：冒烟模式（`HERMITIX_UI_SMOKE`）收敛为 400ms 有界浏览
+    /// （CI/本机无广播场景下 3s 全窗等待会拖垮冒烟节奏）；生产走
+    /// `net::discovery::MDNS_BROWSE_TIMEOUT`（3s 广播收集窗口）。
+    fn discover_fn(&self) -> Rc<dyn Fn(async_channel::Sender<DiscoveryEvent>) + 'static> {
+        Rc::new(move |sender: async_channel::Sender<DiscoveryEvent>| {
+            let timeout = mdns_browse_timeout();
+            std::thread::spawn(move || {
+                let event = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    hermitix_net::discovery::browse_mdns(timeout)
+                })) {
+                    Ok(candidates) => DiscoveryEvent::Ready(candidates),
+                    Err(_) => {
+                        DiscoveryEvent::Failed("发现过程异常中断（mDNS 守护不可用）".to_string())
+                    }
+                };
+                let _ = sender.send_blocking(event);
+            });
+        })
+    }
+
+    /// 服务端选定执行器（B-3）：归一化（`net::discovery::normalize_base_url`，
+    /// 补 scheme/端口口径与设置页同源）后落盘 `ConfigStore::save_server_url`——
+    /// 与设置页入口同一存储键，禁双存储漂移；归一化失败显式报错（禁默认地址
+    /// 兜底，反硬编码纪律）。
+    fn select_fn(&self) -> Rc<dyn Fn(String) -> Result<(), String> + 'static> {
+        let store = self.store.clone();
+        Rc::new(move |raw: String| {
+            let Some(base_url) = hermitix_net::discovery::normalize_base_url(&raw) else {
+                return Err("地址无法解析（需形如 host[:port] 或 http://…）".to_string());
+            };
+            store
+                .borrow_mut()
+                .save_server_url(Some(base_url))
+                .map_err(|error| error.to_string())
+        })
+    }
+}
+
+/// mDNS 浏览窗口（B-3 冒烟/生产分流）：冒烟 400ms 有界收敛；生产走
+/// `net::discovery::MDNS_BROWSE_TIMEOUT` 基础设施常量（禁在代码里另写死
+/// 生产窗口值——单一事实源在 net 侧）。
+fn mdns_browse_timeout() -> Duration {
+    match std::env::var_os("HERMITIX_UI_SMOKE") {
+        Some(_) => Duration::from_millis(400),
+        None => hermitix_net::discovery::MDNS_BROWSE_TIMEOUT,
     }
 }
 

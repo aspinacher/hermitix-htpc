@@ -15,6 +15,7 @@
 //!   拖动区间由子级最小尺寸收敛（侧栏下限 176 / 内容最小 480），窗口缩放由
 //!   内容区吸收（resize-start-child=false）；目录键收起/展开带回位。
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
@@ -25,7 +26,7 @@ use gtk4::{
 
 use crate::learn::LearnPage;
 use crate::log_panel::{LogLevel, LogPanel};
-use crate::login::{LoggedInUser, LoginContext, LoginPage};
+use crate::login::{header_session_text, LoggedInUser, LoginContext, LoginPage};
 use crate::media::{MediaPage, MediaPageContext};
 use crate::pages::{LOGIN_ID, SETTINGS_ID};
 use crate::preferences::SettingsPage;
@@ -207,17 +208,28 @@ impl UiShell {
 
         // —— 登录/设置页（B-2b 弹窗页内化）：壳层即时构建入栈，不再有模态窗 ——
         // 会话状态收敛目标（header 标签/按钮 + 状态栏 + 日志同一口径）。
+        // 服务端地址与会话用户为页间共享可变状态（B-3 登录页服务端发现区
+        // 选定即改址；apply_session 与 on_server_changed 双写收口于本 cell），
+        // header 文案一律走 `login::header_session_text` 单一事实源。
         let session_label = Label::new(None);
         let login_button = Button::new();
+        let current_server: Rc<RefCell<Option<String>>> =
+            Rc::new(RefCell::new(login.server_url.clone()));
+        let session_user: Rc<RefCell<Option<LoggedInUser>>> = Rc::new(RefCell::new(None));
         let apply_session = {
             let session_label = session_label.clone();
             let login_button = login_button.clone();
             let status_label = status_label.clone();
             let log = log.clone();
-            let server_url = login.server_url.clone();
+            let current_server = current_server.clone();
+            let session_user = session_user.clone();
             move |user: Option<LoggedInUser>| match user {
                 Some(user) => {
-                    session_label.set_text(&format!("已登录：{}", user.username));
+                    *session_user.borrow_mut() = Some(user.clone());
+                    session_label.set_text(&header_session_text(
+                        current_server.borrow().as_deref(),
+                        Some(&user),
+                    ));
                     login_button.set_label("登出");
                     status_label.set_text(&format!("已登录：{}（{}）", user.username, user.role));
                     log.append(
@@ -226,18 +238,40 @@ impl UiShell {
                     );
                 }
                 None => {
-                    let unlogged = match &server_url {
-                        Some(url) => format!("{url} · 未登录"),
-                        None => "未配置服务端地址".to_string(),
-                    };
-                    session_label.set_text(&unlogged);
+                    *session_user.borrow_mut() = None;
+                    session_label.set_text(&header_session_text(
+                        current_server.borrow().as_deref(),
+                        None,
+                    ));
                     login_button.set_label("登录");
                     status_label.set_text("未登录");
                     log.append(LogLevel::Info, "会话已清除：未登录");
                 }
             }
         };
-        let login_page = LoginPage::build(&login, apply_session);
+        // 服务端地址变更（B-3 登录页下拉/手动选定落盘后通知）：header 标签
+        // 重算 + 状态栏/日志留痕（与设置页保存同一反馈口径，禁双轨文案）。
+        let on_server_changed = {
+            let session_label = session_label.clone();
+            let status_label = status_label.clone();
+            let log = log.clone();
+            let current_server = current_server.clone();
+            let session_user = session_user.clone();
+            Rc::new(move |server_url: Option<String>| {
+                *current_server.borrow_mut() = server_url.clone();
+                session_label.set_text(&header_session_text(
+                    current_server.borrow().as_deref(),
+                    session_user.borrow().as_ref(),
+                ));
+                let target = server_url.as_deref().unwrap_or("（清除）").to_string();
+                status_label.set_text(&format!("服务端地址已保存：{target}"));
+                log.append(
+                    LogLevel::Info,
+                    &format!("服务端地址已保存（登录页选定）：{target}"),
+                );
+            })
+        };
+        let login_page = LoginPage::build(&login, apply_session, Some(on_server_changed));
 
         // 服务端保存/探测 wrapper（任务 B-1）：持久化回调由 app 注入，此处只补
         // 状态栏与日志回写，与外观保存同一反馈口径。

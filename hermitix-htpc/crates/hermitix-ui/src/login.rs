@@ -11,16 +11,27 @@
 //!   随 hermitix-settings 批次落地，本页不提供「记住我」复选框（禁假功能）。
 //! - 未配置服务端地址时提交：直接失败反馈（禁默认地址兜底，反硬编码纪律）。
 //!
+//! 服务端发现区（B-3，用户指令「服务端地址不要藏那么深，登录页 mDNS 自动发现
+//! 加下拉选择」）：账号卡上方常驻「服务端」卡——下拉候选（mDNS 广播，TXT 带
+//! version/caps_hint/voice）+ 手动地址兜底 + 重新发现钮；发现执行器/选定执行器
+//! 由 app 注入（`on_discover`/`on_select`，None=接线缺失给显式未启用反馈，
+//! 禁假功能）。选定=app 侧归一化（`net::discovery::normalize_base_url`）后落盘
+//! `ConfigStore::save_server_url`，与设置页入口同一存储键（设置页保留为高级项）。
+//! 发现回合复用登录异步桥同款通道（`DiscoveryEvent` → `spawn_future_local`）。
+//!
 //! 形态（B-2b）：本页为 stack 内容页（与总览/五域同构，经 `win.navigate` 切页），
 //! 不再是模态窗——头部登录按钮、Ctrl+L 快捷键与侧栏「登录」项共用同一入口；
 //! 原「取消」语义（收起弹窗）随模态一并删除。
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use async_channel::Sender;
+use gtk4::gio::prelude::ListModelExt;
 use gtk4::prelude::*;
 
 use crate::pages::{page_header, section};
+use hermitix_net::discovery::{normalize_base_url, DiscoveredServer};
 
 /// 登录请求（表单最小集；密码仅此一次经 channel 交执行器，不落任何持久层）。
 #[derive(Debug, Clone)]
@@ -51,6 +62,21 @@ pub type LoginSubmitFn = Rc<dyn Fn(LoginRequest, Sender<LoginOutcome>) + 'static
 /// 登出（app 注入）：清除进程内会话（令牌库清空 + 会话引用释放）。
 pub type LogoutFn = Rc<dyn Fn() + 'static>;
 
+/// 服务端发现回合事件（B-3）：`Ready`=候选列表（可为空=广播窗口内无服务端
+/// 广播，非失败），`Failed`=发现执行器不可用或失败原因。
+#[derive(Debug, Clone)]
+pub enum DiscoveryEvent {
+    Ready(Vec<DiscoveredServer>),
+    Failed(String),
+}
+
+/// 发现执行器（app 注入）：mDNS 浏览为阻塞型调用，须在 **非 GTK 线程**完成
+/// （app 侧 std::thread 承载），结果经 `sender` 回传主循环。
+pub type DiscoverFn = Rc<dyn Fn(Sender<DiscoveryEvent>) + 'static>;
+/// 选定执行器（app 注入）：归一化（`net::discovery::normalize_base_url`）后落盘
+/// `ConfigStore::save_server_url`，与设置页入口同一存储键；`Ok`=已连接并保存。
+pub type SelectFn = Rc<dyn Fn(String) -> Result<(), String> + 'static>;
+
 /// 登录上下文（app 组装层注入；UI 不持有令牌与网络执行器）。
 #[derive(Clone)]
 pub struct LoginContext {
@@ -58,6 +84,10 @@ pub struct LoginContext {
     pub server_url: Option<String>,
     pub on_submit: LoginSubmitFn,
     pub on_logout: LogoutFn,
+    /// 服务端发现执行器（B-3；None=接线缺失，发现区给显式未启用反馈）。
+    pub on_discover: Option<DiscoverFn>,
+    /// 服务端选定保存执行器（B-3；None=显式未启用反馈，禁假保存）。
+    pub on_select: Option<SelectFn>,
 }
 
 /// 客户端校验（纯函数）：用户名/密码去空白后均不得为空。
@@ -73,7 +103,7 @@ pub fn validate_credentials(username: &str, password: &str) -> Option<String> {
 pub fn server_display(server_url: Option<&str>) -> String {
     match server_url {
         Some(url) => format!("服务端：{url}"),
-        None => "服务端：未配置（请先在设置页配置地址）".to_string(),
+        None => "服务端：未配置（可在上方选择或手动输入）".to_string(),
     }
 }
 
@@ -82,11 +112,92 @@ pub fn success_summary(user: &LoggedInUser) -> String {
     format!("已登录：{}（{}）", user.username, user.role)
 }
 
+/// header 会话标签文案（纯函数，单一事实源；壳层 apply_session / 服务端变更
+/// 通知共用本口径，禁各处私有拼接）：
+/// 已登录=用户名优先；未登录=服务端地址 + 「未登录」；未配置=显式提示。
+pub fn header_session_text(server_url: Option<&str>, user: Option<&LoggedInUser>) -> String {
+    match user {
+        Some(user) => format!("已登录：{}", user.username),
+        None => match server_url {
+            Some(url) => format!("{url} · 未登录"),
+            None => "未配置服务端地址".to_string(),
+        },
+    }
+}
+
+// —— 服务端发现区纯函数族（B-3）——
+
+/// 服务端下拉占位行文案（纯函数）：行 0 恒为占位，不与候选混淆（候选行从 1 起）。
+pub const SERVER_PICKER_PLACEHOLDER: &str = "（选择服务端地址）";
+
+/// 候选项行文案（纯函数）：`base_url（来源 · 版本）`；版本缺失显式「未知」，
+/// 禁编造版本号。
+pub fn server_option_label(server: &DiscoveredServer) -> String {
+    let version = server.version.as_deref().unwrap_or("未知");
+    format!("{}（{} · {version}）", server.base_url, server.source)
+}
+
+/// 行号→候选取值（纯函数）：0=占位行 None；越界 None（冒烟钩子同用本映射）。
+pub fn candidate_at(candidates: &[DiscoveredServer], row: usize) -> Option<&DiscoveredServer> {
+    if row == 0 {
+        return None;
+    }
+    candidates.get(row - 1)
+}
+
+/// 发现进行中反馈（纯函数）。
+pub fn discovering_feedback() -> String {
+    "正在通过 mDNS 发现服务端…".to_string()
+}
+
+/// 发现结果反馈（纯函数）：空=广播窗口内无服务端（提示手动兜底），
+/// 非空=发现计数。
+pub fn discovery_feedback(count: usize) -> String {
+    if count == 0 {
+        "未发现服务端广播，可手动输入地址或点击「重新发现」".to_string()
+    } else {
+        format!("发现 {count} 个服务端，请从下拉中选择")
+    }
+}
+
+/// 发现失败反馈（纯函数）：线索透传 + 手动兜底提示（禁终结性文案）。
+pub fn discovery_failed_feedback(reason: &str) -> String {
+    format!("服务端发现失败：{reason}（可手动输入地址）")
+}
+
+/// 发现未启用反馈（纯函数）：接线缺失显式说明，禁静默无反馈。
+pub fn discovery_disabled_feedback() -> String {
+    "服务端发现功能未启用（可手动输入地址）".to_string()
+}
+
+/// 保存未启用反馈（纯函数）：接线缺失显式说明，禁假保存。
+pub fn select_disabled_feedback() -> String {
+    "服务端保存功能未启用（无法保存地址）".to_string()
+}
+
+/// 手动地址预览（纯函数）：归一化成功=将连接并保存的目标地址；
+/// 无法归一化=输入提示（禁默认地址兜底）。
+pub fn manual_preview(raw: &str) -> String {
+    match normalize_base_url(raw) {
+        Some(url) => format!("将连接并保存：{url}"),
+        None => "请输入服务端地址（如 nas.lan）".to_string(),
+    }
+}
+
+/// 选定成功反馈（纯函数）：目标地址全量回显（用户确认落盘值）。
+pub fn select_feedback(base_url: &str) -> String {
+    format!("已连接并保存：{base_url}")
+}
+
 /// 登录页（B-2b：内容栈页；壳层令牌）。
 ///
 /// 异步桥结构：submit → context.on_submit(request, sender)；本页经
 /// `glib::spawn_future_local` 持有 receiver 循环，结果回主线程更新反馈/摘要，
 /// 并经 `on_state` 通知壳层（header 状态标签与按钮文案）。
+///
+/// 服务端发现区（B-3）同构：discover → context.on_discover(sender)，结果回合
+/// 主循环重建下拉候选；选定（下拉行 / 手动连接）→ context.on_select(raw)，
+/// 成功即刷新账号卡服务端行并经 `on_server_changed` 通知壳层 header。
 ///
 /// Clone 为指针级克隆（GTK 封装类型语义），供壳层持有与冒烟驱动。
 #[derive(Clone)]
@@ -99,19 +210,213 @@ pub struct LoginPage {
     submit_button: gtk4::Button,
     logout_button: gtk4::Button,
     summary: gtk4::Label,
+    // —— 服务端发现区（B-3）——
+    /// 候选下拉（行 0=占位；行 1..=候选，与 `server_candidates` 同序）。
+    dropdown: gtk4::DropDown,
+    /// 候选重建（Ready 回合 + 冒烟直灌共用：清空旧行 + 占位行 + 新候选 + 回落选中）。
+    rebuild_candidates: Rc<dyn Fn(Vec<DiscoveredServer>) + 'static>,
+    /// 当前候选集合（行号-1 映射的单一事实源；冒烟 `inject_discovery` 直写）。
+    server_candidates: Rc<RefCell<Vec<DiscoveredServer>>>,
+    /// 手动地址输入（下拉无候选/广播不可达时的兜底入口）。
+    manual_entry: gtk4::Entry,
+    /// 发现区反馈行（发现中/计数/失败/已保存）。
+    server_feedback: gtk4::Label,
+    /// 账号卡服务端行（选定/手动保存后同步刷新）。
+    server: gtk4::Label,
+    /// 发现触发（重新发现钮 + build 自动发现 + 冒烟钩子共用同一闭包）。
+    discover_trigger: Rc<dyn Fn() + 'static>,
+    /// 重新发现钮（冒烟轮询忙态用）。
+    discover_button: gtk4::Button,
+    /// 手动连接钮（冒烟 `activate_connect` 驱动）。
+    connect_button: gtk4::Button,
 }
 
 impl LoginPage {
     pub fn build(
         context: &LoginContext,
         on_state: impl Fn(Option<LoggedInUser>) + 'static,
+        on_server_changed: Option<Rc<dyn Fn(Option<String>)>>,
     ) -> Self {
         let (page, _hint) = page_header("登录", "登录后同步五域媒体库的服务端数据", &[]);
 
+        // 账号卡服务端行：随上方「服务端」卡选定/手动保存同步刷新。
         let server = gtk4::Label::new(Some(&server_display(context.server_url.as_deref())));
         server.set_halign(gtk4::Align::Start);
         server.add_css_class("hermitix-caption");
+        // 当前服务端地址（页内单一事实源：选定成功即写，账号卡行与壳层通知
+        // 均从此处读，禁双写漂移）。
+        let current_server = Rc::new(RefCell::new(context.server_url.clone()));
 
+        // —— 服务端卡（B-3）：下拉候选 + 手动兜底 + 重新发现 ——
+        let server_candidates: Rc<RefCell<Vec<DiscoveredServer>>> =
+            Rc::new(RefCell::new(Vec::new()));
+        let string_list = gtk4::StringList::new(&[SERVER_PICKER_PLACEHOLDER]);
+        let dropdown = gtk4::DropDown::new(Some(string_list.clone()), None::<gtk4::Expression>);
+        dropdown.set_hexpand(true);
+        dropdown.add_css_class("hermitix-entry");
+
+        let manual_entry = gtk4::Entry::new();
+        manual_entry.set_placeholder_text(Some("手动地址（如 nas.lan）"));
+        manual_entry.add_css_class("hermitix-entry");
+
+        let server_feedback = gtk4::Label::new(Some(&discovering_feedback()));
+        server_feedback.set_halign(gtk4::Align::Start);
+        server_feedback.set_wrap(true);
+        server_feedback.add_css_class("hermitix-hint");
+
+        let discover_button = gtk4::Button::with_label("重新发现");
+        discover_button.add_css_class("hermitix-btn-ghost");
+        let connect_button = gtk4::Button::with_label("连接");
+        connect_button.add_css_class("hermitix-btn");
+        let server_buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        server_buttons.set_halign(gtk4::Align::Start);
+        server_buttons.append(&discover_button);
+        server_buttons.append(&connect_button);
+
+        let (server_card, server_slot) = section("服务端");
+        server_slot.append(&dropdown);
+        server_slot.append(&manual_entry);
+        server_slot.append(&server_buttons);
+        server_slot.append(&server_feedback);
+        page.append(&server_card);
+
+        // 候选重建（下拉行 0=占位 + 候选行；计数走 `ListModelExt::n_items`
+        // ——gtk4 0.11 StringList 自身无计数直读口，经 gio ListModel 特型取）。
+        let rebuild_candidates: Rc<dyn Fn(Vec<DiscoveredServer>) + 'static> = {
+            let string_list = string_list.clone();
+            let store = server_candidates.clone();
+            Rc::new(move |candidates: Vec<DiscoveredServer>| {
+                string_list.splice(0, string_list.n_items(), &[SERVER_PICKER_PLACEHOLDER]);
+                for candidate in &candidates {
+                    let label = server_option_label(candidate);
+                    string_list.append(&label);
+                }
+                *store.borrow_mut() = candidates;
+            })
+        };
+        let rebuild_candidates_for_trigger = rebuild_candidates.clone();
+
+        // 发现回合：app 执行器（std::thread 承载 mDNS 浏览）→ channel → 主循环。
+        let dropdown_for_trigger = dropdown.clone();
+        let discover_trigger: Rc<dyn Fn() + 'static> = {
+            let context = context.clone();
+            let rebuild_candidates = rebuild_candidates_for_trigger.clone();
+            let server_feedback = server_feedback.clone();
+            let discover_button = discover_button.clone();
+            Rc::new(move || {
+                server_feedback.set_text(&discovering_feedback());
+                discover_button.set_sensitive(false);
+                let Some(on_discover) = context.on_discover.clone() else {
+                    server_feedback.set_text(&discovery_disabled_feedback());
+                    discover_button.set_sensitive(true);
+                    return;
+                };
+                let (sender, receiver) = async_channel::bounded::<DiscoveryEvent>(1);
+                on_discover(sender);
+                let rebuild_candidates = rebuild_candidates.clone();
+                let server_feedback = server_feedback.clone();
+                let discover_button = discover_button.clone();
+                let dropdown = dropdown_for_trigger.clone();
+                gtk4::glib::spawn_future_local(async move {
+                    // 单回合：收到 Ready/Failed 即收敛（发送方随执行器线程结束
+                    // 而 drop，recv 报错时静默退出循环）。
+                    while let Ok(event) = receiver.recv().await {
+                        match event {
+                            DiscoveryEvent::Ready(candidates) => {
+                                let count = candidates.len();
+                                (rebuild_candidates)(candidates);
+                                dropdown.set_selected(0);
+                                server_feedback.set_text(&discovery_feedback(count));
+                            }
+                            DiscoveryEvent::Failed(reason) => {
+                                server_feedback.set_text(&discovery_failed_feedback(&reason));
+                            }
+                        }
+                    }
+                    discover_button.set_sensitive(true);
+                });
+            })
+        };
+        let discover_on_click = discover_trigger.clone();
+        discover_button.connect_clicked(move |_| discover_on_click());
+
+        // 下拉选定 → on_select 归一化落盘（用户指令「下拉选择即可」：选中即保存）。
+        let select_from_candidate: Rc<dyn Fn(u32)> = Rc::new({
+            let context = context.clone();
+            let server_candidates = server_candidates.clone();
+            let server_feedback = server_feedback.clone();
+            let server = server.clone();
+            let current_server = current_server.clone();
+            let on_server_changed = on_server_changed.clone();
+            move |row: u32| {
+                if row == 0 {
+                    return; // 占位行：不动作（重建会回落至此，勿清反馈）
+                }
+                let candidates = server_candidates.borrow();
+                let Some(candidate) = candidate_at(&candidates, row as usize) else {
+                    server_feedback.set_text("所选候选项已失效，请重新发现");
+                    return;
+                };
+                let base_url = candidate.base_url.clone();
+                let Some(on_select) = context.on_select.clone() else {
+                    server_feedback.set_text(&select_disabled_feedback());
+                    return;
+                };
+                drop(candidates);
+                match on_select(base_url.clone()) {
+                    Ok(()) => {
+                        *current_server.borrow_mut() = Some(base_url.clone());
+                        server.set_text(&server_display(Some(&base_url)));
+                        server_feedback.set_text(&select_feedback(&base_url));
+                        if let Some(notify) = &on_server_changed {
+                            notify(Some(base_url));
+                        }
+                    }
+                    Err(error) => server_feedback.set_text(&format!("保存失败：{error}")),
+                }
+            }
+        });
+        let select_for_change = select_from_candidate.clone();
+        dropdown.connect_selected_item_notify(move |dropdown| {
+            select_for_change(dropdown.selected());
+        });
+
+        // 手动连接：normalize 预览 → on_select（raw 交 app 归一化落盘，同设置页键）。
+        let manual_connect = {
+            let context = context.clone();
+            let manual_entry = manual_entry.clone();
+            let server_feedback = server_feedback.clone();
+            let server = server.clone();
+            let current_server = current_server.clone();
+            let on_server_changed = on_server_changed.clone();
+            let dropdown = dropdown.clone();
+            move || {
+                let raw = manual_entry.text().to_string();
+                let Some(base_url) = normalize_base_url(&raw) else {
+                    server_feedback.set_text(&manual_preview(&raw));
+                    return;
+                };
+                let Some(on_select) = context.on_select.clone() else {
+                    server_feedback.set_text(&select_disabled_feedback());
+                    return;
+                };
+                match on_select(raw) {
+                    Ok(()) => {
+                        *current_server.borrow_mut() = Some(base_url.clone());
+                        server.set_text(&server_display(Some(&base_url)));
+                        server_feedback.set_text(&select_feedback(&base_url));
+                        dropdown.set_selected(0); // 回落占位行（notify 行 0 无动作）
+                        if let Some(notify) = &on_server_changed {
+                            notify(Some(base_url));
+                        }
+                    }
+                    Err(error) => server_feedback.set_text(&format!("保存失败：{error}")),
+                }
+            }
+        };
+        connect_button.connect_clicked(move |_| manual_connect());
+
+        // —— 账号卡 ——
         let username_entry = gtk4::Entry::new();
         username_entry.set_placeholder_text(Some("用户名"));
         username_entry.add_css_class("hermitix-entry");
@@ -209,6 +514,9 @@ impl LoginPage {
             on_state_for_logout(None);
         });
 
+        // build 自动发现一轮（用户指令「登录页 mDNS 自动发现」：进页即有候选）。
+        discover_trigger();
+
         Self {
             page,
             username_entry,
@@ -217,6 +525,15 @@ impl LoginPage {
             submit_button,
             logout_button,
             summary,
+            dropdown,
+            rebuild_candidates,
+            server_candidates,
+            manual_entry,
+            server_feedback,
+            server,
+            discover_trigger,
+            discover_button,
+            connect_button,
         }
     }
 
@@ -255,11 +572,85 @@ impl LoginPage {
     pub fn activate_logout(&self) {
         self.logout_button.emit_clicked();
     }
+
+    // —— 服务端发现区钩子（B-3 冒烟驱动）——
+
+    /// 候选项标签列表（行 1..=n，与页内下拉同序；不含占位行）。
+    pub fn server_options(&self) -> Vec<String> {
+        self.server_candidates
+            .borrow()
+            .iter()
+            .map(server_option_label)
+            .collect()
+    }
+
+    /// 当前选中候选的 base_url（占位行/越界=None）。
+    pub fn selected_server(&self) -> Option<String> {
+        let row = self.dropdown.selected() as usize;
+        if row == 0 {
+            return None;
+        }
+        self.server_candidates
+            .borrow()
+            .get(row - 1)
+            .map(|server| server.base_url.clone())
+    }
+
+    /// 选中指定候选（行号 0..n-1 → 下拉行 +1；选中即触发选定保存）。
+    pub fn activate_select_server(&self, index: usize) {
+        self.dropdown.set_selected(index as u32 + 1);
+    }
+
+    /// 触发一轮重新发现（与页内「重新发现」钮同一闭包）。
+    pub fn activate_discover(&self) {
+        (self.discover_trigger)();
+    }
+
+    /// 手动连接（与页内「连接」钮同一闭包；文本经 `set_manual_server` 预设）。
+    pub fn activate_connect(&self) {
+        self.connect_button.emit_clicked();
+    }
+
+    /// 预设手动地址输入框文本。
+    pub fn set_manual_server(&self, raw: &str) {
+        self.manual_entry.set_text(raw);
+    }
+
+    /// 直灌候选（冒烟专用：绕过 mDNS 发现执行器，等效 Ready 回合）。
+    /// 与发现回合同一重建路径（`rebuild_candidates`）+ 反馈行同步。
+    pub fn inject_discovery(&self, servers: Vec<DiscoveredServer>) {
+        let count = servers.len();
+        (self.rebuild_candidates)(servers);
+        self.dropdown.set_selected(0);
+        self.server_feedback.set_text(&discovery_feedback(count));
+    }
+
+    /// 发现区反馈文案（冒烟断言发现/保存回合）。
+    pub fn server_feedback_text(&self) -> String {
+        self.server_feedback.text().to_string()
+    }
+
+    /// 账号卡服务端行文案（冒烟断言选定后页内同步刷新）。
+    pub fn server_display_text(&self) -> String {
+        self.server.text().to_string()
+    }
+
+    /// 发现中忙态（冒烟轮询「重新发现」忙/闲，禁固定 sleep）。
+    pub fn discover_busy(&self) -> bool {
+        !self.discover_button.is_sensitive()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn candidate(base_url: &str, version: Option<&str>) -> DiscoveredServer {
+        let mut server =
+            DiscoveredServer::new(base_url, hermitix_net::discovery::DiscoverySource::Mdns);
+        server.version = version.map(str::to_string);
+        server
+    }
 
     #[test]
     fn validate_rejects_empty_either_field() {
@@ -291,5 +682,65 @@ mod tests {
             role: "admin".to_string(),
         };
         assert_eq!(success_summary(&user), "已登录：dad（admin）");
+    }
+
+    #[test]
+    fn header_session_text_converges_all_three_states() {
+        let user = LoggedInUser {
+            username: "dad".to_string(),
+            role: "admin".to_string(),
+        };
+        assert_eq!(header_session_text(None, Some(&user)), "已登录：dad");
+        assert_eq!(
+            header_session_text(Some("http://nas:47850"), None),
+            "http://nas:47850 · 未登录"
+        );
+        assert_eq!(header_session_text(None, None), "未配置服务端地址");
+    }
+
+    #[test]
+    fn server_option_label_carries_source_and_version() {
+        let server = candidate("http://nas:47850", Some("1.2.3"));
+        assert_eq!(
+            server_option_label(&server),
+            "http://nas:47850（mDNS · 1.2.3）"
+        );
+        let unknown = candidate("http://nas:47850", None);
+        assert!(server_option_label(&unknown).contains("未知"));
+    }
+
+    #[test]
+    fn candidate_at_maps_row_to_candidate_minus_placeholder() {
+        let servers = vec![
+            candidate("http://a:47850", None),
+            candidate("http://b:47850", None),
+        ];
+        assert!(candidate_at(&servers, 0).is_none());
+        assert_eq!(
+            candidate_at(&servers, 1).unwrap().base_url,
+            "http://a:47850"
+        );
+        assert_eq!(
+            candidate_at(&servers, 2).unwrap().base_url,
+            "http://b:47850"
+        );
+        assert!(candidate_at(&servers, 3).is_none());
+    }
+
+    #[test]
+    fn discovery_feedback_distinguishes_empty_from_count() {
+        assert!(discovery_feedback(0).contains("未发现"));
+        assert!(discovery_feedback(0).contains("手动"));
+        assert_eq!(discovery_feedback(2), "发现 2 个服务端，请从下拉中选择");
+    }
+
+    #[test]
+    fn manual_preview_normalizes_or_prompts_without_fallback() {
+        assert_eq!(
+            manual_preview("nas.lan"),
+            "将连接并保存：http://nas.lan:47850"
+        );
+        assert!(manual_preview("   ").contains("请输入"));
+        assert!(!manual_preview("   ").contains("127.0.0.1"));
     }
 }

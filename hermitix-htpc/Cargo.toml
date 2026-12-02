@@ -44,7 +44,7 @@ tracing = { version = "0.1", features = ["std"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1.0", features = ["serde", "v4"] }
 url = "2.5"
-# mdns-sd = "3.0"  # M1+ discovery 模块接线时激活（现走纯函数+ TODO 预案，防 unused 告警）
+mdns-sd = "0.22"  # B-3 discovery 接线激活：crates.io 实测最新 0.22.1（原「3.0」为陈旧笔误，无 3.x 版本）；Shared 层 net 唯一持有（B3 只禁裸 mdns，DOMAIN_FORBIDDEN 禁域成员）
 # qrencode = "0.14"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }  # M2 lobby 两步走首发（02 选型表行 6：仅限 hermitix-lobby 域内，藏 trait LobbyDb；W4+ rusqlite 重写后删除）
 # rusqlite = { version = "0.29", features = ["bundled"] }

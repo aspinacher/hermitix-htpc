@@ -126,7 +126,7 @@ const DOMAIN_REGISTRY_OK: [&str; 31] = [
     "quick_xml",
 ];
 
-/// R3：net/cache/ui/settings 的 registry 依赖白名单（33 项）。
+/// R3：net/cache/ui/settings 的 registry 依赖白名单（34 项）。
 ///
 /// M1 扩列 4 项（07 §7 spec-listed-prong 白名单三步走，逐项有实现依据）：
 /// - futures-util：ws 模块流式读帧辅助（tokio-tungstenite Stream 适配）
@@ -141,7 +141,12 @@ const DOMAIN_REGISTRY_OK: [&str; 31] = [
 ///   以 VK+扫描码双通路到达 LL 钩，AHK Volume_*/Media_* 同款机制先例），无 in-registry
 ///   替身；仅阅读器沉浸窗可见期装钩（connect_map/unmap），非册 crate 全零（M4-c vision/
 ///   M7-d app 同款 target 门先例））
-const INFRA_REGISTRY_OK: [&str; 33] = [
+///
+/// B-3 扩列 1 项（07 §7 三步走：spec=用户指令「登录页 mDNS 自动发现 + 下拉选择」）：
+/// - mdns-sd：服务端发现区 mDNS 广播浏览（ServiceDaemon/browse/ServiceResolved）。
+///   评审=net 为 Shared 层唯一 mdns 持有者（B1/B3 两条门禁只禁**域**引 mdns_sd），
+///   无 in-registry 替身（xtask 自身零第三方依赖原则不含服务发现栈）。
+const INFRA_REGISTRY_OK: [&str; 34] = [
     "reqwest",
     "tokio",
     "tokio_tungstenite",
@@ -175,6 +180,7 @@ const INFRA_REGISTRY_OK: [&str; 33] = [
     "mockito",
     "tempfile",
     "windows",
+    "mdns-sd",
 ];
 
 /// R4：core 的 registry 依赖白名单（13 项）。

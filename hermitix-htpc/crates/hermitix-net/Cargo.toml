@@ -33,6 +33,9 @@ url = { workspace = true }
 futures-util = { workspace = true }
 tokio-tungstenite = { workspace = true }
 sha2 = { workspace = true }
+# B-3 局域网服务端发现（mDNS）：net 为 Shared 层唯一持有者（M1 注释既定设计；
+# xtask B3 只禁裸 mdns 依赖名，域成员另禁 mdns_sd——两条禁表均不伤 net）。
+mdns-sd = { workspace = true }
 
 [dev-dependencies]
 # S1.5 契约盘点门禁测试解析 基线快照-v1.json 用（crates/hermitix-net/tests/s15_contract_gate.rs）；
