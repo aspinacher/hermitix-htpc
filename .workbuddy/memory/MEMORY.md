@@ -10,7 +10,7 @@
 - C 盘临时目录禁令：全域禁 std::env::temp_dir()/裸 tempfile::tempdir()，走 hermitix-core::tmp；.cargo [env] 钉 TMPDIR→target/tmp；违规即 panic。
 - 门禁：check_docs.py+audit_trace.py；xtask conflicts（11 条）；各 crate fmt/clippy/测试四门禁。
 - s15 口径：md 数据行 split('|') 恰 13 段；server_ref 只收 `Xxx.java:数字-数字`；diff 行节标题须字面 `## 差异明细`；docs 间引用用仓内全相对路径。
-- 用户级规则（跨项目）：明确问题直修；方案决策先列选项+量化评分+推荐；反硬编码（护栏常量口径例外）；不兼容旧代码（删旧实现不留兼容层）；发版零确认。
+- 用户级规则（跨项目，详见 user memory）：明确问题直修；方案决策先列选项+评分+推荐；反硬编码（护栏常量口径例外）；不兼容旧代码；发版零确认。
 
 ## 架构裁决要点
 - 两步走：lobby/media/vision/learn/music/book 首发 sqlx 藏 trait，W4+ rusqlite 重写。契约基线=服务端实测 54 端点；mDNS=`_hermitix._tcp.local._`；net::download 全域唯一下载；端口 47850。
@@ -21,7 +21,7 @@
 - 泄漏哨兵（P1-6 收官 a12526d）：`[leak_sentinel]` 段可选启用（缺席静默/键不齐 warning/非法显式失败）；单实例 APP_ID 下重启=先退后起（graceful_quit→2s 直起 current_exe）；RSS 采样=psapi FFI/proc statm；斜率=最小二乘回归（非端点差）+ 冷却上升沿闸。
 
 ## 进度基线（2026-12-03，P1 表全收官：P1-1~P1-6 全清）
-- 批次序 M1~M7 七域精读审计+打磨轮收官；server 审计 D38-D45（19 模块绿）。已收官批次（SEC/GTK 外观/RT-1~RT-11/C-0~C-2/L-1/B-3/REL-1/P-BOO-12/P1-2~P1-6）提交号与红链取证见 2026-12-02/03 日志。
+- 批次序 M1~M7 七域审计+打磨轮收官；server 审计 D38-D45 绿。已收官批次提交号与红链取证见 2026-12-02/03 日志。
 - P1-6（a12526d）：core leak.rs 9 测试+config 段+ui graceful_quit+app 哨兵桥（2s 延迟）；红链三探针全先红后绿；workspace 973/0、conflicts 11/11、check_docs 95 篇、audit_trace 0、冒烟两段式 smoke-ok；七要素交接已交。
 
 ## 剩项/待裁
@@ -35,8 +35,8 @@
 - 红链口径：探针只改机制、不改被测试引用的常量（改 CAP 曾致测试循环假死）；测试 delta 单位须与实现口径一致（zigzag 写 ±512 字节相对 MiB 基线=空转假绿）。
 - `cargo test | tail` 吞退出码 → 全量重定向再判 `$?`。bash heredoc 追加中文 memory 被单引号匹配打断 → Edit 追加。python 中文 argv 路径失败→os.listdir。
 - glib 一次性 once 源（timeout_add_local_once）触发即自毁，槽存 SourceId 再 remove() 必 panic → 判活后移除。巨闭包内嵌套闭包禁直接引用外层 captured 变量（预克隆/shadow 三层范式，违者 E0507）。
-- 仓内唯一 CRLF 文件（VisionEndpoints.java）被 Edit 归一 LF 造假 diff → checkout 复原+字节级 \r\n 拼接；暂存 `git -c core.autocrlf=false add`；门禁 json 跑完归一回 LF。
+- CRLF 文件（VisionEndpoints.java）被 Edit 归一 LF 造假 diff → checkout 复原+字节级拼接；暂存须 `git -c core.autocrlf=false add`；门禁 json 跑完归一回 LF。
 - rustfmt/rustc 分歧：`>>>` in type alias；FFI 类型名须 CamelCase；psapi 链接须 `#[link(name="psapi")]`；gtk 用 `gtk4::prelude::*` 引 Cast；函数形参位禁 `///`（编译错）须 `//`；INSERT..RETURNING 无行须 fetch_optional；JOIN 同名列须表别名前缀。
 
 ## git
-- 实算以 `git rev-list --count HEAD` 为准；远端 gitee（GITEE_TOKEN 由用户注入）。
+- git 实算以 `git rev-list --count HEAD` 为准；远端 gitee（GITEE_TOKEN 用户注入）。
