@@ -91,6 +91,19 @@ pub type SelectFn = Rc<dyn Fn(String) -> Result<(), String> + 'static>;
 /// `Err`=拉起失败（人读原因）。同步阻塞型：内部只做 spawn+quit 两动作。
 pub type MemberSwitchFn = Rc<dyn Fn(String) -> Result<(), String> + 'static>;
 
+/// 注册请求（Q2-b：引导态创建管理员账号；表非空时服务端以 401 拒绝）。
+/// email 可缺省（服务端 `email?:str`）。
+#[derive(Debug, Clone)]
+pub struct RegisterRequest {
+    pub username: String,
+    pub password: String,
+    pub email: Option<String>,
+}
+
+/// 注册提交（app 注入）：同 `LoginSubmitFn` 线程纪律（非 GTK 线程执行，结果经
+/// `sender` 回传）；结果复用 `LoginOutcome`（成功=已入会话的账号摘要）。
+pub type RegisterSubmitFn = Rc<dyn Fn(RegisterRequest, Sender<LoginOutcome>) + 'static>;
+
 /// 登录上下文（app 组装层注入；UI 不持有令牌与网络执行器）。
 #[derive(Clone)]
 pub struct LoginContext {
@@ -108,6 +121,9 @@ pub struct LoginContext {
     pub current_profile: String,
     /// 成员切换执行器（Q1；None=显式未启用反馈，禁假切换）。
     pub on_switch: Option<MemberSwitchFn>,
+    /// 注册执行器（Q2-b；None=显式未启用反馈，禁假注册）。引导态创建管理员；
+    /// 系统已有账号后服务端拒绝（401/403=需管理员授权，非缺陷）。
+    pub on_register: Option<RegisterSubmitFn>,
 }
 
 /// 客户端校验（纯函数）：用户名/密码去空白后均不得为空。
@@ -160,6 +176,38 @@ pub fn switch_started_feedback(name: &str) -> String {
 /// 切换未启用反馈（纯函数）：接线缺失显式说明，禁静默无反馈。
 pub fn switch_disabled_feedback() -> String {
     "成员切换功能未启用（无法切换 Profile）".to_string()
+}
+
+// —— 注册区纯函数族（Q2-b；规则镜像服务端 AuthServiceImpl.register，
+// 仅为即时反馈——服务端仍是唯一权威，拒绝以服务端响应为准）——
+
+/// 注册客户端校验（纯函数）：用户名 2-64 位小写字母/数字/下划线/连字符
+///（trim+lowercase 后判，与服务端归一化同口径）、密码 6-128 位。
+pub fn validate_registration(username: &str, password: &str) -> Option<String> {
+    let normalized = username.trim().to_lowercase();
+    if !(2..=64).contains(&normalized.chars().count())
+        || !normalized
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+    {
+        return Some("用户名须为 2-64 位小写字母/数字/下划线/连字符".to_string());
+    }
+    let length = password.chars().count();
+    if !(6..=128).contains(&length) {
+        return Some("密码长度须为 6-128".to_string());
+    }
+    None
+}
+
+/// 注册区常驻提示（纯函数）：双态口径——系统首次部署可匿名创建管理员，其后
+/// 新成员需管理员授权（此时本入口提交将得到服务端 401/403，非功能缺陷）。
+pub fn register_hint() -> String {
+    "注册：系统首次部署时创建管理员账号；已有账号后需管理员授权".to_string()
+}
+
+/// 注册未启用反馈（纯函数）：接线缺失显式说明，禁静默无反馈。
+pub fn register_disabled_feedback() -> String {
+    "注册功能未启用".to_string()
 }
 
 /// header 会话标签文案（纯函数，单一事实源；壳层 apply_session / 服务端变更
@@ -537,6 +585,72 @@ impl LoginPage {
         slot.append(&summary);
         slot.append(&feedback);
         slot.append(&buttons);
+
+        // —— 注册卡（Q2-b：引导态创建管理员；非引导=服务端 401/403 显式失败）——
+        // 位置在账号卡之后构建、先于账号卡 append（视觉序：成员 → 注册 → 账号），
+        // 因成功回执要复用账号卡的 summary/登出入口 widgets。
+        let (register_card, register_slot) = section("注册");
+        let register_username = gtk4::Entry::new();
+        register_username.set_placeholder_text(Some("新用户名（2-64 位小写字母/数字/_-）"));
+        register_username.add_css_class("hermitix-entry");
+        let register_password = gtk4::PasswordEntry::new();
+        register_password.set_show_peek_icon(true);
+        register_password.set_placeholder_text(Some("密码（6-128 位）"));
+        register_password.add_css_class("hermitix-entry");
+        let register_email = gtk4::Entry::new();
+        register_email.set_placeholder_text(Some("邮箱（可选）"));
+        register_email.add_css_class("hermitix-entry");
+        let register_feedback = gtk4::Label::new(Some(&register_hint()));
+        register_feedback.set_halign(gtk4::Align::Start);
+        register_feedback.set_wrap(true);
+        register_feedback.add_css_class("hermitix-hint");
+        let register_button = gtk4::Button::with_label("创建账号");
+        register_button.add_css_class("hermitix-btn");
+        register_slot.append(&register_username);
+        register_slot.append(&register_password);
+        register_slot.append(&register_email);
+        register_slot.append(&register_feedback);
+        register_slot.append(&register_button);
+
+        // 注册提交（E0507 范式：预克隆后 move；None=显式未启用反馈）。
+        let context_for_register = context.clone();
+        let register_username_for_click = register_username.clone();
+        let register_password_for_click = register_password.clone();
+        let register_email_for_click = register_email.clone();
+        let register_feedback_for_click = register_feedback.clone();
+        let register_button_for_click = register_button.clone();
+        let (register_sender, register_receiver) = async_channel::bounded::<LoginOutcome>(1);
+        register_button.connect_clicked(move |_| {
+            let username = register_username_for_click.text().to_string();
+            let password = register_password_for_click.text().to_string();
+            if let Some(message) = validate_registration(&username, &password) {
+                register_feedback_for_click.set_text(&message);
+                return;
+            }
+            register_button_for_click.set_sensitive(false);
+            register_feedback_for_click.set_text("注册中…");
+            let email = {
+                let raw = register_email_for_click.text().to_string();
+                if raw.trim().is_empty() {
+                    None
+                } else {
+                    Some(raw)
+                }
+            };
+            let request = RegisterRequest {
+                username,
+                password,
+                email,
+            };
+            let Some(on_register) = context_for_register.on_register.clone() else {
+                register_button_for_click.set_sensitive(true);
+                register_feedback_for_click.set_text(&register_disabled_feedback());
+                return;
+            };
+            (on_register)(request, register_sender.clone());
+        });
+
+        page.append(&register_card);
         page.append(&card);
 
         // —— 提交：客户端校验 → 忙态 → app 执行器（异步桥）——
@@ -584,6 +698,32 @@ impl LoginPage {
                     }
                 }
                 button_for_outcome.set_sensitive(true);
+            }
+        });
+
+        // 注册结果回主线程：与登录同口径（成功入会话=更新摘要/登出入口/壳层状态）；
+        // 置于 on_state 包装之后，复用同一 Rc 句柄（禁提前 move）。
+        let register_feedback_for_outcome = register_feedback.clone();
+        let register_button_for_outcome = register_button.clone();
+        let summary_for_register = summary.clone();
+        let logout_for_register = logout_button.clone();
+        let on_state_for_register = on_state.clone();
+        gtk4::glib::spawn_future_local(async move {
+            while let Ok(outcome) = register_receiver.recv().await {
+                match &outcome {
+                    LoginOutcome::Success(user) => {
+                        register_feedback_for_outcome.set_text(&success_summary(user));
+                        summary_for_register.set_text(&success_summary(user));
+                        logout_for_register.set_sensitive(true);
+                        register_button_for_outcome.set_sensitive(true);
+                        on_state_for_register(Some(user.clone()));
+                    }
+                    LoginOutcome::Failure(message) => {
+                        register_feedback_for_outcome.set_text(&format!("注册失败：{message}"));
+                        register_button_for_outcome.set_sensitive(true);
+                        on_state_for_register(None);
+                    }
+                }
             }
         });
 
@@ -857,5 +997,43 @@ mod tests {
         assert!(switch_disabled_feedback().contains("未启用"));
         // 禁默认兜底：切换文案不得暗示有静默回落路径
         assert!(!switch_disabled_feedback().contains("dad"));
+    }
+
+    #[test]
+    fn validate_registration_accepts_normalized_credentials() {
+        assert_eq!(validate_registration("dad", "secret1"), None);
+        // 归一化口径：trim+lowercase 后判（镜像服务端），非原始串直接拒
+        assert_eq!(validate_registration("  Dad-01  ", "secret1"), None);
+        assert_eq!(
+            validate_registration("a", "secret1"),
+            Some("用户名须为 2-64 位小写字母/数字/下划线/连字符".to_string())
+        );
+        assert_eq!(
+            validate_registration("用", "secret1"),
+            Some("用户名须为 2-64 位小写字母/数字/下划线/连字符".to_string())
+        );
+        assert_eq!(
+            validate_registration(&"d".repeat(65), "secret1"),
+            Some("用户名须为 2-64 位小写字母/数字/下划线/连字符".to_string())
+        );
+        assert_eq!(
+            validate_registration("dad", "short"),
+            Some("密码长度须为 6-128".to_string())
+        );
+        assert_eq!(
+            validate_registration("dad", &"p".repeat(129)),
+            Some("密码长度须为 6-128".to_string())
+        );
+    }
+
+    #[test]
+    fn register_feedback_texts_carry_dual_state_contract() {
+        // 常驻提示须讲清双态：引导态匿名建管 / 其后需授权
+        let hint = register_hint();
+        assert!(!hint.is_empty());
+        assert!(hint.contains("首次部署"));
+        assert!(hint.contains("授权"));
+        // 未启用反馈显式说明，禁静默无反馈
+        assert!(register_disabled_feedback().contains("未启用"));
     }
 }

@@ -18,6 +18,13 @@
 //! `async_channel` 回合 GTK 主循环（`glib::spawn_future_local` 消费方在
 //! ui/login.rs）——本模块与 UI 线程零共享可变状态（唯一例外：会话槽的
 //! `Arc<Mutex>`，写入方为 tokio 任务、读取方为登出闭包，天然线程安全）。
+//!
+//! 注册（Q2-b）：`/api/auth/register` 与登录同一收口——成功同样下发
+//! tokenPayload（`apply_auth` 落 TokenStore + 入会话槽 + 回填 user_id cell），
+//! 用户零感知差异。服务端口径（00 §B.1）：users 空表=冷启动引导（匿名创建
+//! 首用户=admin）；表非空必须持 `auth:user:manage` 的已认证 Principal 授权
+//! （401=未携带/令牌无效、403=权限不足）。故非引导态下本入口提交必得 401/403，
+//! 人读文案明示「注册需授权」——非缺陷，是授权收口本身。
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -34,7 +41,9 @@ use hermitix_core::config::ConfigStore;
 use hermitix_core::profile::{family_members, Profile};
 #[cfg(feature = "lobby")]
 use hermitix_ui::login::LoggedInUser;
-use hermitix_ui::login::{DiscoveryEvent, LoginContext, LoginOutcome, LoginRequest};
+use hermitix_ui::login::{
+    DiscoveryEvent, LoginContext, LoginOutcome, LoginRequest, RegisterRequest,
+};
 
 #[cfg(feature = "lobby")]
 use hermitix_lobby::client::AuthAdapter;
@@ -105,6 +114,7 @@ impl LoginBridge {
     /// 组装 UI 登录上下文（每次调用产新闭包；session_url 取构造时配置快照）。
     /// Q1 三字段：家庭成员清单（编译期词汇 ∪ profiles/ 目录扫描）、当前成员名、
     /// 切换执行器（relaunch 先退后起）——后两者 `on_switch` 为 `Some` 生产接线。
+    /// Q2-b 一字段：注册执行器（引导态创建管理员；非引导由服务端 401/403 拒绝）。
     pub fn login_context(&self) -> LoginContext {
         LoginContext {
             server_url: self.store.borrow().config().server_url.clone(),
@@ -115,6 +125,7 @@ impl LoginBridge {
             members: family_members(self.profile.data_root()),
             current_profile: self.profile.name().to_string(),
             on_switch: Some(Rc::new(crate::switch::relaunch_with_profile)),
+            on_register: Some(self.register_fn()),
         }
     }
 
@@ -214,6 +225,51 @@ impl LoginBridge {
         Rc::new(|| {})
     }
 
+    /// 注册执行器（Q2-b：引导态创建管理员账号）。与 submit 同纪律：非 GTK 线程
+    /// 执行（tokio 任务），结果回合 sender；成功即入会话槽 + 回填 user_id cell
+    ///（与登录同一收口——服务端 register 成功也下发 tokenPayload）。非引导态
+    /// 由服务端拒绝（401/403=需管理员授权，人读文案透传，非缺陷）。
+    #[cfg(feature = "lobby")]
+    fn register_fn(
+        &self,
+    ) -> Rc<dyn Fn(RegisterRequest, async_channel::Sender<LoginOutcome>) + 'static> {
+        let store = self.store.clone();
+        let handle = self.runtime.handle().clone();
+        let session = self.session.clone();
+        let user_id = self.user_id.clone();
+        Rc::new(
+            move |request: RegisterRequest, sender: async_channel::Sender<LoginOutcome>| {
+                let Some(server_url) = store.borrow().config().server_url.clone() else {
+                    let _ = sender.send_blocking(LoginOutcome::Failure(
+                        "未配置服务端地址（请先在设置页或上方发现区配置）".to_string(),
+                    ));
+                    return;
+                };
+                let session = session.clone();
+                let user_id = user_id.clone();
+                handle.spawn(async move {
+                    let outcome =
+                        register_via_server(&server_url, &request, &session, &user_id).await;
+                    let _ = sender.send(outcome).await;
+                });
+            },
+        )
+    }
+
+    /// 无 lobby 渠道回落：显式失败（禁渠道外假功能）。
+    #[cfg(not(feature = "lobby"))]
+    fn register_fn(
+        &self,
+    ) -> Rc<dyn Fn(RegisterRequest, async_channel::Sender<LoginOutcome>) + 'static> {
+        Rc::new(
+            move |_request: RegisterRequest, sender: async_channel::Sender<LoginOutcome>| {
+                let _ = sender.send_blocking(LoginOutcome::Failure(
+                    "注册功能未随当前渠道启用".to_string(),
+                ));
+            },
+        )
+    }
+
     /// 服务端发现执行器（B-3 登录页服务端发现区）：mDNS 浏览为阻塞型调用，
     /// 由 std::thread 承载（零 tokio runtime 依赖——发现不碰网络 IO 之外的
     /// 异步面），结果经 channel 回合主循环；线程 panic 兜底为 Failed 事件
@@ -311,6 +367,70 @@ async fn login_attempt(
         .await
         .map_err(|error| match error {
             hermitix_lobby::core::HermitError::Unauthorized => "用户名或密码错误".to_string(),
+            other => other.to_string(),
+        })?;
+    let user = LoggedInUser {
+        username: wire.user.username,
+        role: wire.user.role,
+    };
+    Ok((Arc::new(adapter), user))
+}
+
+/// 注册执行（Q2-b）：与 `login_via_server` 同一收口范式——成功入会话槽 +
+/// 回填 user_id cell（register 响应同样下发 tokenPayload，`apply_auth` 已落
+/// TokenStore，无需二次登录）。401=非引导态注册需管理员授权（人读化映射，
+/// 与登录 401=凭证错误区隔——注册端点无凭证概念）；403/409/429 等透传
+/// Display（保服务端诊断信息）。
+#[cfg(feature = "lobby")]
+async fn register_via_server(
+    server_url: &str,
+    request: &RegisterRequest,
+    session: &SessionSlot,
+    user_id: &UserIdCell,
+) -> LoginOutcome {
+    let attempt = tokio::time::timeout(LOGIN_TIMEOUT, register_attempt(server_url, request));
+    match attempt.await {
+        Ok(Ok((adapter, user))) => {
+            // 先入会话槽（令牌库就位），再从 TokenStore.user 取 user_id 回填
+            // cell——与登录同一收口，书签 gate/reader 桥属主口径一致。
+            let recorded = adapter
+                .tokens()
+                .user()
+                .await
+                .map(|info| info.user_id)
+                .filter(|id| !id.is_empty());
+            *user_id.lock().unwrap() = recorded;
+            *session.lock().await = Some(adapter);
+            LoginOutcome::Success(user)
+        }
+        Ok(Err(message)) => LoginOutcome::Failure(message),
+        Err(_) => LoginOutcome::Failure("服务端无响应（注册超时）".to_string()),
+    }
+}
+
+/// 单次注册尝试（不带超时/入槽，便于 timeout 统一收口）。Email 缺省透传
+/// `None`（服务端 `email?` 可空）；deviceName 取当前主机名（与登录同源）。
+#[cfg(feature = "lobby")]
+async fn register_attempt(
+    server_url: &str,
+    request: &RegisterRequest,
+) -> Result<(Arc<AuthAdapter>, LoggedInUser), String> {
+    let adapter = AuthAdapter::new(server_url)
+        .await
+        .map_err(|error| format!("服务端连接失败：{error}"))?;
+    let device_name = default_device_name();
+    let wire = adapter
+        .register(
+            &request.username,
+            &request.password,
+            request.email.as_deref(),
+            device_name.as_deref(),
+        )
+        .await
+        .map_err(|error| match error {
+            hermitix_lobby::core::HermitError::Unauthorized => {
+                "注册需授权（仅首次部署可创建管理员；其后需管理员授权）".to_string()
+            }
             other => other.to_string(),
         })?;
     let user = LoggedInUser {
