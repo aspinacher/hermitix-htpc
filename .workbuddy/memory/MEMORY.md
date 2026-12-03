@@ -25,6 +25,7 @@
 - P1-6（a12526d）：core leak.rs 9 测试+config 段+ui graceful_quit+app 哨兵桥（2s 延迟）；红链三探针全先红后绿；workspace 973/0、conflicts 11/11、check_docs 95 篇、audit_trace 0、冒烟两段式 smoke-ok；七要素交接已交。
 - P1-7：ws 命令通道队列长度埋点收官——net `cmd_queue_len/dropped_total` 原语（CMD_CHANNEL_CAP pub；累计丢帧与 CommandDropped 增量计数解耦）+ lobby `ws_queue_gauge_line` 接缝三判据（周期≈30s 对齐 07 §4.1/深度过半/丢帧即时）；范围裁决=不接 UI（SyncEngine::spawn 仅 tests/dual_device.rs 调用，零生产消费点→强行接 UI=死代码）；红链四探针、workspace 975/0、net lib 74、lobby lib 119、check_docs 97 篇；护栏常量口径（节律=引擎私有常量，不进配置，区别于 P1-6 有生产消费面）。
 - Q1-a（登录页 Profile 成员列表）收官：core FAMILY_MEMBERS 词汇∪profiles/目录扫描（family_members，零依赖不建 registry 库）+ ui 成员卡三态+MemberSwitchFn + app switch.rs relaunch（先退后起/2s 宽限/--profile= 后到者胜，复刻 P1-6 范式）；LoginBridge 持 Profile 快照（禁进程内伪造活性快照）；core 44/ui 81/app 6、workspace 984/0、clippy 0、conflicts 11/11、docs 双门禁 PASS；七要素交接已交。
+- Q2-a（注册授权服务端 guard）收官：register 从公开自注册改为授权双态（users 空表=引导匿名建首 admin；表非空需 admin Bearer 授权，401/403）；softGuard 中间件（无头匿名放行/带头必须有效）；**registration-open 开关删除**（不兼容旧代码）；授权判定置于重名检查前（禁枚举用户名）；auth 36 测+Maven 19 模块 640/0；红链三探针（授权门/序位/softGuard 静默）先红后绿；04 §148 契约行错误码改 401/403/409/429；七要素交接已交。客户端注册分支（Q2-b）未做。
 
 ## 剩项/待裁
 - P1-6 剩项：真机 4h soak 校准 `slope_limit_mib_per_hour`（07 §8：误重启 <1 次/周）；跨进程审计持久化（随 P2-2）；真机启用态回归。
@@ -35,6 +36,8 @@
 - 真机回归队列：P-TTS-01 400ms 窗、音量键、P-RT-20 字号链路、P-BOO-12 真 EPUB、T-BOO-02 弱网大书、mDNS 终签（B-3 待用户签收）。Q1/Q2/Q9 已于 2026-11-27 终签（默认假设即现行结论，终裁若翻改只动登录页/设置默认值）；EV 采购/时间戳仍待用户。
 
 ## 踩坑存档（高频致命）
+- Maven：本机无 PATH mvn，用 `~/.m2/wrapper/dists/apache-maven-3.9.16/56ba1f9f/bin/mvn`；**JAVA_HOME 必须 graalvm-ce-25.0.2**（target 存量 class=Java25 编，JDK17 报 class version 69）；Windows python 不能直接 exec MSYS `/c/...` argv → mvn 由 bash 驱动、python 只做文件变异；ScopedValue.Carrier JDK25 取值=`call(Callable)`（run 仅 Runnable 版）；探针脚本崩在 subprocess 前会把变异遗留盘中且污染备份 → 崩后必检 git diff 复原再跑。
+- 换行形态：Edit 工具在 Windows 会把 LF 文件写成 CRLF（git autocrlf=true 会再翻）→ 提交前 python 数 b'\r\n' 归一二进制 replace；门禁 json（机器校验/追溯审计）文本模式写翻 CRLF → 二进制归一回 LF 只留真 diff（total_docs 自增）。
 - 红链口径：探针只改机制、不改被测试引用的常量（改 CAP 曾致测试循环假死）；测试 delta 单位须与实现口径一致（zigzag 写 ±512 字节相对 MiB 基线=空转假绿）。
 - `cargo test | tail` 吞退出码 → 全量重定向再判 `$?`。bash heredoc 追加中文 memory 被单引号匹配打断 → Edit 追加。python 中文 argv 路径失败→os.listdir。**Edit 回执成功≠落位**（session.rs struct/impl 改造曾报成功实为未改）→ 关键 edit 后读文件复核；fmt gate 用 `cargo fmt --all -- --check` 出口码判（pipe tail 同样吞码）。
 - **Git Bash 只转独立 argv 路径**：Windows python 吃 MSYS 风格 `/d/...` 必 WinError 3（嵌进 `python3 -c "…'$VAR'…"` 的路径不转；走 argv 才转）→ 发版脚本 MSI 体积计算曾因此毙链（0b99dc2 修）。本机无 `zip` 二进制→ZIP 兜底用 python stdlib zipfile。GTK 探测禁 xargs（env too large for exec）→bash 参数扩展。

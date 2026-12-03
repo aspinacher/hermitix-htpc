@@ -10,13 +10,16 @@ import java.util.Optional;
 /**
  * auth-plugin 配置（命名空间 ctx.pluginId()=auth-plugin，键名连字符风格兼容驼峰，同 CP-3 DataPluginConfig）：
  * jwt-secret（必填，L-12 强制注入无默认）/ access-ttl-minutes(30) / refresh-ttl-days(14) /
- * registration-open(true) / pair-ttl-seconds(60) / pair-rate-limit(10 次/分) / remember-days(30)。
+ * pair-ttl-seconds(60) / pair-rate-limit(10 次/分) / remember-days(30)。
+ *
+ * Q2（00 §B.1）： registration-open 开关已废——注册授权改为「users 空表引导 + 持
+ * auth:user:manage 的管理员授权」双态（AuthServiceImpl.register），不再有全局自注册
+ * 开关；存量配置里的 registration-open 键被忽略（ConfigService lookup 无该键）。
  */
 record AuthPluginConfig(
         String jwtSecret,
         long accessTtlMinutes,
         long refreshTtlDays,
-        boolean registrationOpen,
         int pairTtlSeconds,
         int pairRateLimitPerMinute,
         int loginRateLimitPerMinute,
@@ -35,7 +38,6 @@ record AuthPluginConfig(
                 secret.trim(),
                 number(config, namespace, "access-ttl-minutes", "accessTtlMinutes", 30L),
                 number(config, namespace, "refresh-ttl-days", "refreshTtlDays", 14L),
-                bool(config, namespace, "registration-open", "registrationOpen", true),
                 integer(config, namespace, "pair-ttl-seconds", "pairTtlSeconds", 60),
                 integer(config, namespace, "pair-rate-limit", "pairRateLimit", 10),
                 integer(config, namespace, "login-rate-limit", "loginRateLimit", 20),
@@ -69,20 +71,5 @@ record AuthPluginConfig(
         } catch (NumberFormatException failure) {
             throw new ApiException(ErrorCode.INTERNAL, "auth-plugin: 配置 " + key + " 非法: " + raw, failure);
         }
-    }
-
-    private static boolean bool(ConfigService config, String namespace, String key, String camelKey, boolean fallback) {
-        String raw = lookup(config, namespace, key, camelKey);
-        if (raw == null) {
-            return fallback;
-        }
-        String normalized = raw.trim().toLowerCase(java.util.Locale.ROOT);
-        if ("true".equals(normalized) || "yes".equals(normalized) || "on".equals(normalized) || "1".equals(normalized)) {
-            return true;
-        }
-        if ("false".equals(normalized) || "no".equals(normalized) || "off".equals(normalized) || "0".equals(normalized)) {
-            return false;
-        }
-        throw new ApiException(ErrorCode.INTERNAL, "auth-plugin: 配置 " + key + " 非法布尔值: " + raw);
     }
 }

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -68,7 +69,10 @@ class AuthLifecycleTest {
     @DisplayName("第二个注册用户默认 user，且越权 403")
     void secondUserIsUserAndForbidden() {
         auth.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime());
-        AuthServiceImpl.UserView second = auth.register("bob", "passw0rd456", null, "test-ip-" + System.nanoTime());
+        // Q2：非引导注册需 admin 授权（alice 为首用户=admin）
+        Principal admin = auth.authenticate(auth.login("alice", "passw0rd123", "pc-1", false, "test-ip-" + System.nanoTime()).access());
+        AuthServiceImpl.UserView second = AuthTestSupport.registerAuthorized(auth, admin, "bob", "passw0rd456",
+                "test-ip-" + System.nanoTime());
         assertEquals(java.util.List.of("user"), second.roles());
 
         AuthServiceImpl.AuthTokens tokens = auth.login("bob", "passw0rd456", "pc-2", false, "test-ip-" + System.nanoTime());
@@ -84,8 +88,9 @@ class AuthLifecycleTest {
     @DisplayName("重名注册 409；空密码/非法用户名 422；错密码 401")
     void registerAndLoginValidation() {
         auth.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime());
+        Principal admin = auth.authenticate(auth.login("alice", "passw0rd123", "pc", false, "test-ip-" + System.nanoTime()).access());
         assertEquals(ErrorCode.CONFLICT, assertThrows(ApiException.class,
-                () -> auth.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime())).code());
+                () -> AuthTestSupport.registerAuthorized(auth, admin, "alice", "passw0rd123", "test-ip-" + System.nanoTime())).code());
         assertEquals(ErrorCode.VALIDATION, assertThrows(ApiException.class,
                 () -> auth.register("x", "passw0rd123", null, "test-ip-" + System.nanoTime())).code());
         assertEquals(ErrorCode.VALIDATION, assertThrows(ApiException.class,
@@ -97,14 +102,37 @@ class AuthLifecycleTest {
     }
 
     @Test
-    @DisplayName("注册关闭（registration-open=false）时 register 抛 FORBIDDEN")
-    void registrationClosedForbidden() {
-        AuthServiceImpl closed = AuthTestSupport.service(data,
-                AuthTestSupport.config(java.util.Map.of("registration-open", "false")), null);
-        ApiException failure = assertThrows(ApiException.class,
-                () -> closed.register("alice", "passw0rd123", null, "test-ip-" + System.nanoTime()));
-        assertEquals(ErrorCode.FORBIDDEN, failure.code());
-        assertTrue(failure.getMessage().contains("注册"));
+    @DisplayName("Q2 授权矩阵：引导后匿名注册 401；user 角色 403；admin 授权成功（默认 user）")
+    void registerRequiresAdminAfterBootstrap() {
+        // 引导：users 空表，匿名注册得 admin（Q2 的出生点）
+        assertTrue(auth.isFirstUser());
+        auth.register("dad", "passw0rd123", null, "test-ip-" + System.nanoTime());
+        assertFalse(auth.isFirstUser());
+
+        // 引导后匿名注册：未认证 401（且不得借此探测用户名——早于重名检查）
+        ApiException anonymous = assertThrows(ApiException.class,
+                () -> auth.register("kid", "passw0rd123", null, "test-ip-" + System.nanoTime()));
+        assertEquals(ErrorCode.UNAUTHORIZED, anonymous.code());
+        // 序位断言：已存在用户名同样 401（而非 409）——未授权调用不得枚举用户
+        ApiException anonymousExisting = assertThrows(ApiException.class,
+                () -> auth.register("dad", "passw0rd123", null, "test-ip-" + System.nanoTime()));
+        assertEquals(ErrorCode.UNAUTHORIZED, anonymousExisting.code());
+
+        // 普通用户（无 auth:user:manage）授权：403
+        Principal admin = auth.authenticate(auth.login("dad", "passw0rd123", "pc-1", false, "test-ip-" + System.nanoTime()).access());
+        AuthServiceImpl.UserView mom = AuthTestSupport.registerAuthorized(auth, admin, "mom", "passw0rd123",
+                "test-ip-" + System.nanoTime());
+        assertEquals(java.util.List.of("user"), mom.roles());
+        Principal user = auth.authenticate(auth.login("mom", "passw0rd123", "pc-2", false, "test-ip-" + System.nanoTime()).access());
+        ApiException forbidden = assertThrows(ApiException.class,
+                () -> AuthTestSupport.registerAuthorized(auth, user, "kid", "passw0rd123", "test-ip-" + System.nanoTime()));
+        assertEquals(ErrorCode.FORBIDDEN, forbidden.code());
+
+        // admin（dad）授权成功，新成员默认 user
+        AuthServiceImpl.UserView kid = AuthTestSupport.registerAuthorized(auth, admin, "kid", "passw0rd123",
+                "test-ip-" + System.nanoTime());
+        assertEquals(java.util.List.of("user"), kid.roles());
+        assertEquals("kid", kid.username());
     }
 
     @Test

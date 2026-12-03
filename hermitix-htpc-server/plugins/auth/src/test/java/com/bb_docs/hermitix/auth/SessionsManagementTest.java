@@ -64,7 +64,9 @@ class SessionsManagementTest {
     @Test
     @DisplayName("不能吊销他人会话（user_id 隔离）")
     void cannotRevokeOthersSession() {
-        auth.register("bob", "passw0rd456", null, "test-ip-" + System.nanoTime());
+        // Q2：bob 由 alice（首用户=admin）授权创建
+        Principal alice = auth.authenticate(auth.login("alice", "passw0rd123", "alice-pc", false, "test-ip-" + System.nanoTime()).access());
+        AuthTestSupport.registerAuthorized(auth, alice, "bob", "passw0rd456", "test-ip-" + System.nanoTime());
         AuthServiceImpl.AuthTokens bobTokens = auth.login("bob", "passw0rd456", "bob-pc", false, "test-ip-" + System.nanoTime());
         java.util.List<AuthServiceImpl.SessionView> bobSessions = auth.sessions("2");
         assertEquals(1, bobSessions.size());

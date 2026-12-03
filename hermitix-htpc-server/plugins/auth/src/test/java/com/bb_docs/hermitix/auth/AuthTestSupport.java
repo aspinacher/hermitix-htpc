@@ -26,7 +26,6 @@ final class AuthTestSupport {
         settings.put("jwt-secret", SECRET);
         settings.put("access-ttl-minutes", "30");
         settings.put("refresh-ttl-days", "14");
-        settings.put("registration-open", "true");
         settings.put("pair-ttl-seconds", "60");
         settings.put("pair-rate-limit", "10");
         settings.put("remember-days", "30");
@@ -42,7 +41,6 @@ final class AuthTestSupport {
         settings.put("jwt-secret", SECRET);
         settings.put("access-ttl-minutes", "30");
         settings.put("refresh-ttl-days", "14");
-        settings.put("registration-open", "true");
         settings.put("pair-ttl-seconds", "60");
         settings.put("pair-rate-limit", "10");
         settings.put("remember-days", "30");
@@ -82,6 +80,24 @@ final class AuthTestSupport {
         data.mapper(UserCredentialMapper.class).insertCredential(user.getId(), PasswordHasher.currentAlgo(),
                 PasswordHasher.hash(password));
         data.mapper(UserRoleMapper.class).addRole(user.getId(), role);
+    }
+
+    /**
+     * Q2：以管理员 Principal 授权注册（ScopedValue 绑定 CURRENT 模拟 guard/softGuard
+     * 中间件链路；仅测试夹具——生产授权由路由中间件完成）。
+     */
+    static AuthServiceImpl.UserView registerAuthorized(AuthServiceImpl auth, com.bb_docs.hermitix.server.api.security.Principal admin,
+            String username, String password, String clientIp) {
+        // JDK25 口径：绑定作用域内取返回值用 Carrier.call(Callable)（run 只有 Runnable 版）；
+        // register 无受检异常，这里只防夹具自身不期然。
+        try {
+            return ScopedValue.where(AuthServiceImpl.CURRENT, admin)
+                    .call(() -> auth.register(username, password, null, clientIp));
+        } catch (com.bb_docs.hermitix.server.api.http.ApiException failure) {
+            throw failure; // 业务异常（401/403/409/422）原样透传供断言消费
+        } catch (Exception failure) {
+            throw new IllegalStateException("授权注册执行异常", failure);
+        }
     }
 
     private static final class MapConfigService implements com.bb_docs.hermitix.server.api.spi.ConfigService {

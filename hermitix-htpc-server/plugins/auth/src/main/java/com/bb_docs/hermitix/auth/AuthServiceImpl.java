@@ -169,15 +169,57 @@ public final class AuthServiceImpl implements AuthService {
 
     // ---------------------------------------------------------------- 业务（endpoint 调）
 
-    /** 首用户注册得 admin（users 空表时，保留 lobby 现行为），其后默认 user。 */
+    /**
+     * 冷启动引导态判定：users 空表=尚无任何账号——此时 register 允许匿名自注册
+     * （首用户得 admin，Q2「dad 授权」的出生点）；表非空后一律需管理员授权。
+     */
+    public boolean isFirstUser() {
+        return data.mapper(UserMapper.class).countUsers() == 0;
+    }
+
+    /**
+     * 软鉴权中间件（Q2 register 专用）：Authorization 头缺席=匿名放行（冷启动引导
+     * 注册由 register 内 isFirstUser 判定收口）；头存在则必须解析出有效 Principal
+     * （Bearer 方案缺失/令牌无效=401）——禁「带了头却静默回落匿名」的歧义态，
+     * 否则调用方无法区分「未授权」与「引导豁免」。
+     */
+    public Middleware softGuard() {
+        return (exchange, chain) -> {
+            String header = exchange.request().header("Authorization");
+            if (header == null || header.isBlank()) {
+                chain.proceed(exchange);
+                return;
+            }
+            String prefix = "Bearer ";
+            if (!header.startsWith(prefix)) {
+                throw ApiException.unauthorized("Authorization 头须为 Bearer 方案");
+            }
+            Principal principal = authenticate(header.substring(prefix.length()).trim());
+            ScopedValue.where(CURRENT, principal).run(() -> {
+                try {
+                    chain.proceed(exchange);
+                } catch (RuntimeException failure) {
+                    throw failure;
+                } catch (Exception failure) {
+                    throw new IllegalStateException("auth-plugin: 中间件链推进失败", failure);
+                }
+            });
+        };
+    }
+
+    /**
+     * 首用户注册得 admin（users 空表时，保留 lobby 现行为），其后默认 user。
+     *
+     * Q2 授权（00 §B.1「必须由 dad 授权，他人不可自建」）：users 空表=冷启动引导——
+     * 首用户匿名自注册（dad 持管理员账号登场）；此后必须由持 {@code auth:user:manage}
+     * 的已认证 Principal 授权（guard/softGuard 绑定 CURRENT）。授权判定置于重名检查
+     * 之前：未授权调用不得借此探测用户名存在性。
+     */
     public UserView register(String username, String password, String email, String clientIp) {
         if (!registerLimiter.tryAcquire(clientIp == null || clientIp.isBlank() ? "unknown" : clientIp,
                 config.registerRateLimitPerMinute())) {
             throw new ApiException(ErrorCode.RATE_LIMITED,
                     "注册过于频繁（同 IP 每分钟 " + config.registerRateLimitPerMinute() + " 次）");
-        }
-        if (!config.registrationOpen()) {
-            throw ApiException.forbidden("注册已关闭（registration-open=false）");
         }
         String normalized = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
         if (!normalized.matches("[a-z0-9_-]{2,64}")) {
@@ -189,10 +231,19 @@ public final class AuthServiceImpl implements AuthService {
         if (email != null && !email.isBlank() && email.length() > 255) {
             throw ApiException.validation("email 长度须 <= 255");
         }
+        if (!isFirstUser()) {
+            Principal principal = current();
+            if (principal == null) {
+                throw ApiException.unauthorized("注册需管理员授权（请携带管理员 Bearer；系统首次部署可匿名创建管理员）");
+            }
+            if (!principal.hasPermission("auth:user:manage")) {
+                throw ApiException.forbidden("注册需管理员权限 auth:user:manage");
+            }
+        }
         if (data.mapper(UserMapper.class).selectByUsername(normalized) != null) {
             throw ApiException.conflict("用户名已存在: " + normalized);
         }
-        boolean first = data.mapper(UserMapper.class).countUsers() == 0;
+        boolean first = isFirstUser();
         String role = first ? "admin" : "user";
         UserRow user = new UserRow();
         user.setUsername(normalized);

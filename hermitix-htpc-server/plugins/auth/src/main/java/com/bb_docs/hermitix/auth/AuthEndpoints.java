@@ -28,8 +28,11 @@ final class AuthEndpoints {
 
     static void register(Router router, AuthServiceImpl auth, com.bb_docs.hermitix.server.api.http.Middleware guard) {
         AuthEndpoints endpoints = new AuthEndpoints(auth);
-        // 公开（无需 Bearer）：注册/登录/刷新（body 带 refresh）/配对/remember
-        router.post("/api/auth/register", endpoints::handleRegister);
+        // 公开（无需 Bearer）：登录/刷新（body 带 refresh）/配对/remember。
+        // Q2（00 §B.1「必须由 dad 授权，他人不可自建」）：register 挂 softGuard——
+        // 无 Authorization 头=匿名放行（仅冷启动引导生效，users 空表才放行）；
+        // 带头必须有效 Bearer（管理员授权新增成员）。授权判定在 register 内。
+        router.post("/api/auth/register", auth.softGuard(), endpoints::handleRegister);
         router.post("/api/auth/login", endpoints::handleLogin);
         router.post("/api/auth/refresh", endpoints::handleRefresh);
         router.post("/api/auth/pair", endpoints::handlePairCreate);

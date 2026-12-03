@@ -32,10 +32,11 @@ class UserAdminTest {
     @Test
     @DisplayName("admin 改角色/禁用/重置密码全链路；禁用用户登录 403 且旧 access 失效")
     void adminManagementFlow() {
+        // Q2：root 为引导首用户=admin；victim 由 root 授权创建
         auth.register("root", "passw0rd123", null, "test-ip-" + System.nanoTime());
-        auth.register("victim", "victim-pass-1", null, "test-ip-" + System.nanoTime());
-
         Principal admin = auth.authenticate(auth.login("root", "passw0rd123", "pc", false, "test-ip-" + System.nanoTime()).access());
+        AuthTestSupport.registerAuthorized(auth, admin, "victim", "victim-pass-1", "test-ip-" + System.nanoTime());
+
         assertTrue(admin.hasPermission("auth:user:manage"));
 
         auth.setRole("2", "admin");
@@ -65,7 +66,8 @@ class UserAdminTest {
     @DisplayName("普通用户无 auth:user:manage：管理操作 403（越权拦截）")
     void nonAdminForbidden() {
         auth.register("root", "passw0rd123", null, "test-ip-" + System.nanoTime());
-        auth.register("bob", "passw0rd456", null, "test-ip-" + System.nanoTime());
+        Principal admin = auth.authenticate(auth.login("root", "passw0rd123", "pc", false, "test-ip-" + System.nanoTime()).access());
+        AuthTestSupport.registerAuthorized(auth, admin, "bob", "passw0rd456", "test-ip-" + System.nanoTime());
         Principal bob = auth.authenticate(auth.login("bob", "passw0rd456", "pc", false, "test-ip-" + System.nanoTime()).access());
         assertTrue(bob.roles().contains("user"));
         ApiException failure = assertThrows(ApiException.class,
