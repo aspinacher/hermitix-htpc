@@ -247,6 +247,9 @@ async fn connected_and_push_fields_parsed() {
     });
     // 非结构化 relay（"welcome" 非 JSON）不应产生 Push 事件，也不应断开。
     assert!(handle.is_alive(), "收到 relay 帧后连接应保持");
+    // P1-7：活句柄 gauge 可读（空闲队列零深度、累计零丢帧）。
+    assert_eq!(handle.cmd_queue_len(), 0, "空闲会话命令队列深度应为 0");
+    assert_eq!(handle.dropped_total(), 0, "无丢帧时累计计数为 0");
     handle.close();
 }
 

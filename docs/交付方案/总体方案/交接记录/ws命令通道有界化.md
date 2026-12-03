@@ -108,8 +108,7 @@ Failed/自愈类 Ignore）。
   （Connected 等自愈类）不变。
 - 真机回归（僵死 TCP 模拟过载 → 丢帧计数 → 补拉数据一致）未上
   真机列表，归入后续真机队列。
-- ws 队列长度埋点（07 §3.3「判别方法」所列）仍缺——`take_dropped`
-  事件即观测源，埋点接线随 UI 哨兵批（P1-6 上下文）再做。
+- ws 队列长度埋点（07 §3.3「判别方法」所列）**已销项 2026-12-03（P1-7）**：net gauge 原语 + lobby 采样接缝已落地（深度/累计丢帧，≈30s 节律日志）；因生产 app 未启动 sync 引擎，UI 接入仍挂引擎生产接线，见同目录 [ws队列长度埋点.md](ws队列长度埋点.md)。
 
 ## 6. 未完成事项
 
@@ -124,7 +123,8 @@ Failed/自愈类 Ignore）。
 
 - net 侧全景：`crates/hermitix-net/src/ws.rs` `CmdQueue` 结构体
   doc + 模块 doc P1-1 段；`WsHandle::send_frame`/`SyncWsClient::
-  connect`/`supervise` 三处接线点。
+  connect`/`supervise` 三处接线点（P1-7 增补：`WsHandle::cmd_queue_len`/
+  `dropped_total` gauge 原语 + `dropped`/`dropped_total` 双计数）。
 - lobby 消费侧：`crates/hermitix-lobby/src/sync/mod.rs`
   `ws_event_action` 接缝 + 主循环事件轮询块（注释含映射口径）。
 - 基线文档：07-内存治理方案 §3.3/P1 表/F5 行（P1-1 已标注收官）；

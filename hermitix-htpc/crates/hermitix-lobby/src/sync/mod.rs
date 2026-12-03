@@ -18,7 +18,7 @@ pub mod catalog;
 pub mod downloader;
 pub mod installer;
 pub mod push;
-use hermitix_net::ws::{SyncWsClient, WsConfig, WsEvent, WsHandle};
+use hermitix_net::ws::{SyncWsClient, WsConfig, WsEvent, WsHandle, CMD_CHANNEL_CAP};
 use serde::Deserialize;
 use sqlx::SqlitePool;
 use std::collections::BTreeMap;
@@ -150,6 +150,42 @@ fn ws_event_action(ev: WsEvent) -> WsEventAction {
     }
 }
 
+/// ws 命令通道 gauge 采样节律（P1-7）：主循环 3s/轮 × 10 轮 ≈ 30s 一报，
+/// 与 07 §4.1 应用层指标采集频率（30s）对齐——「队列深度 vs 物理占用」
+/// 相关性采样要求同节律。**护栏常量**（口径同 P1-1 `CMD_CHANNEL_CAP` /
+/// DEAD_LETTER_AFTER：业务阈值才走配置，引擎内运维节律保持私有常量）。
+const WS_GAUGE_EVERY_CYCLES: u64 = 10;
+
+/// ws 命令通道 gauge 日志行（P1-7 可测接缝，替代内联采样）：net 可观测原语
+/// （`WsHandle::cmd_queue_len` / `dropped_total`）的快照经三判据决定出不出行——
+/// - **周期**：每 `WS_GAUGE_EVERY_CYCLES` 轮一次（≈30s），供相关性采样；
+/// - **水位**：队列深度过半（`len*2 >= cap`，消费滞后于生产的即时信号），
+///   不被周期稀释——尖峰是诊断关键，迟一个周期即丢现场；
+/// - **丢帧**：`dropped_total` 较上次采样上升（降级已发生），即时上报并带增量。
+///
+/// 返回 `None` = 本轮静默（空队 + 无丢帧 + 非周期轮），正常路径零日志刷屏。
+/// `last_dropped` 为调用方跨轮持有的上次采样基线（本函数推进它）。
+fn ws_queue_gauge_line(
+    cycle: u64,
+    len: usize,
+    cap: usize,
+    dropped_total: usize,
+    last_dropped: &mut usize,
+) -> Option<String> {
+    let dropped_delta = dropped_total.saturating_sub(*last_dropped);
+    *last_dropped = dropped_total;
+    let periodic = cycle > 0 && cycle.is_multiple_of(WS_GAUGE_EVERY_CYCLES);
+    // cap=0 退化防护：空 cap 不得让水位判据恒真（有界队列 cap 恒 >0，防御性）
+    let backlogged = cap > 0 && len * 2 >= cap;
+    if !periodic && !backlogged && dropped_delta == 0 {
+        return None;
+    }
+    Some(format!(
+        "[sync] ws cmd queue gauge: len={len}/{cap} dropped=+{dropped_delta} total={dropped_total}{}",
+        if periodic { " (periodic)" } else { "" }
+    ))
+}
+
 impl SyncEngine {
     /// 启动引擎：独立线程内自建连接（pool 必须与使用它的 runtime 同源）+ WS 触发会话。
     /// B1：HTTP 客户端为 `crate::client::AuthAdapter`（经 hermitix-net ApiClient）；
@@ -212,6 +248,8 @@ impl SyncEngine {
                 let mut ws_rx: Option<tokio::sync::mpsc::Receiver<WsEvent>> = None;
                 // 主循环轮次（outbox 退避窗口折算：1s→5s→30s→5min ≈ 1/2/10/100 轮）
                 let mut cycle: u64 = 0;
+                // P1-7：累计丢帧采样基线（跨轮持有；接缝每次采样推进它）
+                let mut ws_last_dropped: usize = 0;
                 loop {
                     let tok = token.lock().unwrap().clone();
                     if let Some(tok) = tok {
@@ -342,6 +380,21 @@ impl SyncEngine {
                                 h.close();
                             }
                             ws_rx = None;
+                        }
+                    }
+                    // P1-7 ws 命令通道 gauge 埋点（07 §3.3「判别方法」队列长度项）：
+                    // 句柄存活时每轮采样 net 原语，接缝按三判据（周期≈30s / 深度过半 /
+                    // 累计丢帧上升）决定出不出行；会话缺席（token 未就绪 / Failed 重建
+                    // 间隙）无句柄即无队列可采，静默。
+                    if let Some(h) = &ws_handle {
+                        if let Some(line) = ws_queue_gauge_line(
+                            cycle,
+                            h.cmd_queue_len(),
+                            CMD_CHANNEL_CAP,
+                            h.dropped_total(),
+                            &mut ws_last_dropped,
+                        ) {
+                            eprintln!("{line}");
                         }
                     }
                     match rx.recv_timeout(std::time::Duration::from_secs(3)) {
@@ -1026,6 +1079,53 @@ mod tests {
                 "自愈类事件应被忽略"
             );
         }
+    }
+
+    /// P1-7 接缝回归：周期 / 水位 / 丢帧三判据 + 静默路径 + cap 退化防护；
+    /// 丢帧增量为相对上次采样的差（同累计二次采样不得重复刷屏）。
+    #[test]
+    fn ws_queue_gauge_line_periodic_backlog_and_drops() {
+        let cap = CMD_CHANNEL_CAP;
+        let mut last = 0usize;
+        assert!(
+            ws_queue_gauge_line(3, 0, cap, 0, &mut last).is_none(),
+            "非周期轮 + 空队 + 无丢帧应静默"
+        );
+        // 周期判据：每 10 轮一次，行含深度 / 增量 / 周期标记
+        let line = ws_queue_gauge_line(10, 4, cap, 0, &mut last).expect("第 10 轮应出周期 gauge");
+        assert!(line.contains(&format!("len=4/{cap}")), "行应含深度：{line}");
+        assert!(line.contains("dropped=+0"), "行应含丢帧增量：{line}");
+        assert!(line.contains("(periodic)"), "周期行应带标记：{line}");
+        assert_eq!(last, 0, "零丢帧采样后基线不变");
+        // 水位判据：深度过半即时报（非周期轮、无丢帧），不带周期标记
+        let line = ws_queue_gauge_line(11, cap / 2, cap, 0, &mut last).expect("半满应即时上报");
+        assert!(
+            line.contains(&format!("len={}/{cap}", cap / 2)),
+            "半满行应含深度：{line}"
+        );
+        assert!(
+            !line.contains("(periodic)"),
+            "非周期行不得带周期标记：{line}"
+        );
+        // 水位边界：不过半静默
+        assert!(
+            ws_queue_gauge_line(12, cap / 2 - 1, cap, 0, &mut last).is_none(),
+            "未过半不得触发水位判据"
+        );
+        // 丢帧判据：累计上升即时报，增量为相对上次采样差；同累计二次采样静默
+        let line = ws_queue_gauge_line(13, 0, cap, 7, &mut last).expect("丢帧上升应即时上报");
+        assert!(line.contains("dropped=+7"), "增量应相对上次基线：{line}");
+        assert!(line.contains("total=7"), "行应含累计基线：{line}");
+        assert_eq!(last, 7, "采样后基线推进到 7");
+        assert!(
+            ws_queue_gauge_line(14, 0, cap, 7, &mut last).is_none(),
+            "同累计二次采样应静默（防重复刷屏）"
+        );
+        // cap=0 退化防护：空 cap 不得让水位判据恒真
+        assert!(
+            ws_queue_gauge_line(1, 0, 0, 0, &mut last).is_none(),
+            "cap=0 不得退化为恒报"
+        );
     }
 
     /// 内存库 + 全量迁移（0001~0007，含 sync_state / attempts / last_error 列）。

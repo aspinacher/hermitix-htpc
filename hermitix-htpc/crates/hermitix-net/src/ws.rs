@@ -19,6 +19,12 @@
 //! `unbounded_channel`（写端阻塞于僵死 TCP 时无界积压）→ 改**有界 drop-oldest 队列**
 //! `CmdQueue`（满丢最旧 + `WsEvent::CommandDropped` 事件；详见结构体 doc）。
 //!
+//! 队列长度埋点（P1-7）：`WsHandle::cmd_queue_len()` / `dropped_total()` 暴露
+//! 有界队列当前深度与**累计**丢帧数——增量（本轮丢弃计数）由 `take_dropped`
+//! swap 归零后转 `WsEvent::CommandDropped` 事件，与不回零的累计计数**解耦**：
+//! 事件消费只要增量、埋点（07 §3.3「判别方法」队列深度 vs 物理占用相关性
+//! 采样）要单调基线。`CMD_CHANNEL_CAP` 随之公开（护栏常量口径同 P1-1）。
+//!
 //! 日志铁律：token 只进 query、**禁入日志**——一律只记 host（`host_of`），绝不打印全量 URL。
 
 use std::collections::VecDeque;
@@ -48,7 +54,10 @@ const AUTH_CLOSE_GRACE: Duration = Duration::from_secs(5);
 /// 鉴权失败事件文案（stable marker：上层 grep `unauthorized` 走 LogoutRequired）。
 const UNAUTH_FAILED_MSG: &str = "ws 握手鉴权失败（401 / unauthorized，上层应触发 LogoutRequired）";
 /// WS 命令通道容量（P1-1：原 `unbounded_channel` 无界积压 → 有界 + 慢速消费降级）。
-const CMD_CHANNEL_CAP: usize = 256;
+///
+/// 护栏常量（与 `TERMINAL_SNAPSHOT_CAP` 等同风格）：公开供上层算填充率
+/// （P1-7 埋点 `len/cap`），非业务配置、不走 `WsConfig`。
+pub const CMD_CHANNEL_CAP: usize = 256;
 
 /// 服务端 WS 连接流类型（tokio-tungstenite 0.24 非 TLS 路径）。
 type WsConn = WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
@@ -175,9 +184,14 @@ pub enum WsEvent {
 /// - `close()` 由会话任务退出时置位（`send_frame` 对死会话保持旧的 `Aborted` 语义）；
 /// - 纯数据结构（不持有事件通道）：`take_dropped` 供消费者在循环顶部转事件，
 ///   与 `ev_tx` 解耦、可脱离网络单测。
+///
+/// 双丢帧计数（P1-7）：`dropped` 为**增量**（`take_dropped` swap 归零，供
+/// `CommandDropped` 事件）；`dropped_total` 为**累计**（只增不回零，供队列
+/// 长度埋点做单调基线）。事件消费与埋点消费互不干扰。
 struct CmdQueue {
     buf: Mutex<VecDeque<Value>>,
     dropped: AtomicUsize,
+    dropped_total: AtomicUsize,
     closed: AtomicBool,
     notify: Notify,
 }
@@ -187,6 +201,7 @@ impl CmdQueue {
         CmdQueue {
             buf: Mutex::new(VecDeque::new()),
             dropped: AtomicUsize::new(0),
+            dropped_total: AtomicUsize::new(0),
             closed: AtomicBool::new(false),
             notify: Notify::new(),
         }
@@ -205,6 +220,7 @@ impl CmdQueue {
         if buf.len() >= CMD_CHANNEL_CAP {
             buf.pop_front();
             self.dropped.fetch_add(1, Ordering::SeqCst);
+            self.dropped_total.fetch_add(1, Ordering::SeqCst);
         }
         buf.push_back(frame);
         drop(buf);
@@ -249,13 +265,20 @@ impl CmdQueue {
         self.closed.load(Ordering::SeqCst)
     }
 
-    #[cfg(test)]
+    /// 当前队列深度（P1-7 埋点用：`WsHandle::cmd_queue_len` 数据源；原
+    /// `#[cfg(test)]` 门控随句柄观测面对上层开放）。
     fn len(&self) -> usize {
         let buf = match self.buf.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
         buf.len()
+    }
+
+    /// 累计丢弃计数（P1-7 埋点用：跨重连/整会话生命周期**不回零**——埋点要
+    /// 单调基线，与 swap 归零的 `take_dropped` 增量解耦）。
+    fn dropped_total(&self) -> usize {
+        self.dropped_total.load(Ordering::SeqCst)
     }
 }
 
@@ -303,6 +326,18 @@ impl WsHandle {
     /// 连接是否存活（Connected 且未 close/失败）。
     pub fn is_alive(&self) -> bool {
         self.inner.alive.load(Ordering::SeqCst)
+    }
+
+    /// 命令通道当前深度（P1-7 埋点：07 §3.3「判别方法」队列长度观测源；
+    /// 有界 cap = `CMD_CHANNEL_CAP`，`len == cap` 即满队降级中）。
+    pub fn cmd_queue_len(&self) -> usize {
+        self.inner.cmd.len()
+    }
+
+    /// 命令通道累计丢弃帧数（P1-7 埋点：只增不回零的单调基线；增量事件见
+    /// `WsEvent::CommandDropped`，两者计数解耦互不影响）。
+    pub fn dropped_total(&self) -> usize {
+        self.inner.cmd.dropped_total()
     }
 
     /// 设置 `last_server_cursor`（上层断线/恢复时调用，恢复语义 04 §5.4）。
@@ -711,6 +746,34 @@ mod tests {
             serde_json::json!("before"),
             "关闭前帧仍可取"
         );
+    }
+
+    /// P1-7 回归：队列深度 gauge + 累计丢帧（不回零）与增量计数（take_dropped
+    /// swap 归零）解耦——埋点要单调基线，事件只要增量。
+    #[tokio::test]
+    async fn cmd_queue_gauge_len_and_cumulative_dropped() {
+        let q = CmdQueue::new();
+        assert_eq!(q.len(), 0, "空队深度为 0");
+        assert_eq!(q.dropped_total(), 0, "无丢帧累计为 0");
+        for i in 0..CMD_CHANNEL_CAP {
+            q.push(serde_json::json!(i));
+        }
+        assert_eq!(q.len(), CMD_CHANNEL_CAP, "depth 封顶 cap");
+        assert_eq!(q.dropped_total(), 0, "未越顶不得计丢帧");
+        q.push(serde_json::json!("overflow"));
+        assert_eq!(q.len(), CMD_CHANNEL_CAP, "越顶丢弃最旧后 depth 仍封顶");
+        assert_eq!(q.dropped_total(), 1, "累计计数越顶即 +1");
+        // 增量取出归零（事件语义）不影响累计基线（埋点语义）
+        assert_eq!(q.take_dropped(), 1);
+        assert_eq!(q.take_dropped(), 0, "增量归零");
+        assert_eq!(q.dropped_total(), 1, "累计不回零");
+        // 消费一帧腾出空位后再越顶：depth 仍封顶、累计继续累加
+        let _ = q.next().await;
+        for i in 0..4 {
+            q.push(serde_json::json!(i));
+        }
+        assert_eq!(q.len(), CMD_CHANNEL_CAP, "depth 仍封顶");
+        assert_eq!(q.dropped_total(), 4, "累计跨消费窗口继续累加（1+3）");
     }
 
     #[test]

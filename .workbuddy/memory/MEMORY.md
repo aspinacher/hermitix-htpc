@@ -20,14 +20,15 @@
 - 密钥/会话：session_handle()→AuthAdapter::tokens()→XxxClient::connect_with_tokens（D-C-01）；db::connect_file(&Path) 绕 URL 转义；cache/<domain>.db 落 <profile>/cache/。
 - 泄漏哨兵（P1-6 收官 a12526d）：`[leak_sentinel]` 段可选启用（缺席静默/键不齐 warning/非法显式失败）；单实例 APP_ID 下重启=先退后起（graceful_quit→2s 直起 current_exe）；RSS 采样=psapi FFI/proc statm；斜率=最小二乘回归（非端点差）+ 冷却上升沿闸。
 
-## 进度基线（2026-12-03，P1 表全收官：P1-1~P1-6 全清）
+## 进度基线（2026-12-03，P1 表全收官：P1-1~P1-7 全清）
 - 批次序 M1~M7 七域审计+打磨轮收官；server 审计 D38-D45 绿。已收官批次提交号与红链取证见 2026-12-02/03 日志。
 - P1-6（a12526d）：core leak.rs 9 测试+config 段+ui graceful_quit+app 哨兵桥（2s 延迟）；红链三探针全先红后绿；workspace 973/0、conflicts 11/11、check_docs 95 篇、audit_trace 0、冒烟两段式 smoke-ok；七要素交接已交。
+- P1-7：ws 命令通道队列长度埋点收官——net `cmd_queue_len/dropped_total` 原语（CMD_CHANNEL_CAP pub；累计丢帧与 CommandDropped 增量计数解耦）+ lobby `ws_queue_gauge_line` 接缝三判据（周期≈30s 对齐 07 §4.1/深度过半/丢帧即时）；范围裁决=不接 UI（SyncEngine::spawn 仅 tests/dual_device.rs 调用，零生产消费点→强行接 UI=死代码）；红链四探针、workspace 975/0、net lib 74、lobby lib 119、check_docs 97 篇；护栏常量口径（节律=引擎私有常量，不进配置，区别于 P1-6 有生产消费面）。
 
 ## 剩项/待裁
 - P1-6 剩项：真机 4h soak 校准 `slope_limit_mib_per_hour`（07 §8：误重启 <1 次/周）；跨进程审计持久化（随 P2-2）；真机启用态回归。
 - C-3 标签管理、C-4 上传审核：阻塞真实 MySQL。契约缺口 P2：批量清空分类/分类移动排序写入口//api/media q 参数；媒体收藏/取消转码/PIN 校验；addAlbumPhoto gallery 可见性（SEC-01 同族）。SEC-05 已裁决不改（D-MUS-03 覆盖：可重复入队+一次删全部行=服务端现状，禁反向加唯一索引；缺陷清单 2026-12-03 对账收敛）；SEC-07 判本地回收站镜像兜底（已裁）。
-- W4+ rusqlite 重写批；learn 真实 MySQL 端点级回归；UiMsg 通道/APP_ID/smoke 钩子终裁；ws 队列长度埋点（P1-1 交接所列）。
+- W4+ rusqlite 重写批；learn 真实 MySQL 端点级回归；UiMsg 通道/APP_ID/smoke 钩子终裁；P1-7 余项=sync 引擎生产接线后埋点接 UI（引擎接线本身属独立功能点）+ 真机僵死 TCP 过载回归（P1-1 同条）。
 - REL-1 已收官（v0.1.1=3d22599/bc44462，gitee Release id=1399779 三制品；脚本坑已修 0b99dc2）。剩项：AppInstaller 更新链/MSI 签名/size-gate 接入；v0.1.1 装机 72h panic/ERROR 盯哨复核。
 - 真机回归队列：P-TTS-01 400ms 窗、音量键、P-RT-20 字号链路、P-BOO-12 真 EPUB、T-BOO-02 弱网大书、mDNS 终签（B-3 待用户签收）。合法待裁：Q1/Q2/Q9、EV 采购/时间戳。
 
@@ -37,6 +38,7 @@
 - **Git Bash 只转独立 argv 路径**：Windows python 吃 MSYS 风格 `/d/...` 必 WinError 3（嵌进 `python3 -c "…'$VAR'…"` 的路径不转；走 argv 才转）→ 发版脚本 MSI 体积计算曾因此毙链（0b99dc2 修）。本机无 `zip` 二进制→ZIP 兜底用 python stdlib zipfile。GTK 探测禁 xargs（env too large for exec）→bash 参数扩展。
 - glib 一次性 once 源（timeout_add_local_once）触发即自毁，槽存 SourceId 再 remove() 必 panic → 判活后移除。巨闭包内嵌套闭包禁直接引用外层 captured 变量（预克隆/shadow 三层范式，违者 E0507）。
 - CRLF 文件（VisionEndpoints.java）被 Edit 归一 LF 造假 diff → checkout 复原+字节级拼接；暂存须 `git -c core.autocrlf=false add`；门禁 json 跑完归一回 LF。
+- `git status` 中文路径输出八进制转码（`\346\212\245…`），肉眼误读致 git pathspec 连续 does not exist → Glob 核真路径再比；TOML 注释禁 CJK 弯引号（U+201C/D），`key = 10 # 注释：…≈30s…` 被检出链判非法（P1-7 config.example 试探链新证）。
 - rustfmt/rustc 分歧：`>>>` in type alias；FFI 类型名须 CamelCase；psapi 链接须 `#[link(name="psapi")]`；gtk 用 `gtk4::prelude::*` 引 Cast；函数形参位禁 `///`（编译错）须 `//`；INSERT..RETURNING 无行须 fetch_optional；JOIN 同名列须表别名前缀。
 
 ## git
