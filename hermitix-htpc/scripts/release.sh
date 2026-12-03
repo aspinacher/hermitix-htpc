@@ -223,7 +223,10 @@ cp "$WS_ROOT/config.example.toml" "$STAGING/" 2>/dev/null || true
 RUNTIME_ARG=()
 if [ "$BUNDLE_RUNTIME" = "1" ]; then
   # GTK 运行时目录自动探测（开发机构建产物依赖解析出的 winget GTK bin）。
-  GTK_BIN="$(ldd "$RELEASE_DIR/hermitix-app.exe" 2>/dev/null | grep -i 'gtk-4-1\.dll' | head -1 | awk '{print $3}' | xargs -r dirname || true)"
+  # 禁 xargs（Git Bash 下「environment is too large for exec」）→ bash 参数扩展取目录。
+  GTK_DLL="$(ldd "$RELEASE_DIR/hermitix-app.exe" 2>/dev/null | grep -i 'gtk-4-1\.dll' | head -1 | awk '{print $3}')"
+  GTK_BIN=""
+  if [ -n "$GTK_DLL" ]; then GTK_BIN="${GTK_DLL%/*}"; fi
   if [ -n "$GTK_BIN" ] && [ -d "$GTK_BIN" ]; then
     RUNTIME_ARG=(--runtime "$GTK_BIN")
     echo "  GTK 运行时捆绑：$GTK_BIN"
@@ -238,9 +241,28 @@ MSI="$MSI_OUT/hermitix-$NEW-x64.msi"
 [ -f "$MSI" ] || die "MSI 缺失：$MSI"
 
 ZIP="$MSI_OUT/hermitix-$NEW-x64-backup.zip"
-(cd "$STAGING" && zip -q -9 "hermitix-$NEW-x64-backup.zip" hermitix-app.exe LICENSE config.example.toml 2>/dev/null) \
-  && mv "$STAGING/hermitix-$NEW-x64-backup.zip" "$ZIP" || warn "ZIP 备份打包失败（非阻断：ZIP 仅备份定位）"
-MSI_SIZE_MB="$(python3 -c "import os;print(round(os.path.getsize('$MSI')/1048576,1))")"
+# ZIP 仅备份定位：zip 二进制在部分环境缺席 → python stdlib zipfile 兜底（零外部依赖）。
+if (cd "$STAGING" && zip -q -9 "hermitix-$NEW-x64-backup.zip" hermitix-app.exe LICENSE config.example.toml 2>/dev/null); then
+  mv "$STAGING/hermitix-$NEW-x64-backup.zip" "$ZIP"
+elif python3 - "$STAGING" "$ZIP" <<'PYEOF'
+import os, sys, zipfile
+staging, out = sys.argv[1], sys.argv[2]
+names = [n for n in ("hermitix-app.exe", "LICENSE", "config.example.toml")
+         if os.path.isfile(os.path.join(staging, n))]
+if not names:
+    sys.exit("staging 无制品可打包")
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+    for n in names:
+        zf.write(os.path.join(staging, n), n)
+PYEOF
+then
+  :
+else
+  warn "ZIP 备份打包失败（非阻断：ZIP 仅备份定位）"
+fi
+# MSI 体积：$MSI 走 argv（Git Bash 会将独立 argv 的 MSYS 路径自动转原生样式；
+# 嵌进 -c 代码串不转，Windows Python 解析 /d/... 必 WinError 3）。
+MSI_SIZE_MB="$(python3 -c 'import os,sys;print(round(os.path.getsize(sys.argv[1])/1048576,1))' "$MSI")"
 step "制品就绪：$MSI（${MSI_SIZE_MB}MB）+ sha256 ${ZIP:+；$ZIP}"
 
 # —— 6. git：提交 → tag → 推送 ——
