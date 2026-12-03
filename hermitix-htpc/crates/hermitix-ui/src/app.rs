@@ -28,8 +28,8 @@ use crate::theme::Appearance;
 pub const APP_ID: &str = "cn.hermitix.app";
 
 /// 构建 Application 并进入主循环；Profile 配置由 app 组装层加载并注入。
-/// 参数随域页接线增长（RT-11 起 8 个：外观/状态/保存/服务端/登录/media/
-/// reader/learn）；bundle 折叠会切断 main.rs 组装层同构演进，同 lobby
+/// 参数随域页接线增长（Q9-b 起 9 个：外观/状态/保存/服务端/家长控制/登录/
+/// media/reader/learn）；bundle 折叠会切断 main.rs 组装层同构演进，同 lobby
 /// 域 allow 范式。
 #[allow(clippy::too_many_arguments)]
 pub fn launch(
@@ -37,6 +37,7 @@ pub fn launch(
     startup_status: Option<String>,
     on_save: impl Fn(Appearance) -> Result<(), String> + 'static,
     server: ServerSettingsContext,
+    parental: crate::parental::ParentalSettingsContext,
     login: LoginContext,
     media: Option<MediaPageContext>,
     reader: Option<ReaderPageContext>,
@@ -55,6 +56,7 @@ pub fn launch(
             startup_status.clone(),
             on_save.clone(),
             server.clone(),
+            parental.clone(),
             crate::shell::PageContexts {
                 login: login.clone(),
                 media: media.clone(),
@@ -319,6 +321,71 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
             Some(SETTINGS_ID),
             "win.preferences 未切设置栈页"
         );
+        // Q9-b 家长控制区块冒烟（独立模式 parental；校验回调的未接线显式失败
+        // 由单测覆盖，本模式经 HERMITIX_UI_SMOKE_PIN seam 走通解锁→四键→保存
+        // →重锁全链——seam 仅冒烟注入，不是用户可见绕过通道）。
+        if smoke_mode == "parental" {
+            let parental = settings.parental.clone();
+            assert!(parental.locked(), "家长控制区块进设置页应默认锁定");
+            // 客户端 PIN 校验先行：非法长度不触回调、保持锁定
+            parental.set_pin("12");
+            parental.activate_unlock();
+            assert!(parental.locked(), "非法 PIN 不得解锁");
+            assert!(
+                parental.feedback_text().contains("4-6 位"),
+                "PIN 长度校验应可见：{}",
+                parental.feedback_text()
+            );
+            // 合法 PIN → seam 放行（生产态回调未接线=显式失败）
+            parental.set_pin("123456");
+            parental.activate_unlock();
+            assert!(!parental.locked(), "冒烟 seam 应放行解锁");
+            assert!(
+                parental.feedback_text().contains("已解锁"),
+                "解锁反馈应可见：{}",
+                parental.feedback_text()
+            );
+            // 四键经真实信号路径入状态机（widget → notify/changed → section）
+            parental.set_enabled(true);
+            parental.set_daily_limit(90);
+            parental.set_weekend_start(660);
+            parental.set_weekend_end(1200);
+            assert!(parental.enabled(), "总开关未拨动");
+            assert_eq!(parental.daily_limit(), 90, "每日限额旋钮未入状态机");
+            assert_eq!(parental.weekend_start(), 660, "周末时段起未入状态机");
+            assert_eq!(parental.weekend_end(), 1200, "周末时段止未入状态机");
+            parental.activate_save();
+            assert!(
+                parental.feedback_text().contains("已保存"),
+                "保存反馈应可见：{}",
+                parental.feedback_text()
+            );
+            assert!(
+                parental.entry_subtitle().contains("已解锁"),
+                "保存后仍处解锁会话态：{}",
+                parental.entry_subtitle()
+            );
+            assert!(
+                parental.entry_subtitle().contains("90 分钟（1 小时 30 分钟）"),
+                "入口行应展示保存后的生效值：{}",
+                parental.entry_subtitle()
+            );
+            parental.activate_lock();
+            assert!(parental.locked(), "重新锁定应收口");
+            assert!(
+                parental.feedback_text().contains("重新锁定"),
+                "重锁反馈应可见：{}",
+                parental.feedback_text()
+            );
+            assert!(
+                parental.entry_subtitle().contains("需 PIN 进入"),
+                "保存成功后入口行应从首进引导转显式配置态：{}",
+                parental.entry_subtitle()
+            );
+            println!("smoke-ok: 家长控制区块（锁定/校验/四键/保存/重锁）校验通过，自退");
+            app.quit();
+            return;
+        }
         if smoke_mode == "save-error" {
             let next = if themes.current().theme == crate::theme::Theme::Light {
                 0

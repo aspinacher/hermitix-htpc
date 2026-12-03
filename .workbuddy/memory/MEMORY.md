@@ -26,12 +26,13 @@
 - P1-7：ws 命令通道队列长度埋点收官——net `cmd_queue_len/dropped_total` 原语（CMD_CHANNEL_CAP pub；累计丢帧与 CommandDropped 增量计数解耦）+ lobby `ws_queue_gauge_line` 接缝三判据（周期≈30s 对齐 07 §4.1/深度过半/丢帧即时）；范围裁决=不接 UI（SyncEngine::spawn 仅 tests/dual_device.rs 调用，零生产消费点→强行接 UI=死代码）；红链四探针、workspace 975/0、net lib 74、lobby lib 119、check_docs 97 篇；护栏常量口径（节律=引擎私有常量，不进配置，区别于 P1-6 有生产消费面）。
 - Q1-a（登录页 Profile 成员列表）收官：core FAMILY_MEMBERS 词汇∪profiles/目录扫描（family_members，零依赖不建 registry 库）+ ui 成员卡三态+MemberSwitchFn + app switch.rs relaunch（先退后起/2s 宽限/--profile= 后到者胜，复刻 P1-6 范式）；LoginBridge 持 Profile 快照（禁进程内伪造活性快照）；core 44/ui 81/app 6、workspace 984/0、clippy 0、conflicts 11/11、docs 双门禁 PASS；七要素交接已交。
 - Q2-a（注册授权服务端 guard）收官：register 从公开自注册改为授权双态（users 空表=引导匿名建首 admin；表非空需 admin Bearer 授权，401/403）；softGuard 中间件（无头匿名放行/带头必须有效）；**registration-open 开关删除**（不兼容旧代码）；授权判定置于重名检查前（禁枚举用户名）；auth 36 测+Maven 19 模块 640/0；红链三探针（授权门/序位/softGuard 静默）先红后绿；04 §148 契约行错误码改 401/403/409/429；七要素交接已交。客户端注册分支（Q2-b）未做。
+- Q9-b（设置页家长控制区块）收官：ui `parental.rs` 新建（四旋钮 SwitchRow/三联 SpinRow 绑定 ParentalPrefs，读 parental_policy 生效口/写 save_parental_prefs；锁定态=入口摘要+PIN 行、解锁态=四键+保存/重锁、会话态不持久化；首进引导=终签默认摘要；validate_pin 4~6 位纯函数）+ parental_context 沿 run→launch→UiShell→SettingsPage 透传（9 参）；on_verify_pin 生产恒显式失败（B-17 服务端 argon2id 未接线，冒烟 seam HERMITIX_UI_SMOKE_PIN）；workspace 1003/0（parental 11 测）、conflicts 11/11、docs 102 篇、audit_trace 0/54；冒烟 parental 模式 smoke-ok + 隔离目录 [parental] 四键落盘实证 + 红链 explicit 晋升探针先红后绿；七要素交接已交。
 
 ## 剩项/待裁
 - P1-6 剩项：真机 4h soak 校准 `slope_limit_mib_per_hour`（07 §8：误重启 <1 次/周）；跨进程审计持久化（随 P2-2）；真机启用态回归。
 - C-3 标签管理、C-4 上传审核：阻塞真实 MySQL。契约缺口 P2：批量清空分类/分类移动排序写入口//api/media q 参数；媒体收藏/取消转码/PIN 校验；addAlbumPhoto gallery 可见性（SEC-01 同族）。SEC-05 已裁决不改（D-MUS-03 覆盖：可重复入队+一次删全部行=服务端现状，禁反向加唯一索引；缺陷清单 2026-12-03 对账收敛）；SEC-07 判本地回收站镜像兜底（已裁）。
 - W4+ rusqlite 重写批；learn 真实 MySQL 端点级回归；UiMsg 通道/APP_ID/smoke 钩子终裁；P1-7 余项=sync 引擎生产接线后埋点接 UI（引擎接线本身属独立功能点）+ 真机僵死 TCP 过载回归（P1-1 同条）。
-- Q1 余项：last_active_domain 记录（域切换落盘时）；`profile_registry.db` 持久化（W4+ rusqlite 批，随真实消费者）；Q2=register 授权 guard+登录页注册分支；Q9=`[parental]` 配置段已收官（四键+终签默认策略 false/60/600/1260，core 50 测；剩 Q9-b 设置页区块+COM-12 强制执行）；真机 relaunch 切换全链回归。
+- Q1 余项：last_active_domain 记录（域切换落盘时）；`profile_registry.db` 持久化（W4+ rusqlite 批，随真实消费者）；Q2=register 授权 guard+登录页注册分支已全链落地；Q9=`[parental]` 配置段+设置页家长控制区块已全链落地（core 四键/q9_policy/save 收口 + 设置页四旋钮+PIN 进入门槛状态机、首进引导；剩 COM-12 强制执行与 PIN 服务端校验、分级/允许的域两键）；真机 relaunch 切换全链回归。
 - REL-1 已收官（v0.1.1=3d22599/bc44462，gitee Release id=1399779 三制品；脚本坑已修 0b99dc2）。剩项：AppInstaller 更新链/MSI 签名/size-gate 接入；v0.1.1 装机 72h panic/ERROR 盯哨复核。
 - 真机回归队列：P-TTS-01 400ms 窗、音量键、P-RT-20 字号链路、P-BOO-12 真 EPUB、T-BOO-02 弱网大书、mDNS 终签（B-3 待用户签收）。Q1/Q2/Q9 已于 2026-11-27 终签（默认假设即现行结论，终裁若翻改只动登录页/设置默认值）；EV 采购/时间戳仍待用户。
 

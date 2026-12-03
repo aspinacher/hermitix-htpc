@@ -29,6 +29,7 @@ use crate::log_panel::{LogLevel, LogPanel};
 use crate::login::{header_session_text, LoggedInUser, LoginContext, LoginPage};
 use crate::media::{MediaPage, MediaPageContext};
 use crate::pages::{LOGIN_ID, SETTINGS_ID};
+use crate::parental::ParentalSettingsContext;
 use crate::preferences::SettingsPage;
 use crate::reader::{ReaderPage, ReaderPageContext};
 use crate::server_settings::{ProbeServerFn, SaveServerFn, ServerSettingsContext};
@@ -135,6 +136,7 @@ impl UiShell {
         startup_status: Option<String>,
         on_save: Rc<dyn Fn(Appearance) -> Result<(), String>>,
         server: ServerSettingsContext,
+        parental: ParentalSettingsContext,
         pages: PageContexts,
     ) -> UiShell {
         let PageContexts {
@@ -361,6 +363,7 @@ impl UiShell {
                 }
             },
             &server_context,
+            &parental,
         );
 
         // 批次 C-1：视频域页（分类管理 UI 闭环）——壳层即时构建入栈，冒烟经此回归。

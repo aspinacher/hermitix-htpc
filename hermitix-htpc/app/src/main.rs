@@ -91,8 +91,9 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use hermitix_core::config::ConfigStore;
+    use hermitix_core::config::{ConfigStore, ParentalPrefs};
     use hermitix_core::profile::Profile;
+    use hermitix_ui::parental::ParentalSettingsContext;
     use hermitix_ui::server_settings::ServerSettingsContext;
 
     let profile = match Profile::resolve() {
@@ -139,6 +140,33 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     // 会话；Refresh/SelectDeck 请求经 LearnBridge 执行器走域层缓存优先读）。
     let learn_context = learn_context(&login_bridge, &profile, store.clone());
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
+    // Q9-b PIN 冒烟 seam（仅冒烟注入令校验恒过；生产恒显式失败——同
+    // HERMITIX_UI_SMOKE_FAIL_SAVE 范式，不是用户可见的绕过通道）。
+    let smoke_pin_unlock = std::env::var_os("HERMITIX_UI_SMOKE_PIN").is_some();
+    // 批次 Q9-b：家长控制区块上下文（读 parental_policy 生效口 / 写
+    // save_parental_prefs；explicit=段是否显式配置——首进引导态依据）。
+    let parental_context = ParentalSettingsContext {
+        policy: store.borrow().config().parental_policy(),
+        explicit: store.borrow().config().parental.is_some(),
+        on_save: {
+            let store = store.clone();
+            Rc::new(move |prefs: ParentalPrefs| {
+                store
+                    .borrow_mut()
+                    .save_parental_prefs(prefs)
+                    .map_err(|error| error.to_string())
+            })
+        },
+        on_verify_pin: Rc::new(move |_pin: &str| {
+            if smoke_pin_unlock {
+                return Ok(());
+            }
+            Err(
+                "PIN 校验通道未接线：家长控制 PIN 随账号管理批次接入（B-17 服务端 argon2id）"
+                    .to_string(),
+            )
+        }),
+    };
     let server_context = ServerSettingsContext {
         server_url,
         // 局域网候选（任务 B-1：环境变量兜底；mDNS/子网扫描随 B-3 汇入同一列表）。
@@ -174,6 +202,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
                 .map_err(|error| error.to_string())
         },
         server_context,
+        parental_context,
         login_bridge.login_context(),
         media_context,
         reader_context,

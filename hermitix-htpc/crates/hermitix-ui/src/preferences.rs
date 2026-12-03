@@ -2,8 +2,9 @@
 //! → 内容栈页）。
 //!
 //! 结构：页头加外观区（adw PreferencesGroup 两行 ComboRow：主题/字体大小）、
-//! 服务端区（ServerSettingsPage 内嵌）、关于区（原 AboutDialog 内容并入，
-//! 模态对话框整体删除）。adw 行（ComboRow/ActionRow）必须收容于
+//! 服务端区（ServerSettingsPage 内嵌）、家长控制区（Q9-b：ParentalSettingsPage
+//! 内嵌——四旋钮绑定 core ParentalPrefs，PIN 进入门槛随账号管理批次补校验）、
+//! 关于区（原 AboutDialog 内容并入，模态对话框整体删除）。adw 行（ComboRow/ActionRow）必须收容于
 //! PreferencesGroup（内部 ListBox），禁裸入 Box——Adwaita 告警且样式退化。
 //! 选择变化立即写入共享 ThemeController，并通过壳层回调保存到当前 Profile。
 //! adw 仅承载设置控件行；主壳仍由 GTK4 与自绘 CSS 构成。
@@ -14,6 +15,7 @@ use gtk4::prelude::*;
 use libadwaita::prelude::*;
 
 use crate::pages::page_header;
+use crate::parental::{ParentalSettingsContext, ParentalSettingsPage};
 use crate::server_settings::{ServerSettingsContext, ServerSettingsPage};
 use crate::theme::{Appearance, FontScale, Theme, ThemeController};
 
@@ -26,6 +28,8 @@ pub struct SettingsPage {
     pub(crate) font_scale_row: libadwaita::ComboRow,
     /// 服务端设置区（任务 B-1：手动地址 + 局域网候选；冒烟经此回归）。
     pub(crate) server: ServerSettingsPage,
+    /// 家长控制区（任务 Q9-b：四旋钮 + PIN 进入门槛；冒烟经此回归）。
+    pub(crate) parental: ParentalSettingsPage,
 }
 
 impl SettingsPage {
@@ -33,6 +37,7 @@ impl SettingsPage {
         themes: &ThemeController,
         on_changed: impl Fn(Appearance) + 'static,
         server: &ServerSettingsContext,
+        parental: &ParentalSettingsContext,
     ) -> Self {
         let (page, _hint) = page_header("设置", "外观与服务端 · 即时生效并保存到当前 Profile", &[]);
 
@@ -88,6 +93,10 @@ impl SettingsPage {
         let server = ServerSettingsPage::build(server);
         page.append(&server.page);
 
+        // —— 家长控制区（Q9-b：四旋钮绑定 ParentalPrefs + PIN 进入门槛）——
+        let parental = ParentalSettingsPage::build(parental);
+        page.append(&parental.page);
+
         // —— 关于区（B-2b：原 AboutDialog 内容并入设置页；模态对话框删除）——
         let about_group = libadwaita::PreferencesGroup::builder()
             .title("关于")
@@ -112,6 +121,7 @@ impl SettingsPage {
             theme_row,
             font_scale_row,
             server,
+            parental,
         }
     }
 }
