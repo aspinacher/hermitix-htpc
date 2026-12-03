@@ -24,17 +24,19 @@
 - 批次序 M1~M7 七域审计+打磨轮收官；server 审计 D38-D45 绿。已收官批次提交号与红链取证见 2026-12-02/03 日志。
 - P1-6（a12526d）：core leak.rs 9 测试+config 段+ui graceful_quit+app 哨兵桥（2s 延迟）；红链三探针全先红后绿；workspace 973/0、conflicts 11/11、check_docs 95 篇、audit_trace 0、冒烟两段式 smoke-ok；七要素交接已交。
 - P1-7：ws 命令通道队列长度埋点收官——net `cmd_queue_len/dropped_total` 原语（CMD_CHANNEL_CAP pub；累计丢帧与 CommandDropped 增量计数解耦）+ lobby `ws_queue_gauge_line` 接缝三判据（周期≈30s 对齐 07 §4.1/深度过半/丢帧即时）；范围裁决=不接 UI（SyncEngine::spawn 仅 tests/dual_device.rs 调用，零生产消费点→强行接 UI=死代码）；红链四探针、workspace 975/0、net lib 74、lobby lib 119、check_docs 97 篇；护栏常量口径（节律=引擎私有常量，不进配置，区别于 P1-6 有生产消费面）。
+- Q1-a（登录页 Profile 成员列表）收官：core FAMILY_MEMBERS 词汇∪profiles/目录扫描（family_members，零依赖不建 registry 库）+ ui 成员卡三态+MemberSwitchFn + app switch.rs relaunch（先退后起/2s 宽限/--profile= 后到者胜，复刻 P1-6 范式）；LoginBridge 持 Profile 快照（禁进程内伪造活性快照）；core 44/ui 81/app 6、workspace 984/0、clippy 0、conflicts 11/11、docs 双门禁 PASS；七要素交接已交。
 
 ## 剩项/待裁
 - P1-6 剩项：真机 4h soak 校准 `slope_limit_mib_per_hour`（07 §8：误重启 <1 次/周）；跨进程审计持久化（随 P2-2）；真机启用态回归。
 - C-3 标签管理、C-4 上传审核：阻塞真实 MySQL。契约缺口 P2：批量清空分类/分类移动排序写入口//api/media q 参数；媒体收藏/取消转码/PIN 校验；addAlbumPhoto gallery 可见性（SEC-01 同族）。SEC-05 已裁决不改（D-MUS-03 覆盖：可重复入队+一次删全部行=服务端现状，禁反向加唯一索引；缺陷清单 2026-12-03 对账收敛）；SEC-07 判本地回收站镜像兜底（已裁）。
 - W4+ rusqlite 重写批；learn 真实 MySQL 端点级回归；UiMsg 通道/APP_ID/smoke 钩子终裁；P1-7 余项=sync 引擎生产接线后埋点接 UI（引擎接线本身属独立功能点）+ 真机僵死 TCP 过载回归（P1-1 同条）。
+- Q1 余项：last_active_domain 记录（域切换落盘时）；`profile_registry.db` 持久化（W4+ rusqlite 批，随真实消费者）；Q2=register 授权 guard+登录页注册分支；Q9=`[parental]` 配置段四键+默认策略（总开关默认关/60min/日/周末 10:00-21:00）+ 设置页区块；真机 relaunch 切换全链回归。
 - REL-1 已收官（v0.1.1=3d22599/bc44462，gitee Release id=1399779 三制品；脚本坑已修 0b99dc2）。剩项：AppInstaller 更新链/MSI 签名/size-gate 接入；v0.1.1 装机 72h panic/ERROR 盯哨复核。
 - 真机回归队列：P-TTS-01 400ms 窗、音量键、P-RT-20 字号链路、P-BOO-12 真 EPUB、T-BOO-02 弱网大书、mDNS 终签（B-3 待用户签收）。Q1/Q2/Q9 已于 2026-11-27 终签（默认假设即现行结论，终裁若翻改只动登录页/设置默认值）；EV 采购/时间戳仍待用户。
 
 ## 踩坑存档（高频致命）
 - 红链口径：探针只改机制、不改被测试引用的常量（改 CAP 曾致测试循环假死）；测试 delta 单位须与实现口径一致（zigzag 写 ±512 字节相对 MiB 基线=空转假绿）。
-- `cargo test | tail` 吞退出码 → 全量重定向再判 `$?`。bash heredoc 追加中文 memory 被单引号匹配打断 → Edit 追加。python 中文 argv 路径失败→os.listdir。
+- `cargo test | tail` 吞退出码 → 全量重定向再判 `$?`。bash heredoc 追加中文 memory 被单引号匹配打断 → Edit 追加。python 中文 argv 路径失败→os.listdir。**Edit 回执成功≠落位**（session.rs struct/impl 改造曾报成功实为未改）→ 关键 edit 后读文件复核；fmt gate 用 `cargo fmt --all -- --check` 出口码判（pipe tail 同样吞码）。
 - **Git Bash 只转独立 argv 路径**：Windows python 吃 MSYS 风格 `/d/...` 必 WinError 3（嵌进 `python3 -c "…'$VAR'…"` 的路径不转；走 argv 才转）→ 发版脚本 MSI 体积计算曾因此毙链（0b99dc2 修）。本机无 `zip` 二进制→ZIP 兜底用 python stdlib zipfile。GTK 探测禁 xargs（env too large for exec）→bash 参数扩展。
 - glib 一次性 once 源（timeout_add_local_once）触发即自毁，槽存 SourceId 再 remove() 必 panic → 判活后移除。巨闭包内嵌套闭包禁直接引用外层 captured 变量（预克隆/shadow 三层范式，违者 E0507）。
 - CRLF 文件（VisionEndpoints.java）被 Edit 归一 LF 造假 diff → checkout 复原+字节级拼接；暂存须 `git -c core.autocrlf=false add`；门禁 json 跑完归一回 LF。

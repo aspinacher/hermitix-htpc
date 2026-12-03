@@ -3,6 +3,13 @@
 //! 生产解析顺序为 `--profile` / `--profile=<name>` → `HERMIT_PROFILE` → `dad`；
 //! 数据根可用 `HERMITIX_DATA_HOME` 显式覆盖，便于便携开发与隔离测试。测试应优先
 //! 使用 `Profile::with_root`，避免读写真实用户目录。
+//!
+//! 家庭成员清单（Q1，05 §2.1「独立 Profile」终裁态）：编译期家庭词汇
+//! （`FAMILY_MEMBERS`，同 hermitix-ui `pages::PAGES` 产品 IA 常量先例）∪ 磁盘
+//! 已建 Profile 目录扫描——登录页成员列表数据源。`profile_registry.db`（02 §2.4
+//! 根级注册表）持久化半步落地：清单面以零依赖目录扫描实现，`last_active_domain`
+//! / kid 元信息待其生产消费者（域切换落盘 / 家长控制批次）随行，SQLite 化随
+//! W4+ rusqlite 批激活（core 零依赖纪律优先，避免为幻觉消费面提前建库）。
 
 use std::ffi::OsString;
 use std::fmt;
@@ -54,6 +61,65 @@ impl Profile {
     pub fn config_path(&self) -> PathBuf {
         self.dir().join("config.toml")
     }
+}
+
+/// 家庭成员编译期词汇（Q1，05 §2.1 终裁「独立 Profile」态；产品 IA 常量，
+/// 同 `hermitix_ui::pages::PAGES` 先例——非用户数据，禁当作可配置业务清单）。
+/// 行序即登录页成员列表展示序；`grandpa` 的外观预置在
+/// `config::Config::for_profile`（font_scale=Large）。
+pub const FAMILY_MEMBERS: &[&str] = &["dad", "kid", "mom", "grandpa"];
+
+/// 成员条目（登录页成员列表数据行；UI 只读渲染，零行为）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FamilyMember {
+    /// Profile 名（合法名，经 `Profile::with_root` 同名校验）。
+    pub name: String,
+    /// 磁盘上是否已有该 Profile 目录（false=未创建：点击进入将首建）。
+    pub created: bool,
+}
+
+/// 家庭清单（Q1 登录页成员列表单一事实源）：编译期词汇全量（定序）∪ 磁盘
+/// `profiles/` 下已建目录（去重、按名升序追加——家庭外的自定义 Profile 也可见，
+/// 防「建了却不在列表里」的暗 Profile）。`profiles/` 缺席=全员未创建（非错误：
+/// 首装即此态，目录由各写入方按需创建）。
+pub fn family_members(data_root: &Path) -> Vec<FamilyMember> {
+    let existing = existing_profile_names(&data_root.join("profiles"));
+    let mut members: Vec<FamilyMember> = FAMILY_MEMBERS
+        .iter()
+        .map(|name| FamilyMember {
+            name: (*name).to_string(),
+            created: existing.iter().any(|entry| entry == name),
+        })
+        .collect();
+    // 家庭外自定义 Profile 追加（existing 已升序；canonical 去重防双行）
+    members.extend(
+        existing
+            .into_iter()
+            .filter(|name| !FAMILY_MEMBERS.contains(&name.as_str()))
+            .map(|name| FamilyMember {
+                created: true,
+                name,
+            }),
+    );
+    members
+}
+
+/// 磁盘已建 Profile 名集合（合法名 + 目录型；升序）。读取失败/缺席=空集。
+fn existing_profile_names(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(Result::ok)
+        // 只收目录（文件/符号链接不当 Profile；file_type 不另做 Stat 探针）
+        .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        // 非法名（../Dad/空格等）一律无视：与 Profile::with_root 同一校验口径
+        .filter(|name| Profile::with_root("unused", name.clone()).is_ok())
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// 解析当前数据根，不回落到进程工作目录，避免误写仓库或安装目录。
@@ -248,5 +314,97 @@ mod tests {
             profile.config_path(),
             PathBuf::from("D:/data/hermitix-htpc/profiles/kid/config.toml")
         );
+    }
+
+    // —— 家庭成员清单（Q1 登录页成员列表数据源）——
+
+    fn root_with_profiles(tmp: &Path, names: &[&str]) -> PathBuf {
+        let root = tmp.join("data-home");
+        for name in names {
+            std::fs::create_dir_all(root.join("profiles").join(name)).unwrap();
+        }
+        root
+    }
+
+    #[test]
+    fn family_members_keep_canonical_order_when_nothing_created() {
+        let tmp = crate::tmp::unique("profile-family-empty");
+        let root = root_with_profiles(&tmp, &[]);
+        let members = family_members(&root);
+        assert_eq!(
+            members,
+            vec![
+                FamilyMember {
+                    name: "dad".into(),
+                    created: false
+                },
+                FamilyMember {
+                    name: "kid".into(),
+                    created: false
+                },
+                FamilyMember {
+                    name: "mom".into(),
+                    created: false
+                },
+                FamilyMember {
+                    name: "grandpa".into(),
+                    created: false
+                },
+            ],
+            "首装态：编译期四词汇全量、全未创建（profiles/ 缺席非错误）"
+        );
+    }
+
+    #[test]
+    fn family_members_flag_created_and_append_extras_sorted() {
+        let tmp = crate::tmp::unique("profile-family-mixed");
+        let root = root_with_profiles(&tmp, &["kid", "zoe", "anna"]);
+        // 非法目录名与文件不当 Profile（../Dad 攻击面 + 误建文件）
+        std::fs::create_dir_all(root.join("profiles").join("Bad Name")).unwrap();
+        std::fs::write(root.join("profiles").join("stray.txt"), b"x").unwrap();
+        let members = family_members(&root);
+        assert_eq!(
+            members,
+            vec![
+                FamilyMember {
+                    name: "dad".into(),
+                    created: false
+                },
+                FamilyMember {
+                    name: "kid".into(),
+                    created: true
+                },
+                FamilyMember {
+                    name: "mom".into(),
+                    created: false
+                },
+                FamilyMember {
+                    name: "grandpa".into(),
+                    created: false
+                },
+                FamilyMember {
+                    name: "anna".into(),
+                    created: true
+                },
+                FamilyMember {
+                    name: "zoe".into(),
+                    created: true
+                },
+            ],
+            "canonical 定序在前（kid 已建），非法/文件项剔除，自定义 Profile 升序追加"
+        );
+    }
+
+    #[test]
+    fn family_members_mark_all_created_without_duplicate_rows() {
+        let tmp = crate::tmp::unique("profile-family-all");
+        let root = root_with_profiles(&tmp, FAMILY_MEMBERS);
+        let members = family_members(&root);
+        assert_eq!(
+            members.len(),
+            FAMILY_MEMBERS.len(),
+            "canonical 去重：不出现第二行"
+        );
+        assert!(members.iter().all(|member| member.created), "四词汇全已建");
     }
 }

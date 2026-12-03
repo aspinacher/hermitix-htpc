@@ -31,6 +31,7 @@ use std::sync::Mutex as StdMutex;
 use tokio::sync::Mutex;
 
 use hermitix_core::config::ConfigStore;
+use hermitix_core::profile::{family_members, Profile};
 #[cfg(feature = "lobby")]
 use hermitix_ui::login::LoggedInUser;
 use hermitix_ui::login::{DiscoveryEvent, LoginContext, LoginOutcome, LoginRequest};
@@ -69,6 +70,10 @@ pub struct LoginBridge {
     #[cfg(feature = "lobby")]
     runtime: tokio::runtime::Runtime,
     store: Rc<RefCell<ConfigStore>>,
+    /// 启动期解析的 Profile 句柄（Q1：登录页家庭成员列表与成员切换的数据源）。
+    /// 刻意持实例而非句柄重取：成员列表=启动期快照（目录扫描），切换后的刷新
+    /// 由 relaunch 后的新实例承载——禁在进程内伪造活性快照。
+    profile: Profile,
     #[cfg(feature = "lobby")]
     session: SessionSlot,
     #[cfg(feature = "lobby")]
@@ -76,8 +81,9 @@ pub struct LoginBridge {
 }
 
 impl LoginBridge {
-    /// 构造：与 `ConfigStore` 共享同一 `Rc`（提交时读当前配置，设置页改址即时生效）。
-    pub fn new(store: Rc<RefCell<ConfigStore>>) -> Self {
+    /// 构造：与 `ConfigStore` 共享同一 `Rc`（提交时读当前配置，设置页改址即时生效）；
+    /// 持 `Profile` 实例（Q1 成员列表的数据根与当前成员名来源）。
+    pub fn new(store: Rc<RefCell<ConfigStore>>, profile: Profile) -> Self {
         #[cfg(feature = "lobby")]
         {
             let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -87,15 +93,18 @@ impl LoginBridge {
             Self {
                 runtime,
                 store,
+                profile,
                 session: Arc::new(Mutex::new(None)),
                 user_id: Arc::new(StdMutex::new(None)),
             }
         }
         #[cfg(not(feature = "lobby"))]
-        Self { store }
+        Self { store, profile }
     }
 
     /// 组装 UI 登录上下文（每次调用产新闭包；session_url 取构造时配置快照）。
+    /// Q1 三字段：家庭成员清单（编译期词汇 ∪ profiles/ 目录扫描）、当前成员名、
+    /// 切换执行器（relaunch 先退后起）——后两者 `on_switch` 为 `Some` 生产接线。
     pub fn login_context(&self) -> LoginContext {
         LoginContext {
             server_url: self.store.borrow().config().server_url.clone(),
@@ -103,6 +112,9 @@ impl LoginBridge {
             on_logout: self.logout_fn(),
             on_discover: Some(self.discover_fn()),
             on_select: Some(self.select_fn()),
+            members: family_members(self.profile.data_root()),
+            current_profile: self.profile.name().to_string(),
+            on_switch: Some(Rc::new(crate::switch::relaunch_with_profile)),
         }
     }
 

@@ -28,6 +28,11 @@ mod reader;
 mod learn;
 // 任务 B-2：登录会话桥（tokio runtime + AuthAdapter；渠道回落内建 cfg）。
 mod session;
+// 批次 Q1：Profile 成员切换 relaunch（登录页成员列表点击非当前成员 → 先退后起，
+// --profile=<name> 重算启动参数；与 P1-6 泄漏重启同范式，见 switch 模块 doc）。
+// 不加 headless cfg：session::login_context（全渠道编译）引用本模块，头less 渠道
+// 无登录页调用点，模块零成本静默。
+mod switch;
 // 批次 P1-6：泄漏哨兵桥（07 §7.3：RSS 斜率检出 → 优雅重启；GUI 渠道才接线，
 // headless 无 GTK 生命周期概念）。
 #[cfg(not(feature = "headless"))]
@@ -121,8 +126,10 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     #[cfg(not(feature = "headless"))]
     leak::spawn_sentinel(&store);
     // 任务 B-2：登录会话桥与配置存储共享同一句柄（提交时读当前服务端地址，
-    // 设置页改址即时生效；桥持有 runtime 贯穿 GTK 生命周期）。
-    let login_bridge = session::LoginBridge::new(store.clone());
+    // 设置页改址即时生效；桥持有 runtime 贯穿 GTK 生命周期）。批次 Q1：持
+    // 启动期 Profile 实例（家庭成员列表/切换的数据源——切换后由 relaunch 的
+    // 新实例刷新，本进程内快照不热刷新）。
+    let login_bridge = session::LoginBridge::new(store.clone(), profile.clone());
     // 批次 C-1：媒体页上下文（双渠道才构造；否则 None=视频页回落占位骨架）。
     let media_context = media_context(&login_bridge, &profile, store.clone());
     // 阅读/语音批 RT-4：阅读器上下文（双渠道才构造：book 域客户端 + lobby

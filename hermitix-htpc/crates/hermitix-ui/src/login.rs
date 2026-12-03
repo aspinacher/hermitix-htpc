@@ -11,6 +11,14 @@
 //!   随 hermitix-settings 批次落地，本页不提供「记住我」复选框（禁假功能）。
 //! - 未配置服务端地址时提交：直接失败反馈（禁默认地址兜底，反硬编码纪律）。
 //!
+//! 家庭成员列表（Q1，05 §2.1「独立 Profile」终裁态）：账号卡上方常驻「成员」卡——
+//! 编译期家庭词汇（core `FAMILY_MEMBERS`）∪ 磁盘已建 Profile 目录扫描
+//! （`hermitix_core::profile::family_members`），行序即清单序；行三态文案
+//! 当前/已创建/未创建。点击非当前成员 → app 注入的 `on_switch`（None=接线缺失
+//! 显式未启用反馈，禁假切换）；切换机制=先退后起 relaunch（当前 exe 带
+//! `--profile=<name>`，P1-6 优雅重启同范式），不在进程内热换 Profile（app 装配
+//! 面=启动期单 Profile，02 §5.2）。
+//!
 //! 服务端发现区（B-3，用户指令「服务端地址不要藏那么深，登录页 mDNS 自动发现
 //! 加下拉选择」）：账号卡上方常驻「服务端」卡——下拉候选（mDNS 广播，TXT 带
 //! version/caps_hint/voice）+ 手动地址兜底 + 重新发现钮；发现执行器/选定执行器
@@ -31,6 +39,7 @@ use gtk4::gio::prelude::ListModelExt;
 use gtk4::prelude::*;
 
 use crate::pages::{page_header, section};
+use hermitix_core::profile::FamilyMember;
 use hermitix_net::discovery::{normalize_base_url, DiscoveredServer};
 
 /// 登录请求（表单最小集；密码仅此一次经 channel 交执行器，不落任何持久层）。
@@ -77,6 +86,11 @@ pub type DiscoverFn = Rc<dyn Fn(Sender<DiscoveryEvent>) + 'static>;
 /// `ConfigStore::save_server_url`，与设置页入口同一存储键；`Ok`=已连接并保存。
 pub type SelectFn = Rc<dyn Fn(String) -> Result<(), String> + 'static>;
 
+/// 成员切换执行器（app 注入，Q1）：relaunch 当前进程带 `--profile=<name>`
+/// （先退后起，P1-6 范式）。`Ok`=继任进程已拉起（本进程随即退场）；
+/// `Err`=拉起失败（人读原因）。同步阻塞型：内部只做 spawn+quit 两动作。
+pub type MemberSwitchFn = Rc<dyn Fn(String) -> Result<(), String> + 'static>;
+
 /// 登录上下文（app 组装层注入；UI 不持有令牌与网络执行器）。
 #[derive(Clone)]
 pub struct LoginContext {
@@ -88,6 +102,12 @@ pub struct LoginContext {
     pub on_discover: Option<DiscoverFn>,
     /// 服务端选定保存执行器（B-3；None=显式未启用反馈，禁假保存）。
     pub on_select: Option<SelectFn>,
+    /// 家庭成员清单（Q1；app 启动期快照，行序=core 清单序）。
+    pub members: Vec<FamilyMember>,
+    /// 当前 Profile 名（成员列表「当前」态与自点判据的单一事实源）。
+    pub current_profile: String,
+    /// 成员切换执行器（Q1；None=显式未启用反馈，禁假切换）。
+    pub on_switch: Option<MemberSwitchFn>,
 }
 
 /// 客户端校验（纯函数）：用户名/密码去空白后均不得为空。
@@ -110,6 +130,36 @@ pub fn server_display(server_url: Option<&str>) -> String {
 /// 成功摘要文案（纯函数）。
 pub fn success_summary(user: &LoggedInUser) -> String {
     format!("已登录：{}（{}）", user.username, user.role)
+}
+
+// —— 家庭成员区纯函数族（Q1）——
+
+/// 成员行文案（纯函数，单一事实源；三态：当前 / 已创建 / 未创建——
+/// 未创建=磁盘无该 Profile 目录，点击进入将首建，非错误态）。
+pub fn member_label(member: &FamilyMember, current_profile: &str) -> String {
+    let state = if member.name == current_profile {
+        "当前"
+    } else if member.created {
+        "已创建"
+    } else {
+        "未创建"
+    };
+    format!("{} · {state}", member.name)
+}
+
+/// 自点当前成员反馈（纯函数）：无动作可做（已在目标 Profile）。
+pub fn current_member_feedback(name: &str) -> String {
+    format!("当前已在 Profile {name}")
+}
+
+/// 切换已启动反馈（纯函数）：继任进程拉起后本进程即退场。
+pub fn switch_started_feedback(name: &str) -> String {
+    format!("正在切换到 Profile {name}，应用将重启…")
+}
+
+/// 切换未启用反馈（纯函数）：接线缺失显式说明，禁静默无反馈。
+pub fn switch_disabled_feedback() -> String {
+    "成员切换功能未启用（无法切换 Profile）".to_string()
 }
 
 /// header 会话标签文案（纯函数，单一事实源；壳层 apply_session / 服务端变更
@@ -415,6 +465,43 @@ impl LoginPage {
             }
         };
         connect_button.connect_clicked(move |_| manual_connect());
+
+        // —— 成员卡（Q1）：家庭清单 + 切换入口（app 注入 relaunch，先退后起）——
+        let (members_card, members_slot) = section("成员");
+        let members_feedback = gtk4::Label::new(Some(" "));
+        members_feedback.set_halign(gtk4::Align::Start);
+        members_feedback.set_wrap(true);
+        members_feedback.add_css_class("hermitix-hint");
+        for member in &context.members {
+            let label = member_label(member, &context.current_profile);
+            let row = gtk4::Button::with_label(&label);
+            row.add_css_class("hermitix-btn-ghost");
+            row.set_hexpand(true);
+            row.set_halign(gtk4::Align::Fill);
+            // 点击闭包预克隆（禁嵌套闭包直捕外层 captured 变量——E0507 范式）：
+            // 当前成员=无动作反馈；其余=app 切换执行器（None=显式未启用）。
+            let name = member.name.clone();
+            let current = context.current_profile.clone();
+            let on_switch = context.on_switch.clone();
+            let members_feedback = members_feedback.clone();
+            row.connect_clicked(move |_| {
+                if name == current {
+                    members_feedback.set_text(&current_member_feedback(&current));
+                    return;
+                }
+                let Some(on_switch) = on_switch.clone() else {
+                    members_feedback.set_text(&switch_disabled_feedback());
+                    return;
+                };
+                match on_switch(name.clone()) {
+                    Ok(()) => members_feedback.set_text(&switch_started_feedback(&name)),
+                    Err(error) => members_feedback.set_text(&format!("切换失败：{error}")),
+                }
+            });
+            members_slot.append(&row);
+        }
+        members_slot.append(&members_feedback);
+        page.append(&members_card);
 
         // —— 账号卡 ——
         let username_entry = gtk4::Entry::new();
@@ -742,5 +829,33 @@ mod tests {
         );
         assert!(manual_preview("   ").contains("请输入"));
         assert!(!manual_preview("   ").contains("127.0.0.1"));
+    }
+
+    // —— 家庭成员区（Q1）——
+
+    fn member(name: &str, created: bool) -> FamilyMember {
+        FamilyMember {
+            name: name.to_string(),
+            created,
+        }
+    }
+
+    #[test]
+    fn member_label_distinguishes_current_created_and_fresh() {
+        let current = member("dad", true);
+        assert_eq!(member_label(&current, "dad"), "dad · 当前");
+        let created = member("kid", true);
+        assert_eq!(member_label(&created, "dad"), "kid · 已创建");
+        let fresh = member("grandpa", false);
+        assert_eq!(member_label(&fresh, "dad"), "grandpa · 未创建");
+    }
+
+    #[test]
+    fn switch_feedback_texts_are_explicit() {
+        assert!(current_member_feedback("kid").contains("当前已在"));
+        assert!(switch_started_feedback("mom").contains("重启"));
+        assert!(switch_disabled_feedback().contains("未启用"));
+        // 禁默认兜底：切换文案不得暗示有静默回落路径
+        assert!(!switch_disabled_feedback().contains("dad"));
     }
 }
