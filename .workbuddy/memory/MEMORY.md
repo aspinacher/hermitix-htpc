@@ -22,15 +22,16 @@
 - 跨域 DELETE 收口（D31）：net Host 信封 JSON 失败一律落 classify_status(status)；四域 client 删 Decode=>Ok(None) 分支、settle_delete 唯一收口；media 为 Raw 信封保留原分支。
 - 属主隔离口径（SEC 批）：vision 相册非属主 403/缺失 404；music/book 契约无 403→统一「不可见=404」；music 可见性经 music_track.user_id EXISTS 派生；本地读口镜像同一口径（music 五读口+歌单共建面 user_id=? OR shared=1；book 进度读写前置可见性校验；learn cards/decks 双属主过滤 RT-7）。
 - 密钥/会话：session_handle()→AuthAdapter::tokens()→XxxClient::connect_with_tokens（D-C-01/D-RT-12）；db::connect_file(&Path) 绕 URL 转义；cache/<domain>.db 落 <profile>/cache/。
-- 泄漏哨兵（P1-6 在制）：core 纯算法+`[leak_sentinel]` 配置段可选启用（段缺席静默不启动/键不齐 warning+不启动/非法值显式失败）；单实例 APP_ID 下重启=先退后起（`request_graceful_quit`→2s 延迟直起 current_exe）；RSS 采样=psapi FFI/proc statm。
+- 泄漏哨兵（P1-6 收官 a12526d）：core 纯算法+`[leak_sentinel]` 配置段可选启用（段缺席静默不启动/键不齐 warning+不启动/非法值显式失败）；单实例 APP_ID 下重启=先退后起（`request_graceful_quit`→2s 延迟直起 current_exe）；RSS 采样=psapi FFI/proc statm；斜率=最小二乘回归非端点差（zigzag 抗噪）+ 冷却上升沿闸。
 
-## 进度基线（2026-12-03，P1-1~P1-5 收官，P1-6 红链中）
+## 进度基线（2026-12-03，P1 表全收官：P1-1~P1-6 全清）
 - 批次序 M1 net/M2 lobby/M3 media/M4 vision/M5 learn/M6 music/M7 book；七域精读审计+打磨轮全收官；server 审计 D38-D45（19 模块绿）。
 - 已收官批次（提交号/明细见 2026-12-02/03 日志）：SEC 批；GTK 外观两批（8966f52/c8cd1c9）；阅读语音 RT-1~RT-11；视频分类 C-0~C-2（4f5cb5e/4ebe4e4/35429b9）；布局 L-1；B-3 mdns 登录（275b35e）；REL-1 一键发版（c428f72）；P-BOO-12 em 预算（ad63820）；P1-2 上传流式化；P1-4 读取体尺寸守卫（1318b36）；P1-5 无界缓存清零（5e43e1b）；P1-1 ws 命令通道有界化（e1837bd）。
-- P1-6（在制）：core leak.rs 算法 9 测试+config `[leak_sentinel]` 段+ui request_graceful_quit+app/src/leak.rs 哨兵桥（RESTART_SPAWN_DELAY=2s）；红链：探针 A（回归→端点差）已施加、zigzag 测试振幅刚修 `512*MIB` 待复验，随后探针 B（禁窗口淘汰）/C（冷却闸常开）。
+- P1-6 收官（a12526d）：core leak.rs 算法 9 测试+config `[leak_sentinel]` 段+ui request_graceful_quit+app/src/leak.rs 哨兵桥（RESTART_SPAWN_DELAY=2s）；红链三探针（端点差/禁淘汰/冷却常开）全先红后绿；门禁全绿（workspace 973/0、conflicts 11/11、check_docs 95 篇、audit_trace 0、冒烟两段式）；七要素交接已交。剩项=真机 soak 校准斜率阈值 + 跨进程审计持久化（未做）。
 
 ## 剩项/待裁
-- P1-6 红链+全门禁+07 文档更新+交接+提交推送收尾。
+- P1 表 2026-12-03 全收官（P1-1~P1-6 清零）。P1-6 剩项：真机 4h soak 校准 `slope_limit_mib_per_hour`（07 §8 判据：误重启 <1 次/周）；跨进程审计持久化（restarts 落 meta.db，随 P2-2）；真机启用态回归（冒烟不覆盖启用路径）。
+- 泄漏哨兵（P1-6 收官 a12526d）：core 纯算法+`[leak_sentinel]` 配置段可选启用（段缺席静默不启动/键不齐 warning+不启动/非法值显式失败）；单实例 APP_ID 下重启=先退后起（`request_graceful_quit`→2s 延迟直起 current_exe）；RSS 采样=psapi FFI/proc statm。
 - C-3 标签管理、C-4 上传审核：阻塞真实 MySQL 实测环境。契约缺口 P2：批量清空分类（域层已拦截）、分类移动/排序写入口、/api/media q 参数。媒体收藏/取消转码/PIN 校验三缺口；addAlbumPhoto gallery 可见性（SEC-01 同族 P2 观察）。
 - SEC 批剩项：SEC-05（music 唯一索引/删除按行 P1）；SEC-07（P2）判客户端本地回收站镜像兜底。
 - W4+ rusqlite 重写批；learn 真实 MySQL 端点级回归；UiMsg 通道/APP_ID/smoke 钩子终裁。
@@ -49,4 +50,4 @@
 - INSERT..RETURNING 无行须 fetch_optional；JOIN 同名列须表别名前缀；win 路径用 /c/... 形式。
 
 ## git
-- 实算以 `git rev-list --count HEAD` 为准；远端名为 `gitee`（GITEE_TOKEN 由用户注入）；942 笔（e1837bd=P1-1、5e43e1b=P1-5、b11ad8e=P1-3、8804a65=P1-2 book 半场、9fd228e=P1-2 vision、cec89ca/1318b36=P1-4、ad63820=P-BOO-12、1c3af7a=P-RT-20）；每棒收尾回填 memory 一笔，推送后 rev-list 复核。
+- 实算以 `git rev-list --count HEAD` 为准；远端名为 `gitee`（GITEE_TOKEN 由用户注入）；944 笔（a12526d=P1-6 泄漏哨兵原型、e1837bd=P1-1、5e43e1b=P1-5、b11ad8e=P1-3、8804a65=P1-2 book 半场、9fd228e=P1-2 vision、cec89ca/1318b36=P1-4、ad63820=P-BOO-12、1c3af7a=P-RT-20）；每棒收尾回填 memory 一笔，推送后 rev-list 复核。
