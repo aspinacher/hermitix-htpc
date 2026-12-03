@@ -129,6 +129,27 @@ pub async fn enqueue(
         .map_err(|e| format!("outbox insert: {e}"))
 }
 
+/// WS 事件 → 同步主循环动作（P1-1 可测接缝，替代原内联 match）：
+/// - `Push`：服务端推送 → 触发一轮同步（游标 pull 自愈）；
+/// - `CommandDropped`（P1-1）：net 命令通道 drop-oldest 降级观测 → 同样触发一轮
+///   同步——被弃最旧帧的服务端最新态由游标 pull 补回（LWW 语义：最新态胜出）；
+/// - `Failed`：终态失败 → 上层清句柄、下轮重建；
+/// - 其余（Connected/Disconnected/Reconnecting/Pong）：net 内部自愈，忽略。
+#[derive(Debug, PartialEq)]
+enum WsEventAction {
+    Trigger,
+    Failed(String),
+    Ignore,
+}
+
+fn ws_event_action(ev: WsEvent) -> WsEventAction {
+    match ev {
+        WsEvent::Push(_) | WsEvent::CommandDropped { .. } => WsEventAction::Trigger,
+        WsEvent::Failed(msg) => WsEventAction::Failed(msg),
+        _ => WsEventAction::Ignore,
+    }
+}
+
 impl SyncEngine {
     /// 启动引擎：独立线程内自建连接（pool 必须与使用它的 runtime 同源）+ WS 触发会话。
     /// B1：HTTP 客户端为 `crate::client::AuthAdapter`（经 hermitix-net ApiClient）；
@@ -296,22 +317,24 @@ impl SyncEngine {
                         }
                         ws_rx = None;
                     }
-                    // WS 事件轮询：Push → 自投递 Trigger；Failed（终态：URL 非法/鉴权失败/
-                    // 句柄关闭竞态）→ 记日志清句柄下轮重建；通道关闭（会话任务退出）→ 同样重建。
+                    // WS 事件轮询：Push / CommandDropped（P1-1 命令通道降级观测）→
+                    // 自投递 Trigger 走一轮同步（被弃最旧帧由游标 pull 补回）；Failed
+                    // （终态：URL 非法/鉴权失败/句柄关闭竞态）→ 记日志清句柄下轮重建；
+                    // 通道关闭（会话任务退出）→ 同样重建。
                     // Disconnected/Reconnecting 由 net 内部指数退避自愈，不重建。
                     if let Some(rx) = &mut ws_rx {
                         let mut failed = false;
                         while let Ok(ev) = rx.try_recv() {
-                            match ev {
-                                WsEvent::Push(_) => {
+                            match ws_event_action(ev) {
+                                WsEventAction::Trigger => {
                                     let _ = tx_trig.send(Cmd::Trigger);
                                 }
-                                WsEvent::Failed(msg) => {
+                                WsEventAction::Failed(msg) => {
                                     eprintln!("[sync] ws session failed: {msg}");
                                     failed = true;
                                     break;
                                 }
-                                _ => {}
+                                WsEventAction::Ignore => {}
                             }
                         }
                         if failed || rx.is_closed() {
@@ -964,6 +987,46 @@ fn singular_of(bucket: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// P1-1 接缝回归：Push / CommandDropped → Trigger（补 pull 兜底）；Failed →
+    /// Failed（重建）；其余自愈类 → Ignore。
+    #[test]
+    fn ws_event_action_maps_dropped_to_trigger() {
+        use hermitix_net::ws::WsPush;
+        let push = WsEvent::Push(WsPush::new(
+            "game",
+            "1",
+            "upsert",
+            serde_json::json!({"k": 1}),
+        ));
+        assert_eq!(
+            ws_event_action(push),
+            WsEventAction::Trigger,
+            "服务端推送应触发同步轮"
+        );
+        assert_eq!(
+            ws_event_action(WsEvent::CommandDropped { dropped: 3 }),
+            WsEventAction::Trigger,
+            "命令通道降级观测应触发同步轮补回被弃帧"
+        );
+        assert_eq!(
+            ws_event_action(WsEvent::Failed("boom".into())),
+            WsEventAction::Failed("boom".into()),
+            "终态失败应重建会话"
+        );
+        for ev in [
+            WsEvent::Connected,
+            WsEvent::Disconnected,
+            WsEvent::Reconnecting { attempt: 2 },
+            WsEvent::Pong,
+        ] {
+            assert_eq!(
+                ws_event_action(ev),
+                WsEventAction::Ignore,
+                "自愈类事件应被忽略"
+            );
+        }
+    }
 
     /// 内存库 + 全量迁移（0001~0007，含 sync_state / attempts / last_error 列）。
     async fn pool() -> SqlitePool {

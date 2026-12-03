@@ -15,10 +15,15 @@
 //! 重连与恢复（04 §5.4）：断线指数退避 1s→2s→4s 封顶 30s + 20% jitter；重连后由上层经
 //! `set_cursor`/`cursor` 提供 `last_server_cursor` 补 pull + 重发 outbox（本模块只存取游标）。
 //!
+//! 命令通道有界（P1-1）：`WsHandle::send_frame` → 会话任务的帧通道原为
+//! `unbounded_channel`（写端阻塞于僵死 TCP 时无界积压）→ 改**有界 drop-oldest 队列**
+//! `CmdQueue`（满丢最旧 + `WsEvent::CommandDropped` 事件；详见结构体 doc）。
+//!
 //! 日志铁律：token 只进 query、**禁入日志**——一律只记 host（`host_of`），绝不打印全量 URL。
 
+use std::collections::VecDeque;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -42,6 +47,8 @@ const MIN_BACKOFF: Duration = Duration::from_millis(50);
 const AUTH_CLOSE_GRACE: Duration = Duration::from_secs(5);
 /// 鉴权失败事件文案（stable marker：上层 grep `unauthorized` 走 LogoutRequired）。
 const UNAUTH_FAILED_MSG: &str = "ws 握手鉴权失败（401 / unauthorized，上层应触发 LogoutRequired）";
+/// WS 命令通道容量（P1-1：原 `unbounded_channel` 无界积压 → 有界 + 慢速消费降级）。
+const CMD_CHANNEL_CAP: usize = 256;
 
 /// 服务端 WS 连接流类型（tokio-tungstenite 0.24 非 TLS 路径）。
 type WsConn = WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
@@ -154,6 +161,102 @@ pub enum WsEvent {
     Disconnected,
     /// 终态失败（不再重连：URL 非法 / 鉴权失败 / 句柄关闭竞态）。
     Failed(String),
+    /// 命令通道降级观测（P1-1）：写端堆积超过 `CMD_CHANNEL_CAP` 时按
+    /// drop-oldest 丢弃的最旧帧数。上层可据此触发补 pull / outbox 重发兜底
+    /// （LWW 语义下最新态胜出，旧帧本可被补发覆盖）。
+    CommandDropped { dropped: usize },
+}
+
+/// 有界命令队列（P1-1）：`WsHandle::send_frame`（同步写）→ 会话任务（读循环消费）的帧通道。
+///
+/// 替代原 `mpsc::unbounded_channel`：写端阻塞于僵死 TCP 时会无界积压。本结构：
+/// - 满时**丢弃最旧**（drop-oldest）：同步发送方永不阻塞、不失败——LWW outbox
+///   语义下最新态胜出，被弃最旧帧由上层 pull 补发兜底（计数转 `CommandDropped` 事件）；
+/// - `close()` 由会话任务退出时置位（`send_frame` 对死会话保持旧的 `Aborted` 语义）；
+/// - 纯数据结构（不持有事件通道）：`take_dropped` 供消费者在循环顶部转事件，
+///   与 `ev_tx` 解耦、可脱离网络单测。
+struct CmdQueue {
+    buf: Mutex<VecDeque<Value>>,
+    dropped: AtomicUsize,
+    closed: AtomicBool,
+    notify: Notify,
+}
+
+impl CmdQueue {
+    fn new() -> Self {
+        CmdQueue {
+            buf: Mutex::new(VecDeque::new()),
+            dropped: AtomicUsize::new(0),
+            closed: AtomicBool::new(false),
+            notify: Notify::new(),
+        }
+    }
+
+    /// 同步入队；已满 → 丢弃最旧并计数。会话已退出 → 静默拒收（`send_frame` 已先行
+    /// 判 closed，此处仅兜竞态残帧）。**不同 await**：锁仅护住队列操作。
+    fn push(&self, frame: Value) {
+        let mut buf = match self.buf.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if self.closed.load(Ordering::SeqCst) {
+            return;
+        }
+        if buf.len() >= CMD_CHANNEL_CAP {
+            buf.pop_front();
+            self.dropped.fetch_add(1, Ordering::SeqCst);
+        }
+        buf.push_back(frame);
+        drop(buf);
+        self.notify.notify_one();
+    }
+
+    /// 取一帧：**先查存量再等唤醒**——`notify_one` 仅存 1 个许可，若只依赖 await
+    /// 会漏掉「push 发生在 notified 创建与 await 之间」的帧；存量优先则无竞态。
+    async fn next(&self) -> Value {
+        loop {
+            let notified = self.notify.notified();
+            tokio::pin!(notified);
+            if let Some(frame) = self.pop_front() {
+                return frame;
+            }
+            notified.await;
+        }
+    }
+
+    fn pop_front(&self) -> Option<Value> {
+        let mut buf = match self.buf.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        buf.pop_front()
+    }
+
+    /// 取出并清零丢弃计数（消费者转 `WsEvent::CommandDropped`）。
+    fn take_dropped(&self) -> usize {
+        self.dropped.swap(0, Ordering::SeqCst)
+    }
+
+    /// 会话任务退出置位；同时唤醒可能在 `next()` 等待的消费者（兜底，正常路径由
+    /// shutdown Notify 分支退出）。
+    fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+
+    /// 会话是否已退出（`send_frame` 据此保持旧 `Aborted` 语义）。
+    fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::SeqCst)
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        let buf = match self.buf.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        buf.len()
+    }
 }
 
 /// WS 会话句柄：`close()`/Drop 即取消全部后台任务（上层可入 `NetBackgroundTasks` 统一 abort，04 §5.5）。
@@ -165,8 +268,8 @@ pub struct WsHandle {
 }
 
 struct WsShared {
-    /// 应用层帧下发通道（投递给当前连接的写端）。
-    cmd_tx: mpsc::UnboundedSender<Value>,
+    /// 应用层帧下发通道（有界 drop-oldest 队列；投递给当前连接的写端，P1-1）。
+    cmd: Arc<CmdQueue>,
     /// 事件通道克隆（close() 同步补发 `Disconnected`，保证取消可观测）。
     ev_tx: mpsc::Sender<WsEvent>,
     /// 取消广播。
@@ -180,9 +283,16 @@ struct WsShared {
 }
 
 impl WsHandle {
-    /// 下发一帧应用层数据（`Value` → Text 帧）；任务已退出 → `NetError::Aborted`。
+    /// 下发一帧应用层数据（`Value` → Text 帧）；会话已退出 → `NetError::Aborted`。
+    ///
+    /// P1-1：通道有界（`CMD_CHANNEL_CAP`），写端过载时按 drop-oldest 静默丢弃最旧帧
+    /// （`WsEvent::CommandDropped` 事件告知上层）——同步写方永不阻塞。
     pub fn send_frame(&self, frame: Value) -> Result<(), NetError> {
-        self.inner.cmd_tx.send(frame).map_err(|_| NetError::Aborted)
+        if self.inner.cmd.is_closed() {
+            return Err(NetError::Aborted);
+        }
+        self.inner.cmd.push(frame);
+        Ok(())
     }
 
     /// 优雅关闭：channel 收到 `Disconnected`，后台任务终止。
@@ -254,7 +364,8 @@ impl SyncWsClient {
             .map_err(|e| NetError::Validation(format!("ws URL 无效: {e}")))?;
         let conn = dial(&url).await?;
         let (ev_tx, ev_rx) = mpsc::channel::<WsEvent>(256);
-        let (cmd_tx, cmd_rx) = mpsc::unbounded_channel::<Value>();
+        let cmd = Arc::new(CmdQueue::new());
+        let cmd_task = Arc::clone(&cmd);
         let shutdown = Arc::new(Notify::new());
         let cursor = Mutex::new(None);
         let alive = Arc::new(AtomicBool::new(false));
@@ -262,14 +373,14 @@ impl SyncWsClient {
             cfg,
             token,
             ev_tx.clone(),
-            cmd_rx,
+            cmd_task,
             Arc::clone(&shutdown),
             Arc::clone(&alive),
             conn,
         ));
         let handle = WsHandle {
             inner: Arc::new(WsShared {
-                cmd_tx,
+                cmd,
                 ev_tx,
                 shutdown,
                 task: Mutex::new(Some(task)),
@@ -391,7 +502,7 @@ async fn supervise(
     cfg: WsConfig,
     token: String,
     ev_tx: mpsc::Sender<WsEvent>,
-    mut cmd_rx: mpsc::UnboundedReceiver<Value>,
+    cmd: Arc<CmdQueue>,
     shutdown: Arc<Notify>,
     alive: Arc<AtomicBool>,
     initial: WsConn,
@@ -444,6 +555,12 @@ async fn supervise(
         let mut got_data = false; // 是否收到过数据帧（区分「零数据即关闭=鉴权拒绝」）
 
         let reconnect = loop {
+            // P1-1 降级观测：命令队列丢弃计数转事件（本轮迭代前累积的丢帧一次性告知，
+            // 上层可触发补 pull / outbox 重发兜底）；正常路径零开销（swap 原子读）。
+            let dropped = cmd.take_dropped();
+            if dropped > 0 {
+                let _ = ev_tx.send(WsEvent::CommandDropped { dropped }).await;
+            }
             tokio::select! {
                 biased;
                 // 取消优先：close()/Drop → 收 close frame 意图并退出。
@@ -504,17 +621,12 @@ async fn supervise(
                         break true;
                     }
                 },
-                cmd = cmd_rx.recv() => match cmd {
-                    Some(frame) => {
-                        if sink.send(Message::text(frame.to_string())).await.is_err() {
-                            let _ = ev_tx.send(WsEvent::Disconnected).await;
-                            break true;
-                        }
-                    }
-                    None => {
-                        // 句柄已 Drop（cmd 通道关闭）：收尾退出。
-                        let _ = sink.send(Message::Close(None)).await;
-                        break 'outer;
+                cmd = cmd.next() => {
+                    // P1-1：有界 drop-oldest 队列；句柄 Drop 的关闭语义由取消分支
+                    // （shutdown Notify）承担，原「cmd_rx recv()→None」分支随之删除。
+                    if sink.send(Message::text(cmd.to_string())).await.is_err() {
+                        let _ = ev_tx.send(WsEvent::Disconnected).await;
+                        break true;
                     }
                 },
                 _ = tick.tick() => {
@@ -539,12 +651,67 @@ async fn supervise(
         // ws 仍为 None → 回到 loop 顶部走退避重连（attempt 已由顶部递增）。
     }
     alive.store(false, Ordering::SeqCst);
+    cmd.close(); // P1-1：会话退出置位（send_frame 对死会话保持 Aborted 旧语义）
     tracing::info!(task = "ws", "ws 会话结束（重连任务退出）");
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// P1-1 回归：命令队列满时丢最旧、留最新、按序可取，丢帧计数可读。
+    #[tokio::test]
+    async fn cmd_queue_full_drops_oldest_and_counts() {
+        let q = CmdQueue::new();
+        let total = CMD_CHANNEL_CAP + 8;
+        for i in 0..total {
+            q.push(serde_json::json!(i));
+        }
+        assert_eq!(q.len(), CMD_CHANNEL_CAP, "队列应封顶在 cap");
+        assert_eq!(q.take_dropped(), 8, "应丢最旧 8 帧");
+        assert_eq!(q.take_dropped(), 0, "计数取出后清零");
+        for i in 8..total {
+            assert_eq!(q.next().await, serde_json::json!(i), "留存帧应按插入序");
+        }
+    }
+
+    /// P1-1 回归：消费者先于 push 进入 await 也不丢帧（存量优先 + 通知许可）。
+    #[tokio::test]
+    async fn cmd_queue_next_wakes_on_late_push() {
+        let q = Arc::new(CmdQueue::new());
+        let consumer = {
+            let q = Arc::clone(&q);
+            tokio::spawn(async move { q.next().await })
+        };
+        tokio::time::sleep(Duration::from_millis(30)).await; // 确保消费者已入 await
+        q.push(serde_json::json!("late"));
+        let got = tokio::time::timeout(Duration::from_secs(2), consumer)
+            .await
+            .expect("迟到的 push 应唤醒消费者")
+            .expect("消费者任务不应 panic");
+        assert_eq!(got, serde_json::json!("late"));
+        // 连续多帧仅存 1 个许可时，第二帧须即时可得（存量优先，不经 await）。
+        q.push(serde_json::json!(1));
+        q.push(serde_json::json!(2));
+        assert_eq!(q.next().await, serde_json::json!(1));
+        assert_eq!(q.next().await, serde_json::json!(2));
+    }
+
+    /// P1-1 回归：会话退出置位后 send_frame 侧拒收（旧 Aborted 语义）。
+    #[tokio::test]
+    async fn cmd_queue_close_rejects_further_push() {
+        let q = CmdQueue::new();
+        q.push(serde_json::json!("before"));
+        q.close();
+        assert!(q.is_closed());
+        q.push(serde_json::json!("after"));
+        assert_eq!(q.len(), 1, "关闭后入队应被拒");
+        assert_eq!(
+            q.next().await,
+            serde_json::json!("before"),
+            "关闭前帧仍可取"
+        );
+    }
 
     #[test]
     fn push_parse_sync_item_shape() {
