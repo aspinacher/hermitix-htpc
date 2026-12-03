@@ -28,12 +28,13 @@
 - P1-6 剩项：真机 4h soak 校准 `slope_limit_mib_per_hour`（07 §8：误重启 <1 次/周）；跨进程审计持久化（随 P2-2）；真机启用态回归。
 - C-3 标签管理、C-4 上传审核：阻塞真实 MySQL。契约缺口 P2：批量清空分类/分类移动排序写入口//api/media q 参数；媒体收藏/取消转码/PIN 校验；addAlbumPhoto gallery 可见性（SEC-01 同族）。SEC-05（music 唯一索引/删除按行）；SEC-07 判本地回收站镜像兜底。
 - W4+ rusqlite 重写批；learn 真实 MySQL 端点级回归；UiMsg 通道/APP_ID/smoke 钩子终裁；ws 队列长度埋点（P1-1 交接所列）。
-- REL-1 首跑真实发版：`GITEE_TOKEN=… scripts/release.sh --bump patch`（发版零确认直跑）→ 复核 gitee Release/删旧/rollout-log；AppInstaller 更新链/MSI 签名/size-gate 未做。
+- REL-1 已收官（v0.1.1=3d22599/bc44462，gitee Release id=1399779 三制品；脚本坑已修 0b99dc2）。剩项：AppInstaller 更新链/MSI 签名/size-gate 接入；v0.1.1 装机 72h panic/ERROR 盯哨复核。
 - 真机回归队列：P-TTS-01 400ms 窗、音量键、P-RT-20 字号链路、P-BOO-12 真 EPUB、T-BOO-02 弱网大书、mDNS 终签（B-3 待用户签收）。合法待裁：Q1/Q2/Q9、EV 采购/时间戳。
 
 ## 踩坑存档（高频致命）
 - 红链口径：探针只改机制、不改被测试引用的常量（改 CAP 曾致测试循环假死）；测试 delta 单位须与实现口径一致（zigzag 写 ±512 字节相对 MiB 基线=空转假绿）。
 - `cargo test | tail` 吞退出码 → 全量重定向再判 `$?`。bash heredoc 追加中文 memory 被单引号匹配打断 → Edit 追加。python 中文 argv 路径失败→os.listdir。
+- **Git Bash 只转独立 argv 路径**：Windows python 吃 MSYS 风格 `/d/...` 必 WinError 3（嵌进 `python3 -c "…'$VAR'…"` 的路径不转；走 argv 才转）→ 发版脚本 MSI 体积计算曾因此毙链（0b99dc2 修）。本机无 `zip` 二进制→ZIP 兜底用 python stdlib zipfile。GTK 探测禁 xargs（env too large for exec）→bash 参数扩展。
 - glib 一次性 once 源（timeout_add_local_once）触发即自毁，槽存 SourceId 再 remove() 必 panic → 判活后移除。巨闭包内嵌套闭包禁直接引用外层 captured 变量（预克隆/shadow 三层范式，违者 E0507）。
 - CRLF 文件（VisionEndpoints.java）被 Edit 归一 LF 造假 diff → checkout 复原+字节级拼接；暂存须 `git -c core.autocrlf=false add`；门禁 json 跑完归一回 LF。
 - rustfmt/rustc 分歧：`>>>` in type alias；FFI 类型名须 CamelCase；psapi 链接须 `#[link(name="psapi")]`；gtk 用 `gtk4::prelude::*` 引 Cast；函数形参位禁 `///`（编译错）须 `//`；INSERT..RETURNING 无行须 fetch_optional；JOIN 同名列须表别名前缀。
