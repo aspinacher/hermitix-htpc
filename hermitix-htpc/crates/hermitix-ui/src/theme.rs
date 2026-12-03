@@ -158,10 +158,13 @@ pub fn css(appearance: Appearance) -> String {
          .hermitix-card:hover {{ background-color: {surface_hover}; }}\n\
          /* 侧栏与导航（sidebar240 / 折叠64 预留） */\n\
          .hermitix-sidebar {{ background-color: {pane}; }}\n\
+         .hermitix-brand {{ color: {ink}; font-size: {title}; font-weight: 700; padding: 14px 16px 10px; }}\n\
          .hermitix-nav-item {{ all: unset; padding: 10px 16px; border-radius: 8px; color: {ink3}; font-size: {label}; }}\n\
          .hermitix-nav-item:hover {{ background-color: {surface_hover}; color: {ink2}; }}\n\
          .hermitix-nav-item.active {{ background-color: {sel}; color: {ink}; font-weight: 600; }}\n\
          .hermitix-nav-label {{ color: {ink3}; font-size: {caption}; padding: 8px 16px 4px; }}\n\
+         .hermitix-nav-sep {{ background-color: {border}; margin: 8px 16px; min-height: 1px; }}\n\
+         .hermitix-nav-foot {{ color: {ink3}; font-size: {caption}; padding: 7px 16px; }}\n\
          /* 页头与状态栏（header64 / footer32） */\n\
          .hermitix-header {{ background-color: {pane}; border-bottom: 1px solid {border}; min-height: 0; }}\n\
          .hermitix-title {{ color: {ink}; font-size: {title}; font-weight: 700; }}\n\

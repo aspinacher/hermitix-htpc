@@ -45,14 +45,39 @@ fn domain_entries() -> &'static [(&'static str, &'static str)] {
     &PAGES[..7]
 }
 
-/// 导航分组（id, 显示名）——融合后 IA：总览 + 媒体库五域 + 学习 + 系统（登录/设置）。
-pub fn nav_groups() -> Vec<(&'static str, Vec<(&'static str, &'static str)>)> {
+/// 侧栏导航分区（2026-12-04 改版）：一级入口平铺无标签（总览/学习），
+/// 二级分组带标签（媒体库五域）；系统页（登录/设置）不再混排导航区，
+/// 由侧栏底部系统区呈现（`nav_system_entries`）。
+pub struct NavSection {
+    /// 分区标签（None=一级平铺区，不渲染组标签）。
+    pub label: Option<&'static str>,
+    /// 分区条目（id, 显示名）。
+    pub items: &'static [(&'static str, &'static str)],
+}
+
+/// 导航分区（id, 显示名）——改版后 IA：总览 + 媒体库五域 + 学习；
+/// 系统页见 `nav_system_entries`（侧栏底部系统区）。
+pub fn nav_sections() -> Vec<NavSection> {
     vec![
-        ("总览", vec![PAGES[0]]),
-        ("媒体库", PAGES[1..6].to_vec()),
-        ("学习", vec![PAGES[6]]),
-        ("系统", PAGES[7..].to_vec()),
+        NavSection {
+            label: None,
+            items: &PAGES[0..1],
+        },
+        NavSection {
+            label: Some("媒体库"),
+            items: &PAGES[1..6],
+        },
+        NavSection {
+            label: None,
+            items: &PAGES[6..7],
+        },
     ]
+}
+
+/// 侧栏底部系统区（登录/设置）：与导航项同动作（win.navigate）但低视觉权重
+/// （hermitix-nav-foot），防账号/设置入口与内容导航混权。
+pub fn nav_system_entries() -> &'static [(&'static str, &'static str)] {
+    &PAGES[7..]
 }
 
 /// 各域占位页清单（id, 导航显示名, 页面根）——工厂按注册表分派，防漏页。
@@ -420,36 +445,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nav_groups_cover_home_five_domains_and_system_pages() {
-        let groups = nav_groups();
-        let ids: Vec<&str> = groups
+    fn nav_sections_cover_home_five_domains_and_learn() {
+        let sections = nav_sections();
+        let ids: Vec<&str> = sections
             .iter()
-            .flat_map(|(_, items)| items.iter().map(|(id, _)| *id))
+            .flat_map(|section| section.items.iter().map(|(id, _)| *id))
             .collect();
         assert_eq!(
             ids,
-            vec![
-                HOME_ID,
-                VIDEO_ID,
-                PHOTOS_ID,
-                MUSIC_ID,
-                BOOKS_ID,
-                GAMES_ID,
-                LEARN_ID,
-                LOGIN_ID,
-                SETTINGS_ID
-            ]
+            vec![HOME_ID, VIDEO_ID, PHOTOS_ID, MUSIC_ID, BOOKS_ID, GAMES_ID, LEARN_ID],
+            "改版后 IA：总览 + 媒体库五域 + 学习（系统页移底部系统区）"
         );
-        assert_eq!(groups.len(), 4, "IA 应为总览/媒体库/学习/系统四组");
+        // 一级区无标签（总览/学习），媒体库带标签——视觉层级分权。
+        assert_eq!(sections.len(), 3);
+        assert_eq!(sections[0].label, None);
+        assert_eq!(sections[1].label, Some("媒体库"));
+        assert_eq!(sections[2].label, None);
+        let system = nav_system_entries();
+        assert_eq!(system.len(), 2, "底部系统区=登录/设置两入口");
+        assert_eq!(system[0].0, LOGIN_ID);
+        assert_eq!(system[1].0, SETTINGS_ID);
     }
 
     #[test]
     fn domain_pages_match_nav_registry() {
         // 纯数据对账（防漏页）：不构造 GTK 控件，测试可在无显示环境运行。
-        let nav_ids: Vec<&str> = nav_groups()
+        let mut nav_ids: Vec<&str> = nav_sections()
             .iter()
-            .flat_map(|(_, items)| items.iter().map(|(id, _)| *id))
+            .flat_map(|section| section.items.iter().map(|(id, _)| *id))
             .collect();
+        nav_ids.extend(nav_system_entries().iter().map(|(id, _)| *id));
         let page_ids: Vec<&str> = PAGES.iter().map(|(id, _)| *id).collect();
         assert_eq!(nav_ids, page_ids);
         // 登录/设置页由壳层持上下文构建，不在占位工厂清单内（B-2b）。

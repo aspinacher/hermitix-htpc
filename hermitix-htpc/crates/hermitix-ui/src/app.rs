@@ -42,6 +42,7 @@ pub fn launch(
     media: Option<MediaPageContext>,
     reader: Option<ReaderPageContext>,
     learn: Option<LearnPageContext>,
+    storage: crate::storage_status::StorageStatusContext,
 ) -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
 
@@ -62,6 +63,7 @@ pub fn launch(
                 media: media.clone(),
                 reader: reader.clone(),
                 learn: learn.clone(),
+                storage: storage.clone(),
             },
         );
         shell.show_home();
@@ -808,6 +810,14 @@ assert_eq!(
                 media.feedback_text().contains("分类名称不能为空"),
                 "空名应被客户端校验拦截：{}",
                 media.feedback_text()
+            );
+            // 2026-12-04 右键菜单改版回归：取消 = 界面回到打开前状态
+            //（行收起 + parent 挂起态复位）。activate_new_root 现经
+            // open_new_row(None) 收口（右键菜单项同源），冒烟语义不变。
+            media.cancel_new_row();
+            assert!(
+                !media.new_row_visible(),
+                "取消应收起行内编辑——右键改版后界面复归（用户口径）"
             );
             media.toggle_card(0);
             assert_eq!(media.selected_text(), "已选 1 / 共 2 项");

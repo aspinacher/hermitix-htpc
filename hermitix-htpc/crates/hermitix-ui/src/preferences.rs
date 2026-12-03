@@ -17,6 +17,7 @@ use libadwaita::prelude::*;
 use crate::pages::page_header;
 use crate::parental::{ParentalSettingsContext, ParentalSettingsPage};
 use crate::server_settings::{ServerSettingsContext, ServerSettingsPage};
+use crate::storage_status::{StorageStatusContext, StorageStatusSection};
 use crate::theme::{Appearance, FontScale, Theme, ThemeController};
 
 /// 设置页（B-2b：内容栈页；壳层令牌）。
@@ -30,6 +31,8 @@ pub struct SettingsPage {
     pub(crate) server: ServerSettingsPage,
     /// 家长控制区（任务 Q9-b：四旋钮 + PIN 进入门槛；冒烟经此回归）。
     pub(crate) parental: ParentalSettingsPage,
+    /// 存储与媒体源区（2026-12-04：服务端声明存储后端只读状态）。
+    pub(crate) storage: StorageStatusSection,
 }
 
 impl SettingsPage {
@@ -38,6 +41,7 @@ impl SettingsPage {
         on_changed: impl Fn(Appearance) + 'static,
         server: &ServerSettingsContext,
         parental: &ParentalSettingsContext,
+        storage: &StorageStatusContext,
     ) -> Self {
         let (page, _hint) = page_header("设置", "外观与服务端 · 即时生效并保存到当前 Profile", &[]);
 
@@ -97,6 +101,13 @@ impl SettingsPage {
         let parental = ParentalSettingsPage::build(parental);
         page.append(&parental.page);
 
+        // —— 存储与媒体源区（2026-12-04：真机反馈「没看到对象存储配置」——
+        // 存储配置权在服务端（compose/plugin 节），本区展示服务端声明的真实
+        // 后端状态（GET /health 探测），禁在客户端做假编辑器）——
+        let storage = StorageStatusSection::build(storage);
+        storage.wire();
+        page.append(&storage.page);
+
         // —— 关于区（B-2b：原 AboutDialog 内容并入设置页；模态对话框删除）——
         let about_group = libadwaita::PreferencesGroup::builder()
             .title("关于")
@@ -122,6 +133,7 @@ impl SettingsPage {
             font_scale_row,
             server,
             parental,
+            storage,
         }
     }
 }

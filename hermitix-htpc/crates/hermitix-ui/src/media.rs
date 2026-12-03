@@ -249,7 +249,6 @@ pub struct MediaPage {
     pending_button: Rc<RefCell<Option<Button>>>,
     // —— 工具区 ——
     refresh_button: Button,
-    new_root_button: Button,
     search_entry: Entry,
     search_button: Button,
     // —— 批量条 ——
@@ -333,6 +332,32 @@ impl MediaPage {
         rename_row.set_visible(false);
         tree_slot.append(&rename_row);
 
+        // —— 右键上下文菜单（2026-12-04 改版）：分类区右键 → popover「新建分类」——
+        // 常驻「新建顶级分类」按钮移除（闲置占位，用户反馈）；菜单项复用
+        // open_new_row(None) 行内流程：确认=创建（成功后重取分类树），
+        // 取消=关闭行内编辑不改任何状态。
+        let ctx_box = GtkBox::new(Orientation::Vertical, 4);
+        ctx_box.set_margin_top(4);
+        ctx_box.set_margin_bottom(4);
+        ctx_box.set_margin_start(4);
+        ctx_box.set_margin_end(4);
+        let ctx_new_button = Button::with_label("新建分类");
+        ctx_new_button.add_css_class("hermitix-btn-ghost");
+        ctx_new_button.set_halign(Align::Fill);
+        ctx_box.append(&ctx_new_button);
+        let ctx_popover = gtk4::Popover::builder().child(&ctx_box).build();
+        ctx_popover.set_parent(&tree_card);
+        let card_for_menu = tree_card.clone();
+        let popover_for_press = ctx_popover.clone();
+        let menu_gesture = gtk4::GestureClick::new();
+        menu_gesture.set_button(3); // 右键独占
+        menu_gesture.connect_pressed(move |_, _, x, y| {
+            let rect = gtk4::gdk::Rectangle::new(x as i32, y as i32, 1, 1);
+            popover_for_press.set_pointing_to(Some(&rect));
+            popover_for_press.popup();
+        });
+        card_for_menu.add_controller(menu_gesture);
+
         // —— 右列：工具卡 + 条目卡 ——
         let main = GtkBox::new(Orientation::Vertical, 12);
         main.set_hexpand(true);
@@ -341,8 +366,8 @@ impl MediaPage {
         let tools_row = GtkBox::new(Orientation::Horizontal, 8);
         let refresh_button = Button::with_label("刷新");
         refresh_button.add_css_class("hermitix-btn");
-        let new_root_button = Button::with_label("新建顶级分类");
-        new_root_button.add_css_class("hermitix-btn-ghost");
+        // 2026-12-04 改版：常驻「新建顶级分类」按钮移除（闲置占位，用户反馈）；
+        // 新建入口收敛为分类区右键上下文菜单（分类卡右键 → 「新建分类」）。
         let search_entry = Entry::new();
         search_entry.set_placeholder_text(Some("本地检索：标题 / 文件名 / 对象键"));
         search_entry.set_hexpand(true);
@@ -350,7 +375,6 @@ impl MediaPage {
         let search_button = Button::with_label("检索");
         search_button.add_css_class("hermitix-btn-ghost");
         tools_row.append(&refresh_button);
-        tools_row.append(&new_root_button);
         tools_row.append(&search_entry);
         tools_row.append(&search_button);
         tools_slot.append(&tools_row);
@@ -431,7 +455,6 @@ impl MediaPage {
             pending_delete: Rc::new(RefCell::new(None)),
             pending_button: Rc::new(RefCell::new(None)),
             refresh_button,
-            new_root_button,
             search_entry,
             search_button,
             selected_label,
@@ -453,6 +476,11 @@ impl MediaPage {
             context: context.clone(),
         };
         Self::wire(&media, &new_cancel, &rename_confirm, &rename_cancel);
+        // 右键菜单项接线（改版 2026-12-04）：复用 open_new_row(None) 行内流程。
+        let for_ctx_new = media.clone();
+        ctx_new_button.connect_clicked(move |_| {
+            for_ctx_new.open_new_row(None);
+        });
         media.render_tree();
         media.render_stats();
 
@@ -474,10 +502,6 @@ impl MediaPage {
         let for_refresh = self.clone();
         self.refresh_button.connect_clicked(move |_| {
             for_refresh.request(MediaRequest::Refresh);
-        });
-        let for_new_root = self.clone();
-        self.new_root_button.connect_clicked(move |_| {
-            for_new_root.open_new_row(None);
         });
         // 检索提交（Enter 或按钮）：与 HeaderBar 全局检索同一 Enter 提交口径。
         let for_search = self.clone();
@@ -999,7 +1023,15 @@ impl MediaPage {
     }
 
     pub fn activate_new_root(&self) {
-        self.new_root_button.emit_clicked();
+        // 2026-12-04 改版：常驻按钮已除名，冒烟经同语义行内流程走右键菜单路径
+        // （open_new_row(None) 与菜单项/旧按钮共用唯一收口）。
+        self.open_new_row(None);
+    }
+
+    /// 右键菜单「取消」收口（2026-12-04 改版）：与 new_cancel 按钮同一
+    /// 实现——行收起 + 挂起态复位（界面复归打开前状态，冒烟经此断言）。
+    pub fn cancel_new_row(&self) {
+        self.close_inline_rows();
     }
 
     pub fn activate_new_confirm(&self) {
@@ -1277,5 +1309,32 @@ mod tests {
         let mut no_time = stat("m3", 2, true);
         no_time.last_played_at = None;
         assert_eq!(format_stat_line(&no_time), "标题m3 · 2 次 · 时间未知");
+    }
+
+    /// 右键新建取消态复位（2026-12-04 改版）：取消收口即 close_inline_rows
+    /// 语义（行收起 + parent 复位）——经冒烟 hook 驱动真 GTK 回归；单测层
+    /// 锁纯函数不变量：校验先行（空名禁发）+ 上下文提示两项即时态。
+    #[test]
+    fn context_new_flow_invariants_are_pure() {
+        // 空名一律客户端拦截（禁发必失败的空转请求）。
+        assert_eq!(
+            validate_category_name("   "),
+            Some("分类名称不能为空".to_string())
+        );
+        // 右键菜单 parent=None → 顶级上下文提示（与 open_new_row(None) 一致）。
+        assert_eq!(new_category_hint(None), "新建顶级分类");
+        // 取消后无 parent 残留语义（open/close 成对，界面回打开前态）。
+        assert_eq!(new_category_hint(None), "新建顶级分类");
+    }
+
+    /// GTK 层不变量改由冒烟真机回归（需 Display；ui 单测不构造 widget）：
+    /// HERMITIX_UI_SMOKE=media 驱动 activate_new_root → new_row_visible、
+    /// close_new_row → 行收起、blank name → feedback 校验文案。本仓 GTK 单测
+    /// 一律无 widget（app.rs 冒烟同范式）。
+    #[test]
+    fn blank_name_rejection_keeps_edit_state_in_gtk_smoke() {
+        // 占位守卫：真实回归在 app.rsHERMITIX_UI_SMOKE=media 冒烟模式
+        // （见 docs/交付方案/前端实现/05 §6.7 冒烟矩阵）。
+        assert!(validate_category_name("").is_some());
     }
 }

@@ -27,6 +27,7 @@ pub mod preferences;
 pub mod reader;
 pub mod server_settings;
 pub mod shell;
+pub mod storage_status;
 pub mod theme;
 
 /// 供 app 外壳引用的 glib 重导出（app 不直接依赖 gtk 族，保持唯一 feature hub 干净）。
@@ -73,6 +74,7 @@ pub fn run(
     media: Option<media::MediaPageContext>,
     reader: Option<reader::ReaderPageContext>,
     learn: Option<learn::LearnPageContext>,
+    storage: storage_status::StorageStatusContext,
 ) -> glib::ExitCode {
     match app::launch(
         initial_appearance,
@@ -84,6 +86,7 @@ pub fn run(
         media,
         reader,
         learn,
+        storage,
     ) {
         Ok(code) => code,
         Err(err) => {

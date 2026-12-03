@@ -388,6 +388,9 @@ async fn handle_request(
 /// T-BOO-02 开书直链握手：提交下载前筛可用链。网络错误（read_link 失败）
 /// 直接上抛（同 open_book 其它步骤口径，禁回合内空转烧重试）；仅「链本身
 /// 不可用」（TTL 低于余量折减下限 / 临期进入预刷窗口）在回合内重取。
+// clippy result_large_err：ReaderEvent 事件枚举含多域载荷（232B）——
+// app↔ui 事件通道既定契约，禁为收窄 Err 改事件结构（反不兼容旧代码纪律）。
+#[allow(clippy::result_large_err)]
 async fn fetch_fresh_link(
     client: &BookClient,
     book_id: &str,

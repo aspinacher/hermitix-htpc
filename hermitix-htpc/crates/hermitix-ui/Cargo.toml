@@ -23,6 +23,9 @@ hermitix-core = { path = "../hermitix-core" }
 # 任务 B-1 服务端设置页（R3 豁免：ui path 只准 core/net，net 在 UI_PATH_TARGETS 内）：
 # 只消费 discovery 纯函数（normalize_base_url / 候选项渲染），零网络执行。
 hermitix-net = { path = "../hermitix-net" }
+# 2026-12-04 存储状态区：/health 快照反序列化与 metrics 取值（net 层
+# platform_health 镜像类型 serde derive；本层只读 Value/from_str）。
+serde_json = { workspace = true }
 # 任务 B-2 登录异步桥（05 §9.3 UiMsg 同款通道；INFRA_REGISTRY_OK 白名单内）：
 # sender 交 app 的 tokio 任务，结果经 glib::spawn_future_local 回合主循环。
 async-channel = { workspace = true }

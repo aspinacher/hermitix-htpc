@@ -1146,6 +1146,7 @@ dependencies = [
  "hermitix-core",
  "hermitix-net",
  "libadwaita",
+ "serde_json",
  "windows 0.58.0",
 ]
 

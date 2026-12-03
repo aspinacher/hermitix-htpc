@@ -89,6 +89,8 @@ pub struct PageContexts {
     /// 学习页上下文（None=渠道未启用学习接线，RT-11 起：learn+lobby 双渠道
     /// 注入 LearnBridge 生产执行器；单渠道回落，页内给显式未启用反馈）。
     pub learn: Option<LearnPageContext>,
+    /// 存储与媒体源区上下文（2026-12-04：服务端声明存储后端只读状态）。
+    pub storage: crate::storage_status::StorageStatusContext,
 }
 
 /// 壳层：HeaderBar + NavRail(可收起,Paned 拖拽调宽) + Content(滚动 Stack) + StatusBar(折叠日志)。
@@ -144,6 +146,7 @@ impl UiShell {
             media,
             reader,
             learn,
+            storage: storage_context,
         } = pages;
         let window = ApplicationWindow::builder()
             .application(app)
@@ -159,7 +162,8 @@ impl UiShell {
         // —— 日志面板（任务 A）：默认折叠，壳层装配时注入宿主 Paned ——
         let log = Rc::new(LogPanel::new());
 
-        // —— NavRail（总览 + 媒体库五域；可通过 HeaderBar 目录键收起）——
+        // —— NavRail（总览/媒体库五域/学习；可通过 HeaderBar 侧栏键收起）——
+        // 2026-12-04 改版：三段式（品牌行 → 导航分区 → 底部系统区）取代旧四组平铺。
         let rail = gtk4::Box::new(Orientation::Vertical, 0);
         rail.add_css_class("hermitix-sidebar");
         // 批次 L-1：width-request 兼作最小宽（Paned min-position 只读派生，经子级
@@ -167,23 +171,52 @@ impl UiShell {
         rail.set_width_request(crate::theme::SIDEBAR_MIN_WIDTH);
         rail.set_valign(Align::Fill);
 
+        // 品牌行：侧栏标识锚点（原首屏被「总览」组标签占据，识别度弱）。
+        let brand = Label::new(Some("Hermitix"));
+        brand.set_halign(Align::Start);
+        brand.add_css_class("hermitix-brand");
+        rail.append(&brand);
+
         let mut nav_buttons = Vec::new();
-        for (group, items) in crate::pages::nav_groups() {
-            let group_label = Label::new(Some(group));
-            group_label.set_halign(Align::Start);
-            group_label.add_css_class("hermitix-nav-label");
-            rail.append(&group_label);
-            for (id, label) in items {
+        for section in crate::pages::nav_sections() {
+            if let Some(text) = section.label {
+                let group_label = Label::new(Some(text));
+                group_label.set_halign(Align::Start);
+                group_label.add_css_class("hermitix-nav-label");
+                rail.append(&group_label);
+            }
+            for (id, label) in section.items {
                 let btn = Button::builder()
-                    .label(label)
+                    .label(*label)
                     .action_name("win.navigate")
                     .action_target(&id.to_variant())
                     .build();
                 btn.set_halign(Align::Fill);
                 btn.add_css_class("hermitix-nav-item");
                 rail.append(&btn);
-                nav_buttons.push((id, btn));
+                nav_buttons.push((*id, btn));
             }
+        }
+
+        // 底部系统区（登录/设置）：spacer 压底 + 分隔线 + foot 样式按钮——
+        // 账号/设置入口与内容导航同动作不同权重，防混排在视觉上同级。
+        let nav_spacer = gtk4::Box::new(Orientation::Vertical, 0);
+        nav_spacer.set_vexpand(true);
+        rail.append(&nav_spacer);
+        let nav_sep = gtk4::Separator::new(Orientation::Horizontal);
+        nav_sep.add_css_class("hermitix-nav-sep");
+        rail.append(&nav_sep);
+        for (id, label) in crate::pages::nav_system_entries() {
+            let btn = Button::builder()
+                .label(*label)
+                .action_name("win.navigate")
+                .action_target(&id.to_variant())
+                .build();
+            btn.set_halign(Align::Fill);
+            btn.add_css_class("hermitix-nav-item");
+            btn.add_css_class("hermitix-nav-foot");
+            rail.append(&btn);
+            nav_buttons.push((*id, btn));
         }
 
         // —— Content：Stack 承载各域 DomainHost（切域不白屏：不销毁子页）——
@@ -226,6 +259,10 @@ impl UiShell {
         let current_server: Rc<RefCell<Option<String>>> =
             Rc::new(RefCell::new(login.server_url.clone()));
         let session_user: Rc<RefCell<Option<LoggedInUser>>> = Rc::new(RefCell::new(None));
+        // 存储状态区句柄槽（壳层装配序：会话闭包先于设置页构建 → 槽登记后置，
+        // 登录成功时若已登记即触发探测；未登记=设置页未构建完成，静默跳过）。
+        let storage_slot: Rc<RefCell<Option<crate::storage_status::StorageStatusSection>>> =
+            Rc::new(RefCell::new(None));
         let apply_session = {
             let session_label = session_label.clone();
             let login_button = login_button.clone();
@@ -233,6 +270,9 @@ impl UiShell {
             let log = log.clone();
             let current_server = current_server.clone();
             let session_user = session_user.clone();
+            // 2026-12-04：登录成功即探测一次服务端存储状态（设置页「存储与媒体源」区
+            // 与只读展示同源；执行器同步探测由 app 注入，此处只触发登记态句柄）。
+            let storage_slot = storage_slot.clone();
             move |user: Option<LoggedInUser>| match user {
                 Some(user) => {
                     *session_user.borrow_mut() = Some(user.clone());
@@ -246,6 +286,9 @@ impl UiShell {
                         LogLevel::Info,
                         &format!("登录成功：{}（{}）", user.username, user.role),
                     );
+                    if let Some(storage) = storage_slot.borrow().as_ref() {
+                        storage.run_probe();
+                    }
                 }
                 None => {
                     *session_user.borrow_mut() = None;
@@ -364,7 +407,13 @@ impl UiShell {
             },
             &server_context,
             &parental,
+            &storage_context,
         );
+
+        // 登录成功 → 服务端存储状态自动探测（设置页区与登录态同源触发）。
+        storage_slot
+            .borrow_mut()
+            .replace(settings_page.storage.clone());
 
         // 批次 C-1：视频域页（分类管理 UI 闭环）——壳层即时构建入栈，冒烟经此回归。
         let media_page = media.as_ref().map(MediaPage::build);
@@ -533,7 +582,10 @@ impl UiShell {
         // —— HeaderBar（窗口 layer，三段式工具条）——
         let header = gtk4::HeaderBar::new();
         header.add_css_class("hermitix-header");
-        let toggle = Button::with_label("目录");
+        // 侧栏收起键（2026-12-04 改版）：原裸文案「目录」表意不清（用户反馈没看懂），
+        // 改通用三横线 glyph + 明确 tooltip；功能不变（收起/展开 NavRail）。
+        let toggle = Button::with_label("☰");
+        toggle.set_tooltip_text(Some("收起 / 展开侧栏"));
         toggle.add_css_class("hermitix-btn-ghost");
         let rail_for_toggle = rail.clone();
         let paned_for_toggle = body.clone();
@@ -598,12 +650,9 @@ impl UiShell {
         shell.login_button.set_label("登录");
         shell.login_button.add_css_class("hermitix-btn-ghost");
         header.pack_end(&shell.login_button);
-        let settings = Button::builder()
-            .label("设置")
-            .action_name("win.preferences")
-            .build();
-        settings.add_css_class("hermitix-btn-ghost");
-        header.pack_end(&settings);
+        // 2026-12-04 改版：头部「设置」按钮移除——设置入口收敛至侧栏底部系统区
+        // （与登录同权不同重），头部只保留会话状态与登录/登出切换，减双入口冗余。
+        // win.preferences 动作保留（快捷键与壳层 API 仍可用唯一收口）。
 
         // 登录 action（任务 B-2 + B-2b）：按钮与快捷键共用唯一入口——未登录切
         // 登录栈页（win.navigate，非模态），已登录点击=登出（本地会话清除；
@@ -696,6 +745,14 @@ impl UiShell {
         root.append(&statusbar);
 
         shell.window.set_child(Some(&root));
+        // 关闭按钮收口（2026-12-04 真机复现修复）：旧态无 close_request 接线，
+        // 窗口销毁后主循环未及时收敛 → 进程存活但无窗口的僵滞态（两次复现）。
+        // 显式 quit：run() 返回 → main 退出，行为与「工具栏退出」一致（退出=终止）。
+        let app_for_quit = app.clone();
+        shell.window.connect_close_request(move |_| {
+            app_for_quit.quit();
+            gtk4::glib::Propagation::Proceed
+        });
         shell
             .log
             .append(LogLevel::Info, "界面就绪：状态栏与日志面板已启用");

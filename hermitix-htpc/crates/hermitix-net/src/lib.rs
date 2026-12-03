@@ -17,6 +17,7 @@ pub mod discovery;
 pub mod download;
 pub mod error;
 pub mod limiter;
+pub mod platform_health;
 pub mod token_store;
 pub mod ws;
 
@@ -29,4 +30,7 @@ pub use client::{
 };
 pub use error::NetError;
 pub use limiter::{DomainLimiter, Queue};
+pub use platform_health::{
+    probe as probe_platform_health, PlatformCheck, PlatformHealth, PlatformPluginState,
+};
 pub use token_store::{TokenSnapshot, TokenStore, UserInfo};

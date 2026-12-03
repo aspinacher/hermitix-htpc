@@ -4,42 +4,37 @@
 //! app 是唯一 feature hub（渠道特性 minimal/standard/full/headless 在本包汇总触发）。
 //! GTK 全部收敛于 hermitix-ui（主文档裁决：core 不得出现 use gtk；app 不直接依赖 gtk 族）。
 
-// 阅读/语音批 RT-2：朗读后端（BOO-14 app 层 SAPI 实现；端口与跟读态归
-// hermitix-book tts.rs，本模块仅 Win32 出声三动作）。
-// cfg 收敛到 feature="book"（不再要求 not(lobby)）：book+lobby 渠道由 RT-4
-// reader 桥消费 default_speech_output()；book 无 lobby 渠道由 main 末尾
-// _speech_backend 保活（防 dead_code，零调用）。无 book 渠道整模块不进依赖图。
+// 阅读/语音批 RT-2：朗读后端（BOO-14 SAPI；本模块仅 Win32 出声三动作）。
+// cfg=feature"book"：book+lobby 由 RT-4 reader 桥消费；book 无 lobby 由 main
+// 末尾 _speech_backend 保活。无 book 渠道整模块不进依赖图。
 #[cfg(feature = "book")]
 mod speech;
-// 批次 C-1：媒体桥（视频域分类管理/检索/批量的组装层；双渠道门：media 域
-// 客户端 + lobby 登录会话缺一即回落占位页，禁渠道外假功能）。
+// 批次 C-1：媒体桥（分类管理/检索/批量组装；双渠道门缺一回落占位页）。
 #[cfg(all(feature = "media", feature = "lobby"))]
 mod media;
-// 阅读/语音批 RT-4：阅读桥（app 侧阅读宿主组装——presign → net::download →
-// BookLocalStore → FollowAlong/SpeechOutput + ConfigStore [book]/[tts] 段 +
-// font_scale/user_id 注入；双渠道门：book 域客户端 + lobby 登录会话缺一即
-// 回落 None，standard 渠道无 book 特性→reader_context 恒 None）。
+// 阅读/语音批 RT-4：阅读桥（presign→download→BookLocalStore→跟读/朗读 +
+// [book]/[tts] 段；双渠道门缺一回落 None，standard 无 book 恒 None）。
 #[cfg(all(feature = "book", feature = "lobby"))]
 mod reader;
-// 批次 RT-11：学习桥（learn 域 app 组装层——decks::list/cards::list 缓存优先
-// 读 + 会话令牌库共享 D-C-01；双渠道门：learn 域客户端 + lobby 登录会话缺一
-// 即回落 None，无 learn 渠道→learn_context 恒 None，页内显式未启用反馈）。
+// 批次 RT-11：学习桥（缓存优先读 + 令牌库共享 D-C-01；双渠道门缺一回落
+// None，无 learn 渠道恒 None，页内显式未启用反馈）。
 #[cfg(all(feature = "learn", feature = "lobby"))]
 mod learn;
 // 任务 B-2：登录会话桥（tokio runtime + AuthAdapter；渠道回落内建 cfg）。
 mod session;
-// 批次 Q1：Profile 成员切换 relaunch（登录页成员列表点击非当前成员 → 先退后起，
-// --profile=<name> 重算启动参数；与 P1-6 泄漏重启同范式，见 switch 模块 doc）。
-// 不加 headless cfg：session::login_context（全渠道编译）引用本模块，头less 渠道
-// 无登录页调用点，模块零成本静默。
+// 设置页三区上下文构造（B-1/B-2 服务端区 / Q9-b 家长控制 / 2026-12-04 存储
+// 探测区；R5 main.rs 行数门禁下沉，组装接线归 settings 模块）。
+mod settings;
+// 批次 Q1：成员切换 relaunch（先退后起 + --profile= 重算参数；P1-6 同范式）。
+// 无 headless cfg：login_context 引用本模块，headless 零调用点零成本静默。
 mod switch;
-// 批次 P1-6：泄漏哨兵桥（07 §7.3：RSS 斜率检出 → 优雅重启；GUI 渠道才接线，
-// headless 无 GTK 生命周期概念）。
+// 批次 P1-6：泄漏哨兵桥（07 §7.3 RSS 斜率→优雅重启；GUI 渠道接线）。
 #[cfg(not(feature = "headless"))]
 mod leak;
 
 fn main() -> hermitix_ui::glib::ExitCode {
-    // 共享层常驻（非可选依赖）——渠道自证输出
+    // 共享层常驻（非可选依赖）+ 域层按渠道特性编译进（feature hub 唯一接线端）
+    // ——渠道自证输出（M0 契约：五共享 + 域层清单，禁运行期反射）。
     println!(
         "shared: {} {} {} {} {}",
         hermitix_core::CRATE_NAME,
@@ -48,7 +43,6 @@ fn main() -> hermitix_ui::glib::ExitCode {
         hermitix_ui::CRATE_NAME,
         hermitix_settings::CRATE_NAME,
     );
-    // 域层按渠道特性编译进（feature hub 唯一接线端）
     #[cfg(feature = "media")]
     println!("domain: {}", hermitix_media::CRATE_NAME);
     #[cfg(feature = "vision")]
@@ -91,10 +85,9 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use hermitix_core::config::{ConfigStore, ParentalPrefs};
+    use hermitix_core::config::ConfigStore;
     use hermitix_core::profile::Profile;
-    use hermitix_ui::parental::ParentalSettingsContext;
-    use hermitix_ui::server_settings::ServerSettingsContext;
+    use settings::{parental_context, server_context, storage_context};
 
     let profile = match Profile::resolve() {
         Ok(profile) => profile,
@@ -140,55 +133,12 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     // 会话；Refresh/SelectDeck 请求经 LearnBridge 执行器走域层缓存优先读）。
     let learn_context = learn_context(&login_bridge, &profile, store.clone());
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
-    // Q9-b PIN 冒烟 seam（仅冒烟注入令校验恒过；生产恒显式失败——同
-    // HERMITIX_UI_SMOKE_FAIL_SAVE 范式，不是用户可见的绕过通道）。
-    let smoke_pin_unlock = std::env::var_os("HERMITIX_UI_SMOKE_PIN").is_some();
-    // 批次 Q9-b：家长控制区块上下文（读 parental_policy 生效口 / 写
-    // save_parental_prefs；explicit=段是否显式配置——首进引导态依据）。
-    let parental_context = ParentalSettingsContext {
-        policy: store.borrow().config().parental_policy(),
-        explicit: store.borrow().config().parental.is_some(),
-        on_save: {
-            let store = store.clone();
-            Rc::new(move |prefs: ParentalPrefs| {
-                store
-                    .borrow_mut()
-                    .save_parental_prefs(prefs)
-                    .map_err(|error| error.to_string())
-            })
-        },
-        on_verify_pin: Rc::new(move |_pin: &str| {
-            if smoke_pin_unlock {
-                return Ok(());
-            }
-            Err(
-                "PIN 校验通道未接线：家长控制 PIN 随账号管理批次接入（B-17 服务端 argon2id）"
-                    .to_string(),
-            )
-        }),
-    };
-    let server_context = ServerSettingsContext {
-        server_url,
-        // 局域网候选（任务 B-1：环境变量兜底；mDNS/子网扫描随 B-3 汇入同一列表）。
-        candidates: hermitix_net::discovery::server_from_env()
-            .into_iter()
-            .collect(),
-        on_save: {
-            let store = store.clone();
-            Rc::new(move |server_url: Option<String>| {
-                store
-                    .borrow_mut()
-                    .save_server_url(server_url)
-                    .map_err(|error| error.to_string())
-            })
-        },
-        on_probe: Rc::new(|base_url: &str| {
-            hermitix_net::discovery::probe_base_url(
-                base_url,
-                hermitix_net::discovery::PROBE_TIMEOUT,
-            )
-        }),
-    };
+    // 批次 Q9-b 家长控制区块（构造下沉 parental_context fn，R5 薄入口）。
+    let parental_context = parental_context(&store);
+    // 批次 B-1/B-2 服务端设置区（构造下沉 server_context fn，R5 薄入口）。
+    let server_context = server_context(server_url, &store);
+    // 2026-12-04 存储与媒体源区探测（构造下沉 storage_context fn，R5 薄入口）。
+    let storage_context = storage_context(&store, &login_bridge);
     hermitix_ui::run(
         appearance,
         Some(startup_status),
@@ -207,11 +157,11 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         media_context,
         reader_context,
         learn_context,
+        storage_context,
     )
 }
 
-/// 媒体页上下文（批次 C-1）：media+lobby 双渠道才具备域客户端与登录会话；
-/// minimal 等单渠道显式回落 None（视频页占位骨架，禁渠道外假功能）。
+/// 媒体页上下文（批次 C-1）：media+lobby 双渠道门，缺一回落 None（禁假功能）。
 #[cfg(all(feature = "media", feature = "lobby"))]
 fn media_context(
     login_bridge: &session::LoginBridge,
@@ -253,8 +203,7 @@ fn reader_context(
     None
 }
 
-/// 学习页上下文（批次 RT-11）：learn+lobby 双渠道才具备域客户端与登录会话；
-/// minimal 等单渠道显式回落 None（学习页占位骨架，禁渠道外假功能）。
+/// 学习页上下文（批次 RT-11）：learn+lobby 双渠道门，缺一回落 None（禁假功能）。
 #[cfg(all(feature = "learn", feature = "lobby"))]
 fn learn_context(
     login_bridge: &session::LoginBridge,
