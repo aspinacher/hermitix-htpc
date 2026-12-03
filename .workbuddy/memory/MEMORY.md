@@ -1,12 +1,12 @@
 # hermitix-htpc 项目长期记忆（fusion-refactor）
 
-> 逐轮审计档案见 `.task-memory/fusion-refactor.md`；逐日工作日志见 `.workbuddy/memory/YYYY-MM-DD.md`（批次提交号/红链取证/踩坑明细在其中）。本文件只留硬规则+架构裁决+进度+剩项。
+> 逐轮审计档案见 `.task-memory/fusion-refactor.md`；逐日日志见 `.workbuddy/memory/YYYY-MM-DD.md`（批次提交号/红链取证/踩坑明细在其中）。本文件只留硬规则+架构裁决+进度+剩项。
 
 ## 硬规则（用户裁决）
 - 功能点为纲：方案驱动目标态契约；旧代码仅作服务端契约证据与迁移追溯。
 - 每 Profile SQLite 分域缓存（meta.db+8 域库）；服务端 MySQL+S3=唯一事实源；tokens.json(0600)/PIN/本地配置 carve-out；token 不入库。
 - 目录名一律四字中文；五域词汇=视频/图片/音乐/书籍/游戏（crate 名仅代码层）。
-- 幽灵完成防范：「完成」以 git show+工作区 ls/wc 双核验为准；写盘 heredoc（单引号分隔符）+纯 ASCII 文件名+逐文件校验。指认纪律：先 grep 双核验再落盘。交接纪律：每个可独立验证的最小任务完成后立即交七要素交接文档。
+- 幽灵完成防范：「完成」以 git show+工作区 ls/wc 双核验为准；指认先 grep 双核验；每个可独立验证的最小任务完成后立即交七要素交接文档。
 - C 盘临时目录禁令：全域禁 std::env::temp_dir()/裸 tempfile::tempdir()，走 hermitix-core::tmp；.cargo [env] 钉 TMPDIR→target/tmp；违规即 panic。
 - 门禁：check_docs.py+audit_trace.py；xtask conflicts（11 条）；各 crate fmt/clippy/测试四门禁。
 - s15 口径：md 数据行 split('|') 恰 13 段；server_ref 只收 `Xxx.java:数字-数字`；diff 行节标题须字面 `## 差异明细`；docs 间引用用仓内全相对路径。
@@ -16,13 +16,13 @@
 - 两步走：lobby/media/vision/learn/music/book 首发 sqlx 藏 trait，W4+ rusqlite 重写。契约基线=服务端实测 54 端点；mDNS=`_hermitix._tcp.local._`；net::download 全域唯一下载；端口 47850。
 - 渠道=编译期常量+运行期 experiments；MSI/AppInstaller 分发，ZIP 仅备份。WS=tokio-tungstenite；音频互斥=后到者胜；presign JSON 900s；media_mark push-only；history=limit(50) 域内双轨。
 - 跨域 DELETE 收口（D31）：net Host 信封 JSON 失败一律落 classify_status(status)；四域 client 删 Decode=>Ok(None) 分支、settle_delete 唯一收口；media 为 Raw 信封保留原分支。
-- 属主隔离（SEC 批）：vision 相册非属主 403/缺失 404；music/book 契约无 403→「不可见=404」；music 可见性经 track.user_id EXISTS 派生；本地读口镜像同一口径（music 五读口+歌单共建面 user_id=? OR shared=1；book 进度读写前置校验+dedup 属主；learn cards/decks 双属主过滤 RT-7）。
+- 属主隔离（SEC 批）：vision 相册非属主 403/缺失 404；music/book 契约无 403→「不可见=404」；music 可见性经 track.user_id EXISTS 派生；本地读口镜像同一口径（music 五读口+歌单共建面 user_id=? OR shared=1；book 进度前置校验+dedup 属主；learn 双属主过滤 RT-7）。
 - 密钥/会话：session_handle()→AuthAdapter::tokens()→XxxClient::connect_with_tokens（D-C-01）；db::connect_file(&Path) 绕 URL 转义；cache/<domain>.db 落 <profile>/cache/。
-- 泄漏哨兵（P1-6 收官 a12526d）：`[leak_sentinel]` 配置段可选启用（缺席静默/键不齐 warning/非法显式失败）；单实例 APP_ID 下重启=先退后起（graceful_quit→2s 直起 current_exe）；RSS 采样=psapi FFI/proc statm；斜率=最小二乘回归（非端点差，zigzag 抗噪）+ 冷却上升沿闸。
+- 泄漏哨兵（P1-6 收官 a12526d）：`[leak_sentinel]` 段可选启用（缺席静默/键不齐 warning/非法显式失败）；单实例 APP_ID 下重启=先退后起（graceful_quit→2s 直起 current_exe）；RSS 采样=psapi FFI/proc statm；斜率=最小二乘回归（非端点差）+ 冷却上升沿闸。
 
 ## 进度基线（2026-12-03，P1 表全收官：P1-1~P1-6 全清）
-- 批次序 M1~M7（net/lobby/media/vision/learn/music/book）七域精读审计+打磨轮收官；server 审计 D38-D45（19 模块绿）。已收官批次提交号与红链取证见 2026-12-02/03 日志：SEC 批、GTK 外观两批、RT-1~RT-11、C-0~C-2、L-1、B-3 mdns、REL-1 一键发版、P-BOO-12、P1-2~P1-6。
-- P1-6（a12526d）：core leak.rs 9 测试+config 段+ui request_graceful_quit+app 哨兵桥（RESTART_SPAWN_DELAY=2s）；红链三探针全先红后绿；门禁 workspace 973/0、conflicts 11/11、check_docs 95 篇 107 卡、audit_trace 0、冒烟两段式 smoke-ok；七要素交接已交。
+- 批次序 M1~M7 七域精读审计+打磨轮收官；server 审计 D38-D45（19 模块绿）。已收官批次（SEC/GTK 外观/RT-1~RT-11/C-0~C-2/L-1/B-3/REL-1/P-BOO-12/P1-2~P1-6）提交号与红链取证见 2026-12-02/03 日志。
+- P1-6（a12526d）：core leak.rs 9 测试+config 段+ui graceful_quit+app 哨兵桥（2s 延迟）；红链三探针全先红后绿；workspace 973/0、conflicts 11/11、check_docs 95 篇、audit_trace 0、冒烟两段式 smoke-ok；七要素交接已交。
 
 ## 剩项/待裁
 - P1-6 剩项：真机 4h soak 校准 `slope_limit_mib_per_hour`（07 §8：误重启 <1 次/周）；跨进程审计持久化（随 P2-2）；真机启用态回归。
@@ -32,11 +32,11 @@
 - 真机回归队列：P-TTS-01 400ms 窗、音量键、P-RT-20 字号链路、P-BOO-12 真 EPUB、T-BOO-02 弱网大书、mDNS 终签（B-3 待用户签收）。合法待裁：Q1/Q2/Q9、EV 采购/时间戳。
 
 ## 踩坑存档（高频致命）
-- 红链口径：探针只改机制、不改被测试引用的常量（改 CAP 为 usize::MAX 曾致测试循环假死）；测试 delta 单位须与实现口径一致（zigzag 写 ±512 字节相对 MiB 基线=空转假绿）。
-- `cargo test | tail` 吞退出码 → 全量重定向再判 `$?`。bash heredoc 追加中文 memory 被单引号匹配打断 → Edit 工具追加。python 中文 argv 路径失败→os.listdir。
+- 红链口径：探针只改机制、不改被测试引用的常量（改 CAP 曾致测试循环假死）；测试 delta 单位须与实现口径一致（zigzag 写 ±512 字节相对 MiB 基线=空转假绿）。
+- `cargo test | tail` 吞退出码 → 全量重定向再判 `$?`。bash heredoc 追加中文 memory 被单引号匹配打断 → Edit 追加。python 中文 argv 路径失败→os.listdir。
 - glib 一次性 once 源（timeout_add_local_once）触发即自毁，槽存 SourceId 再 remove() 必 panic → 判活后移除。巨闭包内嵌套闭包禁直接引用外层 captured 变量（预克隆/shadow 三层范式，违者 E0507）。
 - 仓内唯一 CRLF 文件（VisionEndpoints.java）被 Edit 归一 LF 造假 diff → checkout 复原+字节级 \r\n 拼接；暂存 `git -c core.autocrlf=false add`；门禁 json 跑完归一回 LF。
 - rustfmt/rustc 分歧：`>>>` in type alias；FFI 类型名须 CamelCase；psapi 链接须 `#[link(name="psapi")]`；gtk 用 `gtk4::prelude::*` 引 Cast；函数形参位禁 `///`（编译错）须 `//`；INSERT..RETURNING 无行须 fetch_optional；JOIN 同名列须表别名前缀。
 
 ## git
-- 实算以 `git rev-list --count HEAD` 为准；远端 gitee（GITEE_TOKEN 由用户注入）。945 笔：bb21bba=memory、a12526d=P1-6 泄漏哨兵原型、e1837bd=P1-1、5e43e1b=P1-5、b11ad8e=P1-3、8804a65=P1-2 book、9fd228e=P1-2 vision、cec89ca/1318b36=P1-4、ad63820=P-BOO-12、1c3af7a=P-RT-20。
+- 实算以 `git rev-list --count HEAD` 为准；远端 gitee（GITEE_TOKEN 由用户注入）。
