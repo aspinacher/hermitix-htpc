@@ -76,6 +76,12 @@ emulator_prefer_retroarch = true
 steam_integration = true
 conflict_auto_resolve = false
 
+[leak_sentinel]                   # 泄漏哨兵（07 §7.3）：段缺席=不启动；四键齐才启用
+sample_interval_secs = 60         # 采样间隔（秒）
+window_secs = 1800                # 滑动窗口（秒，≥2×采样间隔）
+slope_limit_mib_per_hour = 100    # 斜率上限（MiB/h，07 建议值，实测校准可调）
+cooldown_secs = 3600              # 两次判定最小间隔（秒，误重启护栏）
+
 [parental]
 enabled = false
 pin_hash = ""                    # argon2id

@@ -28,6 +28,10 @@ mod reader;
 mod learn;
 // 任务 B-2：登录会话桥（tokio runtime + AuthAdapter；渠道回落内建 cfg）。
 mod session;
+// 批次 P1-6：泄漏哨兵桥（07 §7.3：RSS 斜率检出 → 优雅重启；GUI 渠道才接线，
+// headless 无 GTK 生命周期概念）。
+#[cfg(not(feature = "headless"))]
+mod leak;
 
 fn main() -> hermitix_ui::glib::ExitCode {
     // 共享层常驻（非可选依赖）——渠道自证输出
@@ -112,6 +116,10 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         format!("配置警告：{}", store.warnings().join("；"))
     };
     let store = Rc::new(RefCell::new(store));
+    // 批次 P1-6：泄漏哨兵启动期接线（07 §7.3；段缺席=不启动、非法=显式失败，
+    // 口径与返回值零义务——详见 leak 模块 doc）。
+    #[cfg(not(feature = "headless"))]
+    leak::spawn_sentinel(&store);
     // 任务 B-2：登录会话桥与配置存储共享同一句柄（提交时读当前服务端地址，
     // 设置页改址即时生效；桥持有 runtime 贯穿 GTK 生命周期）。
     let login_bridge = session::LoginBridge::new(store.clone());

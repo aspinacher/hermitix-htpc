@@ -161,6 +161,25 @@ pub struct TtsPrefs {
     pub volume: f32,
 }
 
+/// 泄漏哨兵四旋钮（`[leak_sentinel]` 段持久化形态，P1-6；键名与
+/// `config.example.toml` 同源：`sample_interval_secs`/`window_secs`/
+/// `slope_limit_mib_per_hour`/`cooldown_secs`，均为整数）。
+///
+/// None=**哨兵未启用**（段头缺席即静默 None；有段头而键不齐 → warning + 段丢弃，
+/// 不启动——反「代码兜底默认」：core 不自备 07 建议值，缺省开关由本段显式打开）。
+/// 值到 `crate::leak::LeakSentinelConfig` 的换算与 validate 在 app 桥。
+#[derive(Debug, Clone, PartialEq)]
+pub struct LeakSentinelPrefs {
+    /// 采样间隔（秒）。
+    pub sample_interval_secs: u64,
+    /// 滑动窗口（秒）。
+    pub window_secs: u64,
+    /// 斜率上限（MiB/h）。
+    pub slope_limit_mib_per_hour: u64,
+    /// 判定冷却（秒）。
+    pub cooldown_secs: u64,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub appearance: Appearance,
@@ -173,6 +192,9 @@ pub struct Config {
     /// 朗读两旋钮（`[tts]` 段；None=未配置——app 侧回落 hermitix-book `tts::TtsConfig`
     /// 域缺省，同上）。
     pub tts: Option<TtsPrefs>,
+    /// 泄漏哨兵四旋钮（`[leak_sentinel]` 段，P1-6；None=哨兵未启用——
+    /// 显式配置才启动；key 语义见 `LeakSentinelPrefs`）。
+    pub leak_sentinel: Option<LeakSentinelPrefs>,
 }
 
 impl Config {
@@ -189,6 +211,7 @@ impl Config {
             server_url: None,
             reader: None,
             tts: None,
+            leak_sentinel: None,
         }
     }
 }
@@ -321,8 +344,10 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     let mut in_network = false;
     let mut in_reader = false;
     let mut in_tts = false;
+    let mut in_leak_sentinel = false;
     let mut seen_reader = false;
     let mut seen_tts = false;
+    let mut seen_leak_sentinel = false;
     // [book]/[tts] 段累积（整节键齐才 Some；缺键/非法 → warning 段丢弃，
     // app 侧回落域缺省——core 不自备缺省值，反硬编码纪律）。
     let mut rd_font: Option<f32> = None;
@@ -331,6 +356,11 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     let mut rd_theme: Option<String> = None;
     let mut tts_rate: Option<f32> = None;
     let mut tts_volume: Option<f32> = None;
+    // [leak_sentinel] 段累积（P1-6：整节键齐才 Some=哨兵启用；段头缺席静默 None）。
+    let mut ls_sample: Option<u64> = None;
+    let mut ls_window: Option<u64> = None;
+    let mut ls_slope: Option<u64> = None;
+    let mut ls_cooldown: Option<u64> = None;
     for raw_line in source.lines() {
         let line = raw_line.trim();
         if is_section_header(line) {
@@ -338,11 +368,13 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
             in_network = line.eq_ignore_ascii_case("[network]");
             in_reader = line.eq_ignore_ascii_case("[book]");
             in_tts = line.eq_ignore_ascii_case("[tts]");
+            in_leak_sentinel = line.eq_ignore_ascii_case("[leak_sentinel]");
             seen_reader |= in_reader;
             seen_tts |= in_tts;
+            seen_leak_sentinel |= in_leak_sentinel;
             continue;
         }
-        if !in_theme && !in_network && !in_reader && !in_tts {
+        if !in_theme && !in_network && !in_reader && !in_tts && !in_leak_sentinel {
             continue;
         }
         let content = line.split('#').next().unwrap_or_default().trim();
@@ -385,6 +417,18 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
             }
             continue;
         }
+        if in_leak_sentinel {
+            if key.eq_ignore_ascii_case("sample_interval_secs") {
+                ls_sample = parse_u64_field(key, value, &mut warnings).or(ls_sample);
+            } else if key.eq_ignore_ascii_case("window_secs") {
+                ls_window = parse_u64_field(key, value, &mut warnings).or(ls_window);
+            } else if key.eq_ignore_ascii_case("slope_limit_mib_per_hour") {
+                ls_slope = parse_u64_field(key, value, &mut warnings).or(ls_slope);
+            } else if key.eq_ignore_ascii_case("cooldown_secs") {
+                ls_cooldown = parse_u64_field(key, value, &mut warnings).or(ls_cooldown);
+            }
+            continue;
+        }
         if key.eq_ignore_ascii_case("mode") {
             let unquoted = value.trim_matches(['"', '\'']);
             if let Some(theme) = Theme::parse(unquoted) {
@@ -412,6 +456,11 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     // 段头缺席 = 未配置（None，静默；不是告警）；段头有而键不齐才 warning 丢弃。
     config.tts = seen_tts
         .then(|| tts_prefs(tts_rate, tts_volume, &mut warnings))
+        .flatten();
+    // [leak_sentinel]：缺席静默 None=哨兵不启动；有段头键不齐 → warning 丢弃
+    // （同 [tts] 口径，但回落不是「域缺省哨兵」而是「哨兵不启用」）。
+    config.leak_sentinel = seen_leak_sentinel
+        .then(|| leak_sentinel_prefs(ls_sample, ls_window, ls_slope, ls_cooldown, &mut warnings))
         .flatten();
     (config, warnings)
 }
@@ -466,6 +515,54 @@ fn tts_prefs(
         _ => {
             warnings.push(String::from(
                 "[tts] 朗读两旋钮配置不完整，已回退域缺省（rate/volume 需齐备）",
+            ));
+            None
+        }
+    }
+}
+
+/// u64 键解析（非数字/空/负号 → None + warning；与 parse_f32_field 同口径）。
+fn parse_u64_field(key: &str, value: &str, warnings: &mut Vec<String>) -> Option<u64> {
+    match value.trim().parse::<u64>() {
+        Ok(parsed) => Some(parsed),
+        Err(_) => {
+            warnings.push(format!(
+                "配置值 {value:?} 不是非负整数（{key}），[段] 按未配置处理"
+            ));
+            None
+        }
+    }
+}
+
+/// [leak_sentinel] 四键齐 → LeakSentinelPrefs（哨兵启用）；缺键 → warning +
+/// None（哨兵不启动——显式失败，不用 07 建议值静默兜底）。
+fn leak_sentinel_prefs(
+    sample_interval_secs: Option<u64>,
+    window_secs: Option<u64>,
+    slope_limit_mib_per_hour: Option<u64>,
+    cooldown_secs: Option<u64>,
+    warnings: &mut Vec<String>,
+) -> Option<LeakSentinelPrefs> {
+    match (
+        sample_interval_secs,
+        window_secs,
+        slope_limit_mib_per_hour,
+        cooldown_secs,
+    ) {
+        (
+            Some(sample_interval_secs),
+            Some(window_secs),
+            Some(slope_limit_mib_per_hour),
+            Some(cooldown_secs),
+        ) => Some(LeakSentinelPrefs {
+            sample_interval_secs,
+            window_secs,
+            slope_limit_mib_per_hour,
+            cooldown_secs,
+        }),
+        _ => {
+            warnings.push(String::from(
+                "[leak_sentinel] 泄漏哨兵配置不完整，哨兵不启动（sample_interval_secs/window_secs/slope_limit_mib_per_hour/cooldown_secs 需齐备）",
             ));
             None
         }
@@ -1091,6 +1188,70 @@ mod tests {
         assert!(
             joined.contains("朗读两旋钮配置不完整"),
             "[tts] 缺键应记 warning：{joined}"
+        );
+    }
+
+    #[test]
+    fn leak_sentinel_section_parses_when_complete() {
+        let root = crate::tmp::unique("config-leak-sentinel-parse");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "version = 5\n[leak_sentinel]\nsample_interval_secs = 60\nwindow_secs = 1800\nslope_limit_mib_per_hour = 100\ncooldown_secs = 3600\n",
+        )
+        .unwrap();
+        let store = ConfigStore::load(&profile).unwrap();
+        assert_eq!(
+            store.config().leak_sentinel,
+            Some(LeakSentinelPrefs {
+                sample_interval_secs: 60,
+                window_secs: 1800,
+                slope_limit_mib_per_hour: 100,
+                cooldown_secs: 3600,
+            }),
+            "四键齐 → 哨兵启用"
+        );
+        assert!(store.warnings().is_empty(), "齐键不应记 warning");
+    }
+
+    #[test]
+    fn leak_sentinel_absent_is_silent_and_partial_disables_with_warning() {
+        // 段头缺席：静默 None（哨兵不启动，不是告警）
+        let root = crate::tmp::unique("config-leak-sentinel-absent");
+        let profile_absent = profile(&root, "dad");
+        fs::create_dir_all(profile_absent.dir()).unwrap();
+        fs::write(
+            profile_absent.config_path(),
+            "version = 5\n[theme]\nmode = \"Ocean\"\n",
+        )
+        .unwrap();
+        let store = ConfigStore::load(&profile_absent).unwrap();
+        assert_eq!(
+            store.config().leak_sentinel,
+            None,
+            "无 [leak_sentinel] 段 → 哨兵不启动"
+        );
+        assert!(store.warnings().is_empty(), "缺席应静默");
+        // 段头有而键不齐：warning + 不启动（非负整数字）
+        let root = crate::tmp::unique("config-leak-sentinel-partial");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "[leak_sentinel]\nwindow_secs = 1800\nsample_interval_secs = soon\n",
+        )
+        .unwrap();
+        let store = ConfigStore::load(&profile).unwrap();
+        assert_eq!(store.config().leak_sentinel, None, "缺键段不启动");
+        let joined = store.warnings().join("\n");
+        assert!(
+            joined.contains("不是非负整数"),
+            "非整数值应记 warning：{joined}"
+        );
+        assert!(
+            joined.contains("泄漏哨兵配置不完整"),
+            "段丢弃应记 warning：{joined}"
         );
     }
 

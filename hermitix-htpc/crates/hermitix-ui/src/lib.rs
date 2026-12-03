@@ -31,6 +31,22 @@ pub mod theme;
 /// 供 app 外壳引用的 glib 重导出（app 不直接依赖 gtk 族，保持唯一 feature hub 干净）。
 pub use gtk4::glib;
 
+/// 跨线程优雅退出（P1-6 泄漏哨兵重启路径）：把退出动作投递到主线程上下文
+/// （GTK 非线程安全，禁后台线程直碰）后令默认 `gtk::Application` 退出——
+/// APP_ID 单实例语义下旧实例退尽才会释放注册，继任实例方可拉起。
+///
+/// 无默认 Application（单测/极早启动失败路径）→ 静默无操作。
+pub fn request_graceful_quit() {
+    use gtk4::prelude::*;
+    glib::MainContext::default().spawn(async {
+        if let Some(app) = gtk4::gio::Application::default() {
+            if let Ok(app) = app.downcast::<gtk4::Application>() {
+                app.quit();
+            }
+        }
+    });
+}
+
 pub const CRATE_NAME: &str = "hermitix-ui";
 
 /// 应用入口：app 注入 Profile 初始外观、保存回调、服务端设置、登录上下文、

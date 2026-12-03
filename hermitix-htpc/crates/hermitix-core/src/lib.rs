@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod guard;
+pub mod leak;
 pub mod profile;
 pub mod tmp;
 
