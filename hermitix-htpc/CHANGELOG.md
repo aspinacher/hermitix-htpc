@@ -20,3 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - API 契约缺 13 个流程引用端点（§2.9 补录）
 - stable=full 与 W3 骨架矛盾（ADR-007 功能可见性开关）
 - 11 张卡链接层级/文件名规范/索引漏行（P1 机器校验 100+→0）
+## [0.1.1] - 2026-12-03
+
+### Changed
+- 版本 0.1.1 发布（一键发版链：MSI/sha256 见 gitee Release）。
+
