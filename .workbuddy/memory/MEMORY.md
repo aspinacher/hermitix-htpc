@@ -31,7 +31,7 @@
 - P1-6 剩项：真机 4h soak 校准 `slope_limit_mib_per_hour`（07 §8：误重启 <1 次/周）；跨进程审计持久化（随 P2-2）；真机启用态回归。
 - C-3 标签管理、C-4 上传审核：阻塞真实 MySQL。契约缺口 P2：批量清空分类/分类移动排序写入口//api/media q 参数；媒体收藏/取消转码/PIN 校验；addAlbumPhoto gallery 可见性（SEC-01 同族）。SEC-05 已裁决不改（D-MUS-03 覆盖：可重复入队+一次删全部行=服务端现状，禁反向加唯一索引；缺陷清单 2026-12-03 对账收敛）；SEC-07 判本地回收站镜像兜底（已裁）。
 - W4+ rusqlite 重写批；learn 真实 MySQL 端点级回归；UiMsg 通道/APP_ID/smoke 钩子终裁；P1-7 余项=sync 引擎生产接线后埋点接 UI（引擎接线本身属独立功能点）+ 真机僵死 TCP 过载回归（P1-1 同条）。
-- Q1 余项：last_active_domain 记录（域切换落盘时）；`profile_registry.db` 持久化（W4+ rusqlite 批，随真实消费者）；Q2=register 授权 guard+登录页注册分支；Q9=`[parental]` 配置段四键+默认策略（总开关默认关/60min/日/周末 10:00-21:00）+ 设置页区块；真机 relaunch 切换全链回归。
+- Q1 余项：last_active_domain 记录（域切换落盘时）；`profile_registry.db` 持久化（W4+ rusqlite 批，随真实消费者）；Q2=register 授权 guard+登录页注册分支；Q9=`[parental]` 配置段已收官（四键+终签默认策略 false/60/600/1260，core 50 测；剩 Q9-b 设置页区块+COM-12 强制执行）；真机 relaunch 切换全链回归。
 - REL-1 已收官（v0.1.1=3d22599/bc44462，gitee Release id=1399779 三制品；脚本坑已修 0b99dc2）。剩项：AppInstaller 更新链/MSI 签名/size-gate 接入；v0.1.1 装机 72h panic/ERROR 盯哨复核。
 - 真机回归队列：P-TTS-01 400ms 窗、音量键、P-RT-20 字号链路、P-BOO-12 真 EPUB、T-BOO-02 弱网大书、mDNS 终签（B-3 待用户签收）。Q1/Q2/Q9 已于 2026-11-27 终签（默认假设即现行结论，终裁若翻改只动登录页/设置默认值）；EV 采购/时间戳仍待用户。
 

@@ -180,6 +180,42 @@ pub struct LeakSentinelPrefs {
     pub cooldown_secs: u64,
 }
 
+/// 家长控制初始策略集（`[parental]` 段持久化形态，Q9 终签 00 §B.1：总开关
+/// 默认关闭、初始 60min/日、周末 10:00-21:00；2026-11-27 签署，终裁若翻改
+/// 只动本默认值与设置页默认值）。
+///
+/// 四键 = 总开关 + 日限额 + 周末时段起止。时段以「当日分钟数」表示
+/// （0..=1439，600=10:00、1260=21:00）——UI 旋钮与比较运算同口径，禁
+/// "HH:MM" 字符串二义解析。None=**段缺席**（未显式配置，app 侧回落
+/// `q9_policy()`）；段头在场即显式配置，缺键取终签默认值并记 warning
+/// （透明披露取过哪些默认，区别于 leak_sentinel 的「键不齐即丢弃」——
+/// 家长控制有签署的初始策略基线，哨兵没有）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParentalPrefs {
+    /// 总开关（默认 false=关闭——Q9 终签「总开关默认关闭」）。
+    pub enabled: bool,
+    /// 每日使用限额（分钟；终签初始值 60）。语义解释（0=不限制/禁用等）
+    /// 归 COM-12 强制执行批，本层只承接显式配置过的值。
+    pub daily_limit_minutes: u32,
+    /// 周末时段起（当日分钟数 0..=1439；终签初始值 600=10:00）。
+    pub weekend_start_minutes: u16,
+    /// 周末时段止（当日分钟数 0..=1439；终签初始值 1260=21:00）。
+    pub weekend_end_minutes: u16,
+}
+
+impl ParentalPrefs {
+    /// Q9 终签签署的初始策略集（00 §B.1 2026-11-27）：总开关默认关 +
+    /// 60min/日 + 周末 10:00-21:00。段缺席时 app 侧的本值回落单一事实源。
+    pub const fn q9_policy() -> Self {
+        Self {
+            enabled: false,
+            daily_limit_minutes: 60,
+            weekend_start_minutes: 600,
+            weekend_end_minutes: 1260,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Config {
     pub appearance: Appearance,
@@ -195,6 +231,9 @@ pub struct Config {
     /// 泄漏哨兵四旋钮（`[leak_sentinel]` 段，P1-6；None=哨兵未启用——
     /// 显式配置才启动；key 语义见 `LeakSentinelPrefs`）。
     pub leak_sentinel: Option<LeakSentinelPrefs>,
+    /// 家长控制初始策略（`[parental]` 段，Q9；None=段缺席未显式配置——
+    /// app 侧回落 `ParentalPrefs::q9_policy()` 终签默认策略）。
+    pub parental: Option<ParentalPrefs>,
 }
 
 impl Config {
@@ -212,7 +251,15 @@ impl Config {
             reader: None,
             tts: None,
             leak_sentinel: None,
+            parental: None,
         }
+    }
+
+    /// 家长控制生效策略：段显式配置优先；段缺席回落 `ParentalPrefs::q9_policy()`
+    /// （终签默认策略）。消费方（设置页展示 / COM-12 强制执行）统一走本口，
+    /// 禁各处自备默认值——反硬编码单一事实源。
+    pub fn parental_policy(&self) -> ParentalPrefs {
+        self.parental.unwrap_or_else(ParentalPrefs::q9_policy)
     }
 }
 
@@ -298,6 +345,36 @@ impl ConfigStore {
         Ok(())
     }
 
+    /// 保存家长控制策略（`[parental]` 段四键一次性重写；口径同
+    /// save_reader_prefs：整节重写 + 原子落盘 + 内存推进）。 weekends 时段
+    /// 写分钟数（0..=1439），与 parse 同口径。
+    pub fn save_parental_prefs(&mut self, prefs: ParentalPrefs) -> Result<(), ConfigError> {
+        let updated = update_section(
+            &self.source,
+            "parental",
+            &[
+                ("enabled", format!("enabled = {}", prefs.enabled)),
+                (
+                    "daily_limit_minutes",
+                    format!("daily_limit_minutes = {}", prefs.daily_limit_minutes),
+                ),
+                (
+                    "weekend_start_minutes",
+                    format!("weekend_start_minutes = {}", prefs.weekend_start_minutes),
+                ),
+                (
+                    "weekend_end_minutes",
+                    format!("weekend_end_minutes = {}", prefs.weekend_end_minutes),
+                ),
+            ],
+        );
+        write_recoverable(&self.path, updated.as_bytes())?;
+        self.source = updated;
+        self.config.parental = Some(prefs);
+        self.warnings.clear();
+        Ok(())
+    }
+
     pub fn config(&self) -> Config {
         self.config.clone()
     }
@@ -345,9 +422,11 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     let mut in_reader = false;
     let mut in_tts = false;
     let mut in_leak_sentinel = false;
+    let mut in_parental = false;
     let mut seen_reader = false;
     let mut seen_tts = false;
     let mut seen_leak_sentinel = false;
+    let mut seen_parental = false;
     // [book]/[tts] 段累积（整节键齐才 Some；缺键/非法 → warning 段丢弃，
     // app 侧回落域缺省——core 不自备缺省值，反硬编码纪律）。
     let mut rd_font: Option<f32> = None;
@@ -361,6 +440,11 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     let mut ls_window: Option<u64> = None;
     let mut ls_slope: Option<u64> = None;
     let mut ls_cooldown: Option<u64> = None;
+    // [parental] 段累积（Q9：段头在场即显式配置；缺键取终签默认值并 warning）。
+    let mut pa_enabled: Option<bool> = None;
+    let mut pa_limit: Option<u32> = None;
+    let mut pa_weekend_start: Option<u16> = None;
+    let mut pa_weekend_end: Option<u16> = None;
     for raw_line in source.lines() {
         let line = raw_line.trim();
         if is_section_header(line) {
@@ -369,12 +453,14 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
             in_reader = line.eq_ignore_ascii_case("[book]");
             in_tts = line.eq_ignore_ascii_case("[tts]");
             in_leak_sentinel = line.eq_ignore_ascii_case("[leak_sentinel]");
+            in_parental = line.eq_ignore_ascii_case("[parental]");
             seen_reader |= in_reader;
             seen_tts |= in_tts;
             seen_leak_sentinel |= in_leak_sentinel;
+            seen_parental |= in_parental;
             continue;
         }
-        if !in_theme && !in_network && !in_reader && !in_tts && !in_leak_sentinel {
+        if !in_theme && !in_network && !in_reader && !in_tts && !in_leak_sentinel && !in_parental {
             continue;
         }
         let content = line.split('#').next().unwrap_or_default().trim();
@@ -429,6 +515,19 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
             }
             continue;
         }
+        if in_parental {
+            if key.eq_ignore_ascii_case("enabled") {
+                pa_enabled = parse_bool_field(key, value, &mut warnings).or(pa_enabled);
+            } else if key.eq_ignore_ascii_case("daily_limit_minutes") {
+                pa_limit = parse_u32_field(key, value, &mut warnings).or(pa_limit);
+            } else if key.eq_ignore_ascii_case("weekend_start_minutes") {
+                pa_weekend_start =
+                    parse_minutes_field(key, value, &mut warnings).or(pa_weekend_start);
+            } else if key.eq_ignore_ascii_case("weekend_end_minutes") {
+                pa_weekend_end = parse_minutes_field(key, value, &mut warnings).or(pa_weekend_end);
+            }
+            continue;
+        }
         if key.eq_ignore_ascii_case("mode") {
             let unquoted = value.trim_matches(['"', '\'']);
             if let Some(theme) = Theme::parse(unquoted) {
@@ -462,6 +561,17 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     config.leak_sentinel = seen_leak_sentinel
         .then(|| leak_sentinel_prefs(ls_sample, ls_window, ls_slope, ls_cooldown, &mut warnings))
         .flatten();
+    // [parental]：段头缺席静默 None=未显式配置（app 回落 q9_policy）；段头在场
+    // 即显式配置——缺键取终签默认值并 warning（透明披露，非静默兜底）。
+    config.parental = seen_parental.then(|| {
+        parental_prefs(
+            pa_enabled,
+            pa_limit,
+            pa_weekend_start,
+            pa_weekend_end,
+            &mut warnings,
+        )
+    });
     (config, warnings)
 }
 
@@ -531,6 +641,113 @@ fn parse_u64_field(key: &str, value: &str, warnings: &mut Vec<String>) -> Option
             ));
             None
         }
+    }
+}
+
+/// bool 键解析（TOML 裸 true/false，大小写不敏感；引号包裹宽容剥离去重后判）。
+/// 非布尔 → None + warning（不猜 "1"/"yes" 等别名——单一事实源口径）。
+fn parse_bool_field(key: &str, value: &str, warnings: &mut Vec<String>) -> Option<bool> {
+    match value
+        .trim()
+        .trim_matches(['"', '\''])
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => {
+            warnings.push(format!(
+                "配置值 {value:?} 不是布尔（true/false）（{key}），[段] 按未配置处理"
+            ));
+            None
+        }
+    }
+}
+
+/// u32 键解析（非数字/空/负号 → None + warning；同 parse_u64_field 口径）。
+fn parse_u32_field(key: &str, value: &str, warnings: &mut Vec<String>) -> Option<u32> {
+    match value.trim().parse::<u32>() {
+        Ok(parsed) => Some(parsed),
+        Err(_) => {
+            warnings.push(format!(
+                "配置值 {value:?} 不是非负整数（{key}），[段] 按未配置处理"
+            ));
+            None
+        }
+    }
+}
+
+/// 当日分钟数键解析（0..=1439；超出=结构性非法，同非数字口径 → None + warning）。
+fn parse_minutes_field(key: &str, value: &str, warnings: &mut Vec<String>) -> Option<u16> {
+    match value.trim().parse::<u16>() {
+        Ok(parsed) if parsed <= 1439 => Some(parsed),
+        _ => {
+            warnings.push(format!(
+                "配置值 {value:?} 不是当日分钟数（0..=1439）（{key}），[段] 按未配置处理"
+            ));
+            None
+        }
+    }
+}
+
+/// [parental] 四键 → ParentalPrefs。缺键取 `q9_policy()` 终签默认值并各记
+/// 一条 warning（透明披露取过默认的键；区别于 leak_sentinel 的键不齐即丢弃——
+/// Q9 有签署的初始策略基线，家长控制语义上必须始终有一份完整策略）。
+fn parental_prefs(
+    enabled: Option<bool>,
+    daily_limit_minutes: Option<u32>,
+    weekend_start_minutes: Option<u16>,
+    weekend_end_minutes: Option<u16>,
+    warnings: &mut Vec<String>,
+) -> ParentalPrefs {
+    let policy = ParentalPrefs::q9_policy();
+    let mut defaulted: Vec<&str> = Vec::new();
+    let enabled = enabled.or_else(|| {
+        defaulted.push("enabled");
+        Some(policy.enabled)
+    });
+    let daily_limit_minutes = daily_limit_minutes.or_else(|| {
+        defaulted.push("daily_limit_minutes");
+        Some(policy.daily_limit_minutes)
+    });
+    let weekend_start_minutes = weekend_start_minutes.or_else(|| {
+        defaulted.push("weekend_start_minutes");
+        Some(policy.weekend_start_minutes)
+    });
+    let weekend_end_minutes = weekend_end_minutes.or_else(|| {
+        defaulted.push("weekend_end_minutes");
+        Some(policy.weekend_end_minutes)
+    });
+    let (
+        Some(enabled),
+        Some(daily_limit_minutes),
+        Some(weekend_start_minutes),
+        Some(weekend_end_minutes),
+    ) = (
+        enabled,
+        daily_limit_minutes,
+        weekend_start_minutes,
+        weekend_end_minutes,
+    )
+    else {
+        // 理论不可达：上面 or_else 已全部填齐；留显式失败禁静默残缺策略。
+        warnings.push(String::from(
+            "[parental] 策略装配内部错误（缺键未按终签默认值填充）",
+        ));
+        return policy;
+    };
+    if !defaulted.is_empty() {
+        warnings.push(format!(
+            "[parental] 键 {} 缺省，已取 Q9 终签初始策略值（00 §B.1）",
+            defaulted.join("/")
+        ));
+    }
+    ParentalPrefs {
+        enabled,
+        daily_limit_minutes,
+        weekend_start_minutes,
+        weekend_end_minutes,
     }
 }
 
@@ -1252,6 +1469,181 @@ mod tests {
         assert!(
             joined.contains("泄漏哨兵配置不完整"),
             "段丢弃应记 warning：{joined}"
+        );
+    }
+
+    #[test]
+    fn parental_q9_policy_defaults_match_signed_terms() {
+        // 00 §B.1 Q9 终签（2026-11-27）：总开关默认关 + 60min/日 + 周末 10:00-21:00
+        let policy = ParentalPrefs::q9_policy();
+        assert!(!policy.enabled, "总开关默认关闭");
+        assert_eq!(policy.daily_limit_minutes, 60, "初始 60min/日");
+        assert_eq!(
+            (policy.weekend_start_minutes, policy.weekend_end_minutes),
+            (600, 1260),
+            "周末时段 10:00-21:00（当日分钟数）"
+        );
+        // 生效口：段缺席 → 回落终签默认（自备默认值的唯一收口）
+        let root = crate::tmp::unique("config-parental-fallback");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        let store = ConfigStore::load(&profile).unwrap();
+        assert_eq!(store.config().parental, None, "段缺席=None");
+        assert!(store.warnings().is_empty(), "缺席应静默");
+        assert_eq!(
+            store.config().parental_policy(),
+            policy,
+            "parental_policy() 缺席回落 q9_policy"
+        );
+    }
+
+    #[test]
+    fn parental_section_parses_when_complete() {
+        let root = crate::tmp::unique("config-parental-parse");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "version = 5\n[parental]\nenabled = true\ndaily_limit_minutes = 90\nweekend_start_minutes = 540\nweekend_end_minutes = 1320\n",
+        )
+        .unwrap();
+        let store = ConfigStore::load(&profile).unwrap();
+        assert_eq!(
+            store.config().parental,
+            Some(ParentalPrefs {
+                enabled: true,
+                daily_limit_minutes: 90,
+                weekend_start_minutes: 540,
+                weekend_end_minutes: 1320,
+            }),
+            "四键齐 → 显式配置"
+        );
+        assert!(store.warnings().is_empty(), "齐键不应记 warning");
+    }
+
+    #[test]
+    fn parental_partial_fills_signed_defaults_with_named_warning() {
+        // 段头在场即显式配置：缺键取终签默认值，warning 点名缺了哪些键（透明披露）
+        let root = crate::tmp::unique("config-parental-partial");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(profile.config_path(), "[parental]\nenabled = true\n").unwrap();
+        let store = ConfigStore::load(&profile).unwrap();
+        assert_eq!(
+            store.config().parental,
+            Some(ParentalPrefs {
+                enabled: true,
+                daily_limit_minutes: 60,
+                weekend_start_minutes: 600,
+                weekend_end_minutes: 1260,
+            }),
+            "缺键取终签初始值而非丢弃整段"
+        );
+        let joined = store.warnings().join("\n");
+        assert!(
+            joined.contains("daily_limit_minutes")
+                && joined.contains("weekend_start_minutes")
+                && joined.contains("weekend_end_minutes"),
+            "warning 应点名取过默认的键：{joined}"
+        );
+    }
+
+    #[test]
+    fn parental_invalid_values_fall_back_to_defaults_with_warning() {
+        let root = crate::tmp::unique("config-parental-invalid");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "[parental]\nenabled = maybe\ndaily_limit_minutes = many\nweekend_start_minutes = 2000\n",
+        )
+        .unwrap();
+        let store = ConfigStore::load(&profile).unwrap();
+        assert_eq!(
+            store.config().parental.unwrap(),
+            ParentalPrefs::q9_policy(),
+            "非法值各键回退终签默认（structural 非法≠丢弃整段）"
+        );
+        let joined = store.warnings().join("\n");
+        assert!(
+            joined.contains("不是布尔"),
+            "非法 bool 应 warning：{joined}"
+        );
+        assert!(
+            joined.contains("不是非负整数"),
+            "非法 u32 应 warning：{joined}"
+        );
+        assert!(
+            joined.contains("不是当日分钟数"),
+            "越界分钟数应 warning：{joined}"
+        );
+    }
+
+    #[test]
+    fn save_parental_prefs_round_trips_and_preserves_sections() {
+        let root = crate::tmp::unique("config-parental-roundtrip");
+        let profile = profile(&root, "kid");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "version = 5\n# 保留注释\n[network]\nserver_url = \"http://nas:47850\"\n\n[parental]\nenabled = false # 旧值\ndaily_limit_minutes = 30\n",
+        )
+        .unwrap();
+        let mut store = ConfigStore::load(&profile).unwrap();
+        let expected = ParentalPrefs {
+            enabled: true,
+            daily_limit_minutes: 120,
+            weekend_start_minutes: 480,
+            weekend_end_minutes: 1200,
+        };
+        store.save_parental_prefs(expected).unwrap();
+        let source = fs::read_to_string(profile.config_path()).unwrap();
+        assert_eq!(source.matches("enabled =").count(), 1, "重复键应收敛");
+        assert!(source.contains("enabled = true"));
+        assert!(source.contains("daily_limit_minutes = 120"));
+        assert!(source.contains("weekend_start_minutes = 480"));
+        assert!(source.contains("weekend_end_minutes = 1200"));
+        // 其余键/节原文保留
+        assert!(source.contains("# 保留注释"));
+        assert!(source.contains("server_url = \"http://nas:47850\""));
+        let reloaded = ConfigStore::load(&profile).unwrap();
+        assert_eq!(
+            reloaded.config().parental,
+            Some(expected),
+            "重载后应读回新值"
+        );
+        assert!(
+            reloaded.warnings().is_empty(),
+            "save 后 warnings 清空；重载无 warning：{:?}",
+            reloaded.warnings()
+        );
+    }
+
+    #[test]
+    fn save_parental_prefs_appends_missing_section() {
+        let root = crate::tmp::unique("config-parental-append");
+        let profile = profile(&root, "kid");
+        let mut store = ConfigStore::load(&profile).unwrap();
+        store
+            .save_parental_prefs(ParentalPrefs {
+                enabled: true,
+                daily_limit_minutes: 60,
+                weekend_start_minutes: 600,
+                weekend_end_minutes: 1260,
+            })
+            .unwrap();
+        let source = fs::read_to_string(profile.config_path()).unwrap();
+        assert!(source.contains("[parental]"), "缺节时应追加 [parental] 节");
+        assert!(source.contains("enabled = true"));
+        let reloaded = ConfigStore::load(&profile).unwrap();
+        assert!(
+            reloaded.config().parental.unwrap().enabled,
+            "追加节不得破坏 theme 段（外观仍可读回）"
+        );
+        assert_eq!(
+            reloaded.config().appearance,
+            store.config().appearance,
+            "缺文件起步时 appearance 保持 Profile 缺省"
         );
     }
 
