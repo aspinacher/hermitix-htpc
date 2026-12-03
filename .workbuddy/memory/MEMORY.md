@@ -26,7 +26,7 @@
 
 ## 剩项/待裁
 - P1-6 剩项：真机 4h soak 校准 `slope_limit_mib_per_hour`（07 §8：误重启 <1 次/周）；跨进程审计持久化（随 P2-2）；真机启用态回归。
-- C-3 标签管理、C-4 上传审核：阻塞真实 MySQL。契约缺口 P2：批量清空分类/分类移动排序写入口//api/media q 参数；媒体收藏/取消转码/PIN 校验；addAlbumPhoto gallery 可见性（SEC-01 同族）。SEC-05（music 唯一索引/删除按行）；SEC-07 判本地回收站镜像兜底。
+- C-3 标签管理、C-4 上传审核：阻塞真实 MySQL。契约缺口 P2：批量清空分类/分类移动排序写入口//api/media q 参数；媒体收藏/取消转码/PIN 校验；addAlbumPhoto gallery 可见性（SEC-01 同族）。SEC-05 已裁决不改（D-MUS-03 覆盖：可重复入队+一次删全部行=服务端现状，禁反向加唯一索引；缺陷清单 2026-12-03 对账收敛）；SEC-07 判本地回收站镜像兜底（已裁）。
 - W4+ rusqlite 重写批；learn 真实 MySQL 端点级回归；UiMsg 通道/APP_ID/smoke 钩子终裁；ws 队列长度埋点（P1-1 交接所列）。
 - REL-1 已收官（v0.1.1=3d22599/bc44462，gitee Release id=1399779 三制品；脚本坑已修 0b99dc2）。剩项：AppInstaller 更新链/MSI 签名/size-gate 接入；v0.1.1 装机 72h panic/ERROR 盯哨复核。
 - 真机回归队列：P-TTS-01 400ms 窗、音量键、P-RT-20 字号链路、P-BOO-12 真 EPUB、T-BOO-02 弱网大书、mDNS 终签（B-3 待用户签收）。合法待裁：Q1/Q2/Q9、EV 采购/时间戳。
