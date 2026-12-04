@@ -1,4 +1,4 @@
-//! hermitix-xtask：M0 门禁工具（conflicts / check-headless / fmt-check / clippy / doctor / test）。
+//! hermitix-xtask：M0 门禁工具（conflicts / check-headless / fmt-check / clippy / doctor / test / size-gate）。
 //!
 //! 零外部依赖：argv 手写解析，TOML 手写解析（见 `manifest`）。
 //! 用法：`cargo xtask <subcommand>`（别名定义见 WS/.cargo/config.toml）。
@@ -8,6 +8,7 @@ mod manifest;
 mod model;
 mod report;
 mod scanner;
+mod size_gate;
 mod workspace;
 
 use std::path::{Path, PathBuf};
@@ -46,6 +47,7 @@ fn run(args: &[String]) -> i32 {
         Some("clippy") => cmd_clippy(),
         Some("doctor") => cmd_doctor(),
         Some("test") => cmd_test(&args[1..]),
+        Some("size-gate") => cmd_size_gate(&args[1..]),
         Some(other) => {
             eprintln!("未知子命令：{}", other);
             print_usage();
@@ -72,7 +74,12 @@ fn print_usage() {
          \x20                 在 WS 跑 cargo test --workspace；`--` 之后原样转给 libtest，`--` 之前的参数原样转给 cargo；\n\
          \x20                 出现窄口径标志（-p/--package/--test/--lib/--bin/--bins/--tests/--manifest-path/--exclude）时自动去掉 --workspace\n\
          \x20 test --skip-gated [--path <dir>]\n\
-         \x20                 禁跳扫描：扫描测试源码中的 ignore/skip-on-network 模式，命中即红 exit 1"
+         \x20                 禁跳扫描：扫描测试源码中的 ignore/skip-on-network 模式，命中即红 exit 1\n\
+         \x20 size-gate --channel <minimal|standard|full> --install-dir <dir> [--runtime-dir <dir>] [--msi <file>]\n\
+         \x20                 体积门禁（PKG-01/PQ6）：安装目录 + MSI 双上限 / share 白名单外 = 0 / DLL 全枚举（bundled\n\
+         \x20                 缺失即红、system 禁入装机目录）；数据源 scripts/packaging/size-gate.toml；[--report <jsonl>]\n\
+         \x20                 追加趋势记录（06 §7.2）、[--version <v>] 标注发版版本、[--config <toml>] 换配置；\n\
+         \x20                 全过 exit 0，任一违例 exit 1，用法/配置/扫描错 exit 2"
     );
 }
 
@@ -409,6 +416,155 @@ fn cmd_skip_gated(custom_path: Option<&str>) -> i32 {
         0
     } else {
         println!("skip-gated scan: {} violations", outcome.violations.len());
+        1
+    }
+}
+
+/// size-gate：体积门禁（PKG-01 / 06 §PQ6）。
+///
+/// 形参：
+/// - --channel <minimal|standard|full>  渠道（必填；release.sh 按 features 域数推导）；
+/// - --install-dir <dir>               装机目录（必填；白名额外文件 = 0 的判据面）；
+/// - --runtime-dir <dir>               可选，运行时 DLL 目录（顶层 .dll 并入判据，build_msi 捆绑语义）；
+/// - --msi <file>                      可选，MSI 制品（缺省 = 不校验 MSI 上限；正式发版必须提供）；
+/// - --report <jsonl>                  可选，追加一行趋势记录（06 §7.2）；
+/// - --version <v>                     可选，趋势记录的发版版本标注；
+/// - --config <toml>                   可选，缺省 <WS>/scripts/packaging/size-gate.toml。
+fn cmd_size_gate(args: &[String]) -> i32 {
+    // 取「下一个 argv」为值；缺值 = 用法错（exit 2）。
+    fn take_value(args: &[String], idx: &mut usize, flag: &str) -> Result<String, i32> {
+        // 进入时 idx 已指向参数值（外层循环读取 flag 时 +1）；取值后再 +1。
+        match args.get(*idx) {
+            Some(v) => {
+                let value = v.clone();
+                *idx += 1;
+                Ok(value)
+            }
+            None => {
+                eprintln!("size-gate: {} 缺少参数值", flag);
+                Err(2)
+            }
+        }
+    }
+
+    let mut channel: Option<String> = None;
+    let mut install_dir: Option<String> = None;
+    let mut runtime_dir: Option<String> = None;
+    let mut msi: Option<String> = None;
+    let mut report: Option<String> = None;
+    let mut version: Option<String> = None;
+    let mut config: Option<String> = None;
+
+    let mut idx = 0usize;
+    while idx < args.len() {
+        let flag = args[idx].as_str();
+        idx += 1;
+        let slot = match flag {
+            "--channel" => &mut channel,
+            "--install-dir" => &mut install_dir,
+            "--runtime-dir" => &mut runtime_dir,
+            "--msi" => &mut msi,
+            "--report" => &mut report,
+            "--version" => &mut version,
+            "--config" => &mut config,
+            other => {
+                eprintln!("size-gate: 未知参数：{}", other);
+                print_usage();
+                return 2;
+            }
+        };
+        match take_value(args, &mut idx, flag) {
+            Ok(v) => *slot = Some(v),
+            Err(code) => return code,
+        }
+    }
+
+    let channel = match channel {
+        Some(c) => c,
+        None => {
+            eprintln!("size-gate: 缺少 --channel（minimal/standard/full）");
+            print_usage();
+            return 2;
+        }
+    };
+    let install_dir = match install_dir {
+        Some(d) => PathBuf::from(d),
+        None => {
+            eprintln!("size-gate: 缺少 --install-dir");
+            print_usage();
+            return 2;
+        }
+    };
+
+    // 配置：缺省取 WS 内 scripts/packaging/size-gate.toml（数据源禁硬编码）。
+    let config_path = config.map(PathBuf::from).unwrap_or_else(|| {
+        workspace::workspace_root()
+            .join("scripts")
+            .join("packaging")
+            .join("size-gate.toml")
+    });
+    let cfg = match size_gate::load_config(&config_path) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("size-gate: 配置 {} 不可用：{}", config_path.display(), e);
+            return 2;
+        }
+    };
+
+    // 装机目录扫描（+ 可选运行时 DLL 目录并入）。
+    let mut files = match size_gate::scan_dir(&install_dir) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!(
+                "size-gate: 扫描装机目录 {} 失败：{}",
+                install_dir.display(),
+                e
+            );
+            return 2;
+        }
+    };
+    if let Some(rt) = &runtime_dir {
+        match size_gate::scan_runtime_dlls(Path::new(rt)) {
+            Ok(extra) => files.extend(extra),
+            Err(e) => {
+                eprintln!("size-gate: 扫描运行时目录 {} 失败：{}", rt, e);
+                return 2;
+            }
+        }
+    }
+
+    // MSI 体积（缺省 = 不校验；render 出 WARN 而非 FAIL）。
+    let msi_bytes = match &msi {
+        Some(p) => match std::fs::metadata(p) {
+            Ok(m) => Some(m.len()),
+            Err(e) => {
+                eprintln!("size-gate: 读取 MSI {} 失败：{}", p, e);
+                return 2;
+            }
+        },
+        None => None,
+    };
+
+    let outcome = match size_gate::evaluate(&cfg, &channel, &files, msi_bytes) {
+        Ok(o) => o,
+        Err(e) => {
+            eprintln!("size-gate: {}", e);
+            return 2;
+        }
+    };
+    println!("{}", size_gate::render(&outcome));
+
+    if let Some(rp) = &report {
+        if let Err(e) = size_gate::append_report(Path::new(rp), &outcome, version.as_deref()) {
+            eprintln!("size-gate: 写趋势记录 {} 失败：{}", rp, e);
+            return 2;
+        }
+        println!("xtask size-gate: 趋势记录已追加 {}", rp);
+    }
+
+    if outcome.passed() {
+        0
+    } else {
         1
     }
 }

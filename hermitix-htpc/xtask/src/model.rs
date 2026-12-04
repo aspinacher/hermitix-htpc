@@ -86,6 +86,7 @@ const UI_PATH_TARGETS: [&str; 2] = [CORE, NET];
 /// - windows：vision HEIC 转码 WIC COM（VIS-15 三级回退本地半；spec=legacy VIS-15 详设
 ///   +旧 heic_preview.rs 实证；评审=WIC 为 Windows HEIC 解码唯一途径、无 in-registry 替代；
 ///   域成员须以 target 门引入，xtask B1 不受影响——net 仍是网络库唯一持有者）
+///
 /// M7-d 扩列 1 项（07 §7 spec-listed-prong 白名单三步走）：
 /// - quick-xml：book.reader EPUB 容器解析（BOO-11 客户端自理渲染半；OCF container/
 ///   OPF/NCX/nav + XHTML 文本抽取）。spec=代码目录与文件布局 §4.3 reader 行

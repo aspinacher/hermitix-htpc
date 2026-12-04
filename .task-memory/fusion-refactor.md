@@ -541,3 +541,11 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 做了什么：提交外观持久化功能代码（12 文件 +1031/-143）为 `c8cd1c9` 并推送 gitee/main；补交接文档 `持久化提交推送.md` 与最终回填（任务档案/当日日志/项目记忆/机器校验 62 篇 PASS）。
 - 结果：`8836f45..c8cd1c9 main -> main` 成功，双向 `0/0`；本地累计 207 笔（b2f4d36 后）；提交前双核验 core 22/22、UI 12/12、fmt clean、clippy 0；文档笔随后接续提交。
 - 发现/决策：`.workbuddy/memory-monitor/` 运行期监控产物保持未跟踪（与上批约定一致）；交接文档=`docs/交付方案/总体方案/交接记录/持久化提交推送.md`；外观持久化批收官，剩项转 UiMsg/阅读语音真实现与 W4+ rusqlite 重写批。
+
+## size-gate 接入收官（2026-12-04，REL-1 剩项；PKG-01 / PQ6）
+
+- **触发与定位**：REL-1 剩项「size-gate 接入」（一键发版交接 §5 已知限制 4，size-gate.toml 已由前批落盘未跟踪、xtask 命令缺席）。取证发现 v0.1.1 的 MSI 实捆整个 gvsbuild winget bin（target/msi/hermitix-0.1.1.wxs 66 File 行 / 118MB）→ 装机目录约 125MB 爆 PQ6 红线——R10 已实现，而 size-gate.toml「DLL 36MB + exe 7MB」标定本指依赖闭包。
+- **交付**：xtask size_gate.rs 新模块（1010 行含 8 单测；TOML 子集解析 + 纯函数 evaluate + scan + render + JSONL 趋势）+ main.rs 子命令/usage + size-gate.toml 补 zlib1.dll（31+4=35 → 32+4=36）+ dll_closure.py 新增（PE import+delay import 递归闭包，API 集豁免，加载器搜索序）+ release.sh（--channel 域数推导 + 闭包装配换 ldd 整目录探测 + B 构建后门禁 die）+ docs 六件同步（06/00/07/一键发版）+ 七要素交接《体积门禁接入.md》。
+- **实证链**：闭包 32 DLL/35.2MB；PATH=System32 冒烟 exit 0；MSI 彩排 13.07MB（旧链 29.5MB）；msiexec 装 33 文件/42.2MB→装机态冒烟 0→卸载 0 残留/HKCU 干净；size-gate 实跑三次（负例 FAIL 点名 / 正例 PASS 42.2MB、DLL 32/32、MSI 13.1≤33）；xtask 40/40。
+- **方法论三条**：①「门禁暴露真问题」——体积门禁未接入期间，MSI 体积只记录不回判，过捆（装机 125MB）静默通过整个发版链；门禁first跑即红，修法走 PQ6 处置序的「裁剪」档（闭包化），非扩限。②单层 ldd ≠ 运行时闭包：zlib1.dll 解析自 /mingw64/bin（递归闭包在场、ldd 单层清单曾漏）→ 闭包唯一事实源 = PE 表递归解析。③装机运行时不随构建机 ldd 路径漂移（旧「自适应探测」实为不可复现源）。
+- **剩项**：AppInstaller 更新链/MSI 签名；standard/full 上限 M2/M4 校准；wxs 补装 LICENSE/config.example.toml 待裁；环比 +10% 自动告警接线；CI 镜像真 python3（本机 WindowsApps 占位 exit 49，已建 C:\Python314\python3.exe 别名）。

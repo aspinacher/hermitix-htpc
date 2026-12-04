@@ -28,13 +28,14 @@
 - Q2-a（注册授权服务端 guard）收官：register 从公开自注册改为授权双态（users 空表=引导匿名建首 admin；表非空需 admin Bearer 授权，401/403）；softGuard 中间件（无头匿名放行/带头必须有效）；**registration-open 开关删除**（不兼容旧代码）；授权判定置于重名检查前（禁枚举用户名）；auth 36 测+Maven 19 模块 640/0；红链三探针（授权门/序位/softGuard 静默）先红后绿；04 §148 契约行错误码改 401/403/409/429；七要素交接已交。客户端注册分支（Q2-b）未做。
 - Q9-b（设置页家长控制区块）收官：ui `parental.rs` 新建（四旋钮 SwitchRow/三联 SpinRow 绑定 ParentalPrefs，读 parental_policy 生效口/写 save_parental_prefs；锁定态=入口摘要+PIN 行、解锁态=四键+保存/重锁、会话态不持久化；首进引导=终签默认摘要；validate_pin 4~6 位纯函数）+ parental_context 沿 run→launch→UiShell→SettingsPage 透传（9 参）；on_verify_pin 生产恒显式失败（B-17 服务端 argon2id 未接线，冒烟 seam HERMITIX_UI_SMOKE_PIN）；workspace 1003/0（parental 11 测）、conflicts 11/11、docs 102 篇、audit_trace 0/54；冒烟 parental 模式 smoke-ok + 隔离目录 [parental] 四键落盘实证 + 红链 explicit 晋升探针先红后绿；七要素交接已交。
 - 真机反馈批次（799637c，2026-12-04 推送）收官：①侧栏三段式 IA（品牌行+分区导航+底部系统区，头部设置按钮移除）；②媒体分类新建改右键 Popover（new_root_button 全链清除）；③设置页「存储与媒体源」只读区（net platform_health GET /health 探测 + ui storage_status，登录自动探测；对象存储=服务端职责，客户端只做可见性）；④主窗口关闭显式退出收口（close-request→quit，修「进程存活窗口消失」僵滞）。main.rs R5 收口：三 helper 下沉新 app/src/settings.rs（309→223 行）。workspace 0 失败/clippy 0/conflicts 11/docs 102/audit_trace 0；三段冒烟全 smoke-ok。
+- size-gate 接入（2026-12-04）：见剩项 REL-1 行（xtask 子命令 + PE 闭包装配 + release 接线 + 装机彩排闭环）。
 
 ## 剩项/待裁
 - P1-6 剩项：真机 4h soak 校准 `slope_limit_mib_per_hour`（07 §8：误重启 <1 次/周）；跨进程审计持久化（随 P2-2）；真机启用态回归。
 - C-3 标签管理、C-4 上传审核：阻塞真实 MySQL。契约缺口 P2：批量清空分类/分类移动排序写入口//api/media q 参数；媒体收藏/取消转码/PIN 校验；addAlbumPhoto gallery 可见性（SEC-01 同族）。SEC-05 已裁决不改（D-MUS-03 覆盖：可重复入队+一次删全部行=服务端现状，禁反向加唯一索引；缺陷清单 2026-12-03 对账收敛）；SEC-07 判本地回收站镜像兜底（已裁）。
 - W4+ rusqlite 重写批；learn 真实 MySQL 端点级回归；UiMsg 通道/APP_ID/smoke 钩子终裁；P1-7 余项=sync 引擎生产接线后埋点接 UI（引擎接线本身属独立功能点）+ 真机僵死 TCP 过载回归（P1-1 同条）。
 - Q1 余项：last_active_domain 记录（域切换落盘时）；`profile_registry.db` 持久化（W4+ rusqlite 批，随真实消费者）；Q2=register 授权 guard+登录页注册分支已全链落地；Q9=`[parental]` 配置段+设置页家长控制区块已全链落地（core 四键/q9_policy/save 收口 + 设置页四旋钮+PIN 进入门槛状态机、首进引导；剩 COM-12 强制执行与 PIN 服务端校验、分级/允许的域两键）；真机 relaunch 切换全链回归。
-- REL-1 已收官（v0.1.1=3d22599/bc44462，gitee Release id=1399779 三制品；脚本坑已修 0b99dc2）。剩项：AppInstaller 更新链/MSI 签名/size-gate 接入；v0.1.1 装机 72h panic/ERROR 盯哨复核。
+- REL-1 已收官（v0.1.1=3d22599/bc44462，gitee Release id=1399779 三制品；脚本坑已修 0b99dc2）。剩项：AppInstaller 更新链/MSI 签名；v0.1.1 装机 72h panic/ERROR 盯哨复核。size-gate 接入 2026-12-04 收官：xtask size-gate 子命令（判据=装机+MSI 双上限/share 白名单/DLL 全枚举，数据源 scripts/packaging/size-gate.toml，JSONL 趋势 target/tmp/size-report.jsonl）+ release.sh B 构建后接线（--channel 域数推导）+ dll_closure.py PE 递归闭包替换 ldd 整目录探测（实测旧链捆 66 DLL/118MB、装机约 125MB 爆 PQ6 红线；新链 32 DLL/35.2MB、装机 42.2MB、MSI 13.07MB）+ zlib1.dll 补登（31+4 → 32+4=36）。实证：PATH=System32 冒烟 0、装机 33 文件/卸载 0 残留、xtask 40/40。standard/full 上限行仍推定待 M2/M4 校准；MSI 签名/AppInstaller 更新链仍待裁。
 - 真机回归队列：P-TTS-01 400ms 窗、音量键、P-RT-20 字号链路、P-BOO-12 真 EPUB、T-BOO-02 弱网大书、mDNS 终签（B-3 待用户签收）。Q1/Q2/Q9 已于 2026-11-27 终签（默认假设即现行结论，终裁若翻改只动登录页/设置默认值）；EV 采购/时间戳仍待用户。
 
 ## 踩坑存档（高频致命）

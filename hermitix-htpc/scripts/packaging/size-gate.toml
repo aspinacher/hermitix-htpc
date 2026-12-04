@@ -1,0 +1,184 @@
+# PKG-01 / PQ6 体积门禁配置（xtask size-gate 数据源；禁把清单/上限硬编码进代码）。
+#
+# 口径（06-实施运维 §PQ6）：安装目录 + MSI 双体积上限；share\ 白名单外
+# 文件=0；DLL 全枚举（装必备 + 白名单外=0 反向断言）。超标处置序：
+# release-lto → locale/icon 再裁 → 渠道降级 → 人工裁决；禁止悄悄扩限。
+#
+# M1（0.1.9 minimal 演练）首次实测回填：GTK gvsbuild bundle 实到 DLL 36
+# 个（非 system32 路径依赖；docs §302 推定 45 属含 pdb/extra 的宽口径，
+# 本清单以 exe 的 PE 递归导入闭包为唯一事实源——scripts/packaging/dll_closure.py
+# 解析 import + delay import 表，非 system32 路径依赖计 32 个 + system 4 个），
+# DLL 体积 35.6MB + exe 7.0MB（装机目录 ≈42.7MB，minimal 55MB 上限留 12MB 余量）。
+# 2026-12-04 补登 zlib1.dll（ldd 单层解析曾漏掉：它解析自 /mingw64/bin，
+# 递归闭包里在场且装机必备）。
+# 标准/完整渠道上限沿用 docs §PQ6 推定值待各自 M2/M4 校准。
+
+[channels.minimal]
+install_dir_mb = 55
+msi_mb = 30
+
+[channels.standard]
+install_dir_mb = 60
+msi_mb = 28
+
+[channels.full]
+install_dir_mb = 70
+msi_mb = 33
+
+# 装机基座文件（非 DLL 载荷白名单：这些 + share 白名单 + DLL 清单=全部合法文件）。
+payload_files = ["hermitix-app.exe", "LICENSE", "config.example.toml"]
+
+# share\ 瘦身白名单（当前不捆绑；将来捆绑时只允许这些条目进装机目录）。
+# 键=相对 install-dir 的 share\ 下路径前缀。
+share_whitelist = [
+    "share/glib-2.0/schemas",
+    "share/icons/Adwaita",
+    "share/icons/hicolor",
+    "share/locale",
+]
+
+# DLL 全枚举：origin=bundled→装机必备（缺失即红）；origin=system→禁入装机
+# 目录（装进即红，装机自带）；origin=optional→可缺失不禁装。
+[[dlls]]
+name = "adwaita-1-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "cairo-2.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "cairo-gobject-2.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "cairo-script-interpreter-2.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "epoxy-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "ffi-8.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "fontconfig-1.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "freetype-6.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "fribidi-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "gdk_pixbuf-2.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "gio-2.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "glib-2.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "gmodule-2.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "gobject-2.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "graphene-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "gtk-4-1.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "harfbuzz.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "harfbuzz-subset.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "iconv.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "intl.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "jpeg62.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libexpat.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libpng16.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "ministream-1.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "pango-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "pangocairo-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "pangoft2-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "pangowin32-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "pcre2-8-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "pixman-1-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "tiff.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "zlib1.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "VCRUNTIME140.dll"
+origin = "system"
+
+[[dlls]]
+name = "VCRUNTIME140_1.dll"
+origin = "system"
+
+[[dlls]]
+name = "ucrtbase.dll"
+origin = "system"
+
+[[dlls]]
+name = "msvcrt.dll"
+origin = "system"

@@ -11,8 +11,11 @@
 #                                               [--skip-gates] [--skip-smoke]
 #                                               [--skip-upload] [--dry-run]
 #                                               [--no-bundle-runtime] [--keep-old]
+#                                               [--channel <minimal|standard|full>]
 #
 # 口径：
+# - --channel 缺省按 features 域数推导（<3 minimal / =3 standard / >3 full），
+#   体积门禁（PQ6）按该渠道行判安装目录 + MSI 双上限；
 # - 版本号唯一事实源=hermitix-htpc/Cargo.toml [workspace.package] version；
 # - 四处记录同步：Cargo.toml、CHANGELOG.md、rollout-log（06 实施运维）、git tag+Release notes；
 # - 发版零确认：达可发布状态直接跑完整链，不再逐项请示（用户级规则）；
@@ -27,6 +30,7 @@ cd "$GIT_ROOT"
 BUMP="patch"
 VERSION=""
 FEATURES="media,vision,book,lobby"
+CHANNEL=""
 SKIP_GATES=0
 SKIP_SMOKE=0
 SKIP_UPLOAD=0
@@ -43,6 +47,7 @@ while [ $# -gt 0 ]; do
     --bump) BUMP="$2"; shift 2 ;;
     --version) VERSION="$2"; shift 2 ;;
     --features) FEATURES="$2"; shift 2 ;;
+    --channel) CHANNEL="$2"; shift 2 ;;
     --skip-gates) SKIP_GATES=1; shift ;;
     --skip-smoke) SKIP_SMOKE=1; shift ;;
     --skip-upload) SKIP_UPLOAD=1; shift ;;
@@ -104,8 +109,21 @@ import sys
 def parse(v): return tuple(int(p) for p in v.split("."))
 sys.exit(0 if parse(sys.argv[2]) > parse(sys.argv[1]) else 1)
 PYEOF
+# —— 体积门禁渠道：显式 --channel 优先，缺省按 features 域数推导 ——
+# 判据行 = scripts/packaging/size-gate.toml [channels.<c>]；域数是唯一推导口径
+#（GTK 运行时闭包跨渠道近似恒定，域数只影响 exe 体积的边际项）。
+if [ -z "$CHANNEL" ]; then
+  DOMAIN_N="$(printf '%s' "$FEATURES" | tr ',' '\n' | grep -c '[^[:space:]]')"
+  if [ "$DOMAIN_N" -lt 3 ]; then CHANNEL="minimal";
+  elif [ "$DOMAIN_N" -eq 3 ]; then CHANNEL="standard";
+  else CHANNEL="full"; fi
+fi
+case "$CHANNEL" in
+  minimal|standard|full) ;;
+  *) die "未知渠道 $CHANNEL（minimal/standard/full）" ;;
+esac
 STAMP="$(date +%Y-%m-%d)"
-step "版本：$CURRENT → $NEW（stamp $STAMP，渠道 features=$FEATURES）"
+step "版本：$CURRENT → $NEW（stamp $STAMP，渠道 features=$FEATURES，体积门禁渠道 $CHANNEL）"
 if [ "$DRY_RUN" = "1" ]; then warn "dry-run：到此为止（不进入门禁/构建/推送）"; exit 0; fi
 
 # —— 0. 前置检查：工作区干净 + 分支 main ——
@@ -221,18 +239,24 @@ cp "$WS_ROOT/LICENSE" "$STAGING/" 2>/dev/null || true
 cp "$WS_ROOT/config.example.toml" "$STAGING/" 2>/dev/null || true
 
 RUNTIME_ARG=()
+CLOSURE_DIR=""
 if [ "$BUNDLE_RUNTIME" = "1" ]; then
-  # GTK 运行时目录自动探测（开发机构建产物依赖解析出的 winget GTK bin）。
-  # 禁 xargs（Git Bash 下「environment is too large for exec」）→ bash 参数扩展取目录。
-  GTK_DLL="$(ldd "$RELEASE_DIR/hermitix-app.exe" 2>/dev/null | grep -i 'gtk-4-1\.dll' | head -1 | awk '{print $3}')"
-  GTK_BIN=""
-  if [ -n "$GTK_DLL" ]; then GTK_BIN="${GTK_DLL%/*}"; fi
-  if [ -n "$GTK_BIN" ] && [ -d "$GTK_BIN" ]; then
-    RUNTIME_ARG=(--runtime "$GTK_BIN")
-    echo "  GTK 运行时捆绑：$GTK_BIN"
-  else
-    warn "未探测到 GTK 运行时目录：MSI 仅含 app（装机需自备 GTK4 运行时）"
-  fi
+  # 装机运行时 = app 的 PE 递归导入闭包（scripts/packaging/dll_closure.py 解析
+  # import + delay import 表，非 system32 路径依赖全捆绑），禁再喂整个 GTK bin
+  # 目录：整目录捆绑实测 66 DLL/118MB、装机目录约 125MB 爆 PQ6 红线（v0.1.1 即
+  # 此形态）；闭包 32 DLL/35.2MB 与 scripts/packaging/size-gate.toml 清单逐条对齐。
+  CLOSURE_DIR="$WS_ROOT/target/tmp/runtime-$NEW"
+  rm -rf "$CLOSURE_DIR"
+  python3 "$SCRIPT_DIR/packaging/dll_closure.py" "$RELEASE_DIR/hermitix-app.exe" \
+      --out "$CLOSURE_DIR" \
+      --summary "$CLOSURE_DIR/closure-summary.json" \
+      > "$WS_ROOT/target/tmp/closure-$NEW.log" 2>&1 \
+      || die "PE 依赖闭包解析红（装机运行时不完整；详见 target/tmp/closure-$NEW.log）"
+  RUNTIME_ARG=(--runtime "$CLOSURE_DIR")
+  CLOSURE_DLLS="$(find "$CLOSURE_DIR" -maxdepth 1 -name '*.dll' | wc -l)"
+  echo "  GTK 运行时闭包捆绑：$CLOSURE_DIR（$CLOSURE_DLLS 个 DLL）"
+else
+  warn "--no-bundle-runtime：MSI 仅含 app（装机需自备 GTK4 运行时）"
 fi
 MSI_OUT="$WS_ROOT/target/tmp/artifacts"
 mkdir -p "$MSI_OUT"
@@ -264,6 +288,19 @@ fi
 # 嵌进 -c 代码串不转，Windows Python 解析 /d/... 必 WinError 3）。
 MSI_SIZE_MB="$(python3 -c 'import os,sys;print(round(os.path.getsize(sys.argv[1])/1048576,1))' "$MSI")"
 step "制品就绪：$MSI（${MSI_SIZE_MB}MB）+ sha256 ${ZIP:+；$ZIP}"
+
+# —— 5b. 体积门禁（PQ6：安装目录 + MSI 双上限 / share 白名单 / DLL 全枚举） ——
+# 判据数据源 = scripts/packaging/size-gate.toml（禁硬编码清单与上限）；装机目录判据面
+# = payload 暂存 + 闭包运行时（即 MSI 实际安装内容）；趋势记录 target/tmp/size-report.jsonl。
+if [ "$BUNDLE_RUNTIME" = "1" ]; then
+  step "体积门禁：cargo xtask size-gate（渠道 $CHANNEL）"
+  (cd "$WS_ROOT" && cargo xtask size-gate --channel "$CHANNEL" \
+      --install-dir "$STAGING" --runtime-dir "$CLOSURE_DIR" --msi "$MSI" \
+      --report "$WS_ROOT/target/tmp/size-report.jsonl" --version "$NEW") \
+      || die "体积门禁红（PQ6 处置序：release-lto → locale/icon 再裁 → 渠道降级 → 人工裁决，禁悄悄扩限）"
+else
+  warn "体积门禁跳过（--no-bundle-runtime：装机运行时不完整，DLL 全枚举无判据面；正式发版禁开）"
+fi
 
 # —— 6. git：提交 → tag → 推送 ——
 step "git：release 提交 + tag v$NEW + 推送"
