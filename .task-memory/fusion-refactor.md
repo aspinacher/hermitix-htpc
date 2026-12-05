@@ -1088,3 +1088,9 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 根因（自纠）：多轮程序里 CHANGELOG 与机校行的 append 用上一轮条目文本做 anchor，链条在某一轮断掉后后续轮全部静默跳过（日志 echoed 成功但分支未执行）——以为写了但未取外部 ground truth，与阶段 4 硬关卡直接冲突。
 - 修复：CHANGELOG 按各轮 commit message 与 .task-memory 补录 10 条（B2b、404-403 口径、用户文档四卷三笔、app 审计加 M6d 派工、M6-d 施工、回归修复、补钉、终局登记）；00 §10.4 机校按实测合并重建单行（1040 笔、148 篇、1043 测试）并附订正说明；00 §10.2 的 1076 按机校订正为 1043。
 - 纪律升级（后续遵守）：凡 append 到既有文件的写入，必须在同一程序内 read-back 加 git diff 双验证落盘才算完成；anchor 链式 append 一律改为读当前文件实际内容动态定位。
+
+## M6-e 音乐播放后端批派工立项（2026-12-06，承「继续」指令）
+
+- 源码实证现状：player.rs 传输面全家桶已交付（stream_link/renew/offline_cache/DurationProbe/LRC 族），AudioOutput trait 仅 2 方法且 FakeOutput 唯一实现（B1 纪律：域禁音频依赖、真实现归 app 层）。
+- 派工要点落盘：三案比选（A=app 层 mpv 子进程加 IPC 零新依赖沿用 media 范式【建议】/B=rodio 加 cpal/C=WASAPI 直编），施工面预测三文件（app/src/music_backend.rs 新建、app/music.rs 接线、UI 摘 disabled），六条返工红线（禁假播放/域零音频依赖/切设备三秒内续播/BackgroundAudioSession app 层/presign 经 net::download/子进程生命周期），验收判据四门禁加双文档门禁加回填四件。
+- 报审项：方案比选三案属执行层选型——按动笔前先问纪律，A/B/C 待用户点头后开工；本批只立项不施工。
