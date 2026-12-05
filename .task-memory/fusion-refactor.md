@@ -827,3 +827,9 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **实修 10 处**：①continue_items 的 domain CHECK 补 office（learn 不建 items 视图=04 §4.6、files 绿地顺延）；②thumbnails 的 domain CHECK 补 office（对齐 04 §4.6 items 六域）；③migration_ledger db_name 注释补 learn/office/files；④§1.3 启动 I/O 6 库→9 库（full=meta+八域）；⑤输入行路径旧称「交付方案·需求功能分册」→需求文档/需求功能/01-….md；⑥上游事实底座 6+1→9+1 文件分片；⑦缓存定位 7 个域库→8 个（+files）；⑧两处「- - 」双连字符 bullet 格式订正；⑨photos DDL EXIF 六列注释归因订正——服务端 Photo 无 EXIF 详表字段（04 §4.2+T-VIS-01 实证），本列为客户端本地 EXIF 读写落点（VIS-31），原注释「04 §4.2 实证」系误引（实证内容是「不存在」）。
 - **待续读（下批）**：§4.5 lobby、§4.6 learn、§4.7 office、§4.8 files、§5 outbox、§6 迁移、§7 配额、§8 接口面、§9 脱敏、§10 韧性、§11 旧料修订、§12 待盘点——共 1043 行。
 - **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。
+
+## 教训登记（2026-12-05，CRLF 行尾翻面：03 卷提交态污染+amend）
+
+- 现象：03 卷第一批提交（551f26e）numstat 1742/1742 全文件 diff——工作树 03 原本即 CRLF（历史遗留），读写往返保留 CRLF，`git -c core.autocrlf=false add -A` 原样入库=全文翻面（HEAD~1 为 LF）。
+- 处置：工作树 03 归一 LF → amend（f792453），diff 回到 10/10 真实行；其余 5 文件均为 LF 未受污染。
+- 规则化（并入提交纪律）：①**编辑既有 md 前先探行尾**（CRLF 文件先归一再写，写后复探）；②commit 前除 autocrlf=false 外，**逐文件核对本次改动文件的 numstat 与改动数相符**（全文件 numstat=行尾翻面信号，立即停手归一；③json 归一 LF 照旧。
