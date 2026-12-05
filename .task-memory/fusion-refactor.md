@@ -856,3 +856,20 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 
 - 远程 Docker 测试机：`root@10.110.120.10`，SSH 免信已建，`/data` 目录可用——**所有需要部署服务端的项目/测试一律使用该机**，不在本机 Docker 凑合；走 dsh-ssh-stone 插件的 `remote_ssh_*`/`remote_*` 工具，连接与权限验证通过才算前置就绪。
 - 对本仓的适用面（代码线）：music/book 契约盘点收敛笔的服务端重测、ComfyUI 无关；服务端插件（file 绿地/lMS 18 端点族）联调、S1.5 契约门禁真实 MySQL 回归（T-MUS/T-BOO/T-LEARN 的「后端联调」项）均可落该机；文档线审核不受影响。
+
+## 05 卷规则 9 全量逐字重审（2026-12-05，606 行读完）
+
+- **覆盖**：05-前端实现详设.md 606 行逐字读完（信息架构/路由/四 Profile 矩阵/DomainLifecycle 前端侧/Guard UX/组件体系/七类界面线框/交互状态机/无障碍输入/GTK4 落地/旧料修订/联调计划）。
+- **实修 14 处**：
+  1. §1.1 域层 crate 列表补 office/learn（files 绿地规划注）；
+  2. §1.3 首域激活读 `profile_registry.db.last_active_domain` → core `[shell]` carve-out（Q1 落地态 2026-12-05：registry 持久化随 W4+，现按 config 单键+resolve_start_domain）；
+  3. §1.4 全局搜索「跨五域」→「跨已注册域」+learn 不建 items 视图注；
+  4. §2.1 Profile 矩阵三处「五域」→「已启用域（standard 三域/full 七域）」；
+  5. §5.2 组件清单 44→45（SC-14 DiagnosticPanel 增列后未复核行数；≥44 口径不变）；
+  6. §6.1 域徽标五色→七色（+office/learn）；
+  7. §6.1+§8.1+§10#6 三处 Alt+1~5→1~7（域序=注册序，standard 仅前三有效）；
+  8. §6.7 设置域专属 Sections 补 office（转换引擎/上传通道）/learn（SM-2 参数/学习时段）；
+  9. §11.1 联调顺序补 office（B6 已实证）/learn（B7 已实证）两步；
+  10. §1.4 39 页口径增注：office/learn/files 页面随各自域册承载、不进 GTK4 桌面 39 页口径（与原型 G1 门禁同源）。
+- **核验通过项**：39 页=公共 7+media 6+vision 7+music 3+book 3+lobby 13 与原型 P1~P39 逐页对上；组件 45 行实列；键位表/五态/状态机/联调顺序内部自洽；Q1/Q2/Q9 落地态注记与 00 §10.3 终签一致。
+- **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。
