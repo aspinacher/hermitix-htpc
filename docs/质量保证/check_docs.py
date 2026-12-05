@@ -281,7 +281,7 @@ report = {
     "verdict": "PASS" if not issues else "FAIL",
 }
 out = Path(__file__).parent / "审计报告" / "机器校验.json"
-out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
 print("扫描文档: " + str(len(MD_FILES)) + "  功能点卡: " + str(len(all_ids)))
 print("结论: " + report["verdict"] + "  违规: " + str(len(issues)))

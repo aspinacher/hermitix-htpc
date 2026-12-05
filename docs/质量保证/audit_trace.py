@@ -255,7 +255,7 @@ report = {
     "verdict": "PASS" if not issues else "FAIL",
 }
 out = Path(__file__).parent / "审计报告" / "追溯审计.json"
-out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 print("详情卡:", cards_checked, "| 流程:", "".join(sorted(flow_letters)), "| 端点定义:", len(defined), "| 端点引用:", len(referenced), "| P0:", len(p0), "P1:", len(p1))
 print("结论:", report["verdict"], "问题:", len(issues))
 for i in issues:
