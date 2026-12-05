@@ -833,3 +833,21 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 现象：03 卷第一批提交（551f26e）numstat 1742/1742 全文件 diff——工作树 03 原本即 CRLF（历史遗留），读写往返保留 CRLF，`git -c core.autocrlf=false add -A` 原样入库=全文翻面（HEAD~1 为 LF）。
 - 处置：工作树 03 归一 LF → amend（f792453），diff 回到 10/10 真实行；其余 5 文件均为 LF 未受污染。
 - 规则化（并入提交纪律）：①**编辑既有 md 前先探行尾**（CRLF 文件先归一再写，写后复探）；②commit 前除 autocrlf=false 外，**逐文件核对本次改动文件的 numstat 与改动数相符**（全文件 numstat=行尾翻面信号，立即停手归一；③json 归一 LF 照旧。
+
+## 03 卷规则 9 逐字重审·第二批（2026-12-05，1043/1743 行；全卷收官）
+
+- **已读**：§4.5 lobby、§4.6 learn、§4.7 office、§4.8 files、§5 同步与冲突、§6 迁移与版本化、§7 配额保留、§8 索引 Top5、§9 数据安全、§10 trait 接口面、§11 旧料修订、§12 待确认——1043 行逐字读完。
+- **实修 8 处（跨 2 文件）**：
+  1. learn.db `lesson_resource.resource_domain` CHECK 补 files（架构稿 §L1.1 原清单漏登扩展域，files 绿地规划）；
+  2. office.db `format`/`source_format` 注释「17 格式取值域」→「15 格式取值域」×2——DDL INSERT 实列 15 项（pdf/md/txt/csv/rtf/html/epub/mobi/azw3/docx/xlsx/pptx/odt/ods/odp），「17」系 pdf/md 重复+2 的算术错；
+  3. 办公领域模型与契约缺口 §O5.1「终裁格式集 17 项」→「15 项」（同源算术错，与本批 DDL 实证一并订正）；
+  4. §7.2「彻底清除删序：6 库」→「8 域库+meta」（九库时代 stale）；
+  5. §5.2 幂等键行订正——「服务端按 (entity_type,entity_id,payload_version,op) 去重」系未实证表述：服务端实证=LWW version 跳过（LobbySyncService applyOne，04 §3.4），batch_id 服务端不读（04 §9-12 未实证）仅客户端本地整批去重；
+  6. §7.1 标题「五级配额」→「六级配额」（office 2GB 行立项后第 6 级）+ §11 R-11 同步；
+  7. D-LEARN 编号链核对：03 §4.6 差异清单（D-LEARN-01=G04/02=G15/03=G10/04=G13）与学习契约盘点差异明细逐条一致——无编号漂移（曾疑错付，核验后排除）；
+  8. files.db 自验「ref_domain 白名单六域」与 CHECK 六值一致；§6.1 迁移编号簿记 0001~0011 十一号有主与 §1.2 文件序号脱钩口径自洽。
+- **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。
+
+## 03 卷规则 9 全量收官结论（2026-12-05）
+
+- 1743 行两批读完（700+1043），合计实修 18 处；全卷可下「已审核」结论（规则 9 满足）。
