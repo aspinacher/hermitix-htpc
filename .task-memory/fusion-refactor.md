@@ -1108,3 +1108,8 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - UI：1177 行——四请求+PlaybackState+传输行三钮+态行（摘 play_disabled_hint 及其测试引用，替换为 playback_state_text 四态断言）；app 桥：mpv_session/playing_id/audio 三字段+四分支（play_track=stream_link→presign→spawn(设备)→单会话先 quit 旧；Pause/Resume=取出会话再 await 后放回【std MutexGuard 禁跨 await 持锁——首编暴露的 Send 违例已修】；Stop=quit+清 id；非 music+media 组合=显式降级文案）。
 - 判据：Rust 六门禁全绿（test 1044 passed 0 failed）+五门禁全绿；门禁前先清陈旧测试进程（防 link 1104 复发，第二次同环境插曲）。
 - 剩项：真机走查（mpv 播出/暂停/停止/切设备三秒内续播/优雅退出无爆音）——属 learn 真机回归同批；切设备热切换 v1 不做（下次起播生效）。
+
+## M6-e 第三批 Guard 插桩意图登记（2026-12-06）
+
+- UI GuardNotice 事件加 app 桥 guard 字段加 play_track 请求期 request_exclusive 决策播报；GuardSink 异步回调与跨域真裁决（影院抢占等）归 app/guard 层后续批（F12：后端只登记意图）。
+- 判据：Rust 六门禁全绿（test 1044 passed 0 failed）加五门禁全绿；set_text 缺 & 的编译错一处即修。

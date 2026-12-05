@@ -124,6 +124,8 @@ pub enum MusicEvent {
         playing: bool,
         track_id: Option<String>,
     },
+    /// Guard 互斥决策播报（MED-18 插桩；degraded=降级共享=不抢不静音只通知）。
+    GuardNotice { degraded: bool, reason: String },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
 }
@@ -686,6 +688,14 @@ impl MusicPage {
                     }
                     _ => self.request(MusicRequest::LoadPlaylists),
                 }
+            }
+            MusicEvent::GuardNotice { degraded, reason } => {
+                // 降级/恢复都必须通知用户，禁静默（05 §4.1 MED-18 正解第三条）。
+                self.hint.set_text(&if degraded {
+                    format!("音频互斥：{reason}（降级共享续播，不静默）")
+                } else {
+                    "音频互斥：已恢复独占".to_string()
+                });
             }
             MusicEvent::PlaybackState { playing, track_id } => {
                 self.playing.set(playing);

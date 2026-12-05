@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- M6-e 第三批 Guard 插桩意图登记（2026-12-06）：UI 增 GuardNotice 事件（降级/恢复均播报禁静默）；app 桥增 guard 字段，play_track 起播前 request_exclusive（Granted 静默、DegradedShared 播报）；边界=请求期决策，GuardSink 异步回调与跨域真裁决归后续批。Rust 六门禁全绿（test 1044 passed 0 failed）加五门禁全绿。
 - M6-e 第二批播放传输接线（2026-12-06）：UI 层增 PlayTrack/Pause/Resume/Stop 四请求+PlaybackState 事件+播放传输行（摘原未接线态行与 play_disabled_hint）+playback_state_text 四态单测；app 桥增 mpv_session/playing_id/audio 三字段与四分支（stream_link→presign→mpv 起播单会话、取出会话 set_paused 防跨 await 持锁、Stop 优雅退出、not-feature 显式降级）。禁假播放纪律保持（mpv 缺失=显式失败）。Rust 六门禁全绿（test 1044 passed 0 failed）+五门禁全绿。
 - M6-e 音乐播放后端施工第一批（2026-12-06，方案 A）：新增 app/src/music_backend.rs 312 行（mpv 可用性探测、音频设备枚举纯解析加探针、MpvMusicSession 外挂会话=stdin quit 优雅退出加 Drop 强杀禁孤儿加 AV 进度行加 stderr 环诊禁外发、MpvAudioOutput impl 域 AudioOutput）；hermitix-media parse_av 开放 pub 复用唯一真相；4 单测全绿。附带修复 M6-d 遗留 sqlx user_message 编译缺陷（music 特性编译验证空档补验）与 main.rs mod 门禁误吞；Rust 六门禁全绿（test 1043 passed 0 failed）加五门禁全绿。
 - M6-e 音乐播放后端批派工立项（2026-12-06）：源码实证 player.rs 传输面全家桶已交付、AudioOutput 仅 2 方法且 FakeOutput 唯一实现（B1 域禁音频依赖、真实现归 app 层）；派工要点落盘三案比选（A=app 层 mpv 子进程加 IPC 零新依赖沿用 media 范式【建议】/B=rodio 加 cpal/C=WASAPI 直编）+施工面预测+六条返工红线+验收判据；A/B/C 属执行层选型待用户点头后开工，本批只立项不施工。

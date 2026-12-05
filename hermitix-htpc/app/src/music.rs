@@ -29,6 +29,7 @@ use hermitix_core::config::ConfigStore;
 use hermitix_core::profile::Profile;
 use hermitix_music::client::MusicClient;
 use hermitix_music::db;
+use hermitix_music::player::AudioExclusiveGuard;
 use hermitix_music::{library, playlists, SqlitePool};
 use hermitix_ui::music::{
     AlbumItem, ArtistItem, MusicEvent, MusicPageContext, MusicRequest, MusicRequestFn, TrackItem,
@@ -58,6 +59,9 @@ struct BridgeShared {
     /// M6-e：在播曲目 id（Stop 清空；会话存活即有播）。
     #[cfg(all(feature = "music", feature = "media"))]
     playing_id: Mutex<Option<String>>,
+    /// M6-e：音频互斥插桩（意图登记+态迁移；跨域真裁决归 app/guard 层后续批）。
+    #[cfg(all(feature = "music", feature = "media"))]
+    guard: Mutex<AudioExclusiveGuard>,
 }
 
 /// 组装 UI 音乐上下文（与 vision/media/learn 桥同一组装层范式）。
@@ -77,6 +81,8 @@ pub fn context(
         mpv_session: Mutex::new(None),
         #[cfg(all(feature = "music", feature = "media"))]
         playing_id: Mutex::new(None),
+        #[cfg(all(feature = "music", feature = "media"))]
+        guard: Mutex::new(AudioExclusiveGuard::new()),
     });
     MusicPageContext {
         on_request: executor(Arc::clone(&shared), store),
@@ -532,10 +538,27 @@ async fn play_track(
     };
     *shared.playing_id.lock().unwrap_or_else(|e| e.into_inner()) = Some(track_id.to_string());
     *shared.mpv_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(session);
-    vec![MusicEvent::PlaybackState {
+    // Guard 意图登记（请求期决策；后到者胜语义的跨域执行归后续 Guard 执行层批）。
+    let mut events = Vec::new();
+    let decision = shared
+        .guard
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .request_exclusive();
+    match decision {
+        hermitix_music::player::GuardDecision::Granted => {}
+        hermitix_music::player::GuardDecision::DegradedShared { reason } => {
+            events.push(MusicEvent::GuardNotice {
+                degraded: true,
+                reason,
+            });
+        }
+    }
+    events.push(MusicEvent::PlaybackState {
         playing: true,
         track_id: Some(track_id.to_string()),
-    }]
+    });
+    events
 }
 
 /// music.db 每进程一次：建 cache 目录 → 直连文件（create_if_missing）→ 迁移。
