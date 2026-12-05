@@ -129,6 +129,55 @@ for lane, want in sorted(LANES.items()):
     if got != want:
         fail("G5", "泳道 %s 路由数 %d != 05 表尾注 %d" % (lane, got, want))
 
+# ---------- G6 三向映射表覆盖（B3：用例-页-元素） ----------
+# 新增门禁（文档体系重构 B3）：用例原型映射.md 必须全量承载 05 表 39 路由、
+# SC-01~SC-14 全场景、且每页行元素列非空——防映射表与原型/页表脱钩。
+MAP = os.path.join(DOCS, "界面原型", "用例原型映射.md")
+if not os.path.exists(MAP):
+    fail("G6", "映射表不存在: 交付方案/界面原型/用例原型映射.md")
+else:
+    mt = open(MAP, encoding="utf-8").read()
+    m_routes, m_scs, m_empty_els, m_rows = set(), set(), [], 0
+    section = None
+    for line in mt.splitlines():
+        if line.startswith("## 1."):
+            section = "page"
+            continue
+        if line.startswith("## 2."):
+            section = "scenario"
+            continue
+        if line.startswith("## "):
+            section = None
+            continue
+        if not line.startswith("|") or section is None:
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 2 or set(cells[0]) <= set("- "):
+            continue
+        if section == "page":
+            if cells[0].startswith("P"):
+                m_rows += 1
+                m_routes.add(cells[2])
+                if len(cells) < 4 or not cells[3] or "无抽取元素" in cells[3]:
+                    m_empty_els.append(cells[0])
+                if cells[0] == "??":
+                    fail("G6", "路由 %s 未落到原型页（页列为 ??）" % cells[2])
+        elif section == "scenario":
+            if cells[0].startswith("SC-"):
+                m_scs.add(cells[0])
+    miss_routes = sorted(route_set - m_routes)
+    if miss_routes:
+        fail("G6", "05 表路由未进映射表: %s" % miss_routes)
+    want_sc = sorted("SC-%02d" % i for i in range(1, 15))
+    miss_sc = sorted(set(want_sc) - m_scs)
+    if miss_sc:
+        fail("G6", "场景未进映射表: %s" % miss_sc)
+    if m_rows != len(rows):
+        fail("G6", "映射表页行 %d != 05 表 %d 行" % (m_rows, len(rows)))
+    if m_empty_els:
+        fail("G6", "元素列为空的页: %s" % m_empty_els)
+    print("  G6 三向映射：页行 %d/路由 %d/场景 %d/元素空行 %d" % (m_rows, len(m_routes), len(m_scs), len(m_empty_els)))
+
 # ---------- 输出 ----------
 print("proto_contract_check: 原型 %d 页（含元页 %s） vs 05 1.4 %d 行 vs 01 卷编号 %d 个" % (
     len(pages), META_PID, len(rows), len(req_ids)))

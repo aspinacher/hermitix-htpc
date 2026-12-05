@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- 文档体系重构 B3（2026-12-05）：新增用例原型映射表（用例-页-元素三向：39 页全量+SC-01~14 场景集合；页面/元素由原型 HTML 抽取、用例列由 05 来源列聚合含压缩记法展开）；proto_contract_check 扩列 G6（路由/场景/元素三重覆盖，负测实证）；顺手修正 B2 提交态一处 R-ref 违例与机校计数口径。
 - 文档体系重构 B2（2026-12-05，全量）：01 卷增 GB/T 9385 SRS 规格头要素映射（§0）；九域说明补 DDD 战略层（限界上下文图/上下文映射/通用语言表/战术层摘要；办公/学习/文件管理新建说明）；check_docs 扩列 R-srs/R-ddd 两规则（负测实证生效）；双门禁 PASS 119/107。
 - 文档体系重构 B1（2026-12-05，用户指令）：08-文档体系与编制规范立档（国标 GB/T 8567 册件骨架×GB/T 9385 SRS×DDD 领域层；册件映射表+G1~G8+B1~B4 批次+门禁扩列计划）+ README 规模口径订正（115 篇机校口径）与交接记录运行史声明。
 - 音乐域第二批 UI（2026-12-05）：艺人→专辑→曲目两级 drill 浏览（面包屑路径 + 行点击下钻 + 专辑曲目复用曲目列表）；域 browse_artists/browse_albums/browse_album_tracks 本地优先读口。
