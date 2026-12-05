@@ -975,3 +975,17 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 ## 规则 9 审核队列总收官（2026-12-05）
 
 - 全队列：B1~B4 交付物 4383 行 + 00/01/02~06/平台矩阵/代码布局/ADR×10/质量保证册/原型 README 合计约 5100 行 = **约 9500 行**逐字重读完成，docs 树无未审节点。
+
+## srv-test 前置验证通过（2026-12-05，AGENTS 横切规则 11 落地）
+
+- 远程 Docker 测试机 `root@10.110.120.10` 验证结果：SSH 免信 ✓（BatchMode exit 0）、`/data` 可写 ✓（probe 文件创建/删除成功）、Docker 29.10.1 ✓、/data 所在卷可用 939G ✓；主机 Oracle Linux（ol-root），宿主名 DESKTOP-TBG8FAV。
+- 结论：**规则 11 前置条件满足**——后续服务端真实联调/契约回归（music/book 收敛笔的 mockito 实测、真实 MySQL 回归、file/LMS 插件联调）可落该机，不再于本机凑合。
+- 备注：本会话无 dsh-ssh-stone 的 remote_ssh_* 工具（工具集未声明），本次以 OS 级 OpenSSH（BatchMode 免交互）完成同等验证；插件工具可用后优先走插件通道。
+
+## srv-test 规则 11 前置验证 + 契约盘点 SEC-02/03/04/06 源码收敛批（2026-12-05）
+
+- **srv-test 验证通过**：root@10.110.120.10（Oracle Linux，Docker 29.10.1）SSH 免信/data 可写/939G 空闲——规则 11 前置满足；本会话无 remote_ssh_* 工具，以 OS 级 OpenSSH BatchMode 完成同等验证（插件通道优先留待）。
+- **music 收敛（SEC-02/b011aa6 源码实证）**：盘点 6/8/1→12/2/1。读 5 行 D-MUS-01 与歌单三写 D-MUS-02 →verified（TrackMapper.xml:19/33/51；ArtistMapper.xml:11-14 与 AlbumMapper.xml:11-13 的 EXISTS 派生；MusicEndpoints.java:180-187/196-204/217-225 属主校验 404）；D-MUS-03（SEC-05 裁决不改）保留 diff 单编号。三元组（md/JSON/README）+差异明细「已修复·收敛」段。
+- **book 收敛（SEC-04/06/5965d40 源码实证）**：盘点 2/4/0→6/0/0。读路径 3 行 D-BOO-01 与 upload D-BOO-02 →verified（BookMapper.xml:11/31-33；BookEndpoints.java:74/118/131/150/161）；进度读写 2 行自 B10 起 verified。三元组+缺陷清单回填。
+- **收敛方法论**：以服务端源码（mapper SQL+handler+类注释）为终审、三元组同步、裁决不改项保留 diff、回滚通道写入 §1（可逆文档动作）；运行时回归（mockito/真实 MySQL）留 srv-test 就绪后下一批。
+- **门禁**：五门禁全绿（check_docs 144/107、audit_trace、proto 三脚本）。

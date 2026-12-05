@@ -7,8 +7,8 @@
   "envelope": "Host",
   "endpoint_count": 15,
   "status_summary": {
-    "verified": 6,
-    "diff": 8,
+    "verified": 12,
+    "diff": 2,
     "gap": 1
   },
   "planned_endpoint_count": 5,
@@ -19,13 +19,15 @@
       "path": "/api/music/tracks",
       "response_form": "Host",
       "entity_naming": "camelCase（{items:[Track…],limit,offset} 无 total；limit 默认 50 clamp 1..500、offset 默认 0、q 为 title/artist/album LIKE 联查；search 无 user_id 过滤全库可见；handler 91-105）",
-      "error_codes": ["401"],
+      "error_codes": [
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "page",
       "server_ref": "MusicEndpoints.java:51-51",
       "legacy_client_ref": "—",
-      "diff_ids": ["D-MUS-01"],
-      "status": "diff",
+      "diff_ids": [],
+      "status": "verified",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
@@ -36,13 +38,15 @@
       "path": "/api/music/artists",
       "response_form": "Host",
       "entity_naming": "camelCase（data=[Artist{id,name,createdAt}]；findAll 无 user_id 过滤；handler 74-76）",
-      "error_codes": ["401"],
+      "error_codes": [
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:48-48",
       "legacy_client_ref": "—",
-      "diff_ids": ["D-MUS-01"],
-      "status": "diff",
+      "diff_ids": [],
+      "status": "verified",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
@@ -53,13 +57,16 @@
       "path": "/api/music/artists/{id}/albums",
       "response_form": "Host",
       "entity_naming": "camelCase（data=[Album{id,artistId,name,createdAt}] ORDER BY name；findByArtist 无 user_id 过滤；空白 id→400；handler 78-83）",
-      "error_codes": ["400", "401"],
+      "error_codes": [
+        "400",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:49-49",
       "legacy_client_ref": "—",
-      "diff_ids": ["D-MUS-01"],
-      "status": "diff",
+      "diff_ids": [],
+      "status": "verified",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
@@ -70,13 +77,16 @@
       "path": "/api/music/albums/{id}/tracks",
       "response_form": "Host",
       "entity_naming": "camelCase（data=[Track…] 联查 artist_name/album_name，ORDER BY track_no,title；findByAlbum 无 user_id 过滤；空白 id→400；handler 85-89）",
-      "error_codes": ["400", "401"],
+      "error_codes": [
+        "400",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:50-50",
       "legacy_client_ref": "—",
-      "diff_ids": ["D-MUS-01"],
-      "status": "diff",
+      "diff_ids": [],
+      "status": "verified",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
@@ -87,13 +97,17 @@
       "path": "/api/music/track/{id}/stream",
       "response_form": "Host",
       "entity_naming": "presign JSON {trackId,url,expiresInSeconds}（Range 由客户端对 S3 直链自理，非 206 二进制流；findById 无 user_id 过滤；曲目不存在 404；handler 109-122）",
-      "error_codes": ["400", "401", "404"],
+      "error_codes": [
+        "400",
+        "401",
+        "404"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:52-52",
       "legacy_client_ref": "—",
-      "diff_ids": ["D-MUS-01"],
-      "status": "diff",
+      "diff_ids": [],
+      "status": "verified",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
@@ -104,7 +118,9 @@
       "path": "/api/music/favorites",
       "response_form": "Host",
       "entity_naming": "camelCase（data=[Track…] 联查 favorite_time，ORDER BY created_at DESC；listByUser 按 user_id 过滤；handler 126-129）",
-      "error_codes": ["401"],
+      "error_codes": [
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:53-53",
@@ -121,7 +137,11 @@
       "path": "/api/music/favorites",
       "response_form": "Host",
       "entity_naming": "camelCase（{favorited:true,trackId}；入参 {trackId} camelCase；countByUser 判重后幂等静默；曲目不存在 404；handler 131-143）",
-      "error_codes": ["400", "401", "404"],
+      "error_codes": [
+        "400",
+        "401",
+        "404"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:54-54",
@@ -138,7 +158,10 @@
       "path": "/api/music/favorites/{trackId}",
       "response_form": "Host",
       "entity_naming": "204 无 body；delete 按 userId+trackId 幂等（不存在也 204）；handler 145-151",
-      "error_codes": ["400", "401"],
+      "error_codes": [
+        "400",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:55-55",
@@ -155,7 +178,9 @@
       "path": "/api/music/playlists",
       "response_form": "Host",
       "entity_naming": "camelCase（data=[Playlist{id,userId,name,createdAt}] ORDER BY created_at DESC；listByUser 按 user_id 过滤；handler 155-158）",
-      "error_codes": ["401"],
+      "error_codes": [
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:56-56",
@@ -172,7 +197,10 @@
       "path": "/api/music/playlists",
       "response_form": "Host",
       "entity_naming": "camelCase（回 200 Playlist 实体非 201；入参 {name} 无 track_ids；createdAt 服务端 LocalDateTime.now()；handler 160-171）",
-      "error_codes": ["400", "401"],
+      "error_codes": [
+        "400",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:57-57",
@@ -189,13 +217,16 @@
       "path": "/api/music/playlists/{id}",
       "response_form": "Host",
       "entity_naming": "204 无 body；级联 deleteTracks+delete；findById 无属主校验跨用户可删；handler 173-180",
-      "error_codes": ["400", "401"],
+      "error_codes": [
+        "400",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:58-58",
       "legacy_client_ref": "—",
-      "diff_ids": ["D-MUS-02"],
-      "status": "diff",
+      "diff_ids": [],
+      "status": "verified",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
@@ -206,12 +237,18 @@
       "path": "/api/music/playlists/{id}/tracks",
       "response_form": "Host",
       "entity_naming": "camelCase（{playlistId,trackId,position}；position=max+1 从 1 递增；findById 无属主校验；同一 trackId 可重复入队；歌单/曲目不存在各 404；handler 182-198）",
-      "error_codes": ["400", "401", "404"],
+      "error_codes": [
+        "400",
+        "401",
+        "404"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:59-59",
       "legacy_client_ref": "—",
-      "diff_ids": ["D-MUS-02", "D-MUS-03"],
+      "diff_ids": [
+        "D-MUS-03"
+      ],
       "status": "diff",
       "sample_status": "pending-live-capture",
       "sample_request": null,
@@ -223,12 +260,17 @@
       "path": "/api/music/playlists/{id}/tracks/{trackId}",
       "response_form": "Host",
       "entity_naming": "204 无 body；deleteTrack 按 playlist_id+track_id 一次删全部同曲目行（重复行无法单条移除）；无属主校验；handler 200-207",
-      "error_codes": ["400", "401"],
+      "error_codes": [
+        "400",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:60-60",
       "legacy_client_ref": "—",
-      "diff_ids": ["D-MUS-02", "D-MUS-03"],
+      "diff_ids": [
+        "D-MUS-03"
+      ],
       "status": "diff",
       "sample_status": "pending-live-capture",
       "sample_request": null,
@@ -240,7 +282,10 @@
       "path": "/api/music/scan",
       "response_form": "Host",
       "entity_naming": "camelCase（MusicScanService.Result{prefix,objects,added,refreshed,skipped}；路径约定 <prefix>/<artist>/<album>/<nn-title>.<ext>，默认前缀 music/、scan.max-objects 默认 2000；非法 JSON body→400；handler 65-70+扫描服务 60-138）",
-      "error_codes": ["400", "401"],
+      "error_codes": [
+        "400",
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:47-47",
@@ -257,7 +302,9 @@
       "path": "/api/music/tracks/{id}/lyrics",
       "response_form": "Host",
       "entity_naming": "planned（MUS-15 歌词/同步；服务端注册块 MusicEndpoints.java:47-60 不含此路由，04 §4.3 删除行；客户端兜底 LRC 内嵌/同目录文件，04 §1.5 降级矩阵；错误码仅列 guard 可推定的 401，其余以服务端扩展契约为准）",
-      "error_codes": ["401"],
+      "error_codes": [
+        "401"
+      ],
       "auth": "Bearer",
       "pagination": "none",
       "server_ref": "MusicEndpoints.java:47-60",
@@ -270,20 +317,62 @@
     }
   ],
   "gaps": [
-    {"id": "MUS-G01", "summary": "读路由无 user_id 过滤、共享库/私有库语义未裁（D-MUS-01，T-MUS-11 修正链路，M4 契约基线化终裁）"},
-    {"id": "MUS-G02", "summary": "歌单写路由无属主校验（D-MUS-02，对齐 learn G16 修复范式，P0）"},
-    {"id": "MUS-G03", "summary": "歌单曲目重复入队且无法单条移除（D-MUS-03，唯一索引+入队判重，P0）"},
-    {"id": "MUS-G04", "summary": "歌词端点缺失 planned 1（MUS-15 Must，客户端兜底 LRC，本表 gap 行，T-MUS-02）"},
-    {"id": "MUS-G05", "summary": "歌单曲目读取端点缺失 planned 1（mapper listTracks 已实现未曝露路由，T-MUS-03）"},
-    {"id": "MUS-G06", "summary": "歌单重排序端点缺失 planned 1（现仅 append=max+1，T-MUS-04）"},
-    {"id": "MUS-G07", "summary": "评分端点缺失 planned 1（Track 无 rating 字段，挂 04 #17，T-MUS-05）"},
-    {"id": "MUS-G08", "summary": "标签端点缺失 planned 1（Track 无 tags 字段，挂 04 #17，T-MUS-05）"},
-    {"id": "MUS-G09", "summary": "音质版本/多版本无承载（MUS-05，拟由 stream 扩展参数承载不单列端点，T-MUS-06）"},
-    {"id": "MUS-G10", "summary": "封面 key 无服务端字段、客户端本地派生（挂 04 #17，T-MUS-07）"},
-    {"id": "MUS-G11", "summary": "duration_seconds 扫描不写入、播放时长客户端兜底（T-MUS-08）"},
-    {"id": "MUS-G12", "summary": "presign TTL 900s 与过期重取握手未实证（04 §9-13，M1 联调回填，T-MUS-09）"},
-    {"id": "MUS-G13", "summary": "?token= 复用主 access token（04 §9-9 scoped token 服务端建议清单，T-MUS-09）"},
-    {"id": "MUS-G14", "summary": "MUS-23 听歌统计/年报零承载（Could P2 M6，不排期，客户端本地聚合，T-MUS-10）"}
+    {
+      "id": "MUS-G01",
+      "summary": "读路由无 user_id 过滤、共享库/私有库语义未裁（D-MUS-01，T-MUS-11 修正链路，M4 契约基线化终裁）"
+    },
+    {
+      "id": "MUS-G02",
+      "summary": "歌单写路由无属主校验（D-MUS-02，对齐 learn G16 修复范式，P0）"
+    },
+    {
+      "id": "MUS-G03",
+      "summary": "歌单曲目重复入队且无法单条移除（D-MUS-03，唯一索引+入队判重，P0）"
+    },
+    {
+      "id": "MUS-G04",
+      "summary": "歌词端点缺失 planned 1（MUS-15 Must，客户端兜底 LRC，本表 gap 行，T-MUS-02）"
+    },
+    {
+      "id": "MUS-G05",
+      "summary": "歌单曲目读取端点缺失 planned 1（mapper listTracks 已实现未曝露路由，T-MUS-03）"
+    },
+    {
+      "id": "MUS-G06",
+      "summary": "歌单重排序端点缺失 planned 1（现仅 append=max+1，T-MUS-04）"
+    },
+    {
+      "id": "MUS-G07",
+      "summary": "评分端点缺失 planned 1（Track 无 rating 字段，挂 04 #17，T-MUS-05）"
+    },
+    {
+      "id": "MUS-G08",
+      "summary": "标签端点缺失 planned 1（Track 无 tags 字段，挂 04 #17，T-MUS-05）"
+    },
+    {
+      "id": "MUS-G09",
+      "summary": "音质版本/多版本无承载（MUS-05，拟由 stream 扩展参数承载不单列端点，T-MUS-06）"
+    },
+    {
+      "id": "MUS-G10",
+      "summary": "封面 key 无服务端字段、客户端本地派生（挂 04 #17，T-MUS-07）"
+    },
+    {
+      "id": "MUS-G11",
+      "summary": "duration_seconds 扫描不写入、播放时长客户端兜底（T-MUS-08）"
+    },
+    {
+      "id": "MUS-G12",
+      "summary": "presign TTL 900s 与过期重取握手未实证（04 §9-13，M1 联调回填，T-MUS-09）"
+    },
+    {
+      "id": "MUS-G13",
+      "summary": "?token= 复用主 access token（04 §9-9 scoped token 服务端建议清单，T-MUS-09）"
+    },
+    {
+      "id": "MUS-G14",
+      "summary": "MUS-23 听歌统计/年报零承载（Could P2 M6，不排期，客户端本地聚合，T-MUS-10）"
+    }
   ],
   "notes": "绿地声明：music 插件在役路由 14 条（MusicEndpoints.java:47-60 逐条注册实测）为服务端契约事实证据；endpoint_count=15 = 在役 14 + MUS-15 歌词 planned 1（gap 行，04 §4.3 第 15 行删除行，客户端兜底 LRC 内嵌/同目录），与 04 §4.3「music 15 路由」表格口径及门禁 s15_contract_gate.rs music 条目 min_rows=15/envelope=Host/gate=M4 对齐。planned_endpoint_count=5 = 歌词 1（表内 gap 行）+ 歌单曲目读取 1（GET /playlists/{id}/tracks，mapper 已实现未曝露）+ 歌单重排 1（PUT /playlists/{id}/tracks）+ 评分 1（PUT /tracks/{id}/rating）+ 标签 1（POST/DELETE /tracks/{id}/tags），均按 MUS 功能点逐条比对测算：MUS-22 主体端点不计入（浏览面 2 条已在役，详情增强为字段级挂 04 #17，T-MUS-01/T-MUS-11）；MUS-05 音质版本拟由 stream 端点扩展参数承载不单列；MUS-11/13/14/16/25 为客户端侧能力或运行时态无服务端端点需求；MUS-23 Could P2 不进 planned。status 构成 verified 6/diff 8/gap 1；diff_ids 与 status 互斥（diff ⇔ 非空）。功能点编号以 01 卷 §4.3 为纲（MUS-01~25 终态编号），07 卷测试表编号冲突留证见 T-MUS-01。样本 M0 禁网络联调全 null，M1 mockito 回填。"
 }

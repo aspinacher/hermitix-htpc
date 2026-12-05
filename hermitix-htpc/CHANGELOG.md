@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- 契约盘点 SEC-02/03/04/06 源码收敛批（2026-12-05）：music 6/8/1→12/2/1（D-MUS-01 读 5 行+D-MUS-02 三写→verified，Visible mapper+属主校验源码实证；D-MUS-03 裁决不改保留 diff）；book 2/4/0→6/0/0（findByIdVisible/searchVisible+upload searchVisible）；三元组（md/JSON/README）+缺陷清单回填；srv-test 规则 11 前置验证通过（SSH 免信/data/Docker/939G）。五门禁全绿。
 - 质量保证册+原型 README 规则 9 全量逐字重审（2026-12-05，约 560 行；**规则 9 审核队列收官，docs 树无未审节点**）：根因修复 2 处（两门禁脚本 json write_text 补 newline 参数=JSON 翻面 CRLF 根治）；行尾归一 2 处（追溯审计.json、质量门禁.md）；实修 17 处（质量门禁 12=范围/路径×2/场景链 SC 化/规则表补 3 行/补 G6/P5 已终签/研发流程引用标注；二十问 2；自洽单 1；原型 README 1）+审计报告 3 份加时点注记。五门禁全绿。
 - ADR×10 决策记录册规则 9 全量逐字重审（2026-12-05，171 行读完）：实修 5 处（ADR-004 六文件→九文件；ADR-013 ffi 第 11→规划位 13；ADR-005 DomainEvent 三变体→四（+SessionHandedOver=F12）；ADR-013 ADW typo；ADR-001 meta.db 实例表→registry profiles.port+TCP 绑定）。编号账核验无缺件（009/010 预留、012 计划件在域稿）。五门禁全绿。
 - 代码目录与文件布局稿规则 9 全量逐字重审（2026-12-05，212 行读完）：实修 8 处跨 2 文件（M0 骨架 stale→12 成员已交付执行态、crates 树补 learn/ffi=13/files=14、组件 44→45、Ctrl+K 已注册域、对账表 crate 口径、路径大小写、00 book.db 摘要 5 业务→4 业务+6 张实测）。五门禁全绿。
