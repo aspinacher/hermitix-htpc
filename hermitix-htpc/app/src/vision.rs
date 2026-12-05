@@ -35,7 +35,7 @@ use hermitix_vision::albums as vision_albums;
 use hermitix_vision::categories as vision_categories;
 use hermitix_vision::client::VisionClient;
 use hermitix_vision::db;
-use hermitix_vision::{timeline, viewer, SqlitePool};
+use hermitix_vision::{timeline, upload, viewer, SqlitePool};
 
 /// 单页 limit（契约默认 60；值单一事实源在域 timeline::DEFAULT_LIMIT——本常量
 /// 仅作 offset 推进与短路判据的客户端基础设施口径）。
@@ -129,6 +129,7 @@ fn request_label(request: &VisionRequest) -> &'static str {
         VisionRequest::BrowseCategories => "浏览分类",
         VisionRequest::SetFilter { .. } => "筛选",
         VisionRequest::ClearFilter => "清除筛选",
+        VisionRequest::UploadFile { .. } => "上传",
     }
 }
 
@@ -181,6 +182,7 @@ async fn handle_request(
             events.extend(page_events(shared, &client, &pool, false).await);
             events
         }
+        VisionRequest::UploadFile { path } => upload_file(shared, &client, &pool, &path).await,
     }
 }
 
@@ -498,6 +500,41 @@ async fn browse(
         }
         ViewMode::Timeline => Vec::new(),
     }
+}
+
+/// 即时上传（v1：无队列持久化/恢复——UploadSession 队列编排留后续批）：
+/// UploadTask::new（id=UUID、status=queued）→ run_upload（本地预检→流式 raw
+/// POST→终态；控制通道恒 Run）→ 三态事件。UI 侧收到 Done 自行 Refresh。
+async fn upload_file(
+    shared: &BridgeShared,
+    client: &VisionClient,
+    pool: &SqlitePool,
+    path: &str,
+) -> Vec<VisionEvent> {
+    let name = hermitix_ui::vision::upload_name(path);
+    let task = upload::UploadTask::new(std::path::PathBuf::from(path), None);
+    let (_control_tx, control_rx) = tokio::sync::watch::channel(upload::RunnerControl::Run);
+    let mut events = vec![VisionEvent::UploadStarted { name: name.clone() }];
+    let outcome = upload::run_upload(client, pool, &task, &control_rx, |_progress| {}).await;
+    match outcome {
+        upload::UploadOutcome::Done(photo) => events.push(VisionEvent::UploadDone {
+            name,
+            photo_id: photo.id,
+        }),
+        upload::UploadOutcome::Failed(message) => {
+            events.push(VisionEvent::UploadFailed { name, message })
+        }
+        upload::UploadOutcome::Canceled => events.push(VisionEvent::UploadFailed {
+            name,
+            message: "上传已取消".to_string(),
+        }),
+        upload::UploadOutcome::Paused => events.push(VisionEvent::UploadFailed {
+            name,
+            message: "上传被暂停（v1 无暂停入口，异常态显式失败）".to_string(),
+        }),
+    }
+    let _ = shared;
+    events
 }
 
 fn failed(request: &str, message: &str) -> VisionEvent {

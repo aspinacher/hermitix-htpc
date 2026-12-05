@@ -442,6 +442,20 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 crate::vision::ViewMode::Timeline,
                 "新一页（无筛选刷新）应回时间线态"
             );
+            // 上传态三态（FileDialog 选路本身需真机交互，冒烟只驱动态机与文案）：
+            // 开始 → 态行可见且报「上传中」；失败 → 文案带原因禁静默。
+            vision.inject_upload_started("a.jpg");
+            assert!(
+                vision.upload_status_text().contains("上传中：a.jpg"),
+                "上传态行应报进行中：{}",
+                vision.upload_status_text()
+            );
+            vision.inject_upload_failed("a.jpg", "体积超过 50MB 上限");
+            assert!(
+                vision.upload_status_text().contains("上传失败：a.jpg — 体积超过 50MB 上限"),
+                "上传失败必须带原因可见：{}",
+                vision.upload_status_text()
+            );
         }
         // 新布局导航收口：侧栏与快捷入口共用 win.navigate，action 必须可达。
         gtk4::gio::prelude::ActionGroupExt::activate_action(

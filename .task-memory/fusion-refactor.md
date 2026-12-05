@@ -620,3 +620,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **红绿三处**：and_then 异步闭包 → cold+match 显式重写；thumb 循环 events 反提 E0502 → items.zip(keys) 平行表；wire 8 参超臂展 → BrowseButtons 成束（+测试 helper 去参）。
 - **门禁**：fmt clean/clippy 0/workspace 1066-0（vision 7 测）/xtask 40-40/conflicts 11-11/docs PASS/冒烟 smoke-ok（图片断言链十五条）。
 - **剩项**：图片域写侧 UI（上传/相册增删/打标/回收站/幻灯片）+ 浏览计数回写 DDL；音乐域/游戏域 UI（下一域 UI 候选=音乐域）；W4+/AppInstaller 签名/COM-12/真机回归。
+
+
+## 图片域写侧首批：上传入口（2026-12-05，commit 待回填；图片域 UI 第三批）
+
+- **定位**：承接管理批（0030a09）落地写侧第一批——上传；队列 UI/相册增删/打标/回收站/幻灯片留后续批。
+- **交付**（3 文件 +215 行）：ui/vision.rs（上传按钮+态行+FileDialog open_future+三态事件+2 纯函数测+4 冒烟钩子）；app/vision.rs（upload_file=UploadTask::new→watch 恒 Run→run_upload→三态事件，UI 收 Done 自行 Refresh）；vision/src/upload.rs（**域层 Send 化**：control.borrow() 守卫经 match 延寿跨 await → 未来非 Send、app 桥 tokio::spawn 编译红 → 先取值再匹配，语义不变）。
+- **口径**：v1 即时上传无队列（UploadTask 内存态，进程终止即失；UploadSession 持久化/断点/暂停取消编排后续批）；FileDialog 取消族（DialogError::Cancelled/Dismissed）不算失败不进态行；Done 回刷由 UI 发起（桥不代刷，与媒体桥同构）。
+- **踩坑留存**：①watch::Receiver borrow 跨 await → 非 Send——域函数要被 spawn 消费必须先过 Send 关；②match 臂/import/helper 三处增补红（编译级即时闭环）；③upload_name 平台语义三订正：尾斜杠 Windows=目录名（pics）、纯空白→未命名、空串兜底——测试断言禁写死 POSIX 预期。
+- **门禁**：fmt clean/clippy 0/workspace 1068-0（vision 9 测）/xtask 40-40/conflicts 11-11/docs PASS/冒烟 smoke-ok（图片断言链十七条）。
+- **剩项**：上传队列 UI（进度/重试/取消）+相册增删/打标/回收站/幻灯片；音乐域/游戏域 UI（下一域 UI 候选=音乐域）；W4+/AppInstaller 签名/COM-12/真机回归。

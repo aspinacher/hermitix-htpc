@@ -73,6 +73,8 @@ pub enum VisionRequest {
     },
     /// 清除筛选 → 回全量时间线。
     ClearFilter,
+    /// 上传单文件（FileDialog 选出的本机路径；上传域函数归 app 桥）。
+    UploadFile { path: String },
 }
 
 /// 图片域事件（app 桥 → UI 回合）。
@@ -97,6 +99,12 @@ pub enum VisionEvent {
     },
     /// 筛选已清除（恢复全量）。
     FilterCleared,
+    /// 上传开始（人读文件名）。
+    UploadStarted { name: String },
+    /// 上传成功（服务端 Photo 实体已建；UI 自动回刷时间线）。
+    UploadDone { name: String, photo_id: String },
+    /// 上传失败（本地预检/IO/服务端终态；文案供 UI 直接展示）。
+    UploadFailed { name: String, message: String },
     /// 相册清单就绪（行投影：名称 + 照片数；计数缺失=None 不编造）。
     AlbumsLoaded { rows: Vec<BrowseRow> },
     /// 分类清单就绪（同上）。
@@ -240,6 +248,24 @@ pub fn category_line(row: &BrowseRow) -> String {
     album_line(row)
 }
 
+/// 上传态人行（「上传中：x」/「已上传：x」/「上传失败：x — 原因」）。
+pub fn upload_status(name: &str, outcome: Option<Result<(), &str>>) -> String {
+    match outcome {
+        None => format!("上传中：{name}"),
+        Some(Ok(())) => format!("已上传：{name}"),
+        Some(Err(message)) => format!("上传失败：{name} — {message}"),
+    }
+}
+
+/// 路径 → 人读文件名（取末段；空路径=「未命名文件」——禁编造名字）。
+pub fn upload_name(path: &str) -> String {
+    std::path::Path::new(path)
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| "未命名文件".to_string())
+}
+
 /// 浏览空态文案（相册/分类两态共用人读区分）。
 pub fn browse_empty_text(mode: ViewMode) -> String {
     match mode {
@@ -281,6 +307,9 @@ pub struct VisionPage {
     pub(crate) count_label: gtk4::Label,
     pub(crate) hint: gtk4::Label,
     pub(crate) more_button: gtk4::Button,
+    /// 上传按钮 + 上传态行（ FileDialog 选路 → 桥上传；态行常驻工具区）。
+    pub(crate) upload_button: gtk4::Button,
+    pub(crate) upload_status: gtk4::Label,
     /// 浏览列表（相册/分类模式可见；行点击=按该维度筛选）。
     pub(crate) browse_list: gtk4::ListBox,
     /// 浏览标题行（「相册」/「分类」+空态）。
@@ -324,14 +353,22 @@ impl VisionPage {
         albums_button.add_css_class("hermitix-btn-ghost");
         let categories_button = gtk4::Button::with_label("分类");
         categories_button.add_css_class("hermitix-btn-ghost");
+        let upload_button = gtk4::Button::with_label("上传");
+        upload_button.add_css_class("hermitix-btn");
         tools.append(&albums_button);
         tools.append(&categories_button);
+        tools.append(&upload_button);
         let count_label = gtk4::Label::new(Some(&empty_text()));
         count_label.set_halign(gtk4::Align::Start);
         count_label.add_css_class("hermitix-caption");
         count_label.set_hexpand(true);
         tools.append(&refresh_button);
         tools.append(&count_label);
+        let upload_status = gtk4::Label::new(None);
+        upload_status.set_halign(gtk4::Align::Start);
+        upload_status.add_css_class("hermitix-caption");
+        upload_status.set_visible(false);
+        tools.append(&upload_status);
         let grid = gtk4::FlowBox::new();
         grid.set_max_children_per_line(4);
         grid.set_min_children_per_line(2);
@@ -395,6 +432,8 @@ impl VisionPage {
             count_label: count_label.clone(),
             hint: hint.clone(),
             more_button: more_button.clone(),
+            upload_button: upload_button.clone(),
+            upload_status: upload_status.clone(),
             browse_list: browse_list.clone(),
             browse_title: browse_title.clone(),
             albums_button: albums_button.clone(),
@@ -455,6 +494,43 @@ impl VisionPage {
         let filter_clear = browse.filter_clear.clone();
         filter_clear.connect_clicked(move |_| {
             for_clear.request(VisionRequest::ClearFilter);
+        });
+        // 上传入口：FileDialog（GTK 4.10+ 非 deprecated 文件选择；异步 future）
+        // 选路 → UploadFile 请求。OS 级选择器不可省（应用内无自造文件树）。
+        let for_upload = self.clone();
+        let page_root = self.page.clone();
+        self.upload_button.connect_clicked(move |_| {
+            let dialog = gtk4::FileDialog::new();
+            dialog.set_title("选择要上传的图片");
+            dialog.set_modal(true);
+            let page_for_pick = for_upload.clone();
+            let page_root_for_pick = page_root.clone();
+            // 父窗=运行时 toplevel（壳层 ApplicationWindow；root() 挂树后才非空）。
+            let parent = page_root_for_pick.root().and_downcast::<gtk4::Window>();
+            gtk4::glib::spawn_future_local(async move {
+                match dialog.open_future(parent.as_ref()).await {
+                    Ok(file) => {
+                        if let Some(path) = file.path() {
+                            page_for_pick.request(VisionRequest::UploadFile {
+                                path: path.to_string_lossy().to_string(),
+                            });
+                        }
+                    }
+                    Err(error) => {
+                        // 用户取消=Error::is_cancelled()？GTK 落 GLibError 取消族；
+                        // 一律按「未选择」处理，不进态行噪音。
+                        // 取消/关闭（GTK DialogError 取消族）= 未选择，不进态行噪音。
+                        let dismissed = error.matches(gtk4::DialogError::Cancelled)
+                            || error.matches(gtk4::DialogError::Dismissed);
+                        if !dismissed {
+                            page_for_pick
+                                .upload_status
+                                .set_text(&format!("选择文件失败：{error}"));
+                            page_for_pick.upload_status.set_visible(true);
+                        }
+                    }
+                }
+            });
         });
         // 磁贴点击：child-activated 带 flowbox child → 序号解析 id。
         let page_for_tile = self.clone();
@@ -553,6 +629,22 @@ impl VisionPage {
             }
             VisionEvent::CategoriesLoaded { rows } => {
                 self.show_browse(ViewMode::Categories, rows);
+            }
+            VisionEvent::UploadStarted { name } => {
+                self.upload_status.set_text(&upload_status(&name, None));
+                self.upload_status.set_visible(true);
+            }
+            VisionEvent::UploadDone { name, photo_id } => {
+                let _ = photo_id;
+                self.upload_status
+                    .set_text(&upload_status(&name, Some(Ok(()))));
+                // 上传成功后自动回刷时间线（新照片即刻可见；桥侧回一页）。
+                self.request(VisionRequest::Refresh);
+            }
+            VisionEvent::UploadFailed { name, message } => {
+                self.upload_status
+                    .set_text(&upload_status(&name, Some(Err(&message))));
+                self.upload_status.set_visible(true);
             }
             VisionEvent::DetailReady { detail } => {
                 self.viewer_detail.set_text(&detail_line(&detail));
@@ -735,6 +827,31 @@ impl VisionPage {
                 label: label.clone(),
             });
         }
+    }
+
+    /// 冒烟注入：上传态三态。
+    pub fn inject_upload_started(&self, name: &str) {
+        self.apply_event(VisionEvent::UploadStarted {
+            name: name.to_string(),
+        });
+    }
+
+    pub fn inject_upload_done(&self, name: &str, photo_id: &str) {
+        self.apply_event(VisionEvent::UploadDone {
+            name: name.to_string(),
+            photo_id: photo_id.to_string(),
+        });
+    }
+
+    pub fn inject_upload_failed(&self, name: &str, message: &str) {
+        self.apply_event(VisionEvent::UploadFailed {
+            name: name.to_string(),
+            message: message.to_string(),
+        });
+    }
+
+    pub fn upload_status_text(&self) -> String {
+        self.upload_status.text().to_string()
     }
 
     /// 冒烟驱动：模式按钮（相册/分类）。
@@ -958,6 +1075,31 @@ mod tests {
         assert!(browse_empty_text(ViewMode::Albums).contains("暂无相册"));
         assert!(browse_empty_text(ViewMode::Categories).contains("暂无分类"));
         assert_eq!(browse_empty_text(ViewMode::Timeline), empty_text());
+    }
+
+    #[test]
+    fn upload_status_covers_three_states() {
+        assert_eq!(upload_status("a.jpg", None), "上传中：a.jpg");
+        assert_eq!(upload_status("a.jpg", Some(Ok(()))), "已上传：a.jpg");
+        assert_eq!(
+            upload_status("a.jpg", Some(Err("体积超限"))),
+            "上传失败：a.jpg — 体积超限"
+        );
+    }
+
+    #[test]
+    fn upload_name_takes_last_segment() {
+        assert_eq!(upload_name("D:/pics/a.jpg"), "a.jpg");
+        assert_eq!(
+            upload_name("D:/pics/"),
+            "pics",
+            "尾斜杠路径在 Windows Path 语义下末段=目录名（与 POSIX 不同）——按平台事实断言"
+        );
+        assert_eq!(
+            upload_name("  "),
+            "未命名文件",
+            "纯空白末段按未命名处理（禁把空白当文件名）"
+        );
     }
 
     #[test]

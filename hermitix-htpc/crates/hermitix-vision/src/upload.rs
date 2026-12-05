@@ -341,9 +341,12 @@ pub async fn run_upload(
     // （net `RawProgress` 同款范式；锁内仅做 UI 通知，禁阻塞）。
     let progress_hook = std::sync::Arc::new(std::sync::Mutex::new(on_progress));
     loop {
-        match *control.borrow() {
+        // 先取值再匹配：borrow 守卫经 match 临时延寿会跨 await，令本 future
+        // 非 Send（app 桥 tokio::spawn 编译红）——Copy 枚举取值即收。
+        let mode = *control.borrow();
+        match mode {
             RunnerControl::Pause => {
-                // 暂停=取消在途+保留 queued（失败重试的睡眠中途被暂停：迁回 queued）。
+                // 暂停=取消在途+保留 queued（失败重试的睡眠中被暂停：迁回 queued）。
                 if in_flight {
                     let _ = uploads::transition_upload(
                         pool,
@@ -363,7 +366,6 @@ pub async fn run_upload(
             }
             RunnerControl::Run => {}
         }
-
         attempt += 1;
         // 体积/扩展名本地先行预检（size_hint 取自 metadata，省 50MB 白读；
         // 空文件在 metadata 可得时即本地拒，服务端 422 同语义）。
