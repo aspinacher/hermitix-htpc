@@ -562,7 +562,7 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **剩项**：真机按键路径回归（冒烟已跨进程等价覆盖）；W4+ rusqlite 重写批；GTK app 层后置交付其余剩项不变。Q1 三批（成员列表/切换/域记录）至此全部收官。
 
 
-## hermitix-ui 逐文件审计开局（2026-12-05，「逐项打磨」指令链第 15 轮；D-UI-01 修复，全域审计进行中）
+## hermitix-ui 逐文件审计开局（2026-12-05，commit b25d599；「逐项打磨」指令链第 15 轮；D-UI-01 修复，全域审计进行中）
 
 - **定位**：13 成员中最后未逐文件精读的大面=hermitix-ui（16 文件 10861 行；此前仅被功能批次触碰）。本轮完成全域通读+缺陷模式机扫，修复命中缺陷 1 项，余下装配层局部登记续读。
 - **D-UI-01（媒体键会话 Drop 竞态，已修）**：media_key.rs `win::MediaKeySession::start` spawn 消息泵线程后立即返回，线程内 `GetCurrentThreadId→tid.store` 与主线程零同步——connect_unmap 的 Drop 若早于注册完成（tid 读 0）→ 跳过 PostThreadMessageW(WM_QUIT) 后无条件 join → 线程阻塞 GetMessageW → **主线程 join 永久挂起**（阅读器窗隐藏/关闭路径）。修法=登记握手（std::sync::mpsc::sync_channel：线程存 tid 后回传、start 返回前必收；spawn 成功则闭包无提前返回路径、recv 必完成；发送端已崩=线程已死、join 立即返回，不引入新挂死面）；Drop 的 tid==0 兜底降为病态防御并注释语义。选型理由：给 join 加超时会把挂起转成泄漏线程（钩子仍装/CTX 仍占），握手从构造上消除窗口。
