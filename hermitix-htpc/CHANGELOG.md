@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- M6-d 音乐域歌单批施工收官（2026-12-06，L1~L4 一笔过，5f3048f）：hermitix-ui/src/music.rs +382（PlaylistItem DTO、MusicRequest 6 变体、MusicEvent 3 变体、MusicView 2 变体、歌单工具行四钮、render_playlist_rows、写后自动回载、六冒烟钩子、7 条纯函数单测）；app/src/music.rs +125（6 分支编排；歌单曲目=list_playlist_tracks 本地源+get_track_visible 补齐他人镜像跳过；四写=域函数 outbox 同事务）。六条红线：D-MUS-03 容纳/planned 本地源/桥禁直连/DTO 不泄属主/未登录显式失败/app 零业务逻辑。Rust 六门禁全绿（test 1043 passed 0 failed）+五门禁全绿（148/107）。
+- app 音乐/图片桥逐文件审计+M6-d 派工立项（2026-12-06，0c000d5）：music.rs 299 行与 vision.rs 589 行逐字审完（净零缺陷零改动；R5 红线适用范围=app/src/main.rs 入口文件非整 crate；app/src 全 11 件审毕）；M6-d 派工要点立项（域层 14 函数已交付、app/UI 零歌单接线=施工面）。
+- 用户文档四卷规则 9 自审完成（2026-12-06，107e4a5，315 行逐字）：实修 6 处（卷三/卷四 20+ 行表格前导空格归一、跨域首页页叠字、彻底清除路径 soften、F12/F10 键位断言如实弱化、Ken Burns 中文化、双空格清理）；表格完整性机校 0 问题+五门禁全绿。
+- 用户文档卷二三四卷首产（2026-12-06，2e4192a，B4 册件四卷全部交付）：卷二日常使用按域 105 行、卷三家长治理 63 行、卷四排障与恢复 59 行；四要素齐、数值与方案卷对表无虚假承诺（D-VIS-01/D-MUS-03/ADR-008 如实降级话术）。
+- 用户文档卷一内容首产（2026-12-06，6772b8c，B4 册件开工）：01-安装与首次配置.md 88 行；立项说明状态更新为内容产出进行中、排期与 06「standard 发布前完稿」对齐。
+- 404/403 属主失败码口径盘点与统一建议（2026-12-06，0f90d19，源码实证待终裁）：九插件检索实证两派（404 派=music/book/learn/auth 会话；403 派=vision 十处+auth 角色权限；lobby sync 无分歧；file-plugin 实证未建）；缺陷清单新增 §5 口径盘点+三案建议（A 统一 404 推荐/B 双轨/C 仅文档明确）+影响面备忘。
+- B2b 战略层加深批（2026-12-06，c9e0f90，承「继续」指令）：九域说明补齐——通用基础补 §5 全局上下文映射关系图+§6 壳级 DomainEvent 四变体表；八业务域各补 §5 领域事件清单；顺手订正通用基础 6→9 SQLite 与音乐域表格前导空格。
+- 代码线回归修复（2026-12-06，f6777a9）：cargo fetch 重建 offline 注册表缓存（chrono 回笼，doctor/clippy 转绿）；s15_contract_gate.rs 旧 docs 路径断裂修复（交付方案/领域细分→需求文档/领域细分）+ 全代码树 23 文件 29 处 stale 路径注释改写；fmt/s15-gate/full test 复跑全绿，Rust 六门禁整链恢复（跨线教训：docs 目录重构批须双线门禁都跑）。
+- 补钉（2026-12-06，05e1d81）：契约盘点 SEC 收敛批交接文档 R-ref 违例修复（红线 6 第八次同型）+ srv-test 失联登记（root@10.110.120.10 不可达：ICMP 100% loss、SSH timeout）。
+- 目标终局登记笔（2026-12-05，e9969cd）：重构工作计划内 B1~B4 全部收官（goal-240ded94 完成判定）；终局证据=五门禁全绿+Rust 六门禁恢复+规则 9 约 9500 行+SEC 源码收敛+git 1040 笔与 gitee 0/0。
 - 契约盘点 SEC-02/03/04/06 源码收敛批（2026-12-05）：music 6/8/1→12/2/1（D-MUS-01 读 5 行+D-MUS-02 三写→verified，Visible mapper+属主校验源码实证；D-MUS-03 裁决不改保留 diff）；book 2/4/0→6/0/0（findByIdVisible/searchVisible+upload searchVisible）；三元组（md/JSON/README）+缺陷清单回填；srv-test 规则 11 前置验证通过（SSH 免信/data/Docker/939G）。五门禁全绿。
 - 质量保证册+原型 README 规则 9 全量逐字重审（2026-12-05，约 560 行；**规则 9 审核队列收官，docs 树无未审节点**）：根因修复 2 处（两门禁脚本 json write_text 补 newline 参数=JSON 翻面 CRLF 根治）；行尾归一 2 处（追溯审计.json、质量门禁.md）；实修 17 处（质量门禁 12=范围/路径×2/场景链 SC 化/规则表补 3 行/补 G6/P5 已终签/研发流程引用标注；二十问 2；自洽单 1；原型 README 1）+审计报告 3 份加时点注记。五门禁全绿。
 - ADR×10 决策记录册规则 9 全量逐字重审（2026-12-05，171 行读完）：实修 5 处（ADR-004 六文件→九文件；ADR-013 ffi 第 11→规划位 13；ADR-005 DomainEvent 三变体→四（+SessionHandedOver=F12）；ADR-013 ADW typo；ADR-001 meta.db 实例表→registry profiles.port+TCP 绑定）。编号账核验无缺件（009/010 预留、012 计划件在域稿）。五门禁全绿。
