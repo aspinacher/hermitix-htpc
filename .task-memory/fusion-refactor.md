@@ -788,3 +788,12 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 根因：交接文档爱用**简写/枚举**罗列文件位置，而 R-ref 把任何「.md+斜杠」token 一律按链接解析——简写=必红。
 - 规则化（写入 08 §7 红线 6 的同族执行层）：交接/状态块/CHANGELOG 等回写类文本罗列文件时，**只用两种形式**：①完整可解析路径（如 需求文档/领域细分/音乐领域/契约盘点.md）；②纯文件名不带任何斜杠（如 契约盘点.md）。禁花括号枚举、禁相对简写、禁省目录前缀。
 - 自查法：写完任何含路径的回写文本，grep 一遍「\.md」token 逐个过 R-ref 三候选解析，再跑门禁。
+
+## 04 卷汇编期修正核验与漏项订正（2026-12-05，契约权威卷收敛）
+
+- **背景**：各域契约盘点 T-VIS-01/T-MUS-11/T-BOO-07/D-LOBBY-07/D-MEDIA-02 均留「04 卷汇编期回填」待办；本轮逐条对 04 卷实证核验。
+- **已核验为已回填（无动作）**：vision 45 路由口径（04 §4.2 标题/§8 计数链）、vision 八处字段级订正（04:246/252/257/259/260）、music 15 路由+lyrics 删除行（04:287）、book 6 路由+raw body（04:296/305/310）、media history limit 双轨（04:237）、§9 #17/#18 编号链（04:539/540）。
+- **本批实修 2 项漏项**：①04 §2.5 头表/§4.1 media 行/§9-16 三处「multipart」旧稿未清——按服务端源码实证（MediaEndpoints.java:214-220 readJson、:249-272 request().body() 裸字节、无 multipart 分支）订正为「三者均非 multipart」（§9-16 原「仅 media 为 multipart」系误载）；②04 §4.5 lobby steam 行错误码 502→500（SteamProxyService 抛 IllegalArgumentException→宿主 NettyHttpServer 转 500，原 502 EXTERNAL 系旧稿臆测，D-LOBBY-07 早有实证但 04 未跟）。
+- **新增注记**：04 §4.4 读路径属主缺口注记段——BOO-G01/G02 已由 SEC-04/06 修复（5965d40），status 三态收敛以后端重测批为准（同 music/book 收敛笔待办），04 按「修复已发生、盘点待收敛」双事实登记。
+- **T-* 回填标记闭环 5 条**（vision T-VIS-01/music T-MUS-11/book T-BOO-07/lobby D-LOBBY-07/media D-MEDIA-02），均带 04 行号证据。
+- **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。
