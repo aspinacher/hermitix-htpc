@@ -82,6 +82,28 @@ STRUCT_REQ = {
     ],
 }
 
+# ---------- 文档体系重构 B2 增补（08 §6 门禁扩列） ----------
+# R-srs：01 需求卷必须具备 GB/T 9385 SRS 规格头要素关键词（国标册件准入）。
+SRS_REQ = {
+    "docs/交付方案/需求功能/01-需求与功能点详设.md": [
+        "SRS 规格头", "范围", "引用文件", "术语与缩略语", "总体描述", "功能需求",
+        "性能需求", "接口需求", "数据需求", "软件属性", "验收环境", "需求追溯矩阵",
+    ],
+}
+# R-ddd：各域说明必须具备 DDD 战略层三件关键词（限界上下文/上下文映射/通用语言）。
+DDD_REQ = [
+    "docs/交付方案/领域细分/通用基础/说明.md",
+    "docs/交付方案/领域细分/视频领域/说明.md",
+    "docs/交付方案/领域细分/图片领域/说明.md",
+    "docs/交付方案/领域细分/音乐领域/说明.md",
+    "docs/交付方案/领域细分/书籍领域/说明.md",
+    "docs/交付方案/领域细分/游戏领域/说明.md",
+    "docs/交付方案/领域细分/办公领域/说明.md",
+    "docs/交付方案/领域细分/学习领域/说明.md",
+    "docs/交付方案/领域细分/文件管理/说明.md",
+]
+DDD_KEYWORDS = ["限界上下文", "上下文映射", "通用语言"]
+
 # 规划中尚不存在的产物（任务卡产出物），R-ref 白名单
 PLANNED = {"/README.md", "README.md", "docs/发布流程/检查清单.md",
            ".task-memory/phaseN/ops-weekly.md", ".task-memory/phase3/acceptance/defects.md",
@@ -228,6 +250,28 @@ for _dp, _dirs, _files in os.walk(DOCS):
             continue
         if not (len(_d) == 4 and all("\u4e00" <= c <= "\u9fff" for c in _d)):
             add("R-dir", _rel, "目录名非四字中文（用户 2026-11-25 硬规则）: " + _d)
+
+# ---------- R-srs ----------
+for _doc, _keys in SRS_REQ.items():
+    _fp = ROOT / _doc
+    if not _fp.exists():
+        add("R-srs", _doc, "文档不存在")
+        continue
+    _txt = _fp.read_text(encoding="utf-8", errors="ignore")
+    for _k in _keys:
+        if _k not in _txt:
+            add("R-srs", _doc, "缺 SRS 要素关键词: " + _k)
+
+# ---------- R-ddd ----------
+for _doc in DDD_REQ:
+    _fp = ROOT / _doc
+    if not _fp.exists():
+        add("R-ddd", _doc, "域说明不存在（DDD 战略层载体）")
+        continue
+    _txt = _fp.read_text(encoding="utf-8", errors="ignore")
+    for _k in DDD_KEYWORDS:
+        if _k not in _txt:
+            add("R-ddd", _doc, "缺 DDD 战略层关键词: " + _k)
 
 report = {
     "total_docs": len(MD_FILES),

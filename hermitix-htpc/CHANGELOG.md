@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- 文档体系重构 B2（2026-12-05，全量）：01 卷增 GB/T 9385 SRS 规格头要素映射（§0）；九域说明补 DDD 战略层（限界上下文图/上下文映射/通用语言表/战术层摘要；办公/学习/文件管理新建说明）；check_docs 扩列 R-srs/R-ddd 两规则（负测实证生效）；双门禁 PASS 119/107。
 - 文档体系重构 B1（2026-12-05，用户指令）：08-文档体系与编制规范立档（国标 GB/T 8567 册件骨架×GB/T 9385 SRS×DDD 领域层；册件映射表+G1~G8+B1~B4 批次+门禁扩列计划）+ README 规模口径订正（115 篇机校口径）与交接记录运行史声明。
 - 音乐域第二批 UI（2026-12-05）：艺人→专辑→曲目两级 drill 浏览（面包屑路径 + 行点击下钻 + 专辑曲目复用曲目列表）；域 browse_artists/browse_albums/browse_album_tracks 本地优先读口。
 - 音乐域首批 UI（2026-12-05）：曲库检索（镜像刷新+本地读）+ 收藏开关（本地累积先行）；播放后端未接线=UI 恒显态行、零播放请求（域 AudioOutput 仅测试替身）；music 域补 connect_with_tokens/connect_file/SqlitePool 再导出。
