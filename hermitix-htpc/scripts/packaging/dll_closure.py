@@ -148,13 +148,22 @@ def is_api_set(name):
     return low.startswith("api-ms-win-") or low.startswith("ext-ms-win-")
 
 
+def norm_dir(path):
+    """归一化目录判据（normcase+abspath）：与 found 路径的比较必须同侧同形——
+    原始 os.path.join 产物可能是混合分隔符（SystemRoot 形变时得混合路径），
+    而 abspath(found) 恒归一为反斜杠；两侧不同形即把
+    系统 DLL 误判为非系统 → System32 全家捆进装机目录（D-PKG-01 实证：嵌套
+    bash 调用下 SystemRoot 形变，105 个 DLL/91.7MB 过捆）。"""
+    return os.path.normcase(os.path.abspath(path))
+
+
 def system_dirs():
     sysroot = os.environ.get(SYSTEM_ROOT_ENV, r"C:\Windows")
     dirs = [os.path.join(sysroot, "System32")]
     wow = os.path.join(sysroot, "SysWOW64")
     if os.path.isdir(wow):
         dirs.append(wow)
-    return [d.lower() for d in dirs]
+    return [norm_dir(d) for d in dirs]
 
 
 def search_dirs(exe_dir):
@@ -230,7 +239,7 @@ def main(argv):
             continue
         if is_api_set(key):
             continue  # API 集：OS 常驻，不捆不递归（禁捆桩 DLL 遮蔽系统 API 集）
-        if os.path.dirname(os.path.abspath(found)).lower() in sysdirs:
+        if norm_dir(os.path.dirname(found)) in sysdirs:
             continue  # 系统 DLL：不捆、不递归
         try:
             names = parse_imports(found)
@@ -245,8 +254,7 @@ def main(argv):
     for k, v in resolved.items():
         if v is None:
             continue
-        d = os.path.dirname(os.path.abspath(v)).lower()
-        if d in sysdirs:
+        if norm_dir(os.path.dirname(v)) in sysdirs:
             continue
         if not k.endswith(".dll"):  # exe 自身不入捆绑集
             continue

@@ -11,19 +11,25 @@
 # DLL 体积 35.6MB + exe 7.0MB（装机目录 ≈42.7MB，minimal 55MB 上限留 12MB 余量）。
 # 2026-12-04 补登 zlib1.dll（ldd 单层解析曾漏掉：它解析自 /mingw64/bin，
 # 递归闭包里在场且装机必备）。
-# 标准/完整渠道上限沿用 docs §PQ6 推定值待各自 M2/M4 校准。
+# 2026-12-05 三渠道实测校准（MSYS2 ucrt64 运行时；D-PKG-01/02 批）：
+#   minimal  exe 1.6MB + 闭包 44.9MB → 装机 46.5MB，MSI 15.7MB
+#   standard exe 6.4MB + 闭包 44.9MB → 装机 51.3MB，MSI 17.8MB
+#   full     exe 7.0MB + 闭包 44.9MB → 装机 51.9MB，MSI 18.0MB
+# 上限策略=实测 ×1.15（装机）/ ×1.25（MSI）向上取整到 5MB/1MB 粒度——红线留
+# 15~25% 回归余量（locale/资源增长）又不放松到放任过捆；实测链=rehearse-size-gate.sh
+# 彩排（冒烟→PE 闭包→staging→WiX MSI→本门禁）。
 
 [channels.minimal]
 install_dir_mb = 55
-msi_mb = 30
+msi_mb = 20
 
 [channels.standard]
 install_dir_mb = 60
-msi_mb = 28
+msi_mb = 23
 
 [channels.full]
-install_dir_mb = 70
-msi_mb = 33
+install_dir_mb = 60
+msi_mb = 23
 
 # 装机基座文件（非 DLL 载荷白名单：这些 + share 白名单 + DLL 清单=全部合法文件）。
 payload_files = ["hermitix-app.exe", "LICENSE", "config.example.toml"]
@@ -37,130 +43,251 @@ share_whitelist = [
     "share/locale",
 ]
 
-# DLL 全枚举：origin=bundled→装机必备（缺失即红）；origin=system→禁入装机
-# 目录（装进即红，装机自带）；origin=optional→可缺失不禁装。
+# DLL 全枚举（装机缺失即红；system 禁入装机目录）。数据源 = 脚本实测闭包。
+# 目录（装机即装，装机自带）；origin=optional→可缺失不禁装。
+# 2026-12-05 校准：运行时由 gvsbuild GTK（旧清单命名）迁移至 MSYS2 ucrt64 GTK
+# （lib 前缀 mingw 命名，且 libgtk-4-1.dll 静态链入 GStreamer 媒体栈），闭包实测
+# 61 DLL/44.9MB——清单按 scripts/packaging/dll_closure.py 的当前真实闭包重录，
+# 命名与旧机 gvsbuild 清单不同构属环境迁移而非清单失守（D-PKG-02）。
+
 [[dlls]]
-name = "adwaita-1-0.dll"
+name = "libadwaita-1-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "cairo-2.dll"
+name = "libbrotlicommon.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "cairo-gobject-2.dll"
+name = "libbrotlidec.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "cairo-script-interpreter-2.dll"
+name = "libbz2-1.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "epoxy-0.dll"
+name = "libcairo-2.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "ffi-8.dll"
+name = "libcairo-gobject-2.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "fontconfig-1.dll"
+name = "libcairo-script-interpreter-2.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "freetype-6.dll"
+name = "libdatrie-1.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "fribidi-0.dll"
+name = "libdeflate.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "gdk_pixbuf-2.0-0.dll"
+name = "libepoxy-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "gio-2.0-0.dll"
+name = "libexpat-1.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "glib-2.0-0.dll"
+name = "libffi-8.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "gmodule-2.0-0.dll"
+name = "libfontconfig-1.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "gobject-2.0-0.dll"
+name = "libfreetype-6.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "graphene-1.0-0.dll"
+name = "libfribidi-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "gtk-4-1.dll"
+name = "libgcc_s_seh-1.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "harfbuzz.dll"
+name = "libgdk_pixbuf-2.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "harfbuzz-subset.dll"
+name = "libgio-2.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "iconv.dll"
+name = "libglib-2.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "intl.dll"
+name = "libgmodule-2.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "jpeg62.dll"
+name = "libgobject-2.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "libexpat.dll"
+name = "libgraphene-1.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "libpng16.dll"
+name = "libgraphite2.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "ministream-1.dll"
+name = "libgstallocators-1.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "pango-1.0-0.dll"
+name = "libgstaudio-1.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "pangocairo-1.0-0.dll"
+name = "libgstbase-1.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "pangoft2-1.0-0.dll"
+name = "libgstd3d12-1.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "pangowin32-1.0-0.dll"
+name = "libgstd3dshader-1.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "pcre2-8-0.dll"
+name = "libgstgl-1.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "pixman-1-0.dll"
+name = "libgstpbutils-1.0-0.dll"
 origin = "bundled"
 
 [[dlls]]
-name = "tiff.dll"
+name = "libgstplay-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libgstreamer-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libgsttag-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libgstvideo-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libgtk-4-1.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libharfbuzz-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libharfbuzz-subset-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libiconv-2.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libintl-8.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libjbig-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libjpeg-8.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "liblerc.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "liblzma-5.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "liblzo2-2.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "liborc-0.4-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libpango-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libpangocairo-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libpangoft2-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libpangowin32-1.0-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libpcre2-8-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libpixman-1-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libpng16-16.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libsharpyuv-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libstdc++-6.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libthai-0.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libtiff-6.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libwebp-7.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libwinpthread-1.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libz-1.dll"
+origin = "bundled"
+
+[[dlls]]
+name = "libzstd.dll"
 origin = "bundled"
 
 [[dlls]]

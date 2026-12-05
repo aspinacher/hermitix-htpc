@@ -589,3 +589,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **本批零代码改动**（git 实证工作区无 .rs 变更）；既有防护与分类学判据一致：锁毒 unwrap 临界区无 await（core/media_key 先例）、多锁固定序无第二获取点（无死锁面）、Instant 时间源（轮询判据非持久时钟）。
 - **指令链地位**：net/lobby/core/media/vision/learn/music/book/xtask/app/scripts-CI/server/ui/app 十六个实体全部逐文件审计收官；功能缺陷族（D11~D45 + D-RT 系 + D-UI-01/02）在前序批次全部修复配回归。
 - **剩项队列（非审计类）**：size-gate standard/full 上限实测校准；W4+ rusqlite 重写批（最大工程项）；AppInstaller 更新链/MSI 签名；Q9 COM-12 强制执行；learn 真实 MySQL 端点级回归；真机回归队列。
+
+
+## size-gate 三渠道实测校准 + D-PKG-01/02（2026-12-05，REL-1 剩项收官）
+
+- **D-PKG-01（dll_closure.py 系统目录判据缺陷，已修）**：system_dirs() 原始 join 产物参与比较、found 侧 abspath 归一——SystemRoot 形变（嵌套 bash 下带尾斜杠）时两侧不同形 → System32 全家误判非系统捆进闭包（105 DLL/91.7MB；gate 白名额外文件抓到 73 个系统 DLL 实证）。修=norm_dir（normcase+abspath）单一归一化，BFS+bundled 两处同侧同形。修复后 61 DLL/44.9MB、系统泄漏 0、未解析 0。
+- **D-PKG-02（size-gate.toml DLL 清单重录）**：运行时由旧机 gvsbuild 迁至 MSYS2 ucrt64（lib 前缀命名 + libgtk-4-1.dll 静态链入 GStreamer 13 个，import 表实证），清单按当前真实闭包重录 bundled 61 + system 4（原 36 条旧机命名，不重录则恒红）。
+- **三渠道实测**（彩排链=冒烟→PE 闭包→staging→WiX MSI→门禁，脚本 .tmp/rehearse-size-gate.sh 复刻 release.sh 3~5b）：minimal 46.5/15.7、standard 51.3/17.8、full 51.9/18.0（装机/MSI MB；exe 1.6/6.4/7.0 + 闭包 44.9 恒定）。上限策略=实测 ×1.15/×1.25 取整（5MB/1MB 粒度）留 15~25% 回归余量；校准值 minimal 55/20、standard 60/23、full 60/23（原 70/33、28、30 推定）。
+- **门禁正负闭环**：负例=修复前 105-DLL 闭包喂 standard 门禁 → FAIL（98.1MB>60 + 白名额外系统 DLL）；正例=三渠道全 PASS（DLL 61/61、payload 3/3）；三渠道 release 二进制装机冒烟各 smoke-ok；xtask 40/40（size_gate 8 测含 toml 全节解析）。
+- **环境修复**：本机缺 python3 别名（旧机 C:\Python314 不存在）+ WindowsApps 占位 → .tmp/bin/python3 shim（bash→D:\SoftWare\Python\python.exe，.tmp 已 gitignore）；wix 在 %USERPROFILE%\.dotnet\tools（dotnet global tool）；bash 需显式拼 PATH（Rust/Git/MSYS2/Python/shim/wix）。
+- **剩项不变**：wxs 补装 LICENSE/config.example.toml（待裁，落地后需重校）；AppInstaller 更新链/MSI 签名；W4+ rusqlite；Q9 COM-12；learn 真实 MySQL；真机回归。本批不动版本号/tag/Release（定标非发版）。
