@@ -622,7 +622,7 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **剩项**：图片域写侧 UI（上传/相册增删/打标/回收站/幻灯片）+ 浏览计数回写 DDL；音乐域/游戏域 UI（下一域 UI 候选=音乐域）；W4+/AppInstaller 签名/COM-12/真机回归。
 
 
-## 图片域写侧首批：上传入口（2026-12-05，commit 待回填；图片域 UI 第三批）
+## 图片域写侧首批：上传入口（2026-12-05，commit 749fd11；图片域 UI 第三批）
 
 - **定位**：承接管理批（0030a09）落地写侧第一批——上传；队列 UI/相册增删/打标/回收站/幻灯片留后续批。
 - **交付**（3 文件 +215 行）：ui/vision.rs（上传按钮+态行+FileDialog open_future+三态事件+2 纯函数测+4 冒烟钩子）；app/vision.rs（upload_file=UploadTask::new→watch 恒 Run→run_upload→三态事件，UI 收 Done 自行 Refresh）；vision/src/upload.rs（**域层 Send 化**：control.borrow() 守卫经 match 延寿跨 await → 未来非 Send、app 桥 tokio::spawn 编译红 → 先取值再匹配，语义不变）。
