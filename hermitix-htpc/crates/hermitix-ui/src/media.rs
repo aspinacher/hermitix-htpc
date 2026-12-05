@@ -1,5 +1,5 @@
 //! 视频域页（批次 C-1/C-2：分类管理 UI 闭环 + 批量删除/访问统计；设计基线
-//! `docs/交付方案/领域细分/视频领域/分类管理模块.md` 即本仓 docs 契约盘点同域
+//! `docs/需求文档/领域细分/视频领域/分类管理模块.md` 即本仓 docs 契约盘点同域
 //! 目录；下称「分类管理模块设计」）。
 //!
 //! 契约口径（与设计 §4 架构对齐）：
@@ -1334,7 +1334,7 @@ mod tests {
     #[test]
     fn blank_name_rejection_keeps_edit_state_in_gtk_smoke() {
         // 占位守卫：真实回归在 app.rsHERMITIX_UI_SMOKE=media 冒烟模式
-        // （见 docs/交付方案/前端实现/05 §6.7 冒烟矩阵）。
+        // （见 docs/方案文档/前端实现/05 §6.7 冒烟矩阵）。
         assert!(validate_category_name("").is_some());
     }
 }

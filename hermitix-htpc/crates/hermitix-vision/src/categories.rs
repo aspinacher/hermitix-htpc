@@ -4,7 +4,7 @@
 //! 物理 category 改名=服务端目录迁移+object_key/thumb_key 回写（client 只发请求，禁本地推演结果）；
 //! categories_csv/tags_csv 为服务端聚合列禁作过滤键（03 §4.2 实证，真过滤走 photo_categories/photo_tags）。
 //!
-//! 契约锚点（事实来源=docs/交付方案/领域细分/图片领域/契约盘点.md §3 十二列盘点表）：
+//! 契约锚点（事实来源=docs/需求文档/领域细分/图片领域/契约盘点.md §3 十二列盘点表）：
 //! - categories 族（逻辑分类）：
 //!   `GET /api/vision/categories` List<Category{id,userId,name,color,sort,createdAt,photoCount}>
 //!   全量（listByUser 按 user_id，photo_count=链接表子查询）；

@@ -1,7 +1,7 @@
 //! book.reader：阅读器业务模块（BOO-04 阅读进度/书签/笔记 + BOO-11 多格式渲染 +
 //! BOO-12 排版 + BOO-13 翻页导航，M7-c 派工）。
 //!
-//! 范围（派工单口径，源=docs/交付方案/领域细分/书籍领域/契约盘点.md + 03 卷 §4.4）：
+//! 范围（派工单口径，源=docs/需求文档/领域细分/书籍领域/契约盘点.md + 03 卷 §4.4）：
 //! - 阅读直链：GET /api/books/{id}/read → presign JSON `{bookId,format,url,
 //!   expiresInSeconds}`（TTL 默认 900s 可配；**非 206 二进制、非章节内容端点**，
 //!   PDF 直开 / EPUB 客户端自理）→ 字节拉取经 `net::download::DownloadEngine`

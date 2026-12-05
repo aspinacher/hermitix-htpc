@@ -8,8 +8,8 @@
 //! 修复后回归）；D-MUS-03 曲目可重复入队且一次删全部 → `music_playlist_tracks` 忠实
 //! 镜像、**不建唯一索引**。planned：歌词端点服务端已删（客户端 LRC 内嵌/同目录兜底，
 //! `lyrics_cache` 纯本地）、歌单读取/重排端点未曝露（`music_playlist_tracks` 本地累积
-//! 态兜底）。契约基线 = docs/交付方案/领域细分/音乐领域/契约盘点.md + 基线快照-v1.json；
-//! DDL = 03 卷 §4.3（迁移 0008 逐字）；布局 = docs/交付方案/系统架构/代码目录与文件布局.md §4.3。
+//! 态兜底）。契约基线 = docs/需求文档/领域细分/音乐领域/契约盘点.md + 基线快照-v1.json；
+//! DDL = 03 卷 §4.3（迁移 0008 逐字）；布局 = docs/方案文档/系统架构/代码目录与文件布局.md §4.3。
 //!
 //! db（M6-a）：music.db 本地缓存层绿地落地（照 vision M4-a/learn M5-a 同款范式）。
 //! 表 = music_track_cache/music_artist_cache/music_album_cache/music_favorites/

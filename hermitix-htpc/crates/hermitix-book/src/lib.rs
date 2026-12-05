@@ -12,8 +12,8 @@
 //! meta.db §3.2 reading_progress（跨域进度唯一存储，本库不建第二份进度表）。
 //! BOO-G03 position 无语义标定 → `bookmarks.position` 不透明串原样存取不解析。
 //! 上传形态 = query 元数据 + octet-stream raw body（非 multipart，T-BOO-03 销项）。
-//! 契约基线 = docs/交付方案/领域细分/书籍领域/契约盘点.md + 基线快照-v1.json；
-//! DDL = 03 卷 §4.4（迁移 0009 逐字）；布局 = docs/交付方案/系统架构/代码目录与文件布局.md §4.3。
+//! 契约基线 = docs/需求文档/领域细分/书籍领域/契约盘点.md + 基线快照-v1.json；
+//! DDL = 03 卷 §4.4（迁移 0009 逐字）；布局 = docs/方案文档/系统架构/代码目录与文件布局.md §4.3。
 //!
 //! db（M7-a）：book.db 本地缓存层绿地落地（照 vision M4-a/learn M5-a/music M6-a 同款范式）。
 //! 表 = books（镜像）/ bookmarks / book_wants / book_downloads（本地优先与任务态）+

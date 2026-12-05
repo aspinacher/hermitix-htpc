@@ -1,6 +1,6 @@
 //! cards（M5-c，LRN-12）：卡片管理业务层（双面编辑/批量导入/搜索/长度前端拦截）。
 //!
-//! 契约锚（docs/交付方案/领域细分/学习领域/契约盘点.md）：
+//! 契约锚（docs/需求文档/领域细分/学习领域/契约盘点.md）：
 //! - GET/POST /api/learn/decks/{id}/cards（列表/新增）；PUT/DELETE /api/learn/cards/{id}（编辑/删除）。
 //! - **D-LEARN-03 非实体包双形态**同 decks；DELETE 204 无体。
 //! - **front ≤1000 / back ≤2000 前端拦截**（盘点 §5.2 实证口径：超限本地拒绝并提示，

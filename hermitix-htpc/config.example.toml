@@ -1,6 +1,6 @@
 # hermitix-htpc 配置示例
 # 位置：%LOCALAPPDATA%/hermitix-htpc/profiles/<profile>/config.toml
-# 完整字段说明见 docs/交付方案/系统架构/02-系统架构详设.md
+# 完整字段说明见 docs/方案文档/系统架构/02-系统架构详设.md
 
 version = 5
 language = "zh-CN"

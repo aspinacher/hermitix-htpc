@@ -9,8 +9,8 @@
 //! - **UI/域隔离（D-RT-01）**：本模块**不依赖 hermitix-book**；ReaderTheme/
 //!   Typography/ReadingPosition/PageView/TtsConfig 等均为域类型**镜像**
 //!   （同 LoginRequest/MediaRequest 范式），判据须与 `crates/hermitix-book`
-//!   同源更新并双跑单测（域 docs：`docs/交付方案/领域细分/书籍领域/契约盘点.md`；
-//!   RT-1 收官笔：`docs/交付方案/总体方案/交接记录/阅读底座.md`）。
+//!   同源更新并双跑单测（域 docs：`docs/需求文档/领域细分/书籍领域/契约盘点.md`；
+//!   RT-1 收官笔：`docs/方案文档/总体方案/交接记录/阅读底座.md`）。
 //! - **零直连零持有**：阅读本地读写（EPUB 解析/分页/书签/进度投影）与出声
 //!   （SpeechOutput）全部归 app 组装层（RT-4）；本页只发 `ReaderRequest`、
 //!   渲染 `ReaderEvent`，零 SQL、零网络、零文件 IO。

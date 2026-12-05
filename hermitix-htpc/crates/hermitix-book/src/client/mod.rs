@@ -5,7 +5,7 @@
 //! 铁律 B1/B3：域禁 import reqwest/mdns-sd/tungstenite/libmpv/async-std；一切 HTTP
 //! 经 `hermitix_net::ApiClient`（双信封解析 / 401 单飞刷新 / 四队列限流）。
 //!
-//! 契约锚点（事实来源=docs/交付方案/领域细分/书籍领域/契约盘点.md，B10 盘点 6 路由
+//! 契约锚点（事实来源=docs/需求文档/领域细分/书籍领域/契约盘点.md，B10 盘点 6 路由
 //! = 上传入库 1 / 书架检索 2 / 阅读直链 1 / 进度读写 2；2 verified / 4 diff / 0 gap）：
 //! - 信封：6 条路由全部走 `e.response().json(...)`，即 Host 宿主信封
 //!   `{code,message,data,traceId}`（成功 code="ok"，错误码大写枚举）；全部 Bearer

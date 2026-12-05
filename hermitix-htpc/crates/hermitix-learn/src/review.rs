@@ -1,6 +1,6 @@
 //! review（M5-c，LRN-13/14）：复习调度与会话业务层（到期队列/翻卡会话/自评上报/outbox drain）。
 //!
-//! 契约锚（docs/交付方案/领域细分/学习领域/契约盘点.md）：
+//! 契约锚（docs/需求文档/领域细分/学习领域/契约盘点.md）：
 //! - GET /api/learn/review（到期队列；**D-LEARN-01 limit 硬编码 50 无游标**、
 //!   **D-LEARN-02 无卡组维度**）→ 本地 list_due/list_due_in_deck 按 due_at 全量排序为主，
 //!   服务端 50 条视为「同步兜底批量」（G4 处置）。

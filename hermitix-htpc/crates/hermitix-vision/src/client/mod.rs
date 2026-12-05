@@ -6,7 +6,7 @@
 //! 经 `hermitix_net::ApiClient`（双信封解析 / 401 单飞刷新 / 四队列限流）；禁建第二套
 //! 下载引擎（缩略图/原图 presign URL 的字节拉取归 M4-c 业务层走 net::download）。
 //!
-//! 契约锚点（事实来源=docs/交付方案/领域细分/图片领域/契约盘点.md，45 路由实测）：
+//! 契约锚点（事实来源=docs/需求文档/领域细分/图片领域/契约盘点.md，45 路由实测）：
 //! - 信封：45 路由 44 条 Host 宿主信封 `{code,message,data,traceId}`（成功 code="ok"；
 //!   错误码大写枚举 BAD_REQUEST 400/UNAUTHORIZED 401/FORBIDDEN 403/NOT_FOUND 404/
 //!   CONFLICT 409/VALIDATION 422/EXTERNAL 502/INTERNAL 500）；唯 `GET /api/vision/

@@ -127,7 +127,7 @@ const DOMAINS: &[DomainSpec] = &[
 fn repo_root() -> PathBuf {
     let mut dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     for _ in 0..6 {
-        if dir.join("docs").join("交付方案").join("领域细分").is_dir() {
+        if dir.join("docs").join("需求文档").join("领域细分").is_dir() {
             return dir;
         }
         if !dir.pop() {
@@ -135,7 +135,7 @@ fn repo_root() -> PathBuf {
         }
     }
     panic!(
-        "S1.5 gate: 找不到 docs/交付方案/领域细分（自 {} 上溯 6 层未果）",
+        "S1.5 gate: 找不到 docs/需求文档/领域细分（自 {} 上溯 6 层未果；2026-12-05 目录三树分存重构后新路径）",
         env!("CARGO_MANIFEST_DIR")
     );
 }
@@ -143,7 +143,7 @@ fn repo_root() -> PathBuf {
 fn domain_paths(root: &Path, spec: &DomainSpec) -> (PathBuf, PathBuf) {
     let base = root
         .join("docs")
-        .join("交付方案")
+        .join("需求文档")
         .join("领域细分")
         .join(spec.dir);
     (base.join("契约盘点.md"), base.join("基线快照-v1.json"))

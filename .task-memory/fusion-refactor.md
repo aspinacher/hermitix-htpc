@@ -996,3 +996,24 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 时间线：2026-12-05 20:xx 规则 11 前置验证**通过**（SSH 免信/Docker 29.10.1/data 可写/939G）→ 约 2 小时后失联。判断：远端休眠/关机/网络变更（非凭证问题——BatchMode 直接超时而非 auth 拒绝）。
 - 影响：SEC-01~07 修复的运行时契约回归（mockito 真实 MySQL 实跑）暂不可排——属外部依赖阻塞，非本仓工作项。
 - 纪律执行：按「同一路径连续失败 2 次必须换路径/不原样重试第三次」——ping+两档 SSH 共 3 次探测已获一致证据，停止重试，转用户裁定排期。
+
+## srv-test 失联持续登记（2026-12-05 22:51，阻塞第 2 轮）
+
+- 复探一次（本轮唯一一次，遵守不 hammer 纪律）：ICMP ping 100% loss（2 包 0 收）——仍未恢复。
+- 累计：22:26、22:51 两轮探测一致超时；SEC-01~07 运行时契约回归持续搁置。按 goal-tool 政策（3  consecutive rounds 才可标 blocked），本轮为第 2 轮，目标保持激活。
+- 本轮并行动作：因外部阻塞，转为对目标交付面做**终局证据核验**——Rust 六门禁全量复跑（后台作业 pwsh-3a950756a98c4931，doctor/fmt/clippy/test/conflicts/skip-gated 六步），验证 docs 声称的代码基线（1076 测试全绿等）在当前 HEAD 仍成立。
+
+## 代码基线核验发现：Rust 门禁 offline 缓存破损（2026-12-05，chrono 缺失）
+
+- 本轮对目标交付面做终局证据核验：全量 Rust 六门禁复跑（doctor/fmt-check/clippy/conflicts/test/skip-gated）——结果：fmt-check ✓、conflicts ✓、skip-gated ✓；**doctor/clippy/test 三项 EXIT 非 0**。
+- 根因：xtask 对 cargo 一律加 `--offline`（hermetic 构建纪律），而本机 `~/.cargo/registry/cache/index.crates.io-1949cf8c6b5b557f` 中 **chrono 缺失**（该缓存目录今日 10:24 被改动过，疑缓存清理/部分同步所致）→ `error: no matching package named \`chrono\` found`（required by hermitix-net）。
+- 处置：后台作业 cargo fetch 重建缓存（pwsh-cef235c3cdf1492cf，日志 .tmp/cargo_fetch.log）；缓存恢复后重跑 doctor/clippy/test 三项。
+- 影响面：本地 hermetic 门禁链中断（CI 侧不受影响——CI runner 每次全新拉取）；与 srv-test 失联同属本轮「环境侧阻塞」，不涉及仓库内容缺陷。
+
+## 代码线回归修复：s15 契约门禁旧路径断裂 + cargo offline 缓存重建（2026-12-05）
+
+- **背景**：文档目录三树分存重构（4c2fb4d）后，本机 cargo 注册表缓存当日 10:24 被清（chrono 缺失），xtask hermetic（--offline）门禁链全面中断——本轮目标终局核验首次暴露。
+- **修复 1（环境）**：cargo fetch 重建本地注册表缓存（exit 0，chrono 0.4.45 回笼）→ doctor/clippy 复跑转绿。
+- **修复 2（代码回归）**：crates/hermitix-net/tests/s15_contract_gate.rs 的 docs 路径硬编码仍指旧树（docs/交付方案/领域细分）→ repo_root 探测与 domain_paths 双处订正为 docs/需求文档/领域细分；另全代码树 23 文件 29 处 stale 文档路径注释锚点同步改写（含 CHANGELOG 历史行除外）。
+- **结果**：fmt-check/s15-gate/full test 三项复跑全绿（RETRY3_EXIT_SUM=0）——叠加此前 doctor/clippy/conflicts/skip-gated 全绿，Rust 六门禁整链恢复；this also validates the 目录重构未在代码侧留下功能性断链（仅路径注释层，已清）。
+- **教训**：docs 目录重构批当时只复跑了文档/原型五门禁、未跑 Rust 六门禁（彼时恰因缓存问题跑不动）——跨线重构（docs 路径被代码引用时）必须双线门禁都跑；本轮补齐该环。

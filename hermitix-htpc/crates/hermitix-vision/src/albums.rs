@@ -5,7 +5,7 @@
 //! 逻辑只如实呈现；D-VIS-02：删图库=DB 级联硬删无恢复（客户端加强确认二次提示）。
 //! 批量操作（VIS-23）经相册成员增删+分类打标组合实现，服务端无批量端点禁臆造。
 //!
-//! 契约锚点（事实来源=docs/交付方案/领域细分/图片领域/契约盘点.md §3 十二列盘点表）：
+//! 契约锚点（事实来源=docs/需求文档/领域细分/图片领域/契约盘点.md §3 十二列盘点表）：
 //! - `GET /api/vision/albums`：List<Album{id,userId,name,createdAt,photoCount}> 全量无分页，
 //!   ORDER BY created_at DESC、按 user_id 过滤（服务端口径，客户端不二次过滤）。
 //! - `POST /api/vision/albums` body `{name}`：**Album 实体回 200 非 201**（create 落 AlbumDto）；

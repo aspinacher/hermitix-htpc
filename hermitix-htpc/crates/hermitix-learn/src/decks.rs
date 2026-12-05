@@ -1,6 +1,6 @@
 //! decks（M5-c，LRN-11/17）：卡组管理业务层（建/改名/删/排序 + 列表上限保护 + 共享成员本地可见性）。
 //!
-//! 契约锚（docs/交付方案/领域细分/学习领域/契约盘点.md，11 路由全 Host 信封全 Bearer）：
+//! 契约锚（docs/需求文档/领域细分/学习领域/契约盘点.md，11 路由全 Host 信封全 Bearer）：
 //! - GET/POST /api/learn/decks（列表/创建）；PUT/DELETE /api/learn/decks/{id}（改名/删除）。
 //! - **D-LEARN-03 写路由非实体包**：POST 回 `{id,name}`、PUT 回 `{id,updated:true}`
 //!   （无 LWW 仲裁字段）→ 本地乐观更新补齐 mirror；DELETE 为 **204 无体**（Ok(None)），

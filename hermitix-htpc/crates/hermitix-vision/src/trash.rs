@@ -5,7 +5,7 @@
 //! 到期清理；还原仅本地元数据级（服务端已销毁的原图不可还原=如实降级提示，禁虚假承诺）。
 //! 到期通知阈值与「即将过期」清单经 list_timeline/deleted 过滤本地计算。
 //!
-//! 契约锚点（事实来源=docs/交付方案/领域细分/图片领域/契约盘点.md §3 差异明细 D-VIS-01）：
+//! 契约锚点（事实来源=docs/需求文档/领域细分/图片领域/契约盘点.md §3 差异明细 D-VIS-01）：
 //! - 服务端事实：`DELETE /api/vision/photo/{id}` 回 `{deleted:true}`——**硬删**：
 //!   deleteObject 删原图+缩略图对象，deleteRow 级联批注/分类链接/标签链接/相册链接
 //!   （`VisionEndpoints.java:1079-1104` 实证）；V1~V6 十表无 deleted_at/软删/回收站字段

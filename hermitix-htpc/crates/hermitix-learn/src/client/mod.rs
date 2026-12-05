@@ -5,7 +5,7 @@
 //! 铁律 B1/B3：域禁 import reqwest/mdns-sd/tungstenite/libmpv/async-std；一切 HTTP
 //! 经 `hermitix_net::ApiClient`（双信封解析 / 401 单飞刷新 / 四队列限流）。
 //!
-//! 契约锚点（事实来源=docs/交付方案/领域细分/学习领域/契约盘点.md，11 路由实测）：
+//! 契约锚点（事实来源=docs/需求文档/领域细分/学习领域/契约盘点.md，11 路由实测）：
 //! - 信封：11 路由全部 Host 宿主信封 `{code,message,data,traceId}`（成功 code="ok"），
 //!   全部 Bearer 鉴权；net `envelope_for_path` 已按域判定 `/api/learn/*` 与
 //!   `/api/auth/*` 同判 Host（net client.rs 单测钉死），本层不手动判信封。
