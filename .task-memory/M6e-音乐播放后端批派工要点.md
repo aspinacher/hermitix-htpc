@@ -39,3 +39,10 @@
 
 - hermitix-music/app/hermitix-ui 测试全绿（新增用例：设备枚举映射、切设备续播 seek、无 mpv 降级显式、起停状态机）；fmt clean；clippy -D warnings 零告警；xtask conflicts 10/10；独立四门禁加双文档门禁。
 - 回填四件：00 §10.4 机校、§10.5 执行状态块、本档案、CHANGELOG。
+
+## 6. 施工第一批登记（2026-12-06，方案 A；L1~L3）
+
+- 落盘：app/src/music_backend.rs（312 行新建）+ main.rs 挂载（cfa(all(music,media))）+ hermitix-media/src/player.rs 的 parse_av 开放 pub（唯一真相复用）。
+- 偏差与修复记录：①M6-d 遗留 sqlx 错误 user_message 编译缺陷（full 组合首编暴露）——「cargo check 不带 feature」与 default(standard) 都编不到 music 模块，**music 特性的编译验证此前是空档**，本批补验并修复；②main.rs 挂载时误将 mod music 的 cfg 吞并（doctor 红），已恢复；③测试进程占窝致 link.exe 1104（PID 实证+清除）。
+- 判据：Rust 六门禁全绿（test 1043 passed 0 failed）+五门禁全绿；新增 4 单测全绿。
+- 第二批（待派）：UI 摘 play_disabled_hint 与按钮 disabled + MusicRequest Play/Pause/Stop 最小族 + 桥接 MpvMusicSession（stream_link→presign→起播）+ 真机走查（mpv 播出、切设备三秒内续播、优雅退出无爆音）。

@@ -26,8 +26,11 @@ mod learn;
 mod vision;
 // 音乐域首批（2026-12-05）：曲库桥（检索镜像优先 + 收藏本地累积先行；
 // 双渠道门缺一回落 None，音乐位落占位骨架；播放后端未接线=无播放请求）。
-#[cfg(all(feature = "music", feature = "lobby"))]
+#[cfg(feature = "music")]
 mod music;
+#[cfg(all(feature = "music", feature = "lobby"))]
+#[cfg(all(feature = "music", feature = "media"))]
+mod music_backend;
 // 任务 B-2：登录会话桥（tokio runtime + AuthAdapter；渠道回落内建 cfg）。
 mod session;
 // 设置页三区上下文构造（B-1/B-2 服务端区 / Q9-b 家长控制 / 2026-12-04 存储

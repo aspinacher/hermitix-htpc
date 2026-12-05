@@ -122,7 +122,7 @@ async fn handle_request(
     };
     let client = match MusicClient::connect_with_tokens(server_url, tokens).await {
         Ok(client) => client,
-        Err(error) => return vec![failed(label, &error.user_message())],
+        Err(error) => return vec![failed(label, &format!("读取歌单曲目失败：{error}"))],
     };
     let Ok(pool) = ensure_pool(shared).await else {
         return vec![failed(label, "music.db 初始化失败")];
@@ -169,7 +169,7 @@ async fn handle_request(
             }
         }
         // —— M6-d 歌单批（域函数本地累积先行 + outbox 同事务；桥只编排+投影）——
-        MusicRequest::LoadPlaylists => match playlist_user_id(&client, label).await {
+        MusicRequest::LoadPlaylists => match playlist_user_id(&client).await {
             Ok(user_id) => {
                 if let Err(error) = playlists::refresh_playlists(&client, &pool).await {
                     eprintln!(
@@ -187,32 +187,37 @@ async fn handle_request(
             Err(message) => vec![failed(label, &message)],
         },
         MusicRequest::LoadPlaylistTracks { playlist_id } => {
-            match playlist_user_id(&client, label).await {
-                Ok(user_id) => match playlists::list_playlist_tracks(&pool, &user_id, &playlist_id)
-                    .await
-                {
-                    Ok(rows) => {
-                        // 读取端点 planned=本地累积态为唯一展示源（派工红线 2）；
-                        // 行仅持 track_id——逐曲目按属主可见读口补齐呈现字段，
-                        // 他人曲目镜像（None）跳过不越界（同收藏族口径）。
-                        let mut items = Vec::new();
-                        for row in &rows {
-                            match db::tracks::get_track_visible(&pool, &user_id, &row.track_id)
-                                .await
-                            {
-                                Ok(Some(track)) => items.push(track_item(&track)),
-                                Ok(None) => continue,
-                                Err(error) => return vec![failed(label, &error.user_message())],
+            match playlist_user_id(&client).await {
+                Ok(user_id) => {
+                    match playlists::list_playlist_tracks(&pool, &user_id, &playlist_id).await {
+                        Ok(rows) => {
+                            // 读取端点 planned=本地累积态为唯一展示源（派工红线 2）；
+                            // 行仅持 track_id——逐曲目按属主可见读口补齐呈现字段，
+                            // 他人曲目镜像（None）跳过不越界（同收藏族口径）。
+                            let mut items = Vec::new();
+                            for row in &rows {
+                                match db::tracks::get_track_visible(&pool, &user_id, &row.track_id)
+                                    .await
+                                {
+                                    Ok(Some(track)) => items.push(track_item(&track)),
+                                    Ok(None) => continue,
+                                    Err(error) => {
+                                        return vec![failed(
+                                            label,
+                                            &format!("读取歌单曲目失败：{error}"),
+                                        )]
+                                    }
+                                }
                             }
+                            vec![MusicEvent::PlaylistTracksLoaded { playlist_id, items }]
                         }
-                        vec![MusicEvent::PlaylistTracksLoaded { playlist_id, items }]
+                        Err(error) => vec![failed(label, &error.user_message())],
                     }
-                    Err(error) => vec![failed(label, &error.user_message())],
-                },
+                }
                 Err(message) => vec![failed(label, &message)],
             }
         }
-        MusicRequest::CreatePlaylist { name } => match playlist_user_id(&client, label).await {
+        MusicRequest::CreatePlaylist { name } => match playlist_user_id(&client).await {
             Ok(_) => match playlists::create_playlist(&client, &pool, &name).await {
                 Ok(_) => vec![MusicEvent::PlaylistMutated {
                     op: "新建歌单".to_string(),
@@ -221,7 +226,7 @@ async fn handle_request(
             },
             Err(message) => vec![failed(label, &message)],
         },
-        MusicRequest::DeletePlaylist { id } => match playlist_user_id(&client, label).await {
+        MusicRequest::DeletePlaylist { id } => match playlist_user_id(&client).await {
             Ok(_) => match playlists::delete_playlist(&client, &pool, &id).await {
                 Ok(()) => vec![MusicEvent::PlaylistMutated {
                     op: "删除歌单".to_string(),
@@ -234,7 +239,7 @@ async fn handle_request(
             playlist_id,
             track_id,
         } => {
-            match playlist_user_id(&client, label).await {
+            match playlist_user_id(&client).await {
                 Ok(_) => {
                     match playlists::add_playlist_track(&client, &pool, &playlist_id, &track_id)
                         .await
@@ -253,7 +258,7 @@ async fn handle_request(
             playlist_id,
             track_id,
         } => {
-            match playlist_user_id(&client, label).await {
+            match playlist_user_id(&client).await {
                 Ok(_) => {
                     match playlists::remove_playlist_track(&client, &pool, &playlist_id, &track_id)
                         .await
@@ -272,7 +277,7 @@ async fn handle_request(
 }
 
 /// 歌单批共用的属主 id 解析（域层读口/写口的 per-user 键；失败=显式失败反馈）。
-async fn playlist_user_id(client: &MusicClient, label: &'static str) -> Result<String, String> {
+async fn playlist_user_id(client: &MusicClient) -> Result<String, String> {
     match library::current_user_id(client).await {
         Ok(user_id) => Ok(user_id),
         Err(error) => Err(error.user_message()),

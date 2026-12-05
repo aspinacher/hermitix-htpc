@@ -1094,3 +1094,11 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 源码实证现状：player.rs 传输面全家桶已交付（stream_link/renew/offline_cache/DurationProbe/LRC 族），AudioOutput trait 仅 2 方法且 FakeOutput 唯一实现（B1 纪律：域禁音频依赖、真实现归 app 层）。
 - 派工要点落盘：三案比选（A=app 层 mpv 子进程加 IPC 零新依赖沿用 media 范式【建议】/B=rodio 加 cpal/C=WASAPI 直编），施工面预测三文件（app/src/music_backend.rs 新建、app/music.rs 接线、UI 摘 disabled），六条返工红线（禁假播放/域零音频依赖/切设备三秒内续播/BackgroundAudioSession app 层/presign 经 net::download/子进程生命周期），验收判据四门禁加双文档门禁加回填四件。
 - 报审项：方案比选三案属执行层选型——按动笔前先问纪律，A/B/C 待用户点头后开工；本批只立项不施工。
+
+## M6-e 施工第一批（2026-12-06，方案 A app 层 mpv 后端）
+
+- 落盘两文件一改：app/src/music_backend.rs 312 行新建（可用性探测、设备枚举纯解析加 std 探针、MpvMusicSession、MpvAudioOutput）加 main.rs 挂载加 hermitix-media parse_av 开放 pub（唯一真相）。4 单测全绿。
+- 编译空档发现（重要）：此前 cargo check 不带 feature 或 default(standard) 都编不到 music 模块——music 特性的编译验证此前是空档，M6-d 的 sqlx user_message 缺陷因此潜伏到本批 full 组合首编才暴露（已修）。纪律沉淀：域特性模块须按 full 组合至少编译验证一次。
+- 环境插曲：陈旧测试进程占住 hermitix-ui 测试二进制致 link.exe 1104 两连败（换路径=进程清单排查而非重试编译），PID 29096 与 26476 清除后全绿。
+- 判据：Rust 六门禁全绿（doctor/test 1043 passed 0 failed/fmt/clippy/conflicts/skip-gated）加五门禁全绿。
+- 第二批待派：UI 摘 disabled 与 Play/Pause/Stop 请求族加桥接起播加真机走查。

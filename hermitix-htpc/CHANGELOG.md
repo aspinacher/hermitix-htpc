@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- M6-e 音乐播放后端施工第一批（2026-12-06，方案 A）：新增 app/src/music_backend.rs 312 行（mpv 可用性探测、音频设备枚举纯解析加探针、MpvMusicSession 外挂会话=stdin quit 优雅退出加 Drop 强杀禁孤儿加 AV 进度行加 stderr 环诊禁外发、MpvAudioOutput impl 域 AudioOutput）；hermitix-media parse_av 开放 pub 复用唯一真相；4 单测全绿。附带修复 M6-d 遗留 sqlx user_message 编译缺陷（music 特性编译验证空档补验）与 main.rs mod 门禁误吞；Rust 六门禁全绿（test 1043 passed 0 failed）加五门禁全绿。
 - M6-e 音乐播放后端批派工立项（2026-12-06）：源码实证 player.rs 传输面全家桶已交付、AudioOutput 仅 2 方法且 FakeOutput 唯一实现（B1 域禁音频依赖、真实现归 app 层）；派工要点落盘三案比选（A=app 层 mpv 子进程加 IPC 零新依赖沿用 media 范式【建议】/B=rodio 加 cpal/C=WASAPI 直编）+施工面预测+六条返工红线+验收判据；A/B/C 属执行层选型待用户点头后开工，本批只立项不施工。
 - M6-d 音乐域歌单批施工收官（2026-12-06，L1~L4 一笔过，5f3048f）：hermitix-ui/src/music.rs +382（PlaylistItem DTO、MusicRequest 6 变体、MusicEvent 3 变体、MusicView 2 变体、歌单工具行四钮、render_playlist_rows、写后自动回载、六冒烟钩子、7 条纯函数单测）；app/src/music.rs +125（6 分支编排；歌单曲目=list_playlist_tracks 本地源+get_track_visible 补齐他人镜像跳过；四写=域函数 outbox 同事务）。六条红线：D-MUS-03 容纳/planned 本地源/桥禁直连/DTO 不泄属主/未登录显式失败/app 零业务逻辑。Rust 六门禁全绿（test 1043 passed 0 failed）+五门禁全绿（148/107）。
 - app 音乐/图片桥逐文件审计+M6-d 派工立项（2026-12-06，0c000d5）：music.rs 299 行与 vision.rs 589 行逐字审完（净零缺陷零改动；R5 红线适用范围=app/src/main.rs 入口文件非整 crate；app/src 全 11 件审毕）；M6-d 派工要点立项（域层 14 函数已交付、app/UI 零歌单接线=施工面）。
