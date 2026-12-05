@@ -810,3 +810,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **登记观察不改写**：§5.2「60s 无任何帧→重连」与 §5.4「ping 超时判定 ≤90s」为两个不同计时器（任意帧 vs ping），语义可并存但易误读——留待 net 实现期统一常量命名（net constants 收编）。
 - **核验通过项**：路由计数链 164 自洽（43+38+45+15+6+17）；sync 单数 entity_id 口径与 lobby 盘点一致；music 15 行 6/8/1 与 B9 一致（收敛笔待办不变）；§9 #17/#18 编号链闭合；§4.4 读路径注记段与 SEC-04/06 修复事实双存合规。
 - **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。
+
+## 02 卷规则 9 全量逐字重审（2026-12-05，610 行读完）
+
+- **覆盖**：02-系统架构详设.md 610 行逐字读完（§1~§8 全节，含 N1~N11 指标/进程视图/模块视图/选型 33 项/分层/关键机制/裁决表/风险表/演进路径）。
+- **实修 22 处（三类）**：
+  1. 域数/库数 stale（v2 扩展域投影缺失）：6 库→9 库×6 处（N1/部署说明/§2.4 标题+正文/选型 7/裁决 3）；5×domain→7×domain×2 处；「五个域库」→八个域库；DomainLifecycle NAME 注释补 office/learn；mermaid 进程视图域插件层与数据视图域库各补 office/learn/files(绿地规划)；选型 4 主选 10→12 crate+app；模块表补 hermitix-files 行（绿地规划第 14）+ffi 行标规划；裁决 16 回填「已达成」（Cargo.toml 实测 12 crate+app、S0 已过）；演进路径域数量阈值 5→7；
+  2. sync 契约行 stale（接口契约清单）：push 行 items+client_seq+batch_id → changes+version+force（rejects 字符串数组）；pull 行 entities[] → entities:map（2026-11-28 LobbyEndpoints 复核补正口径，与 04 §3.4 对齐）；§5.5 outbox 本地列 client_seq 加上线映射 version 注；
+  3. 路径/归档 stale：输入行 docs/功能全景/01 → 备份/旧文档-20261126/功能全景/01（已归档）。
+- **核验通过项**：Cargo.toml 实测 12 crate+app 与修订注（learn=11/office=12/ffi=13/files=14）自洽；N1~N11 指标口径与 07 测试册引用一致；Guard/Profile 隔离/net 栈/演进路径无实况冲突。
+- **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。

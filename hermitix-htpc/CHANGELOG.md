@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- 02 系统架构卷规则 9 全量逐字重审（2026-12-05，610 行读完）：实修 22 处——v2 扩展域投影缺失收敛（6 库→9 库×6、5×domain→7×domain×2、mermaid 两图补 office/learn/files、模块表补 files 行+ffi 标规划、选型 4 与裁决 16 回填 12 crate 实测态、演进阈值 5→7）+sync 契约行 stale（items/client_seq/batch_id→changes/version/force、entities[]→entities:map，对齐 04 §3.4）+归档路径订正。五门禁全绿。
 - 04 接口契约卷规则 9 全量逐字重审（2026-12-05，547 行读完）：实修 7 处（§9 行 16 表格结构损坏整行重写+衍字；§9 行 1/§4.2 vision 计数 stale 42/3→43/2 随 SEC-01；Host 域列表三处补 office/learn；EXTERNAL 502 释义 stale 去 Steam 例词；§3.4 衍字）；登记 §5.2/§5.4 双计时器观察项。五门禁全绿。
 - 04 接口契约卷汇编期修正核验（2026-12-05）：T-* 汇编期回填闭环——核验 6 项已回填无动作；实修 2 项漏项（「multipart」旧稿三处按服务端源码实证订正为三者均非 multipart；lobby steam 错误码 502→500）；新增 04 §4.4 读路径属主缺口注记段（SEC-04/06 修复后口径，status 收敛待后端重测）。五门禁全绿。
 - 审核 sweep 批次 3b（2026-12-05，规则 9，批次 3 收官）：音乐/书籍/游戏契约盘点+视频分类管理模块 805 行逐字读完；修订 2 处（分类管理模块拟用端点撞号 MEDIA-43→44~46/46~47→47~48、契约基线 54→43 端点口径错）；**重大登记**：music（6/8/1）与 book（2/4/0）契约盘点三元组未随 SEC-02/03/04/06 服务端修复收敛（缺陷清单记已修复、盘点表仍记修复前 diff）——只登记不擅改，收敛笔须以修复后源码重测为前提。五门禁全绿。
