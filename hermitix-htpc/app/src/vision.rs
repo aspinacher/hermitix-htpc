@@ -24,18 +24,23 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::OnceCell;
 
+use chrono::Utc;
+
 use hermitix_core::config::ConfigStore;
 use hermitix_core::profile::Profile;
 use hermitix_net::download::{DownloadEngine, DownloadId, DownloadState};
 use hermitix_ui::vision::{
-    BrowseRow, FilterKind, PhotoDetailView, PhotoItem, ViewMode, VisionEvent, VisionPageContext,
-    VisionRequest, VisionRequestFn,
+    BrowseRow, FilterKind, PhotoDetailView, PhotoItem, TrashRowView, ViewMode, VisionEvent,
+    VisionPageContext, VisionRequest, VisionRequestFn,
 };
 use hermitix_vision::albums as vision_albums;
 use hermitix_vision::categories as vision_categories;
 use hermitix_vision::client::VisionClient;
 use hermitix_vision::db;
-use hermitix_vision::{timeline, upload, viewer, SqlitePool};
+use hermitix_vision::{timeline, trash, upload, viewer, SqlitePool};
+
+/// 回收站单页 limit（本地镜像读；保留期 30 天窗口有界，200 覆盖常规存量）。
+const TRASH_PAGE_LIMIT: i64 = 200;
 
 /// 单页 limit（契约默认 60；值单一事实源在域 timeline::DEFAULT_LIMIT——本常量
 /// 仅作 offset 推进与短路判据的客户端基础设施口径）。
@@ -130,6 +135,10 @@ fn request_label(request: &VisionRequest) -> &'static str {
         VisionRequest::SetFilter { .. } => "筛选",
         VisionRequest::ClearFilter => "清除筛选",
         VisionRequest::UploadFile { .. } => "上传",
+        VisionRequest::DeletePhoto { .. } => "删除",
+        VisionRequest::BrowseTrash => "回收站",
+        VisionRequest::RestorePhoto { .. } => "还原",
+        VisionRequest::PurgeExpired => "清理",
     }
 }
 
@@ -183,6 +192,40 @@ async fn handle_request(
             events
         }
         VisionRequest::UploadFile { path } => upload_file(shared, &client, &pool, &path).await,
+        VisionRequest::DeletePhoto { id } => match trash::delete_photo(&client, &pool, &id).await {
+            Ok(outcome) => vec![VisionEvent::PhotoDeleted {
+                id: outcome.photo_id,
+            }],
+            Err(error) => vec![failed("删除", &error.user_message())],
+        },
+        VisionRequest::BrowseTrash => match trash::list_trash(&pool, TRASH_PAGE_LIMIT, 0).await {
+            Ok(entries) => vec![VisionEvent::TrashLoaded {
+                rows: entries
+                    .iter()
+                    .map(|entry| TrashRowView {
+                        id: entry.photo.id.clone(),
+                        deleted_at: entry.photo.deleted_at.clone(),
+                        days_remaining: entry.days_remaining,
+                        expiring_soon: entry.expiring_soon,
+                    })
+                    .collect(),
+            }],
+            Err(error) => vec![failed("回收站", &error.user_message())],
+        },
+        VisionRequest::RestorePhoto { id } => {
+            match trash::restore_photo(&pool, &id).await {
+                Ok(_) => vec![VisionEvent::PhotoRestored {
+                    id,
+                    // D-VIS-01 降级文案原样透传（域常量单一事实源，UI 禁改写）。
+                    notice: trash::METADATA_ONLY_RESTORE_NOTICE.to_string(),
+                }],
+                Err(error) => vec![failed("还原", &error.user_message())],
+            }
+        }
+        VisionRequest::PurgeExpired => match trash::purge_expired_now(&pool, Utc::now()).await {
+            Ok(count) => vec![VisionEvent::PurgeDone { count }],
+            Err(error) => vec![failed("清理", &error.user_message())],
+        },
     }
 }
 
@@ -498,7 +541,7 @@ async fn browse(
                 Err(error) => vec![failed("浏览分类", &error.user_message())],
             }
         }
-        ViewMode::Timeline => Vec::new(),
+        ViewMode::Timeline | ViewMode::Trash => Vec::new(),
     }
 }
 

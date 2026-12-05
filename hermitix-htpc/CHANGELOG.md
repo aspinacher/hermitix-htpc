@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- 图片域删除与回收站（2026-12-05，D-VIS-01 客户端镜像兜底）：查看器删除两步确认（服务端硬删不可逆）+ 回收站模式（镜像行/剩余天数/行内还原带降级文案/清理已到期）+ 删除顺序纪律在域函数（先服务端确认后本地镜像）。
 - 图片域写侧首批-上传入口（2026-12-05）：FileDialog 选路 → run_upload 即时上传（本地预检/流式 raw POST/终态）→ 三态反馈（进行中/成功自动回刷/失败带因）；v1 无队列持久化（UploadSession 编排留后续批）；run_upload Send 化（控制通道 borrow 先取值再匹配）。
 - 图片域管理批（2026-12-05）：相册/分类清单浏览（本地缓存优先、空才回源同步）+ 按维度筛选时间线（galleryId/categoryId 服务端直读 + project_page 缓存镜像）；筛选横幅桥确认制（FilterApplied 才入 UI 态）；BrowseButtons 成束。
 - 图片域首批 UI（2026-12-05）：时间线只读网格（刷新/加载更多，短批终止 T-VIS-03）+ 查看器叠层（详情+原图）；缩略图/原图字节走 B1 下载引擎落盘后 gdk 内容嗅探解码（presign URL 不喂控件）；vision client 增 connect_with_tokens（登录会话共享令牌库）+ db connect_file；UI/app/shell/pages 接线（vision+lobby 双渠道门）。

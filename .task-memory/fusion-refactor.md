@@ -630,3 +630,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **踩坑留存**：①watch::Receiver borrow 跨 await → 非 Send——域函数要被 spawn 消费必须先过 Send 关；②match 臂/import/helper 三处增补红（编译级即时闭环）；③upload_name 平台语义三订正：尾斜杠 Windows=目录名（pics）、纯空白→未命名、空串兜底——测试断言禁写死 POSIX 预期。
 - **门禁**：fmt clean/clippy 0/workspace 1068-0（vision 9 测）/xtask 40-40/conflicts 11-11/docs PASS/冒烟 smoke-ok（图片断言链十七条）。
 - **剩项**：上传队列 UI（进度/重试/取消）+相册增删/打标/回收站/幻灯片；音乐域/游戏域 UI（下一域 UI 候选=音乐域）；W4+/AppInstaller 签名/COM-12/真机回归。
+
+
+## 图片域删除与回收站（2026-12-05，commit 待回填；图片域 UI 第四批）
+
+- **定位**：补齐删除闭环 + D-VIS-01 客户端镜像兜底（服务端硬删、无恢复端点）。
+- **交付**（3 文件 +290 行）：ui/vision.rs（查看器删除两步确认 + ViewMode::Trash + 镜像行/还原/清理入口 + 4 事件 + 3 纯函数测 + 8 冒烟钩子）；app/vision.rs（dispatch 四臂：DeletePhoto/BrowseTrash/RestorePhoto 降级文案原样透传/PurgeExpired now 注入）；app/Cargo.toml + chrono（workspace 既有）。
+- **口径**：删除顺序纪律在域函数（服务端未确认禁本地软删，防视图分裂）；两步确认（武装只改文案、第二次才发、关查看器复位）；还原文案域常量单一事实源经事件透传；到期清理=无界增长收口（purge_expired_now 单语句一次覆盖）；回收站行禁点开（原图已毁，禁假查看器）。
+- **红绿四处**：events 枚举插入位置 stray 右括号；Button label() Option；trash_button 字段冗余；冒烟三处上下文订正（空页清磁贴先回填/武装态不开查看器/双重否定 clippy）。
+- **门禁**：fmt clean/clippy 0/workspace 1071-0（vision 12 测）/xtask 40-40/conflicts 11-11/docs PASS/冒烟 smoke-ok（图片断言链二十五条）。
+- **剩项**：批量删除/还原选择集、相册增删、打标/移类、幻灯片、上传队列 UI、计数回写 DDL；音乐域/游戏域 UI（下一域 UI 候选=音乐域）；W4+/AppInstaller 签名/COM-12/真机回归。

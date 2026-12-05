@@ -39,6 +39,8 @@ hermitix-learn = { path = "../crates/hermitix-learn", optional = true }
 # 任务 B-2 登录会话桥：auth/login 经 lobby→net 在 tokio 任务执行，结果回合
 # async_channel 给 GTK 主循环（05 §9.3 UiMsg 同款通道；特性 hub 侧接线端）。
 tokio = { workspace = true }
+# 回收站到期清理 now 注入（hermitix-vision purge_expired_now 入参；workspace 既有依赖）。
+chrono = { workspace = true }
 async-channel = { workspace = true }
 
 # M7-e 阅读器朗读后端（BOO-14 播放非生成：app SAPI Speech 出声，仅 Windows 目标；

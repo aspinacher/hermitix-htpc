@@ -456,6 +456,78 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 "上传失败必须带原因可见：{}",
                 vision.upload_status_text()
             );
+            // 删除两步确认（查看器）：第一次=武装不删、第二次才发请求（服务端硬删不可逆）。
+            vision.inject_detail(crate::vision::PhotoDetailView {
+                id: "p1".to_string(),
+                taken_at: Some("2026-01-02".to_string()),
+                dimensions: Some("1920×1080".to_string()),
+                format: Some("JPEG".to_string()),
+                categories: vec!["旅行".to_string()],
+                annotations: 2,
+            });
+            // 先回填一页（前述「回时间线态」断言用的是空页，磁贴已清空）。
+            vision.inject_page(
+                vec![crate::vision::PhotoItem {
+                    id: "p1".into(),
+                    taken_at: Some("2026-01-02".into()),
+                    favorite: false,
+                }],
+                false,
+            );
+            vision.activate_tile(0);
+            assert_eq!(
+                vision.viewer_photo_id().as_deref(),
+                Some("p1"),
+                "磁贴点击应登记查看器 id（删除请求的 id 源）"
+            );
+            vision.activate_viewer_delete();
+            assert!(
+                vision.delete_button_armed(),
+                "第一次点删除=武装，禁直接删（D-VIS-01 不可逆）"
+            );
+            assert_eq!(vision.delete_button_label(), "再点一次确认删除");
+            assert!(
+                !vision.viewer_visible(),
+                "武装只改按钮文案，禁自行开/关查看器（本段上下文查看器本就未展开）"
+            );
+            // 回收站：镜像行 + 到期口径 + 还原降级文案原样透传。
+            vision.inject_trash(vec![
+                crate::vision::TrashRowView {
+                    id: "p9".to_string(),
+                    deleted_at: Some("2026-12-01T10:00:00Z".to_string()),
+                    days_remaining: Some(12),
+                    expiring_soon: false,
+                },
+                crate::vision::TrashRowView {
+                    id: "p8".to_string(),
+                    deleted_at: Some("2026-11-01T10:00:00Z".to_string()),
+                    days_remaining: Some(-1),
+                    expiring_soon: true,
+                },
+            ]);
+            assert_eq!(
+                vision.current_mode(),
+                crate::vision::ViewMode::Trash,
+                "回收站清单就绪应切回收站态"
+            );
+            assert_eq!(vision.browse_row_count(), 3, "两镜像行 + 清理入口行");
+            assert!(
+                vision.browse_title_text().contains("回收站"),
+                "回收站标题应点名模式：{}",
+                vision.browse_title_text()
+            );
+            vision.inject_photo_restored("p9", "服务端原图已随删除销毁，本地还原仅恢复列表元数据；如需原图请重新上传");
+            assert!(
+                vision.feedback_text().contains("仅恢复列表元数据"),
+                "还原降级文案必须原样可见（禁虚假承诺 100% 可恢复）：{}",
+                vision.feedback_text()
+            );
+            vision.inject_purge_done(0);
+            assert!(
+                vision.feedback_text().contains("无到期镜像需要清理"),
+                "零清理也须明示：{}",
+                vision.feedback_text()
+            );
         }
         // 新布局导航收口：侧栏与快捷入口共用 win.navigate，action 必须可达。
         gtk4::gio::prelude::ActionGroupExt::activate_action(

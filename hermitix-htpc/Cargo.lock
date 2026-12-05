@@ -991,6 +991,7 @@ name = "hermitix-app"
 version = "0.1.1"
 dependencies = [
  "async-channel",
+ "chrono",
  "hermitix-book",
  "hermitix-cache",
  "hermitix-core",

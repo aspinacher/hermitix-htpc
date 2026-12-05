@@ -52,6 +52,15 @@ pub enum FilterKind {
     Category,
 }
 
+/// 回收站行投影（本地镜像；purge 剩余天数 None=不可解析；expiring=≤7 天含已过期）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashRowView {
+    pub id: String,
+    pub deleted_at: Option<String>,
+    pub days_remaining: Option<i64>,
+    pub expiring_soon: bool,
+}
+
 /// 图片域请求（RT-11 同款两变体 + 查看器开合；域层执行归 app 桥）。
 #[derive(Debug, Clone)]
 pub enum VisionRequest {
@@ -75,6 +84,14 @@ pub enum VisionRequest {
     ClearFilter,
     /// 上传单文件（FileDialog 选出的本机路径；上传域函数归 app 桥）。
     UploadFile { path: String },
+    /// 删除照片（D-VIS-01：服务端硬删 + 本地软删镜像；查看器内两步确认后发）。
+    DeletePhoto { id: String },
+    /// 浏览回收站（本地镜像清单；D-VIS-01 客户端兜底读口）。
+    BrowseTrash,
+    /// 还原照片（仅本地元数据级；恒带降级标记，禁虚假承诺）。
+    RestorePhoto { id: String },
+    /// 清理已到期镜像（本地硬删；服务端已在删除时销毁，此乃本地收口）。
+    PurgeExpired,
 }
 
 /// 图片域事件（app 桥 → UI 回合）。
@@ -105,6 +122,14 @@ pub enum VisionEvent {
     UploadDone { name: String, photo_id: String },
     /// 上传失败（本地预检/IO/服务端终态；文案供 UI 直接展示）。
     UploadFailed { name: String, message: String },
+    /// 照片已删（服务端确认销毁 + 本地镜像落成；UI 关查看器并回刷）。
+    PhotoDeleted { id: String },
+    /// 回收站清单就绪（本地镜像行投影）。
+    TrashLoaded { rows: Vec<TrashRowView> },
+    /// 照片已还原（notice=降级文案原样展示，禁改写）。
+    PhotoRestored { id: String, notice: String },
+    /// 到期清理完成（count=本地硬删行数）。
+    PurgeDone { count: u64 },
     /// 相册清单就绪（行投影：名称 + 照片数；计数缺失=None 不编造）。
     AlbumsLoaded { rows: Vec<BrowseRow> },
     /// 分类清单就绪（同上）。
@@ -142,6 +167,8 @@ pub enum ViewMode {
     Albums,
     /// 分类清单。
     Categories,
+    /// 回收站（本地镜像 + 还原/清理）。
+    Trash,
 }
 
 // ====== 纯函数（文案/文件名/翻页判据；单测覆盖） ======
@@ -271,6 +298,9 @@ pub fn browse_empty_text(mode: ViewMode) -> String {
     match mode {
         ViewMode::Albums => "暂无相册（点刷新重试；未登录/未配置服务端将显式失败）".to_string(),
         ViewMode::Categories => "暂无分类（点刷新重试；未登录/未配置服务端将显式失败）".to_string(),
+        ViewMode::Trash => {
+            "回收站为空（本地软删镜像；删除先经服务端确认销毁，D-VIS-01）".to_string()
+        }
         ViewMode::Timeline => empty_text(),
     }
 }
@@ -278,6 +308,40 @@ pub fn browse_empty_text(mode: ViewMode) -> String {
 /// 筛选横幅文案（「筛选：{label} · 点此清除」；None=无筛选）。
 pub fn filter_banner(label: Option<&str>) -> Option<String> {
     label.map(|text| format!("筛选：{text}（点右侧清除恢复全量）"))
+}
+
+/// 回收站行文案（已删时间 + 剩余天数；不可解析/缺失=「期限未知」不编造）。
+pub fn trash_row_line(row: &TrashRowView) -> String {
+    let deleted = row
+        .deleted_at
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| format!("已删于 {s}"))
+        .unwrap_or_else(|| "已删于未知时间".to_string());
+    match row.days_remaining {
+        Some(days) if days < 0 => format!("{deleted} · 已过期（待清理）"),
+        Some(days) => format!("{deleted} · 剩 {days} 天"),
+        None => format!("{deleted} · 期限未知"),
+    }
+}
+
+/// 删除按钮两步确认标签（armed=再点一次即删；D-VIS-01 服务端硬删不可逆）。
+pub fn delete_confirm_label(armed: bool) -> &'static str {
+    if armed {
+        "再点一次确认删除"
+    } else {
+        "删除"
+    }
+}
+
+/// 到期清理结果行（0=无到期镜像也明示，禁静默）。
+pub fn purge_done_line(count: u64) -> String {
+    if count == 0 {
+        "无到期镜像需要清理".to_string()
+    } else {
+        format!("已清理 {count} 条过期镜像")
+    }
 }
 
 /// 页面计数行（「已加载 N 张」；0=空态文案由调用方落）。
@@ -296,6 +360,7 @@ pub fn loaded_count_line(count: usize) -> String {
 struct BrowseButtons {
     albums_button: gtk4::Button,
     categories_button: gtk4::Button,
+    trash_button: gtk4::Button,
     filter_clear: gtk4::Button,
 }
 
@@ -320,6 +385,12 @@ pub struct VisionPage {
     /// 筛选横幅（None=隐藏；含清除按钮）。
     pub(crate) filter_banner: gtk4::Box,
     pub(crate) filter_label: gtk4::Label,
+    /// 回收站按钮 + 行内还原按钮登记（行序与 browse_ids 平行表对齐）。
+    /// 查看器删除按钮 + 两步确认武装态（armed=再点一次即删；重开查看器复位）。
+    pub(crate) viewer_delete: gtk4::Button,
+    pub(crate) delete_armed: Rc<std::cell::Cell<bool>>,
+    /// 当前查看器照片 id（删除请求的 id 源；关查看器清空）。
+    pub(crate) viewer_id: Rc<RefCell<Option<String>>>,
     /// 当前模式 + 浏览行 id 表（行序与 ListBox 子序一致）。
     pub(crate) mode: Rc<std::cell::Cell<ViewMode>>,
     pub(crate) browse_ids: Rc<RefCell<Vec<(FilterKind, String, String)>>>,
@@ -355,8 +426,11 @@ impl VisionPage {
         categories_button.add_css_class("hermitix-btn-ghost");
         let upload_button = gtk4::Button::with_label("上传");
         upload_button.add_css_class("hermitix-btn");
+        let trash_button = gtk4::Button::with_label("回收站");
+        trash_button.add_css_class("hermitix-btn-ghost");
         tools.append(&albums_button);
         tools.append(&categories_button);
+        tools.append(&trash_button);
         tools.append(&upload_button);
         let count_label = gtk4::Label::new(Some(&empty_text()));
         count_label.set_halign(gtk4::Align::Start);
@@ -421,9 +495,16 @@ impl VisionPage {
         let back_button = gtk4::Button::with_label("返回网格");
         back_button.add_css_class("hermitix-btn-ghost");
         back_button.set_halign(gtk4::Align::Start);
+        // 删除按钮（查看器内；D-VIS-01 服务端硬删不可逆 → 两步确认）。
+        let viewer_delete = gtk4::Button::with_label("删除");
+        viewer_delete.add_css_class("hermitix-btn-ghost");
+        viewer_delete.set_halign(gtk4::Align::Start);
+        let viewer_buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        viewer_buttons.append(&viewer_delete);
+        viewer_buttons.append(&back_button);
         viewer.append(&viewer_image);
         viewer.append(&viewer_detail);
-        viewer.append(&back_button);
+        viewer.append(&viewer_buttons);
         page.append(&viewer);
 
         let page_handle = Self {
@@ -440,6 +521,9 @@ impl VisionPage {
             categories_button: categories_button.clone(),
             filter_banner: filter_banner.clone(),
             filter_label: filter_label.clone(),
+            viewer_delete: viewer_delete.clone(),
+            delete_armed: Rc::new(std::cell::Cell::new(false)),
+            viewer_id: Rc::new(RefCell::new(None)),
             mode: Rc::new(std::cell::Cell::new(ViewMode::Timeline)),
             browse_ids: Rc::new(RefCell::new(Vec::new())),
             filter: Rc::new(RefCell::new(None)),
@@ -457,6 +541,7 @@ impl VisionPage {
             BrowseButtons {
                 albums_button,
                 categories_button,
+                trash_button,
                 filter_clear,
             },
             more_button,
@@ -480,6 +565,10 @@ impl VisionPage {
             for_refresh.request(VisionRequest::Refresh);
         });
         // 浏览模式按钮（重复点击=幂等重取）。
+        let for_trash = self.clone();
+        browse.trash_button.connect_clicked(move |_| {
+            for_trash.request(VisionRequest::BrowseTrash);
+        });
         let for_albums = self.clone();
         let albums_button = browse.albums_button.clone();
         albums_button.connect_clicked(move |_| {
@@ -532,6 +621,29 @@ impl VisionPage {
                 }
             });
         });
+        // 查看器删除：两步确认（armed 态仅存活于当前查看器会话）。
+        let for_delete = self.clone();
+        let delete_arm = self.delete_armed.clone();
+        let delete_btn = self.viewer_delete.clone();
+        self.viewer_delete.connect_clicked(move |_| {
+            if !delete_arm.get() {
+                delete_arm.set(true);
+                delete_btn.set_label(delete_confirm_label(true));
+                for_delete
+                    .hint
+                    .set_text("删除不可撤销（服务端硬删）：再点一次确认");
+                return;
+            }
+            delete_arm.set(false);
+            delete_btn.set_label(delete_confirm_label(false));
+            let Some(id) = for_delete.viewer_photo_id() else {
+                for_delete
+                    .hint
+                    .set_text("当前查看器无照片 id（异常态，禁删除）");
+                return;
+            };
+            for_delete.request(VisionRequest::DeletePhoto { id });
+        });
         // 磁贴点击：child-activated 带 flowbox child → 序号解析 id。
         let page_for_tile = self.clone();
         let tile_ids_for_tile = self.tile_ids.clone();
@@ -562,8 +674,13 @@ impl VisionPage {
             }
         });
         let page_for_back = self.clone();
+        let back_armed = self.delete_armed.clone();
+        let back_delete = self.viewer_delete.clone();
         back_button.connect_clicked(move |_| {
             page_for_back.viewer.set_visible(false);
+            // 关查看器即复位两步确认（禁留跨照片的已武装态）。
+            back_armed.set(false);
+            back_delete.set_label(delete_confirm_label(false));
         });
     }
 
@@ -646,6 +763,27 @@ impl VisionPage {
                     .set_text(&upload_status(&name, Some(Err(&message))));
                 self.upload_status.set_visible(true);
             }
+            VisionEvent::PhotoDeleted { id } => {
+                self.viewer.set_visible(false);
+                *self.viewer_id.borrow_mut() = None;
+                self.delete_armed.set(false);
+                self.viewer_delete.set_label(delete_confirm_label(false));
+                self.hint.set_text(&format!(
+                    "已删除照片 {id}（服务端已销毁；镜像进回收站 30 天）"
+                ));
+                self.request(VisionRequest::Refresh);
+            }
+            VisionEvent::TrashLoaded { rows } => {
+                self.show_trash(rows);
+            }
+            VisionEvent::PhotoRestored { id, notice } => {
+                self.hint.set_text(&format!("已还原 {id}：{notice}"));
+                self.request(VisionRequest::Refresh);
+            }
+            VisionEvent::PurgeDone { count } => {
+                self.hint.set_text(&purge_done_line(count));
+                self.request(VisionRequest::BrowseTrash);
+            }
             VisionEvent::DetailReady { detail } => {
                 self.viewer_detail.set_text(&detail_line(&detail));
             }
@@ -664,6 +802,71 @@ impl VisionPage {
         }
     }
 
+    /// 回收站渲染（行=镜像信息 + 行内还原按钮；删除态无查看器）。
+    fn show_trash(&self, rows: Vec<TrashRowView>) {
+        self.mode.set(ViewMode::Trash);
+        self.grid.set_visible(false);
+        self.more_button.set_visible(false);
+        self.browse_list.set_visible(true);
+        self.browse_title.set_visible(true);
+        self.browse_title
+            .set_text("回收站 · 本地镜像（还原仅元数据级，D-VIS-01）");
+        clear_listbox(&self.browse_list);
+        self.browse_ids.borrow_mut().clear();
+        if rows.is_empty() {
+            self.browse_title
+                .set_text(&browse_empty_text(ViewMode::Trash));
+            return;
+        }
+        for row in &rows {
+            let item = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+            item.set_margin_start(8);
+            item.set_margin_end(8);
+            item.set_margin_top(4);
+            item.set_margin_bottom(4);
+            let label = gtk4::Label::new(Some(&trash_row_line(row)));
+            label.set_halign(gtk4::Align::Start);
+            label.set_hexpand(true);
+            label.add_css_class("hermitix-body");
+            item.append(&label);
+            let restore = gtk4::Button::with_label("还原");
+            restore.add_css_class("hermitix-btn-ghost");
+            let page_for_restore = self.clone();
+            let restore_id = row.id.clone();
+            restore.connect_clicked(move |_| {
+                page_for_restore.request(VisionRequest::RestorePhoto {
+                    id: restore_id.clone(),
+                });
+            });
+            item.append(&restore);
+            let list_row = gtk4::ListBoxRow::new();
+            list_row.set_selectable(false);
+            list_row.set_child(Some(&item));
+            self.browse_list.append(&list_row);
+            // 回收站行无点击语义（不能查看已删原图）：browse_ids 登记 kind=Album 仅供索引对齐。
+            self.browse_ids
+                .borrow_mut()
+                .push((FilterKind::Album, row.id.clone(), String::new()));
+        }
+        // 清理过期入口（列表尾部单列）。
+        let purge_row = gtk4::ListBoxRow::new();
+        purge_row.set_selectable(false);
+        let purge_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        purge_box.set_margin_start(8);
+        purge_box.set_margin_end(8);
+        purge_box.set_margin_top(4);
+        purge_box.set_margin_bottom(4);
+        let purge_btn = gtk4::Button::with_label("清理已到期镜像");
+        purge_btn.add_css_class("hermitix-btn-ghost");
+        let page_for_purge = self.clone();
+        purge_btn.connect_clicked(move |_| {
+            page_for_purge.request(VisionRequest::PurgeExpired);
+        });
+        purge_box.append(&purge_btn);
+        purge_row.set_child(Some(&purge_box));
+        self.browse_list.append(&purge_row);
+    }
+
     /// 浏览模式渲染（标题 + 行清单；重oading 前清空旧行）。
     fn show_browse(&self, mode: ViewMode, rows: Vec<BrowseRow>) {
         self.mode.set(mode);
@@ -674,7 +877,7 @@ impl VisionPage {
         self.browse_title.set_text(match mode {
             ViewMode::Albums => "相册（点击按相册筛选）",
             ViewMode::Categories => "分类（点击按分类筛选）",
-            ViewMode::Timeline => "",
+            ViewMode::Timeline | ViewMode::Trash => "",
         });
         clear_listbox(&self.browse_list);
         self.browse_ids.borrow_mut().clear();
@@ -854,6 +1057,43 @@ impl VisionPage {
         self.upload_status.text().to_string()
     }
 
+    /// 冒烟注入：回收站清单。
+    pub fn inject_trash(&self, rows: Vec<TrashRowView>) {
+        self.apply_event(VisionEvent::TrashLoaded { rows });
+    }
+
+    /// 冒烟注入：删除/还原/清理结果。
+    pub fn inject_photo_deleted(&self, id: &str) {
+        self.apply_event(VisionEvent::PhotoDeleted { id: id.to_string() });
+    }
+
+    pub fn inject_photo_restored(&self, id: &str, notice: &str) {
+        self.apply_event(VisionEvent::PhotoRestored {
+            id: id.to_string(),
+            notice: notice.to_string(),
+        });
+    }
+
+    pub fn inject_purge_done(&self, count: u64) {
+        self.apply_event(VisionEvent::PurgeDone { count });
+    }
+
+    /// 冒烟驱动：查看器删除按钮（两步确认第一次=武装，第二次才发请求）。
+    pub fn activate_viewer_delete(&self) {
+        self.viewer_delete.emit_clicked();
+    }
+
+    pub fn delete_button_armed(&self) -> bool {
+        self.delete_armed.get()
+    }
+
+    pub fn delete_button_label(&self) -> String {
+        self.viewer_delete
+            .label()
+            .map(|text| text.to_string())
+            .unwrap_or_default()
+    }
+
     /// 冒烟驱动：模式按钮（相册/分类）。
     pub fn activate_albums(&self) {
         self.albums_button.emit_clicked();
@@ -895,6 +1135,7 @@ impl VisionPage {
     pub fn activate_tile(&self, index: usize) {
         let id = self.tile_ids.borrow().get(index).cloned();
         if let Some(id) = id {
+            *self.viewer_id.borrow_mut() = Some(id.clone());
             self.request(VisionRequest::OpenPhoto { id });
         }
     }
@@ -922,6 +1163,11 @@ impl VisionPage {
 
     pub fn viewer_visible(&self) -> bool {
         self.viewer.is_visible()
+    }
+
+    /// 当前查看器照片 id（None=查看器未开/无 id）。
+    pub fn viewer_photo_id(&self) -> Option<String> {
+        self.viewer_id.borrow().clone()
     }
 
     /// 查看器详情行文案（冒烟断言用）。
@@ -1100,6 +1346,44 @@ mod tests {
             "未命名文件",
             "纯空白末段按未命名处理（禁把空白当文件名）"
         );
+    }
+
+    fn trash_row(id: &str, deleted_at: Option<&str>, days: Option<i64>) -> TrashRowView {
+        TrashRowView {
+            id: id.to_string(),
+            deleted_at: deleted_at.map(str::to_string),
+            days_remaining: days,
+            expiring_soon: false,
+        }
+    }
+
+    #[test]
+    fn trash_row_line_reports_deadline_honestly() {
+        assert_eq!(
+            trash_row_line(&trash_row("p1", Some("2026-12-01T10:00:00Z"), Some(12))),
+            "已删于 2026-12-01T10:00:00Z · 剩 12 天"
+        );
+        assert_eq!(
+            trash_row_line(&trash_row("p1", Some("2026-12-01T10:00:00Z"), Some(-1))),
+            "已删于 2026-12-01T10:00:00Z · 已过期（待清理）"
+        );
+        assert_eq!(
+            trash_row_line(&trash_row("p1", None, None)),
+            "已删于未知时间 · 期限未知",
+            "缺失时间/期限不编造"
+        );
+    }
+
+    #[test]
+    fn delete_confirm_label_two_step() {
+        assert_eq!(delete_confirm_label(false), "删除");
+        assert_eq!(delete_confirm_label(true), "再点一次确认删除");
+    }
+
+    #[test]
+    fn purge_done_line_reports_zero() {
+        assert_eq!(purge_done_line(0), "无到期镜像需要清理");
+        assert_eq!(purge_done_line(3), "已清理 3 条过期镜像");
     }
 
     #[test]
