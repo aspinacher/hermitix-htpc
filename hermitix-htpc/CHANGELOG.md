@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- 审核 sweep 批次 3a（2026-12-05，规则 9）：通用基础/视频/图片四份 551 行逐字读完；修订 3 处（README vision 状态 stale 42/3→43/2 随 SEC-01 修复订正/衍字/尾注计数 9-8→7-10）；登记 404/403 口径分叉待服务端线。五门禁全绿。
 - 审核 sweep 批次 2（2026-12-05，规则 9）：学习域+文件管理域六份 2027 行逐字读完；修订 5 处（LOS-05→LRN-05 编号错字/旧机硬编码路径→相对路径/衍字/繁体混入/§5.3 gap 标题 stale）；登记批次 3 待审 1356 行。五门禁全绿。
 - 审核 sweep 批次 1（2026-12-05，规则 9）：办公域三份文档 1000 行逐字读完；修订 2 处（OFF-15 MoSCoW 矛盾收敛=用户终裁④为准；导入映射表错字）；登记剩余待审 3053 行（学习/文件管理/六基础域盘点）。五门禁全绿。
 - 九域说明战略层逐字补读（2026-12-05，AGENTS 规则 9 全量）：6 域 12 处修订（四件套引言口径/嵌套括号/规划域状态/LOB 区间）；MED 23 vs 24 计数不一致登记待裁（牵动 112 总量，不擅自改需求册）；五门禁全绿。
