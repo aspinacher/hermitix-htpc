@@ -572,7 +572,7 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **门禁**：fmt clean/clippy workspace all-targets 0/workspace 1059-0（ui 86→87）/xtask 40-40/conflicts 11-11/双文档门禁 PASS；冒烟模式 1 smoke-ok（media_key 不触冒烟路径——钩子仅阅读器沉浸窗可见期安装）。
 
 
-## hermitix-ui 逐文件审计收官（2026-12-05，D-UI-02 + 全域判净）
+## hermitix-ui 逐文件审计收官（2026-12-05，commit 9a4dcee；D-UI-02 + 全域判净）
 
 - **收官范围**：开局批后本批读完剩余装配层与文件——reader.rs 装配层全量（build_aa_panel/tts_panel/drawer 工厂 + wire 全信号 + render 族）、media.rs 装配层全量（build/wire/render/tree_category_row/rebuild_targets/冒烟钩子）、preferences.rs 206、server_settings.rs 261、lib.rs 101、error.rs 39。**16 文件 10861 行全覆盖，全域功能缺陷合计 2 项**（D-UI-01 开局批 + D-UI-02 本批）。
 - **D-UI-02（reader.rs 主题 chip 裸索引 → zip 收编）**：wire 与 sync_aa_panel 两处 `ReaderTheme::ALL[index]` 裸索引——chips 由 ALL.map 生成故恒在界内，但两表漂移即越界 panic；改 `.zip(ReaderTheme::ALL)` 截断语义（漂移降级不 panic）。零行为变化、无红态可演（不可达输入域），证据=编译+既有测试+冒烟。
