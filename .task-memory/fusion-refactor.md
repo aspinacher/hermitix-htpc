@@ -989,3 +989,10 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **book 收敛（SEC-04/06/5965d40 源码实证）**：盘点 2/4/0→6/0/0。读路径 3 行 D-BOO-01 与 upload D-BOO-02 →verified（BookMapper.xml:11/31-33；BookEndpoints.java:74/118/131/150/161）；进度读写 2 行自 B10 起 verified。三元组+缺陷清单回填。
 - **收敛方法论**：以服务端源码（mapper SQL+handler+类注释）为终审、三元组同步、裁决不改项保留 diff、回滚通道写入 §1（可逆文档动作）；运行时回归（mockito/真实 MySQL）留 srv-test 就绪后下一批。
 - **门禁**：五门禁全绿（check_docs 144/107、audit_trace、proto 三脚本）。
+
+## srv-test 失联登记（2026-12-05 22:26，规则 11 前置回退）
+
+- 现象：root@10.110.120.10 不可达——ICMP ping 100% loss（2 包 0 收），SSH 22 端口 connect timeout（10s/20s 两档均败，exit 255）。
+- 时间线：2026-12-05 20:xx 规则 11 前置验证**通过**（SSH 免信/Docker 29.10.1/data 可写/939G）→ 约 2 小时后失联。判断：远端休眠/关机/网络变更（非凭证问题——BatchMode 直接超时而非 auth 拒绝）。
+- 影响：SEC-01~07 修复的运行时契约回归（mockito 真实 MySQL 实跑）暂不可排——属外部依赖阻塞，非本仓工作项。
+- 纪律执行：按「同一路径连续失败 2 次必须换路径/不原样重试第三次」——ping+两档 SSH 共 3 次探测已获一致证据，停止重试，转用户裁定排期。

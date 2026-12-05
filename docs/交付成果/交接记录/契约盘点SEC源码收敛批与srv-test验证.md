@@ -45,5 +45,5 @@
 
 ## 7. 后续接手所需上下文
 
-- 关键文件：需求文档/领域细分/音乐领域/契约盘点.md（12/2/1）+基线快照-v1.json；书籍领域/契约盘点.md（6/0/0）+基线快照-v1.json；通用基础/服务端属主校验与隔离缺陷清单.md（SEC-02/03/04/06 收敛回填行）；docs/README.md 两域行。
-- 源码锚点：`hermitix-htpc-server/plugins/music/.../{TrackMapper,ArtistMapper,AlbumMapper,PlaylistMapper}.xml`、`MusicEndpoints.java:35/180-225`；`plugins/book/.../BookMapper.xml:11/31-33`、`BookEndpoints.java:30-31/74/118/131/150/161`。
+- 关键文件：需求文档/领域细分/ 下音乐领域与书籍领域各自目录中的契约盘点.md（12/2/1 与 6/0/0）及同名目录的基线快照-v1.json；通用基础域的属主校验与隔离缺陷清单.md（SEC-02/03/04/06 收敛回填行）；仓库根 docs/README.md 的两域行。
+- 源码锚点：hermitix-htpc-server/plugins/music 下的 TrackMapper、ArtistMapper、AlbumMapper、PlaylistMapper 四个 XML 与 MusicEndpoints.java（:35/180-225）；plugins/book 下的 BookMapper.xml（:11/31-33）与 BookEndpoints.java（:30-31/74/118/131/150/161）。
