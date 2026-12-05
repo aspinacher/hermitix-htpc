@@ -632,7 +632,7 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **剩项**：上传队列 UI（进度/重试/取消）+相册增删/打标/回收站/幻灯片；音乐域/游戏域 UI（下一域 UI 候选=音乐域）；W4+/AppInstaller 签名/COM-12/真机回归。
 
 
-## 图片域删除与回收站（2026-12-05，commit 待回填；图片域 UI 第四批）
+## 图片域删除与回收站（2026-12-05，commit d542d5c；图片域 UI 第四批）
 
 - **定位**：补齐删除闭环 + D-VIS-01 客户端镜像兜底（服务端硬删、无恢复端点）。
 - **交付**（3 文件 +290 行）：ui/vision.rs（查看器删除两步确认 + ViewMode::Trash + 镜像行/还原/清理入口 + 4 事件 + 3 纯函数测 + 8 冒烟钩子）；app/vision.rs（dispatch 四臂：DeletePhoto/BrowseTrash/RestorePhoto 降级文案原样透传/PurgeExpired now 注入）；app/Cargo.toml + chrono（workspace 既有）。
