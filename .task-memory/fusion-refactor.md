@@ -642,7 +642,9 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **剩项**：批量删除/还原选择集、相册增删、打标/移类、幻灯片、上传队列 UI、计数回写 DDL；音乐域/游戏域 UI（下一域 UI 候选=音乐域）；W4+/AppInstaller 签名/COM-12/真机回归。
 
 
-## 音乐域首批 UI：曲库检索与收藏（2026-12-05，commit 待回填；domain UI 第四域）
+## 音乐域首批 UI：曲库检索与收藏（2026-12-05，commit eed7cc2；domain UI 第四域）
+
+- **换行治理再犯一次（第三次同型）**：门禁链首步 cargo fmt --all 把 CRLF 文件（app/pages/shell/lib）重写为 LF → 提交时现 1465 行假 diff → 归一 CRLF + autocrlf=false add + amend 抢救回 +953/-13 真实量。**铁律补条：fmt 跑完、commit 前，必须逐文件比对 HEAD/工作树行尾并归一；门禁链自带 fmt 的批次=必查项。**
 
 - **定位**：音乐域业务层早已收官、UI 一直占位——本批落地第四域（媒体/图片/学习之后）**曲库检索+收藏**。
 - **交付**（9 文件 +790 行）：ui/src/music.rs 新 470（曲库页+4 纯函数测+9 冒烟钩子）；app/src/music.rs 新 252（曲库桥：Search 镜像优先/LoadFavorites 联查/ToggleFavorite 表事实判向）；hermitix-music 三处小增（client connect_with_tokens D-C-01/db connect_file/lib SqlitePool 再导出）；接线 6 文件（ui lib 14 参/launch/pages/shell/main）+ 冒烟 6 断言。
