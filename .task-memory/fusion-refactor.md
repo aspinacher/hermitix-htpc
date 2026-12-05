@@ -551,11 +551,12 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **剩项**：AppInstaller 更新链/MSI 签名；standard/full 上限 M2/M4 校准；wxs 补装 LICENSE/config.example.toml 待裁；环比 +10% 自动告警接线；CI 镜像真 python3（本机 WindowsApps 占位 exit 49，已建 C:\Python314\python3.exe 别名）。
 
 
-## Q1 余项收官：域切换记录与壳层启动恢复（2026-12-05，commit 待回填；Q1 表清项）
+## Q1 余项收官：域切换记录与壳层启动恢复（2026-12-05，commit a6db1fe；Q1 表清项）
 
 - **缘起**：上一会话（2026-12-04 深夜）size-gate 收官后开工 Q1 余项 last_active_domain，落盘 7 文件后被中断（未跑 fmt/门禁/未提交）；本会话接管收口。
 - **环境修复（换机后置，先决条件）**：本机 pwsh 默认 PATH 不含工具链——git=D:\SoftWare\Git\cmd、Rust=D:\SoftWare\Rust（rustup home 同路径，stable-x86_64-pc-windows-msvc 1.100.1）、JDK=D:\SoftWare\jdk、python=D:\SoftWare\Python、Maven=D:\WorkSpace\apache-maven-3.9.9、MSYS2=D:\SoftWare\MSYS2；RUSTUP_HOME=D:\SoftWare\Rust\rustup、CARGO_HOME=C:\Users\aspinacher\.cargo（registry cache 已空，cargo 联网重取全量依赖）、PKG_CONFIG_PATH=D:\SoftWare\MSYS2\msys64\ucrt64\lib\pkgconfig。**MSYS2 缺 libadwaita 系统库**（libadwaita-sys 构建期 pkg-config 依赖 libadwaita-1.pc）→ pacman -S mingw-w64-ucrt-x86_64-libadwaita（-Sy 部分镜像连接重置但安装成功 1.10.0-2）恢复 GTK 栈完整；git 需 safe.directory（仓库文件属旧 SID，dubious ownership）。
 - **交付**（8 文件）：core config.rs [shell] last_active_domain（解析+save+空串清除+2 测）；ui pages.rs resolve_start_domain（词汇收口+1 测）；ui shell.rs PageContexts 成束 SaveDomainFn（type_complexity/too_many_arguments 双红按「重构成束」纪律修复，禁 allow 豁免）+navigate 落盘收口+失败入日志面板+show_start_page/current_page_id；ui log_panel.rs lines_text 访问器；ui app.rs launch 接线+verify 模式 HERMITIX_SMOKE_EXPECT_DOMAIN+新冒烟模式 domain-fail；app/main.rs initial_domain/on_save_domain 注入+FAIL_DOMAIN seam；config.example.toml [shell] 示例段；docs 六件（新交接《域切换记录与壳层启动恢复.md》+02/05/项目交接注记+CHANGELOG）。
+- **机校**：本地 963 笔（b2f4d36 后 284 笔）、领先 gitee/main 1 笔（回填笔直推清零）。
 - **门禁**：fmt clean（rustfmt 曾把 pages/shell 重写为 LF 与 HEAD CRLF 不一致→二进制归一回 CRLF 复绿）；clippy workspace all-targets 0 告警；workspace 测试 **1058/0**（core 52=50+2、ui 86；新 3 测 log 点名 ok）；xtask 40/40；conflicts 11/0；check_docs 104 篇/107 卡 0 违规（交接文档随批+1）、audit_trace 0/54-33。
 - **冒烟三段红绿闭环**（隔离 HERMITIX_DATA_HOME）：模式 1 全链 smoke-ok 且实证 config.toml 落 [shell] last_active_domain="books"（真实写路径）；verify+EXPECT_DOMAIN=books 绿 / **红态**=music → panic app.rs:223「启动未恢复到上次记录的域页」；未知名值预置→EXPECT_DOMAIN=home 绿（回落总览跨进程）；domain-fail+FAIL_DOMAIN 绿 / **红态**=无注入 → panic app.rs:451「域记录落盘失败必须写入日志面板」。
 - **剩项**：真机按键路径回归（冒烟已跨进程等价覆盖）；W4+ rusqlite 重写批；GTK app 层后置交付其余剩项不变。Q1 三批（成员列表/切换/域记录）至此全部收官。
