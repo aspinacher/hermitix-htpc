@@ -15,10 +15,10 @@ import os
 import re
 import sys
 
-DOCS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "交付方案")
-HTML = os.path.join(DOCS, "界面原型", "交互原型", "index.html")
-V05 = os.path.join(DOCS, "前端实现", "05-前端实现详设.md")
-V01 = os.path.join(DOCS, "需求功能", "01-需求与功能点详设.md")
+DOCS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+HTML = os.path.join(DOCS, "原型设计", "界面原型", "交互原型", "index.html")
+V05 = os.path.join(DOCS, "方案文档", "前端实现", "05-前端实现详设.md")
+V01 = os.path.join(DOCS, "需求文档", "需求功能", "01-需求与功能点详设.md")
 
 META_PID = "P0"  # 流程总览：原型导览元页，不进 05 1.4 路由表（与 05 表计数注同口径）
 LANES = {"shell": 7, "media": 6, "vision": 7, "music": 3, "book": 3, "lobby": 13}
@@ -132,9 +132,9 @@ for lane, want in sorted(LANES.items()):
 # ---------- G6 三向映射表覆盖（B3：用例-页-元素） ----------
 # 新增门禁（文档体系重构 B3）：用例原型映射.md 必须全量承载 05 表 39 路由、
 # SC-01~SC-14 全场景、且每页行元素列非空——防映射表与原型/页表脱钩。
-MAP = os.path.join(DOCS, "界面原型", "用例原型映射.md")
+MAP = os.path.join(DOCS, "原型设计", "界面原型", "用例原型映射.md")
 if not os.path.exists(MAP):
-    fail("G6", "映射表不存在: 交付方案/界面原型/用例原型映射.md")
+    fail("G6", "映射表不存在: 原型设计/界面原型/用例原型映射.md")
 else:
     mt = open(MAP, encoding="utf-8").read()
     m_routes, m_scs, m_empty_els, m_rows = set(), set(), [], 0

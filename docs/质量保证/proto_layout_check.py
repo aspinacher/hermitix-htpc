@@ -3,7 +3,7 @@
 import re, sys
 from html.parser import HTMLParser
 
-BASE = "D:/workspace/hermitix-htpc/docs/交付方案/界面原型/交互原型/"
+BASE = "D:/workspace/hermitix-htpc/docs/原型设计/界面原型/交互原型/"
 html = open(BASE + "index.html", encoding="utf-8").read()
 fails, warns, infos = [], [], []
 

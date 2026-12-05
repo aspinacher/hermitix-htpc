@@ -4,7 +4,7 @@
 
 ## Context
 
-LOB-25 目录中心/包管理为迁移保留项（01 §4.2：Should、M5~M6、SC-07）；服务端 catalog 插件已提供完整 Package Registry 能力面——读面 `/api/catalog/packages`、`/api/catalog/covers/{file}`、`/api/catalog/download/{releaseId}`，管理面 `/api/admin/packages`、`/api/admin/packages/{id}`、`/api/admin/packages/{id}/releases`、`/api/admin/packages/releases/{releaseId}/artifact`（lobby S1.5 契约盘点 38 条中 catalog 组逐条实测，05 之外见 `../交付方案/领域细分/游戏领域/契约盘点.md`）；02 §2 进程视图插件清单含 catalog。若客户端不自证权威源，「迁移完成那天就是功能回退那天」（pm-01 筛查结论）。本 ADR 为回补件：该决策自 phase1 起被 pm-01、fe-01、01 §4.2 三处文献引为既有裁决，但文稿缺失；按 M0「ADR-001~004 补写」先例补齐。编号账：009/010 为未用预留，012=学习域同步白名单扩容计划件（学习领域/领域模型与契约缺口 §L7），013=客户端平台矩阵裁决，本件闭合 011。
+LOB-25 目录中心/包管理为迁移保留项（01 §4.2：Should、M5~M6、SC-07）；服务端 catalog 插件已提供完整 Package Registry 能力面——读面 `/api/catalog/packages`、`/api/catalog/covers/{file}`、`/api/catalog/download/{releaseId}`，管理面 `/api/admin/packages`、`/api/admin/packages/{id}`、`/api/admin/packages/{id}/releases`、`/api/admin/packages/releases/{releaseId}/artifact`（lobby S1.5 契约盘点 38 条中 catalog 组逐条实测，05 之外见 `../需求文档/领域细分/游戏领域/契约盘点.md`）；02 §2 进程视图插件清单含 catalog。若客户端不自证权威源，「迁移完成那天就是功能回退那天」（pm-01 筛查结论）。本 ADR 为回补件：该决策自 phase1 起被 pm-01、fe-01、01 §4.2 三处文献引为既有裁决，但文稿缺失；按 M0「ADR-001~004 补写」先例补齐。编号账：009/010 为未用预留，012=学习域同步白名单扩容计划件（学习领域/领域模型与契约缺口 §L7），013=客户端平台矩阵裁决，本件闭合 011。
 
 ## Decision
 
