@@ -930,3 +930,18 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
   4. §9 03 行「行 680 一带」行号指针→节标题定位（行号随卷修订漂移，03 凭据段已扩编）。
 - **核验通过项**：PLT-01~12 与 01 §4.0 簿记注一致；Q-PLAT-1~8 与 00 §10.3 B.2/01 §7.2 全列一致；M8 MT-1~4 与 06 §2.1 里程碑表一致；T1 十形态端与 §2 总表 11 行（含音箱控制面单列）自洽；§11 暂缓登记册 6 项 trigger 式复审纪律完整。
 - **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。
+
+## 代码目录与文件布局稿规则 9 全量逐字重审（2026-12-05，212 行读完）
+
+- **覆盖**：方案文档/系统架构/代码目录与文件布局.md 212 行逐字读完（仓库根布局/统一规约/契约组名勘误表/基础五层/六域+办公域模块树/app 壳/xtask/治理台账/对账表）。
+- **实修 8 处（跨 2 文件）**：
+  1. 文档头「现状实证=M0 骨架/lib.rs 仅 2~3 行」执行态订正（12 成员全部有实现落库，learn/office 已交付）；
+  2. §1 目录树 crates/ 注释「learn/ffi 立项未建」→ ffi 规划位 13、files 绿地规划 14（learn 已建）+ crate 树补 hermitix-learn 行；
+  3. §3 hermitix-ui「components/（44 组件）」→45（05 §5.2 机校口径）；
+  4. §5 shell/search.rs「Ctrl+K 五域分区」→已注册域分区（+learn 不建 items 视图注）；
+  5. §8 对账表「13 crate+app；learn/ffi 规划位」→12 已建 + ffi 规划位 13（Cargo.toml 实证）；
+  6. §1 外层仓库路径大小写订正（D:/workspace→D:/WorkSpace）；
+  7. 00 主文档 §4.5 book.db 摘要行订正：「5 业务」→4 业务+outbox+schema_version=6（annotations 系 planned 端点族不建客户端表，03 §4.4 CREATE TABLE 实测 6 张）；
+  8. music.db/book.db 表数核验通过（布局稿 11 表/6 表与 03 §4.3/§4.4 CREATE TABLE 实测一致，无需改）。
+- **核验通过项**：契约组名勘误表 12 条与 04 卷真实组名一致（sources/achievements 零端点两条实证口径保留）；§7 治理台账 5 条与 git 历史/README 现状相符；页面-模块映射与 05 §1.4 39 页一致。
+- **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。
