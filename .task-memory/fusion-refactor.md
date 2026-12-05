@@ -1113,3 +1113,7 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 
 - UI GuardNotice 事件加 app 桥 guard 字段加 play_track 请求期 request_exclusive 决策播报；GuardSink 异步回调与跨域真裁决（影院抢占等）归 app/guard 层后续批（F12：后端只登记意图）。
 - 判据：Rust 六门禁全绿（test 1044 passed 0 failed）加五门禁全绿；set_text 缺 & 的编译错一处即修。
+
+## 用户文档卷二音乐节实现态注记（2026-12-06）
+
+- M6-d/M6-e 落地后补注：歌单管理与播放传输已可用（mpv 外挂后端、无 mpv 显式不可用）、设备选择下次起播生效、歌词与迷你条后续小批、D-MUS-03 如实告知——用户文档与实现态对齐（B4 册件随域实现逐章填充纪律兑现）。
