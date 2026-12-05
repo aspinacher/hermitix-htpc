@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- 01 需求主卷规则 9 全量逐字重审（2026-12-05，772 行读完）：实修 9 处（R3-M2 计税 stale 54/29→55/28 终态、FM-WK-SC13 会员→成员 typo、§7.2 六项 Q1/Q2/Q3/Q6/Q8/Q9 补 2026-11-27 已终签标注+表头订正）+06 配套订正 2 处（M5 入口条件「命名终裁」销项=已于 11-27 终签 /api/books 基线，上批漏网本批对账抓出）。五门禁全绿。
 - 06 实施运维卷规则 9 全量逐字重审（2026-12-05，524 行读完；**规则 9 审核队列清零**——02~06 五卷 4130 行+B1~B4 交付物 4383 行=8513 行全覆盖）：实修 11 处（五域→七域×2、M0 出口 crate 执行态订正、COM 钩子 standard/full 口径×4、full 渠道补 office/learn、配额看板补 office 2G、周数汇总补注、§1.0 新增 srv-test 远程测试机行）。五门禁全绿。
 - 05 前端实现卷规则 9 全量逐字重审（2026-12-05，606 行读完）：实修 16 处（域层 crate 列表+矩阵+徽标+MediaCard 补 office/learn、last_active_domain 订正为 [shell] carve-out、组件 44→45、Alt+1~5→1~7×3、设置域专属补 office/learn、联调顺序补两步、39 页口径增注扩展域承载）。五门禁全绿。
 - 03 数据模型卷规则 9 重审·第二批（2026-12-05，1043/1743 行，全卷收官）：实修 8 处跨 2 文件（lesson_resource CHECK 补 files、office format 注释 17→15×2+办公架构稿同源订正、删序 6 库→8 域库+meta、§5.2 幂等键行按 04 §3.4 实证订正、配额五级→六级+&R-11）；D-LEARN 编号链核对无漂移。五门禁全绿。
