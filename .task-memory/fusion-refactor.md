@@ -570,3 +570,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **本轮判净（只读，未改）**：reader.rs 2571 行全量（纯函数 clamp/saturating/i128 + 翻页/跳页/书签/跟读/面板单开/媒体键分发状态机）、login.rs 908（纯函数族+发现区）、parental.rs 681（状态机+四键接线）、storage_status.rs 335（/health 派生+失败显式化）、theme.rs 538（三色板+CSS+单提供者）、media.rs 1340（选择态机 suppress/两步确认/目标下拉/计数）、learn.rs 472（纯函数+无桥显式未接线）、pages/shell/app/log_panel（Q1 批次随修随读）。非缺陷判定：reader `*start as i64 + 1`/`segment_index + 1`/`chapter + 1` 与 login `index as u32 + 1` 均为不可达输入域（数据源为分页产出/列表长度/冒烟钩子），按既有判据不改；media_key Mutex 锁中毒 unwrap 同 core guard 先例（临界区仅 Option 操作）。
 - **剩项（下一回合）**：media.rs 装配层（281-636/760-1090）、reader.rs build/wire（760-1122）、preferences.rs/server_settings.rs/lib.rs/error.rs 逐行深读。
 - **门禁**：fmt clean/clippy workspace all-targets 0/workspace 1059-0（ui 86→87）/xtask 40-40/conflicts 11-11/双文档门禁 PASS；冒烟模式 1 smoke-ok（media_key 不触冒烟路径——钩子仅阅读器沉浸窗可见期安装）。
+
+
+## hermitix-ui 逐文件审计收官（2026-12-05，D-UI-02 + 全域判净）
+
+- **收官范围**：开局批后本批读完剩余装配层与文件——reader.rs 装配层全量（build_aa_panel/tts_panel/drawer 工厂 + wire 全信号 + render 族）、media.rs 装配层全量（build/wire/render/tree_category_row/rebuild_targets/冒烟钩子）、preferences.rs 206、server_settings.rs 261、lib.rs 101、error.rs 39。**16 文件 10861 行全覆盖，全域功能缺陷合计 2 项**（D-UI-01 开局批 + D-UI-02 本批）。
+- **D-UI-02（reader.rs 主题 chip 裸索引 → zip 收编）**：wire 与 sync_aa_panel 两处 `ReaderTheme::ALL[index]` 裸索引——chips 由 ALL.map 生成故恒在界内，但两表漂移即越界 panic；改 `.zip(ReaderTheme::ALL)` 截断语义（漂移降级不 panic）。零行为变化、无红态可演（不可达输入域），证据=编译+既有测试+冒烟。
+- **lib.rs 注记订正**：run() doc「共 9」实为 12（漏计 storage/initial_domain/on_save_domain）。
+- **判非缺陷登记**：media `16 * depth as i32`（服务端分类树深不可达）；reader/login 若干 `as` 转换算术（分页产出/列表长度/冒烟钩子来源，不可达）；pages 常量切片（PAGES 形状由 len==9/domain_entries==7 两对账测试钉死）；media_key 锁中毒 unwrap（core guard 先例）。
+- **门禁**：fmt clean/clippy 0/workspace 1059-0/xtask 40-40/conflicts 11-11/check_docs 105 篇 0 违规/audit_trace 0/冒烟 smoke-ok。交接《ui逐文件审计收官与主题chip硬化.md》。
+- **下一候选**：GTK app 层（app/src 九文件）逐文件精读（「逐项打磨」指令链第 16 轮）。

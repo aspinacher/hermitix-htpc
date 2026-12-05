@@ -1015,8 +1015,9 @@ impl ReaderPage {
         self.margin_spin.connect_value_changed(move |spin| {
             for_margin.on_margin_changed(spin.value() as f32);
         });
-        for (index, chip) in self.theme_chips.iter().enumerate() {
-            let theme = ReaderTheme::ALL[index];
+        // zip 收编（D-UI-02）：chips 与 ALL 同源同长（build 时 ALL.map 生成），
+        // zip 截断语义令两表一旦漂移也不越界 panic——比裸索引多一层漂移防护。
+        for (chip, theme) in self.theme_chips.iter().zip(ReaderTheme::ALL) {
             let for_chip = self.clone();
             chip.connect_clicked(move |_| {
                 for_chip.apply_typography(Typography {
@@ -1354,8 +1355,8 @@ impl ReaderPage {
         self.line_spin.set_value(t.line_height as f64);
         self.margin_spin.set_value(t.margin as f64);
         self.suppress_knob.set(false);
-        for (index, chip) in self.theme_chips.iter().enumerate() {
-            if ReaderTheme::ALL[index] == t.theme {
+        for (chip, theme) in self.theme_chips.iter().zip(ReaderTheme::ALL) {
+            if theme == t.theme {
                 chip.add_css_class("active");
             } else {
                 chip.remove_css_class("active");

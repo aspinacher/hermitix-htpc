@@ -60,8 +60,9 @@ pub const CRATE_NAME: &str = "hermitix-ui";
 /// 错误处理约定（error.rs）：初始化失败落 `UiError`，终端环境打印 stderr 返回
 /// FAILURE；有显示环境时由 `error::show_error_dialog` 呈现（当前骨架以 stderr
 /// 兜底，对话框助手供页面层复用）。
-/// 壳层入口参数集随域页接线增长（media/reader/learn 三可选上下文 + 外观/
-/// 状态/保存/服务端/家长控制（Q9-b）/登录共 9）；逐个折叠为 bundle 反而切断
+/// 壳层入口参数集随域页接线增长（media/reader/learn/storage 四上下文 + 外观/
+/// 状态/保存/服务端/家长控制（Q9-b）/登录/initial_domain/on_save_domain 共 12）；
+/// 逐个折叠为 bundle 反而切断
 /// 调用方与签名的同构演进（main.rs 组装层镜像），同 lobby 域 allow 范式。
 #[allow(clippy::too_many_arguments)]
 pub fn run(
