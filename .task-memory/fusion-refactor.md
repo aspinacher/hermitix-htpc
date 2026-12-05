@@ -820,3 +820,10 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
   3. 路径/归档 stale：输入行 docs/功能全景/01 → 备份/旧文档-20261126/功能全景/01（已归档）。
 - **核验通过项**：Cargo.toml 实测 12 crate+app 与修订注（learn=11/office=12/ffi=13/files=14）自洽；N1~N11 指标口径与 07 测试册引用一致；Guard/Profile 隔离/net 栈/演进路径无实况冲突。
 - **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。
+
+## 03 卷规则 9 逐字重审·第一批（2026-12-05，700/1743 行；下批续 1043 行）
+
+- **已读**：§1 建模原则/拓扑/PRAGMA/事务红线、§2 registry、§3 meta.db 全量 DDL、§4.1~4.4（media/vision/music/book 四域）——700 行逐字读完。
+- **实修 10 处**：①continue_items 的 domain CHECK 补 office（learn 不建 items 视图=04 §4.6、files 绿地顺延）；②thumbnails 的 domain CHECK 补 office（对齐 04 §4.6 items 六域）；③migration_ledger db_name 注释补 learn/office/files；④§1.3 启动 I/O 6 库→9 库（full=meta+八域）；⑤输入行路径旧称「交付方案·需求功能分册」→需求文档/需求功能/01-….md；⑥上游事实底座 6+1→9+1 文件分片；⑦缓存定位 7 个域库→8 个（+files）；⑧两处「- - 」双连字符 bullet 格式订正；⑨photos DDL EXIF 六列注释归因订正——服务端 Photo 无 EXIF 详表字段（04 §4.2+T-VIS-01 实证），本列为客户端本地 EXIF 读写落点（VIS-31），原注释「04 §4.2 实证」系误引（实证内容是「不存在」）。
+- **待续读（下批）**：§4.5 lobby、§4.6 learn、§4.7 office、§4.8 files、§5 outbox、§6 迁移、§7 配额、§8 接口面、§9 脱敏、§10 韧性、§11 旧料修订、§12 待盘点——共 1043 行。
+- **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。
