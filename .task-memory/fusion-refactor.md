@@ -582,7 +582,7 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **下一候选**：GTK app 层（app/src 九文件）逐文件精读（「逐项打磨」指令链第 16 轮）。
 
 
-## GTK app 层逐文件审计收官（2026-12-05；全域判净零缺陷——「逐项打磨」指令链第 16 轮，全部实体收官）
+## GTK app 层逐文件审计收官（2026-12-05，commit 2f46583；全域判净零缺陷——「逐项打磨」指令链第 16 轮，全部实体收官）
 
 - **定位**：ui 收官批登记的下一候选=app/src 九文件（3080 行；迄今仅被功能批次触碰）。逐文件通读 + 分类学机扫，**全域零功能缺陷**。
 - **通读判净明细**：session.rs 452（登录/注册/登出三执行器渠道门双形态+timeout 统一收口+401 人读分流+会话槽/user_id cell 填写次序；mDNS 发现线程 panic 兜底 Failed 事件；select 归一化落盘）；reader.rs 1283（开书全链 presign 握手筛链/下载等待超时取消/过期重取限一次/open_epub/Loaded；Repaginate 锚点 ANCHOR_CHARS+locate_page 回落；SaveProgress 双写；书签本地累积；TTS generation 守卫轮询+最短发声窗+出声异常统一停收口；cache_file_name 穿越拒收）；media.rs 497（树写双事件/DeleteCategory 基线同调用收敛/批量成败分流/subtree_ids 环防御/display_items 五锁固定序）；learn.rs 295（decks 不回空选中态保持+card_count 诚实投影）；speech.rs 258（SAPI MTA 单例 unsafe Send/Sync 三条件论证+毒化恢复锁+旋钮纯函数）；settings.rs 85 / main.rs 241 / switch.rs 121 / leak.rs 95（前三批随读复核定）。
