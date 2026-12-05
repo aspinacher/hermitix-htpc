@@ -46,3 +46,8 @@
 - 偏差与修复记录：①M6-d 遗留 sqlx 错误 user_message 编译缺陷（full 组合首编暴露）——「cargo check 不带 feature」与 default(standard) 都编不到 music 模块，**music 特性的编译验证此前是空档**，本批补验并修复；②main.rs 挂载时误将 mod music 的 cfg 吞并（doctor 红），已恢复；③测试进程占窝致 link.exe 1104（PID 实证+清除）。
 - 判据：Rust 六门禁全绿（test 1043 passed 0 failed）+五门禁全绿；新增 4 单测全绿。
 - 第二批（待派）：UI 摘 play_disabled_hint 与按钮 disabled + MusicRequest Play/Pause/Stop 最小族 + 桥接 MpvMusicSession（stream_link→presign→起播）+ 真机走查（mpv 播出、切设备三秒内续播、优雅退出无爆音）。
+
+## 7. 第二批收官（2026-12-06）
+
+- UI+桥接线完成（见上登记）；真机走查待排（与 learn 真机回归同批，远程机/真机恢复后）。
+- 本批 M6-e 主体收官（后端+传输+v1 设备选择）；后续小批：热切换设备、位完美插桩联动、歌词渲染 UI。

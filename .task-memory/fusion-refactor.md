@@ -1102,3 +1102,9 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 环境插曲：陈旧测试进程占住 hermitix-ui 测试二进制致 link.exe 1104 两连败（换路径=进程清单排查而非重试编译），PID 29096 与 26476 清除后全绿。
 - 判据：Rust 六门禁全绿（doctor/test 1043 passed 0 failed/fmt/clippy/conflicts/skip-gated）加五门禁全绿。
 - 第二批待派：UI 摘 disabled 与 Play/Pause/Stop 请求族加桥接起播加真机走查。
+
+## M6-e 第二批播放传输接线（2026-12-06，UI+桥；真机走查待排）
+
+- UI：1177 行——四请求+PlaybackState+传输行三钮+态行（摘 play_disabled_hint 及其测试引用，替换为 playback_state_text 四态断言）；app 桥：mpv_session/playing_id/audio 三字段+四分支（play_track=stream_link→presign→spawn(设备)→单会话先 quit 旧；Pause/Resume=取出会话再 await 后放回【std MutexGuard 禁跨 await 持锁——首编暴露的 Send 违例已修】；Stop=quit+清 id；非 music+media 组合=显式降级文案）。
+- 判据：Rust 六门禁全绿（test 1044 passed 0 failed）+五门禁全绿；门禁前先清陈旧测试进程（防 link 1104 复发，第二次同环境插曲）。
+- 剩项：真机走查（mpv 播出/暂停/停止/切设备三秒内续播/优雅退出无爆音）——属 learn 真机回归同批；切设备热切换 v1 不做（下次起播生效）。

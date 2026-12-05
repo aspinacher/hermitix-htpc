@@ -186,6 +186,19 @@ impl MpvMusicSession {
             .clone()
     }
 
+    /// 暂停/继续（stdin set pause yes/no；不断流、保进度）。
+    pub async fn set_paused(&mut self, paused: bool) {
+        if let Some(stdin) = self.stdin.as_mut() {
+            let cmd = if paused {
+                "set pause yes\n"
+            } else {
+                "set pause no\n"
+            };
+            let _ = stdin.write_all(cmd.as_bytes()).await;
+            let _ = stdin.flush().await;
+        }
+    }
+
     /// 优雅退出（stdin quit；音频设备正常释放=无爆音，05 §4.1）。
     pub fn quit(&mut self) {
         if let Some(stdin) = self.stdin.as_mut() {

@@ -3,9 +3,9 @@
 //! （q 检索、无 total → 空批/短批终止 D-TRACK-01）+ favorites POST/DELETE
 //! （本地累积先行 + 在线 ack 尽力；D-MUS-01 读口 per-user 过滤）。
 //!
-//! 边界（诚实口径）：**播放按钮本批不接线**——域层 AudioOutput  trait 仅有测试
-//!  FakeOutput，真播出后端（MUS-16 设备切换/互斥）未实现；按钮恒 disabled +
-//!  态行明示「播放后端未接线」，禁假播放（不发起任何请求）。
+//! 播放（M6-e 第二批）：app 层 mpv 后端已接线——播放/暂停/停止走 MusicRequest
+//!  PlayTrack/PausePlayback/ResumePlayback/StopPlayback；mpv 不可用时桥显式失败
+//!  （禁假播放纪律不变）；切设备/位完美仍归后续批（AudioExclusiveGuard 插桩）。
 //! 读写侧：检索=本地镜像优先（search_local），刷新=域 refresh_tracks_search
 //! （服务端滚动翻页）；收藏=playlists::add_favorite/remove_favorite（本地
 //! 事务 + outbox + 在线 ack）。
@@ -73,6 +73,14 @@ pub enum MusicRequest {
     LoadPlaylists,
     /// 歌单内曲目（planned 读取端点=本地累积态唯一展示源，派工红线 2）。
     LoadPlaylistTracks { playlist_id: String },
+    /// 播放选中曲目（桥：stream_link→presign→mpv 起播；无选中=显式失败）。
+    PlayTrack { id: String },
+    /// 暂停（不断流保进度）。
+    PausePlayback,
+    /// 继续。
+    ResumePlayback,
+    /// 停止（优雅退出）。
+    StopPlayback,
     /// 新建歌单（服务端先行取名；空白名 UI 层拦截不发请求）。
     CreatePlaylist { name: String },
     /// 删除歌单（级联曲目行；非属主/不存在统一 404，SEC-03）。
@@ -111,6 +119,11 @@ pub enum MusicEvent {
     },
     /// 歌单写操作结果（op=人读操作名；本地累积先行+在线 ack 尽力）。
     PlaylistMutated { op: String },
+    /// 播放态（playing=是否在播；track_id=None=已停止）。
+    PlaybackState {
+        playing: bool,
+        track_id: Option<String>,
+    },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
 }
@@ -125,6 +138,16 @@ pub struct MusicPageContext {
 }
 
 // ====== 纯函数（文案/时长/收藏态；单测覆盖） ======
+
+/// 播放态文案（未播放/播放中·曲目 id/已暂停·曲目 id）。
+pub fn playback_state_text(playing: bool, track_id: Option<&str>) -> String {
+    match (playing, track_id) {
+        (true, Some(id)) => format!("播放中 · {id}"),
+        (true, None) => "播放中".to_string(),
+        (false, Some(id)) => format!("已暂停 · {id}"),
+        (false, None) => "未播放".to_string(),
+    }
+}
 
 /// 歌单行文案（name 直显；空名拦截在请求前，行不渲染空名）。
 pub fn playlist_line(item: &PlaylistItem) -> String {
@@ -204,11 +227,6 @@ pub fn favorite_label(favorited: bool) -> &'static str {
     } else {
         "☆ 收藏"
     }
-}
-
-/// 播放未接线态行（禁假播放的诚实边界；接线批摘除）。
-pub fn play_disabled_hint() -> String {
-    "播放后端未接线（域 AudioOutput 仅有测试替身；播出批接入）".to_string()
 }
 
 /// 艺人行文案（服务端极简实体：只有名字，T-MUS-07 无封面/描述）。
@@ -297,6 +315,11 @@ pub struct MusicPage {
     pub(crate) breadcrumb: gtk4::Label,
     /// 歌单入口钮（M6-d）。
     pub(crate) playlists_button: gtk4::Button,
+    /// 播放传输三钮 + 态行（M6-e）。
+    pub(crate) play_button: gtk4::Button,
+    pub(crate) pause_button: gtk4::Button,
+    pub(crate) stop_button: gtk4::Button,
+    pub(crate) play_hint: gtk4::Label,
     pub(crate) playlist_name_entry: gtk4::Entry,
     pub(crate) create_button: gtk4::Button,
     pub(crate) delete_button: gtk4::Button,
@@ -309,6 +332,9 @@ pub struct MusicPage {
     pub(crate) selected_playlist_name: Rc<RefCell<Option<String>>>,
     /// 当前选中曲目（曲库/收藏/专辑曲目行的行点击选择；加歌单/移出源）。
     pub(crate) selected_track: Rc<RefCell<Option<String>>>,
+    /// 播放态（M6-e：是否在播 + 在播曲目 id）。
+    pub(crate) playing: Rc<std::cell::Cell<bool>>,
+    pub(crate) playing_track: Rc<RefCell<Option<String>>>,
 }
 
 impl MusicPage {
@@ -345,13 +371,22 @@ impl MusicPage {
         breadcrumb.add_css_class("hermitix-caption");
         slot.append(&breadcrumb);
 
-        // 播放未接线态行（恒显示；接线批摘除）。
+        // 播放传输行（M6-e 第二批：播/暂停/停止 + 态行；mpv 不可用=按钮显式失败）。
         let play_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         play_row.add_css_class("hermitix-media-card");
-        let play_hint = gtk4::Label::new(Some(&play_disabled_hint()));
+        let play_button = gtk4::Button::with_label("播放");
+        play_button.add_css_class("hermitix-btn");
+        let pause_button = gtk4::Button::with_label("暂停");
+        pause_button.add_css_class("hermitix-btn-ghost");
+        let stop_button = gtk4::Button::with_label("停止");
+        stop_button.add_css_class("hermitix-btn-ghost");
+        let play_hint = gtk4::Label::new(Some("未播放"));
         play_hint.set_halign(gtk4::Align::Start);
         play_hint.set_hexpand(true);
         play_hint.add_css_class("hermitix-caption");
+        play_row.append(&play_button);
+        play_row.append(&pause_button);
+        play_row.append(&stop_button);
         play_row.append(&play_hint);
         slot.append(&play_row);
 
@@ -405,6 +440,10 @@ impl MusicPage {
             artist_items: Rc::new(RefCell::new(Vec::new())),
             album_items: Rc::new(RefCell::new(Vec::new())),
             playlists_button: playlists_button.clone(),
+            play_button: play_button.clone(),
+            pause_button: pause_button.clone(),
+            stop_button: stop_button.clone(),
+            play_hint: play_hint.clone(),
             playlist_name_entry: playlist_name_entry.clone(),
             create_button: create_button.clone(),
             delete_button: delete_button.clone(),
@@ -414,6 +453,8 @@ impl MusicPage {
             selected_playlist: Rc::new(RefCell::new(None)),
             selected_playlist_name: Rc::new(RefCell::new(None)),
             selected_track: Rc::new(RefCell::new(None)),
+            playing: Rc::new(std::cell::Cell::new(false)),
+            playing_track: Rc::new(RefCell::new(None)),
             context: context.clone(),
         };
         handle.wire();
@@ -486,6 +527,25 @@ impl MusicPage {
                 (None, _) => for_add.hint.set_text("请先点选一个歌单"),
                 (_, None) => for_add.hint.set_text("请先在曲目列表点选一首歌"),
             }
+        });
+        // —— M6-e 播放传输接线 ——
+        let for_play = self.clone();
+        self.play_button
+            .connect_clicked(move |_| match for_play.selected_track.borrow().clone() {
+                Some(id) => for_play.request(MusicRequest::PlayTrack { id }),
+                None => for_play.hint.set_text("请先点选一首歌再播放"),
+            });
+        let for_pause = self.clone();
+        self.pause_button.connect_clicked(move |_| {
+            if for_pause.playing.get() {
+                for_pause.request(MusicRequest::PausePlayback);
+            } else {
+                for_pause.request(MusicRequest::ResumePlayback);
+            }
+        });
+        let for_stop = self.clone();
+        self.stop_button.connect_clicked(move |_| {
+            for_stop.request(MusicRequest::StopPlayback);
         });
         let for_remove = self.clone();
         self.remove_button.connect_clicked(move |_| {
@@ -626,6 +686,14 @@ impl MusicPage {
                     }
                     _ => self.request(MusicRequest::LoadPlaylists),
                 }
+            }
+            MusicEvent::PlaybackState { playing, track_id } => {
+                self.playing.set(playing);
+                *self.playing_track.borrow_mut() = track_id.clone();
+                self.play_hint
+                    .set_text(&playback_state_text(playing, track_id.as_deref()));
+                self.pause_button
+                    .set_label(if playing { "暂停" } else { "继续" });
             }
             MusicEvent::Failed { request, message } => {
                 self.hint.set_text(&format!("{request}失败：{message}"));
@@ -989,7 +1057,7 @@ mod tests {
     fn favorite_label_and_play_hint_are_explicit() {
         assert_eq!(favorite_label(false), "☆ 收藏");
         assert_eq!(favorite_label(true), "★ 已收藏");
-        assert!(play_disabled_hint().contains("未接线"), "播放边界必须显式");
+        assert_eq!(playback_state_text(false, None), "未播放");
     }
 
     #[test]
@@ -1038,6 +1106,14 @@ mod tests {
             id: id.to_string(),
             name: name.to_string(),
         }
+    }
+
+    #[test]
+    fn playback_state_text_covers_four_states() {
+        assert_eq!(playback_state_text(false, None), "未播放");
+        assert_eq!(playback_state_text(true, Some("t1")), "播放中 · t1");
+        assert_eq!(playback_state_text(true, None), "播放中");
+        assert_eq!(playback_state_text(false, Some("t1")), "已暂停 · t1");
     }
 
     #[test]

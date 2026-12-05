@@ -21,7 +21,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tokio::sync::OnceCell;
 
@@ -33,6 +33,9 @@ use hermitix_music::{library, playlists, SqlitePool};
 use hermitix_ui::music::{
     AlbumItem, ArtistItem, MusicEvent, MusicPageContext, MusicRequest, MusicRequestFn, TrackItem,
 };
+
+#[cfg(all(feature = "music", feature = "media"))]
+use crate::music_backend::{MpvAudioOutput, MpvMusicSession};
 
 /// 本地检索单页 limit（契约 clamp 1..500 默认 50；=域 tracks::DEFAULT_LIMIT）。
 const SEARCH_LIMIT: i64 = 50;
@@ -46,6 +49,15 @@ struct BridgeShared {
     /// music.db 每进程一次（按 Profile cache 目录）。
     pool: OnceCell<SqlitePool>,
     cache_dir: PathBuf,
+    /// M6-e：mpv 输出后端（设备枚举/选择；mpv 缺失=None=显式降级）。
+    #[cfg(all(feature = "music", feature = "media"))]
+    audio: Mutex<Option<MpvAudioOutput>>,
+    /// M6-e：当前播放会话（单会话：新播放先 quit 旧会话；避开既有 session 槽名）。
+    #[cfg(all(feature = "music", feature = "media"))]
+    mpv_session: Mutex<Option<MpvMusicSession>>,
+    /// M6-e：在播曲目 id（Stop 清空；会话存活即有播）。
+    #[cfg(all(feature = "music", feature = "media"))]
+    playing_id: Mutex<Option<String>>,
 }
 
 /// 组装 UI 音乐上下文（与 vision/media/learn 桥同一组装层范式）。
@@ -59,6 +71,12 @@ pub fn context(
         session: login_bridge.session_handle(),
         pool: OnceCell::new(),
         cache_dir: profile.dir().join("cache").join("music"),
+        #[cfg(all(feature = "music", feature = "media"))]
+        audio: Mutex::new(Some(MpvAudioOutput::new())),
+        #[cfg(all(feature = "music", feature = "media"))]
+        mpv_session: Mutex::new(None),
+        #[cfg(all(feature = "music", feature = "media"))]
+        playing_id: Mutex::new(None),
     });
     MusicPageContext {
         on_request: executor(Arc::clone(&shared), store),
@@ -103,6 +121,10 @@ fn request_label(request: &MusicRequest) -> &'static str {
         MusicRequest::DeletePlaylist { .. } => "删除歌单",
         MusicRequest::AddPlaylistTrack { .. } => "加入歌单",
         MusicRequest::RemovePlaylistTrack { .. } => "移出歌单",
+        MusicRequest::PlayTrack { .. } => "播放",
+        MusicRequest::PausePlayback => "暂停",
+        MusicRequest::ResumePlayback => "继续",
+        MusicRequest::StopPlayback => "停止",
     }
 }
 
@@ -273,6 +295,73 @@ async fn handle_request(
                 Err(message) => vec![failed(label, &message)],
             }
         }
+        // —— M6-e 播放传输（app 层 mpv 后端；mpv 缺失=显式降级，禁假播放）——
+        #[cfg(all(feature = "music", feature = "media"))]
+        MusicRequest::PlayTrack { id } => play_track(shared, &client, &id, label).await,
+        #[cfg(all(feature = "music", feature = "media"))]
+        MusicRequest::PausePlayback => {
+            // 取出会话再 await（std MutexGuard 禁跨 await 持锁）。
+            let mut taken = shared
+                .mpv_session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
+            let events = match taken.as_mut() {
+                Some(session) => {
+                    session.set_paused(true).await;
+                    vec![MusicEvent::PlaybackState {
+                        playing: false,
+                        track_id: shared_playing_track(shared),
+                    }]
+                }
+                None => vec![failed(label, "无播放会话（先点选曲目播放）")],
+            };
+            if let Some(session) = taken {
+                *shared.mpv_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(session);
+            }
+            events
+        }
+        #[cfg(all(feature = "music", feature = "media"))]
+        MusicRequest::ResumePlayback => {
+            let mut taken = shared
+                .mpv_session
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
+            let events = match taken.as_mut() {
+                Some(session) => {
+                    session.set_paused(false).await;
+                    vec![MusicEvent::PlaybackState {
+                        playing: true,
+                        track_id: shared_playing_track(shared),
+                    }]
+                }
+                None => vec![failed(label, "无播放会话（先点选曲目播放）")],
+            };
+            if let Some(session) = taken {
+                *shared.mpv_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(session);
+            }
+            events
+        }
+        #[cfg(all(feature = "music", feature = "media"))]
+        MusicRequest::StopPlayback => {
+            let mut guard = shared.mpv_session.lock().unwrap_or_else(|e| e.into_inner());
+            let taken = guard.take();
+            drop(guard);
+            if let Some(mut session) = taken {
+                session.quit();
+            }
+            *shared.playing_id.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            vec![MusicEvent::PlaybackState {
+                playing: false,
+                track_id: None,
+            }]
+        }
+        #[cfg(not(all(feature = "music", feature = "media")))]
+        MusicRequest::PlayTrack { .. }
+        | MusicRequest::PausePlayback
+        | MusicRequest::ResumePlayback
+        | MusicRequest::StopPlayback => vec![failed(label, "播放后端未随本渠道编译（显式降级）")],
     }
 }
 
@@ -397,6 +486,56 @@ fn favorite_item(view: &library::FavoriteView) -> Option<TrackItem> {
         format: row.format.clone(),
         favorited: true,
     })
+}
+
+/// M6-e：在播曲目 id（无会话=None）。
+#[cfg(all(feature = "music", feature = "media"))]
+fn shared_playing_track(shared: &BridgeShared) -> Option<String> {
+    shared
+        .playing_id
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+/// M6-e：起播编排（stream_link→presign 直链→mpv 会话；单会话先 quit 旧）。
+#[cfg(all(feature = "music", feature = "media"))]
+async fn play_track(
+    shared: &BridgeShared,
+    client: &MusicClient,
+    track_id: &str,
+    label: &'static str,
+) -> Vec<MusicEvent> {
+    let Ok(_pool) = ensure_pool(shared).await else {
+        return vec![failed(label, "music.db 初始化失败")];
+    };
+    let link = match hermitix_music::player::stream_link(client, track_id).await {
+        Ok(link) => link,
+        Err(error) => return vec![failed(label, &error.user_message())],
+    };
+    // 单会话：新播放先优雅退出旧会话（禁双 mpv 争音频）。
+    {
+        let mut guard = shared.mpv_session.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(mut old) = guard.take() {
+            old.quit();
+        }
+    }
+    let device = shared
+        .audio
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|audio| audio.selected_device().map(str::to_string));
+    let session = match MpvMusicSession::spawn(&link.url, None, device.as_deref()).await {
+        Ok(session) => session,
+        Err(error) => return vec![failed(label, &format!("mpv 起播失败：{error}"))],
+    };
+    *shared.playing_id.lock().unwrap_or_else(|e| e.into_inner()) = Some(track_id.to_string());
+    *shared.mpv_session.lock().unwrap_or_else(|e| e.into_inner()) = Some(session);
+    vec![MusicEvent::PlaybackState {
+        playing: true,
+        track_id: Some(track_id.to_string()),
+    }]
 }
 
 /// music.db 每进程一次：建 cache 目录 → 直连文件（create_if_missing）→ 迁移。
