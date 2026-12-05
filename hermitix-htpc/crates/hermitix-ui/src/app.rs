@@ -28,8 +28,8 @@ use crate::theme::Appearance;
 pub const APP_ID: &str = "cn.hermitix.app";
 
 /// 构建 Application 并进入主循环；Profile 配置由 app 组装层加载并注入。
-/// 参数随域页接线增长（当前 13 个：外观/状态/保存/服务端/家长控制/登录/
-/// media/reader/learn/vision/存储/initial_domain/on_save_domain）；bundle 折叠会
+/// 参数随域页接线增长（当前 14 个：外观/状态/保存/服务端/家长控制/登录/
+/// media/reader/learn/vision/music/存储/initial_domain/on_save_domain）；bundle 折叠会
 /// 切断 main.rs 组装层同构演进，同 lobby 域 allow 范式。
 #[allow(clippy::too_many_arguments)]
 pub fn launch(
@@ -44,6 +44,8 @@ pub fn launch(
     learn: Option<LearnPageContext>,
     // 2026-12-05 图片域首批：None=渠道未启用图片接线，图片位回落占位骨架。
     vision: Option<crate::vision::VisionPageContext>,
+    // 2026-12-05 音乐域首批：None=渠道未启用音乐接线，音乐位回落占位骨架。
+    music: Option<crate::music::MusicPageContext>,
     storage: crate::storage_status::StorageStatusContext,
     // Q1 余项：壳层恢复启动落位（None=总览；仅内容域页可恢复）+ 域切换落盘
     // 注入（app 组装层持 ConfigStore；UI 零持有）。
@@ -72,6 +74,7 @@ pub fn launch(
                 reader: reader.clone(),
                 learn: learn.clone(),
                 vision: vision.clone(),
+                music: music.clone(),
                 storage: storage.clone(),
                 on_save_domain: on_save_domain.clone(),
             },
@@ -127,6 +130,8 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     let log = shell.log.clone();
     // 图片域首批：页句柄预克隆（connect_map 的 'static 闭包禁借 shell 引用）。
     let vision_page = shell.vision.clone();
+    // 音乐域首批：同款预克隆。
+    let music_page = shell.music.clone();
     let app = app.clone();
     // 批次 RT-5：阅读器断言链句柄（None=无 book 渠道；reader.rs 钩子面全克隆）。
     let reader = shell.reader.clone();
@@ -527,6 +532,62 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 vision.feedback_text().contains("无到期镜像需要清理"),
                 "零清理也须明示：{}",
                 vision.feedback_text()
+            );
+        }
+        // 音乐域首批冒烟（2026-12-05）：曲目列表渲染 + 收藏开关态 + 播放未接线
+        // 态行（None=渠道未启用则整段跳过；当前 standard 渠道恒 None=标准占位）。
+        if let Some(music) = music_page.as_ref() {
+            music.inject_tracks(
+                "摇滚",
+                vec![
+                    crate::music::TrackItem {
+                        id: "t1".into(),
+                        title: "夜曲".into(),
+                        artist_name: Some("周杰伦".into()),
+                        album_name: Some("十一月的萧邦".into()),
+                        duration_seconds: Some(200),
+                        format: "mp3".into(),
+                        favorited: false,
+                    },
+                    crate::music::TrackItem {
+                        id: "t2".into(),
+                        title: "无名".into(),
+                        artist_name: None,
+                        album_name: None,
+                        duration_seconds: None,
+                        format: "flac".into(),
+                        favorited: true,
+                    },
+                ],
+            );
+            assert_eq!(music.row_count(), 2, "曲目应渲染两行");
+            assert!(
+                music.count_text().contains("共 2 首"),
+                "计数行应报实数：{}",
+                music.count_text()
+            );
+            music.inject_favorite_toggled("t1", true);
+            assert!(
+                music.feedback_text().contains("已加入收藏"),
+                "收藏开关须可见反馈：{}",
+                music.feedback_text()
+            );
+            music.inject_favorites(Vec::new());
+            assert_eq!(
+                music.row_count(),
+                0,
+                "空收藏应渲染零行且禁报错"
+            );
+            assert!(
+                music.count_text().contains("收藏为空"),
+                "空收藏须明示：{}",
+                music.count_text()
+            );
+            music.inject_failed("搜索", "未登录（请先登录后检索曲库）");
+            assert!(
+                music.feedback_text().contains("未登录"),
+                "失败须带因可见：{}",
+                music.feedback_text()
             );
         }
         // 新布局导航收口：侧栏与快捷入口共用 win.navigate，action 必须可达。

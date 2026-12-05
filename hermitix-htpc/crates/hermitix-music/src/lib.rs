@@ -21,6 +21,9 @@
 
 pub const CRATE_NAME: &str = "hermitix-music";
 
+/// SQLite 池类型再导出（app 桥持有 OnceCell<SqlitePool>；media/vision 同款范式）。
+pub use sqlx::SqlitePool;
+
 pub mod client;
 pub mod db;
 pub mod library;

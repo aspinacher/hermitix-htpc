@@ -640,3 +640,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **红绿四处**：events 枚举插入位置 stray 右括号；Button label() Option；trash_button 字段冗余；冒烟三处上下文订正（空页清磁贴先回填/武装态不开查看器/双重否定 clippy）。
 - **门禁**：fmt clean/clippy 0/workspace 1071-0（vision 12 测）/xtask 40-40/conflicts 11-11/docs PASS/冒烟 smoke-ok（图片断言链二十五条）。
 - **剩项**：批量删除/还原选择集、相册增删、打标/移类、幻灯片、上传队列 UI、计数回写 DDL；音乐域/游戏域 UI（下一域 UI 候选=音乐域）；W4+/AppInstaller 签名/COM-12/真机回归。
+
+
+## 音乐域首批 UI：曲库检索与收藏（2026-12-05，commit 待回填；domain UI 第四域）
+
+- **定位**：音乐域业务层早已收官、UI 一直占位——本批落地第四域（媒体/图片/学习之后）**曲库检索+收藏**。
+- **交付**（9 文件 +790 行）：ui/src/music.rs 新 470（曲库页+4 纯函数测+9 冒烟钩子）；app/src/music.rs 新 252（曲库桥：Search 镜像优先/LoadFavorites 联查/ToggleFavorite 表事实判向）；hermitix-music 三处小增（client connect_with_tokens D-C-01/db connect_file/lib SqlitePool 再导出）；接线 6 文件（ui lib 14 参/launch/pages/shell/main）+ 冒烟 6 断言。
+- **口径（诚实边界）**：播放按钮零请求——域 AudioOutput 仅有测试替身，UI 恒显「播放后端未接线」态行；双渠道门 music+lobby（music 仅 full 渠道）；收藏开关以 favorites 表事实判向（is_favorite→add/remove）；检索=刷新失败不阻断本地读（离线可搜镜像）。
+- **渠道验证**：除标准六门禁（1075/0）外，music 附加渠道 clippy/build/冒烟三过——标准渠道音乐位 None=占位路径不劣化。
+- **红绿五处**：域侧三缺（connect_with_tokens/connect_file/SqlitePool）；FavoriteView.track Option filter_map；冒烟借用逃逸 E0521（预克隆）；pages 占位臂重复 unreachable；toggle if/else 类型 + rustdoc 续行 lint。
+- **剩项**：音乐域播放后端+播放器 UI/专辑艺人歌单浏览/歌词/扫描；图片域小项（批量删除还原/相册增删/打标/幻灯片/上传队列/计数回写）；游戏域 UI；W4+/AppInstaller 签名/COM-12/learn 真机/真机回归。

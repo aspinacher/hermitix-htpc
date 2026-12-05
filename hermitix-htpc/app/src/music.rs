@@ -1,0 +1,256 @@
+//! 音乐域曲库桥（2026-12-05 首批：检索 + 收藏；播放后端未接线）。
+//!
+//! 纪律（02 §5/R5）：app 零业务逻辑——网络执行收敛在本桥借用的 tokio runtime
+//! （登录桥 worker 池）+ hermitix-music 域函数之上；hermitix_ui::music 只做
+//! 列表呈现、收藏开关与结果反馈，零网络直连。
+//!
+//! 会话共享（D-C-01 同族）：每请求从会话槽克隆 AuthAdapter 令牌库，经
+//! MusicClient::connect_with_tokens 构造（域层 current_user_id 从令牌库取
+//! user_id——收藏写/收藏读均 per-user，D-MUS-01 读口不越界）。
+//!
+//! 读侧编排（域函数自带本地优先）：
+//! - 检索：refresh_tracks_search（服务端滚动翻页 upsert 镜像）+ search_local
+//!   （本地 LIKE 读；离线可搜既有镜像）；
+//! - 收藏：list_favorites（best-effort 刷新 + 本地联查，他人曲目不越界展示）。
+//! - 写侧：add_favorite/remove_favorite（本地累积先行 + outbox + 在线 ack 尽力
+//!   ——断网亦本地生效，重连经 sync 收敛）。
+//!
+//! 边界：**播放不接线**——域 AudioOutput 仅有测试替身，本桥无任何播放请求
+//! （UI 按钮恒 disabled + 态行明示），禁假播放。
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use tokio::sync::OnceCell;
+
+use hermitix_core::config::ConfigStore;
+use hermitix_core::profile::Profile;
+use hermitix_music::client::MusicClient;
+use hermitix_music::db;
+use hermitix_music::{library, playlists, SqlitePool};
+use hermitix_ui::music::{MusicEvent, MusicPageContext, MusicRequest, MusicRequestFn, TrackItem};
+
+/// 本地检索单页 limit（契约 clamp 1..500 默认 50；=域 tracks::DEFAULT_LIMIT）。
+const SEARCH_LIMIT: i64 = 50;
+
+/// 跨 tokio 任务共享态（std Mutex 临界区极短且无 await 持锁）。
+struct BridgeShared {
+    /// 登录桥 runtime 句柄。
+    handle: tokio::runtime::Handle,
+    /// 会话槽克隆（每请求快照令牌库）。
+    session: crate::session::SessionSlot,
+    /// music.db 每进程一次（按 Profile cache 目录）。
+    pool: OnceCell<SqlitePool>,
+    cache_dir: PathBuf,
+}
+
+/// 组装 UI 音乐上下文（与 vision/media/learn 桥同一组装层范式）。
+pub fn context(
+    login_bridge: &crate::session::LoginBridge,
+    profile: &Profile,
+    store: Rc<RefCell<ConfigStore>>,
+) -> MusicPageContext {
+    let shared = Arc::new(BridgeShared {
+        handle: login_bridge.runtime_handle(),
+        session: login_bridge.session_handle(),
+        pool: OnceCell::new(),
+        cache_dir: profile.dir().join("cache").join("music"),
+    });
+    MusicPageContext {
+        on_request: executor(Arc::clone(&shared), store),
+    }
+}
+
+/// 请求执行器（注入 ui/music.rs）：GTK 线程只做配置快照与通道投递。
+fn executor(shared: Arc<BridgeShared>, store: Rc<RefCell<ConfigStore>>) -> MusicRequestFn {
+    Rc::new(
+        move |request: MusicRequest, sender: async_channel::Sender<MusicEvent>| {
+            // 服务端地址取当前配置快照；None=未配置，同步直接失败反馈。
+            let Some(server_url) = store.borrow().config().server_url.clone() else {
+                let _ = sender.send_blocking(MusicEvent::Failed {
+                    request: request_label(&request).to_string(),
+                    message: "未配置服务端地址（请先在设置页配置）".to_string(),
+                });
+                return;
+            };
+            let shared = Arc::clone(&shared);
+            let handle = shared.handle.clone();
+            handle.spawn(async move {
+                for event in handle_request(&shared, &server_url, request).await {
+                    let _ = sender.send(event).await;
+                }
+            });
+        },
+    )
+}
+
+/// 请求名人读标签（失败反馈 "{label}失败：{message}" 的 label 源）。
+fn request_label(request: &MusicRequest) -> &'static str {
+    match request {
+        MusicRequest::Search { .. } => "搜索",
+        MusicRequest::LoadFavorites => "收藏",
+        MusicRequest::ToggleFavorite { .. } => "收藏开关",
+    }
+}
+
+/// 单请求编排（tokio 上下文）：会话快照 → 客户端构造 → 分支执行。
+async fn handle_request(
+    shared: &BridgeShared,
+    server_url: &str,
+    request: MusicRequest,
+) -> Vec<MusicEvent> {
+    let label = request_label(&request);
+    let tokens = {
+        let guard = shared.session.lock().await;
+        guard.as_ref().map(|adapter| adapter.tokens())
+    };
+    let Some(tokens) = tokens else {
+        return vec![failed(label, "未登录（请先登录后检索曲库）")];
+    };
+    let client = match MusicClient::connect_with_tokens(server_url, tokens).await {
+        Ok(client) => client,
+        Err(error) => return vec![failed(label, &error.user_message())],
+    };
+    let Ok(pool) = ensure_pool(shared).await else {
+        return vec![failed(label, "music.db 初始化失败")];
+    };
+    match request {
+        MusicRequest::Search { q } => search(&client, &pool, &q, label).await,
+        MusicRequest::LoadFavorites => favorites(&client, &pool, label).await,
+        MusicRequest::ToggleFavorite { id } => toggle_favorite(&client, &pool, &id, label).await,
+    }
+}
+
+/// 检索：镜像刷新（服务端滚动翻页）+ 本地读投影。刷新失败不阻断本地读
+/// （离线兜底口径由域函数 eprintln 留痕；UI 只认结果）。
+async fn search(
+    client: &MusicClient,
+    pool: &SqlitePool,
+    q: &str,
+    label: &'static str,
+) -> Vec<MusicEvent> {
+    let user_id = match library::current_user_id(client).await {
+        Ok(user_id) => user_id,
+        Err(error) => return vec![failed(label, &error.user_message())],
+    };
+    if let Err(error) = library::refresh_tracks_search(client, pool, q).await {
+        eprintln!(
+            "[music-bridge] tracks refresh skipped: {}",
+            error.user_message()
+        );
+    }
+    match library::search_local(pool, &user_id, q, SEARCH_LIMIT, 0).await {
+        Ok(rows) => vec![MusicEvent::TracksLoaded {
+            q: q.to_string(),
+            items: rows.iter().map(track_item).collect(),
+        }],
+        Err(error) => vec![failed(label, &error.user_message())],
+    }
+}
+
+/// 收藏清单（域 list_favorites：best-effort 刷新 + 本地联查）。
+async fn favorites(
+    client: &MusicClient,
+    pool: &SqlitePool,
+    label: &'static str,
+) -> Vec<MusicEvent> {
+    match library::list_favorites(client, pool).await {
+        Ok(views) => vec![MusicEvent::FavoritesLoaded {
+            // 联查出 None=他人曲目镜像（D-MUS-01 不越界）——占位视图跳过不展示。
+            items: views.iter().filter_map(favorite_item).collect(),
+        }],
+        Err(error) => vec![failed(label, &error.user_message())],
+    }
+}
+
+/// 收藏开关：域函数已内置本地累积先行——本桥只为 UI 决定加/减方向
+/// （当前行收藏态由 UI 维护并在 FavoriteToggled 后收敛；桥侧以 favorites
+/// 表事实为准：已收藏→remove，未收藏→add）。
+async fn toggle_favorite(
+    client: &MusicClient,
+    pool: &SqlitePool,
+    track_id: &str,
+    label: &'static str,
+) -> Vec<MusicEvent> {
+    let user_id = match library::current_user_id(client).await {
+        Ok(user_id) => user_id,
+        Err(error) => return vec![failed(label, &error.user_message())],
+    };
+    let favorited = match db::favorites::is_favorite(pool, &user_id, track_id).await {
+        Ok(flag) => flag,
+        Err(error) => return vec![failed(label, &format!("读取收藏态失败：{error}"))],
+    };
+    let result = if favorited {
+        playlists::remove_favorite(client, pool, track_id)
+            .await
+            .map(|_| ())
+    } else {
+        playlists::add_favorite(client, pool, track_id)
+            .await
+            .map(|_| ())
+    };
+    match result {
+        Ok(()) => vec![MusicEvent::FavoriteToggled {
+            id: track_id.to_string(),
+            favorited: !favorited,
+        }],
+        Err(error) => vec![failed(label, &error.user_message())],
+    }
+}
+
+/// TrackRow → UI 投影（收藏态由收藏清单决定——本桥在填充后由 favorites
+/// 读口校准：行投影仅透传缓存列，favorited 恒 false 由调用方按清单覆盖）。
+fn track_item(row: &hermitix_music::db::tracks::TrackRow) -> TrackItem {
+    TrackItem {
+        id: row.id.clone(),
+        title: row.title.clone(),
+        artist_name: row.artist_name.clone(),
+        album_name: row.album_name.clone(),
+        duration_seconds: row.duration_seconds,
+        format: row.format.clone(),
+        favorited: false,
+    }
+}
+
+/// FavoriteView → UI 投影（联查得到的曲目镜像；None=他人曲目不越界=跳过）。
+fn favorite_item(view: &library::FavoriteView) -> Option<TrackItem> {
+    let row = view.track.as_ref()?;
+    Some(TrackItem {
+        id: row.id.clone(),
+        title: row.title.clone(),
+        artist_name: row.artist_name.clone(),
+        album_name: row.album_name.clone(),
+        duration_seconds: row.duration_seconds,
+        format: row.format.clone(),
+        favorited: true,
+    })
+}
+
+/// music.db 每进程一次：建 cache 目录 → 直连文件（create_if_missing）→ 迁移。
+async fn ensure_pool(shared: &BridgeShared) -> Result<SqlitePool, String> {
+    shared
+        .pool
+        .get_or_try_init(|| async {
+            tokio::fs::create_dir_all(&shared.cache_dir)
+                .await
+                .map_err(|error| format!("创建缓存目录失败：{error}"))?;
+            let pool = db::connect_file(&shared.cache_dir.join("music.db"))
+                .await
+                .map_err(|error| format!("连接 music.db 失败：{error}"))?;
+            db::run_migrations(&pool)
+                .await
+                .map_err(|error| format!("music.db 迁移失败：{error}"))?;
+            Ok(pool)
+        })
+        .await
+        .cloned()
+}
+
+fn failed(request: &str, message: &str) -> MusicEvent {
+    MusicEvent::Failed {
+        request: request.to_string(),
+        message: message.to_string(),
+    }
+}

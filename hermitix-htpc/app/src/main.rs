@@ -24,6 +24,10 @@ mod learn;
 // 下载引擎 + 令牌库共享 D-C-01；双渠道门缺一回落 None，图片位落占位骨架）。
 #[cfg(all(feature = "vision", feature = "lobby"))]
 mod vision;
+// 音乐域首批（2026-12-05）：曲库桥（检索镜像优先 + 收藏本地累积先行；
+// 双渠道门缺一回落 None，音乐位落占位骨架；播放后端未接线=无播放请求）。
+#[cfg(all(feature = "music", feature = "lobby"))]
+mod music;
 // 任务 B-2：登录会话桥（tokio runtime + AuthAdapter；渠道回落内建 cfg）。
 mod session;
 // 设置页三区上下文构造（B-1/B-2 服务端区 / Q9-b 家长控制 / 2026-12-04 存储
@@ -144,6 +148,8 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     let learn_context = learn_context(&login_bridge, &profile, store.clone());
     // 2026-12-05 图片域首批：时间线上下文（双渠道才构造；缺一回落 None）。
     let vision_context = vision_context(&login_bridge, &profile, store.clone());
+    // 2026-12-05 音乐域首批：曲库上下文（双渠道才构造；缺一回落 None）。
+    let music_context = music_context(&login_bridge, &profile, store.clone());
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
     // 批次 Q9-b 家长控制区块（构造下沉 parental_context fn，R5 薄入口）。
     let parental_context = parental_context(&store);
@@ -170,6 +176,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         reader_context,
         learn_context,
         vision_context,
+        music_context,
         storage_context,
         initial_domain,
         move |domain| {
@@ -261,5 +268,24 @@ fn vision_context(
     _profile: &hermitix_core::profile::Profile,
     _store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
 ) -> Option<hermitix_ui::vision::VisionPageContext> {
+    None
+}
+
+/// 音乐域曲库上下文（2026-12-05 首批；双渠道门 music+lobby）。
+#[cfg(all(feature = "music", feature = "lobby"))]
+fn music_context(
+    login_bridge: &session::LoginBridge,
+    profile: &hermitix_core::profile::Profile,
+    store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
+) -> Option<hermitix_ui::music::MusicPageContext> {
+    Some(music::context(login_bridge, profile, store))
+}
+
+#[cfg(not(all(feature = "music", feature = "lobby")))]
+fn music_context(
+    _login_bridge: &session::LoginBridge,
+    _profile: &hermitix_core::profile::Profile,
+    _store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
+) -> Option<hermitix_ui::music::MusicPageContext> {
     None
 }

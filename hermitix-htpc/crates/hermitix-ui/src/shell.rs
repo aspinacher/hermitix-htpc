@@ -28,6 +28,7 @@ use crate::learn::{LearnPage, LearnPageContext};
 use crate::log_panel::{LogLevel, LogPanel};
 use crate::login::{header_session_text, LoggedInUser, LoginContext, LoginPage};
 use crate::media::{MediaPage, MediaPageContext};
+use crate::music::{MusicPage, MusicPageContext};
 use crate::pages::{LOGIN_ID, SETTINGS_ID};
 use crate::parental::ParentalSettingsContext;
 use crate::preferences::SettingsPage;
@@ -92,6 +93,8 @@ pub struct PageContexts {
     pub learn: Option<LearnPageContext>,
     /// 图片域页上下文（2026-12-05 首批；None=渠道未启用图片接线，图片位回落占位骨架）。
     pub vision: Option<VisionPageContext>,
+    /// 音乐域页上下文（2026-12-05 首批；None=渠道未启用音乐接线，音乐位回落占位骨架）。
+    pub music: Option<MusicPageContext>,
     /// 存储与媒体源区上下文（2026-12-04：服务端声明存储后端只读状态）。
     pub storage: crate::storage_status::StorageStatusContext,
     /// Q1 余项：域切换落盘回调（app 组装层持 ConfigStore；UI 零持有配置存储）。
@@ -126,6 +129,8 @@ pub struct UiShell {
     pub(crate) learn: LearnPage,
     /// 图片域页（同 learn 恒构建；None=渠道未启用，页内给显式未启用反馈）。
     pub(crate) vision: Option<VisionPage>,
+    /// 音乐域页（同 learn 恒构建；None=渠道未启用，页内给显式未启用反馈）。
+    pub(crate) music: Option<MusicPage>,
     /// 阅读器沉浸窗（独立全屏 ApplicationWindow，非 stack 页）：壳层 build 时
     /// 构造并 hidden；X/Escape/工具栏「退出」统一走 close_request → on_exit
     /// 隐藏防销毁，阅读态保活可再 present（win.reader action）。
@@ -158,6 +163,7 @@ impl UiShell {
             reader,
             learn,
             vision,
+            music,
             storage: storage_context,
             on_save_domain,
         } = pages;
@@ -431,6 +437,7 @@ impl UiShell {
         // 批次 C-1：视频域页（分类管理 UI 闭环）——壳层即时构建入栈，冒烟经此回归。
         let media_page = media.as_ref().map(MediaPage::build);
         let vision_page = vision.as_ref().map(VisionPage::build);
+        let music_page = music.as_ref().map(MusicPage::build);
 
         // 批次 RT-3：阅读器页 + 沉浸全屏窗（独立 ApplicationWindow，非 stack 页）。
         // None=渠道未启用阅读接线（main.rs RT-4 前恒 None）：书籍页入口给显式
@@ -522,6 +529,7 @@ impl UiShell {
             reader_window: reader_page.as_ref().map(|(_, window)| window.clone()),
             learn: learn_page.clone(),
             vision: vision_page.clone(),
+            music: music_page.clone(),
             session_label,
             login_button,
             nav_buttons,
@@ -559,6 +567,7 @@ impl UiShell {
             open_reader,
             &learn_page,
             vision_page.as_ref(),
+            music_page.as_ref(),
         ) {
             let host = DomainHost::new();
             host.content_slot.append(&page);
