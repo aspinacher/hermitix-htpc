@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (壳层持久化 2026-12-05)
+- 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+
 ### Added (方案阶段 2026-11)
 - 融合方案 v1.0：docs/ 12 章体系（方案总览/架构/业务流程/API契约/功能点知识库 107 项/界面交互/组件库/代码结构/接入指南/发布流程/用户文档骨架）
 - 质量门禁流程 PQ0~P5（07-质量保证）：机器校验 check_docs.py / 追溯审计 audit_trace.py / 冷读者二十问 / 红队四象限 / P5 终审材料包

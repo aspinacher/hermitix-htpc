@@ -76,9 +76,9 @@ fn select_view(stack: &Stack, buttons: &[(String, Button)], id: &str) {
     }
 }
 
-/// 页面接线上下文束（RT-3 起）：登录/媒体/阅读三页注入上下文聚合——
-/// 防壳层 build 参数超臂展（clippy::too_many_arguments；本仓纪律为重构成束，
-/// 非 allow 豁免）。UI 仍零持有配置存储与执行器。
+/// 页面接线上下文束（RT-3 起）：登录/媒体/阅读三页注入上下文 + 壳层级注入回调
+/// 聚合——防壳层 build 参数超臂展（clippy::too_many_arguments；本仓纪律为
+/// 重构成束，非 allow 豁免）。UI 仍零持有配置存储与执行器。
 pub struct PageContexts {
     /// 登录页上下文（会话桥）。
     pub login: LoginContext,
@@ -91,7 +91,13 @@ pub struct PageContexts {
     pub learn: Option<LearnPageContext>,
     /// 存储与媒体源区上下文（2026-12-04：服务端声明存储后端只读状态）。
     pub storage: crate::storage_status::StorageStatusContext,
+    /// Q1 余项：域切换落盘回调（app 组装层持 ConfigStore；UI 零持有配置存储）。
+    /// None 不适用——壳层导航恒调用点，失败入日志面板（禁假报成功）。
+    pub on_save_domain: SaveDomainFn,
 }
+
+/// 域切换落盘回调签名（app 组装层注入；Err=人读失败原因，入日志面板）。
+pub type SaveDomainFn = Rc<dyn Fn(&str) -> Result<(), String>>;
 
 /// 壳层：HeaderBar + NavRail(可收起,Paned 拖拽调宽) + Content(滚动 Stack) + StatusBar(折叠日志)。
 pub struct UiShell {
@@ -147,6 +153,7 @@ impl UiShell {
             reader,
             learn,
             storage: storage_context,
+            on_save_domain,
         } = pages;
         let window = ApplicationWindow::builder()
             .application(app)
@@ -569,12 +576,21 @@ impl UiShell {
             .collect();
         let log_for_nav = shell.log.clone();
         let status_for_nav = shell.status_label.clone();
+        let save_domain_for_nav = on_save_domain.clone();
         navigate.connect_activate(move |_, param| {
             let id = param.and_then(|p| p.str()).unwrap_or_default();
             select_view(&stack_for_action, &buttons_for_action, id);
             if let Some((_, label)) = page_labels.iter().find(|(page_id, _)| page_id == id) {
                 log_for_nav.append(LogLevel::Info, &format!("导航：{label}（{id}）"));
                 status_for_nav.set_text(&format!("当前：{label}"));
+            }
+            // Q1 余项：域切换落盘。只有内容域页记录（resolve_start_domain 收编
+            // 的才回显原 id；登录/设置等系统页不记录、不恢复）——恢复语义
+            // 「开机即回原域」（05 §首域激活顺序，kiosk SC-12 步 1）。
+            if crate::pages::resolve_start_domain(Some(id)) == id {
+                if let Err(error) = save_domain_for_nav(id) {
+                    log_for_nav.append(LogLevel::Warn, &format!("域记录落盘失败（{id}）：{error}"));
+                }
             }
         });
         shell.window.add_action(&navigate);
@@ -763,6 +779,23 @@ impl UiShell {
     /// 状态栏文案（跨页反馈统一出口；Toast 浮层随 COM-05 批次接入）。
     pub fn set_status(&self, text: &str) {
         self.status_label.set_text(text);
+    }
+
+    /// 当前栈页 id（冒烟取证启动落位用；None=无可见页）。
+    pub fn current_page_id(&self) -> Option<String> {
+        self.stack.visible_child_name().map(|name| name.to_string())
+    }
+
+    /// 启动落位（Q1 余项）：显式记录的域页原样恢复；未记录/未知名回落
+    /// 总览。登录/设置系统页不在恢复集（见 pages::resolve_start_domain）。
+    pub fn show_start_page(&self, preferred: Option<&str>) {
+        let id = crate::pages::resolve_start_domain(preferred);
+        let buttons: Vec<(String, Button)> = self
+            .nav_buttons
+            .iter()
+            .map(|(id, btn)| (id.to_string(), btn.clone()))
+            .collect();
+        select_view(&self.stack, &buttons, id);
     }
 
     /// 默认落位「总览」。

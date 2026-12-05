@@ -104,6 +104,8 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         }
     };
     let appearance = store.config().appearance;
+    // Q1 余项：壳层启动落位（上次记录的域页；None=总览）。
+    let initial_domain = store.config().last_active_domain;
     // 服务端地址随 Profile 配置；未配置时启动状态显式提示（禁默认地址兜底）。
     let server_url = store.config().server_url;
     let startup_status = if store.warnings().is_empty() {
@@ -115,6 +117,10 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         format!("配置警告：{}", store.warnings().join("；"))
     };
     let store = Rc::new(RefCell::new(store));
+    // Q1 余项：域切换落盘（壳层导航收口 → ConfigStore [shell] 段；冒烟注入失败
+    // 路径同外观保存口径 HERMITIX_UI_SMOKE_FAIL_SAVE）。
+    let inject_save_domain_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_DOMAIN").is_some();
+    let store_for_domain = store.clone();
     // 批次 P1-6：泄漏哨兵启动期接线（07 §7.3；段缺席=不启动、非法=显式失败，
     // 口径与返回值零义务——详见 leak 模块 doc）。
     #[cfg(not(feature = "headless"))]
@@ -158,6 +164,16 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         reader_context,
         learn_context,
         storage_context,
+        initial_domain,
+        move |domain| {
+            if inject_save_domain_failure {
+                return Err("冒烟注入：配置不可写".to_string());
+            }
+            store_for_domain
+                .borrow_mut()
+                .save_last_active_domain(domain)
+                .map_err(|error| error.to_string())
+        },
     )
 }
 

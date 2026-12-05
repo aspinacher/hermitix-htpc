@@ -115,6 +115,24 @@ pub fn domain_pages(
         .collect()
 }
 
+/// 启动落位解析（Q1 余项 last_active_domain 恢复）：请求 id 命中域页注册表
+/// （前七项：总览 + 五域 + 学习）才原样采用；未知名 / None 一律回落总览
+/// （HOME_ID）——登录/设置系统页不记录、不恢复（壳层恢复只认内容域页）。
+///
+/// 词汇单一事实源 = 本注册表（PAGES 前七项）；core 配置层原样承接
+/// [shell] last_active_domain 字符串，过滤在本壳层单点完成。
+pub fn resolve_start_domain(requested: Option<&str>) -> &'static str {
+    let requested = match requested {
+        Some(id) if !id.trim().is_empty() => id.trim(),
+        _ => return HOME_ID,
+    };
+    domain_entries()
+        .iter()
+        .find(|(id, _)| *id == requested)
+        .map(|(id, _)| *id)
+        .unwrap_or(HOME_ID)
+}
+
 /// 统一页头：标题 + 说明 + 动作区（右侧）+ 反馈行。
 /// 登录/设置页（B-2b）与域页共用同一页头结构，保证页族视觉一致。
 pub(crate) fn page_header(title: &str, subtitle: &str, actions: &[(&str, bool)]) -> (Box, Label) {
@@ -482,5 +500,26 @@ mod tests {
         assert_eq!(domain_entries().len(), 7);
         assert!(!domain_entries().iter().any(|(id, _)| *id == LOGIN_ID));
         assert!(!domain_entries().iter().any(|(id, _)| *id == SETTINGS_ID));
+    }
+
+    /// Q1 余项：启动落位解析——域页 id 原样恢复；未知名/空/系统页回落总览。
+    #[test]
+    fn resolve_start_domain_filters_unknown_and_system_pages() {
+        for id in [
+            VIDEO_ID, PHOTOS_ID, MUSIC_ID, BOOKS_ID, GAMES_ID, LEARN_ID, HOME_ID,
+        ] {
+            assert_eq!(resolve_start_domain(Some(id)), id, "域页 id 应原样恢复");
+        }
+        // 大小写不收编（页面 id 是精确 token，禁模糊匹配）。
+        assert_eq!(resolve_start_domain(Some("Video")), HOME_ID);
+        // 空白防御性收编：core 解析已 trim，本层再 trim 是二道防线（不改变语义）。
+        assert_eq!(resolve_start_domain(Some(" video ")), VIDEO_ID);
+        // 系统页（登录/设置）不记录不恢复。
+        assert_eq!(resolve_start_domain(Some(LOGIN_ID)), HOME_ID);
+        assert_eq!(resolve_start_domain(Some(SETTINGS_ID)), HOME_ID);
+        // 未知名 / None / 空串一律回落总览（反「假恢复」）。
+        assert_eq!(resolve_start_domain(Some("workspace")), HOME_ID);
+        assert_eq!(resolve_start_domain(Some("")), HOME_ID);
+        assert_eq!(resolve_start_domain(None), HOME_ID);
     }
 }

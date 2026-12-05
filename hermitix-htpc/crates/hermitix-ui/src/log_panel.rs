@@ -267,6 +267,12 @@ impl LogPanel {
         self.buffer.borrow().len()
     }
 
+    /// 缓冲行文本快照（冒烟断言失败反馈行用；渲染形态与 GTK 视图一致，
+    /// 不含插入副作用）。
+    pub fn lines_text(&self) -> Vec<String> {
+        self.buffer.borrow().lines().map(str::to_string).collect()
+    }
+
     /// 切换展开态（唯一收口 win.toggle-log action 调用；按钮/动画/位置记忆同步）。
     ///
     /// 位置换算实证：Paned `position` = 起始子 body 高度（从上沿量），故展开时

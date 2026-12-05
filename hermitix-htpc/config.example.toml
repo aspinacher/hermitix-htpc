@@ -82,6 +82,9 @@ window_secs = 1800                # 滑动窗口（秒，≥2×采样间隔）
 slope_limit_mib_per_hour = 100    # 斜率上限（MiB/h，07 建议值，实测校准可调）
 cooldown_secs = 3600              # 两次判定最小间隔（秒，误重启护栏）
 
+[shell]                        # 壳层恢复态（Q1 余项）：开机即回上次域页；段缺席=未记录（回落总览）
+last_active_domain = "media"    # 内容域页 id（总览/视频/图片/音乐/书籍/游戏/学习）；登录/设置不记录
+
 [parental]                     # 家长控制初始策略（Q9 终签 00 §B.1）：总开关默认关；段缺席=未显式配置（回落本终签值）
 enabled = false                # 总开关
 daily_limit_minutes = 60       # 每日使用限额（分钟）

@@ -234,6 +234,11 @@ pub struct Config {
     /// 家长控制初始策略（`[parental]` 段，Q9；None=段缺席未显式配置——
     /// app 侧回落 `ParentalPrefs::q9_policy()` 终签默认策略）。
     pub parental: Option<ParentalPrefs>,
+    /// 壳层最近活动域（`[shell] last_active_domain`，Q1 余项；None=未记录——
+    /// 启动回落总览）。词汇单一事实源在 `hermitix_ui::pages::PAGES`（core 零
+    /// ui 依赖纪律，不复制第二份词汇表）；本层只承接显式记录过的页面 id 原样
+    /// 字符串，合法性（是否在场页面）由壳层恢复时判定，禁在此层预校验词汇。
+    pub last_active_domain: Option<String>,
 }
 
 impl Config {
@@ -252,6 +257,7 @@ impl Config {
             tts: None,
             leak_sentinel: None,
             parental: None,
+            last_active_domain: None,
         }
     }
 
@@ -375,6 +381,28 @@ impl ConfigStore {
         Ok(())
     }
 
+    /// 保存壳层最近活动域（`[shell] last_active_domain` 单键重写；口径同
+    /// save_reader_prefs：整节重写 + 原子落盘 + 内存推进，成功后清 warnings）。
+    ///
+    /// 调用方（壳层导航收口）已限定只记录域页 id（ui::pages::PAGES 前七项）；
+    /// 空串 = 清除记录（回落总览），非空才落盘。词汇合法性不在本层校验。
+    pub fn save_last_active_domain(&mut self, domain: &str) -> Result<(), ConfigError> {
+        let trimmed = domain.trim();
+        let updated = update_section(
+            &self.source,
+            "shell",
+            &[(
+                "last_active_domain",
+                format!("last_active_domain = \"{}\"", trimmed),
+            )],
+        );
+        write_recoverable(&self.path, updated.as_bytes())?;
+        self.source = updated;
+        self.config.last_active_domain = (!trimmed.is_empty()).then(|| trimmed.to_string());
+        self.warnings.clear();
+        Ok(())
+    }
+
     pub fn config(&self) -> Config {
         self.config.clone()
     }
@@ -423,10 +451,12 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     let mut in_tts = false;
     let mut in_leak_sentinel = false;
     let mut in_parental = false;
+    let mut in_shell = false;
     let mut seen_reader = false;
     let mut seen_tts = false;
     let mut seen_leak_sentinel = false;
     let mut seen_parental = false;
+    let mut seen_shell = false;
     // [book]/[tts] 段累积（整节键齐才 Some；缺键/非法 → warning 段丢弃，
     // app 侧回落域缺省——core 不自备缺省值，反硬编码纪律）。
     let mut rd_font: Option<f32> = None;
@@ -440,6 +470,8 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     let mut ls_window: Option<u64> = None;
     let mut ls_slope: Option<u64> = None;
     let mut ls_cooldown: Option<u64> = None;
+    // [shell] 段累积（Q1 余项：单键原样承接，非法/空值 → warning 后按未记录）。
+    let mut sh_domain: Option<String> = None;
     // [parental] 段累积（Q9：段头在场即显式配置；缺键取终签默认值并 warning）。
     let mut pa_enabled: Option<bool> = None;
     let mut pa_limit: Option<u32> = None;
@@ -454,13 +486,22 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
             in_tts = line.eq_ignore_ascii_case("[tts]");
             in_leak_sentinel = line.eq_ignore_ascii_case("[leak_sentinel]");
             in_parental = line.eq_ignore_ascii_case("[parental]");
+            in_shell = line.eq_ignore_ascii_case("[shell]");
             seen_reader |= in_reader;
             seen_tts |= in_tts;
             seen_leak_sentinel |= in_leak_sentinel;
             seen_parental |= in_parental;
+            seen_shell |= in_shell;
             continue;
         }
-        if !in_theme && !in_network && !in_reader && !in_tts && !in_leak_sentinel && !in_parental {
+        if !in_theme
+            && !in_network
+            && !in_reader
+            && !in_tts
+            && !in_leak_sentinel
+            && !in_parental
+            && !in_shell
+        {
             continue;
         }
         let content = line.split('#').next().unwrap_or_default().trim();
@@ -512,6 +553,21 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
                 ls_slope = parse_u64_field(key, value, &mut warnings).or(ls_slope);
             } else if key.eq_ignore_ascii_case("cooldown_secs") {
                 ls_cooldown = parse_u64_field(key, value, &mut warnings).or(ls_cooldown);
+            }
+            continue;
+        }
+        if in_shell {
+            if key.eq_ignore_ascii_case("last_active_domain") {
+                let unquoted = value.trim_matches(['"', '\'']).trim();
+                if unquoted.is_empty() {
+                    warnings.push(format!(
+                        "壳层域记录 {value:?} 为空，[shell] 段按未记录处理（启动回落总览）"
+                    ));
+                } else {
+                    // 词汇校验壳层单点（ui::pages::PAGES）：core 不复制页面表，
+                    // 未知名恢复时由壳层回落总览（见 ui resolve_start_domain）。
+                    sh_domain = Some(unquoted.to_string());
+                }
             }
             continue;
         }
@@ -572,6 +628,10 @@ fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
             &mut warnings,
         )
     });
+    // [shell]：段头缺席静默 None（未记录过，启动回落总览）；显式空值已按未记录
+    // 处理并 warning（见 in_shell 分支）。
+    let _ = seen_shell;
+    config.last_active_domain = sh_domain;
     (config, warnings)
 }
 
@@ -1405,6 +1465,78 @@ mod tests {
         assert!(
             joined.contains("朗读两旋钮配置不完整"),
             "[tts] 缺键应记 warning：{joined}"
+        );
+    }
+
+    #[test]
+    fn shell_last_active_domain_parses_and_round_trips() {
+        let root = crate::tmp::unique("config-shell-domain");
+        // 段缺席 = None（静默，不产 warning——与 [leak_sentinel] 缺席同口径）。
+        let none_profile = profile(&crate::tmp::unique("config-shell-none"), "kid");
+        assert_eq!(
+            ConfigStore::load(&none_profile)
+                .unwrap()
+                .config()
+                .last_active_domain,
+            None
+        );
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "version = 5\n[shell]\nlast_active_domain = \"video\" # 壳层恢复\n\n[theme]\nmode = \"Ocean\"\nfont_scale = 1.0\n",
+        )
+        .unwrap();
+        let mut store = ConfigStore::load(&profile).unwrap();
+        assert_eq!(
+            store.config().last_active_domain.as_deref(),
+            Some("video"),
+            "[shell] 段应原样承接页面 id（词汇校验归壳层）"
+        );
+        assert!(store.warnings().is_empty(), "合法记录不应记 warning");
+        // 保存（切域落盘）→ 重载 → 段内单键收敛、其余节保留。
+        store.save_last_active_domain("books").unwrap();
+        let reloaded = ConfigStore::load(&profile).unwrap();
+        assert_eq!(
+            reloaded.config().last_active_domain.as_deref(),
+            Some("books"),
+            "切域落盘后重载应读到新域"
+        );
+        let source = fs::read_to_string(profile.config_path()).unwrap();
+        assert_eq!(
+            source.matches("last_active_domain =").count(),
+            1,
+            "键应收敛为一次"
+        );
+        assert!(source.contains("mode = \"Ocean\""), "[theme] 节应原文保留");
+        // 空串 = 清除记录（回落总览）。
+        store.save_last_active_domain("  ").unwrap();
+        assert_eq!(
+            ConfigStore::load(&profile)
+                .unwrap()
+                .config()
+                .last_active_domain,
+            None,
+            "空记录应按未记录处理"
+        );
+    }
+
+    #[test]
+    fn shell_empty_domain_value_warns_and_ignores() {
+        let root = crate::tmp::unique("config-shell-empty");
+        let profile = profile(&root, "dad");
+        fs::create_dir_all(profile.dir()).unwrap();
+        fs::write(
+            profile.config_path(),
+            "version = 5\n[shell]\nlast_active_domain = \"\"\n",
+        )
+        .unwrap();
+        let store = ConfigStore::load(&profile).unwrap();
+        assert_eq!(store.config().last_active_domain, None, "空值按未记录");
+        let joined = store.warnings().join("\n");
+        assert!(
+            joined.contains("壳层域记录"),
+            "空值应记 warning（透明披露）：{joined}"
         );
     }
 

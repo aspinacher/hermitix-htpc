@@ -28,9 +28,9 @@ use crate::theme::Appearance;
 pub const APP_ID: &str = "cn.hermitix.app";
 
 /// 构建 Application 并进入主循环；Profile 配置由 app 组装层加载并注入。
-/// 参数随域页接线增长（Q9-b 起 9 个：外观/状态/保存/服务端/家长控制/登录/
-/// media/reader/learn）；bundle 折叠会切断 main.rs 组装层同构演进，同 lobby
-/// 域 allow 范式。
+/// 参数随域页接线增长（当前 12 个：外观/状态/保存/服务端/家长控制/登录/
+/// media/reader/learn/存储/initial_domain/on_save_domain）；bundle 折叠会
+/// 切断 main.rs 组装层同构演进，同 lobby 域 allow 范式。
 #[allow(clippy::too_many_arguments)]
 pub fn launch(
     initial_appearance: Appearance,
@@ -43,12 +43,18 @@ pub fn launch(
     reader: Option<ReaderPageContext>,
     learn: Option<LearnPageContext>,
     storage: crate::storage_status::StorageStatusContext,
+    // Q1 余项：壳层恢复启动落位（None=总览；仅内容域页可恢复）+ 域切换落盘
+    // 注入（app 组装层持 ConfigStore；UI 零持有）。
+    initial_domain: Option<String>,
+    on_save_domain: impl Fn(&str) -> Result<(), String> + 'static,
 ) -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
 
     let app = Application::new(Some(APP_ID), Default::default());
     let themes = crate::theme::ThemeController::new();
     let on_save = Rc::new(on_save);
+    // Q1 余项：域切换落盘回调（PageContexts 成束入壳层；别名见 shell::SaveDomainFn）。
+    let on_save_domain: crate::shell::SaveDomainFn = Rc::new(on_save_domain);
     app.connect_activate(move |app| {
         themes.apply(initial_appearance);
         let shell = crate::shell::UiShell::build(
@@ -64,9 +70,11 @@ pub fn launch(
                 reader: reader.clone(),
                 learn: learn.clone(),
                 storage: storage.clone(),
+                on_save_domain: on_save_domain.clone(),
             },
         );
-        shell.show_home();
+        // Q1 余项：启动落位=上次记录的域页（未记录/未知名回落总览）。
+        shell.show_start_page(initial_domain.as_deref());
         attach_actions(app);
         // 钩子须先于 present 注册：GTK4 的 map 信号在首帧呈现时发出。
         attach_smoke_hook(app, &shell);
@@ -92,7 +100,9 @@ fn attach_actions(app: &Application) {
     // app.about 动作整体删除——壳层不再存在任何模态对话框。
 }
 
-/// 冒烟钩子：`1`=导航与保存，`verify`=只核对启动恢复，`save-error`=核对失败反馈。
+/// 冒烟钩子：`1`=导航与保存，`verify`=只核对启动恢复，`save-error`=核对外观
+/// 保存失败反馈，`domain-fail`=核对域记录落盘失败反馈（Q1 余项；失败 seam 由
+/// app 组装层 HERMITIX_UI_SMOKE_FAIL_DOMAIN 注入）。
 ///
 /// B-2b 弹窗页内化口径：win.preferences/win.login 均为切栈页（不再 present 模态
 /// 窗）；断言从「窗可见」改为「stack visible child = login/settings」；登录终态
@@ -206,6 +216,15 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                     settings.server.url_text(),
                     expected_server,
                     "服务端地址未从配置恢复到设置页入口"
+                );
+            }
+            // Q1 余项：壳层启动落位恢复（last_active_domain；未提供则不断言）。
+            if let Ok(expected_domain) = std::env::var("HERMITIX_SMOKE_EXPECT_DOMAIN") {
+                assert_eq!(
+                    stack.visible_child_name().as_deref(),
+                    Some(expected_domain.as_str()),
+                    "启动未恢复到上次记录的域页 {expected_domain:?}：{:?}",
+                    stack.visible_child_name()
                 );
             }
             println!(
@@ -406,6 +425,40 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 Some(&HOME_ID.to_variant()),
             );
             println!("smoke-ok: 保存失败反馈校验通过，自退");
+            app.quit();
+            return;
+        }
+        if smoke_mode == "domain-fail" {
+            // Q1 余项：域切换落盘失败必须可见（日志面板 Warn 行），禁假报成功。
+            // 失败由 app 组装层 seam HERMITIX_UI_SMOKE_FAIL_DOMAIN 注入（回调返
+            // Err），导航经 win.navigate 真实调用 save_domain_for_nav；壳层不因
+            // 落盘失败阻断导航本身（切页与记录解耦），但失败必须入日志。
+            gtk4::gio::prelude::ActionGroupExt::activate_action(
+                &window,
+                "navigate",
+                Some(&VIDEO_ID.to_variant()),
+            );
+            assert_eq!(
+                stack.visible_child_name().as_deref(),
+                Some(VIDEO_ID),
+                "落盘失败不阻断导航本身：win.navigate 应切到视频栈页"
+            );
+            let failure_lines: Vec<String> = log
+                .lines_text()
+                .into_iter()
+                .filter(|line| line.contains("域记录落盘失败"))
+                .collect();
+            assert!(
+                !failure_lines.is_empty(),
+                "域记录落盘失败必须写入日志面板（禁静默吞错）"
+            );
+            assert!(
+                failure_lines
+                    .iter()
+                    .any(|line| line.contains(VIDEO_ID)),
+                "失败行应点名具体域页（定位用）：{failure_lines:?}"
+            );
+            println!("smoke-ok: 域记录落盘失败反馈校验通过，自退");
             app.quit();
             return;
         }

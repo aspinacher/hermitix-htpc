@@ -75,6 +75,8 @@ pub fn run(
     reader: Option<reader::ReaderPageContext>,
     learn: Option<learn::LearnPageContext>,
     storage: storage_status::StorageStatusContext,
+    initial_domain: Option<String>,
+    on_save_domain: impl Fn(&str) -> Result<(), String> + 'static,
 ) -> glib::ExitCode {
     match app::launch(
         initial_appearance,
@@ -87,6 +89,8 @@ pub fn run(
         reader,
         learn,
         storage,
+        initial_domain,
+        on_save_domain,
     ) {
         Ok(code) => code,
         Err(err) => {
