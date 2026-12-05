@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- 图片域首批 UI（2026-12-05）：时间线只读网格（刷新/加载更多，短批终止 T-VIS-03）+ 查看器叠层（详情+原图）；缩略图/原图字节走 B1 下载引擎落盘后 gdk 内容嗅探解码（presign URL 不喂控件）；vision client 增 connect_with_tokens（登录会话共享令牌库）+ db connect_file；UI/app/shell/pages 接线（vision+lobby 双渠道门）。
 - size-gate 三渠道实测校准（REL-1 剩项）：minimal/standard/full 安装目录与 MSI 双上限由推定改实测标定（×1.15/×1.25 回归余量）；DLL 全枚举清单按现行 MSYS2 运行时闭包重录（61+4）；修复 dll_closure 系统目录判据缺陷（D-PKG-01：SystemRoot 形变下 System32 全家被误捆，105→61 DLL/91.7→44.9MB）。
 
 ### Added (方案阶段 2026-11)

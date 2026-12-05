@@ -34,6 +34,7 @@ use crate::preferences::SettingsPage;
 use crate::reader::{ReaderPage, ReaderPageContext};
 use crate::server_settings::{ProbeServerFn, SaveServerFn, ServerSettingsContext};
 use crate::theme::{Appearance, ThemeController};
+use crate::vision::{VisionPage, VisionPageContext};
 
 /// 域宿主（§1：域 HeaderBar 槽 + NavStack 槽 + 域状态浮层槽；壳持有不销毁）。
 ///
@@ -89,6 +90,8 @@ pub struct PageContexts {
     /// 学习页上下文（None=渠道未启用学习接线，RT-11 起：learn+lobby 双渠道
     /// 注入 LearnBridge 生产执行器；单渠道回落，页内给显式未启用反馈）。
     pub learn: Option<LearnPageContext>,
+    /// 图片域页上下文（2026-12-05 首批；None=渠道未启用图片接线，图片位回落占位骨架）。
+    pub vision: Option<VisionPageContext>,
     /// 存储与媒体源区上下文（2026-12-04：服务端声明存储后端只读状态）。
     pub storage: crate::storage_status::StorageStatusContext,
     /// Q1 余项：域切换落盘回调（app 组装层持 ConfigStore；UI 零持有配置存储）。
@@ -121,6 +124,8 @@ pub struct UiShell {
     /// 冒烟钩子经此驱动页内状态机；on_request 恒 None=桥未接线（RT-11 接线后 app
     /// 注入执行器），页内动作给显式未启用反馈，禁假功能。
     pub(crate) learn: LearnPage,
+    /// 图片域页（同 learn 恒构建；None=渠道未启用，页内给显式未启用反馈）。
+    pub(crate) vision: Option<VisionPage>,
     /// 阅读器沉浸窗（独立全屏 ApplicationWindow，非 stack 页）：壳层 build 时
     /// 构造并 hidden；X/Escape/工具栏「退出」统一走 close_request → on_exit
     /// 隐藏防销毁，阅读态保活可再 present（win.reader action）。
@@ -152,6 +157,7 @@ impl UiShell {
             media,
             reader,
             learn,
+            vision,
             storage: storage_context,
             on_save_domain,
         } = pages;
@@ -424,6 +430,7 @@ impl UiShell {
 
         // 批次 C-1：视频域页（分类管理 UI 闭环）——壳层即时构建入栈，冒烟经此回归。
         let media_page = media.as_ref().map(MediaPage::build);
+        let vision_page = vision.as_ref().map(VisionPage::build);
 
         // 批次 RT-3：阅读器页 + 沉浸全屏窗（独立 ApplicationWindow，非 stack 页）。
         // None=渠道未启用阅读接线（main.rs RT-4 前恒 None）：书籍页入口给显式
@@ -514,6 +521,7 @@ impl UiShell {
             reader: reader_page.as_ref().map(|(page, _)| page.clone()),
             reader_window: reader_page.as_ref().map(|(_, window)| window.clone()),
             learn: learn_page.clone(),
+            vision: vision_page.clone(),
             session_label,
             login_button,
             nav_buttons,
@@ -546,9 +554,12 @@ impl UiShell {
             },
         );
 
-        for (id, label, page) in
-            crate::pages::domain_pages(media_page.as_ref(), open_reader, &learn_page)
-        {
+        for (id, label, page) in crate::pages::domain_pages(
+            media_page.as_ref(),
+            open_reader,
+            &learn_page,
+            vision_page.as_ref(),
+        ) {
             let host = DomainHost::new();
             host.content_slot.append(&page);
             shell.stack.add_titled(host.root(), Some(id), label);

@@ -239,15 +239,26 @@ impl VisionClient {
     /// 补 scheme 与 B-11 默认端口 47850、去尾斜杠；**非法输入报 Validation**（不静默
     /// 回落默认地址）。TokenStore::new + DomainLimiter::new + ApiClient::new 装配。
     pub async fn connect(base_url: &str) -> Result<Self, VisionError> {
+        // 自建令牌库的默认路径委托共享构造（2026-12-05 图片域 app 时间线桥：
+        // 与 connect_with_tokens 同一装配，mirror media C-1 范式）。
+        Self::connect_with_tokens(base_url, Arc::new(TokenStore::new())).await
+    }
+
+    /// 以**既有令牌库**构造（2026-12-05：登录会话共享——app 图片桥把 lobby
+    /// AuthAdapter::tokens() 的 Arc<TokenStore> 传入，vision 域请求与登录会话
+    /// 共用同一快照源；net 401 单飞刷新对两个 ApiClient 同源生效）。
+    /// 每客户端仍持独立 DomainLimiter（限流器按域实例隔离，令牌才是会话共享面）。
+    pub async fn connect_with_tokens(
+        base_url: &str,
+        tokens: Arc<TokenStore>,
+    ) -> Result<Self, VisionError> {
         let normalized = net_discovery::normalize_base_url(base_url)
             .ok_or_else(|| VisionError::Validation(format!("服务端地址无法解析: {base_url}")))?;
-        // Url 构造经 FromStr 推断（`use url::Url` 仅为冻结构 base_url()->&Url
-        // 签名所需；url 依赖本批随 client 层补入，R2 域白名单内）。normalize 已
-        // 保证可解析，parse 失败只可能是极端竞态，按 Validation 归一口径。
+        // Url 构造经 FromStr 推断（url 依赖 M4-b 随 client 层补入，R2 域白名单内）。
+        // normalize 已保证可解析，parse 失败只可能是极端竞态，按 Validation 归一口径。
         let url = normalized
             .parse()
             .map_err(|_| VisionError::Validation(format!("服务端地址无法解析: {normalized}")))?;
-        let tokens = Arc::new(TokenStore::new());
         let api = ApiClient::new(url, Arc::clone(&tokens), Arc::new(DomainLimiter::new()));
         Ok(VisionClient { api, tokens })
     }

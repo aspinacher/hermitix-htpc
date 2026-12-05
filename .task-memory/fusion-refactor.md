@@ -599,3 +599,14 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **门禁正负闭环**：负例=修复前 105-DLL 闭包喂 standard 门禁 → FAIL（98.1MB>60 + 白名额外系统 DLL）；正例=三渠道全 PASS（DLL 61/61、payload 3/3）；三渠道 release 二进制装机冒烟各 smoke-ok；xtask 40/40（size_gate 8 测含 toml 全节解析）。
 - **环境修复**：本机缺 python3 别名（旧机 C:\Python314 不存在）+ WindowsApps 占位 → .tmp/bin/python3 shim（bash→D:\SoftWare\Python\python.exe，.tmp 已 gitignore）；wix 在 %USERPROFILE%\.dotnet\tools（dotnet global tool）；bash 需显式拼 PATH（Rust/Git/MSYS2/Python/shim/wix）。
 - **剩项不变**：wxs 补装 LICENSE/config.example.toml（待裁，落地后需重校）；AppInstaller 更新链/MSI 签名；W4+ rusqlite；Q9 COM-12；learn 真实 MySQL；真机回归。本批不动版本号/tag/Release（定标非发版）。
+
+
+## 图片域首批 UI：时间线只读网格与查看器（2026-12-05；VIS-01/02/11）
+
+- **定位**：图片域业务层（M4-a/b/c 八模块）早已收官但 UI 侧一直占位——本批落地首批真实页（domain UI 第三例，前有媒体 C-1/学习 RT-11）。
+- **交付**（11 文件）：vision crate +46 行（client connect_with_tokens mirror media D-C-01、db connect_file mirror book/media、lib SqlitePool 再导出）；app/src/vision.rs 新 337 行（桥：executor/Refresh/LoadMore offset 桥护/OpenPhoto 详情先行+原图 full 下载/缩略图页批下载 inflight 去重/wait_download 超时取消/OnceCell×2）；ui/src/vision.rs 新 590 行（FlowBox 网格+查看器叠层+纯函数 4 测）；接线 pages/shell/app/lib/main（双渠道门 vision+lobby）+ smoke 六断言。
+- **口径**：翻页终止在 UI 侧（服务端无 total，短批/空批终止 T-VIS-03）；presign 不喂控件（B1 引擎落盘 → gdk::Texture::from_filename 内容嗅探，零新依赖）；查看器禁假开图（解码成功才展开）；文件名 id 穿越独立校验+format 后缀仅人读（非法回落 img）。
+- **踩坑两处（均已修配回归）**：①查看器叠层初版无条件 set_visible(true) → 冒烟 panic「原图不可用时查看器不得展开」→ 解码成功才展开；②original_file_name 空扩展名（chars().all() 空串 vacuously true）产出 "p1." → 补 !is_empty 守卫（tar.gz/.. 回落 img 语义按实现订正测试）。
+- **换行治理**：node 侧 LF 锚点编辑把 pages.rs/shell.rs 写花（shell.rs 整体翻 LF=1631 行假 diff）→ 二进制归一回 CRLF 后 diff 回 17 行真实量；提交前必须 HEAD/工作树行尾逐文件对账（git show vs 工作树）。
+- **门禁**：fmt clean/clippy workspace all-targets 0/workspace **1063/0**（vision 新 4 测+ui lib 108）/xtask 40-40/conflicts 11-11/双文档门禁 PASS/冒烟模式 1 smoke-ok（图片断言链六条）。
+- **剩项**：图片域上传/相册/分类/回收站/幻灯片 UI + month 分组小节；音乐域/游戏域 UI（下一个域 UI 候选）；真机回归/W4+/AppInstaller 签名/COM-12。

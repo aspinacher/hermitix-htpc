@@ -1,0 +1,342 @@
+//! 图片域时间线桥（2026-12-05 图片域 UI 首批：VIS-01/02/VIS-11 只读）。
+//!
+//! 纪律（02 §5/R5）：app 零业务逻辑——网络执行收敛在本桥借用的 tokio runtime
+//! （登录桥 worker 池）+ hermitix-vision 域函数之上；hermitix_ui::vision 只做
+//! 网格呈现、磁贴换图与结果反馈，零网络直连。
+//!
+//! 会话共享（D-C-01）：每请求从会话槽克隆 AuthAdapter 令牌库，经
+//! VisionClient::connect_with_tokens 构造客户端——与登录会话共用同一快照源；
+//! net 401 单飞刷新同源生效。未配置服务端地址/未登录均**显式失败**（禁默认
+//! 地址兜底、禁 401 空转）。
+//!
+//! 读侧编排（域 timeline_page 缓存优先：本地该页非空直读、冷缓存回源一次、
+//! 缓存热但该页空=末页之后不回源 T-VIS-03）；缩略图/原图字节走 B1 全域唯一
+//! 下载引擎（presign JSON TTL 900s→DownloadTask Interactive；禁把 presign URL
+//! 直接喂 UI 控件——TTL 过期即裂图），落 <profile>/cache/vision/{thumbs,originals}。
+//! 翻页=offset 由本桥维护（服务端无 total，短批终止判据在 UI 侧，T-VIS-03）。
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use tokio::sync::OnceCell;
+
+use hermitix_core::config::ConfigStore;
+use hermitix_core::profile::Profile;
+use hermitix_net::download::{DownloadEngine, DownloadId, DownloadState};
+use hermitix_ui::vision::{
+    PhotoDetailView, PhotoItem, VisionEvent, VisionPageContext, VisionRequest, VisionRequestFn,
+};
+use hermitix_vision::client::VisionClient;
+use hermitix_vision::db;
+use hermitix_vision::{timeline, viewer, SqlitePool};
+
+/// 单页 limit（契约默认 60；值单一事实源在域 timeline::DEFAULT_LIMIT——本常量
+/// 仅作 offset 推进与短路判据的客户端基础设施口径）。
+const PAGE_LIMIT: i64 = timeline::DEFAULT_LIMIT;
+
+/// 缩略图/原图下载轮询间隔与总时限（客户端基础设施常量，同 reader 桥定位——
+/// 超时策略非业务配置；presign TTL 900s 下 300s 覆盖大原图弱网）。
+const POLL_INTERVAL: Duration = Duration::from_millis(200);
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// 跨 tokio 任务共享态（std Mutex 临界区极短且无 await 持锁）。
+struct BridgeShared {
+    /// 登录桥 runtime 句柄（spawned 任务由 worker 驱动，不占 GTK 主线程）。
+    handle: tokio::runtime::Handle,
+    /// 会话槽克隆（每请求快照令牌库）。
+    session: crate::session::SessionSlot,
+    /// vision.db 每进程一次（按 Profile cache 目录；SQLite 全缓存 carve-out）。
+    pool: OnceCell<SqlitePool>,
+    /// 下载引擎每进程一次（B1 全域唯一下载入口）。
+    engine: OnceCell<Arc<DownloadEngine>>,
+    cache_dir: PathBuf,
+    /// 下一页 offset（本桥维护；Refresh 归零、LoadMore 递增）。
+    offset: Mutex<i64>,
+    /// 在途缩略图 id（防 LoadMore 追加与刷新竞态重复下载同一张）。
+    inflight: Mutex<HashSet<String>>,
+}
+
+/// 组装 UI 图片上下文（与 media/reader/learn 桥同一组装层范式）。
+pub fn context(
+    login_bridge: &crate::session::LoginBridge,
+    profile: &Profile,
+    store: Rc<RefCell<ConfigStore>>,
+) -> VisionPageContext {
+    let shared = Arc::new(BridgeShared {
+        handle: login_bridge.runtime_handle(),
+        session: login_bridge.session_handle(),
+        pool: OnceCell::new(),
+        engine: OnceCell::new(),
+        cache_dir: profile.dir().join("cache").join("vision"),
+        offset: Mutex::new(0),
+        inflight: Mutex::new(HashSet::new()),
+    });
+    VisionPageContext {
+        on_request: executor(Arc::clone(&shared), store),
+    }
+}
+
+/// 请求执行器（注入 ui/vision.rs）：GTK 线程只做配置快照与通道投递；
+/// 网络/引擎/域调用全部 spawn 到 tokio。
+fn executor(shared: Arc<BridgeShared>, store: Rc<RefCell<ConfigStore>>) -> VisionRequestFn {
+    Rc::new(
+        move |request: VisionRequest, sender: async_channel::Sender<VisionEvent>| {
+            // 服务端地址取当前配置快照（设置页改址即时生效）；None=未配置，
+            // 同步直接失败反馈（禁默认地址兜底，反硬编码纪律）。
+            let Some(server_url) = store.borrow().config().server_url.clone() else {
+                let _ = sender.send_blocking(VisionEvent::Failed {
+                    request: request_label(&request).to_string(),
+                    message: "未配置服务端地址（请先在设置页配置）".to_string(),
+                });
+                return;
+            };
+            let shared = Arc::clone(&shared);
+            let handle = shared.handle.clone();
+            handle.spawn(async move {
+                for event in handle_request(&shared, &server_url, request).await {
+                    let _ = sender.send(event).await;
+                }
+            });
+        },
+    )
+}
+
+/// 请求名人读标签（失败反馈 "{label}失败：{message}" 的 label 源）。
+fn request_label(request: &VisionRequest) -> &'static str {
+    match request {
+        VisionRequest::Refresh => "刷新",
+        VisionRequest::LoadMore => "加载更多",
+        VisionRequest::OpenPhoto { .. } => "打开照片",
+    }
+}
+
+/// 单请求编排（tokio 上下文）：会话快照 → 客户端构造 → 分支执行。
+async fn handle_request(
+    shared: &BridgeShared,
+    server_url: &str,
+    request: VisionRequest,
+) -> Vec<VisionEvent> {
+    let label = request_label(&request);
+    let tokens = {
+        let guard = shared.session.lock().await;
+        guard.as_ref().map(|adapter| adapter.tokens())
+    };
+    let Some(tokens) = tokens else {
+        return vec![failed(label, "未登录（请先登录后加载照片）")];
+    };
+    let client = match VisionClient::connect_with_tokens(server_url, tokens).await {
+        Ok(client) => client,
+        Err(error) => return vec![failed(label, &error.user_message())],
+    };
+    let Ok(pool) = ensure_pool(shared).await else {
+        return vec![failed(label, "vision.db 初始化失败")];
+    };
+    match request {
+        VisionRequest::Refresh => {
+            *shared.offset.lock().unwrap() = 0;
+            page_events(shared, &client, &pool, false).await
+        }
+        VisionRequest::LoadMore => page_events(shared, &client, &pool, true).await,
+        VisionRequest::OpenPhoto { id } => open_photo(shared, &client, &id, label).await,
+    }
+}
+
+/// 一页事件序列：域缓存优先读 → UI 投影（PageLoaded）→ 在途缩略图下载
+/// （ThumbReady 逐个回传；失败的磁贴留 caption，查看器仍可用原图）。
+async fn page_events(
+    shared: &BridgeShared,
+    client: &VisionClient,
+    pool: &SqlitePool,
+    appended: bool,
+) -> Vec<VisionEvent> {
+    let offset = if appended {
+        *shared.offset.lock().unwrap()
+    } else {
+        0
+    };
+    let rows = match timeline::timeline_page(
+        client,
+        pool,
+        &timeline::TimelineFilter::default(),
+        PAGE_LIMIT,
+        offset,
+    )
+    .await
+    {
+        Ok(rows) => rows,
+        Err(error) => {
+            return vec![failed(
+                if appended { "加载更多" } else { "刷新" },
+                &error.user_message(),
+            )];
+        }
+    };
+    // offset 推进 = 本次实取行数（服务端无 total；短批时 UI 侧终止判据生效）。
+    *shared.offset.lock().unwrap() = offset + rows.len() as i64;
+    let items: Vec<PhotoItem> = rows
+        .iter()
+        .map(|row| PhotoItem {
+            id: row.id.clone(),
+            taken_at: row.taken_at.clone(),
+            favorite: row.favorite,
+        })
+        .collect();
+    let mut events = vec![VisionEvent::PageLoaded { items, appended }];
+    let Ok(engine) = ensure_engine(shared).await else {
+        events.push(failed("刷新", "下载引擎初始化失败（缩略图不可用）"));
+        return events;
+    };
+    for row in &rows {
+        if row.thumb_key.as_deref().unwrap_or("").trim().is_empty() {
+            continue; // 无缩略图键：磁贴留 caption（原图仍可查看，D22 回落语义）。
+        }
+        {
+            let mut inflight = shared.inflight.lock().unwrap();
+            if !inflight.insert(row.id.clone()) {
+                continue; // 在途/已下：防重复
+            }
+        }
+        let Some(file_name) = hermitix_ui::vision::thumb_file_name(&row.id) else {
+            continue;
+        };
+        let dest = shared.cache_dir.join("thumbs").join(file_name);
+        let id = match viewer::submit_byte_download(client, &engine, &row.id, &dest, false, None)
+            .await
+        {
+            Ok(id) => id,
+            Err(error) => {
+                events.push(failed("刷新", &error.user_message()));
+                continue;
+            }
+        };
+        match wait_download(&engine, id).await {
+            Ok(()) => events.push(VisionEvent::ThumbReady {
+                id: row.id.clone(),
+                path: dest.to_string_lossy().to_string(),
+            }),
+            Err(message) => events.push(failed("刷新", &message)),
+        }
+    }
+    events
+}
+
+/// 查看器：详情（即时）→ 原图字节（B1 引擎落盘后回传路径；解码由 UI 侧
+/// gdk 内容嗅探）。原图 dest 扩展名归一小写仅作人读后缀。
+async fn open_photo(
+    shared: &BridgeShared,
+    client: &VisionClient,
+    id: &str,
+    label: &'static str,
+) -> Vec<VisionEvent> {
+    let detail = match viewer::fetch_detail(client, id).await {
+        Ok(detail) => detail,
+        Err(error) => return vec![failed(label, &error.user_message())],
+    };
+    let photo = &detail.photo;
+    let view = PhotoDetailView {
+        id: photo.id.clone(),
+        taken_at: photo.taken_at.clone(),
+        dimensions: match (photo.width, photo.height) {
+            (Some(w), Some(h)) => Some(format!("{w}×{h}")),
+            _ => None,
+        },
+        format: photo.format.clone(),
+        categories: detail
+            .categories
+            .iter()
+            .map(|category| {
+                category
+                    .name
+                    .clone()
+                    .unwrap_or_else(|| "未命名分类".to_string())
+            })
+            .collect(),
+        annotations: detail.annotations.len(),
+    };
+    let mut events = vec![VisionEvent::DetailReady { detail: view }];
+    let Ok(engine) = ensure_engine(shared).await else {
+        events.push(failed(label, "下载引擎初始化失败"));
+        return events;
+    };
+    let Some(file_name) = hermitix_ui::vision::original_file_name(id, photo.format.as_deref())
+    else {
+        events.push(failed(label, "照片 id 含非法路径字符"));
+        return events;
+    };
+    let dest = shared.cache_dir.join("originals").join(file_name);
+    match viewer::submit_byte_download(client, &engine, id, &dest, true, None).await {
+        Ok(task) => match wait_download(&engine, task).await {
+            Ok(()) => events.push(VisionEvent::OriginalReady {
+                path: dest.to_string_lossy().to_string(),
+            }),
+            Err(message) => events.push(failed(label, &message)),
+        },
+        Err(error) => events.push(failed(label, &error.user_message())),
+    }
+    events
+}
+
+/// 下载等待（单任务）：Done → Ok；Failed/超时 → Err(message)。超时即取消
+/// （防泄漏任务句柄；Failed 为终态无需取消）。
+async fn wait_download(engine: &DownloadEngine, id: DownloadId) -> Result<(), String> {
+    let deadline = Instant::now() + DOWNLOAD_TIMEOUT;
+    loop {
+        match engine.status(id).await {
+            Some(progress) => match progress.state {
+                DownloadState::Done => return Ok(()),
+                DownloadState::Failed(message) => return Err(format!("下载失败：{message}")),
+                _ => {}
+            },
+            None => return Err(String::from("下载任务丢失（引擎状态异常）")),
+        }
+        if Instant::now() >= deadline {
+            let _ = engine.cancel(id).await;
+            return Err(String::from("下载超时（照片较大或网络不佳，请重试）"));
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
+/// vision.db 每进程一次：建 cache 目录 → 直连文件（create_if_missing）→ 迁移。
+async fn ensure_pool(shared: &BridgeShared) -> Result<SqlitePool, String> {
+    shared
+        .pool
+        .get_or_try_init(|| async {
+            tokio::fs::create_dir_all(&shared.cache_dir)
+                .await
+                .map_err(|error| format!("创建缓存目录失败：{error}"))?;
+            let pool = db::connect_file(&shared.cache_dir.join("vision.db"))
+                .await
+                .map_err(|error| format!("连接 vision.db 失败：{error}"))?;
+            db::run_migrations(&pool)
+                .await
+                .map_err(|error| format!("vision.db 迁移失败：{error}"))?;
+            Ok(pool)
+        })
+        .await
+        .cloned()
+}
+
+/// 下载引擎每进程一次（0=不限速；[network] bandwidth_limit_kbps 归网络配置批）。
+async fn ensure_engine(shared: &BridgeShared) -> Result<Arc<DownloadEngine>, String> {
+    shared
+        .engine
+        .get_or_try_init(|| async {
+            DownloadEngine::new(0)
+                .map(Arc::new)
+                .map_err(|error| format!("下载引擎初始化失败：{error}"))
+        })
+        .await
+        .cloned()
+}
+
+fn failed(request: &str, message: &str) -> VisionEvent {
+    VisionEvent::Failed {
+        request: request.to_string(),
+        message: message.to_string(),
+    }
+}

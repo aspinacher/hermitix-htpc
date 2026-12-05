@@ -20,6 +20,10 @@ mod reader;
 // None，无 learn 渠道恒 None，页内显式未启用反馈）。
 #[cfg(all(feature = "learn", feature = "lobby"))]
 mod learn;
+// 图片域首批（2026-12-05）：时间线只读桥（缓存优先读 + 缩略图/原图走 B1
+// 下载引擎 + 令牌库共享 D-C-01；双渠道门缺一回落 None，图片位落占位骨架）。
+#[cfg(all(feature = "vision", feature = "lobby"))]
+mod vision;
 // 任务 B-2：登录会话桥（tokio runtime + AuthAdapter；渠道回落内建 cfg）。
 mod session;
 // 设置页三区上下文构造（B-1/B-2 服务端区 / Q9-b 家长控制 / 2026-12-04 存储
@@ -138,6 +142,8 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     // 批次 RT-11：学习页上下文（双渠道才构造：learn 域客户端 + lobby 登录
     // 会话；Refresh/SelectDeck 请求经 LearnBridge 执行器走域层缓存优先读）。
     let learn_context = learn_context(&login_bridge, &profile, store.clone());
+    // 2026-12-05 图片域首批：时间线上下文（双渠道才构造；缺一回落 None）。
+    let vision_context = vision_context(&login_bridge, &profile, store.clone());
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
     // 批次 Q9-b 家长控制区块（构造下沉 parental_context fn，R5 薄入口）。
     let parental_context = parental_context(&store);
@@ -163,6 +169,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         media_context,
         reader_context,
         learn_context,
+        vision_context,
         storage_context,
         initial_domain,
         move |domain| {
@@ -235,5 +242,24 @@ fn learn_context(
     _profile: &hermitix_core::profile::Profile,
     _store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
 ) -> Option<hermitix_ui::learn::LearnPageContext> {
+    None
+}
+
+/// 图片域时间线上下文（2026-12-05 首批；双渠道门 vision+lobby）。
+#[cfg(all(feature = "vision", feature = "lobby"))]
+fn vision_context(
+    login_bridge: &session::LoginBridge,
+    profile: &hermitix_core::profile::Profile,
+    store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
+) -> Option<hermitix_ui::vision::VisionPageContext> {
+    Some(vision::context(login_bridge, profile, store))
+}
+
+#[cfg(not(all(feature = "vision", feature = "lobby")))]
+fn vision_context(
+    _login_bridge: &session::LoginBridge,
+    _profile: &hermitix_core::profile::Profile,
+    _store: std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>,
+) -> Option<hermitix_ui::vision::VisionPageContext> {
     None
 }

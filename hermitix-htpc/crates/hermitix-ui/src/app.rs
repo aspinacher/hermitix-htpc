@@ -28,8 +28,8 @@ use crate::theme::Appearance;
 pub const APP_ID: &str = "cn.hermitix.app";
 
 /// 构建 Application 并进入主循环；Profile 配置由 app 组装层加载并注入。
-/// 参数随域页接线增长（当前 12 个：外观/状态/保存/服务端/家长控制/登录/
-/// media/reader/learn/存储/initial_domain/on_save_domain）；bundle 折叠会
+/// 参数随域页接线增长（当前 13 个：外观/状态/保存/服务端/家长控制/登录/
+/// media/reader/learn/vision/存储/initial_domain/on_save_domain）；bundle 折叠会
 /// 切断 main.rs 组装层同构演进，同 lobby 域 allow 范式。
 #[allow(clippy::too_many_arguments)]
 pub fn launch(
@@ -42,6 +42,8 @@ pub fn launch(
     media: Option<MediaPageContext>,
     reader: Option<ReaderPageContext>,
     learn: Option<LearnPageContext>,
+    // 2026-12-05 图片域首批：None=渠道未启用图片接线，图片位回落占位骨架。
+    vision: Option<crate::vision::VisionPageContext>,
     storage: crate::storage_status::StorageStatusContext,
     // Q1 余项：壳层恢复启动落位（None=总览；仅内容域页可恢复）+ 域切换落盘
     // 注入（app 组装层持 ConfigStore；UI 零持有）。
@@ -69,6 +71,7 @@ pub fn launch(
                 media: media.clone(),
                 reader: reader.clone(),
                 learn: learn.clone(),
+                vision: vision.clone(),
                 storage: storage.clone(),
                 on_save_domain: on_save_domain.clone(),
             },
@@ -122,6 +125,8 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     let session_label = shell.session_label.clone();
     let status = shell.status_label.clone();
     let log = shell.log.clone();
+    // 图片域首批：页句柄预克隆（connect_map 的 'static 闭包禁借 shell 引用）。
+    let vision_page = shell.vision.clone();
     let app = app.clone();
     // 批次 RT-5：阅读器断言链句柄（None=无 book 渠道；reader.rs 钩子面全克隆）。
     let reader = shell.reader.clone();
@@ -321,6 +326,70 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 learn.hint_text().contains("未接线"),
                 "无桥选卡组应显式未接线反馈（禁假功能）：{}",
                 learn.hint_text()
+            );
+        }
+        // 图片域首批冒烟（2026-12-05）：网格注入 + 解码失败显式反馈 + 查看器
+        // 叠层仅在原图可用时展开（None=渠道未启用则整段跳过）。
+        if let Some(vision) = vision_page.as_ref() {
+            vision.inject_page(
+                vec![
+                    crate::vision::PhotoItem {
+                        id: "p1".into(),
+                        taken_at: Some("2026-01-02".into()),
+                        favorite: true,
+                    },
+                    crate::vision::PhotoItem {
+                        id: "p2".into(),
+                        taken_at: None,
+                        favorite: false,
+                    },
+                ],
+                false,
+            );
+            assert_eq!(vision.tile_count(), 2, "图片网格应渲染两枚磁贴");
+            assert!(
+                vision.count_text().contains("已加载 2 张"),
+                "计数行应报实载数：{}",
+                vision.count_text()
+            );
+            // 缩略图解码失败：显式反馈、磁贴仍在（禁静默裂图）。
+            vision.inject_thumb("p1", "D:/no-such-thumb.img");
+            assert!(
+                vision.feedback_text().contains("缩略图解码失败"),
+                "缩略图解码失败必须可见：{}",
+                vision.feedback_text()
+            );
+            assert_eq!(vision.tile_count(), 2, "解码失败不撤磁贴");
+            // 详情 → 原图失败路径：查看器不得展开（禁假开图）。
+            vision.inject_detail(crate::vision::PhotoDetailView {
+                id: "p1".to_string(),
+                taken_at: Some("2026-01-02".to_string()),
+                dimensions: Some("1920×1080".to_string()),
+                format: Some("JPEG".to_string()),
+                categories: vec!["旅行".to_string()],
+                annotations: 2,
+            });
+            assert!(vision.viewer_detail_text().contains("1920×1080"));
+            vision.inject_original("D:/no-such-original.img");
+            assert!(
+                !vision.viewer_visible(),
+                "原图不可用时查看器不得展开（禁假开图）"
+            );
+            // 追加页 + 短批终止：第二批 1 条 < limit → exhausted。
+            vision.inject_page(
+                vec![crate::vision::PhotoItem {
+                    id: "p3".into(),
+                    taken_at: Some("2025-12-31".into()),
+                    favorite: false,
+                }],
+                true,
+            );
+            assert_eq!(vision.tile_count(), 3, "追加页应累加磁贴");
+            assert!(vision.exhausted(), "短批（1 < 60）应即终止");
+            assert!(
+                vision.feedback_text().contains("已到达底部"),
+                "终止态应可见：{}",
+                vision.feedback_text()
             );
         }
         // 新布局导航收口：侧栏与快捷入口共用 win.navigate，action 必须可达。

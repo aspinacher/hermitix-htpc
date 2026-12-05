@@ -93,6 +93,7 @@ pub fn domain_pages(
     media: Option<&crate::media::MediaPage>,
     open_reader: Option<std::rc::Rc<dyn Fn()>>,
     learn: &crate::learn::LearnPage,
+    vision: Option<&crate::vision::VisionPage>,
 ) -> Vec<(&'static str, &'static str, Widget)> {
     domain_entries()
         .iter()
@@ -103,7 +104,10 @@ pub fn domain_pages(
                     Some(media_page) => media_page.page.clone().upcast(),
                     None => video_page(),
                 },
-                PHOTOS_ID => photos_page(),
+                PHOTOS_ID => match vision {
+                    Some(vision_page) => vision_page.page.clone().upcast(),
+                    None => photos_page(),
+                },
                 MUSIC_ID => music_page(),
                 BOOKS_ID => books_page(open_reader.clone()),
                 GAMES_ID => games_page(),

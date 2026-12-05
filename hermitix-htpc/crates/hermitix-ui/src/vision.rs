@@ -1,0 +1,613 @@
+//! 图片域页（2026-12-05 首批：VIS-01/02 时间线只读网格 + VIS-11 详情/原图查看）。
+//! 页面 vision.photos｜功能点 VIS-01/02/11｜契约锚点：盘点图片领域（photos GET
+//! limit 1..500 默认 60 + offset 无 total → 空批/短批终止翻页 T-VIS-03；thumb
+//! presign JSON TTL 900s；原图 bytes 走 B1 net::download 全域唯一下载引擎）。
+//!
+//! 结构范式=媒体页（批次 C-1）+ 阅读器窗（RT-3）：网格=FlowBox 缩略图磁贴
+//! （ThumbReady 回传落盘路径 → gdk::Texture::from_filename 解码，禁把 presign
+//! URL 直接喂控件——TTL 过期即裂图）；查看器=页内叠层（非第二窗，与阅读器
+//! 沉浸窗分工：大图查看不需要全屏沉浸）。
+//!
+//! 纪律：UI 零网络直连——请求经 app 桥（vision.rs）在 tokio 执行，结果回合
+//! 主循环；纯函数族（文案/文件名/翻页判据）与 GTK 分层，单测不构造控件。
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gtk4::prelude::*;
+
+use crate::pages::{page_header, section};
+
+/// 时间线单行投影（域 PhotoBrief 的 UI 镜像：id + 拍摄时间 + 收藏标记；
+/// 尺寸/格式等详情列只在查看器呈示——网格磁贴保持轻量）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhotoItem {
+    /// 服务端 photo id（原样透传，禁本地再造标识）。
+    pub id: String,
+    /// 拍摄时间（ISO 串原样；None=服务端未记录）。
+    pub taken_at: Option<String>,
+    /// 本地收藏置顶标记（服务端无 favorite 实证、不同步，T-VIS-02）。
+    pub favorite: bool,
+}
+
+/// 查看器详情投影（域 PhotoDetailDto 的 UI 镜像：解说兜底源=批注全文，
+/// VIS-16/T-VIS-05 服务端无 description 字段）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhotoDetailView {
+    pub id: String,
+    pub taken_at: Option<String>,
+    /// 宽高（像素；服务端皆空=None）。
+    pub dimensions: Option<String>,
+    pub format: Option<String>,
+    /// 分类名清单（服务端聚合）。
+    pub categories: Vec<String>,
+    /// 批注条数（解说/标注）。
+    pub annotations: usize,
+}
+
+/// 图片域请求（RT-11 同款两变体 + 查看器开合；域层执行归 app 桥）。
+#[derive(Debug, Clone)]
+pub enum VisionRequest {
+    /// 刷新（offset=0 重取；缓存优先由域函数承担）。
+    Refresh,
+    /// 追加一页（offset 由 app 桥维护，UI 不识分页语义）。
+    LoadMore,
+    /// 打开查看器（详情 + 原图字节）。
+    OpenPhoto { id: String },
+}
+
+/// 图片域事件（app 桥 → UI 回合）。
+#[derive(Debug, Clone)]
+pub enum VisionEvent {
+    /// 一页就绪（appended=false=刷新首屏 / true=追加）。
+    PageLoaded {
+        items: Vec<PhotoItem>,
+        appended: bool,
+    },
+    /// 缩略图落盘（磁贴换图；path=缓存文件绝对路径）。
+    ThumbReady { id: String, path: String },
+    /// 详情就绪（原图下载前的即时呈现）。
+    DetailReady { detail: PhotoDetailView },
+    /// 原图就绪（查看器换图）。
+    OriginalReady { path: String },
+    /// 失败（request=人读请求名，message=服务端/本地原因）。
+    Failed { request: String, message: String },
+}
+
+/// 请求执行器（app 注入）。
+pub type VisionRequestFn = Rc<dyn Fn(VisionRequest, async_channel::Sender<VisionEvent>) + 'static>;
+
+/// 图片域上下文（app 组装层注入；None 字段显式未启用由页内反馈）。
+#[derive(Clone)]
+pub struct VisionPageContext {
+    pub on_request: VisionRequestFn,
+}
+
+// ====== 纯函数（文案/文件名/翻页判据；单测覆盖） ======
+
+/// 磁贴角标（收藏 ★ + 拍摄日；无日期=「未注明日期」——禁编造日期）。
+pub fn tile_caption(item: &PhotoItem) -> String {
+    let star = if item.favorite { "★ " } else { "" };
+    match item
+        .taken_at
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(date) => format!("{star}{date}"),
+        None => format!("{star}未注明日期"),
+    }
+}
+
+/// 空态文案（未加载=引导刷新；显式提示登录/地址缺失由失败回传承担）。
+pub fn empty_text() -> String {
+    "尚未加载照片（点「刷新」；未登录或未配置服务端地址时将显式失败）".to_string()
+}
+
+/// 已到底部文案（短批/空批终止，T-VIS-03：服务端无 total，禁凭不存在的数据算页数）。
+pub fn exhausted_text() -> String {
+    "已到达底部（服务端未提供总数，按短批终止）".to_string()
+}
+
+/// 查看器详情行（维度/格式缺项不编造；分类与批注计数如实）。
+pub fn detail_line(detail: &PhotoDetailView) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    match detail
+        .taken_at
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(date) => parts.push(date.to_string()),
+        None => parts.push("未注明日期".to_string()),
+    }
+    if let Some(dims) = &detail.dimensions {
+        parts.push(dims.clone());
+    }
+    if let Some(format) = &detail.format {
+        parts.push(format.clone());
+    }
+    if !detail.categories.is_empty() {
+        parts.push(format!("{} 个分类", detail.categories.len()));
+    }
+    parts.push(format!("{} 条批注", detail.annotations));
+    parts.join(" · ")
+}
+
+/// 缩略图缓存文件名（落盘键）：服务端 id trim + `.img`（内容嗅探解码，
+/// 扩展名不参与格式判定）；路径分隔/`..`/NUL 拒（防越界写；id 为 UUID 形态）。
+pub fn thumb_file_name(id: &str) -> Option<String> {
+    let trimmed = id.trim();
+    if trimmed.is_empty()
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+        || trimmed.contains('\0')
+    {
+        return None;
+    }
+    Some(format!("{trimmed}.img"))
+}
+
+/// 原图缓存文件名（同 thumb 判据；format 归一小写仅作人读后缀）。
+pub fn original_file_name(id: &str, format: Option<&str>) -> Option<String> {
+    let ext = format
+        .map(str::trim)
+        .filter(|f| !f.is_empty())
+        .map(|f| f.trim_start_matches('.').to_ascii_lowercase())
+        .filter(|f| !f.is_empty() && f.chars().all(|c| c.is_ascii_alphanumeric()) && f.len() <= 8)
+        .unwrap_or_else(|| "img".to_string());
+    let trimmed = id.trim();
+    if trimmed.is_empty()
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+        || trimmed.contains('\0')
+    {
+        return None;
+    }
+    Some(format!("{trimmed}.{ext}"))
+}
+
+/// 追加判据（短批/空批终止）：本批不满 limit = 服务端已无更多（T-VIS-03）。
+pub fn can_load_more(last_batch_len: usize, limit: usize) -> bool {
+    last_batch_len >= limit
+}
+
+/// 页面计数行（「已加载 N 张」；0=空态文案由调用方落）。
+pub fn loaded_count_line(count: usize) -> String {
+    if count == 0 {
+        empty_text()
+    } else {
+        format!("已加载 {count} 张")
+    }
+}
+
+// ====== 图片域页（GTK） ======
+
+/// 图片域页（Clone 为指针级克隆，供壳层持有与冒烟驱动）。
+#[derive(Clone)]
+pub struct VisionPage {
+    pub(crate) page: gtk4::Box,
+    pub(crate) grid: gtk4::FlowBox,
+    pub(crate) count_label: gtk4::Label,
+    pub(crate) hint: gtk4::Label,
+    pub(crate) more_button: gtk4::Button,
+    /// 磁贴序号 → photo id（换图/点击索引解析；与 FlowBox 子序一致）。
+    pub(crate) tile_ids: Rc<RefCell<Vec<String>>>,
+    /// 查看器叠层（页内可见性切换，非第二窗）。
+    pub(crate) viewer: gtk4::Box,
+    pub(crate) viewer_image: gtk4::Picture,
+    pub(crate) viewer_detail: gtk4::Label,
+    pub(crate) items: Rc<RefCell<Vec<PhotoItem>>>,
+    pub(crate) exhausted: Rc<RefCell<bool>>,
+    pub(crate) context: VisionPageContext,
+}
+
+impl VisionPage {
+    /// 构建（壳层在栈页装配时调用；接线在 build 内完成）。
+    pub fn build(context: &VisionPageContext) -> Self {
+        let (page, hint) = page_header("图片", "照片时间线 · 缩略图网格（只读首批）", &[]);
+
+        let (card, slot) = section("照片");
+        // 工具行：刷新 + 计数（页头动作按钮不可引出——page_header 不回传句柄，
+        // 按钮自制同媒体页范式）。
+        let tools = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let refresh_button = gtk4::Button::with_label("刷新");
+        refresh_button.add_css_class("hermitix-btn");
+        let count_label = gtk4::Label::new(Some(&empty_text()));
+        count_label.set_halign(gtk4::Align::Start);
+        count_label.add_css_class("hermitix-caption");
+        count_label.set_hexpand(true);
+        tools.append(&refresh_button);
+        tools.append(&count_label);
+        let grid = gtk4::FlowBox::new();
+        grid.set_max_children_per_line(4);
+        grid.set_min_children_per_line(2);
+        grid.set_column_spacing(10);
+        grid.set_row_spacing(10);
+        grid.set_vexpand(true);
+        slot.append(&tools);
+        slot.append(&grid);
+
+        let more_button = gtk4::Button::with_label("加载更多");
+        more_button.add_css_class("hermitix-btn-ghost");
+        more_button.set_halign(gtk4::Align::Start);
+        slot.append(&more_button);
+        page.append(&card);
+
+        // —— 查看器叠层（默认隐藏；叠在页面根部之上，返回即隐藏）——
+        let viewer = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        viewer.add_css_class("hermitix-reader-panel");
+        viewer.set_visible(false);
+        let viewer_image = gtk4::Picture::new();
+        viewer_image.set_hexpand(true);
+        viewer_image.set_vexpand(true);
+        viewer_image.set_can_shrink(true);
+        let viewer_detail = gtk4::Label::new(None);
+        viewer_detail.set_halign(gtk4::Align::Start);
+        viewer_detail.set_wrap(true);
+        viewer_detail.add_css_class("hermitix-body");
+        let back_button = gtk4::Button::with_label("返回网格");
+        back_button.add_css_class("hermitix-btn-ghost");
+        back_button.set_halign(gtk4::Align::Start);
+        viewer.append(&viewer_image);
+        viewer.append(&viewer_detail);
+        viewer.append(&back_button);
+        page.append(&viewer);
+
+        let page_handle = Self {
+            page,
+            grid: grid.clone(),
+            count_label: count_label.clone(),
+            hint: hint.clone(),
+            more_button: more_button.clone(),
+            tile_ids: Rc::new(RefCell::new(Vec::new())),
+            viewer: viewer.clone(),
+            viewer_image: viewer_image.clone(),
+            viewer_detail: viewer_detail.clone(),
+            items: Rc::new(RefCell::new(Vec::new())),
+            exhausted: Rc::new(RefCell::new(false)),
+            context: context.clone(),
+        };
+        page_handle.wire(grid, refresh_button, more_button, back_button);
+        page_handle
+    }
+
+    /// 信号接线（刷新/磁贴开查看器/加载更多翻页/查看器返回）。
+    fn wire(
+        &self,
+        grid: gtk4::FlowBox,
+        refresh_button: gtk4::Button,
+        more_button: gtk4::Button,
+        back_button: gtk4::Button,
+    ) {
+        self.hint.set_text(&empty_text());
+        let for_refresh = self.clone();
+        refresh_button.connect_clicked(move |_| {
+            for_refresh.request(VisionRequest::Refresh);
+        });
+        // 磁贴点击：child-activated 带 flowbox child → 序号解析 id。
+        let page_for_tile = self.clone();
+        let tile_ids_for_tile = self.tile_ids.clone();
+        grid.connect_child_activated(move |_, child| {
+            let index = child.index();
+            let ids = tile_ids_for_tile.borrow();
+            if let Some(id) = ids.get(index as usize) {
+                page_for_tile.request(VisionRequest::OpenPhoto { id: id.clone() });
+            }
+        });
+        let page_for_more = self.clone();
+        more_button.connect_clicked(move |_| {
+            if !*page_for_more.exhausted.borrow() {
+                page_for_more.request(VisionRequest::LoadMore);
+            }
+        });
+        let page_for_back = self.clone();
+        back_button.connect_clicked(move |_| {
+            page_for_back.viewer.set_visible(false);
+        });
+    }
+
+    /// 请求投递（闭包每次产新 sender；app 桥回合主循环）。
+    fn request(&self, request: VisionRequest) {
+        let (tx, rx) = async_channel::bounded::<VisionEvent>(1);
+        (self.context.on_request)(request, tx);
+        let page = self.clone();
+        gtk4::glib::spawn_future_local(async move {
+            while let Ok(event) = rx.recv().await {
+                page.apply_event(event);
+            }
+        });
+    }
+
+    /// 事件回合（生产事件只从 VisionEvent 来；冒烟注入同入口）。
+    pub fn apply_event(&self, event: VisionEvent) {
+        match event {
+            VisionEvent::PageLoaded { items, appended } => {
+                if !appended {
+                    self.tile_ids.borrow_mut().clear();
+                    self.items.borrow_mut().clear();
+                    clear_flowbox(&self.grid);
+                    *self.exhausted.borrow_mut() = false;
+                }
+                let last_len = items.len();
+                for item in &items {
+                    let tile = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+                    tile.add_css_class("hermitix-media-card");
+                    tile.set_size_request(140, 100);
+                    let caption = gtk4::Label::new(Some(&tile_caption(item)));
+                    caption.set_halign(gtk4::Align::Start);
+                    caption.add_css_class("hermitix-caption");
+                    tile.append(&caption);
+                    self.grid.append(&tile);
+                    self.tile_ids.borrow_mut().push(item.id.clone());
+                    self.items.borrow_mut().push(item.clone());
+                }
+                let total = self.items.borrow().len();
+                self.count_label.set_text(&loaded_count_line(total));
+                if appended {
+                    *self.exhausted.borrow_mut() = !can_load_more(last_len, DEFAULT_PAGE_LIMIT);
+                    if *self.exhausted.borrow() {
+                        self.hint.set_text(&exhausted_text());
+                        self.more_button.set_sensitive(false);
+                    }
+                }
+            }
+            VisionEvent::ThumbReady { id, path } => {
+                self.set_tile_image(&id, &path);
+            }
+            VisionEvent::DetailReady { detail } => {
+                self.viewer_detail.set_text(&detail_line(&detail));
+            }
+            VisionEvent::OriginalReady { path } => {
+                // 解码成功才展开查看器（禁假开图：裂图/缺失时留网格 + hint 显式失败）。
+                if set_picture_from_file(&self.viewer_image, &path) {
+                    self.viewer.set_visible(true);
+                } else {
+                    self.hint
+                        .set_text(&format!("原图解码失败（{path}）：请重试或查看缩略图"));
+                }
+            }
+            VisionEvent::Failed { request, message } => {
+                self.hint.set_text(&format!("{request}失败：{message}"));
+            }
+        }
+    }
+
+    /// 磁贴换图（序号解析 → Picture 替换占位 caption；解码失败显式反馈）。
+    fn set_tile_image(&self, id: &str, path: &str) {
+        let index = {
+            let ids = self.tile_ids.borrow();
+            ids.iter().position(|tile| tile == id)
+        };
+        let Some(index) = index else { return };
+        let Some(child) = self.grid.child_at_index(index as i32) else {
+            return;
+        };
+        // FlowBox 子件是 FlowBoxChild 包装：取内层 widget 才是磁贴 Box。
+        let Some(tile) = child
+            .child()
+            .and_then(|inner| inner.downcast::<gtk4::Box>().ok())
+        else {
+            return;
+        };
+        let picture = gtk4::Picture::new();
+        picture.set_hexpand(true);
+        picture.set_vexpand(true);
+        picture.set_can_shrink(true);
+        picture.add_css_class("hermitix-photo-thumb");
+        if set_picture_from_file(&picture, path) {
+            // 保留 caption（首子），图插到最前。
+            if let Some(first) = tile.first_child() {
+                tile.remove(&first);
+                tile.append(&first);
+            }
+            tile.prepend(&picture);
+        } else {
+            self.hint
+                .set_text(&format!("缩略图解码失败（{id}）：原图仍可查看"));
+        }
+    }
+
+    // —— 冒烟/测试钩子（无服务端环境驱动页面状态机；生产事件只从 VisionEvent 来）——
+
+    /// 冒烟注入：一页就绪。
+    pub fn inject_page(&self, items: Vec<PhotoItem>, appended: bool) {
+        self.apply_event(VisionEvent::PageLoaded { items, appended });
+    }
+
+    /// 冒烟注入：缩略图就绪（path 可为不存在文件——解码失败路径同证）。
+    pub fn inject_thumb(&self, id: &str, path: &str) {
+        self.apply_event(VisionEvent::ThumbReady {
+            id: id.to_string(),
+            path: path.to_string(),
+        });
+    }
+
+    /// 冒烟注入：详情就绪。
+    pub fn inject_detail(&self, detail: PhotoDetailView) {
+        self.apply_event(VisionEvent::DetailReady { detail });
+    }
+
+    /// 冒烟注入：原图就绪。
+    pub fn inject_original(&self, path: &str) {
+        self.apply_event(VisionEvent::OriginalReady {
+            path: path.to_string(),
+        });
+    }
+
+    /// 冒烟注入：失败回传。
+    pub fn inject_failed(&self, request: &str, message: &str) {
+        self.apply_event(VisionEvent::Failed {
+            request: request.to_string(),
+            message: message.to_string(),
+        });
+    }
+
+    /// 打开第 index 个磁贴（冒烟驱动查看器请求路径）。
+    pub fn activate_tile(&self, index: usize) {
+        let id = self.tile_ids.borrow().get(index).cloned();
+        if let Some(id) = id {
+            self.request(VisionRequest::OpenPhoto { id });
+        }
+    }
+
+    /// 加载更多（冒烟驱动翻页按钮）。
+    pub fn activate_load_more(&self) {
+        self.more_button.emit_clicked();
+    }
+
+    pub fn tile_count(&self) -> usize {
+        count_flowbox_children(&self.grid)
+    }
+
+    pub fn loaded_count(&self) -> usize {
+        self.items.borrow().len()
+    }
+
+    pub fn count_text(&self) -> String {
+        self.count_label.text().to_string()
+    }
+
+    pub fn feedback_text(&self) -> String {
+        self.hint.text().to_string()
+    }
+
+    pub fn viewer_visible(&self) -> bool {
+        self.viewer.is_visible()
+    }
+
+    /// 查看器详情行文案（冒烟断言用）。
+    pub fn viewer_detail_text(&self) -> String {
+        self.viewer_detail.text().to_string()
+    }
+
+    pub fn exhausted(&self) -> bool {
+        *self.exhausted.borrow()
+    }
+}
+
+/// 单页 limit 默认（契约默认 60；与域 timeline::DEFAULT_LIMIT 同值不同源——
+/// UI 只做短批终止判据，值单一事实源在域侧）。
+pub const DEFAULT_PAGE_LIMIT: usize = 60;
+
+/// FlowBox 子件清空（边遍历边摘除；无 remove_all）。
+fn clear_flowbox(grid: &gtk4::FlowBox) {
+    let mut child = grid.first_child();
+    while let Some(widget) = child {
+        let next = widget.next_sibling();
+        grid.remove(&widget);
+        child = next;
+    }
+}
+
+/// FlowBox 子件计数。
+fn count_flowbox_children(grid: &gtk4::FlowBox) -> usize {
+    let mut count = 0usize;
+    let mut child = grid.first_child();
+    while let Some(widget) = child {
+        count += 1;
+        child = widget.next_sibling();
+    }
+    count
+}
+
+/// 文件 → Picture（gdk 内容嗅探解码；失败=false 由调用方显式反馈）。
+fn set_picture_from_file(picture: &gtk4::Picture, path: &str) -> bool {
+    match gtk4::gdk::Texture::from_filename(path) {
+        Ok(texture) => {
+            picture.set_paintable(Some(&texture));
+            true
+        }
+        Err(error) => {
+            eprintln!("[vision] 图片解码失败 {path}: {error}");
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str, taken: Option<&str>, favorite: bool) -> PhotoItem {
+        PhotoItem {
+            id: id.to_string(),
+            taken_at: taken.map(str::to_string),
+            favorite,
+        }
+    }
+
+    #[test]
+    fn tile_caption_marks_favorite_and_blank_date() {
+        assert_eq!(
+            tile_caption(&item("p1", Some("2026-01-02"), false)),
+            "2026-01-02"
+        );
+        assert_eq!(
+            tile_caption(&item("p1", Some("2026-01-02"), true)),
+            "★ 2026-01-02"
+        );
+        assert_eq!(tile_caption(&item("p1", None, false)), "未注明日期");
+        assert_eq!(
+            tile_caption(&item("p1", Some("   "), false)),
+            "未注明日期",
+            "空白日期不编造"
+        );
+    }
+
+    #[test]
+    fn file_names_reject_traversal_and_normalize_ext() {
+        assert_eq!(thumb_file_name(" p1 ").as_deref(), Some("p1.img"));
+        assert_eq!(thumb_file_name("../escape"), None);
+        assert_eq!(thumb_file_name("a/b"), None);
+        assert_eq!(
+            original_file_name("p1", Some(".JPG")).as_deref(),
+            Some("p1.jpg")
+        );
+        assert_eq!(original_file_name("p1", None).as_deref(), Some("p1.img"));
+        assert_eq!(
+            original_file_name("p1", Some("tar.gz")),
+            Some("p1.img".to_string()),
+            "非法扩展名（含点号/超长）回落 img——内容嗅探解码，不因后缀可疑拒绝整张照片"
+        );
+        assert_eq!(
+            original_file_name("p1", Some("..")).as_deref(),
+            Some("p1.img"),
+            "点号格式归一提空后回落 img（id 穿越判据在名称函数内已独立生效）"
+        );
+    }
+
+    #[test]
+    fn can_load_more_uses_short_batch_termination() {
+        assert!(can_load_more(60, 60), "满批=可能还有下一页");
+        assert!(!can_load_more(37, 60), "短批=服务端已无更多");
+        assert!(!can_load_more(0, 60), "空批=终止");
+    }
+
+    #[test]
+    fn detail_line_covers_all_and_missing_columns() {
+        let view = PhotoDetailView {
+            id: "p1".to_string(),
+            taken_at: Some("2026-01-02T10:00:00Z".to_string()),
+            dimensions: Some("1920×1080".to_string()),
+            format: Some("JPEG".to_string()),
+            categories: vec!["旅行".to_string(), "家庭".to_string()],
+            annotations: 3,
+        };
+        assert_eq!(
+            detail_line(&view),
+            "2026-01-02T10:00:00Z · 1920×1080 · JPEG · 2 个分类 · 3 条批注"
+        );
+        let bare = PhotoDetailView {
+            id: "p2".to_string(),
+            taken_at: None,
+            dimensions: None,
+            format: None,
+            categories: Vec::new(),
+            annotations: 0,
+        };
+        assert_eq!(detail_line(&bare), "未注明日期 · 0 条批注");
+    }
+}

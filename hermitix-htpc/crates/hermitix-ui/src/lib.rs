@@ -29,6 +29,7 @@ pub mod server_settings;
 pub mod shell;
 pub mod storage_status;
 pub mod theme;
+pub mod vision;
 
 /// 供 app 外壳引用的 glib 重导出（app 不直接依赖 gtk 族，保持唯一 feature hub 干净）。
 pub use gtk4::glib;
@@ -60,8 +61,8 @@ pub const CRATE_NAME: &str = "hermitix-ui";
 /// 错误处理约定（error.rs）：初始化失败落 `UiError`，终端环境打印 stderr 返回
 /// FAILURE；有显示环境时由 `error::show_error_dialog` 呈现（当前骨架以 stderr
 /// 兜底，对话框助手供页面层复用）。
-/// 壳层入口参数集随域页接线增长（media/reader/learn/storage 四上下文 + 外观/
-/// 状态/保存/服务端/家长控制（Q9-b）/登录/initial_domain/on_save_domain 共 12）；
+/// 壳层入口参数集随域页接线增长（media/reader/learn/vision/storage 五上下文 + 外观/
+/// 状态/保存/服务端/家长控制（Q9-b）/登录/initial_domain/on_save_domain 共 13）；
 /// 逐个折叠为 bundle 反而切断
 /// 调用方与签名的同构演进（main.rs 组装层镜像），同 lobby 域 allow 范式。
 #[allow(clippy::too_many_arguments)]
@@ -75,6 +76,8 @@ pub fn run(
     media: Option<media::MediaPageContext>,
     reader: Option<reader::ReaderPageContext>,
     learn: Option<learn::LearnPageContext>,
+    // 2026-12-05 图片域首批：None=渠道未启用图片接线（页内回落占位+显式反馈）。
+    vision: Option<vision::VisionPageContext>,
     storage: storage_status::StorageStatusContext,
     initial_domain: Option<String>,
     on_save_domain: impl Fn(&str) -> Result<(), String> + 'static,
@@ -89,6 +92,7 @@ pub fn run(
         media,
         reader,
         learn,
+        vision,
         storage,
         initial_domain,
         on_save_domain,
