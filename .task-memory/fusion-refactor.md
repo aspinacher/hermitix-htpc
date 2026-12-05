@@ -560,3 +560,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **门禁**：fmt clean（rustfmt 曾把 pages/shell 重写为 LF 与 HEAD CRLF 不一致→二进制归一回 CRLF 复绿）；clippy workspace all-targets 0 告警；workspace 测试 **1058/0**（core 52=50+2、ui 86；新 3 测 log 点名 ok）；xtask 40/40；conflicts 11/0；check_docs 104 篇/107 卡 0 违规（交接文档随批+1）、audit_trace 0/54-33。
 - **冒烟三段红绿闭环**（隔离 HERMITIX_DATA_HOME）：模式 1 全链 smoke-ok 且实证 config.toml 落 [shell] last_active_domain="books"（真实写路径）；verify+EXPECT_DOMAIN=books 绿 / **红态**=music → panic app.rs:223「启动未恢复到上次记录的域页」；未知名值预置→EXPECT_DOMAIN=home 绿（回落总览跨进程）；domain-fail+FAIL_DOMAIN 绿 / **红态**=无注入 → panic app.rs:451「域记录落盘失败必须写入日志面板」。
 - **剩项**：真机按键路径回归（冒烟已跨进程等价覆盖）；W4+ rusqlite 重写批；GTK app 层后置交付其余剩项不变。Q1 三批（成员列表/切换/域记录）至此全部收官。
+
+
+## hermitix-ui 逐文件审计开局（2026-12-05，「逐项打磨」指令链第 15 轮；D-UI-01 修复，全域审计进行中）
+
+- **定位**：13 成员中最后未逐文件精读的大面=hermitix-ui（16 文件 10861 行；此前仅被功能批次触碰）。本轮完成全域通读+缺陷模式机扫，修复命中缺陷 1 项，余下装配层局部登记续读。
+- **D-UI-01（媒体键会话 Drop 竞态，已修）**：media_key.rs `win::MediaKeySession::start` spawn 消息泵线程后立即返回，线程内 `GetCurrentThreadId→tid.store` 与主线程零同步——connect_unmap 的 Drop 若早于注册完成（tid 读 0）→ 跳过 PostThreadMessageW(WM_QUIT) 后无条件 join → 线程阻塞 GetMessageW → **主线程 join 永久挂起**（阅读器窗隐藏/关闭路径）。修法=登记握手（std::sync::mpsc::sync_channel：线程存 tid 后回传、start 返回前必收；spawn 成功则闭包无提前返回路径、recv 必完成；发送端已崩=线程已死、join 立即返回，不引入新挂死面）；Drop 的 tid==0 兜底降为病态防御并注释语义。选型理由：给 join 加超时会把挂起转成泄漏线程（钩子仍装/CTX 仍占），握手从构造上消除窗口。
+- **回归**：media_key_session_registers_before_return（windows 门控；真起钩线程+真停）。红态闭环=摘 recv + 线程体首行 sleep(50ms) 令竞态确定性复现 → 测试进程挂起（D-UI-01 本体）→ 复原复绿。踩坑：pub(crate) fn thread_id 仅测试消费 → clippy dead_code 红 → 补 #[cfg(test)]。
+- **本轮判净（只读，未改）**：reader.rs 2571 行全量（纯函数 clamp/saturating/i128 + 翻页/跳页/书签/跟读/面板单开/媒体键分发状态机）、login.rs 908（纯函数族+发现区）、parental.rs 681（状态机+四键接线）、storage_status.rs 335（/health 派生+失败显式化）、theme.rs 538（三色板+CSS+单提供者）、media.rs 1340（选择态机 suppress/两步确认/目标下拉/计数）、learn.rs 472（纯函数+无桥显式未接线）、pages/shell/app/log_panel（Q1 批次随修随读）。非缺陷判定：reader `*start as i64 + 1`/`segment_index + 1`/`chapter + 1` 与 login `index as u32 + 1` 均为不可达输入域（数据源为分页产出/列表长度/冒烟钩子），按既有判据不改；media_key Mutex 锁中毒 unwrap 同 core guard 先例（临界区仅 Option 操作）。
+- **剩项（下一回合）**：media.rs 装配层（281-636/760-1090）、reader.rs build/wire（760-1122）、preferences.rs/server_settings.rs/lib.rs/error.rs 逐行深读。
+- **门禁**：fmt clean/clippy workspace all-targets 0/workspace 1059-0（ui 86→87）/xtask 40-40/conflicts 11-11/双文档门禁 PASS；冒烟模式 1 smoke-ok（media_key 不触冒烟路径——钩子仅阅读器沉浸窗可见期安装）。

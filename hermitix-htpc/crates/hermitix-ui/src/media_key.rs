@@ -187,9 +187,16 @@ mod win {
 
     impl MediaKeySession {
         /// 起会话（消息泵线程装钩；装钩失败线程自行退出，句柄为 None）。
+        ///
+        /// 登记握手（D-UI-01）：线程先存 tid 再经 `ready` 通道回传，本函数
+        /// 返回前必读完登记信号——杜绝「connect_unmap 的 Drop 早于线程注册」
+        /// 窗口（旧实现 tid 恒可能读 0：Drop 跳过 WM_QUIT 后 join 挂死在
+        /// GetMessageW 消息泵上）。spawn 成功后闭包无提前返回路径，recv 必
+        /// 完成；发送端丢弃=线程已崩，此时 join 同样立即返回，不引入新挂死面。
         pub fn start(tx: async_channel::Sender<MediaKeyAction>) -> Option<Self> {
             let thread_id = Arc::new(AtomicU32::new(0));
             let tid_for_thread = thread_id.clone();
+            let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<()>(1);
             let handle = std::thread::Builder::new()
                 .name("hermitix-media-keys".to_string())
                 .spawn(move || {
@@ -199,6 +206,7 @@ mod win {
                     CTX.with(|ctx| *ctx.borrow_mut() = Some(shared));
                     let current = unsafe { GetCurrentThreadId() };
                     tid.store(current, Ordering::SeqCst);
+                    let _ = ready_tx.send(());
                     let hook = match unsafe {
                         SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), HINSTANCE::default(), 0)
                     } {
@@ -220,15 +228,25 @@ mod win {
                     CTX.with(|ctx| *ctx.borrow_mut() = None);
                 })
                 .ok()?;
+            // 登记握手：收到完成信号才返回（tid 必已非 0，Drop 的 WM_QUIT 通路必达）。
+            let _ = ready_rx.recv();
             Some(Self {
                 thread_id,
                 thread: Mutex::new(Some(handle)),
             })
         }
+
+        /// 已登记的钩子线程 id（仅回归断言用；0=未登记）。
+        #[cfg(test)]
+        pub(crate) fn thread_id(&self) -> u32 {
+            self.thread_id.load(Ordering::SeqCst)
+        }
     }
 
     impl Drop for MediaKeySession {
         fn drop(&mut self) {
+            // tid 非 0 由 start 登记握手保证（D-UI-01）；此处的 0 兜底仅防
+            // 「发送端已崩、join 立即返回」的病态路径，不再承载竞态语义。
             let tid = self.thread_id.load(Ordering::SeqCst);
             if tid != 0 {
                 // WM_QUIT 破消息泵；线程退出前卸钩。
@@ -313,6 +331,23 @@ mod tests {
         assert_eq!(vk_action(VK_VOLUME_MUTE), None, "静音不映射（系统默认）");
         assert_eq!(vk_action(0x41), None, "A 键不映射");
         assert_eq!(scan_action(0x1E), None, "未知扫描码不映射");
+    }
+
+    /// D-UI-01 回归：`start` 返回时线程 id 必已登记——旧实现无握手，
+    /// connect_unmap 的 Drop 可早于注册（tid=0 → 跳过 WM_QUIT → join
+    /// 挂死在消息泵）。真起真停两态（交互桌面装钩成功走完整生命周期；
+    /// 无桌面会话装钩失败走线程自退）都须立即干净返回。
+    #[cfg(windows)]
+    #[test]
+    fn media_key_session_registers_before_return() {
+        use super::win::MediaKeySession;
+        let (tx, _rx) = async_channel::bounded::<MediaKeyAction>(1);
+        let session = MediaKeySession::start(tx).expect("会话应可启动（装钩成败均返回 Some）");
+        assert!(
+            session.thread_id() != 0,
+            "start 返回前线程 id 必须已登记（否则 Drop 无法发 WM_QUIT）"
+        );
+        drop(session);
     }
 
     #[test]
