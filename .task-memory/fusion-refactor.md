@@ -580,3 +580,12 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **判非缺陷登记**：media `16 * depth as i32`（服务端分类树深不可达）；reader/login 若干 `as` 转换算术（分页产出/列表长度/冒烟钩子来源，不可达）；pages 常量切片（PAGES 形状由 len==9/domain_entries==7 两对账测试钉死）；media_key 锁中毒 unwrap（core guard 先例）。
 - **门禁**：fmt clean/clippy 0/workspace 1059-0/xtask 40-40/conflicts 11-11/check_docs 105 篇 0 违规/audit_trace 0/冒烟 smoke-ok。交接《ui逐文件审计收官与主题chip硬化.md》。
 - **下一候选**：GTK app 层（app/src 九文件）逐文件精读（「逐项打磨」指令链第 16 轮）。
+
+
+## GTK app 层逐文件审计收官（2026-12-05；全域判净零缺陷——「逐项打磨」指令链第 16 轮，全部实体收官）
+
+- **定位**：ui 收官批登记的下一候选=app/src 九文件（3080 行；迄今仅被功能批次触碰）。逐文件通读 + 分类学机扫，**全域零功能缺陷**。
+- **通读判净明细**：session.rs 452（登录/注册/登出三执行器渠道门双形态+timeout 统一收口+401 人读分流+会话槽/user_id cell 填写次序；mDNS 发现线程 panic 兜底 Failed 事件；select 归一化落盘）；reader.rs 1283（开书全链 presign 握手筛链/下载等待超时取消/过期重取限一次/open_epub/Loaded；Repaginate 锚点 ANCHOR_CHARS+locate_page 回落；SaveProgress 双写；书签本地累积；TTS generation 守卫轮询+最短发声窗+出声异常统一停收口；cache_file_name 穿越拒收）；media.rs 497（树写双事件/DeleteCategory 基线同调用收敛/批量成败分流/subtree_ids 环防御/display_items 五锁固定序）；learn.rs 295（decks 不回空选中态保持+card_count 诚实投影）；speech.rs 258（SAPI MTA 单例 unsafe Send/Sync 三条件论证+毒化恢复锁+旋钮纯函数）；settings.rs 85 / main.rs 241 / switch.rs 121 / leak.rs 95（前三批随读复核定）。
+- **本批零代码改动**（git 实证工作区无 .rs 变更）；既有防护与分类学判据一致：锁毒 unwrap 临界区无 await（core/media_key 先例）、多锁固定序无第二获取点（无死锁面）、Instant 时间源（轮询判据非持久时钟）。
+- **指令链地位**：net/lobby/core/media/vision/learn/music/book/xtask/app/scripts-CI/server/ui/app 十六个实体全部逐文件审计收官；功能缺陷族（D11~D45 + D-RT 系 + D-UI-01/02）在前序批次全部修复配回归。
+- **剩项队列（非审计类）**：size-gate standard/full 上限实测校准；W4+ rusqlite 重写批（最大工程项）；AppInstaller 更新链/MSI 签名；Q9 COM-12 强制执行；learn 真实 MySQL 端点级回归；真机回归队列。
