@@ -4,7 +4,7 @@
 
 ## Context
 
-本地存储是客户端的唯一持久真相源（服务端同步为辅）。六文件分片（meta.db + media/vision/music/book/lobby.db）+ 启动只开 meta.db 懒 ATTACH 的架构已定；token 不入库（落 `profiles/<p>/tokens.json` 0600）。域 crate 需要稳定的 DB trait 接口面，且 lobby 域有一批现成 rusqlite 测试资产（hermit-db 5 测试文件）可复用。
+本地存储是客户端的唯一持久真相源（服务端同步为辅）。九文件分片（meta.db + media/vision/music/book/lobby/office/learn/files，2026-12-05 订正：扩展域 office/learn/files 立项后随 03 §1.2 拓扑定稿）+ 启动只开 meta.db 懒 ATTACH 的架构已定；token 不入库（落 `profiles/<p>/tokens.json` 0600）。域 crate 需要稳定的 DB trait 接口面，且 lobby 域有一批现成 rusqlite 测试资产（hermit-db 5 测试文件）可复用。
 
 ## Decision
 

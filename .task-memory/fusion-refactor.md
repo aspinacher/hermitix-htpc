@@ -945,3 +945,15 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
   8. music.db/book.db 表数核验通过（布局稿 11 表/6 表与 03 §4.3/§4.4 CREATE TABLE 实测一致，无需改）。
 - **核验通过项**：契约组名勘误表 12 条与 04 卷真实组名一致（sources/achievements 零端点两条实证口径保留）；§7 治理台账 5 条与 git 历史/README 现状相符；页面-模块映射与 05 §1.4 39 页一致。
 - **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。
+
+## ADR×10 规则 9 全量逐字重审（2026-12-05，171 行读完）
+
+- **覆盖**：docs/决策记录/ 全 10 件（ADR-001~011+013；009/010 未用预留、012 为学习域稿内的计划件，编号账在 ADR-011 载明无缺件）逐字读完。
+- **实修 5 处**：
+  1. ADR-004「六文件分片」→九文件（meta+八域，03 §1.2 拓扑定稿后订正）；
+  2. ADR-013 C-3「hermitix-ffi=workspace 第 11 crate」→规划位第 13（learn=11/office=12 占先，Cargo.toml 实证）；
+  3. ADR-005 DomainEvent「三个变体」→四个（+SessionHandedOver=F12 裁决，02/05 现状一致）；
+  4. ADR-013「ADW 组件纪律」→「adw」（大小写 typo）；
+  5. ADR-001「端口槽与 meta.db 实例表双写」→端口槽登记于 profile_registry.db 的 profiles.port + 锁判定=TCP 绑定（02 修订注=registry 未建、Q1 按 config carve-out；meta.db 无实例表，原表述与 03 §2.1 实际表清单不符）。
+- **核验通过项**：ADR-011 编号账（009/010 预留、012 计划件在域稿、013 平台矩阵）与决策记录目录实况一致；各 ADR 对 02/03/05/06 的引用节号大体对得上（§号级引用不逐行核）；ADR-008/ADR-007 与 06 §6.2/§5.3 的降级/开关口径一致。
+- **门禁**：五门禁全绿（check_docs/audit_trace/proto 三脚本）。

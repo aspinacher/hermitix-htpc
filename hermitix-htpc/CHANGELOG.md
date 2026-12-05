@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- ADR×10 决策记录册规则 9 全量逐字重审（2026-12-05，171 行读完）：实修 5 处（ADR-004 六文件→九文件；ADR-013 ffi 第 11→规划位 13；ADR-005 DomainEvent 三变体→四（+SessionHandedOver=F12）；ADR-013 ADW typo；ADR-001 meta.db 实例表→registry profiles.port+TCP 绑定）。编号账核验无缺件（009/010 预留、012 计划件在域稿）。五门禁全绿。
 - 代码目录与文件布局稿规则 9 全量逐字重审（2026-12-05，212 行读完）：实修 8 处跨 2 文件（M0 骨架 stale→12 成员已交付执行态、crates 树补 learn/ffi=13/files=14、组件 44→45、Ctrl+K 已注册域、对账表 crate 口径、路径大小写、00 book.db 摘要 5 业务→4 业务+6 张实测）。五门禁全绿。
 - 平台矩阵稿规则 9 全量逐字重审（2026-12-05，254 行读完）：实修 14 处——§9 对 02~07 卷 10 行移交点逐条核验后全部标「已汇编」+证据行号（#22 汇编并入转归档）；配额六级；GTK 组件 44→45；03 行号指针改节定位。PLT/Q-PLAT/M8 三对簿记核验一致。五门禁全绿。
 - 00 主文档规则 9 全量逐字重审（2026-12-05，728 行读完；SPS 主卷收官）：实修 31 处（八卷行数 stale→机校实测、计税 prose 48/30/24/8→10、九库 stale 12 处、配额六级、Host 列表+组件 45、M0/M5 出口订正、adad typo、Alt 1~7、X12 Q9 终签、环境五层+srv-test、附录 A 12 crate 已交付）。docs 核心节点规则 9 覆盖齐全（00+01~06+原型+B1~B4）。五门禁全绿。
