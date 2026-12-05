@@ -1036,3 +1036,10 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 事件表口径：只收聚合根级事件；同步去向以 04 卷 §3.4 sync 实体表为纲（不确定的写「以契约为准」不虚列）；SEC-02/03/04/06 收敛态在音乐/书籍两域的校验细节已并入；绿地/planned 状态如实标注（files 无同步、learn 012 为计划件、office annotation planned）。
 - 顺手订正：通用基础 §3 「6 SQLite」→9（meta+八域）；音乐域 §5 表格前导空格笔误修复（否则破坏 md 表格解析）。
 - 判据：五门禁全绿（check_docs/audit_trace/proto 三脚本）；B2b 从「待用户评审的半成品」转为九域全铺完成态，评审材料齐备。
+
+## 404/403 属主失败码口径盘点批（2026-12-06，源码实证，待用户终裁）
+
+- 承「继续」指令，把缺陷清单里「vision-albums / learn MCAs+cards / file markers 待定 403/404」模糊项升级为显式口径盘点：对 9 插件逐检索属主校验抛错点。
+- 实证两派：**404 派**（music SEC-02/03 类注释「music 契约表无 403」、book SEC-04/06 同、learn G16 类注释「FORBIDDEN 会告诉攻击者 id 有效故不采用」+requireDeck/requireCard、auth 会话属主 404）；**403 派**（vision 十处：相册所有者查看/重命名/删除/操作+分类/批注创建者+角色）；auth 角色权限 403 是 403 派合理内核；lobby sync 按 Principal user_id 作用域无资源级校验（无分歧）；**file-plugin 实证未建**（9 plugins 目录枚举），绿地 planned 不留待定。
+- 落点：缺陷清单新增 §5「属主失败码口径盘点与统一建议」——三案（A 统一 404 推荐/B 双轨零改/C 保留 403 仅文档明确）+ 影响面备忘 4 条；待用户终裁后执行（vision 十处服务端改动不在本批擅动，遵守「执行层决策先问后动」）。
+- 判据：五门禁全绿（check_docs/audit_trace/proto 三脚本）。
