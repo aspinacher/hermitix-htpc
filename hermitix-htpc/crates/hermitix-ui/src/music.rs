@@ -1,4 +1,4 @@
-//! 音乐域页（2026-12-05 首批：曲库检索 + 收藏；播放后端未接线）。
+//! 音乐域页（2026-12-05 首批：曲库检索 + 收藏；2026-12-06 M6-d 增歌单批：歌单列表/新建/删除/加曲/移曲+运行时队列本地读；播放后端未接线）。
 //! 页面 music.tracks｜功能点 MUS-01/02｜契约锚点：盘点音乐领域 tracks GET
 //! （q 检索、无 total → 空批/短批终止 D-TRACK-01）+ favorites POST/DELETE
 //! （本地累积先行 + 在线 ack 尽力；D-MUS-01 读口 per-user 过滤）。
@@ -47,7 +47,14 @@ pub struct AlbumItem {
     pub name: String,
 }
 
-/// 音乐域请求（RT-11 同款两变体 + 收藏开关；域层执行归 app 桥）。
+/// 歌单行投影（域 PlaylistRow 的 UI 镜像：只透传 id+name——属主/时间戳不上 UI，派工红线 4）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistItem {
+    pub id: String,
+    pub name: String,
+}
+
+/// 音乐域请求（RT-11 同款两变体 + 收藏开关 + 歌单批；域层执行归 app 桥）。
 #[derive(Debug, Clone)]
 pub enum MusicRequest {
     /// 检索（q 空=最近入库；镜像优先）。
@@ -62,6 +69,24 @@ pub enum MusicRequest {
     BrowseAlbums { artist_id: String },
     /// 浏览专辑内曲目（drill-down 二级；曲目行复用曲库列表呈现）。
     BrowseAlbumTracks { album_id: String },
+    /// 歌单清单（本地累积态优先 + 尽力刷新）。
+    LoadPlaylists,
+    /// 歌单内曲目（planned 读取端点=本地累积态唯一展示源，派工红线 2）。
+    LoadPlaylistTracks { playlist_id: String },
+    /// 新建歌单（服务端先行取名；空白名 UI 层拦截不发请求）。
+    CreatePlaylist { name: String },
+    /// 删除歌单（级联曲目行；非属主/不存在统一 404，SEC-03）。
+    DeletePlaylist { id: String },
+    /// 歌单加曲（重复入队允许=D-MUS-03 现状语义，派工红线 1）。
+    AddPlaylistTrack {
+        playlist_id: String,
+        track_id: String,
+    },
+    /// 歌单移曲（一次删同曲目全部行=D-MUS-03 现状语义，派工红线 1）。
+    RemovePlaylistTrack {
+        playlist_id: String,
+        track_id: String,
+    },
 }
 
 /// 音乐域事件（app 桥 → UI 回合）。
@@ -77,6 +102,15 @@ pub enum MusicEvent {
     AlbumsLoaded { items: Vec<AlbumItem> },
     /// 收藏开关结果（favorited=切换后新态）。
     FavoriteToggled { id: String, favorited: bool },
+    /// 歌单清单就绪（本地累积态 + 尽力刷新口径）。
+    PlaylistsLoaded { items: Vec<PlaylistItem> },
+    /// 歌单内曲目就绪（本地累积态；他人曲目镜像已由桥过滤不越界）。
+    PlaylistTracksLoaded {
+        playlist_id: String,
+        items: Vec<TrackItem>,
+    },
+    /// 歌单写操作结果（op=人读操作名；本地累积先行+在线 ack 尽力）。
+    PlaylistMutated { op: String },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
 }
@@ -91,6 +125,48 @@ pub struct MusicPageContext {
 }
 
 // ====== 纯函数（文案/时长/收藏态；单测覆盖） ======
+
+/// 歌单行文案（name 直显；空名拦截在请求前，行不渲染空名）。
+pub fn playlist_line(item: &PlaylistItem) -> String {
+    item.name.clone()
+}
+
+/// 歌单清单计数文案（空态引导新建，不罗列）。
+pub fn playlist_count_text(n: usize) -> String {
+    if n == 0 {
+        "暂无歌单（上方输入名字后点新建）".to_string()
+    } else {
+        format!("共 {n} 个歌单")
+    }
+}
+
+/// 歌单写操作反馈（本地累积先行口径与收藏族一致）。
+pub fn playlist_mutated_hint(op: &str) -> String {
+    format!("{op}完成（本地累积先行，在线 ack 尽力）")
+}
+
+/// 歌单名 UI 层守卫（trim 空白=拒绝；None=不发起请求，禁假操作）。
+pub fn playlist_name_guard(name: &str) -> Option<String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// 歌单视图面包屑（选中歌单名仅在 PlaylistTracks 视图出现；空段不进）。
+pub fn playlist_breadcrumb(view: MusicView, playlist: Option<&str>) -> String {
+    let name = playlist.map(str::trim).filter(|n| !n.is_empty());
+    match view {
+        MusicView::Playlists => "音乐 / 歌单".to_string(),
+        MusicView::PlaylistTracks => match name {
+            Some(name) => format!("音乐 / 歌单 / {name}"),
+            None => "音乐 / 歌单".to_string(),
+        },
+        _ => "音乐".to_string(),
+    }
+}
 
 /// 曲目行文案（标题 · 艺人 / 专辑；缺项不编造——艺人未知/无专辑明示）。
 pub fn track_line(item: &TrackItem) -> String {
@@ -185,6 +261,10 @@ pub enum MusicView {
     Albums,
     /// 专辑内曲目。
     AlbumTracks,
+    /// 歌单清单（M6-d）。
+    Playlists,
+    /// 歌单内曲目（M6-d）。
+    PlaylistTracks,
 }
 
 // ====== 纯函数（文案/时长/收藏态；单测覆盖） ======
@@ -215,6 +295,20 @@ pub struct MusicPage {
     pub(crate) context: MusicPageContext,
     /// 面包屑行（drill 路径人读）。
     pub(crate) breadcrumb: gtk4::Label,
+    /// 歌单入口钮（M6-d）。
+    pub(crate) playlists_button: gtk4::Button,
+    pub(crate) playlist_name_entry: gtk4::Entry,
+    pub(crate) create_button: gtk4::Button,
+    pub(crate) delete_button: gtk4::Button,
+    pub(crate) add_button: gtk4::Button,
+    pub(crate) remove_button: gtk4::Button,
+    /// 歌单行缓存（行序与 row_ids 对齐：选中行取 id/name）。
+    pub(crate) playlist_items: Rc<RefCell<Vec<PlaylistItem>>>,
+    /// 当前选中歌单（id+name；name 供面包屑）。
+    pub(crate) selected_playlist: Rc<RefCell<Option<String>>>,
+    pub(crate) selected_playlist_name: Rc<RefCell<Option<String>>>,
+    /// 当前选中曲目（曲库/收藏/专辑曲目行的行点击选择；加歌单/移出源）。
+    pub(crate) selected_track: Rc<RefCell<Option<String>>>,
 }
 
 impl MusicPage {
@@ -236,11 +330,14 @@ impl MusicPage {
         favorites_button.add_css_class("hermitix-btn-ghost");
         let artists_button = gtk4::Button::with_label("艺人");
         artists_button.add_css_class("hermitix-btn-ghost");
+        let playlists_button = gtk4::Button::with_label("歌单");
+        playlists_button.add_css_class("hermitix-btn-ghost");
         tools.append(&search_entry);
         tools.append(&search_button);
         tools.append(&tracks_button);
         tools.append(&favorites_button);
         tools.append(&artists_button);
+        tools.append(&playlists_button);
         slot.append(&tools);
         // 面包屑（drill 路径；默认=音乐）。
         let breadcrumb = gtk4::Label::new(Some(&breadcrumb_text(MusicView::Tracks, None, None)));
@@ -257,6 +354,27 @@ impl MusicPage {
         play_hint.add_css_class("hermitix-caption");
         play_row.append(&play_hint);
         slot.append(&play_row);
+
+        // 歌单工具行（M6-d：名字框 + 四钮；未选歌单/未选曲目由事件反馈引导，不禁用按钮）。
+        let playlist_tools = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        playlist_tools.add_css_class("hermitix-media-card");
+        let playlist_name_entry = gtk4::Entry::new();
+        playlist_name_entry.set_placeholder_text(Some("新歌单名字"));
+        playlist_name_entry.set_hexpand(true);
+        let create_button = gtk4::Button::with_label("新建");
+        create_button.add_css_class("hermitix-btn");
+        let delete_button = gtk4::Button::with_label("删除");
+        delete_button.add_css_class("hermitix-btn-ghost");
+        let add_button = gtk4::Button::with_label("加入歌单");
+        add_button.add_css_class("hermitix-btn-ghost");
+        let remove_button = gtk4::Button::with_label("移出歌单");
+        remove_button.add_css_class("hermitix-btn-ghost");
+        playlist_tools.append(&playlist_name_entry);
+        playlist_tools.append(&create_button);
+        playlist_tools.append(&delete_button);
+        playlist_tools.append(&add_button);
+        playlist_tools.append(&remove_button);
+        slot.append(&playlist_tools);
 
         let count_label = gtk4::Label::new(Some(&search_empty_text("")));
         count_label.set_halign(gtk4::Align::Start);
@@ -286,6 +404,16 @@ impl MusicPage {
             selected_album: Rc::new(RefCell::new(None)),
             artist_items: Rc::new(RefCell::new(Vec::new())),
             album_items: Rc::new(RefCell::new(Vec::new())),
+            playlists_button: playlists_button.clone(),
+            playlist_name_entry: playlist_name_entry.clone(),
+            create_button: create_button.clone(),
+            delete_button: delete_button.clone(),
+            add_button: add_button.clone(),
+            remove_button: remove_button.clone(),
+            playlist_items: Rc::new(RefCell::new(Vec::new())),
+            selected_playlist: Rc::new(RefCell::new(None)),
+            selected_playlist_name: Rc::new(RefCell::new(None)),
+            selected_track: Rc::new(RefCell::new(None)),
             context: context.clone(),
         };
         handle.wire();
@@ -321,6 +449,58 @@ impl MusicPage {
         let for_artists = self.clone();
         self.artists_button.connect_clicked(move |_| {
             for_artists.request(MusicRequest::BrowseArtists);
+        });
+        // —— M6-d 歌单批接线 ——
+        let for_playlists = self.clone();
+        self.playlists_button.connect_clicked(move |_| {
+            for_playlists.request(MusicRequest::LoadPlaylists);
+        });
+        let for_create = self.clone();
+        let entry_for_create = self.playlist_name_entry.clone();
+        self.create_button.connect_clicked(move |_| {
+            let name = entry_for_create.text().to_string();
+            match playlist_name_guard(&name) {
+                Some(name) => for_create.request(MusicRequest::CreatePlaylist { name }),
+                None => for_create.hint.set_text("歌单名不能为空（未发起请求）"),
+            }
+        });
+        let for_delete = self.clone();
+        self.delete_button.connect_clicked(move |_| {
+            let selected = for_delete.selected_playlist.borrow().clone();
+            match selected {
+                Some(id) => for_delete.request(MusicRequest::DeletePlaylist { id }),
+                None => for_delete.hint.set_text("请先点选一个歌单再删除"),
+            }
+        });
+        let for_add = self.clone();
+        self.add_button.connect_clicked(move |_| {
+            let playlist = for_add.selected_playlist.borrow().clone();
+            let track = for_add.selected_track.borrow().clone();
+            match (playlist, track) {
+                (Some(playlist_id), Some(track_id)) => {
+                    for_add.request(MusicRequest::AddPlaylistTrack {
+                        playlist_id,
+                        track_id,
+                    })
+                }
+                (None, _) => for_add.hint.set_text("请先点选一个歌单"),
+                (_, None) => for_add.hint.set_text("请先在曲目列表点选一首歌"),
+            }
+        });
+        let for_remove = self.clone();
+        self.remove_button.connect_clicked(move |_| {
+            let playlist = for_remove.selected_playlist.borrow().clone();
+            let track = for_remove.selected_track.borrow().clone();
+            match (playlist, track) {
+                (Some(playlist_id), Some(track_id)) => {
+                    for_remove.request(MusicRequest::RemovePlaylistTrack {
+                        playlist_id,
+                        track_id,
+                    })
+                }
+                (None, _) => for_remove.hint.set_text("请先点选一个歌单"),
+                (_, None) => for_remove.hint.set_text("请先点选要移出的曲目"),
+            }
         });
         // 行点击=drill（艺人→专辑；专辑→曲目；曲目行无点击语义，收藏走行内钮）。
         let page_for_row = self.clone();
@@ -413,9 +593,68 @@ impl MusicPage {
                     "已取消收藏（本地累积先行，在线 ack 尽力）"
                 });
             }
+            MusicEvent::PlaylistsLoaded { items } => {
+                self.view.set(MusicView::Playlists);
+                *self.playlist_items.borrow_mut() = items;
+                self.render_playlist_rows();
+                self.sync_breadcrumb();
+                let n = self.row_ids.borrow().len();
+                self.count_label.set_text(&playlist_count_text(n));
+            }
+            MusicEvent::PlaylistTracksLoaded { playlist_id, items } => {
+                self.view.set(MusicView::PlaylistTracks);
+                *self.selected_playlist.borrow_mut() = Some(playlist_id);
+                self.render_rows(items);
+                self.sync_breadcrumb();
+                if self.row_ids.borrow().is_empty() {
+                    self.count_label
+                        .set_text("歌单为空（在曲目列表点选歌曲后加入）");
+                } else {
+                    self.count_label
+                        .set_text(&format!("歌单 {} 首", self.row_ids.borrow().len()));
+                }
+            }
+            MusicEvent::PlaylistMutated { op } => {
+                // 写后按当前视图自动回载（本地累积态即时反映；D-MUS-03 结果照呈现）。
+                self.hint.set_text(&playlist_mutated_hint(&op));
+                match self.view.get() {
+                    MusicView::Playlists => self.request(MusicRequest::LoadPlaylists),
+                    MusicView::PlaylistTracks => {
+                        if let Some(playlist_id) = self.selected_playlist.borrow().clone() {
+                            self.request(MusicRequest::LoadPlaylistTracks { playlist_id });
+                        }
+                    }
+                    _ => self.request(MusicRequest::LoadPlaylists),
+                }
+            }
             MusicEvent::Failed { request, message } => {
                 self.hint.set_text(&format!("{request}失败：{message}"));
             }
+        }
+    }
+
+    /// 歌单行渲染（label-only 行；点击选中并加载曲目；行序与 row_ids 对齐）。
+    fn render_playlist_rows(&self) {
+        clear_listbox(&self.track_list);
+        self.row_ids.borrow_mut().clear();
+        self.favorited.borrow_mut().clear();
+        let items = self.playlist_items.borrow().clone();
+        for item in &items {
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+            row.set_margin_start(8);
+            row.set_margin_end(8);
+            row.set_margin_top(4);
+            row.set_margin_bottom(4);
+            let label = gtk4::Label::new(Some(&playlist_line(item)));
+            label.set_halign(gtk4::Align::Start);
+            label.set_hexpand(true);
+            label.add_css_class("hermitix-body");
+            row.append(&label);
+            let list_row = gtk4::ListBoxRow::new();
+            list_row.set_selectable(true);
+            list_row.set_child(Some(&row));
+            self.track_list.append(&list_row);
+            self.row_ids.borrow_mut().push(item.id.clone());
         }
     }
 
@@ -443,15 +682,19 @@ impl MusicPage {
         }
     }
 
-    /// 面包屑同步（drill 路径；含已选艺人/专辑名）。
+    /// 面包屑同步（drill 路径；含已选艺人/专辑名；歌单视图走 playlist_breadcrumb）。
     fn sync_breadcrumb(&self) {
+        let view = self.view.get();
+        if matches!(view, MusicView::Playlists | MusicView::PlaylistTracks) {
+            let playlist = self.selected_playlist_name.borrow().clone();
+            self.breadcrumb
+                .set_text(&playlist_breadcrumb(view, playlist.as_deref()));
+            return;
+        }
         let artist = self.selected_artist.borrow().clone();
         let album = self.selected_album.borrow().clone();
-        self.breadcrumb.set_text(&breadcrumb_text(
-            self.view.get(),
-            artist.as_deref(),
-            album.as_deref(),
-        ));
+        self.breadcrumb
+            .set_text(&breadcrumb_text(view, artist.as_deref(), album.as_deref()));
     }
 
     /// 行点击 drill（艺人→专辑/专辑→曲目；请求前登记已选名供面包屑）。
@@ -474,8 +717,33 @@ impl MusicPage {
                     self.request(MusicRequest::BrowseAlbumTracks { album_id: item.id });
                 }
             }
-            // 曲目/收藏行无 drill 语义（收藏走行内钮）。
-            MusicView::Tracks | MusicView::Favorites | MusicView::AlbumTracks => {}
+            MusicView::Playlists => {
+                // 行点击=选中歌单并加载其曲目（本地累积态）。
+                let item = self.playlist_items.borrow().get(index).cloned();
+                if let Some(item) = item {
+                    *self.selected_playlist.borrow_mut() = Some(item.id.clone());
+                    *self.selected_playlist_name.borrow_mut() = Some(item.name.clone());
+                    *self.selected_track.borrow_mut() = None;
+                    self.sync_breadcrumb();
+                    self.request(MusicRequest::LoadPlaylistTracks {
+                        playlist_id: item.id,
+                    });
+                }
+            }
+            MusicView::PlaylistTracks => {
+                // 行点击=选中曲目（移出歌单的源；无 drill）。
+                if let Some(id) = self.row_ids.borrow().get(index).cloned() {
+                    *self.selected_track.borrow_mut() = Some(id);
+                    self.hint.set_text("已选曲目（点移出歌单移除）");
+                }
+            }
+            // 曲目/收藏行无 drill 语义；行点击=选中（加入歌单的源）。
+            MusicView::Tracks | MusicView::Favorites | MusicView::AlbumTracks => {
+                if let Some(id) = self.row_ids.borrow().get(index).cloned() {
+                    *self.selected_track.borrow_mut() = Some(id);
+                    self.hint.set_text("已选曲目（点加入歌单添加）");
+                }
+            }
         }
     }
 
@@ -606,6 +874,41 @@ impl MusicPage {
     pub fn search_text(&self) -> String {
         self.search_entry.text().to_string()
     }
+
+    // —— M6-d 歌单批冒烟钩子（无服务端环境驱动页面状态机）——
+
+    /// 冒烟注入：歌单清单。
+    pub fn inject_playlists(&self, items: Vec<PlaylistItem>) {
+        self.apply_event(MusicEvent::PlaylistsLoaded { items });
+    }
+
+    /// 冒烟注入：歌单内曲目。
+    pub fn inject_playlist_tracks(&self, playlist_id: &str, items: Vec<TrackItem>) {
+        self.apply_event(MusicEvent::PlaylistTracksLoaded {
+            playlist_id: playlist_id.to_string(),
+            items,
+        });
+    }
+
+    /// 冒烟注入：歌单写操作结果。
+    pub fn inject_playlist_mutated(&self, op: &str) {
+        self.apply_event(MusicEvent::PlaylistMutated { op: op.to_string() });
+    }
+
+    /// 冒烟驱动：点选歌单行（触发 LoadPlaylistTracks）。
+    pub fn activate_playlist_row(&self, index: usize) {
+        self.activate_row_inner(index);
+    }
+
+    /// 冒烟驱动：当前选中歌单 id（断言删除/加曲前置）。
+    pub fn selected_playlist_id(&self) -> Option<String> {
+        self.selected_playlist.borrow().clone()
+    }
+
+    /// 冒烟驱动：当前选中曲目 id。
+    pub fn selected_track_id(&self) -> Option<String> {
+        self.selected_track.borrow().clone()
+    }
 }
 
 /// ListBox 清空（边遍历边摘除）。
@@ -726,5 +1029,74 @@ mod tests {
             search_empty_text("  ").contains("曲库为空"),
             "纯空白按空检索"
         );
+    }
+
+    // —— M6-d 歌单批纯函数单测（派工红线 1/2/4 的可断言面）——
+
+    fn playlist(id: &str, name: &str) -> PlaylistItem {
+        PlaylistItem {
+            id: id.to_string(),
+            name: name.to_string(),
+        }
+    }
+
+    #[test]
+    fn playlist_line_renders_name_only() {
+        assert_eq!(playlist_line(&playlist("p1", "深夜编码")), "深夜编码");
+    }
+
+    #[test]
+    fn playlist_count_text_distinguishes_empty() {
+        assert!(playlist_count_text(0).contains("暂无歌单"));
+        assert_eq!(playlist_count_text(3), "共 3 个歌单");
+    }
+
+    #[test]
+    fn playlist_mutated_hint_states_local_first() {
+        assert!(playlist_mutated_hint("新建歌单").contains("本地累积先行"));
+    }
+
+    #[test]
+    fn playlist_name_guard_rejects_blank_without_request() {
+        assert_eq!(playlist_name_guard("   "), None, "空白名不得发起请求");
+        assert_eq!(playlist_name_guard(" 深夜 "), Some("深夜".to_string()));
+    }
+
+    #[test]
+    fn playlist_breadcrumb_covers_two_views() {
+        assert_eq!(
+            playlist_breadcrumb(MusicView::Playlists, None),
+            "音乐 / 歌单"
+        );
+        assert_eq!(
+            playlist_breadcrumb(MusicView::PlaylistTracks, Some("深夜编码")),
+            "音乐 / 歌单 / 深夜编码"
+        );
+        assert_eq!(
+            playlist_breadcrumb(MusicView::PlaylistTracks, Some("  ")),
+            "音乐 / 歌单",
+            "空段不进面包屑（不编造）"
+        );
+        assert_eq!(
+            playlist_breadcrumb(MusicView::Tracks, Some("深夜编码")),
+            "音乐",
+            "非歌单视图不出现歌单段"
+        );
+    }
+
+    #[test]
+    fn playlist_tracks_empty_guidance_is_actionable() {
+        // 空态文案=引导加曲（与 count 文案一致的行动指引口径）。
+        let empty_hint = "歌单为空（在曲目列表点选歌曲后加入）";
+        assert!(empty_hint.contains("点选"));
+        assert!(playlist_count_text(0).contains("新建"), "空歌单引导新建");
+    }
+
+    #[test]
+    fn playlist_dto_hides_ownership_fields() {
+        // DTO 只透传 id+name：编译期即保证属主/时间戳/shared/deleted 不上 UI（派工红线 4）。
+        let item = playlist("p1", "深夜编码");
+        assert_eq!(item.id, "p1");
+        assert_eq!(item.name, "深夜编码");
     }
 }

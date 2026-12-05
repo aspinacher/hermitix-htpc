@@ -1073,3 +1073,11 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - app/src/vision.rs（589 行）逐字读完：时间线桥=缓存优先读+筛选服务端直读+缩略图/原图 B1 引擎下载（inflight 去重+300s 超时取消）+回收站 30 天镜像+v1 即时上传（无队列持久化为显式边界）。unwrap 仅用于 std Mutex 短临界区（行 54 注释已声明无 await 持锁），non-defect。
 - R5 红线核验：app 行数上限适用范围=app/src/main.rs 入口文件（xtask APP_MAIN_LIMIT），非整 crate——589 行的 vision.rs 不违红线。
 - 结论：两文件净零功能缺陷、零代码改动（git 实证）；2f46583 审计批候选清单（app/src 全 11 件）至此全部审完。
+
+## M6-d 音乐域歌单批施工收官（2026-12-06，L1~L4 一笔过）
+
+- 施工面两文件、域层零改：hermitix-ui/src/music.rs +392 行（PlaylistItem+MusicRequest 6 变体+MusicEvent 3 变体+MusicView 2 变体+歌单工具行四钮+render_playlist_rows+写后按视图自动回载+冒烟钩子+7 条纯函数单测）；app/src/music.rs +126 行（6 分支：LoadPlaylists=refresh+list_playlists；LoadPlaylistTracks=list_playlist_tracks 本地源+get_track_visible 逐曲目补齐、他人镜像 None 跳过；Create/Delete/Add/Remove 四写=域函数本地累积先行+outbox 同事务；playlist_user_id 属主解析显式失败）。
+- 六条红线落实：D-MUS-03 忠实容纳（重复行照渲染、移出透传「（N 行）」）、planned 读取只走本地累积态、桥禁直连 client 写、DTO 只透 id+name、未登录/未配置显式失败、app 零业务逻辑。
+- 判据：Rust 六门禁全绿（doctor/conflicts/test 1043 passed 0 failed/skip-gated + fmt/clippy 零告警——dead_code 字段已摘）+五门禁全绿（148/107）；UI 音乐族单测 12 passed（新增 7 条）。
+- **审计发现（重要）**：00 §10.4 机校长行（二十四续~三十四续）在本会话中段一次文件状态回归中丢失——git 溯源确认仅二十四续落过盘、后续各行从未提交（「00 机校行 added」日志与磁盘事实不符=典型的「以为写了」未取外部 ground truth）；已按机校实测合并重建单行并订正说明。教训入账：write 后必须 git show/file re-read 验证落盘。
+- 计数订正：00 §10.2 的「1076 测试全绿」系前期记忆数无本会话机校证据，按实测 1043 订正（计数断言必须脚本对账纪律第二次兑现）。

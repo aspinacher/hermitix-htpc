@@ -1,4 +1,4 @@
-//! 音乐域曲库桥（2026-12-05 首批：检索 + 收藏；播放后端未接线）。
+//! 音乐域曲库桥（2026-12-05 首批：检索 + 收藏；2026-12-06 M6-d 增歌单批：歌单清单/曲目本地读/新建/删除/加曲/移曲；播放后端未接线）。
 //!
 //! 纪律（02 §5/R5）：app 零业务逻辑——网络执行收敛在本桥借用的 tokio runtime
 //! （登录桥 worker 池）+ hermitix-music 域函数之上；hermitix_ui::music 只做
@@ -97,6 +97,12 @@ fn request_label(request: &MusicRequest) -> &'static str {
         MusicRequest::BrowseArtists => "艺人",
         MusicRequest::BrowseAlbums { .. } => "专辑",
         MusicRequest::BrowseAlbumTracks { .. } => "专辑曲目",
+        MusicRequest::LoadPlaylists => "歌单",
+        MusicRequest::LoadPlaylistTracks { .. } => "歌单曲目",
+        MusicRequest::CreatePlaylist { .. } => "新建歌单",
+        MusicRequest::DeletePlaylist { .. } => "删除歌单",
+        MusicRequest::AddPlaylistTrack { .. } => "加入歌单",
+        MusicRequest::RemovePlaylistTrack { .. } => "移出歌单",
     }
 }
 
@@ -162,6 +168,124 @@ async fn handle_request(
                 Err(error) => vec![failed(label, &error.user_message())],
             }
         }
+        // —— M6-d 歌单批（域函数本地累积先行 + outbox 同事务；桥只编排+投影）——
+        MusicRequest::LoadPlaylists => match playlist_user_id(&client, label).await {
+            Ok(user_id) => {
+                if let Err(error) = playlists::refresh_playlists(&client, &pool).await {
+                    eprintln!(
+                        "[music-bridge] playlists refresh skipped: {}",
+                        error.user_message()
+                    );
+                }
+                match playlists::list_playlists(&client, &pool, &user_id).await {
+                    Ok(rows) => vec![MusicEvent::PlaylistsLoaded {
+                        items: rows.iter().map(playlist_item).collect(),
+                    }],
+                    Err(error) => vec![failed(label, &error.user_message())],
+                }
+            }
+            Err(message) => vec![failed(label, &message)],
+        },
+        MusicRequest::LoadPlaylistTracks { playlist_id } => {
+            match playlist_user_id(&client, label).await {
+                Ok(user_id) => match playlists::list_playlist_tracks(&pool, &user_id, &playlist_id)
+                    .await
+                {
+                    Ok(rows) => {
+                        // 读取端点 planned=本地累积态为唯一展示源（派工红线 2）；
+                        // 行仅持 track_id——逐曲目按属主可见读口补齐呈现字段，
+                        // 他人曲目镜像（None）跳过不越界（同收藏族口径）。
+                        let mut items = Vec::new();
+                        for row in &rows {
+                            match db::tracks::get_track_visible(&pool, &user_id, &row.track_id)
+                                .await
+                            {
+                                Ok(Some(track)) => items.push(track_item(&track)),
+                                Ok(None) => continue,
+                                Err(error) => return vec![failed(label, &error.user_message())],
+                            }
+                        }
+                        vec![MusicEvent::PlaylistTracksLoaded { playlist_id, items }]
+                    }
+                    Err(error) => vec![failed(label, &error.user_message())],
+                },
+                Err(message) => vec![failed(label, &message)],
+            }
+        }
+        MusicRequest::CreatePlaylist { name } => match playlist_user_id(&client, label).await {
+            Ok(_) => match playlists::create_playlist(&client, &pool, &name).await {
+                Ok(_) => vec![MusicEvent::PlaylistMutated {
+                    op: "新建歌单".to_string(),
+                }],
+                Err(error) => vec![failed(label, &error.user_message())],
+            },
+            Err(message) => vec![failed(label, &message)],
+        },
+        MusicRequest::DeletePlaylist { id } => match playlist_user_id(&client, label).await {
+            Ok(_) => match playlists::delete_playlist(&client, &pool, &id).await {
+                Ok(()) => vec![MusicEvent::PlaylistMutated {
+                    op: "删除歌单".to_string(),
+                }],
+                Err(error) => vec![failed(label, &error.user_message())],
+            },
+            Err(message) => vec![failed(label, &message)],
+        },
+        MusicRequest::AddPlaylistTrack {
+            playlist_id,
+            track_id,
+        } => {
+            match playlist_user_id(&client, label).await {
+                Ok(_) => {
+                    match playlists::add_playlist_track(&client, &pool, &playlist_id, &track_id)
+                        .await
+                    {
+                        // D-MUS-03：重复入队允许（新增行各自占位）——结果照呈现不修正。
+                        Ok(_) => vec![MusicEvent::PlaylistMutated {
+                            op: "加入歌单".to_string(),
+                        }],
+                        Err(error) => vec![failed(label, &error.user_message())],
+                    }
+                }
+                Err(message) => vec![failed(label, &message)],
+            }
+        }
+        MusicRequest::RemovePlaylistTrack {
+            playlist_id,
+            track_id,
+        } => {
+            match playlist_user_id(&client, label).await {
+                Ok(_) => {
+                    match playlists::remove_playlist_track(&client, &pool, &playlist_id, &track_id)
+                        .await
+                    {
+                        // D-MUS-03：一次删同曲目全部行（affected 行数如实透传）。
+                        Ok(removed) => vec![MusicEvent::PlaylistMutated {
+                            op: format!("移出歌单（{removed} 行）"),
+                        }],
+                        Err(error) => vec![failed(label, &error.user_message())],
+                    }
+                }
+                Err(message) => vec![failed(label, &message)],
+            }
+        }
+    }
+}
+
+/// 歌单批共用的属主 id 解析（域层读口/写口的 per-user 键；失败=显式失败反馈）。
+async fn playlist_user_id(client: &MusicClient, label: &'static str) -> Result<String, String> {
+    match library::current_user_id(client).await {
+        Ok(user_id) => Ok(user_id),
+        Err(error) => Err(error.user_message()),
+    }
+}
+
+/// PlaylistRow → UI 投影（只透 id+name；属主/时间戳/shared/deleted 不上 UI，派工红线 4）。
+fn playlist_item(
+    row: &hermitix_music::db::playlists::PlaylistRow,
+) -> hermitix_ui::music::PlaylistItem {
+    hermitix_ui::music::PlaylistItem {
+        id: row.id.clone(),
+        name: row.name.clone(),
     }
 }
 

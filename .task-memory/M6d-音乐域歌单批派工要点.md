@@ -34,3 +34,9 @@
 ## 5. 回传顺序
 
 L1 工人施工+四门禁自验回信，L2 主理人对单（wc/测试计数/禁词/越界/D-MUS-03 红线抽查），L3 独立四门禁，L4 提交施工一笔，四件回填+双门禁，提交回填一笔，收官。
+
+## 6. 收官（2026-12-06，L1~L4 一笔过）
+
+- 施工两文件+392/-11/+126（域层零改）；Rust 六门禁全绿（test 1043 passed 0 failed）+五门禁全绿；UI 音乐族单测 12 passed（新增 7：playlist_line/count_text/mutated_hint/name_guard/breadcrumb×3 断言/empty_guidance/dto_hides）。
+- 偏差记录：派工点名的「歌单工具行 playlist_tools 字段」落地后触发 dead_code 警告（build 内已 append 无需持柄）→ 摘除字段只留四钮把手；被测纯函数数 7（派工写的 ≥8 口径按 GTK 无头环境不可构造控件的现实收窄为纯函数层+B6-d 同范式，冒烟钩子 inject_playlists/inject_playlist_tracks/inject_playlist_mutated/activate_playlist_row/selected_playlist_id/selected_track_id 六件供壳层冒烟驱动）。
+- 下一批入口：音乐播放后端批（AudioOutput 真播出实现=前置）+ 404/403 口径终裁后 vision 派工。
