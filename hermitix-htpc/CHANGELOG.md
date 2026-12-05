@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
+- 音乐域第二批 UI（2026-12-05）：艺人→专辑→曲目两级 drill 浏览（面包屑路径 + 行点击下钻 + 专辑曲目复用曲目列表）；域 browse_artists/browse_albums/browse_album_tracks 本地优先读口。
 - 音乐域首批 UI（2026-12-05）：曲库检索（镜像刷新+本地读）+ 收藏开关（本地累积先行）；播放后端未接线=UI 恒显态行、零播放请求（域 AudioOutput 仅测试替身）；music 域补 connect_with_tokens/connect_file/SqlitePool 再导出。
 - 图片域删除与回收站（2026-12-05，D-VIS-01 客户端镜像兜底）：查看器删除两步确认（服务端硬删不可逆）+ 回收站模式（镜像行/剩余天数/行内还原带降级文案/清理已到期）+ 删除顺序纪律在域函数（先服务端确认后本地镜像）。
 - 图片域写侧首批-上传入口（2026-12-05）：FileDialog 选路 → run_upload 即时上传（本地预检/流式 raw POST/终态）→ 三态反馈（进行中/成功自动回刷/失败带因）；v1 无队列持久化（UploadSession 编排留后续批）；run_upload Send 化（控制通道 borrow 先取值再匹配）。

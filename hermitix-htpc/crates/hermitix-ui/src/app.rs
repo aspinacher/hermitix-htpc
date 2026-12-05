@@ -589,6 +589,68 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 "失败须带因可见：{}",
                 music.feedback_text()
             );
+            // drill-down：艺人行点击 → 专辑态 + 面包屑带艺人名（UI 侧路径状态）。
+            music.inject_artists(vec![crate::music::ArtistItem {
+                id: "a1".into(),
+                name: "周杰伦".into(),
+            }]);
+            assert_eq!(
+                music.current_view(),
+                crate::music::MusicView::Artists,
+                "艺人清单就绪应切艺人员态"
+            );
+            assert_eq!(music.row_count(), 1, "艺人应渲染一行");
+            music.activate_row(0);
+            assert!(
+                music.breadcrumb().contains("周杰伦"),
+                "面包屑应带已选艺人名：{}",
+                music.breadcrumb()
+            );
+            music.inject_albums(vec![crate::music::AlbumItem {
+                id: "al1".into(),
+                artist_id: "a1".into(),
+                name: "十一月的萧邦".into(),
+            }]);
+            assert_eq!(
+                music.current_view(),
+                crate::music::MusicView::Albums,
+                "专辑清单就绪应切专辑态"
+            );
+            assert!(
+                music.breadcrumb().contains("周杰伦"),
+                "专辑态面包屑应保留艺人段：{}",
+                music.breadcrumb()
+            );
+            music.activate_row(0);
+            // 专辑态面包屑止于艺人段（专辑段在进入专辑曲目态后展开）。
+            assert!(
+                music.breadcrumb().ends_with("周杰伦"),
+                "专辑态面包屑应止于艺人段：{}",
+                music.breadcrumb()
+            );
+            music.inject_tracks(
+                "album:al1",
+                vec![crate::music::TrackItem {
+                    id: "t9".into(),
+                    title: "夜曲".into(),
+                    artist_name: Some("周杰伦".into()),
+                    album_name: Some("十一月的萧邦".into()),
+                    duration_seconds: Some(200),
+                    format: "mp3".into(),
+                    favorited: false,
+                }],
+            );
+            assert_eq!(
+                music.current_view(),
+                crate::music::MusicView::AlbumTracks,
+                "专辑 drill 曲目应入专辑曲目态（面包屑保留路径）"
+            );
+            assert_eq!(music.row_count(), 1, "专辑曲目应渲染一行");
+            assert!(
+                music.breadcrumb().contains("十一月的萧邦"),
+                "进入专辑曲目态后面包屑应展开专辑段：{}",
+                music.breadcrumb()
+            );
         }
         // 新布局导航收口：侧栏与快捷入口共用 win.navigate，action 必须可达。
         gtk4::gio::prelude::ActionGroupExt::activate_action(

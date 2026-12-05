@@ -652,3 +652,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **渠道验证**：除标准六门禁（1075/0）外，music 附加渠道 clippy/build/冒烟三过——标准渠道音乐位 None=占位路径不劣化。
 - **红绿五处**：域侧三缺（connect_with_tokens/connect_file/SqlitePool）；FavoriteView.track Option filter_map；冒烟借用逃逸 E0521（预克隆）；pages 占位臂重复 unreachable；toggle if/else 类型 + rustdoc 续行 lint。
 - **剩项**：音乐域播放后端+播放器 UI/专辑艺人歌单浏览/歌词/扫描；图片域小项（批量删除还原/相册增删/打标/幻灯片/上传队列/计数回写）；游戏域 UI；W4+/AppInstaller 签名/COM-12/learn 真机/真机回归。
+
+
+## 音乐域第二批：艺人/专辑浏览与 drill-down（2026-12-05，commit 待回填；音乐域 UI 第二批）
+
+- **定位**：承接曲库首批（eed7cc2）落地两级 drill（艺人→专辑→曲目）。
+- **交付**（3 文件 +250 行）：ui/music.rs +190（MusicView 五态/面包屑/行点击 drill/drill 项缓存/q 前缀 view 推断/1 新纯函数测/4 冒烟钩子+10 断言）；app/music.rs +60（dispatch 三臂 browse，域函数本地优先）。
+- **口径**：drill=UI 侧路径状态 + 域读口两级（面包屑 UI 维护，数据每次 drill 经域函数，不缓存整树）；专辑曲目复用曲目列表（TracksLoaded + q=album:{id} 前缀识别来源，前缀不参与查询语义）；面包屑空白段不进。
+- **红绿三处**：wire 闭包漏右括号；缺字段补齐；冒烟两处上下文订正（面包屑专辑段 AlbumTracks 态才展开；current_view 按 drill 设计）。
+- **门禁**：fmt clean/clippy 0/workspace 1076-0（music 5 测）/xtask 40-40/conflicts 11-11/docs PASS + music 渠道 clippy/build/冒烟三过（音乐链十六条）。
+- **剩项**：音乐域歌单浏览+创建/加曲目/删除、播放后端+播放器 UI、歌词、扫描入口、面包屑回退；图片域小项；游戏域 UI；W4+/AppInstaller 签名/COM-12/learn 真机/真机回归。

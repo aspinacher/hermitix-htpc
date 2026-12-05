@@ -32,6 +32,21 @@ pub struct TrackItem {
     pub favorited: bool,
 }
 
+/// 艺人行投影（域 ArtistRow 的 UI 镜像；无封面字段 T-MUS-07）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtistItem {
+    pub id: String,
+    pub name: String,
+}
+
+/// 专辑行投影（域 AlbumRow 的 UI 镜像）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlbumItem {
+    pub id: String,
+    pub artist_id: String,
+    pub name: String,
+}
+
 /// 音乐域请求（RT-11 同款两变体 + 收藏开关；域层执行归 app 桥）。
 #[derive(Debug, Clone)]
 pub enum MusicRequest {
@@ -41,6 +56,12 @@ pub enum MusicRequest {
     LoadFavorites,
     /// 收藏开关（桥按当前态定加/减）。
     ToggleFavorite { id: String },
+    /// 浏览艺人清单（本地优先 + 离线兜底）。
+    BrowseArtists,
+    /// 浏览艺人下专辑（drill-down 一级）。
+    BrowseAlbums { artist_id: String },
+    /// 浏览专辑内曲目（drill-down 二级；曲目行复用曲库列表呈现）。
+    BrowseAlbumTracks { album_id: String },
 }
 
 /// 音乐域事件（app 桥 → UI 回合）。
@@ -50,6 +71,10 @@ pub enum MusicEvent {
     TracksLoaded { q: String, items: Vec<TrackItem> },
     /// 收藏清单就绪（同上）。
     FavoritesLoaded { items: Vec<TrackItem> },
+    /// 艺人清单就绪。
+    ArtistsLoaded { items: Vec<ArtistItem> },
+    /// 专辑清单就绪（drill 上下文由 UI 侧已选艺人承载）。
+    AlbumsLoaded { items: Vec<AlbumItem> },
     /// 收藏开关结果（favorited=切换后新态）。
     FavoriteToggled { id: String, favorited: bool },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
@@ -110,6 +135,32 @@ pub fn play_disabled_hint() -> String {
     "播放后端未接线（域 AudioOutput 仅有测试替身；播出批接入）".to_string()
 }
 
+/// 艺人行文案（服务端极简实体：只有名字，T-MUS-07 无封面/描述）。
+pub fn artist_line(item: &ArtistItem) -> String {
+    item.name.clone()
+}
+
+/// 专辑行文案（专辑名；艺人名由 breadcrumb 承载，行内不重复）。
+pub fn album_line(item: &AlbumItem) -> String {
+    item.name.clone()
+}
+
+/// 面包屑行（drill 路径人读；None 段不编造）。
+pub fn breadcrumb_text(view: MusicView, artist: Option<&str>, album: Option<&str>) -> String {
+    let mut parts = vec!["音乐".to_string()];
+    if view == MusicView::Artists || view == MusicView::Albums || view == MusicView::AlbumTracks {
+        if let Some(name) = artist.filter(|s| !s.trim().is_empty()) {
+            parts.push(name.to_string());
+        }
+    }
+    if view == MusicView::AlbumTracks {
+        if let Some(name) = album.filter(|s| !s.trim().is_empty()) {
+            parts.push(name.to_string());
+        }
+    }
+    parts.join(" / ")
+}
+
 /// 检索空态文案（q 空=曲库空；有 q=无命中）。
 pub fn search_empty_text(q: &str) -> String {
     let trimmed = q.trim();
@@ -120,7 +171,23 @@ pub fn search_empty_text(q: &str) -> String {
     }
 }
 
-// ====== 音乐域页（GTK） ======
+/// 页面视图（曲库检索/收藏/艺人/专辑/专辑曲目五态；drill 单向回退）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MusicView {
+    /// 曲库检索（默认）。
+    #[default]
+    Tracks,
+    /// 收藏清单。
+    Favorites,
+    /// 艺人清单。
+    Artists,
+    /// 艺人下专辑。
+    Albums,
+    /// 专辑内曲目。
+    AlbumTracks,
+}
+
+// ====== 纯函数（文案/时长/收藏态；单测覆盖） ======
 
 /// 音乐域页（Clone 为指针级克隆，供壳层持有与冒烟驱动）。
 #[derive(Clone)]
@@ -130,15 +197,24 @@ pub struct MusicPage {
     pub(crate) search_button: gtk4::Button,
     pub(crate) favorites_button: gtk4::Button,
     pub(crate) tracks_button: gtk4::Button,
+    /// 艺人浏览按钮（drill 入口）。
+    pub(crate) artists_button: gtk4::Button,
     pub(crate) track_list: gtk4::ListBox,
     pub(crate) count_label: gtk4::Label,
     pub(crate) hint: gtk4::Label,
     /// 行 id 表（行序与 ListBox 子序一致；收藏切换按 id 定位）。
     pub(crate) row_ids: Rc<RefCell<Vec<String>>>,
-    /// 当前清单态（曲目检索/收藏）与行收藏态（开关切换后回写）。
-    pub(crate) mode_favorites: Rc<std::cell::Cell<bool>>,
+    /// 当前视图 + 行收藏态（开关切换后回写）+ drill 已选艺人/专辑名。
+    pub(crate) view: Rc<std::cell::Cell<MusicView>>,
     pub(crate) favorited: Rc<RefCell<Vec<bool>>>,
+    pub(crate) selected_artist: Rc<RefCell<Option<String>>>,
+    pub(crate) selected_album: Rc<RefCell<Option<String>>>,
+    /// drill 行项缓存（行序与 row_ids 对齐：activate_row 按 index 取 id/name）。
+    pub(crate) artist_items: Rc<RefCell<Vec<ArtistItem>>>,
+    pub(crate) album_items: Rc<RefCell<Vec<AlbumItem>>>,
     pub(crate) context: MusicPageContext,
+    /// 面包屑行（drill 路径人读）。
+    pub(crate) breadcrumb: gtk4::Label,
 }
 
 impl MusicPage {
@@ -158,11 +234,19 @@ impl MusicPage {
         tracks_button.add_css_class("hermitix-btn-ghost");
         let favorites_button = gtk4::Button::with_label("收藏");
         favorites_button.add_css_class("hermitix-btn-ghost");
+        let artists_button = gtk4::Button::with_label("艺人");
+        artists_button.add_css_class("hermitix-btn-ghost");
         tools.append(&search_entry);
         tools.append(&search_button);
         tools.append(&tracks_button);
         tools.append(&favorites_button);
+        tools.append(&artists_button);
         slot.append(&tools);
+        // 面包屑（drill 路径；默认=音乐）。
+        let breadcrumb = gtk4::Label::new(Some(&breadcrumb_text(MusicView::Tracks, None, None)));
+        breadcrumb.set_halign(gtk4::Align::Start);
+        breadcrumb.add_css_class("hermitix-caption");
+        slot.append(&breadcrumb);
 
         // 播放未接线态行（恒显示；接线批摘除）。
         let play_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -190,12 +274,18 @@ impl MusicPage {
             search_button: search_button.clone(),
             favorites_button: favorites_button.clone(),
             tracks_button: tracks_button.clone(),
+            artists_button: artists_button.clone(),
+            breadcrumb: breadcrumb.clone(),
             track_list: track_list.clone(),
             count_label: count_label.clone(),
             hint: hint.clone(),
             row_ids: Rc::new(RefCell::new(Vec::new())),
-            mode_favorites: Rc::new(std::cell::Cell::new(false)),
+            view: Rc::new(std::cell::Cell::new(MusicView::Tracks)),
             favorited: Rc::new(RefCell::new(Vec::new())),
+            selected_artist: Rc::new(RefCell::new(None)),
+            selected_album: Rc::new(RefCell::new(None)),
+            artist_items: Rc::new(RefCell::new(Vec::new())),
+            album_items: Rc::new(RefCell::new(Vec::new())),
             context: context.clone(),
         };
         handle.wire();
@@ -223,9 +313,19 @@ impl MusicPage {
                 q: for_tracks.search_entry.text().to_string(),
             });
         });
+        let _ = for_tracks;
         let for_favorites = self.clone();
         self.favorites_button.connect_clicked(move |_| {
             for_favorites.request(MusicRequest::LoadFavorites);
+        });
+        let for_artists = self.clone();
+        self.artists_button.connect_clicked(move |_| {
+            for_artists.request(MusicRequest::BrowseArtists);
+        });
+        // 行点击=drill（艺人→专辑；专辑→曲目；曲目行无点击语义，收藏走行内钮）。
+        let page_for_row = self.clone();
+        self.track_list.connect_row_activated(move |_, row| {
+            page_for_row.activate_row(row.index() as usize);
         });
     }
 
@@ -245,7 +345,14 @@ impl MusicPage {
     pub fn apply_event(&self, event: MusicEvent) {
         match event {
             MusicEvent::TracksLoaded { q, items } => {
-                self.mode_favorites.set(false);
+                // q 前缀 album:=专辑 drill 复用（面包屑保留艺人/专辑段）。
+                let view = if q.starts_with("album:") {
+                    MusicView::AlbumTracks
+                } else {
+                    MusicView::Tracks
+                };
+                self.view.set(view);
+                self.sync_breadcrumb();
                 self.render_rows(items);
                 if self.row_ids.borrow().is_empty() {
                     self.count_label.set_text(&search_empty_text(&q));
@@ -255,7 +362,7 @@ impl MusicPage {
                 }
             }
             MusicEvent::FavoritesLoaded { items } => {
-                self.mode_favorites.set(true);
+                self.view.set(MusicView::Favorites);
                 self.render_rows(items);
                 if self.row_ids.borrow().is_empty() {
                     self.count_label
@@ -263,6 +370,31 @@ impl MusicPage {
                 } else {
                     self.count_label
                         .set_text(&format!("收藏 {} 首", self.row_ids.borrow().len()));
+                }
+            }
+            MusicEvent::ArtistsLoaded { items } => {
+                self.view.set(MusicView::Artists);
+                *self.artist_items.borrow_mut() = items.clone();
+                self.render_browse_rows(items.iter().map(artist_line).collect());
+                self.sync_breadcrumb();
+                if self.row_ids.borrow().is_empty() {
+                    self.count_label.set_text("暂无艺人（点刷新重试）");
+                } else {
+                    self.count_label
+                        .set_text(&format!("共 {} 位艺人", self.row_ids.borrow().len()));
+                }
+            }
+            MusicEvent::AlbumsLoaded { items } => {
+                self.view.set(MusicView::Albums);
+                *self.album_items.borrow_mut() = items.clone();
+                self.render_browse_rows(items.iter().map(album_line).collect());
+                self.sync_breadcrumb();
+                if self.row_ids.borrow().is_empty() {
+                    self.count_label
+                        .set_text("该艺人下暂无专辑（服务端未扫描或离线旧镜像）");
+                } else {
+                    self.count_label
+                        .set_text(&format!("共 {} 张专辑", self.row_ids.borrow().len()));
                 }
             }
             MusicEvent::FavoriteToggled { id, favorited } => {
@@ -284,6 +416,66 @@ impl MusicPage {
             MusicEvent::Failed { request, message } => {
                 self.hint.set_text(&format!("{request}失败：{message}"));
             }
+        }
+    }
+
+    /// 浏览行渲染（艺人/专辑：label-only 行；点击 drill）。
+    fn render_browse_rows(&self, lines: Vec<String>) {
+        clear_listbox(&self.track_list);
+        self.row_ids.borrow_mut().clear();
+        self.favorited.borrow_mut().clear();
+        for text in &lines {
+            let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+            row.set_margin_start(8);
+            row.set_margin_end(8);
+            row.set_margin_top(4);
+            row.set_margin_bottom(4);
+            let label = gtk4::Label::new(Some(text));
+            label.set_halign(gtk4::Align::Start);
+            label.set_hexpand(true);
+            label.add_css_class("hermitix-body");
+            row.append(&label);
+            let list_row = gtk4::ListBoxRow::new();
+            list_row.set_selectable(true);
+            list_row.set_child(Some(&row));
+            self.track_list.append(&list_row);
+            self.row_ids.borrow_mut().push(text.clone());
+        }
+    }
+
+    /// 面包屑同步（drill 路径；含已选艺人/专辑名）。
+    fn sync_breadcrumb(&self) {
+        let artist = self.selected_artist.borrow().clone();
+        let album = self.selected_album.borrow().clone();
+        self.breadcrumb.set_text(&breadcrumb_text(
+            self.view.get(),
+            artist.as_deref(),
+            album.as_deref(),
+        ));
+    }
+
+    /// 行点击 drill（艺人→专辑/专辑→曲目；请求前登记已选名供面包屑）。
+    pub(crate) fn activate_row_inner(&self, index: usize) {
+        match self.view.get() {
+            MusicView::Artists => {
+                let item = self.artist_items.borrow().get(index).cloned();
+                if let Some(item) = item {
+                    *self.selected_artist.borrow_mut() = Some(item.name.clone());
+                    *self.selected_album.borrow_mut() = None;
+                    self.sync_breadcrumb();
+                    self.request(MusicRequest::BrowseAlbums { artist_id: item.id });
+                }
+            }
+            MusicView::Albums => {
+                let item = self.album_items.borrow().get(index).cloned();
+                if let Some(item) = item {
+                    *self.selected_album.borrow_mut() = Some(item.name.clone());
+                    self.sync_breadcrumb();
+                    self.request(MusicRequest::BrowseAlbumTracks { album_id: item.id });
+                }
+            }
+            // 曲目/收藏行无 drill 语义（收藏走行内钮）。
+            MusicView::Tracks | MusicView::Favorites | MusicView::AlbumTracks => {}
         }
     }
 
@@ -383,7 +575,32 @@ impl MusicPage {
     }
 
     pub fn mode_is_favorites(&self) -> bool {
-        self.mode_favorites.get()
+        self.view.get() == MusicView::Favorites
+    }
+
+    /// 当前视图（冒烟断言 drill 状态用）。
+    pub fn current_view(&self) -> MusicView {
+        self.view.get()
+    }
+
+    /// 面包屑文案（drill 路径人读）。
+    pub fn breadcrumb(&self) -> String {
+        self.breadcrumb.text().to_string()
+    }
+
+    /// 冒烟注入：艺人清单。
+    pub fn inject_artists(&self, items: Vec<ArtistItem>) {
+        self.apply_event(MusicEvent::ArtistsLoaded { items });
+    }
+
+    /// 冒烟注入：专辑清单。
+    pub fn inject_albums(&self, items: Vec<AlbumItem>) {
+        self.apply_event(MusicEvent::AlbumsLoaded { items });
+    }
+
+    /// 冒烟驱动：行点击（drill：艺人→专辑/专辑→曲目）。
+    pub fn activate_row(&self, index: usize) {
+        self.activate_row_inner(index);
     }
 
     pub fn search_text(&self) -> String {
@@ -470,6 +687,35 @@ mod tests {
         assert_eq!(favorite_label(false), "☆ 收藏");
         assert_eq!(favorite_label(true), "★ 已收藏");
         assert!(play_disabled_hint().contains("未接线"), "播放边界必须显式");
+    }
+
+    #[test]
+    fn artist_album_lines_and_breadcrumb() {
+        let artist = ArtistItem {
+            id: "a1".to_string(),
+            name: "周杰伦".to_string(),
+        };
+        let album = AlbumItem {
+            id: "al1".to_string(),
+            artist_id: "a1".to_string(),
+            name: "十一月的萧邦".to_string(),
+        };
+        assert_eq!(artist_line(&artist), "周杰伦");
+        assert_eq!(album_line(&album), "十一月的萧邦");
+        assert_eq!(breadcrumb_text(MusicView::Artists, None, None), "音乐");
+        assert_eq!(
+            breadcrumb_text(MusicView::Albums, Some("周杰伦"), None),
+            "音乐 / 周杰伦"
+        );
+        assert_eq!(
+            breadcrumb_text(MusicView::AlbumTracks, Some("周杰伦"), Some("十一月的萧邦")),
+            "音乐 / 周杰伦 / 十一月的萧邦"
+        );
+        assert_eq!(
+            breadcrumb_text(MusicView::AlbumTracks, Some(""), Some(" ")),
+            "音乐",
+            "空白段不进面包屑（不编造）"
+        );
     }
 
     #[test]

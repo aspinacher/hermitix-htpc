@@ -30,7 +30,9 @@ use hermitix_core::profile::Profile;
 use hermitix_music::client::MusicClient;
 use hermitix_music::db;
 use hermitix_music::{library, playlists, SqlitePool};
-use hermitix_ui::music::{MusicEvent, MusicPageContext, MusicRequest, MusicRequestFn, TrackItem};
+use hermitix_ui::music::{
+    AlbumItem, ArtistItem, MusicEvent, MusicPageContext, MusicRequest, MusicRequestFn, TrackItem,
+};
 
 /// 本地检索单页 limit（契约 clamp 1..500 默认 50；=域 tracks::DEFAULT_LIMIT）。
 const SEARCH_LIMIT: i64 = 50;
@@ -92,6 +94,9 @@ fn request_label(request: &MusicRequest) -> &'static str {
         MusicRequest::Search { .. } => "搜索",
         MusicRequest::LoadFavorites => "收藏",
         MusicRequest::ToggleFavorite { .. } => "收藏开关",
+        MusicRequest::BrowseArtists => "艺人",
+        MusicRequest::BrowseAlbums { .. } => "专辑",
+        MusicRequest::BrowseAlbumTracks { .. } => "专辑曲目",
     }
 }
 
@@ -120,6 +125,43 @@ async fn handle_request(
         MusicRequest::Search { q } => search(&client, &pool, &q, label).await,
         MusicRequest::LoadFavorites => favorites(&client, &pool, label).await,
         MusicRequest::ToggleFavorite { id } => toggle_favorite(&client, &pool, &id, label).await,
+        MusicRequest::BrowseArtists => match library::browse_artists(&client, &pool).await {
+            Ok(rows) => vec![MusicEvent::ArtistsLoaded {
+                items: rows
+                    .iter()
+                    .map(|row| ArtistItem {
+                        id: row.id.clone(),
+                        name: row.name.clone(),
+                    })
+                    .collect(),
+            }],
+            Err(error) => vec![failed(label, &error.user_message())],
+        },
+        MusicRequest::BrowseAlbums { artist_id } => {
+            match library::browse_albums(&client, &pool, &artist_id).await {
+                Ok(rows) => vec![MusicEvent::AlbumsLoaded {
+                    items: rows
+                        .iter()
+                        .map(|row| AlbumItem {
+                            id: row.id.clone(),
+                            artist_id: row.artist_id.clone(),
+                            name: row.name.clone(),
+                        })
+                        .collect(),
+                }],
+                Err(error) => vec![failed(label, &error.user_message())],
+            }
+        }
+        MusicRequest::BrowseAlbumTracks { album_id } => {
+            match library::browse_album_tracks(&client, &pool, &album_id).await {
+                // 复用曲目列表呈现（q=专辑 id 作人读标签；空态由 search_empty_text 承接）。
+                Ok(rows) => vec![MusicEvent::TracksLoaded {
+                    q: format!("album:{album_id}"),
+                    items: rows.iter().map(track_item).collect(),
+                }],
+                Err(error) => vec![failed(label, &error.user_message())],
+            }
+        }
     }
 }
 
