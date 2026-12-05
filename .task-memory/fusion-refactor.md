@@ -601,7 +601,7 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **剩项不变**：wxs 补装 LICENSE/config.example.toml（待裁，落地后需重校）；AppInstaller 更新链/MSI 签名；W4+ rusqlite；Q9 COM-12；learn 真实 MySQL；真机回归。本批不动版本号/tag/Release（定标非发版）。
 
 
-## 图片域首批 UI：时间线只读网格与查看器（2026-12-05；VIS-01/02/11）
+## 图片域首批 UI：时间线只读网格与查看器（2026-12-05，commit 1072bc9；VIS-01/02/11）
 
 - **定位**：图片域业务层（M4-a/b/c 八模块）早已收官但 UI 侧一直占位——本批落地首批真实页（domain UI 第三例，前有媒体 C-1/学习 RT-11）。
 - **交付**（11 文件）：vision crate +46 行（client connect_with_tokens mirror media D-C-01、db connect_file mirror book/media、lib SqlitePool 再导出）；app/src/vision.rs 新 337 行（桥：executor/Refresh/LoadMore offset 桥护/OpenPhoto 详情先行+原图 full 下载/缩略图页批下载 inflight 去重/wait_download 超时取消/OnceCell×2）；ui/src/vision.rs 新 590 行（FlowBox 网格+查看器叠层+纯函数 4 测）；接线 pages/shell/app/lib/main（双渠道门 vision+lobby）+ smoke 六断言。
