@@ -610,3 +610,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **换行治理**：node 侧 LF 锚点编辑把 pages.rs/shell.rs 写花（shell.rs 整体翻 LF=1631 行假 diff）→ 二进制归一回 CRLF 后 diff 回 17 行真实量；提交前必须 HEAD/工作树行尾逐文件对账（git show vs 工作树）。
 - **门禁**：fmt clean/clippy workspace all-targets 0/workspace **1063/0**（vision 新 4 测+ui lib 108）/xtask 40-40/conflicts 11-11/双文档门禁 PASS/冒烟模式 1 smoke-ok（图片断言链六条）。
 - **剩项**：图片域上传/相册/分类/回收站/幻灯片 UI + month 分组小节；音乐域/游戏域 UI（下一个域 UI 候选）；真机回归/W4+/AppInstaller 签名/COM-12。
+
+
+## 图片域管理批：相册/分类浏览与筛选（2026-12-05；图片域 UI 第二批）
+
+- **定位**：承接时间线首批（1072bc9）落地管理侧第一批——相册/分类浏览 + 筛选；写侧（上传/增删/打标/回收站/幻灯片）仍留后续批。
+- **交付**（2 文件 +380 行）：ui/vision.rs（ViewMode 三态/浏览 ListBox/筛选横幅/BrowseButtons 成束/3 新纯函数测/9 冒烟钩子）；app/vision.rs（VisionFilter/browse 缓存优先→回源/filtered_page 服务端直读/(UI 行,缩略图键)平行表）。
+- **口径**：筛选态=服务端直读（本地 list_timeline 无筛选参数，photo_categories 联结过滤在 categories 模块；fetch_page query galleryId/categoryId 归服务端 T-VIS-03）+ project_page 缓存镜像；横幅确认制（FilterApplied 才画，禁请求即画假状态）；DTO 无 favorite → 筛选态投影 false（T-VIS-02）；浏览计数 None=「计数未同步」（本地行无 photo_count 列，不编造）。
+- **红绿三处**：and_then 异步闭包 → cold+match 显式重写；thumb 循环 events 反提 E0502 → items.zip(keys) 平行表；wire 8 参超臂展 → BrowseButtons 成束（+测试 helper 去参）。
+- **门禁**：fmt clean/clippy 0/workspace 1066-0（vision 7 测）/xtask 40-40/conflicts 11-11/docs PASS/冒烟 smoke-ok（图片断言链十五条）。
+- **剩项**：图片域写侧 UI（上传/相册增删/打标/回收站/幻灯片）+ 浏览计数回写 DDL；音乐域/游戏域 UI（下一域 UI 候选=音乐域）；W4+/AppInstaller 签名/COM-12/真机回归。

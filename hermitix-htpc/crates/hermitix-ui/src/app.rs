@@ -391,6 +391,57 @@ fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
                 "终止态应可见：{}",
                 vision.feedback_text()
             );
+            // 浏览模式：相册清单注入 → 行渲染 → 筛选横幅确认态（禁请求即画横幅）。
+            vision.inject_albums(vec![
+                crate::vision::BrowseRow {
+                    id: "a1".into(),
+                    name: "旅行".into(),
+                    count: Some(12),
+                },
+                crate::vision::BrowseRow {
+                    id: "a2".into(),
+                    name: "家庭".into(),
+                    count: None,
+                },
+            ]);
+            assert_eq!(
+                vision.current_mode(),
+                crate::vision::ViewMode::Albums,
+                "相册清单就绪应切浏览态"
+            );
+            assert_eq!(vision.browse_row_count(), 2, "相册应渲染两行");
+            assert!(
+                vision.browse_title_text().contains("相册"),
+                "浏览标题应点名模式：{}",
+                vision.browse_title_text()
+            );
+            assert!(!vision.filter_visible(), "无筛选时横幅应隐藏");
+            vision.inject_filter_applied(crate::vision::FilterKind::Album, "a1", "旅行");
+            assert!(vision.filter_visible(), "桥确认筛选后横幅才可见（禁假状态）");
+            assert!(
+                vision.filter_text().contains("旅行"),
+                "横幅应显示筛选项：{}",
+                vision.filter_text()
+            );
+            vision.inject_filter_cleared();
+            assert!(!vision.filter_visible(), "清除后横幅应隐藏");
+            vision.inject_categories(vec![crate::vision::BrowseRow {
+                id: "c1".into(),
+                name: "风景".into(),
+                count: Some(3),
+            }]);
+            assert_eq!(
+                vision.current_mode(),
+                crate::vision::ViewMode::Categories,
+                "分类清单应切分类浏览态"
+            );
+            assert_eq!(vision.browse_row_count(), 1, "分类应渲染一行");
+            vision.inject_page(Vec::new(), false);
+            assert_eq!(
+                vision.current_mode(),
+                crate::vision::ViewMode::Timeline,
+                "新一页（无筛选刷新）应回时间线态"
+            );
         }
         // 新布局导航收口：侧栏与快捷入口共用 win.navigate，action 必须可达。
         gtk4::gio::prelude::ActionGroupExt::activate_action(

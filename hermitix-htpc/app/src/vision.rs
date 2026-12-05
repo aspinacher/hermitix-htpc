@@ -28,8 +28,11 @@ use hermitix_core::config::ConfigStore;
 use hermitix_core::profile::Profile;
 use hermitix_net::download::{DownloadEngine, DownloadId, DownloadState};
 use hermitix_ui::vision::{
-    PhotoDetailView, PhotoItem, VisionEvent, VisionPageContext, VisionRequest, VisionRequestFn,
+    BrowseRow, FilterKind, PhotoDetailView, PhotoItem, ViewMode, VisionEvent, VisionPageContext,
+    VisionRequest, VisionRequestFn,
 };
+use hermitix_vision::albums as vision_albums;
+use hermitix_vision::categories as vision_categories;
 use hermitix_vision::client::VisionClient;
 use hermitix_vision::db;
 use hermitix_vision::{timeline, viewer, SqlitePool};
@@ -58,6 +61,16 @@ struct BridgeShared {
     offset: Mutex<i64>,
     /// 在途缩略图 id（防 LoadMore 追加与刷新竞态重复下载同一张）。
     inflight: Mutex<HashSet<String>>,
+    /// 当前筛选（None=全量；有筛选=时间线走服务端直读，见 page_events 口径）。
+    filter: Mutex<Option<VisionFilter>>,
+}
+
+/// 时间线筛选态（相册=galleryId / 分类=categoryId；label 仅存活在 SetFilter
+/// 回合的 FilterApplied 事件里，桥内不存——避免存了不读的死字段）。
+#[derive(Clone)]
+struct VisionFilter {
+    kind: FilterKind,
+    id: String,
 }
 
 /// 组装 UI 图片上下文（与 media/reader/learn 桥同一组装层范式）。
@@ -74,6 +87,7 @@ pub fn context(
         cache_dir: profile.dir().join("cache").join("vision"),
         offset: Mutex::new(0),
         inflight: Mutex::new(HashSet::new()),
+        filter: Mutex::new(None),
     });
     VisionPageContext {
         on_request: executor(Arc::clone(&shared), store),
@@ -111,6 +125,10 @@ fn request_label(request: &VisionRequest) -> &'static str {
         VisionRequest::Refresh => "刷新",
         VisionRequest::LoadMore => "加载更多",
         VisionRequest::OpenPhoto { .. } => "打开照片",
+        VisionRequest::BrowseAlbums => "浏览相册",
+        VisionRequest::BrowseCategories => "浏览分类",
+        VisionRequest::SetFilter { .. } => "筛选",
+        VisionRequest::ClearFilter => "清除筛选",
     }
 }
 
@@ -142,6 +160,27 @@ async fn handle_request(
         }
         VisionRequest::LoadMore => page_events(shared, &client, &pool, true).await,
         VisionRequest::OpenPhoto { id } => open_photo(shared, &client, &id, label).await,
+        VisionRequest::BrowseAlbums => browse(shared, &client, &pool, ViewMode::Albums).await,
+        VisionRequest::BrowseCategories => {
+            browse(shared, &client, &pool, ViewMode::Categories).await
+        }
+        VisionRequest::SetFilter { kind, id, label } => {
+            *shared.filter.lock().unwrap() = Some(VisionFilter {
+                kind,
+                id: id.clone(),
+            });
+            *shared.offset.lock().unwrap() = 0;
+            let mut events = vec![VisionEvent::FilterApplied { kind, id, label }];
+            events.extend(page_events(shared, &client, &pool, false).await);
+            events
+        }
+        VisionRequest::ClearFilter => {
+            *shared.filter.lock().unwrap() = None;
+            *shared.offset.lock().unwrap() = 0;
+            let mut events = vec![VisionEvent::FilterCleared];
+            events.extend(page_events(shared, &client, &pool, false).await);
+            events
+        }
     }
 }
 
@@ -158,53 +197,71 @@ async fn page_events(
     } else {
         0
     };
-    let rows = match timeline::timeline_page(
-        client,
-        pool,
-        &timeline::TimelineFilter::default(),
-        PAGE_LIMIT,
-        offset,
-    )
-    .await
-    {
-        Ok(rows) => rows,
-        Err(error) => {
-            return vec![failed(
-                if appended { "加载更多" } else { "刷新" },
-                &error.user_message(),
-            )];
-        }
+    // 筛选态=服务端直读（缓存 list_timeline 无筛选参数，T-VIS-03：query 语义归
+    // 服务端）；无筛选=缓存优先（timeline_page 本地先行、冷缓存回源一次）。
+    // 两路都产 (UI 行, 缩略图键) 平行表——缩略图键仅 brief/DTO 有，UI 行不持有。
+    let filter = shared.filter.lock().unwrap().clone();
+    let (items, thumb_keys) = match filter {
+        Some(filter) => match filtered_page(client, pool, &filter, offset).await {
+            Ok(pair) => pair,
+            Err(error) => {
+                return vec![failed(
+                    if appended { "加载更多" } else { "刷新" },
+                    &error.user_message(),
+                )];
+            }
+        },
+        None => match timeline::timeline_page(
+            client,
+            pool,
+            &timeline::TimelineFilter::default(),
+            PAGE_LIMIT,
+            offset,
+        )
+        .await
+        {
+            Ok(rows) => {
+                let keys = rows.iter().map(|row| row.thumb_key.clone()).collect();
+                (brief_items(&rows), keys)
+            }
+            Err(error) => {
+                return vec![failed(
+                    if appended { "加载更多" } else { "刷新" },
+                    &error.user_message(),
+                )];
+            }
+        },
     };
     // offset 推进 = 本次实取行数（服务端无 total；短批时 UI 侧终止判据生效）。
-    *shared.offset.lock().unwrap() = offset + rows.len() as i64;
-    let items: Vec<PhotoItem> = rows
-        .iter()
-        .map(|row| PhotoItem {
-            id: row.id.clone(),
-            taken_at: row.taken_at.clone(),
-            favorite: row.favorite,
-        })
-        .collect();
-    let mut events = vec![VisionEvent::PageLoaded { items, appended }];
+    *shared.offset.lock().unwrap() = offset + items.len() as i64;
+    let mut events = vec![VisionEvent::PageLoaded {
+        items: items.clone(),
+        appended,
+    }];
     let Ok(engine) = ensure_engine(shared).await else {
         events.push(failed("刷新", "下载引擎初始化失败（缩略图不可用）"));
         return events;
     };
-    for row in &rows {
-        if row.thumb_key.as_deref().unwrap_or("").trim().is_empty() {
+    for (item, thumb_key) in items.into_iter().zip(thumb_keys) {
+        let photo_id = item.id;
+        let Some(_key) = thumb_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|k| !k.is_empty())
+        else {
             continue; // 无缩略图键：磁贴留 caption（原图仍可查看，D22 回落语义）。
-        }
+        };
         {
             let mut inflight = shared.inflight.lock().unwrap();
-            if !inflight.insert(row.id.clone()) {
+            if !inflight.insert(photo_id.clone()) {
                 continue; // 在途/已下：防重复
             }
         }
-        let Some(file_name) = hermitix_ui::vision::thumb_file_name(&row.id) else {
+        let Some(file_name) = hermitix_ui::vision::thumb_file_name(&photo_id) else {
             continue;
         };
         let dest = shared.cache_dir.join("thumbs").join(file_name);
-        let id = match viewer::submit_byte_download(client, &engine, &row.id, &dest, false, None)
+        let id = match viewer::submit_byte_download(client, &engine, &photo_id, &dest, false, None)
             .await
         {
             Ok(id) => id,
@@ -215,7 +272,7 @@ async fn page_events(
         };
         match wait_download(&engine, id).await {
             Ok(()) => events.push(VisionEvent::ThumbReady {
-                id: row.id.clone(),
+                id: photo_id,
                 path: dest.to_string_lossy().to_string(),
             }),
             Err(message) => events.push(failed("刷新", &message)),
@@ -332,6 +389,115 @@ async fn ensure_engine(shared: &BridgeShared) -> Result<Arc<DownloadEngine>, Str
         })
         .await
         .cloned()
+}
+
+/// PhotoBrief → UI 投影（无筛选路径用）。
+fn brief_items(rows: &[db::photos::PhotoBrief]) -> Vec<PhotoItem> {
+    rows.iter()
+        .map(|row| PhotoItem {
+            id: row.id.clone(),
+            taken_at: row.taken_at.clone(),
+            favorite: row.favorite,
+        })
+        .collect()
+}
+
+/// 筛选页服务端直读（fetch_page + project_page 缓存镜像 + DTO 投影；不读本地
+/// 无筛选能力的 list_timeline）。返回 (UI 行, 缩略图键) 平行表。
+async fn filtered_page(
+    client: &VisionClient,
+    pool: &SqlitePool,
+    filter: &VisionFilter,
+    offset: i64,
+) -> Result<(Vec<PhotoItem>, Vec<Option<String>>), hermitix_vision::client::VisionError> {
+    let domain_filter = timeline::TimelineFilter {
+        gallery_id: match filter.kind {
+            FilterKind::Album => Some(filter.id.as_str()),
+            FilterKind::Category => None,
+        },
+        category_id: match filter.kind {
+            FilterKind::Category => Some(filter.id.as_str()),
+            FilterKind::Album => None,
+        },
+        ..timeline::TimelineFilter::default()
+    };
+    let page = timeline::fetch_page(client, &domain_filter, PAGE_LIMIT, offset).await?;
+    timeline::project_page(pool, &page).await?;
+    let keys = page.items.iter().map(|dto| dto.thumb_key.clone()).collect();
+    let items = page
+        .items
+        .iter()
+        .map(|dto| PhotoItem {
+            id: dto.id.clone(),
+            taken_at: dto.taken_at.clone(),
+            // DTO 无 favorite 列（本地置顶列，服务端不承载）——筛选态一律 false，
+            // 置顶语义只在无筛选缓存读呈现（本地列投影）。
+            favorite: false,
+        })
+        .collect();
+    Ok((items, keys))
+}
+
+/// 浏览清单（相册/分类）：本地缓存优先，空才回源同步（sync=服务端拉全量 + 落缓存
+/// 镜像），再读本地投影——读侧编排同 timeline_page 口径。
+async fn browse(
+    shared: &BridgeShared,
+    client: &VisionClient,
+    pool: &SqlitePool,
+    mode: ViewMode,
+) -> Vec<VisionEvent> {
+    let _ = shared;
+    match mode {
+        ViewMode::Albums => {
+            let mut rows = vision_albums::local_albums(pool).await;
+            let cold = matches!(&rows, Ok(list) if list.is_empty());
+            if cold {
+                match vision_albums::sync_albums(client, pool).await {
+                    Ok(_) => rows = vision_albums::local_albums(pool).await,
+                    Err(error) => return vec![failed("浏览相册", &error.user_message())],
+                }
+            }
+            match rows {
+                Ok(rows) => vec![VisionEvent::AlbumsLoaded {
+                    rows: rows
+                        .iter()
+                        .map(|row| BrowseRow {
+                            id: row.id.clone(),
+                            name: row.name.clone(),
+                            count: None,
+                        })
+                        .collect(),
+                }],
+                Err(error) => vec![failed("浏览相册", &error.user_message())],
+            }
+        }
+        ViewMode::Categories => {
+            let mut rows = vision_categories::local_categories(pool).await;
+            let cold = matches!(&rows, Ok(list) if list.is_empty());
+            if cold {
+                match vision_categories::sync_categories(client, pool).await {
+                    Ok(_) => rows = vision_categories::local_categories(pool).await,
+                    Err(error) => return vec![failed("浏览分类", &error.user_message())],
+                }
+            }
+            match rows {
+                Ok(rows) => vec![VisionEvent::CategoriesLoaded {
+                    rows: rows
+                        .iter()
+                        .map(|row| BrowseRow {
+                            id: row.id.clone(),
+                            name: row.name.clone(),
+                            // 本地行无计数列（DTO 才有 photo_count）——None=计数未同步，
+                            // UI 不编造数字。
+                            count: None,
+                        })
+                        .collect(),
+                }],
+                Err(error) => vec![failed("浏览分类", &error.user_message())],
+            }
+        }
+        ViewMode::Timeline => Vec::new(),
+    }
 }
 
 fn failed(request: &str, message: &str) -> VisionEvent {

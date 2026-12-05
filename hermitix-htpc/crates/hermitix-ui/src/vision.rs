@@ -45,6 +45,13 @@ pub struct PhotoDetailView {
     pub annotations: usize,
 }
 
+/// 筛选维度（相册=galleryId / 分类=categoryId；服务端 query 键名由 app 桥映射）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FilterKind {
+    Album,
+    Category,
+}
+
 /// 图片域请求（RT-11 同款两变体 + 查看器开合；域层执行归 app 桥）。
 #[derive(Debug, Clone)]
 pub enum VisionRequest {
@@ -54,6 +61,18 @@ pub enum VisionRequest {
     LoadMore,
     /// 打开查看器（详情 + 原图字节）。
     OpenPhoto { id: String },
+    /// 浏览相册清单（缓存优先：本地空才回源）。
+    BrowseAlbums,
+    /// 浏览分类清单（同上）。
+    BrowseCategories,
+    /// 选中浏览行 → 按该维度筛选时间线（相册=galleryId / 分类=categoryId）。
+    SetFilter {
+        kind: FilterKind,
+        id: String,
+        label: String,
+    },
+    /// 清除筛选 → 回全量时间线。
+    ClearFilter,
 }
 
 /// 图片域事件（app 桥 → UI 回合）。
@@ -70,8 +89,28 @@ pub enum VisionEvent {
     DetailReady { detail: PhotoDetailView },
     /// 原图就绪（查看器换图）。
     OriginalReady { path: String },
+    /// 筛选已应用（桥确认后才入 UI 态——禁请求即画横幅的假状态）。
+    FilterApplied {
+        kind: FilterKind,
+        id: String,
+        label: String,
+    },
+    /// 筛选已清除（恢复全量）。
+    FilterCleared,
+    /// 相册清单就绪（行投影：名称 + 照片数；计数缺失=None 不编造）。
+    AlbumsLoaded { rows: Vec<BrowseRow> },
+    /// 分类清单就绪（同上）。
+    CategoriesLoaded { rows: Vec<BrowseRow> },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
+}
+
+/// 浏览行投影（相册/分类共用；count=None=服务端未回计数）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BrowseRow {
+    pub id: String,
+    pub name: String,
+    pub count: Option<i64>,
 }
 
 /// 请求执行器（app 注入）。
@@ -81,6 +120,20 @@ pub type VisionRequestFn = Rc<dyn Fn(VisionRequest, async_channel::Sender<Vision
 #[derive(Clone)]
 pub struct VisionPageContext {
     pub on_request: VisionRequestFn,
+}
+
+// ====== 页面模式（时间线网格 / 相册清单 / 分类清单） ======
+
+/// 页面模式（浏览态与时间线态互斥显示；筛选应用后回时间线态）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ViewMode {
+    /// 时间线网格（默认）。
+    #[default]
+    Timeline,
+    /// 相册清单。
+    Albums,
+    /// 分类清单。
+    Categories,
 }
 
 // ====== 纯函数（文案/文件名/翻页判据；单测覆盖） ======
@@ -174,6 +227,33 @@ pub fn can_load_more(last_batch_len: usize, limit: usize) -> bool {
     last_batch_len >= limit
 }
 
+/// 相册行文案（「名称 · N 张」；计数缺失=「计数未同步」不编造）。
+pub fn album_line(row: &BrowseRow) -> String {
+    match row.count {
+        Some(n) => format!("{} · {n} 张", row.name),
+        None => format!("{} · 计数未同步", row.name),
+    }
+}
+
+/// 分类行文案（同相册口径）。
+pub fn category_line(row: &BrowseRow) -> String {
+    album_line(row)
+}
+
+/// 浏览空态文案（相册/分类两态共用人读区分）。
+pub fn browse_empty_text(mode: ViewMode) -> String {
+    match mode {
+        ViewMode::Albums => "暂无相册（点刷新重试；未登录/未配置服务端将显式失败）".to_string(),
+        ViewMode::Categories => "暂无分类（点刷新重试；未登录/未配置服务端将显式失败）".to_string(),
+        ViewMode::Timeline => empty_text(),
+    }
+}
+
+/// 筛选横幅文案（「筛选：{label} · 点此清除」；None=无筛选）。
+pub fn filter_banner(label: Option<&str>) -> Option<String> {
+    label.map(|text| format!("筛选：{text}（点右侧清除恢复全量）"))
+}
+
 /// 页面计数行（「已加载 N 张」；0=空态文案由调用方落）。
 pub fn loaded_count_line(count: usize) -> String {
     if count == 0 {
@@ -185,6 +265,14 @@ pub fn loaded_count_line(count: usize) -> String {
 
 // ====== 图片域页（GTK） ======
 
+/// 浏览控制钮束（wire 成束纪律：防参数超臂展，同 shell PageContexts 范式）。
+#[derive(Clone)]
+struct BrowseButtons {
+    albums_button: gtk4::Button,
+    categories_button: gtk4::Button,
+    filter_clear: gtk4::Button,
+}
+
 /// 图片域页（Clone 为指针级克隆，供壳层持有与冒烟驱动）。
 #[derive(Clone)]
 pub struct VisionPage {
@@ -193,6 +281,22 @@ pub struct VisionPage {
     pub(crate) count_label: gtk4::Label,
     pub(crate) hint: gtk4::Label,
     pub(crate) more_button: gtk4::Button,
+    /// 浏览列表（相册/分类模式可见；行点击=按该维度筛选）。
+    pub(crate) browse_list: gtk4::ListBox,
+    /// 浏览标题行（「相册」/「分类」+空态）。
+    pub(crate) browse_title: gtk4::Label,
+    /// 模式按钮（相册/分类）。
+    pub(crate) albums_button: gtk4::Button,
+    pub(crate) categories_button: gtk4::Button,
+    /// 筛选横幅（None=隐藏；含清除按钮）。
+    pub(crate) filter_banner: gtk4::Box,
+    pub(crate) filter_label: gtk4::Label,
+    /// 当前模式 + 浏览行 id 表（行序与 ListBox 子序一致）。
+    pub(crate) mode: Rc<std::cell::Cell<ViewMode>>,
+    pub(crate) browse_ids: Rc<RefCell<Vec<(FilterKind, String, String)>>>,
+    /// 当前筛选（kind/id/label；None=全量）。
+    pub(crate) filter: Rc<RefCell<Option<(FilterKind, String, String)>>>,
+
     /// 磁贴序号 → photo id（换图/点击索引解析；与 FlowBox 子序一致）。
     pub(crate) tile_ids: Rc<RefCell<Vec<String>>>,
     /// 查看器叠层（页内可见性切换，非第二窗）。
@@ -215,6 +319,13 @@ impl VisionPage {
         let tools = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         let refresh_button = gtk4::Button::with_label("刷新");
         refresh_button.add_css_class("hermitix-btn");
+        // 浏览模式按钮（相册/分类；时间线=取消高亮的默认态）。
+        let albums_button = gtk4::Button::with_label("相册");
+        albums_button.add_css_class("hermitix-btn-ghost");
+        let categories_button = gtk4::Button::with_label("分类");
+        categories_button.add_css_class("hermitix-btn-ghost");
+        tools.append(&albums_button);
+        tools.append(&categories_button);
         let count_label = gtk4::Label::new(Some(&empty_text()));
         count_label.set_halign(gtk4::Align::Start);
         count_label.add_css_class("hermitix-caption");
@@ -228,7 +339,29 @@ impl VisionPage {
         grid.set_row_spacing(10);
         grid.set_vexpand(true);
         slot.append(&tools);
+        // 筛选横幅（默认隐藏；应用筛选后可见 + 清除入口）。
+        let filter_banner = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        filter_banner.add_css_class("hermitix-media-card");
+        filter_banner.set_visible(false);
+        let filter_label = gtk4::Label::new(None);
+        filter_label.set_halign(gtk4::Align::Start);
+        filter_label.set_hexpand(true);
+        filter_label.add_css_class("hermitix-body");
+        let filter_clear = gtk4::Button::with_label("清除筛选");
+        filter_clear.add_css_class("hermitix-btn-ghost");
+        filter_banner.append(&filter_label);
+        filter_banner.append(&filter_clear);
+        slot.append(&filter_banner);
         slot.append(&grid);
+        // 浏览列表（相册/分类模式；默认隐藏）。
+        let browse_title = gtk4::Label::new(None);
+        browse_title.set_halign(gtk4::Align::Start);
+        browse_title.add_css_class("hermitix-caption");
+        let browse_list = gtk4::ListBox::new();
+        browse_list.add_css_class("hermitix-list");
+        browse_list.set_visible(false);
+        slot.append(&browse_title);
+        slot.append(&browse_list);
 
         let more_button = gtk4::Button::with_label("加载更多");
         more_button.add_css_class("hermitix-btn-ghost");
@@ -262,6 +395,15 @@ impl VisionPage {
             count_label: count_label.clone(),
             hint: hint.clone(),
             more_button: more_button.clone(),
+            browse_list: browse_list.clone(),
+            browse_title: browse_title.clone(),
+            albums_button: albums_button.clone(),
+            categories_button: categories_button.clone(),
+            filter_banner: filter_banner.clone(),
+            filter_label: filter_label.clone(),
+            mode: Rc::new(std::cell::Cell::new(ViewMode::Timeline)),
+            browse_ids: Rc::new(RefCell::new(Vec::new())),
+            filter: Rc::new(RefCell::new(None)),
             tile_ids: Rc::new(RefCell::new(Vec::new())),
             viewer: viewer.clone(),
             viewer_image: viewer_image.clone(),
@@ -270,7 +412,17 @@ impl VisionPage {
             exhausted: Rc::new(RefCell::new(false)),
             context: context.clone(),
         };
-        page_handle.wire(grid, refresh_button, more_button, back_button);
+        page_handle.wire(
+            grid,
+            refresh_button,
+            BrowseButtons {
+                albums_button,
+                categories_button,
+                filter_clear,
+            },
+            more_button,
+            back_button,
+        );
         page_handle
     }
 
@@ -279,6 +431,7 @@ impl VisionPage {
         &self,
         grid: gtk4::FlowBox,
         refresh_button: gtk4::Button,
+        browse: BrowseButtons,
         more_button: gtk4::Button,
         back_button: gtk4::Button,
     ) {
@@ -286,6 +439,22 @@ impl VisionPage {
         let for_refresh = self.clone();
         refresh_button.connect_clicked(move |_| {
             for_refresh.request(VisionRequest::Refresh);
+        });
+        // 浏览模式按钮（重复点击=幂等重取）。
+        let for_albums = self.clone();
+        let albums_button = browse.albums_button.clone();
+        albums_button.connect_clicked(move |_| {
+            for_albums.request(VisionRequest::BrowseAlbums);
+        });
+        let for_categories = self.clone();
+        let categories_button = browse.categories_button.clone();
+        categories_button.connect_clicked(move |_| {
+            for_categories.request(VisionRequest::BrowseCategories);
+        });
+        let for_clear = self.clone();
+        let filter_clear = browse.filter_clear.clone();
+        filter_clear.connect_clicked(move |_| {
+            for_clear.request(VisionRequest::ClearFilter);
         });
         // 磁贴点击：child-activated 带 flowbox child → 序号解析 id。
         let page_for_tile = self.clone();
@@ -295,6 +464,19 @@ impl VisionPage {
             let ids = tile_ids_for_tile.borrow();
             if let Some(id) = ids.get(index as usize) {
                 page_for_tile.request(VisionRequest::OpenPhoto { id: id.clone() });
+            }
+        });
+        // 浏览行点击：设筛选并回时间线模式（桥负责 تطبيق 筛选重取）。
+        let page_for_browse = self.clone();
+        let browse_ids_for_row = self.browse_ids.clone();
+        self.browse_list.connect_row_activated(move |_, row| {
+            let rows = browse_ids_for_row.borrow();
+            if let Some((kind, id, label)) = rows.get(row.index() as usize) {
+                page_for_browse.request(VisionRequest::SetFilter {
+                    kind: *kind,
+                    id: id.clone(),
+                    label: label.clone(),
+                });
             }
         });
         let page_for_more = self.clone();
@@ -326,6 +508,7 @@ impl VisionPage {
         match event {
             VisionEvent::PageLoaded { items, appended } => {
                 if !appended {
+                    self.show_timeline();
                     self.tile_ids.borrow_mut().clear();
                     self.items.borrow_mut().clear();
                     clear_flowbox(&self.grid);
@@ -357,6 +540,20 @@ impl VisionPage {
             VisionEvent::ThumbReady { id, path } => {
                 self.set_tile_image(&id, &path);
             }
+            VisionEvent::FilterApplied { kind, id, label } => {
+                *self.filter.borrow_mut() = Some((kind, id, label));
+                self.sync_filter_banner();
+            }
+            VisionEvent::FilterCleared => {
+                *self.filter.borrow_mut() = None;
+                self.sync_filter_banner();
+            }
+            VisionEvent::AlbumsLoaded { rows } => {
+                self.show_browse(ViewMode::Albums, rows);
+            }
+            VisionEvent::CategoriesLoaded { rows } => {
+                self.show_browse(ViewMode::Categories, rows);
+            }
             VisionEvent::DetailReady { detail } => {
                 self.viewer_detail.set_text(&detail_line(&detail));
             }
@@ -372,6 +569,73 @@ impl VisionPage {
             VisionEvent::Failed { request, message } => {
                 self.hint.set_text(&format!("{request}失败：{message}"));
             }
+        }
+    }
+
+    /// 浏览模式渲染（标题 + 行清单；重oading 前清空旧行）。
+    fn show_browse(&self, mode: ViewMode, rows: Vec<BrowseRow>) {
+        self.mode.set(mode);
+        self.grid.set_visible(false);
+        self.more_button.set_visible(false);
+        self.browse_list.set_visible(true);
+        self.browse_title.set_visible(true);
+        self.browse_title.set_text(match mode {
+            ViewMode::Albums => "相册（点击按相册筛选）",
+            ViewMode::Categories => "分类（点击按分类筛选）",
+            ViewMode::Timeline => "",
+        });
+        clear_listbox(&self.browse_list);
+        self.browse_ids.borrow_mut().clear();
+        if rows.is_empty() {
+            self.browse_title.set_text(&browse_empty_text(mode));
+            return;
+        }
+        for row in &rows {
+            let item = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+            item.set_margin_start(8);
+            item.set_margin_end(8);
+            item.set_margin_top(4);
+            item.set_margin_bottom(4);
+            let label = gtk4::Label::new(Some(&match mode {
+                ViewMode::Categories => category_line(row),
+                _ => album_line(row),
+            }));
+            label.set_halign(gtk4::Align::Start);
+            label.set_hexpand(true);
+            label.add_css_class("hermitix-body");
+            item.append(&label);
+            let list_row = gtk4::ListBoxRow::new();
+            list_row.set_selectable(false);
+            list_row.set_child(Some(&item));
+            self.browse_list.append(&list_row);
+            let kind = match mode {
+                ViewMode::Categories => FilterKind::Category,
+                _ => FilterKind::Album,
+            };
+            self.browse_ids
+                .borrow_mut()
+                .push((kind, row.id.clone(), row.name.clone()));
+        }
+    }
+
+    /// 回时间线模式（筛选应用/清除/刷新后；横幅与清除由 filter 状态驱动）。
+    fn show_timeline(&self) {
+        self.mode.set(ViewMode::Timeline);
+        self.grid.set_visible(true);
+        self.more_button.set_visible(true);
+        self.browse_list.set_visible(false);
+        self.browse_title.set_visible(false);
+    }
+
+    /// 筛选横幅刷新（None=隐藏）。
+    fn sync_filter_banner(&self) {
+        let filter = self.filter.borrow();
+        match filter_banner(filter.as_ref().map(|(_, _, label)| label.as_str())) {
+            Some(text) => {
+                self.filter_label.set_text(&text);
+                self.filter_banner.set_visible(true);
+            }
+            None => self.filter_banner.set_visible(false),
         }
     }
 
@@ -437,6 +701,71 @@ impl VisionPage {
         });
     }
 
+    /// 冒烟注入：相册清单。
+    pub fn inject_albums(&self, rows: Vec<BrowseRow>) {
+        self.apply_event(VisionEvent::AlbumsLoaded { rows });
+    }
+
+    /// 冒烟注入：分类清单。
+    pub fn inject_categories(&self, rows: Vec<BrowseRow>) {
+        self.apply_event(VisionEvent::CategoriesLoaded { rows });
+    }
+
+    /// 冒烟注入：筛选已应用（横幅确认态）。
+    pub fn inject_filter_applied(&self, kind: FilterKind, id: &str, label: &str) {
+        self.apply_event(VisionEvent::FilterApplied {
+            kind,
+            id: id.to_string(),
+            label: label.to_string(),
+        });
+    }
+
+    /// 冒烟注入：筛选已清除。
+    pub fn inject_filter_cleared(&self) {
+        self.apply_event(VisionEvent::FilterCleared);
+    }
+
+    /// 冒烟驱动：浏览行点击（第 index 行=设筛选请求）。
+    pub fn activate_browse_row(&self, index: usize) {
+        let rows = self.browse_ids.borrow();
+        if let Some((kind, id, label)) = rows.get(index) {
+            self.request(VisionRequest::SetFilter {
+                kind: *kind,
+                id: id.clone(),
+                label: label.clone(),
+            });
+        }
+    }
+
+    /// 冒烟驱动：模式按钮（相册/分类）。
+    pub fn activate_albums(&self) {
+        self.albums_button.emit_clicked();
+    }
+
+    pub fn activate_categories(&self) {
+        self.categories_button.emit_clicked();
+    }
+
+    pub fn current_mode(&self) -> ViewMode {
+        self.mode.get()
+    }
+
+    pub fn browse_row_count(&self) -> usize {
+        count_listbox_children(&self.browse_list)
+    }
+
+    pub fn browse_title_text(&self) -> String {
+        self.browse_title.text().to_string()
+    }
+
+    pub fn filter_visible(&self) -> bool {
+        self.filter_banner.is_visible()
+    }
+
+    pub fn filter_text(&self) -> String {
+        self.filter_label.text().to_string()
+    }
+
     /// 冒烟注入：失败回传。
     pub fn inject_failed(&self, request: &str, message: &str) {
         self.apply_event(VisionEvent::Failed {
@@ -491,6 +820,27 @@ impl VisionPage {
 /// 单页 limit 默认（契约默认 60；与域 timeline::DEFAULT_LIMIT 同值不同源——
 /// UI 只做短批终止判据，值单一事实源在域侧）。
 pub const DEFAULT_PAGE_LIMIT: usize = 60;
+
+/// ListBox 清空（边遍历边摘除）。
+fn clear_listbox(list: &gtk4::ListBox) {
+    let mut child = list.first_child();
+    while let Some(widget) = child {
+        let next = widget.next_sibling();
+        list.remove(&widget);
+        child = next;
+    }
+}
+
+/// ListBox 子件计数。
+fn count_listbox_children(list: &gtk4::ListBox) -> usize {
+    let mut count = 0usize;
+    let mut child = list.first_child();
+    while let Some(widget) = child {
+        count += 1;
+        child = widget.next_sibling();
+    }
+    count
+}
 
 /// FlowBox 子件清空（边遍历边摘除；无 remove_all）。
 fn clear_flowbox(grid: &gtk4::FlowBox) {
@@ -577,6 +927,37 @@ mod tests {
             Some("p1.img"),
             "点号格式归一提空后回落 img（id 穿越判据在名称函数内已独立生效）"
         );
+    }
+
+    fn brow(id: &str, name: &str, count: Option<i64>) -> BrowseRow {
+        BrowseRow {
+            id: id.to_string(),
+            name: name.to_string(),
+            count,
+        }
+    }
+
+    #[test]
+    fn browse_lines_report_count_or_missing() {
+        assert_eq!(album_line(&brow("a1", "旅行", Some(12))), "旅行 · 12 张");
+        assert_eq!(album_line(&brow("a1", "旅行", None)), "旅行 · 计数未同步");
+        assert_eq!(category_line(&brow("c1", "风景", Some(3))), "风景 · 3 张");
+    }
+
+    #[test]
+    fn filter_banner_hidden_without_filter() {
+        assert_eq!(filter_banner(None), None);
+        assert_eq!(
+            filter_banner(Some("旅行")),
+            Some("筛选：旅行（点右侧清除恢复全量）".to_string())
+        );
+    }
+
+    #[test]
+    fn browse_empty_text_names_the_mode() {
+        assert!(browse_empty_text(ViewMode::Albums).contains("暂无相册"));
+        assert!(browse_empty_text(ViewMode::Categories).contains("暂无分类"));
+        assert_eq!(browse_empty_text(ViewMode::Timeline), empty_text());
     }
 
     #[test]
