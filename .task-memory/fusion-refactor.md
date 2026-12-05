@@ -1017,3 +1017,8 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **修复 2（代码回归）**：crates/hermitix-net/tests/s15_contract_gate.rs 的 docs 路径硬编码仍指旧树（docs/交付方案/领域细分）→ repo_root 探测与 domain_paths 双处订正为 docs/需求文档/领域细分；另全代码树 23 文件 29 处 stale 文档路径注释锚点同步改写（含 CHANGELOG 历史行除外）。
 - **结果**：fmt-check/s15-gate/full test 三项复跑全绿（RETRY3_EXIT_SUM=0）——叠加此前 doctor/clippy/conflicts/skip-gated 全绿，Rust 六门禁整链恢复；this also validates the 目录重构未在代码侧留下功能性断链（仅路径注释层，已清）。
 - **教训**：docs 目录重构批当时只复跑了文档/原型五门禁、未跑 Rust 六门禁（彼时恰因缓存问题跑不动）——跨线重构（docs 路径被代码引用时）必须双线门禁都跑；本轮补齐该环。
+
+## 代码回归修复笔的 amend 登记（2026-12-06 00:05，HEAD=f6777a9）
+
+- review.rs numstat 1219/1219=行尾翻面信号（工作树原为 CRLF，早前会话 round-trip 带入未入库）——提交前 numstat 逐文件核对纪律第 5 次抓到；归一 LF 后 amend（未 push 安全窗口内），diff 回 1/1。
+- 终态：HEAD=f6777a9（25 文件 +53/-32），已推 gitee（05e1d81..f6777a9），与 gitee/main 0/0，工作树干净；Rust 六门禁整链恢复（doctor/fmt/clippy/test/conflicts/skip-gated 全绿）；.tmp 中间日志已清。
