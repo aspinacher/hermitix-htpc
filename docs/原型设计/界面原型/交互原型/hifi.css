@@ -1432,3 +1432,15 @@ table { border-collapse: collapse; width: 100%; }
 @container app (max-width: 720px) {
   .col-sm-6 { grid-column: span 6; }
 }
+
+/* ---- 侧栏域切换（M7 原型改造：固定区 + 可折叠域分组；05 卷「已启用域+首页+最近+设置」） ---- */
+.nav-group-head { justify-content: flex-start; }
+.nav-group-head .nav-group-label { flex: 1; text-align: left; }
+.nav-group-head .nav-group-chev { display: inline-flex; transition: transform var(--dur-1); opacity: .7; }
+.nav-group.is-collapsed > .nav-group-head .nav-group-chev { transform: rotate(-90deg); }
+.nav-sub { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 6px; }
+.nav-group.is-collapsed > .nav-sub { display: none; }
+.nav-sub-item { height: 32px; padding-left: 34px; font-size: var(--fs-xs); color: var(--text-3); }
+.nav-sub-item:hover { color: var(--text-1); }
+.nav-sub-item.is-active { color: var(--brand-600); }
+.nav-sub-item.is-active::before { left: -13px; height: 14px; }

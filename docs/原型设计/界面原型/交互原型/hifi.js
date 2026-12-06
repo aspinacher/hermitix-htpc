@@ -152,19 +152,130 @@
     if (!pageInd) return;
     pageInd.textContent = (page.getAttribute("data-pid") || "") + " · " + (page.getAttribute("data-title") || "");
   }
+  /* --------------------------------------------- 5.5 侧栏：域切换（按 05 卷「已启用域 + 首页 + 最近 + 设置」） */
+  var Sidebar = (function () {
+    var NAV = [
+      { kind: "fixed", items: [
+        { id: "p2", icon: "home", label: "跨域首页" },
+        { id: "p14", icon: "clock", label: "最近" },
+        { id: "p4", icon: "settings", label: "设置" }
+      ] },
+      { kind: "group", key: "media", label: "媒体", icon: "grid", landing: "p6", items: [
+        { id: "p6", label: "媒体库" }, { id: "p7", label: "媒体详情" }, { id: "p8", label: "播放器" },
+        { id: "p13", label: "转码任务" }, { id: "p15", label: "离线下载" }
+      ] },
+      { kind: "group", key: "vision", label: "图片", icon: "image", landing: "p9", items: [
+        { id: "p9", label: "图片时间线" }, { id: "p10", label: "图片查看器" }, { id: "p16", label: "幻灯片放映" },
+        { id: "p17", label: "图库相册" }, { id: "p18", label: "分类管理" }, { id: "p19", label: "回收站" },
+        { id: "p20", label: "上传队列" }
+      ] },
+      { kind: "group", key: "music", label: "音乐", icon: "headphones", landing: "p11", items: [
+        { id: "p11", label: "音乐播放器" }, { id: "p23", label: "曲库" }, { id: "p24", label: "歌单" }
+      ] },
+      { kind: "group", key: "book", label: "书籍", icon: "bookmark", landing: "p12", items: [
+        { id: "p12", label: "阅读器" }, { id: "p25", label: "书库" }, { id: "p26", label: "朗读" }
+      ] },
+      { kind: "group", key: "game", label: "游戏", icon: "box", landing: "p27", items: [
+        { id: "p27", label: "游戏库首页" }, { id: "p28", label: "游戏库" }, { id: "p29", label: "游戏详情" },
+        { id: "p30", label: "启动与运行" }, { id: "p31", label: "模拟器管理" }, { id: "p32", label: "Steam 集成" },
+        { id: "p33", label: "来源管理" }, { id: "p34", label: "冲突中心" }, { id: "p35", label: "云同步" },
+        { id: "p36", label: "统计" }, { id: "p37", label: "目录中心" }, { id: "p38", label: "管理后台" },
+        { id: "p39", label: "截图与录制" }
+      ] },
+      { kind: "group", key: "system", label: "系统", icon: "sliders", items: [
+        { id: "p3", label: "全局搜索" }, { id: "p1", label: "登录配对" }, { id: "p5", label: "家长 PIN 验证" },
+        { id: "p21", label: "通知中心" }, { id: "p22", label: "关于与更新" }
+      ] },
+      { kind: "group", key: "proto", label: "原型导览", icon: "sparkles", items: [
+        { id: "p0", label: "流程总览（原型专用）" }
+      ] }
+    ];
+    function icon(name) { return '<span data-icon="' + name + '"></span>'; }
+    function build() {
+      return NAV.map(function (block) {
+        if (block.kind === "fixed") {
+          return block.items.map(function (it) {
+            return '<button class="nav-item" data-goto="' + it.id + '">' + icon(it.icon) + it.label + "</button>";
+          }).join("");
+        }
+        var head = '<button class="nav-item nav-group-head" data-nav-group="' + block.key + '"' +
+          (block.landing ? ' data-goto="' + block.landing + '"' : "") + ">" + icon(block.icon) +
+          '<span class="nav-group-label">' + block.label + "</span>" +
+          '<span class="nav-group-chev" data-icon="chevron-down"></span></button>';
+        var sub = block.items.map(function (it) {
+          return '<button class="nav-item nav-sub-item" data-goto="' + it.id + '">' + it.label + "</button>";
+        }).join("");
+        return '<div class="nav-group" data-group="' + block.key + '">' + head +
+          '<div class="nav-sub">' + sub + "</div></div>";
+      }).join("");
+    }
+    function groups() { return $$("[data-sidebar] .nav-group"); }
+    function sync(pageId) {
+      // 固定项与子项激活态
+      $$("[data-sidebar] .nav-item").forEach(function (el) {
+        var target = el.getAttribute("data-goto") === pageId && !el.hasAttribute("data-nav-group");
+        el.classList.toggle("is-active", target);
+      });
+      // 所在域展开、其余域折叠（域切换=单域上下文）
+      var currentKey = null;
+      NAV.forEach(function (block) {
+        if (block.kind !== "group") return;
+        var hit = block.items.some(function (it) { return it.id === pageId; }) || block.landing === pageId;
+        if (hit) currentKey = block.key;
+      });
+      groups().forEach(function (g) {
+        var open = g.getAttribute("data-group") === currentKey;
+        if (open) g.classList.remove("is-collapsed");
+        else g.classList.add("is-collapsed");
+      });
+      // 系统/原型组：所在页即展开（不自动折叠别的，因无 landing）
+      if (currentKey === "system" || currentKey === "proto") {
+        groups().forEach(function (g) {
+          if (g.getAttribute("data-group") === currentKey) g.classList.remove("is-collapsed");
+        });
+      }
+    }
+    function mount() {
+      $$("[data-sidebar]").forEach(function (aside) {
+        var logo = aside.querySelector(".side-logo");
+        aside.innerHTML = "";
+        if (logo) aside.appendChild(logo);
+        aside.insertAdjacentHTML("beforeend", build());
+      });
+      var active = $(".page.is-active");
+      sync(active ? active.id : "p2");
+    }
+    DOC.addEventListener("click", function (e) {
+      var head = e.target.closest("[data-nav-group]");
+      if (!head) return;
+      var group = head.closest(".nav-group");
+      if (!group) return;
+      // 有 landing 的域头=「切域」：goto 已触发 sync（展开本域、折叠他域），此处不重复 toggle。
+      if (head.hasAttribute("data-goto")) return;
+      // 无 landing 组（系统/原型）：手动展收。
+      var wasCollapsed = group.classList.contains("is-collapsed");
+      group.classList.toggle("is-collapsed", !wasCollapsed);
+    });
+    return { mount: mount, sync: sync };
+  })();
   function goto(id, noPush) {
     var next = pageById(id);
     if (!next) return;
     var cur = $(".page.is-active");
-    if (cur && cur === next) return;
+    if (cur && cur === next) {
+      Sidebar.sync(next.id);
+      return;
+    }
+    Sidebar.sync(id);
     if (cur && !noPush) navStack.push(cur.id);
     $$(".page.is-active").forEach(function (p) { p.classList.remove("is-active"); });
     next.classList.add("is-active");
     next.scrollTop = 0;
     setIndicator(next);
-    $$(".page").forEach(function (p) {
+    $(".page").forEach(function (p) {
       if (p.classList.contains("is-active")) activateIn(p);
     });
+    Sidebar.sync(next.id);
   }
   DOC.addEventListener("click", function (e) {
     var t = e.target.closest("[data-goto]");
@@ -619,6 +730,7 @@
   /* ------------------------------------------------------ 启动 */
   function boot() {
     injectIcons(DOC);
+    Sidebar.mount();
     initTabs();
     initSeg();
     var first = $(".page.is-active") || $(".page");

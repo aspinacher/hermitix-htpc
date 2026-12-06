@@ -1162,3 +1162,11 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 
 - UI：三请求+BatchDone+多选钮+批量条+多选态机（toggle/✓ 前缀/计数/清选择）+两步确认删；app 桥三分支直调域 batch_*。域 BatchSummary 含 per-item outcomes（failed 如实留待 UI 后续细化）。
 - 判据：Rust 六门禁全绿（test 1051 passed 0 failed）+五门禁全绿；batch_cancel_button 字段漏补即修；clippy needless_borrow 抓获。
+
+## 原型侧栏域切换改造（2026-12-06，响应用户实机指令）
+
+- 用户指令：侧栏不应平铺全部 39 页，应可切换当前所在域。依据 05 卷「侧栏域入口=已启用域+首页+最近+设置」重设计。
+- 落盘三文件：index.html（40 个页面侧栏统一替换为 data-sidebar 占位，JS 单点渲染；资源加 ?v= 缓存击破）、hifi.js（新增 Sidebar 模块=NAV 模型+渲染+mount+sync+组头委托；goto 入口/early-return/尾部三路 sync）、hifi.css（域分组样式）。
+- 结构：固定区（跨域首页/最近/设置）+ 六个可折叠域组（媒体/图片/音乐/书籍/游戏/系统）+ 原型导览组。点域头=切域（goto 落地页+本域展开他域折叠）；系统/原型组无落地页=手动展收；子项点击保持域内导航+激活态。
+- 验证（浏览器实测）：初始折叠单列；点「图片」→active=p9 且 vision 展开 display:flex、他域全折叠；点子项 p8→媒体域保持展开且「播放器」激活；系统组两次点击展/收正常。截图 .tmp/proto-domain-nav.png。
+- 排障记录（写入 .task-memory）：① `$()` vs `$$()` 误用导致 mount 静默失败（单元素无 forEach）；② goto early return（cur===next）跳过 sync 导致重复点域头不展开——sync 前移至 goto 入口；③ 资源缓存导致旧 JS 静默续命——?v= 击破；④ 调试 marker 全清。
