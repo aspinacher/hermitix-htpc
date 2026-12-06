@@ -1178,3 +1178,14 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 新结构：固定区（跨域首页/最近/设置）+『切换域』按钮（弹出五域面板：媒体/图片/音乐/書籍/游戏）+当前域唯一展开组（带头『当前』标记）+原型导览。非当前域不在侧栏常驻。
 - 浏览器实测：①初始（封面）无域组、固定区+切换器在；②点切换域→面板列出五域；③选图片→侧栏仅 vision 组（7 子项+当前标记），active=p9；④域内点子项 p17→组不变；⑤切媒体→vision 组被替换为 media 组（5 子项），active=p6。截图 .tmp/proto-single-domain.png。
 - 排障：模块替换的模板字符串被 harness 解析器咬断（Expected ] got =）→ 改为先写 .tmp/sidebar_module.js 再读入替换（同型第四次，纪律：含特殊符号的长代码块先落盘再装配）。
+
+## 原型侧栏 chip 化 + 域缺口红线（2026-12-06，响应用户两次反馈）
+
+- 反馈一：切换域要点两次（开面板再选域）很别扭、且「切换域」名字奇怪。改造：侧栏 chip 行（媒体/图片/音乐/书籍/游戏五 chip 横排，图标+名称），点 chip 一步直达该域（goto 落地页+当前组替换+chip 高亮），无任何二级面板与中介词。
+- 反馈二：域数量不对、有遗漏。盘点结论（实码+文档双证）：项目七域=media/vision/music/book/lobby(游戏)/office(办公)/learn(学习)（workspace 成员+app features full 七域+05/06 卷「full 七域」）；原型 40 页只覆盖五域，**办公域与学习域零页面**——这是原型的真实内容缺口（非导航 bug）。代码线七域均早已交付（learn 壳层页+桥接线已实证）。
+- 落盘：index.html bump o / hifi.js（build 改 chip 行+slot 容器；sync 改 chip 高亮+slot 填充；删 switcher 面板与其 click 委托）/ hifi.css（chip 行与当前态，删旧 panel 样式）。
+- 实测：点音乐 chip→active=p11、唯一 music 组 3 子项、chip 高亮；再点图片 chip→组整体替换为 vision 7 子项。截图 proto-chip2.png。
+- 排障：$$ 在长字符串里第四次被吞成 $（mount/sync 两处静默失效：只处理第一个 aside=cover 页无 slot→组全不渲染）——修法：按行号改+终检全 forEach 口。教训并入工具坑：凡含 $$ 的代码块落盘后必须全文 grep 复核。
+
+### 待办（需用户决策）：办公/学习两域原型补页
+- 选项：①按 huashu-design 三方向初稿补两域页面（工作量大，B6/B7 域页面从零设计）；②先只补侧栏 chip（办公/学习两个 chip 指向「域页面待建设」占位页，承认缺口不假装有）；③维持五域 chip，在卡片标注「full 渠道另含办公/学习域，原型页待补」。

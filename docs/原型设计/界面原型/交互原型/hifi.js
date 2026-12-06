@@ -209,23 +209,27 @@
         return '<button class="nav-item" data-goto="' + it.id + '">' + icon(it.icon) + it.label + "</button>";
       }).join("");
       html += '<div class="menu-divider"></div>';
-      html += '<button class="nav-item nav-switcher" data-domain-switch="1">' + icon("menu") +
-        '<span class="nav-group-label">切换域</span></button>';
-      html += '<div class="domain-switch-panel" data-domain-panel></div>';
+      /* 域 chip 行：五个域一字排开，点哪个切哪个（一步；当前域高亮）。
+         侧栏仍只呈现当前一个域（chip 行下方仅当前域组）——05 卷 NavRail Tab 语义。 */
+      html += '<div class="domain-chip-row">';
+      NAV.forEach(function (b) {
+        if (b.kind !== "group") return;
+        html += '<button class="domain-chip" data-domain="' + b.key + '" data-goto="' + b.landing + '">' +
+          icon(b.icon) + '<span>' + b.label + "</span></button>";
+      });
+      html += "</div>";
+      html += '<div class="nav-domain-slot"></div>';
       html += '<div class="menu-divider"></div>';
       html += '<button class="nav-item" data-goto="p0">' + icon("sparkles") + "原型导览</button>";
       return html;
-    }
-    function switcherPanel() {
-      return NAV.filter(function (b) { return b.kind === "group"; }).map(function (b) {
-        return '<button class="nav-item nav-domain-item" data-goto="' + b.landing + '" data-domain="' + b.key + '">' +
-          icon(b.icon) + b.label + "</button>";
-      }).join("");
     }
     function sync(pageId) {
       var currentKey = PAGE_GROUP[pageId] || null;
       $$("[data-sidebar] .nav-item").forEach(function (el) {
         el.classList.toggle("is-active", el.getAttribute("data-goto") === pageId);
+      });
+      $$("[data-sidebar] .domain-chip").forEach(function (el) {
+        el.classList.toggle("is-current", el.getAttribute("data-domain") === currentKey);
       });
       $$("[data-sidebar]").forEach(function (aside) {
         var old = aside.querySelector(".nav-group");
@@ -234,23 +238,15 @@
       if (currentKey) {
         var b = groupOf(currentKey);
         $$("[data-sidebar]").forEach(function (aside) {
-          var anchorEl = aside.querySelector(".nav-switcher");
-          if (!anchorEl || aside.querySelector(".nav-group")) return;
-          var wrap = document.createElement("div");
-          wrap.innerHTML = groupHtml(b);
-          var group = wrap.firstChild;
-          aside.insertBefore(group, anchorEl);
+          var slot = aside.querySelector(".nav-domain-slot");
+          if (slot) slot.innerHTML = groupHtml(b);
         });
       }
-      $$("[data-sidebar] [data-domain-panel]").forEach(function (p) {
-        p.classList.remove("is-open");
-        p.innerHTML = "";
-      });
-      $$("[data-sidebar] .nav-switcher").forEach(function (el) { el.classList.remove("is-open"); });
       $$("[data-sidebar] .nav-item").forEach(function (el) {
         el.classList.toggle("is-active", el.getAttribute("data-goto") === pageId);
       });
     }
+
     function mount() {
       $$("[data-sidebar]").forEach(function (aside) {
         var logo = aside.querySelector(".side-logo");
@@ -261,22 +257,6 @@
       var active = $(".page.is-active");
       sync(active ? active.id : "p2");
     }
-    DOC.addEventListener("click", function (e) {
-      var sw = e.target.closest("[data-domain-switch]");
-      if (sw) {
-        var panel = sw.closest("[data-sidebar]").querySelector("[data-domain-panel]");
-        var open = panel.classList.toggle("is-open");
-        if (open && !panel.innerHTML) panel.innerHTML = switcherPanel();
-        sw.classList.toggle("is-open", open);
-        return;
-      }
-      var item = e.target.closest("[data-domain]");
-      if (item) {
-        var p = item.closest("[data-domain-panel]");
-        if (p) { p.classList.remove("is-open"); p.innerHTML = ""; }
-        return;
-      }
-    });
     return { mount: mount, sync: sync };
   })();
   function goto(id, noPush) {
