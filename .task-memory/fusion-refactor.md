@@ -1217,3 +1217,10 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 重做（治本）：Sidebar.syncTopbar 统一重建每页 topbar 尾部——spacer 后统一顺序 = [原页自带按钮原位保留] + [域切换器] + [全局三件（搜索/通知/账号，缺则补、有不重]；ensureGlobalActions 幂等补齐；52 页全量一致。
 - 落盘：index.html bump s（css/js 同时、引用值 read-back 复核）/ hifi.js Sidebar 模块 v3（syncTopbar+ensureGlobalActions+点击委托）。
 - 实测：52/52 页 wrap+搜索+铃铛+人像全在；P6 子节点 menu/title/spacer/wrap/search/bell/user 七件完整；切游戏域后 wrap 位置不变、页面按钮+全局三件全保留。文档五门禁全绿。截图 proto-all-btns.png。
+
+## 封面进入 CTA + 门禁整改（2026-12-06，承「继续」）
+
+- 体检先行：proto_layout 全量跑一遍确认标题口径（data-title 与 topbar-title 一致 PASS，h1 内容标题允许 12 页提示）。
+- 封面加进入 CTA：「进入跨域首页」（主按钮）+「看原型导览」（次按钮）+ 一行操作提示（告知右上角域名切换）——降低首次进入成本。
+- 排障：初版用了 CSS 不存在的 btn-brand 类 → proto_check 抓「UNDEF classes」即改（门禁价值兑现）；插入用行号法一次到位（anchor 串匹配失败后换行级）。
+- 判据：五门禁全绿；浏览器实测 CTA 渲染正常、53 页完整。附带重启预览守护（服务又停一次，自愈脚本照常拉起）。
