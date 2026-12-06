@@ -37,7 +37,7 @@ use hermitix_vision::albums as vision_albums;
 use hermitix_vision::categories as vision_categories;
 use hermitix_vision::client::VisionClient;
 use hermitix_vision::db;
-use hermitix_vision::{timeline, trash, upload, viewer, SqlitePool};
+use hermitix_vision::{slideshow as vision_slideshow, timeline, trash, upload, viewer, SqlitePool};
 
 /// 回收站单页 limit（本地镜像读；保留期 30 天窗口有界，200 覆盖常规存量）。
 const TRASH_PAGE_LIMIT: i64 = 200;
@@ -68,6 +68,12 @@ struct BridgeShared {
     inflight: Mutex<HashSet<String>>,
     /// 当前筛选（None=全量；有筛选=时间线走服务端直读，见 page_events 口径）。
     filter: Mutex<Option<VisionFilter>>,
+    /// M7-f 放映会话（Some=放映中；顺序/计时/循环全归域 SlideshowSession）。
+    slideshow: Mutex<Option<vision_slideshow::SlideshowSession>>,
+    /// 照片 id → 缩略图落盘路径（ThumbReady 同源登记；放映取图用）。
+    thumb_paths: Mutex<std::collections::HashMap<String, String>>,
+    /// 当前时间线照片 id 表（StartSlideshow 快照源；PageLoaded 同源维护）。
+    items: Mutex<Vec<String>>,
 }
 
 /// 时间线筛选态（相册=galleryId / 分类=categoryId；label 仅存活在 SetFilter
@@ -93,6 +99,9 @@ pub fn context(
         offset: Mutex::new(0),
         inflight: Mutex::new(HashSet::new()),
         filter: Mutex::new(None),
+        slideshow: Mutex::new(None),
+        thumb_paths: Mutex::new(std::collections::HashMap::new()),
+        items: Mutex::new(Vec::new()),
     });
     VisionPageContext {
         on_request: executor(Arc::clone(&shared), store),
@@ -150,6 +159,11 @@ fn request_label(request: &VisionRequest) -> &'static str {
         VisionRequest::MarkPhotoCategory { .. } => "打标",
         VisionRequest::UnmarkPhotoCategory { .. } => "去标",
         VisionRequest::AddPhotoTags { .. } => "打标签",
+        VisionRequest::StartSlideshow => "开始放映",
+        VisionRequest::SlideshowToggle => "放映切换",
+        VisionRequest::SlideshowStep { .. } => "放映步进",
+        VisionRequest::SlideshowStop => "退出放映",
+        VisionRequest::SlideshowTick { .. } => "放映打点",
     }
 }
 
@@ -350,6 +364,105 @@ async fn handle_request(
                 Err(error) => vec![failed("打标签", &error.user_message())],
             }
         }
+        // —— M7-f 放映批（域 SlideshowSession 持有顺序/计时/循环；桥只活着转发 tick）——
+        VisionRequest::StartSlideshow => {
+            let photo_ids = {
+                let items = shared.items.lock().unwrap_or_else(|e| e.into_inner());
+                items.iter().cloned().collect::<Vec<_>>()
+            };
+            if photo_ids.is_empty() {
+                return vec![failed("开始放映", "当前时间线为空（先刷新）")];
+            }
+            let slides = match vision_slideshow::snapshot_slides(&pool, &photo_ids).await {
+                Ok(slides) => slides,
+                Err(error) => return vec![failed("开始放映", &error.user_message())],
+            };
+            let mut session = vision_slideshow::SlideshowSession::new(
+                slides,
+                vision_slideshow::SlideshowConfig::default().sanitize(),
+            );
+            if let Err(error) = session.play() {
+                return vec![failed("开始放映", &error.user_message())];
+            }
+            let events = vec![slideshow_state_event(shared, &session)];
+            *shared.slideshow.lock().unwrap_or_else(|e| e.into_inner()) = Some(session);
+            events
+        }
+        VisionRequest::SlideshowToggle => match shared
+            .slideshow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
+            Some(session) => match session.toggle() {
+                Ok(()) => vec![slideshow_state_event(shared, session)],
+                Err(error) => vec![failed("放映切换", &error.user_message())],
+            },
+            None => vec![failed("放映切换", "放映未开始")],
+        },
+        VisionRequest::SlideshowStep { forward } => match shared
+            .slideshow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+        {
+            Some(session) => {
+                if forward {
+                    session.next_slide();
+                } else {
+                    session.prev_slide();
+                }
+                vec![slideshow_state_event(shared, session)]
+            }
+            None => vec![failed("放映步进", "放映未开始")],
+        },
+        VisionRequest::SlideshowStop => {
+            let mut guard = shared.slideshow.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(session) = guard.as_mut() {
+                session.stop();
+            }
+            *guard = None;
+            drop(guard);
+            vec![VisionEvent::SlideshowStopped]
+        }
+        VisionRequest::SlideshowTick { delta_ms } => {
+            let mut guard = shared.slideshow.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(session) = guard.as_mut() else {
+                return vec![];
+            };
+            session.tick(delta_ms);
+            vec![slideshow_state_event(shared, session)]
+        }
+    }
+}
+
+/// M7-f：会话态 → UI 事件（进度/标题/当前张 id 与缩略图路径；路径来自 thumb 缓存表）。
+fn slideshow_state_event(
+    shared: &BridgeShared,
+    session: &vision_slideshow::SlideshowSession,
+) -> VisionEvent {
+    let (photo_id, thumb_path) = session
+        .current()
+        .map(|slide| {
+            (
+                slide.photo_id.clone(),
+                shared
+                    .thumb_paths
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(&slide.photo_id)
+                    .cloned(),
+            )
+        })
+        .unwrap_or_else(|| (String::new(), None));
+    VisionEvent::SlideshowState {
+        playing: session.state() == vision_slideshow::SlideshowState::Playing,
+        index: session.index(),
+        total: session.total(),
+        caption: session.slide_caption().map(str::to_string),
+        progress: session.progress(),
+        photo_id,
+        thumb_path,
     }
 }
 
@@ -403,6 +516,7 @@ async fn page_events(
     };
     // offset 推进 = 本次实取行数（服务端无 total；短批时 UI 侧终止判据生效）。
     *shared.offset.lock().unwrap() = offset + items.len() as i64;
+    remember_items(shared, &items);
     let mut events = vec![VisionEvent::PageLoaded {
         items: items.clone(),
         appended,
@@ -440,10 +554,15 @@ async fn page_events(
             }
         };
         match wait_download(&engine, id).await {
-            Ok(()) => events.push(VisionEvent::ThumbReady {
-                id: photo_id,
-                path: dest.to_string_lossy().to_string(),
-            }),
+            Ok(()) => {
+                let path = dest.to_string_lossy().to_string();
+                shared
+                    .thumb_paths
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(photo_id.clone(), path.clone());
+                events.push(VisionEvent::ThumbReady { id: photo_id, path });
+            }
             Err(message) => events.push(failed("刷新", &message)),
         }
     }
@@ -571,6 +690,12 @@ fn brief_items(rows: &[db::photos::PhotoBrief]) -> Vec<PhotoItem> {
         .collect()
 }
 
+/// 照片 id 表登记（StartSlideshow 快照源；PageLoaded 同源维护）。
+fn remember_items(shared: &BridgeShared, items: &[PhotoItem]) {
+    *shared.items.lock().unwrap_or_else(|e| e.into_inner()) =
+        items.iter().map(|item| item.id.clone()).collect();
+}
+
 /// 筛选页服务端直读（fetch_page + project_page 缓存镜像 + DTO 投影；不读本地
 /// 无筛选能力的 list_timeline）。返回 (UI 行, 缩略图键) 平行表。
 async fn filtered_page(
@@ -666,6 +791,8 @@ async fn browse(
             }
         }
         ViewMode::Timeline | ViewMode::Trash => Vec::new(),
+        // 放映态无 browse 事件序列（面板常驻；兜底空序列）。
+        ViewMode::Slideshow => Vec::new(),
     }
 }
 

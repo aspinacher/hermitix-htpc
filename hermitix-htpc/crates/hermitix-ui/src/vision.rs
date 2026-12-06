@@ -120,6 +120,16 @@ pub enum VisionRequest {
     },
     /// 给查看器中的照片打标签（域 add_photo_tags；标签不存在即新建语义归域）。
     AddPhotoTags { photo_id: String, tags: Vec<String> },
+    /// 开始放映（桥用当前时间线 items 建域 SlideshowSession；空时间线=显式失败）。
+    StartSlideshow,
+    /// 播放/暂停切换（域 session.toggle；空会话=显式失败）。
+    SlideshowToggle,
+    /// 上一张/下一张（域 prev/next；循环语义归域）。
+    SlideshowStep { forward: bool },
+    /// 退出放映（域 stop；UI 回时间线）。
+    SlideshowStop,
+    /// 放映 tick（UI 500ms 打点；delta 归域计时，UI 不识放映语义）。
+    SlideshowTick { delta_ms: u64 },
 }
 
 /// 图片域事件（app 桥 → UI 回合）。
@@ -180,6 +190,19 @@ pub enum VisionEvent {
     },
     /// 照片打标签结果（tags=本次生效的标签名清单）。
     PhotoTagsChanged { photo_id: String, tags: Vec<String> },
+    /// 放映态（playing/index/total/caption/progress + 当前张 photo_id/缩略图路径；
+    /// UI 只渲染不识放映语义——顺序/计时/循环全归域会话）。
+    SlideshowState {
+        playing: bool,
+        index: usize,
+        total: usize,
+        caption: Option<String>,
+        progress: f32,
+        photo_id: String,
+        thumb_path: Option<String>,
+    },
+    /// 放映已退出（UI 回时间线态）。
+    SlideshowStopped,
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
 }
@@ -215,6 +238,8 @@ pub enum ViewMode {
     Categories,
     /// 回收站（本地镜像 + 还原/清理）。
     Trash,
+    /// 幻灯片放映（M7-f：全页叠加层态）。
+    Slideshow,
 }
 
 // ====== 纯函数（文案/文件名/翻页判据；单测覆盖） ======
@@ -267,6 +292,15 @@ fn current_category_filter(page: &VisionPage) -> Option<String> {
         .as_ref()
         .filter(|(kind, _, _)| *kind == FilterKind::Category)
         .map(|(_, id, _)| id.clone())
+}
+
+/// 放映标题行（第几张/共几张 + 解说兜底文本；无解说=纯计数）。
+pub fn slideshow_caption_line(index: usize, total: usize, caption: Option<String>) -> String {
+    let base = format!("第 {} / {} 张", index + 1, total);
+    match caption {
+        Some(text) if !text.trim().is_empty() => format!("{base} · {}", text.trim()),
+        _ => base,
+    }
 }
 
 /// 标签输入解析（顿号/逗号/分号/空白分隔；trim、去重、保序；上限 10 个）。
@@ -410,6 +444,8 @@ pub fn browse_empty_text(mode: ViewMode) -> String {
             "回收站为空（本地软删镜像；删除先经服务端确认销毁，D-VIS-01）".to_string()
         }
         ViewMode::Timeline => empty_text(),
+        // 放映态无浏览空态文案（面板常驻；兜底文案）。
+        ViewMode::Slideshow => "放映中".to_string(),
     }
 }
 
@@ -512,6 +548,17 @@ pub struct VisionPage {
     /// M7-b membership：查看器照片 ↔ 当前筛选相册（加入/移出）。
     pub(crate) add_to_album_button: gtk4::Button,
     pub(crate) remove_from_album_button: gtk4::Button,
+    /// M7-f 放映批：叠加层面板（图片/标题/进度条/五钮）+ tick 运行态。
+    pub(crate) slideshow_bar: gtk4::Box,
+    pub(crate) slideshow_image: gtk4::Picture,
+    pub(crate) slideshow_caption: gtk4::Label,
+    pub(crate) slideshow_progress: gtk4::ProgressBar,
+    pub(crate) slideshow_toggle_button: gtk4::Button,
+    pub(crate) slideshow_prev_button: gtk4::Button,
+    pub(crate) slideshow_next_button: gtk4::Button,
+    pub(crate) slideshow_stop_button: gtk4::Button,
+    pub(crate) slideshow_start_button: gtk4::Button,
+    pub(crate) slideshow_ticking: Rc<std::cell::Cell<bool>>,
     /// M7-e 标签批：标签输入 + 打标签钮（目标=查看器照片）。
     pub(crate) tag_name_entry: gtk4::Entry,
     pub(crate) add_tags_button: gtk4::Button,
@@ -627,6 +674,9 @@ impl VisionPage {
         tag_tools.append(&add_tags_button);
         slot.append(&tag_tools);
 
+        let slideshow_start_button = gtk4::Button::with_label("放映");
+        slideshow_start_button.add_css_class("hermitix-btn-ghost");
+        tools.append(&slideshow_start_button);
         let grid = gtk4::FlowBox::new();
         grid.set_max_children_per_line(4);
         grid.set_min_children_per_line(2);
@@ -691,6 +741,39 @@ impl VisionPage {
         viewer.append(&viewer_buttons);
         page.append(&viewer);
 
+        // —— M7-f 放映叠加层（默认隐藏；图片/标题/进度/五钮）——
+        let slideshow_bar = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
+        slideshow_bar.add_css_class("hermitix-reader-panel");
+        slideshow_bar.set_visible(false);
+        slideshow_bar.set_hexpand(true);
+        slideshow_bar.set_vexpand(true);
+        let slideshow_image = gtk4::Picture::new();
+        slideshow_image.set_hexpand(true);
+        slideshow_image.set_vexpand(true);
+        slideshow_image.set_can_shrink(true);
+        let slideshow_caption = gtk4::Label::new(None);
+        slideshow_caption.set_halign(gtk4::Align::Start);
+        slideshow_caption.add_css_class("hermitix-body");
+        let slideshow_progress = gtk4::ProgressBar::new();
+        let slideshow_buttons = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let slideshow_toggle_button = gtk4::Button::with_label("暂停");
+        slideshow_toggle_button.add_css_class("hermitix-btn");
+        let slideshow_prev_button = gtk4::Button::with_label("上一张");
+        slideshow_prev_button.add_css_class("hermitix-btn-ghost");
+        let slideshow_next_button = gtk4::Button::with_label("下一张");
+        slideshow_next_button.add_css_class("hermitix-btn-ghost");
+        let slideshow_stop_button = gtk4::Button::with_label("退出放映");
+        slideshow_stop_button.add_css_class("hermitix-btn-ghost");
+        slideshow_buttons.append(&slideshow_toggle_button);
+        slideshow_buttons.append(&slideshow_prev_button);
+        slideshow_buttons.append(&slideshow_next_button);
+        slideshow_buttons.append(&slideshow_stop_button);
+        slideshow_bar.append(&slideshow_image);
+        slideshow_bar.append(&slideshow_caption);
+        slideshow_bar.append(&slideshow_progress);
+        slideshow_bar.append(&slideshow_buttons);
+        page.append(&slideshow_bar);
+
         let page_handle = Self {
             page,
             grid: grid.clone(),
@@ -717,6 +800,16 @@ impl VisionPage {
             delete_album_button: delete_album_button.clone(),
             add_to_album_button: add_to_album_button.clone(),
             remove_from_album_button: remove_from_album_button.clone(),
+            slideshow_bar: slideshow_bar.clone(),
+            slideshow_image: slideshow_image.clone(),
+            slideshow_caption: slideshow_caption.clone(),
+            slideshow_progress: slideshow_progress.clone(),
+            slideshow_toggle_button: slideshow_toggle_button.clone(),
+            slideshow_prev_button: slideshow_prev_button.clone(),
+            slideshow_next_button: slideshow_next_button.clone(),
+            slideshow_stop_button: slideshow_stop_button.clone(),
+            slideshow_start_button: slideshow_start_button.clone(),
+            slideshow_ticking: Rc::new(std::cell::Cell::new(false)),
             tag_name_entry: tag_name_entry.clone(),
             add_tags_button: add_tags_button.clone(),
             category_name_entry: category_name_entry.clone(),
@@ -748,6 +841,7 @@ impl VisionPage {
         page_handle.wire_album_tools();
         page_handle.wire_category_tools();
         page_handle.wire_tag_tools();
+        page_handle.wire_slideshow();
         page_handle
     }
 
@@ -817,6 +911,55 @@ impl VisionPage {
                 }
             }
         });
+    }
+
+    /// M7-f 放映批接线（开始/切换/步进/退出 + 500ms tick；UI 不识放映语义）。
+    fn wire_slideshow(&self) {
+        let for_start = self.clone();
+        self.slideshow_start_button.connect_clicked(move |_| {
+            for_start.slideshow_ticking.set(true);
+            for_start.request(VisionRequest::StartSlideshow);
+        });
+        let for_toggle = self.clone();
+        self.slideshow_toggle_button.connect_clicked(move |_| {
+            for_toggle.request(VisionRequest::SlideshowToggle);
+        });
+        let for_prev = self.clone();
+        self.slideshow_prev_button.connect_clicked(move |_| {
+            for_prev.request(VisionRequest::SlideshowStep { forward: false });
+        });
+        let for_next = self.clone();
+        self.slideshow_next_button.connect_clicked(move |_| {
+            for_next.request(VisionRequest::SlideshowStep { forward: true });
+        });
+        let for_stop = self.clone();
+        self.slideshow_stop_button.connect_clicked(move |_| {
+            for_stop.slideshow_ticking.set(false);
+            for_stop.request(VisionRequest::SlideshowStop);
+        });
+        // tick：放映态且 ticking=Continue；否则一次性 Break（防僵尸计时器）。
+        let ticker = self.clone();
+        gtk4::glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+            if ticker.slideshow_ticking.get() {
+                ticker.request(VisionRequest::SlideshowTick { delta_ms: 500 });
+                gtk4::glib::ControlFlow::Continue
+            } else {
+                gtk4::glib::ControlFlow::Break
+            }
+        });
+    }
+
+    /// 放映叠加层显隐（显=盖网格；隐=回网格）。
+    fn show_slideshow(&self) {
+        self.mode.set(ViewMode::Slideshow);
+        self.slideshow_bar.set_visible(true);
+    }
+
+    fn hide_slideshow(&self) {
+        self.slideshow_bar.set_visible(false);
+        if self.mode.get() == ViewMode::Slideshow {
+            self.mode.set(ViewMode::Timeline);
+        }
     }
 
     /// M7-e 标签批接线（打标签；目标=查看器照片；空解析=不发起请求）。
@@ -1132,6 +1275,31 @@ impl VisionPage {
                 self.hint.set_text(&format!("{op}完成"));
                 self.request(VisionRequest::BrowseCategories);
             }
+            VisionEvent::SlideshowState {
+                playing,
+                index,
+                total,
+                caption,
+                progress,
+                photo_id: _,
+                thumb_path,
+            } => {
+                self.show_slideshow();
+                self.slideshow_toggle_button
+                    .set_label(if playing { "暂停" } else { "播放" });
+                self.slideshow_caption
+                    .set_text(&slideshow_caption_line(index, total, caption));
+                self.slideshow_progress.set_fraction(progress as f64);
+                // 当前张图片：桥给的缩略图路径（原图加载归查看器路径，v1 用缩略图）。
+                if let Some(path) = thumb_path.as_deref() {
+                    self.slideshow_image
+                        .set_filename(Some(std::path::Path::new(path)));
+                }
+            }
+            VisionEvent::SlideshowStopped => {
+                self.slideshow_ticking.set(false);
+                self.hide_slideshow();
+            }
             VisionEvent::PhotoTagsChanged { photo_id, tags } => {
                 let _ = photo_id;
                 self.hint
@@ -1283,6 +1451,7 @@ impl VisionPage {
             ViewMode::Albums => "相册（点击按相册筛选）",
             ViewMode::Categories => "分类（点击按分类筛选）",
             ViewMode::Timeline | ViewMode::Trash => "",
+            ViewMode::Slideshow => "",
         });
         clear_listbox(&self.browse_list);
         self.browse_ids.borrow_mut().clear();
@@ -1665,6 +1834,20 @@ mod tests {
         assert_eq!(
             membership_hint(Some("a1".to_string()), None),
             "请先打开一张照片（查看器）"
+        );
+    }
+
+    #[test]
+    fn slideshow_caption_line_covers_count_and_text() {
+        assert_eq!(
+            slideshow_caption_line(0, 5, None),
+            "第 1 / 5 张",
+            "无解说=纯计数"
+        );
+        assert_eq!(
+            slideshow_caption_line(2, 5, Some("  家人合影  ".to_string())),
+            "第 3 / 5 张 · 家人合影",
+            "有解说=拼接 trim 后文本"
         );
     }
 

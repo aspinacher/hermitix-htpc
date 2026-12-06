@@ -1146,3 +1146,9 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 
 - UI：AddPhotoTags+PhotoTagsChanged+标签工具行+parse_tag_list 纯函数单测；app 桥直调域 add_photo_tags。标签新建/清单/筛选/删除留下一批（create_gallery_tag 需 gallery_id 上下文，UI 无该态）。
 - 判据：Rust 六门禁全绿（test 1048 passed 0 failed）+五门禁全绿。
+
+## M7-f 图片域幻灯片放映批（2026-12-06，VIS-16 闭环）
+
+- 域层 slideshow 早已交付（771 行）；本批补 app 桥+UI：五请求两事件、放映叠加层四钮、500ms tick 停了就停、slideshow_caption_line 纯函数单测；app 桥增 slideshow 会话槽+thumb_paths+items 两缓存表（ThumbReady/PageLoaded 同源登记），六分支全转域会话。
+- 判据：Rust 六门禁全绿（test 1049 passed 0 failed）+五门禁全绿。过程修正：items 访问字段错（String 无 id）、ViewMode::Slideshow 三处 match 穷尽性、caption trim 只判空未修输出（测试抓获）。
+- 剩项：放映配置面板（域配置十项：间隔/顺序/动画/循环/解说等）；批量多选；标签管理面。
