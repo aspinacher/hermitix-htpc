@@ -1170,3 +1170,11 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 结构：固定区（跨域首页/最近/设置）+ 六个可折叠域组（媒体/图片/音乐/书籍/游戏/系统）+ 原型导览组。点域头=切域（goto 落地页+本域展开他域折叠）；系统/原型组无落地页=手动展收；子项点击保持域内导航+激活态。
 - 验证（浏览器实测）：初始折叠单列；点「图片」→active=p9 且 vision 展开 display:flex、他域全折叠；点子项 p8→媒体域保持展开且「播放器」激活；系统组两次点击展/收正常。截图 .tmp/proto-domain-nav.png。
 - 排障记录（写入 .task-memory）：① `$()` vs `$$()` 误用导致 mount 静默失败（单元素无 forEach）；② goto early return（cur===next）跳过 sync 导致重复点域头不展开——sync 前移至 goto 入口；③ 资源缓存导致旧 JS 静默续命——?v= 击破；④ 调试 marker 全清。
+
+## 原型侧栏单域上下文改造（2026-12-06，响应用户第二次指令）
+
+- 用户指令：页面交互时每个页面只应有一个域。依据 05 卷 §7.1 域切换机（Idle=当前域正常页面；Tab/Alt+n 切域）与行 282「NavRail/Sidebar=壳层域导航」：侧栏本质是当前域的导航，不是全页索引。
+- 落盘：index.html（资源 bump m）、hifi.js（Sidebar 模块重写：PAGE_GROUP 映射+单组渲染+切换器面板+当前标记；域头 data-nav-group 全套移除）、hifi.css（nav-switcher/domain-switch-panel/nav-domain-item/nav-domain-tag 样式）。
+- 新结构：固定区（跨域首页/最近/设置）+『切换域』按钮（弹出五域面板：媒体/图片/音乐/書籍/游戏）+当前域唯一展开组（带头『当前』标记）+原型导览。非当前域不在侧栏常驻。
+- 浏览器实测：①初始（封面）无域组、固定区+切换器在；②点切换域→面板列出五域；③选图片→侧栏仅 vision 组（7 子项+当前标记），active=p9；④域内点子项 p17→组不变；⑤切媒体→vision 组被替换为 media 组（5 子项），active=p6。截图 .tmp/proto-single-domain.png。
+- 排障：模块替换的模板字符串被 harness 解析器咬断（Expected ] got =）→ 改为先写 .tmp/sidebar_module.js 再读入替换（同型第四次，纪律：含特殊符号的长代码块先落盘再装配）。

@@ -153,6 +153,7 @@
     pageInd.textContent = (page.getAttribute("data-pid") || "") + " · " + (page.getAttribute("data-title") || "");
   }
   /* --------------------------------------------- 5.5 侧栏：域切换（按 05 卷「已启用域 + 首页 + 最近 + 设置」） */
+  /* --------------------------------------------- 5.5 侧栏：单域上下文（05 卷 NavRail=域导航） */
   var Sidebar = (function () {
     var NAV = [
       { kind: "fixed", items: [
@@ -181,59 +182,74 @@
         { id: "p33", label: "来源管理" }, { id: "p34", label: "冲突中心" }, { id: "p35", label: "云同步" },
         { id: "p36", label: "统计" }, { id: "p37", label: "目录中心" }, { id: "p38", label: "管理后台" },
         { id: "p39", label: "截图与录制" }
-      ] },
-      { kind: "group", key: "system", label: "系统", icon: "sliders", items: [
-        { id: "p3", label: "全局搜索" }, { id: "p1", label: "登录配对" }, { id: "p5", label: "家长 PIN 验证" },
-        { id: "p21", label: "通知中心" }, { id: "p22", label: "关于与更新" }
-      ] },
-      { kind: "group", key: "proto", label: "原型导览", icon: "sparkles", items: [
-        { id: "p0", label: "流程总览（原型专用）" }
       ] }
     ];
+    var PAGE_GROUP = {};
+    NAV.forEach(function (b) {
+      if (b.kind !== "group") return;
+      PAGE_GROUP[b.landing] = b.key;
+      b.items.forEach(function (it) { PAGE_GROUP[it.id] = b.key; });
+    });
     function icon(name) { return '<span data-icon="' + name + '"></span>'; }
-    function build() {
-      return NAV.map(function (block) {
-        if (block.kind === "fixed") {
-          return block.items.map(function (it) {
-            return '<button class="nav-item" data-goto="' + it.id + '">' + icon(it.icon) + it.label + "</button>";
-          }).join("");
-        }
-        var head = '<button class="nav-item nav-group-head" data-nav-group="' + block.key + '"' +
-          (block.landing ? ' data-goto="' + block.landing + '"' : "") + ">" + icon(block.icon) +
-          '<span class="nav-group-label">' + block.label + "</span>" +
-          '<span class="nav-group-chev" data-icon="chevron-down"></span></button>';
-        var sub = block.items.map(function (it) {
+    function groupOf(key) {
+      for (var i = 0; i < NAV.length; i++) if (NAV[i].key === key) return NAV[i];
+      return null;
+    }
+    function groupHtml(b) {
+      return '<div class="nav-group" data-group="' + b.key + '">' +
+        '<button class="nav-item nav-group-head is-current-domain" data-goto="' + b.landing + '">' + icon(b.icon) +
+        '<span class="nav-group-label">' + b.label + '</span>' +
+        '<span class="nav-domain-tag">当前</span></button>' +
+        '<div class="nav-sub">' + b.items.map(function (it) {
           return '<button class="nav-item nav-sub-item" data-goto="' + it.id + '">' + it.label + "</button>";
-        }).join("");
-        return '<div class="nav-group" data-group="' + block.key + '">' + head +
-          '<div class="nav-sub">' + sub + "</div></div>";
+        }).join("") + "</div></div>";
+    }
+    function build() {
+      var html = NAV[0].items.map(function (it) {
+        return '<button class="nav-item" data-goto="' + it.id + '">' + icon(it.icon) + it.label + "</button>";
+      }).join("");
+      html += '<div class="menu-divider"></div>';
+      html += '<button class="nav-item nav-switcher" data-domain-switch="1">' + icon("menu") +
+        '<span class="nav-group-label">切换域</span></button>';
+      html += '<div class="domain-switch-panel" data-domain-panel></div>';
+      html += '<div class="menu-divider"></div>';
+      html += '<button class="nav-item" data-goto="p0">' + icon("sparkles") + "原型导览</button>";
+      return html;
+    }
+    function switcherPanel() {
+      return NAV.filter(function (b) { return b.kind === "group"; }).map(function (b) {
+        return '<button class="nav-item nav-domain-item" data-goto="' + b.landing + '" data-domain="' + b.key + '">' +
+          icon(b.icon) + b.label + "</button>";
       }).join("");
     }
-    function groups() { return $$("[data-sidebar] .nav-group"); }
     function sync(pageId) {
-      // 固定项与子项激活态
+      var currentKey = PAGE_GROUP[pageId] || null;
       $$("[data-sidebar] .nav-item").forEach(function (el) {
-        var target = el.getAttribute("data-goto") === pageId && !el.hasAttribute("data-nav-group");
-        el.classList.toggle("is-active", target);
+        el.classList.toggle("is-active", el.getAttribute("data-goto") === pageId);
       });
-      // 所在域展开、其余域折叠（域切换=单域上下文）
-      var currentKey = null;
-      NAV.forEach(function (block) {
-        if (block.kind !== "group") return;
-        var hit = block.items.some(function (it) { return it.id === pageId; }) || block.landing === pageId;
-        if (hit) currentKey = block.key;
+      $$("[data-sidebar]").forEach(function (aside) {
+        var old = aside.querySelector(".nav-group");
+        if (old) old.remove();
       });
-      groups().forEach(function (g) {
-        var open = g.getAttribute("data-group") === currentKey;
-        if (open) g.classList.remove("is-collapsed");
-        else g.classList.add("is-collapsed");
-      });
-      // 系统/原型组：所在页即展开（不自动折叠别的，因无 landing）
-      if (currentKey === "system" || currentKey === "proto") {
-        groups().forEach(function (g) {
-          if (g.getAttribute("data-group") === currentKey) g.classList.remove("is-collapsed");
+      if (currentKey) {
+        var b = groupOf(currentKey);
+        $$("[data-sidebar]").forEach(function (aside) {
+          var anchorEl = aside.querySelector(".nav-switcher");
+          if (!anchorEl || aside.querySelector(".nav-group")) return;
+          var wrap = document.createElement("div");
+          wrap.innerHTML = groupHtml(b);
+          var group = wrap.firstChild;
+          aside.insertBefore(group, anchorEl);
         });
       }
+      $$("[data-sidebar] [data-domain-panel]").forEach(function (p) {
+        p.classList.remove("is-open");
+        p.innerHTML = "";
+      });
+      $$("[data-sidebar] .nav-switcher").forEach(function (el) { el.classList.remove("is-open"); });
+      $$("[data-sidebar] .nav-item").forEach(function (el) {
+        el.classList.toggle("is-active", el.getAttribute("data-goto") === pageId);
+      });
     }
     function mount() {
       $$("[data-sidebar]").forEach(function (aside) {
@@ -246,15 +262,20 @@
       sync(active ? active.id : "p2");
     }
     DOC.addEventListener("click", function (e) {
-      var head = e.target.closest("[data-nav-group]");
-      if (!head) return;
-      var group = head.closest(".nav-group");
-      if (!group) return;
-      // 有 landing 的域头=「切域」：goto 已触发 sync（展开本域、折叠他域），此处不重复 toggle。
-      if (head.hasAttribute("data-goto")) return;
-      // 无 landing 组（系统/原型）：手动展收。
-      var wasCollapsed = group.classList.contains("is-collapsed");
-      group.classList.toggle("is-collapsed", !wasCollapsed);
+      var sw = e.target.closest("[data-domain-switch]");
+      if (sw) {
+        var panel = sw.closest("[data-sidebar]").querySelector("[data-domain-panel]");
+        var open = panel.classList.toggle("is-open");
+        if (open && !panel.innerHTML) panel.innerHTML = switcherPanel();
+        sw.classList.toggle("is-open", open);
+        return;
+      }
+      var item = e.target.closest("[data-domain]");
+      if (item) {
+        var p = item.closest("[data-domain-panel]");
+        if (p) { p.classList.remove("is-open"); p.innerHTML = ""; }
+        return;
+      }
     });
     return { mount: mount, sync: sync };
   })();

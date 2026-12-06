@@ -1444,3 +1444,17 @@ table { border-collapse: collapse; width: 100%; }
 .nav-sub-item:hover { color: var(--text-1); }
 .nav-sub-item.is-active { color: var(--brand-600); }
 .nav-sub-item.is-active::before { left: -13px; height: 14px; }
+/* ---- 侧栏单域上下文（05 卷 NavRail=域导航；非当前域收进切换器面板） ---- */
+.nav-switcher { justify-content: flex-start; color: var(--text-2); }
+.nav-switcher.is-open { background: var(--surface-3); }
+.nav-switcher .nav-group-label { flex: 1; text-align: left; }
+.domain-switch-panel { display: none; flex-direction: column; gap: 2px; margin: 2px 0 6px; }
+.domain-switch-panel.is-open { display: flex; }
+.nav-domain-item { height: 34px; padding-left: 30px; font-size: var(--fs-sm); }
+.nav-domain-item:hover { background: var(--surface-3); color: var(--text-1); }
+.nav-group-head.is-current-domain .nav-group-label { font-weight: var(--fw-semibold); color: var(--text-1); }
+.nav-domain-tag {
+  font-size: 10px; line-height: 16px; padding: 0 6px; border-radius: var(--radius-sm, 4px);
+  background: var(--brand-50); color: var(--brand-600); margin-left: 6px;
+}
+[data-theme="brand"] .nav-domain-tag { background: var(--brand-50); }
