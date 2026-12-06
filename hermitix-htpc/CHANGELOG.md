@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
 - 用户文档卷二音乐节实现态注记（2026-12-06，随 M6-d/M6-e 更新）：歌单管理与播放传输已可用（播放后端=本机 mpv，无 mpv 如实验不可用禁假播放）、设备选择下次起播生效、歌词面板与迷你条为后续小批、D-MUS-03 重复入队与一次删全部如实告知——手册与实现态对齐。五门禁全绿。
+- 原型侧栏 chip 化+域缺口盘点（2026-12-06）：侧栏改五域 chip 一步切域（无二级面板）；盘点确认项目七域（办公/学习为原型缺页缺口，代码线已交付）。hifi.js/css 改，实测通过。
 - 原型侧栏单域上下文改造（2026-12-06，响应用户指令）：侧栏=当前域导航（05 卷 NavRail 口径）——固定区+切换域按钮（五域面板）+当前域唯一组（带当前标记）+原型导览；hifi.js 模块重写+hifi.css 切换器样式；另增 serve.py（no-store 预览服务器，根治浏览器缓存旧版）。浏览器实测五步通过。
 - 原型侧栏域切换改造（2026-12-06，响应用户实机指令）：39 页平铺侧栏改「固定区+六域可折叠组」（05 卷口径）；index.html 侧栏占位化+hifi.js Sidebar 模块+hifi.css 域分组样式；浏览器实测通过。
 - M7-h 图片域批量多选批（2026-12-06）：UI 增批量三请求加 BatchDone、多选钮加批量工具条、多选态 toggle（磁贴 ✓ 前缀）+两步确认批量删除；app 桥三分支直调域 batch_*（PhotoSelection DTO、BatchSummary.ok 透传、筛选相册取目标）。Rust 六门禁全绿（test 1051 passed 0 failed）加五门禁全绿。
