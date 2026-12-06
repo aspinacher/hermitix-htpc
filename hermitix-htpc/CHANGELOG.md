@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
 - 用户文档卷二音乐节实现态注记（2026-12-06，随 M6-d/M6-e 更新）：歌单管理与播放传输已可用（播放后端=本机 mpv，无 mpv 如实验不可用禁假播放）、设备选择下次起播生效、歌词面板与迷你条为后续小批、D-MUS-03 重复入队与一次删全部如实告知——手册与实现态对齐。五门禁全绿。
+- M7-g 放映配置面板批（2026-12-06）：UI 增 SlideshowConfig 请求加 SlideshowConfigSaved 回执、放映配置行（间隔/顺序 DropDown 加循环/解说 CheckButton，login.rs 同款范式）、变更即提交、interval_secs_at 纯函数单测；app 桥增配置槽加落槽分支（五项映射域枚举，sanitize 归域），StartSlideshow 从配置槽取。Rust 六门禁全绿（test 1050 passed 0 failed）加五门禁全绿。
 - M7-f 图片域幻灯片放映批（2026-12-06，VIS-16 闭环）：UI 增放映五请求加两事件、放映叠加层（图片/标题/进度/四钮）、slideshow_caption_line 纯函数单测；app 桥增 slideshow 会话槽加 thumb_paths/items 两缓存表，六分支（开始=时间线快照建域会话、切换/步进/退出/tick 直转域会话、投影含当前张缩略图路径）。域 SlideshowSession 持有顺序/计时/循环，UI 只渲染。Rust 六门禁全绿（test 1049 passed 0 failed）加五门禁全绿。
 - M7-e 图片域打标签批（2026-12-06）：UI 增 AddPhotoTags 请求+PhotoTagsChanged+标签工具行+parse_tag_list 纯函数单测（分隔/去重/上限10）；目标=查看器照片。app 桥直调域 add_photo_tags。Rust 六门禁全绿（test 1048 passed 0 failed）加五门禁全绿。
 - M7-d 图片域分类与打标批（2026-12-06）：UI 增分类 CRUD 三请求+打标/去标两请求、CategoryMutated 与 PhotoCategoryChanged 两事件、分类工具行五钮；重命名/删除对当前筛选分类，打标/去标=筛选分类加查看器照片（复用 membership 分差提示）；app 桥五分支直调域函数（mark 单片包装 from_ref）。Rust 六门禁全绿（test 1047 passed 0 failed）加五门禁全绿。

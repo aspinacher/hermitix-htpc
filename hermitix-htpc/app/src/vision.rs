@@ -70,6 +70,8 @@ struct BridgeShared {
     filter: Mutex<Option<VisionFilter>>,
     /// M7-f 放映会话（Some=放映中；顺序/计时/循环全归域 SlideshowSession）。
     slideshow: Mutex<Option<vision_slideshow::SlideshowSession>>,
+    /// M7-g 放映配置槽（None=域默认；sanitize 归域，桥不解释）。
+    slideshow_config: Mutex<Option<vision_slideshow::SlideshowConfig>>,
     /// 照片 id → 缩略图落盘路径（ThumbReady 同源登记；放映取图用）。
     thumb_paths: Mutex<std::collections::HashMap<String, String>>,
     /// 当前时间线照片 id 表（StartSlideshow 快照源；PageLoaded 同源维护）。
@@ -100,6 +102,7 @@ pub fn context(
         inflight: Mutex::new(HashSet::new()),
         filter: Mutex::new(None),
         slideshow: Mutex::new(None),
+        slideshow_config: Mutex::new(None),
         thumb_paths: Mutex::new(std::collections::HashMap::new()),
         items: Mutex::new(Vec::new()),
     });
@@ -164,6 +167,7 @@ fn request_label(request: &VisionRequest) -> &'static str {
         VisionRequest::SlideshowStep { .. } => "放映步进",
         VisionRequest::SlideshowStop => "退出放映",
         VisionRequest::SlideshowTick { .. } => "放映打点",
+        VisionRequest::SlideshowConfig { .. } => "放映配置",
     }
 }
 
@@ -377,10 +381,14 @@ async fn handle_request(
                 Ok(slides) => slides,
                 Err(error) => return vec![failed("开始放映", &error.user_message())],
             };
-            let mut session = vision_slideshow::SlideshowSession::new(
-                slides,
-                vision_slideshow::SlideshowConfig::default().sanitize(),
-            );
+            let config = shared
+                .slideshow_config
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+                .unwrap_or_default()
+                .sanitize();
+            let mut session = vision_slideshow::SlideshowSession::new(slides, config);
             if let Err(error) = session.play() {
                 return vec![failed("开始放映", &error.user_message())];
             }
@@ -432,6 +440,40 @@ async fn handle_request(
             };
             session.tick(delta_ms);
             vec![slideshow_state_event(shared, session)]
+        }
+        // —— M7-g 放映配置（桥只落槽；sanitize 归域；下次开始放映生效）——
+        VisionRequest::SlideshowConfig {
+            interval_secs,
+            shuffle,
+            loop_on,
+            captions_on,
+            fade,
+        } => {
+            let config = vision_slideshow::SlideshowConfig {
+                interval_secs,
+                order: if shuffle {
+                    vision_slideshow::PlayOrder::Shuffle
+                } else {
+                    vision_slideshow::PlayOrder::Sequential
+                },
+                transition: if fade {
+                    vision_slideshow::Transition::Fade
+                } else {
+                    vision_slideshow::Transition::None
+                },
+                loop_on,
+                captions_on,
+                ..vision_slideshow::SlideshowConfig::default()
+            }
+            .sanitize();
+            let interval = config.interval_secs;
+            *shared
+                .slideshow_config
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(config);
+            vec![VisionEvent::SlideshowConfigSaved {
+                interval_secs: interval,
+            }]
         }
     }
 }

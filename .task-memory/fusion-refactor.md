@@ -1152,3 +1152,8 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 域层 slideshow 早已交付（771 行）；本批补 app 桥+UI：五请求两事件、放映叠加层四钮、500ms tick 停了就停、slideshow_caption_line 纯函数单测；app 桥增 slideshow 会话槽+thumb_paths+items 两缓存表（ThumbReady/PageLoaded 同源登记），六分支全转域会话。
 - 判据：Rust 六门禁全绿（test 1049 passed 0 failed）+五门禁全绿。过程修正：items 访问字段错（String 无 id）、ViewMode::Slideshow 三处 match 穷尽性、caption trim 只判空未修输出（测试抓获）。
 - 剩项：放映配置面板（域配置十项：间隔/顺序/动画/循环/解说等）；批量多选；标签管理面。
+
+## M7-g 放映配置面板批（2026-12-06）
+
+- UI：放映配置行四控件（间隔/顺序 DropDown+循环/解说 CheckButton，login.rs DropDown+StringList 范式）、变更即提交、interval_secs_at 纯函数单测；app 桥配置槽+落槽分支+Start 取槽。v1 下次开始生效；域配置十项另五项留默认。
+- 判据：Rust 六门禁全绿（test 1050 passed 0 failed）+五门禁全绿；clippy 抓 loop_on/captions_on 未入配置字面量（..default() 旁路）即修。

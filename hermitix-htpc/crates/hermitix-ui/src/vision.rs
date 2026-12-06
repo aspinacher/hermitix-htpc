@@ -130,6 +130,14 @@ pub enum VisionRequest {
     SlideshowStop,
     /// 放映 tick（UI 500ms 打点；delta 归域计时，UI 不识放映语义）。
     SlideshowTick { delta_ms: u64 },
+    /// 提交放映配置（五项 UI 可控：间隔秒/乱序/循环/解说/淡切；其余域默认）。
+    SlideshowConfig {
+        interval_secs: u32,
+        shuffle: bool,
+        loop_on: bool,
+        captions_on: bool,
+        fade: bool,
+    },
 }
 
 /// 图片域事件（app 桥 → UI 回合）。
@@ -203,6 +211,8 @@ pub enum VisionEvent {
     },
     /// 放映已退出（UI 回时间线态）。
     SlideshowStopped,
+    /// 配置已落槽（下次开始放映生效；v1 不做热切换）。
+    SlideshowConfigSaved { interval_secs: u32 },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
 }
@@ -292,6 +302,17 @@ fn current_category_filter(page: &VisionPage) -> Option<String> {
         .as_ref()
         .filter(|(kind, _, _)| *kind == FilterKind::Category)
         .map(|(_, id, _)| id.clone())
+}
+
+/// 间隔档位 → 秒（DropDown 选位 0..3；越界回落 5 秒域默认档）。
+pub fn interval_secs_at(index: u32) -> u32 {
+    match index {
+        0 => 3,
+        1 => 5,
+        2 => 10,
+        3 => 30,
+        _ => 5,
+    }
 }
 
 /// 放映标题行（第几张/共几张 + 解说兜底文本；无解说=纯计数）。
@@ -559,6 +580,11 @@ pub struct VisionPage {
     pub(crate) slideshow_stop_button: gtk4::Button,
     pub(crate) slideshow_start_button: gtk4::Button,
     pub(crate) slideshow_ticking: Rc<std::cell::Cell<bool>>,
+    /// M7-g 放映配置（间隔/顺序/循环/解说；变更即提交，下次开始生效）。
+    pub(crate) config_interval: gtk4::DropDown,
+    pub(crate) config_order: gtk4::DropDown,
+    pub(crate) config_loop: gtk4::CheckButton,
+    pub(crate) config_captions: gtk4::CheckButton,
     /// M7-e 标签批：标签输入 + 打标签钮（目标=查看器照片）。
     pub(crate) tag_name_entry: gtk4::Entry,
     pub(crate) add_tags_button: gtk4::Button,
@@ -768,7 +794,24 @@ impl VisionPage {
         slideshow_buttons.append(&slideshow_prev_button);
         slideshow_buttons.append(&slideshow_next_button);
         slideshow_buttons.append(&slideshow_stop_button);
+        // 配置行（间隔/顺序/循环/解说；变更即提交，下次开始放映生效）。
+        let config_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        let interval_list = gtk4::StringList::new(&["3 秒", "5 秒", "10 秒", "30 秒"]);
+        let config_interval = gtk4::DropDown::new(Some(interval_list), None::<gtk4::Expression>);
+        config_interval.set_selected(1);
+        let order_list = gtk4::StringList::new(&["顺序播放", "乱序播放"]);
+        let config_order = gtk4::DropDown::new(Some(order_list), None::<gtk4::Expression>);
+        config_order.set_selected(0);
+        let config_loop = gtk4::CheckButton::with_label("循环");
+        config_loop.set_active(true);
+        let config_captions = gtk4::CheckButton::with_label("解说");
+        config_captions.set_active(true);
+        config_row.append(&config_interval);
+        config_row.append(&config_order);
+        config_row.append(&config_loop);
+        config_row.append(&config_captions);
         slideshow_bar.append(&slideshow_image);
+        slideshow_bar.append(&config_row);
         slideshow_bar.append(&slideshow_caption);
         slideshow_bar.append(&slideshow_progress);
         slideshow_bar.append(&slideshow_buttons);
@@ -810,6 +853,10 @@ impl VisionPage {
             slideshow_stop_button: slideshow_stop_button.clone(),
             slideshow_start_button: slideshow_start_button.clone(),
             slideshow_ticking: Rc::new(std::cell::Cell::new(false)),
+            config_interval: config_interval.clone(),
+            config_order: config_order.clone(),
+            config_loop: config_loop.clone(),
+            config_captions: config_captions.clone(),
             tag_name_entry: tag_name_entry.clone(),
             add_tags_button: add_tags_button.clone(),
             category_name_entry: category_name_entry.clone(),
@@ -937,6 +984,32 @@ impl VisionPage {
             for_stop.slideshow_ticking.set(false);
             for_stop.request(VisionRequest::SlideshowStop);
         });
+        // 配置变更即提交（共用一个提交动作；v1 下次开始放映生效）。
+        let for_cfg = self.clone();
+        let interval_for_cfg = self.config_interval.clone();
+        let order_for_cfg = self.config_order.clone();
+        let loop_for_cfg = self.config_loop.clone();
+        let captions_for_cfg = self.config_captions.clone();
+        let submit_cfg = move || {
+            for_cfg.request(VisionRequest::SlideshowConfig {
+                interval_secs: interval_secs_at(interval_for_cfg.selected()),
+                shuffle: order_for_cfg.selected() == 1,
+                loop_on: loop_for_cfg.is_active(),
+                captions_on: captions_for_cfg.is_active(),
+                fade: true,
+            });
+        };
+        let submit_for_interval = submit_cfg.clone();
+        self.config_interval
+            .connect_selected_item_notify(move |_| submit_for_interval());
+        let submit_for_order = submit_cfg.clone();
+        self.config_order
+            .connect_selected_item_notify(move |_| submit_for_order());
+        let submit_for_loop = submit_cfg.clone();
+        self.config_loop.connect_toggled(move |_| submit_for_loop());
+        let submit_for_captions = submit_cfg;
+        self.config_captions
+            .connect_toggled(move |_| submit_for_captions());
         // tick：放映态且 ticking=Continue；否则一次性 Break（防僵尸计时器）。
         let ticker = self.clone();
         gtk4::glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
@@ -1295,6 +1368,11 @@ impl VisionPage {
                     self.slideshow_image
                         .set_filename(Some(std::path::Path::new(path)));
                 }
+            }
+            VisionEvent::SlideshowConfigSaved { interval_secs } => {
+                self.hint.set_text(&format!(
+                    "放映配置已保存（每张 {interval_secs} 秒；下次开始放映生效）"
+                ));
             }
             VisionEvent::SlideshowStopped => {
                 self.slideshow_ticking.set(false);
@@ -1835,6 +1913,15 @@ mod tests {
             membership_hint(Some("a1".to_string()), None),
             "请先打开一张照片（查看器）"
         );
+    }
+
+    #[test]
+    fn interval_secs_at_maps_presets() {
+        assert_eq!(interval_secs_at(0), 3);
+        assert_eq!(interval_secs_at(1), 5);
+        assert_eq!(interval_secs_at(2), 10);
+        assert_eq!(interval_secs_at(3), 30);
+        assert_eq!(interval_secs_at(9), 5, "越界回落默认档");
     }
 
     #[test]
