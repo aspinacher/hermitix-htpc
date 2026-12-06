@@ -1210,3 +1210,10 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 用户反馈：切换时 topbar 右侧三个图标按钮还在，但域切换按钮没了（截图 131x33）。
 - 根因（非 JS 逻辑——我的浏览器实测全部正常）：index.html 的 hifi.css 版本引用一直停在 v=c（历次 bump 只替换了 js 引用，css 的 replace 目标串不存在所以静默没生效）——用户浏览器加载的旧 CSS 没有 .domain-switch-btn/.domain-switch-wrap 样式，JS 渲染出的按钮无样式塌隐。JS 侧 wrap 52 个全部在（eval 实证）。
 - 修复：css/js 引用对齐到 v=r；实测按钮 70px flex 可见、截图确认。教训：缓存击破必须**同时校验 css 与 js 两条引用**（read-back 打印实际引用值，不能只查 replace 是否报命中）。
+
+## 原型 topbar 统一重建批（2026-12-06，响应用户「按钮还是少了 全部重新调整」）
+
+- 用户反馈：切换时按钮仍少，要求全部重新调整。定位：各页 topbar 的按钮是 HTML 各自手写的（模式 20+ 种），域切换器只 append 在末尾——页面自带按钮多/带弹层容器时视觉挤掉；且此前 css 版本线劈叉加重了观感。
+- 重做（治本）：Sidebar.syncTopbar 统一重建每页 topbar 尾部——spacer 后统一顺序 = [原页自带按钮原位保留] + [域切换器] + [全局三件（搜索/通知/账号，缺则补、有不重]；ensureGlobalActions 幂等补齐；52 页全量一致。
+- 落盘：index.html bump s（css/js 同时、引用值 read-back 复核）/ hifi.js Sidebar 模块 v3（syncTopbar+ensureGlobalActions+点击委托）。
+- 实测：52/52 页 wrap+搜索+铃铛+人像全在；P6 子节点 menu/title/spacer/wrap/search/bell/user 七件完整；切游戏域后 wrap 位置不变、页面按钮+全局三件全保留。文档五门禁全绿。截图 proto-all-btns.png。
