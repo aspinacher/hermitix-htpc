@@ -1283,3 +1283,10 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - book-smoke：读口 list 过；远程书库为空 → 读写往返 SKIP（冒烟不灌持久数据，纪律）；灌书后可跑 progress 往返。
 - 至此 dev01 真机冒烟覆盖：门 1（lobby）+ media + music + vision + learn + book 读口；office/docs 域未写冒烟（下批候选）。
 - 脚本全归档 .task-memory/sec-reg/（6 个 smoke+门 1+README 口径备忘）。
+
+## 域冒烟第四批：docs 10/0，dev01 冒烟八域全通（2026-12-06 收官）
+
+- docs-smoke PASS=10 FAIL=0：list/tags 读口、octet-stream 上传（query title/format+裸体）、list-contains（data.items 分页信封）、块 create/PUT（version 乐观锁）/DELETE(200)/gone(404) 全过。
+- 脚本坑链（5 连修，均为脚本侧非服务缺陷）：multipart→octet-stream；列表裸数组→data.items；块 body text→{title,blocks:[..]}；PUT 缺 version；404  Gone 断言被 Invoke-WebRequest 异常冒泡吞（改 try-catch 显式判定）。
+- office 域无冒烟可写：契约清单实证其端点多为 planned 未注册（viewer/sheet/form/convert 未在 /routes）——待服务端端点落地后补。
+- dev01 真机冒烟收官：门 1（LOBBY 0）+media 14/0+music 9/0+vision 8/0+learn 8/0+book 2/0(空库)+docs 10/0。
