@@ -62,6 +62,9 @@ struct BridgeShared {
     /// M6-e：音频互斥插桩（意图登记+态迁移；跨域真裁决归 app/guard 层后续批）。
     #[cfg(all(feature = "music", feature = "media"))]
     guard: Mutex<AudioExclusiveGuard>,
+    /// M6-e 小批：已加载歌词（活跃行索引的唯一真相=域 active_lrc_index）。
+    #[cfg(all(feature = "music", feature = "media"))]
+    lyrics: Mutex<Option<(Vec<hermitix_music::player::LrcLine>, i64)>>,
 }
 
 /// 组装 UI 音乐上下文（与 vision/media/learn 桥同一组装层范式）。
@@ -83,6 +86,8 @@ pub fn context(
         playing_id: Mutex::new(None),
         #[cfg(all(feature = "music", feature = "media"))]
         guard: Mutex::new(AudioExclusiveGuard::new()),
+        #[cfg(all(feature = "music", feature = "media"))]
+        lyrics: Mutex::new(None),
     });
     MusicPageContext {
         on_request: executor(Arc::clone(&shared), store),
@@ -131,6 +136,8 @@ fn request_label(request: &MusicRequest) -> &'static str {
         MusicRequest::PausePlayback => "暂停",
         MusicRequest::ResumePlayback => "继续",
         MusicRequest::StopPlayback => "停止",
+        MusicRequest::LoadLyrics { .. } => "歌词加载",
+        MusicRequest::QueryPosition => "播放位置",
     }
 }
 
@@ -363,6 +370,33 @@ async fn handle_request(
                 track_id: None,
             }]
         }
+        #[cfg(all(feature = "music", feature = "media"))]
+        MusicRequest::LoadLyrics { track_id } => {
+            load_lyrics(shared, &client, &track_id, label).await
+        }
+        #[cfg(all(feature = "music", feature = "media"))]
+        MusicRequest::QueryPosition => {
+            let position_ms = {
+                let guard = shared.mpv_session.lock().unwrap_or_else(|e| e.into_inner());
+                guard
+                    .as_ref()
+                    .and_then(|session| session.position())
+                    .map(|(secs, _)| (secs * 1000.0) as i64)
+                    .unwrap_or(0)
+            };
+            let lyrics = shared
+                .lyrics
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            let active = lyrics.and_then(|(lines, offset_ms)| {
+                hermitix_music::player::active_lrc_index(&lines, position_ms, offset_ms)
+            });
+            vec![MusicEvent::PlaybackTick {
+                position_ms,
+                active,
+            }]
+        }
         #[cfg(not(all(feature = "music", feature = "media")))]
         MusicRequest::PlayTrack { .. }
         | MusicRequest::PausePlayback
@@ -559,6 +593,53 @@ async fn play_track(
         track_id: Some(track_id.to_string()),
     });
     events
+}
+
+/// M6-e 小批：歌词加载（本地缓存读；无 LRC=显式 LyricsUnavailable，禁空转）。
+#[cfg(all(feature = "music", feature = "media"))]
+async fn load_lyrics(
+    shared: &BridgeShared,
+    client: &MusicClient,
+    track_id: &str,
+    label: &'static str,
+) -> Vec<MusicEvent> {
+    let Ok(pool) = ensure_pool(shared).await else {
+        return vec![failed(label, "music.db 初始化失败")];
+    };
+    match hermitix_music::player::load_lyrics_cached(&pool, track_id).await {
+        Ok(Some(row)) => {
+            let text = row.lrc_text.as_deref().unwrap_or("").trim();
+            if text.is_empty() {
+                *shared.lyrics.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                return vec![MusicEvent::LyricsUnavailable {
+                    track_id: track_id.to_string(),
+                }];
+            }
+            let lines = hermitix_music::player::parse_lrc(text);
+            if lines.is_empty() {
+                *shared.lyrics.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                return vec![MusicEvent::LyricsUnavailable {
+                    track_id: track_id.to_string(),
+                }];
+            }
+            let offset_ms = row.offset_ms.unwrap_or(0);
+            *shared.lyrics.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some((lines.clone(), offset_ms));
+            vec![MusicEvent::LyricsLoaded {
+                lines: lines
+                    .iter()
+                    .map(|line| hermitix_ui::music::LyricLine {
+                        time_ms: line.time_ms,
+                        text: line.text.clone(),
+                    })
+                    .collect(),
+            }]
+        }
+        Ok(None) => vec![MusicEvent::LyricsUnavailable {
+            track_id: track_id.to_string(),
+        }],
+        Err(error) => vec![failed(label, &error.user_message())],
+    }
 }
 
 /// music.db 每进程一次：建 cache 目录 → 直连文件（create_if_missing）→ 迁移。

@@ -1117,3 +1117,9 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 ## 用户文档卷二音乐节实现态注记（2026-12-06）
 
 - M6-d/M6-e 落地后补注：歌单管理与播放传输已可用（mpv 外挂后端、无 mpv 显式不可用）、设备选择下次起播生效、歌词与迷你条后续小批、D-MUS-03 如实告知——用户文档与实现态对齐（B4 册件随域实现逐章填充纪律兑现）。
+
+## M6-e 小批歌词面板（2026-12-06）
+
+- UI：LyricLine DTO、两请求、三事件、歌词钮与面板（默认隐藏、点击加载、500ms tick 隐藏即停）、lyrics_markup 纯函数、两单测、三冒烟钩子。app 桥：lyrics 缓存、load_lyrics（本地读转 parse_lrc 转投影）、QueryPosition（位置转 active_lrc_index 域真相转 tick）。
+- 判据：Rust 六门禁全绿（test 1045 passed 0 failed）加五门禁全绿；clippy 抓 unused position_ms 已改留参；断言行修复时误删一条断言已补回。
+- 剩项：真机走查验证歌词同步误差；迷你条壳层批；图片域放映（域层 slideshow 模块缺位需先域批）。

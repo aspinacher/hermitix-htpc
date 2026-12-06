@@ -47,6 +47,13 @@ pub struct AlbumItem {
     pub name: String,
 }
 
+/// 歌词行投影（域 LrcLine 的 UI 镜像：时间戳毫秒+文本）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LyricLine {
+    pub time_ms: i64,
+    pub text: String,
+}
+
 /// 歌单行投影（域 PlaylistRow 的 UI 镜像：只透传 id+name——属主/时间戳不上 UI，派工红线 4）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaylistItem {
@@ -81,6 +88,10 @@ pub enum MusicRequest {
     ResumePlayback,
     /// 停止（优雅退出）。
     StopPlayback,
+    /// 加载歌词（本地缓存读；无歌词=LyricsUnavailable 显式反馈）。
+    LoadLyrics { track_id: String },
+    /// 查询播放位置（歌词面板 tick 驱动；无会话=position 0）。
+    QueryPosition,
     /// 新建歌单（服务端先行取名；空白名 UI 层拦截不发请求）。
     CreatePlaylist { name: String },
     /// 删除歌单（级联曲目行；非属主/不存在统一 404，SEC-03）。
@@ -126,6 +137,15 @@ pub enum MusicEvent {
     },
     /// Guard 互斥决策播报（MED-18 插桩；degraded=降级共享=不抢不静音只通知）。
     GuardNotice { degraded: bool, reason: String },
+    /// 歌词就绪（域 parse_lrc 产物投影）。
+    LyricsLoaded { lines: Vec<LyricLine> },
+    /// 无歌词（本地缓存无 LRC；显式反馈禁空转）。
+    LyricsUnavailable { track_id: String },
+    /// 播放 tick（position_ms+活跃行索引由桥算——active_lrc_index 唯一真相在域层）。
+    PlaybackTick {
+        position_ms: i64,
+        active: Option<usize>,
+    },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
 }
@@ -140,6 +160,32 @@ pub struct MusicPageContext {
 }
 
 // ====== 纯函数（文案/时长/收藏态；单测覆盖） ======
+
+/// 歌词面板 markup（活跃行加粗；Pango 特殊字符转义；空=占位文案）。
+/// 活跃索引由域 active_lrc_index 算出（桥透传），本函数只渲染。
+pub fn lyrics_markup(lines: &[LyricLine], active: Option<usize>) -> String {
+    if lines.is_empty() {
+        return "暂无歌词（本地缓存无 LRC）".to_string();
+    }
+    let mut out = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        let text = escape_markup(&line.text);
+        if Some(index) == active {
+            out.push_str(&format!("<b>{text}</b>\n"));
+        } else {
+            out.push_str(&text);
+            out.push('\n');
+        }
+    }
+    out.trim_end().to_string()
+}
+
+/// Pango markup 转义（< > &；歌词文本属不可信输入）。
+fn escape_markup(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
 
 /// 播放态文案（未播放/播放中·曲目 id/已暂停·曲目 id）。
 pub fn playback_state_text(playing: bool, track_id: Option<&str>) -> String {
@@ -337,6 +383,12 @@ pub struct MusicPage {
     /// 播放态（M6-e：是否在播 + 在播曲目 id）。
     pub(crate) playing: Rc<std::cell::Cell<bool>>,
     pub(crate) playing_track: Rc<RefCell<Option<String>>>,
+    /// 歌词面板（M6-e 小批：标签+可见态+已加载行+活跃行）。
+    pub(crate) lyrics_button: gtk4::Button,
+    pub(crate) lyrics_label: gtk4::Label,
+    pub(crate) lyrics_visible: Rc<std::cell::Cell<bool>>,
+    pub(crate) lyrics_lines: Rc<RefCell<Vec<LyricLine>>>,
+    pub(crate) lyrics_active: Rc<std::cell::Cell<Option<usize>>>,
 }
 
 impl MusicPage {
@@ -382,6 +434,9 @@ impl MusicPage {
         pause_button.add_css_class("hermitix-btn-ghost");
         let stop_button = gtk4::Button::with_label("停止");
         stop_button.add_css_class("hermitix-btn-ghost");
+        let lyrics_button = gtk4::Button::with_label("歌词");
+        lyrics_button.add_css_class("hermitix-btn-ghost");
+        play_row.append(&lyrics_button);
         let play_hint = gtk4::Label::new(Some("未播放"));
         play_hint.set_halign(gtk4::Align::Start);
         play_hint.set_hexpand(true);
@@ -391,6 +446,15 @@ impl MusicPage {
         play_row.append(&stop_button);
         play_row.append(&play_hint);
         slot.append(&play_row);
+        // 歌词面板（默认隐藏；点击歌词钮加载并切换可见）。
+        let lyrics_label = gtk4::Label::new(None);
+        lyrics_label.set_halign(gtk4::Align::Start);
+        lyrics_label.set_vexpand(true);
+        lyrics_label.set_wrap(true);
+        lyrics_label.add_css_class("hermitix-body");
+        lyrics_label.set_visible(false);
+        lyrics_label.set_markup("暂无歌词（本地缓存无 LRC）");
+        slot.append(&lyrics_label);
 
         // 歌单工具行（M6-d：名字框 + 四钮；未选歌单/未选曲目由事件反馈引导，不禁用按钮）。
         let playlist_tools = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
@@ -442,6 +506,11 @@ impl MusicPage {
             artist_items: Rc::new(RefCell::new(Vec::new())),
             album_items: Rc::new(RefCell::new(Vec::new())),
             playlists_button: playlists_button.clone(),
+            lyrics_button: lyrics_button.clone(),
+            lyrics_label: lyrics_label.clone(),
+            lyrics_visible: Rc::new(std::cell::Cell::new(false)),
+            lyrics_lines: Rc::new(RefCell::new(Vec::new())),
+            lyrics_active: Rc::new(std::cell::Cell::new(None)),
             play_button: play_button.clone(),
             pause_button: pause_button.clone(),
             stop_button: stop_button.clone(),
@@ -548,6 +617,36 @@ impl MusicPage {
         let for_stop = self.clone();
         self.stop_button.connect_clicked(move |_| {
             for_stop.request(MusicRequest::StopPlayback);
+        });
+        // —— M6-e 小批：歌词面板（点击=加载并切换可见；可见期间 500ms tick 查位置）——
+        let for_lyrics = self.clone();
+        self.lyrics_button.connect_clicked(move |_| {
+            let visible = !for_lyrics.lyrics_visible.get();
+            for_lyrics.lyrics_visible.set(visible);
+            for_lyrics.lyrics_label.set_visible(visible);
+            if visible {
+                // 加载目标=在播曲目或当前选中曲目。
+                let track = for_lyrics
+                    .playing_track
+                    .borrow()
+                    .clone()
+                    .or_else(|| for_lyrics.selected_track.borrow().clone());
+                match track {
+                    Some(id) => for_lyrics.request(MusicRequest::LoadLyrics { track_id: id }),
+                    None => {
+                        for_lyrics.lyrics_label.set_markup("请先点选一首歌再开歌词");
+                    }
+                }
+            }
+        });
+        let ticker = self.clone();
+        gtk4::glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+            if ticker.lyrics_visible.get() {
+                ticker.request(MusicRequest::QueryPosition);
+                gtk4::glib::ControlFlow::Continue
+            } else {
+                gtk4::glib::ControlFlow::Break
+            }
         });
         let for_remove = self.clone();
         self.remove_button.connect_clicked(move |_| {
@@ -704,6 +803,32 @@ impl MusicPage {
                     .set_text(&playback_state_text(playing, track_id.as_deref()));
                 self.pause_button
                     .set_label(if playing { "暂停" } else { "继续" });
+                if !playing {
+                    // 停止/暂停后活跃行清空（停后不残留高亮）。
+                    self.lyrics_active.set(None);
+                }
+            }
+            MusicEvent::LyricsLoaded { lines } => {
+                *self.lyrics_lines.borrow_mut() = lines;
+                self.lyrics_active.set(None);
+                self.render_lyrics();
+            }
+            MusicEvent::LyricsUnavailable { track_id } => {
+                *self.lyrics_lines.borrow_mut() = Vec::new();
+                self.lyrics_active.set(None);
+                self.lyrics_label
+                    .set_markup(&format!("暂无歌词（{track_id} 本地缓存无 LRC）"));
+            }
+            MusicEvent::PlaybackTick {
+                // position_ms 暂不直显（活跃行已编码进度；留参供后续进度条复用）。
+                position_ms: _,
+                active,
+            } => {
+                // 面板不可见时不渲染（ticker 已停；双保险）。
+                if self.lyrics_visible.get() {
+                    self.lyrics_active.set(active);
+                    self.render_lyrics();
+                }
             }
             MusicEvent::Failed { request, message } => {
                 self.hint.set_text(&format!("{request}失败：{message}"));
@@ -953,6 +1078,40 @@ impl MusicPage {
         self.search_entry.text().to_string()
     }
 
+    /// 歌词渲染（markup 单标签；活跃行由桥算的索引驱动）。
+    fn render_lyrics(&self) {
+        let lines = self.lyrics_lines.borrow().clone();
+        let markup = lyrics_markup(&lines, self.lyrics_active.get());
+        self.lyrics_label.set_markup(&markup);
+    }
+
+    // —— M6-e 小批冒烟钩子（无服务端环境驱动页面状态机）——
+
+    /// 冒烟注入：歌词就绪。
+    pub fn inject_lyrics(&self, lines: Vec<LyricLine>) {
+        self.apply_event(MusicEvent::LyricsLoaded { lines });
+    }
+
+    /// 冒烟注入：无歌词。
+    pub fn inject_lyrics_unavailable(&self, track_id: &str) {
+        self.apply_event(MusicEvent::LyricsUnavailable {
+            track_id: track_id.to_string(),
+        });
+    }
+
+    /// 冒烟注入：播放 tick。
+    pub fn inject_playback_tick(&self, position_ms: i64, active: Option<usize>) {
+        self.apply_event(MusicEvent::PlaybackTick {
+            position_ms,
+            active,
+        });
+    }
+
+    /// 冒烟驱动：歌词面板可见态。
+    pub fn lyrics_visible(&self) -> bool {
+        self.lyrics_visible.get()
+    }
+
     // —— M6-d 歌单批冒烟钩子（无服务端环境驱动页面状态机）——
 
     /// 冒烟注入：歌单清单。
@@ -1116,6 +1275,32 @@ mod tests {
             id: id.to_string(),
             name: name.to_string(),
         }
+    }
+
+    #[test]
+    fn lyrics_markup_bolds_active_line_and_escapes() {
+        let lines = vec![
+            LyricLine {
+                time_ms: 0,
+                text: "第一行".to_string(),
+            },
+            LyricLine {
+                time_ms: 2000,
+                text: "第二行 & <特殊>".to_string(),
+            },
+        ];
+        let markup = lyrics_markup(&lines, Some(1));
+        assert!(
+            markup.contains("<b>第二行 &amp; &lt;特殊&gt;</b>"),
+            "活跃行加粗且转义"
+        );
+        assert!(markup.contains("第一行"), "非活跃行纯文本");
+        assert!(!markup.contains("<b>第一行</b>"), "非活跃行不加粗");
+        assert_eq!(
+            lyrics_markup(&[], None),
+            "暂无歌词（本地缓存无 LRC）",
+            "空列表=占位文案"
+        );
     }
 
     #[test]
