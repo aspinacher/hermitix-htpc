@@ -182,6 +182,18 @@
         { id: "p33", label: "来源管理" }, { id: "p34", label: "冲突中心" }, { id: "p35", label: "云同步" },
         { id: "p36", label: "统计" }, { id: "p37", label: "目录中心" }, { id: "p38", label: "管理后台" },
         { id: "p39", label: "截图与录制" }
+      ] },
+      { kind: "group", key: "office", label: "办公", icon: "file", landing: "p40", items: [
+        { id: "p40", label: "文档批注" }, { id: "p41", label: "家庭账单" }, { id: "p42", label: "证件 PDF 填表" },
+        { id: "p43", label: "格式互转" }
+      ] },
+      { kind: "group", key: "learn", label: "学习", icon: "edit", landing: "p44", items: [
+        { id: "p44", label: "单词卡" }, { id: "p45", label: "课程学习" }, { id: "p46", label: "学习周报" },
+        { id: "p47", label: "家庭卡组" }
+      ] },
+      { kind: "group", key: "files", label: "文件", icon: "folder", landing: "p48", items: [
+        { id: "p48", label: "家庭文件树" }, { id: "p49", label: "大文件直传" }, { id: "p50", label: "文件回收站" },
+        { id: "p51", label: "容量统计" }
       ] }
     ];
     var PAGE_GROUP = {};

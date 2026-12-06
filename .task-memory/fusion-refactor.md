@@ -1189,3 +1189,11 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 
 ### 待办（需用户决策）：办公/学习两域原型补页
 - 选项：①按 huashu-design 三方向初稿补两域页面（工作量大，B6/B7 域页面从零设计）；②先只补侧栏 chip（办公/学习两个 chip 指向「域页面待建设」占位页，承认缺口不假装有）；③维持五域 chip，在卡片标注「full 渠道另含办公/学习域，原型页待补」。
+
+## B8 三缺口域补齐批（办公/学习/文件管理；2026-12-06，响应用户「补完整」指令）
+
+- 用户指令：办公、学习等域要补完整（需求/方案/原型），并指出还少了文件管理域；且「不要问要不要补」=直接做完。
+- 盘点结论（双证）：项目八域= media/vision/music/book/lobby(游戏)/office/learn/files。代码线七域已交付（files 为绿地规划 crate 未建、需求四件套齐、FM-G01~G11 缺口在册）；原型此前只覆盖五域，办公/学习/文件三域零页面。
+- 落盘七件：①原型 index.html +12 页（P40~P51：办公 4/学习 4/文件 4，页面带实现锚点+SC 场景映射，files 页如实标绿地）+封面 B8 十二卡+标题订正 39→51；②hifi.js NAV 补三域（八域 chip）；③05 卷 §1.4 路由表 +12 行（office.viewer/sheet/form/convert、learn.cards/lms/report/shared、files.tree/upload/trash/quota）+计数复核 39→51+原「三域不进 39 页口径」段订正为「已纳入」+新增 §12 页面清单章；④需求三域说明补「原型页面映射」小节；⑤用例原型映射.md +12 页行 +3 场景行 +计数订正；⑥路由 token 格式修正（门禁 ROUTE_PAT 实为「名字 · 」中点分隔，非「路」字——读源码才破案）；⑦serve.py no-store 已在前批交付。
+- 判据：文档五门禁全绿（check_docs 148/107、audit_trace、proto_check、proto_layout、proto_contract G1~G6 51/51/17/0）；浏览器实测 53 页/416 chip/learn 域 4 子项导航正常。
+- 排障：05 表 12 行列格式、G6 映射表 4 列→6 列、B8 卡插入未赋回变量（replace 结果丢失）、ROUTE_PAT 分隔符误解（· 不是 路）——均已修正并复跑全绿。
