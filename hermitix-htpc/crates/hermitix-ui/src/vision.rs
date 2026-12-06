@@ -102,6 +102,22 @@ pub enum VisionRequest {
     AddPhotoToAlbum { album_id: String, photo_id: String },
     /// 把查看器中的照片移出相册（域 remove_album_photo）。
     RemovePhotoFromAlbum { album_id: String, photo_id: String },
+    /// 新建分类（域 create_category：color 暂不走 UI，None=服务端默认）。
+    CreateCategory { name: String },
+    /// 重命名分类（选中行；域 update_category）。
+    RenameCategory { id: String, name: String },
+    /// 删除分类（选中行；域 delete_category，不删照片本体）。
+    DeleteCategory { id: String },
+    /// 把查看器中的照片打上当前筛选分类（域 mark_category_photos 单片包装）。
+    MarkPhotoCategory {
+        category_id: String,
+        photo_id: String,
+    },
+    /// 把查看器中的照片移出当前筛选分类（域 unmark_category_photo）。
+    UnmarkPhotoCategory {
+        category_id: String,
+        photo_id: String,
+    },
 }
 
 /// 图片域事件（app 桥 → UI 回合）。
@@ -151,6 +167,14 @@ pub enum VisionEvent {
         album_id: String,
         photo_id: String,
         added: bool,
+    },
+    /// 分类写操作结果（op=人读操作名；UI 自动回刷分类清单）。
+    CategoryMutated { op: String },
+    /// 照片打标/去标分类结果（marked=true 打标 / false 去标）。
+    PhotoCategoryChanged {
+        category_id: String,
+        photo_id: String,
+        marked: bool,
     },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
@@ -230,6 +254,15 @@ pub fn membership_hint(album: Option<String>, photo: Option<String>) -> String {
         (Some(_), None) => "请先打开一张照片（查看器）".to_string(),
         (Some(_), Some(_)) => String::new(),
     }
+}
+
+/// 当前筛选分类 id（kind=Category 的 filter 即目标；None=未选分类）。
+fn current_category_filter(page: &VisionPage) -> Option<String> {
+    page.filter
+        .borrow()
+        .as_ref()
+        .filter(|(kind, _, _)| *kind == FilterKind::Category)
+        .map(|(_, id, _)| id.clone())
 }
 
 /// 相册名 UI 层守卫（trim 空白=拒绝；None=不发起请求，禁假操作）。
@@ -459,6 +492,14 @@ pub struct VisionPage {
     /// M7-b membership：查看器照片 ↔ 当前筛选相册（加入/移出）。
     pub(crate) add_to_album_button: gtk4::Button,
     pub(crate) remove_from_album_button: gtk4::Button,
+    /// M7-d 分类批：名字输入 + 工具行五钮（新建/重命名/删除 + 打标/去标）。
+    pub(crate) category_name_entry: gtk4::Entry,
+    /// M7-d 分类批：工具行五钮（新建/重命名/删除 + 打标/去标）。
+    pub(crate) create_category_button: gtk4::Button,
+    pub(crate) rename_category_button: gtk4::Button,
+    pub(crate) delete_category_button: gtk4::Button,
+    pub(crate) mark_category_button: gtk4::Button,
+    pub(crate) unmark_category_button: gtk4::Button,
     /// 磁贴序号 → photo id（换图/点击索引解析；与 FlowBox 子序一致）。
     pub(crate) tile_ids: Rc<RefCell<Vec<String>>>,
     /// 查看器叠层（页内可见性切换，非第二窗）。
@@ -528,6 +569,29 @@ impl VisionPage {
         album_tools.append(&add_to_album_button);
         album_tools.append(&remove_from_album_button);
         slot.append(&album_tools);
+        // M7-d 分类批工具行（名字输入 + 新建/重命名/删除 + 打标/去标；重命名/删除/打标/去标对当前筛选分类）。
+        let category_tools = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        category_tools.add_css_class("hermitix-media-card");
+        let category_name_entry = gtk4::Entry::new();
+        category_name_entry.set_placeholder_text(Some("分类名字"));
+        category_name_entry.set_hexpand(true);
+        let create_category_button = gtk4::Button::with_label("新建分类");
+        create_category_button.add_css_class("hermitix-btn");
+        let rename_category_button = gtk4::Button::with_label("重命名");
+        rename_category_button.add_css_class("hermitix-btn-ghost");
+        let delete_category_button = gtk4::Button::with_label("删除分类");
+        delete_category_button.add_css_class("hermitix-btn-ghost");
+        let mark_category_button = gtk4::Button::with_label("打标");
+        mark_category_button.add_css_class("hermitix-btn-ghost");
+        let unmark_category_button = gtk4::Button::with_label("去标");
+        unmark_category_button.add_css_class("hermitix-btn-ghost");
+        category_tools.append(&category_name_entry);
+        category_tools.append(&create_category_button);
+        category_tools.append(&rename_category_button);
+        category_tools.append(&delete_category_button);
+        category_tools.append(&mark_category_button);
+        category_tools.append(&unmark_category_button);
+        slot.append(&category_tools);
 
         let grid = gtk4::FlowBox::new();
         grid.set_max_children_per_line(4);
@@ -619,6 +683,12 @@ impl VisionPage {
             delete_album_button: delete_album_button.clone(),
             add_to_album_button: add_to_album_button.clone(),
             remove_from_album_button: remove_from_album_button.clone(),
+            category_name_entry: category_name_entry.clone(),
+            create_category_button: create_category_button.clone(),
+            rename_category_button: rename_category_button.clone(),
+            delete_category_button: delete_category_button.clone(),
+            mark_category_button: mark_category_button.clone(),
+            unmark_category_button: unmark_category_button.clone(),
             tile_ids: Rc::new(RefCell::new(Vec::new())),
             viewer: viewer.clone(),
             viewer_image: viewer_image.clone(),
@@ -640,6 +710,7 @@ impl VisionPage {
             back_button,
         );
         page_handle.wire_album_tools();
+        page_handle.wire_category_tools();
         page_handle
     }
 
@@ -706,6 +777,81 @@ impl VisionPage {
                         for_remove.viewer_id.borrow().clone(),
                     );
                     for_remove.hint.set_text(&msg);
+                }
+            }
+        });
+    }
+
+    /// M7-d 分类批接线（新建/重命名/删除/打标/去标）。
+    fn wire_category_tools(&self) {
+        let for_create = self.clone();
+        let entry_for_create = self.category_name_entry.clone();
+        self.create_category_button.connect_clicked(move |_| {
+            match album_name_guard(&entry_for_create.text()) {
+                Some(name) => for_create.request(VisionRequest::CreateCategory { name }),
+                None => for_create.hint.set_text("分类名字不能为空（未发起请求）"),
+            }
+        });
+        let for_rename = self.clone();
+        let entry_for_rename = self.category_name_entry.clone();
+        self.rename_category_button.connect_clicked(move |_| {
+            let name = entry_for_rename.text().to_string();
+            match (
+                current_category_filter(&for_rename),
+                album_name_guard(&name),
+            ) {
+                (Some(id), Some(name)) => {
+                    for_rename.request(VisionRequest::RenameCategory { id, name })
+                }
+                (None, _) => for_rename.hint.set_text("请先点选一个分类（分类列表行）"),
+                (_, None) => for_rename.hint.set_text("新分类名不能为空（未发起请求）"),
+            }
+        });
+        let for_delete = self.clone();
+        self.delete_category_button.connect_clicked(move |_| {
+            match current_category_filter(&for_delete) {
+                Some(id) => for_delete.request(VisionRequest::DeleteCategory { id }),
+                None => for_delete.hint.set_text("请先点选一个分类（分类列表行）"),
+            }
+        });
+        // 打标/去标：目标=当前筛选分类 + 查看器照片（同 membership 语义）。
+        let for_mark = self.clone();
+        self.mark_category_button.connect_clicked(move |_| {
+            let category = current_category_filter(&for_mark);
+            let photo = for_mark.viewer_id.borrow().clone();
+            match membership_target(category, photo) {
+                Some((category_id, photo_id)) => {
+                    for_mark.request(VisionRequest::MarkPhotoCategory {
+                        category_id,
+                        photo_id,
+                    })
+                }
+                None => {
+                    let msg = membership_hint(
+                        current_category_filter(&for_mark),
+                        for_mark.viewer_id.borrow().clone(),
+                    );
+                    for_mark.hint.set_text(&msg);
+                }
+            }
+        });
+        let for_unmark = self.clone();
+        self.unmark_category_button.connect_clicked(move |_| {
+            let category = current_category_filter(&for_unmark);
+            let photo = for_unmark.viewer_id.borrow().clone();
+            match membership_target(category, photo) {
+                Some((category_id, photo_id)) => {
+                    for_unmark.request(VisionRequest::UnmarkPhotoCategory {
+                        category_id,
+                        photo_id,
+                    })
+                }
+                None => {
+                    let msg = membership_hint(
+                        current_category_filter(&for_unmark),
+                        for_unmark.viewer_id.borrow().clone(),
+                    );
+                    for_unmark.hint.set_text(&msg);
                 }
             }
         });
@@ -927,6 +1073,25 @@ impl VisionPage {
                 // 写后回刷相册清单（本地累积态即时反映；空名守卫失败不进此臂）。
                 self.hint.set_text(&format!("{op}完成"));
                 self.request(VisionRequest::BrowseAlbums);
+            }
+            VisionEvent::CategoryMutated { op } => {
+                self.hint.set_text(&format!("{op}完成"));
+                self.request(VisionRequest::BrowseCategories);
+            }
+            VisionEvent::PhotoCategoryChanged {
+                category_id,
+                photo_id,
+                marked,
+            } => {
+                let _ = (category_id.as_str(), photo_id.as_str());
+                self.hint.set_text(if marked {
+                    "已打上分类（本地累积先行，在线 ack 尽力）"
+                } else {
+                    "已去掉分类（本地累积先行，在线 ack 尽力）"
+                });
+                if current_category_filter(self).is_some() {
+                    self.request(VisionRequest::Refresh);
+                }
             }
             VisionEvent::UploadStarted { name } => {
                 self.upload_status.set_text(&upload_status(&name, None));

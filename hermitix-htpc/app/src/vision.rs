@@ -144,6 +144,11 @@ fn request_label(request: &VisionRequest) -> &'static str {
         VisionRequest::DeleteAlbum { .. } => "删除相册",
         VisionRequest::AddPhotoToAlbum { .. } => "加入相册",
         VisionRequest::RemovePhotoFromAlbum { .. } => "移出相册",
+        VisionRequest::CreateCategory { .. } => "新建分类",
+        VisionRequest::RenameCategory { .. } => "重命名分类",
+        VisionRequest::DeleteCategory { .. } => "删除分类",
+        VisionRequest::MarkPhotoCategory { .. } => "打标",
+        VisionRequest::UnmarkPhotoCategory { .. } => "去标",
     }
 }
 
@@ -274,6 +279,64 @@ async fn handle_request(
                     added: false,
                 }],
                 Err(error) => vec![failed("移出相册", &error.user_message())],
+            }
+        }
+        // —— M7-d 分类批（域函数：服务端先行 + 同事务镜像；桥只编排）——
+        VisionRequest::CreateCategory { name } => {
+            match vision_categories::create_category(&client, &pool, &name, None).await {
+                Ok(_) => vec![VisionEvent::CategoryMutated {
+                    op: "新建分类".to_string(),
+                }],
+                Err(error) => vec![failed("新建分类", &error.user_message())],
+            }
+        }
+        VisionRequest::RenameCategory { id, name } => {
+            match vision_categories::update_category(&client, &pool, &id, Some(&name), None).await {
+                Ok(_) => vec![VisionEvent::CategoryMutated {
+                    op: "重命名分类".to_string(),
+                }],
+                Err(error) => vec![failed("重命名分类", &error.user_message())],
+            }
+        }
+        VisionRequest::DeleteCategory { id } => {
+            match vision_categories::delete_category(&client, &pool, &id).await {
+                Ok(_) => vec![VisionEvent::CategoryMutated {
+                    op: "删除分类".to_string(),
+                }],
+                Err(error) => vec![failed("删除分类", &error.user_message())],
+            }
+        }
+        VisionRequest::MarkPhotoCategory {
+            category_id,
+            photo_id,
+        } => match vision_categories::mark_category_photos(
+            &client,
+            &pool,
+            &category_id,
+            std::slice::from_ref(&photo_id),
+        )
+        .await
+        {
+            Ok(_) => vec![VisionEvent::PhotoCategoryChanged {
+                category_id,
+                photo_id,
+                marked: true,
+            }],
+            Err(error) => vec![failed("打标", &error.user_message())],
+        },
+        VisionRequest::UnmarkPhotoCategory {
+            category_id,
+            photo_id,
+        } => {
+            match vision_categories::unmark_category_photo(&client, &pool, &category_id, &photo_id)
+                .await
+            {
+                Ok(_) => vec![VisionEvent::PhotoCategoryChanged {
+                    category_id,
+                    photo_id,
+                    marked: false,
+                }],
+                Err(error) => vec![failed("去标", &error.user_message())],
             }
         }
     }

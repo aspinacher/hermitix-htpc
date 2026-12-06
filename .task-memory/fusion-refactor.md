@@ -1135,3 +1135,9 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - UI：两请求+AlbumMembershipChanged+两钮+membership_target/membership_hint 纯函数单测（目标=筛选相册+viewer_id；缺一 = 分差提示，禁假操作）；app 桥两分支直调域 add/remove_album_photo。
 - 判据：Rust 六门禁全绿（test 1047 passed 0 failed）+五门禁全绿；set_text 缺 & 编译错两处即修（同型第四次）。
 - 剩项：批量多选 membership；分类/标签写侧；幻灯片放映域批。
+
+## M7-d 图片域分类与打标批（2026-12-06）
+
+- UI：五请求+两事件+分类工具行五钮+current_category_filter；打标/去标复用 membership_target/membership_hint（筛选分类+viewer 照片，缺一分差提示）；app 桥五分支直调域 create/update/delete_category、mark_category_photos（from_ref 单片包装）、unmark_category_photo。
+- 判据：Rust 六门禁全绿（test 1047 passed 0 failed）+五门禁全绿；category_name_entry 字段漏补即修（E0609 两处）。
+- 剩项：批量多选；标签写侧；幻灯片放映域批。

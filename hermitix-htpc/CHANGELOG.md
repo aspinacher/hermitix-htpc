@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
 - 用户文档卷二音乐节实现态注记（2026-12-06，随 M6-d/M6-e 更新）：歌单管理与播放传输已可用（播放后端=本机 mpv，无 mpv 如实验不可用禁假播放）、设备选择下次起播生效、歌词面板与迷你条为后续小批、D-MUS-03 重复入队与一次删全部如实告知——手册与实现态对齐。五门禁全绿。
+- M7-d 图片域分类与打标批（2026-12-06）：UI 增分类 CRUD 三请求+打标/去标两请求、CategoryMutated 与 PhotoCategoryChanged 两事件、分类工具行五钮；重命名/删除对当前筛选分类，打标/去标=筛选分类加查看器照片（复用 membership 分差提示）；app 桥五分支直调域函数（mark 单片包装 from_ref）。Rust 六门禁全绿（test 1047 passed 0 failed）加五门禁全绿。
 - M7-b 图片域相册 membership 批（2026-12-06）：UI 增加入/移出相册两请求+AlbumMembershipChanged+工具行两钮+membership 纯函数单测（目标=当前筛选相册加查看器照片，缺一向导禁假操作，筛选态自动回刷）；app 桥两分支直调域函数。Rust 六门禁全绿（test 1047 passed 0 failed）加五门禁全绿。
 - M7-a 图片域相册写侧批（2026-12-06）：UI 增 CreateAlbum、RenameAlbum、DeleteAlbum 三请求与 AlbumMutated 事件、相册工具行（重命名与删除对当前筛选相册）、album_name_guard 单测；app 桥三分支直调域函数（服务端先行加同事务镜像）。Rust 六门禁全绿（test 1046 passed 0 failed）加五门禁全绿；drill 与 membership 批量留下一批。
 - M6-e 小批歌词面板（2026-12-06）：UI 增 LyricLine、LoadLyrics 与 QueryPosition 两请求、三事件、歌词钮与面板、lyrics_markup 纯函数（活跃行加粗+Pango 转义+空占位）、两单测；app 桥增 lyrics 缓存与 load_lyrics（本地缓存读转 parse_lrc，无 LRC 显式反馈）、QueryPosition 走域 active_lrc_index 唯一真相；500ms tick 面板隐藏即停。Rust 六门禁全绿（test 1045 passed 0 failed）加五门禁全绿。
