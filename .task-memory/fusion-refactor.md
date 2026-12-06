@@ -1250,3 +1250,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - upload 500 根因（服务端日志实证）：`Connect to http://localhost:9000 failed: Connection refused`——media-plugin 实际读的 S3 endpoint 是 localhost:9000（配置默认），我注入的 PLUGINS_MEDIA_PLUGIN_S3_ENDPOINT=http://rustfs:9000 未生效（变量名或 application.yml 优先级问题）。**下一批修**：核对 media-plugin 的实际配置键（env 名/yml 段），修正后重跑 upload。
 - 附带发现：POST /api/auth/register 开放且**首用户 bootstrap 为 admin**（regprobe 注册得 userId=1/roles=[admin]）——Q2-a 的 register 授权双态在真实环境表现为「开放注册」形态，与本地测试预期不同，需与 Q2-a 设计口径核对（register 授权双态是否应在无首用户时开放、有用户后关闭）。
 - 注册机回归纪律：charter 红线如实登记——media/upload 未过即不过，禁写「全部通过」。
+
+## 真机回归收官：media-smoke PASS=14 FAIL=0（2026-12-06）
+
+- 上批遗留：media/upload 500（S3 endpoint 读到 localhost:9000）。
+- 本轮定位链（源码+日志实证）：①application.yml 的 s3.endpoint=http://rustfs:9000 是对的→不是配置值错；②-v 挂 application.yml 后仍失败→不是挂载问题；③服务端日志 `config-plugin started file=/config/application.yml keys=0`→**读到的是空配置**：ConfigPlugin.locate() 的 `./config/application.yml` 分支命中=cwd 落在 /。
+- 根因：docker run 覆盖 ENTRYPOINT 直接跑 java 时**镜像 WORKDIR 未应用到新进程 cwd**（temurin 基础镜像默认 /），ConfigPlugin 从 / 找 ./application.yml 与 ./config/application.yml 均无 → keys=0 空配置 → 各插件走内置默认（media=localhost:9000，MySQL 只因我传了 env 覆盖才连上）。
+- 修复：docker run 加 `-w /app` + `-Dhermitix.config=/app/application.yml` 双保险 → 日志 keys=75 真加载。
+- 回归（重跑）：**media-smoke PASS=14 FAIL=0**——upload 201、title-decoded、rename、newest-first、cleanup、subtree parent-covers-child 全过（subtree 404=脚本预期内兜底路径，主断言 PASS）。
+- 至此真机回归双绿：门 1（verify-lobby-gate LOBBY_EXIT=0，同步域租户隔离+403+契约基线）+ media 14/0。SEC-01~07 真实 MySQL 回归面全部跑通。
+- 部署资产留档：/data/hermitix-run/（compose.yml/Dockerfile/dist/app.jar/plugins/application.yml）；SEC 脚本与修复路径卡在 .task-memory/sec-reg/。
