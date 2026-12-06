@@ -1240,3 +1240,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 部署：本会话原型按纪律先落工作区 .tmp（htpc-proto.tar.gz 83,934B）→ scp → 远端解压到 /data/prototype/htpc/（工作空间英文短标识 htpc）→ 清暂存包。
 - 验收（外部 ground truth）：http://10.110.120.10:18080/htpc/ HTTP 200、标题 Hermitix ✓、53 页 ✓、封面 CTA ✓；产品态实测 active=p2、topbar 域切换器+搜索/通知/头像俱全；截图 dev01-deployed.png。
 - 环境备注：本 profile 无 dsh-ssh-stone 插件（规则 15 指定的 remote_ssh_* 工具不存在），按实际工具链用系统 OpenSSH（C:\WINDOWS\System32\OpenSSH\ssh.exe）+ cmd 批处理绕开 pwsh 的 < 重定向限制——已在登记中记录，待插件就位后切回。
+
+## 真机回归批：dev01 部署四容器 + SEC 契约/同步域回归（2026-12-06）
+
+- 背景：远程机 10.110.120.10 从「失联」恢复可达（SSH 免密 OK、Docker 29.10.1）——记忆中的失联状态作废。
+- 部署：/data/hermitix-run/（compose.yml + Dockerfile + dist/app.jar(31MB, 12-03 构建=含最后提交 2cf89bc ✓) + dist/plugins(16) + mysql-init）。buildx 卡死两次（止损换路径）后 server 改 docker run（eclipse-temurin:25-jre-alpine + 卷挂载，绕开镜像构建）；mysql/redis/rustfs 由 compose 起。四容器全跑：htpc-server(18081) + mysql(healthy) + redis(healthy) + rustfs。
+- **回归结果 1（门 1 全过）**：verify-lobby-gate LOBBY_EXIT=0——插件清单、/healthz UP、版本、模拟器模板公开访问、登录取 token、**同步域 push/pull 租户隔离**、管理端无权限 403、契约 diff 基线 38 条全覆盖。SEC-04/06 租户隔离真实 MySQL 回归通过。
+- **回归结果 2（media 7 PASS / 1 FAIL）**：media-smoke——auth.login、categories CRUD 往返（201/200/list-contains/204/deleted-gone）、media.list 全 PASS；**media.upload FAIL 500**。
+- upload 500 根因（服务端日志实证）：`Connect to http://localhost:9000 failed: Connection refused`——media-plugin 实际读的 S3 endpoint 是 localhost:9000（配置默认），我注入的 PLUGINS_MEDIA_PLUGIN_S3_ENDPOINT=http://rustfs:9000 未生效（变量名或 application.yml 优先级问题）。**下一批修**：核对 media-plugin 的实际配置键（env 名/yml 段），修正后重跑 upload。
+- 附带发现：POST /api/auth/register 开放且**首用户 bootstrap 为 admin**（regprobe 注册得 userId=1/roles=[admin]）——Q2-a 的 register 授权双态在真实环境表现为「开放注册」形态，与本地测试预期不同，需与 Q2-a 设计口径核对（register 授权双态是否应在无首用户时开放、有用户后关闭）。
+- 注册机回归纪律：charter 红线如实登记——media/upload 未过即不过，禁写「全部通过」。
