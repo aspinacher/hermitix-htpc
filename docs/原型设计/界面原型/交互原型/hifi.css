@@ -79,7 +79,7 @@
   --shadow-brand: 0 6px 16px rgba(61, 90, 254, .28);
 
   --grad-brand: linear-gradient(135deg, #3d5afe, #6c4cf1);
-  --gutter: 24px; --sidebar-w: 232px; --topbar-h: 60px;
+  --gutter: 24px; --sidebar-w: 196px; --topbar-h: 60px;
   --glass: rgba(255, 255, 255, .82);
   --frame-max: 1440px;
   --illus-1: #e9efff; --illus-2: #d3ddff; --illus-3: #adc0ff;
@@ -1445,21 +1445,38 @@ table { border-collapse: collapse; width: 100%; }
 .nav-sub-item.is-active { color: var(--brand-600); }
 .nav-sub-item.is-active::before { left: -13px; height: 14px; }
 
-/* ---- 侧栏域 chip 行（05 卷 NavRail Tab 语义：一步切域；侧栏仍只呈现当前域） ---- */
-.domain-chip-row {
-  display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px;
+.nav-group-head.is-current-domain .nav-group-label { font-weight: var(--fw-semibold); color: var(--text-1); }
+.nav-domain-tag {
+  font-size: 10px; line-height: 16px; padding: 0 6px; border-radius: 4px;
+  background: var(--brand-50); color: var(--brand-600); margin-left: 6px;
 }
-.domain-chip {
+
+/* ---- 域切换器（topbar 右上角；单域上下文；侧栏只放当前域子菜单） ---- */
+.domain-switch-wrap { position: relative; display: inline-flex; }
+.domain-switch-btn {
   display: inline-flex; align-items: center; gap: 6px; height: 30px;
-  padding: 0 10px; border-radius: var(--radius-md); border: 1px solid transparent;
-  background: var(--surface-3); color: var(--text-2); font-size: var(--fs-xs);
-  cursor: pointer; transition: background var(--dur-1), color var(--dur-1);
+  padding: 0 10px; border-radius: var(--radius-md); border: 1px solid var(--border);
+  background: var(--surface-2, var(--surface)); color: var(--text-1); font-size: var(--fs-xs);
+  cursor: pointer; white-space: nowrap;
 }
-.domain-chip:hover { background: var(--surface-4, var(--surface-3)); color: var(--text-1); }
-.domain-chip.is-current {
-  background: var(--brand-50); color: var(--brand-600); font-weight: var(--fw-medium);
-  border-color: var(--brand-200, transparent);
+.domain-switch-btn:hover { background: var(--surface-3); }
+.domain-switch-btn .domain-switch-label { font-weight: var(--fw-medium); }
+.domain-switch-menu {
+  display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
+  min-width: 168px; padding: 6px; border-radius: var(--radius-md);
+  background: var(--surface); border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  flex-direction: column; gap: 2px;
 }
+.domain-switch-menu.is-open { display: flex; }
+.domain-menu-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 32px;
+  padding: 0 8px; border-radius: var(--radius-sm, 4px); border: none;
+  background: transparent; color: var(--text-2); font-size: var(--fs-sm); cursor: pointer;
+}
+.domain-menu-item:hover { background: var(--surface-3); color: var(--text-1); }
+.domain-menu-item.is-current { color: var(--brand-600); }
+.domain-menu-item .nav-domain-tag { margin-left: auto; }
 .nav-group-head.is-current-domain .nav-group-label { font-weight: var(--fw-semibold); color: var(--text-1); }
 .nav-domain-tag {
   font-size: 10px; line-height: 16px; padding: 0 6px; border-radius: 4px;

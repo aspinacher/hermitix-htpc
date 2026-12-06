@@ -154,6 +154,7 @@
   }
   /* --------------------------------------------- 5.5 侧栏：域切换（按 05 卷「已启用域 + 首页 + 最近 + 设置」） */
   /* --------------------------------------------- 5.5 侧栏：单域上下文（05 卷 NavRail=域导航） */
+  /* --------------------------------------------- 5.5 侧栏与域切换器（05 卷 NavRail=域导航；单域上下文） */
   var Sidebar = (function () {
     var NAV = [
       { kind: "fixed", items: [
@@ -196,6 +197,7 @@
         { id: "p51", label: "容量统计" }
       ] }
     ];
+    var GROUPS = NAV.filter(function (b) { return b.kind === "group"; });
     var PAGE_GROUP = {};
     NAV.forEach(function (b) {
       if (b.kind !== "group") return;
@@ -216,60 +218,95 @@
           return '<button class="nav-item nav-sub-item" data-goto="' + it.id + '">' + it.label + "</button>";
         }).join("") + "</div></div>";
     }
-    function build() {
+    /* 侧栏：固定区 + 当前域唯一组 + 原型导览（无 chip 行——域切换在 topbar 右上角）。 */
+    function buildSidebar() {
       var html = NAV[0].items.map(function (it) {
         return '<button class="nav-item" data-goto="' + it.id + '">' + icon(it.icon) + it.label + "</button>";
       }).join("");
       html += '<div class="menu-divider"></div>';
-      /* 域 chip 行：五个域一字排开，点哪个切哪个（一步；当前域高亮）。
-         侧栏仍只呈现当前一个域（chip 行下方仅当前域组）——05 卷 NavRail Tab 语义。 */
-      html += '<div class="domain-chip-row">';
-      NAV.forEach(function (b) {
-        if (b.kind !== "group") return;
-        html += '<button class="domain-chip" data-domain="' + b.key + '" data-goto="' + b.landing + '">' +
-          icon(b.icon) + '<span>' + b.label + "</span></button>";
-      });
-      html += "</div>";
       html += '<div class="nav-domain-slot"></div>';
       html += '<div class="menu-divider"></div>';
       html += '<button class="nav-item" data-goto="p0">' + icon("sparkles") + "原型导览</button>";
       return html;
     }
+    /* topbar 右上角域切换器：当前域名 + ▾；点击弹出八域面板。 */
+    function buildSwitchBtn(b) {
+      var label = b ? b.label : "切换域";
+      return '<button class="domain-switch-btn" data-domain-menu="1">' + icon(b ? b.icon : "menu") +
+        '<span class="domain-switch-label">' + label + "</span>" + icon("chevron-down") + "</button>";
+    }
+    function menuHtml(currentKey) {
+      return GROUPS.map(function (b) {
+        var cls = "domain-menu-item" + (b.key === currentKey ? " is-current" : "");
+        return '<button class="' + cls + '" data-domain="' + b.key + '" data-goto="' + b.landing + '">' +
+          icon(b.icon) + '<span>' + b.label + "</span>" + (b.key === currentKey ? '<span class="nav-domain-tag">当前</span>' : "") +
+          "</button>";
+      }).join("");
+    }
     function sync(pageId) {
       var currentKey = PAGE_GROUP[pageId] || null;
-      $$("[data-sidebar] .nav-item").forEach(function (el) {
-        el.classList.toggle("is-active", el.getAttribute("data-goto") === pageId);
-      });
-      $$("[data-sidebar] .domain-chip").forEach(function (el) {
-        el.classList.toggle("is-current", el.getAttribute("data-domain") === currentKey);
-      });
       $$("[data-sidebar]").forEach(function (aside) {
-        var old = aside.querySelector(".nav-group");
-        if (old) old.remove();
+        var logo = aside.querySelector(".side-logo");
+        aside.innerHTML = "";
+        if (logo) aside.appendChild(logo);
+        aside.insertAdjacentHTML("beforeend", buildSidebar());
+        var slot = aside.querySelector(".nav-domain-slot");
+        if (slot && currentKey) slot.innerHTML = groupHtml(groupOf(currentKey));
       });
-      if (currentKey) {
-        var b = groupOf(currentKey);
-        $$("[data-sidebar]").forEach(function (aside) {
-          var slot = aside.querySelector(".nav-domain-slot");
-          if (slot) slot.innerHTML = groupHtml(b);
-        });
-      }
-      $$("[data-sidebar] .nav-item").forEach(function (el) {
+      /* topbar 切换器：每页 topbar 插入/更新按钮与菜单 */
+      $$(".page .main > .topbar").forEach(function (bar) {
+        var old = bar.querySelector(".domain-switch-wrap");
+        if (old) old.remove();
+        var b = currentKey ? groupOf(currentKey) : null;
+        var wrap = document.createElement("div");
+        wrap.className = "domain-switch-wrap";
+        wrap.innerHTML = buildSwitchBtn(b) + '<div class="domain-switch-menu" data-domain-menu-panel></div>';
+        bar.appendChild(wrap);
+      });
+      $$("[data-sidebar] .nav-item, .domain-switch-btn").forEach(function (el) {
         el.classList.toggle("is-active", el.getAttribute("data-goto") === pageId);
       });
     }
-
+    DOC.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-domain-menu]");
+      var openMenu = document.querySelector(".domain-switch-menu.is-open");
+      if (btn) {
+        var wrap = btn.closest(".domain-switch-wrap");
+        var page = btn.closest(".page");
+        var menu = wrap ? wrap.querySelector("[data-domain-menu-panel]") : null;
+        var key = null;
+        var activeId = page && page.querySelector(".page.is-active") ? "" : "";
+        /* 当前域 = 本页 active 页 id 映射 */
+        var activePage = document.querySelector(".page.is-active");
+        key = activePage ? (PAGE_GROUP[activePage.id] || null) : null;
+        if (menu) {
+          var willOpen = !menu.classList.contains("is-open");
+          if (willOpen && !menu.innerHTML) menu.innerHTML = menuHtml(key);
+          menu.classList.toggle("is-open", willOpen);
+        }
+        return;
+      }
+      if (openMenu && !e.target.closest("[data-domain-menu-panel]")) {
+        openMenu.classList.remove("is-open");
+        return;
+      }
+      var item = e.target.closest("[data-domain]");
+      if (item) {
+        $$(".domain-switch-menu.is-open").forEach(function (m) { m.classList.remove("is-open"); m.innerHTML = ""; });
+        return;
+      }
+    });
+    return { mount: mount, sync: sync };
     function mount() {
       $$("[data-sidebar]").forEach(function (aside) {
         var logo = aside.querySelector(".side-logo");
         aside.innerHTML = "";
         if (logo) aside.appendChild(logo);
-        aside.insertAdjacentHTML("beforeend", build());
+        aside.insertAdjacentHTML("beforeend", buildSidebar());
       });
       var active = $(".page.is-active");
       sync(active ? active.id : "p2");
     }
-    return { mount: mount, sync: sync };
   })();
   function goto(id, noPush) {
     var next = pageById(id);

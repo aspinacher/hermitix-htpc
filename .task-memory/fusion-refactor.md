@@ -1197,3 +1197,10 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 落盘七件：①原型 index.html +12 页（P40~P51：办公 4/学习 4/文件 4，页面带实现锚点+SC 场景映射，files 页如实标绿地）+封面 B8 十二卡+标题订正 39→51；②hifi.js NAV 补三域（八域 chip）；③05 卷 §1.4 路由表 +12 行（office.viewer/sheet/form/convert、learn.cards/lms/report/shared、files.tree/upload/trash/quota）+计数复核 39→51+原「三域不进 39 页口径」段订正为「已纳入」+新增 §12 页面清单章；④需求三域说明补「原型页面映射」小节；⑤用例原型映射.md +12 页行 +3 场景行 +计数订正；⑥路由 token 格式修正（门禁 ROUTE_PAT 实为「名字 · 」中点分隔，非「路」字——读源码才破案）；⑦serve.py no-store 已在前批交付。
 - 判据：文档五门禁全绿（check_docs 148/107、audit_trace、proto_check、proto_layout、proto_contract G1~G6 51/51/17/0）；浏览器实测 53 页/416 chip/learn 域 4 子项导航正常。
 - 排障：05 表 12 行列格式、G6 映射表 4 列→6 列、B8 卡插入未赋回变量（replace 结果丢失）、ROUTE_PAT 分隔符误解（· 不是 路）——均已修正并复跑全绿。
+
+## 原型域切换器移至 topbar 右上角（2026-12-06，响应用户两次反馈）
+
+- 用户反馈：①侧栏太宽；②切域应是一个切换按钮，且明确「设计成右上角的按钮」。
+- 改造：侧栏去掉八域 chip 行——只留固定区（跨域首页/最近/设置）+当前域唯一组（带头当前标记）+原型导览；--sidebar-w 232px→196px 收窄；域切换器改为每页 topbar 右上角一个按钮（当前域名+▾），点击弹出八域菜单（当前域带标记），选域=goto 落地页+侧栏组整体替换+菜单自动关。
+- 落盘：index.html bump q / hifi.js Sidebar 模块重写（buildSidebar+buildSwitchBtn+menuHtml+sync 双写侧栏与 topbar+menu 点击委托）/ hifi.css（domain-switch-btn/menu 样式、chip 旧块删除、宽度收窄）。
+- 实测：P2 首页无域组（首页不属域）；切换器标签随域变（文件）；菜单八域（媒体/图片/音乐/書籍/游戏/办公/学习/文件）；选办公→active=p40 唯一 office 组 4 子项；再选文件→组整体替换为 files、菜单关闭。文档五门禁全绿。截图 proto-topbar-switch.png。
