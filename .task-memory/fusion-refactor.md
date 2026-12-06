@@ -1141,3 +1141,8 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - UI：五请求+两事件+分类工具行五钮+current_category_filter；打标/去标复用 membership_target/membership_hint（筛选分类+viewer 照片，缺一分差提示）；app 桥五分支直调域 create/update/delete_category、mark_category_photos（from_ref 单片包装）、unmark_category_photo。
 - 判据：Rust 六门禁全绿（test 1047 passed 0 failed）+五门禁全绿；category_name_entry 字段漏补即修（E0609 两处）。
 - 剩项：批量多选；标签写侧；幻灯片放映域批。
+
+## M7-e 图片域打标签批（2026-12-06）
+
+- UI：AddPhotoTags+PhotoTagsChanged+标签工具行+parse_tag_list 纯函数单测；app 桥直调域 add_photo_tags。标签新建/清单/筛选/删除留下一批（create_gallery_tag 需 gallery_id 上下文，UI 无该态）。
+- 判据：Rust 六门禁全绿（test 1048 passed 0 failed）+五门禁全绿。

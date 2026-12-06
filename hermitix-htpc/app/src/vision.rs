@@ -149,6 +149,7 @@ fn request_label(request: &VisionRequest) -> &'static str {
         VisionRequest::DeleteCategory { .. } => "删除分类",
         VisionRequest::MarkPhotoCategory { .. } => "打标",
         VisionRequest::UnmarkPhotoCategory { .. } => "去标",
+        VisionRequest::AddPhotoTags { .. } => "打标签",
     }
 }
 
@@ -337,6 +338,16 @@ async fn handle_request(
                     marked: false,
                 }],
                 Err(error) => vec![failed("去标", &error.user_message())],
+            }
+        }
+        // —— M7-e 标签批（域函数：add_photo_tags 服务端先行+同事务镜像）——
+        VisionRequest::AddPhotoTags { photo_id, tags } => {
+            match vision_categories::add_photo_tags(&client, &pool, &photo_id, &tags).await {
+                Ok(rows) => vec![VisionEvent::PhotoTagsChanged {
+                    photo_id,
+                    tags: rows.iter().map(|row| row.name.clone()).collect(),
+                }],
+                Err(error) => vec![failed("打标签", &error.user_message())],
             }
         }
     }

@@ -118,6 +118,8 @@ pub enum VisionRequest {
         category_id: String,
         photo_id: String,
     },
+    /// 给查看器中的照片打标签（域 add_photo_tags；标签不存在即新建语义归域）。
+    AddPhotoTags { photo_id: String, tags: Vec<String> },
 }
 
 /// 图片域事件（app 桥 → UI 回合）。
@@ -176,6 +178,8 @@ pub enum VisionEvent {
         photo_id: String,
         marked: bool,
     },
+    /// 照片打标签结果（tags=本次生效的标签名清单）。
+    PhotoTagsChanged { photo_id: String, tags: Vec<String> },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
 }
@@ -263,6 +267,22 @@ fn current_category_filter(page: &VisionPage) -> Option<String> {
         .as_ref()
         .filter(|(kind, _, _)| *kind == FilterKind::Category)
         .map(|(_, id, _)| id.clone())
+}
+
+/// 标签输入解析（顿号/逗号/分号/空白分隔；trim、去重、保序；上限 10 个）。
+pub fn parse_tag_list(input: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for part in input.split(['、', ',', ';', ' ', '\t', '\n']) {
+        let tag = part.trim();
+        if tag.is_empty() || out.iter().any(|t| t == tag) {
+            continue;
+        }
+        out.push(tag.to_string());
+        if out.len() >= 10 {
+            break;
+        }
+    }
+    out
 }
 
 /// 相册名 UI 层守卫（trim 空白=拒绝；None=不发起请求，禁假操作）。
@@ -492,6 +512,9 @@ pub struct VisionPage {
     /// M7-b membership：查看器照片 ↔ 当前筛选相册（加入/移出）。
     pub(crate) add_to_album_button: gtk4::Button,
     pub(crate) remove_from_album_button: gtk4::Button,
+    /// M7-e 标签批：标签输入 + 打标签钮（目标=查看器照片）。
+    pub(crate) tag_name_entry: gtk4::Entry,
+    pub(crate) add_tags_button: gtk4::Button,
     /// M7-d 分类批：名字输入 + 工具行五钮（新建/重命名/删除 + 打标/去标）。
     pub(crate) category_name_entry: gtk4::Entry,
     /// M7-d 分类批：工具行五钮（新建/重命名/删除 + 打标/去标）。
@@ -592,6 +615,17 @@ impl VisionPage {
         category_tools.append(&mark_category_button);
         category_tools.append(&unmark_category_button);
         slot.append(&category_tools);
+        // M7-e 标签批工具行（标签输入 + 打标签；目标=查看器照片）。
+        let tag_tools = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        tag_tools.add_css_class("hermitix-media-card");
+        let tag_name_entry = gtk4::Entry::new();
+        tag_name_entry.set_placeholder_text(Some("标签（顿号/逗号分隔，一次最多 10 个）"));
+        tag_name_entry.set_hexpand(true);
+        let add_tags_button = gtk4::Button::with_label("打标签");
+        add_tags_button.add_css_class("hermitix-btn-ghost");
+        tag_tools.append(&tag_name_entry);
+        tag_tools.append(&add_tags_button);
+        slot.append(&tag_tools);
 
         let grid = gtk4::FlowBox::new();
         grid.set_max_children_per_line(4);
@@ -683,6 +717,8 @@ impl VisionPage {
             delete_album_button: delete_album_button.clone(),
             add_to_album_button: add_to_album_button.clone(),
             remove_from_album_button: remove_from_album_button.clone(),
+            tag_name_entry: tag_name_entry.clone(),
+            add_tags_button: add_tags_button.clone(),
             category_name_entry: category_name_entry.clone(),
             create_category_button: create_category_button.clone(),
             rename_category_button: rename_category_button.clone(),
@@ -711,6 +747,7 @@ impl VisionPage {
         );
         page_handle.wire_album_tools();
         page_handle.wire_category_tools();
+        page_handle.wire_tag_tools();
         page_handle
     }
 
@@ -778,6 +815,23 @@ impl VisionPage {
                     );
                     for_remove.hint.set_text(&msg);
                 }
+            }
+        });
+    }
+
+    /// M7-e 标签批接线（打标签；目标=查看器照片；空解析=不发起请求）。
+    fn wire_tag_tools(&self) {
+        let for_tags = self.clone();
+        let entry_for_tags = self.tag_name_entry.clone();
+        self.add_tags_button.connect_clicked(move |_| {
+            let tags = parse_tag_list(&entry_for_tags.text());
+            let photo = for_tags.viewer_id.borrow().clone();
+            match (photo, tags.is_empty()) {
+                (Some(photo_id), false) => {
+                    for_tags.request(VisionRequest::AddPhotoTags { photo_id, tags })
+                }
+                (None, _) => for_tags.hint.set_text("请先打开一张照片（查看器）"),
+                (Some(_), true) => for_tags.hint.set_text("标签输入不能为空（未发起请求）"),
             }
         });
     }
@@ -1077,6 +1131,11 @@ impl VisionPage {
             VisionEvent::CategoryMutated { op } => {
                 self.hint.set_text(&format!("{op}完成"));
                 self.request(VisionRequest::BrowseCategories);
+            }
+            VisionEvent::PhotoTagsChanged { photo_id, tags } => {
+                let _ = photo_id;
+                self.hint
+                    .set_text(&format!("已打标签：{}", tags.join("、")));
             }
             VisionEvent::PhotoCategoryChanged {
                 category_id,
@@ -1607,6 +1666,23 @@ mod tests {
             membership_hint(Some("a1".to_string()), None),
             "请先打开一张照片（查看器）"
         );
+    }
+
+    #[test]
+    fn parse_tag_list_splits_dedupes_and_caps() {
+        assert_eq!(
+            parse_tag_list("旅行、旅行, 家人;孩子 假期"),
+            vec![
+                "旅行".to_string(),
+                "家人".to_string(),
+                "孩子".to_string(),
+                "假期".to_string()
+            ],
+            "分隔符统一、去重保序"
+        );
+        assert_eq!(parse_tag_list("   "), Vec::<String>::new(), "纯空白=空列表");
+        let many: Vec<String> = (0..15).map(|i| format!("t{i}")).collect();
+        assert_eq!(parse_tag_list(&many.join(",")).len(), 10, "上限 10 个");
     }
 
     #[test]
