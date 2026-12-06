@@ -138,6 +138,12 @@ pub enum VisionRequest {
         captions_on: bool,
         fade: bool,
     },
+    /// 批量加入相册（选中集+当前筛选相册；域 batch_add_to_album）。
+    BatchAddToAlbum { photo_ids: Vec<String> },
+    /// 批量移出相册（选中集+当前筛选相册；域 batch_remove_from_album）。
+    BatchRemoveFromAlbum { photo_ids: Vec<String> },
+    /// 批量删除（选中集；域 batch_delete_photos；D-VIS-01 服务端硬删）。
+    BatchDeletePhotos { photo_ids: Vec<String> },
 }
 
 /// 图片域事件（app 桥 → UI 回合）。
@@ -213,6 +219,8 @@ pub enum VisionEvent {
     SlideshowStopped,
     /// 配置已落槽（下次开始放映生效；v1 不做热切换）。
     SlideshowConfigSaved { interval_secs: u32 },
+    /// 批量操作完成（op=人读操作名；count=实际处理行数；UI 清选择并回刷）。
+    BatchDone { op: String, count: usize },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
 }
@@ -302,6 +310,11 @@ fn current_category_filter(page: &VisionPage) -> Option<String> {
         .as_ref()
         .filter(|(kind, _, _)| *kind == FilterKind::Category)
         .map(|(_, id, _)| id.clone())
+}
+
+/// 批量计数行（「已选 N 张」；0=空态引导由按钮侧提示）。
+pub fn batch_count_line(count: usize) -> String {
+    format!("已选 {count} 张")
 }
 
 /// 间隔档位 → 秒（DropDown 选位 0..3；越界回落 5 秒域默认档）。
@@ -580,6 +593,16 @@ pub struct VisionPage {
     pub(crate) slideshow_stop_button: gtk4::Button,
     pub(crate) slideshow_start_button: gtk4::Button,
     pub(crate) slideshow_ticking: Rc<std::cell::Cell<bool>>,
+    /// M7-h 批量批：多选态 + 选中集 + 批量工具条（进/退多选+三操作）。
+    pub(crate) selecting: Rc<std::cell::Cell<bool>>,
+    pub(crate) selected_ids: Rc<RefCell<Vec<String>>>,
+    pub(crate) select_mode_button: gtk4::Button,
+    pub(crate) batch_bar: gtk4::Box,
+    pub(crate) batch_count_label: gtk4::Label,
+    pub(crate) batch_add_button: gtk4::Button,
+    pub(crate) batch_remove_button: gtk4::Button,
+    pub(crate) batch_delete_button: gtk4::Button,
+    pub(crate) batch_cancel_button: gtk4::Button,
     /// M7-g 放映配置（间隔/顺序/循环/解说；变更即提交，下次开始生效）。
     pub(crate) config_interval: gtk4::DropDown,
     pub(crate) config_order: gtk4::DropDown,
@@ -699,10 +722,34 @@ impl VisionPage {
         tag_tools.append(&tag_name_entry);
         tag_tools.append(&add_tags_button);
         slot.append(&tag_tools);
+        // M7-h 批量工具条（多选态可见；三项操作+计数+退出）。
+        let batch_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        batch_bar.add_css_class("hermitix-media-card");
+        batch_bar.set_visible(false);
+        let batch_count_label = gtk4::Label::new(Some("已选 0 张"));
+        batch_count_label.add_css_class("hermitix-caption");
+        batch_count_label.set_hexpand(true);
+        let batch_add_button = gtk4::Button::with_label("批量加入相册");
+        batch_add_button.add_css_class("hermitix-btn-ghost");
+        let batch_remove_button = gtk4::Button::with_label("批量移出相册");
+        batch_remove_button.add_css_class("hermitix-btn-ghost");
+        let batch_delete_button = gtk4::Button::with_label("批量删除");
+        batch_delete_button.add_css_class("hermitix-btn-ghost");
+        let batch_cancel_button = gtk4::Button::with_label("退出多选");
+        batch_cancel_button.add_css_class("hermitix-btn-ghost");
+        batch_bar.append(&batch_count_label);
+        batch_bar.append(&batch_add_button);
+        batch_bar.append(&batch_remove_button);
+        batch_bar.append(&batch_delete_button);
+        batch_bar.append(&batch_cancel_button);
+        slot.append(&batch_bar);
 
         let slideshow_start_button = gtk4::Button::with_label("放映");
         slideshow_start_button.add_css_class("hermitix-btn-ghost");
         tools.append(&slideshow_start_button);
+        let select_mode_button = gtk4::Button::with_label("多选");
+        select_mode_button.add_css_class("hermitix-btn-ghost");
+        tools.append(&select_mode_button);
         let grid = gtk4::FlowBox::new();
         grid.set_max_children_per_line(4);
         grid.set_min_children_per_line(2);
@@ -853,6 +900,15 @@ impl VisionPage {
             slideshow_stop_button: slideshow_stop_button.clone(),
             slideshow_start_button: slideshow_start_button.clone(),
             slideshow_ticking: Rc::new(std::cell::Cell::new(false)),
+            selecting: Rc::new(std::cell::Cell::new(false)),
+            selected_ids: Rc::new(RefCell::new(Vec::new())),
+            select_mode_button: select_mode_button.clone(),
+            batch_bar: batch_bar.clone(),
+            batch_count_label: batch_count_label.clone(),
+            batch_add_button: batch_add_button.clone(),
+            batch_remove_button: batch_remove_button.clone(),
+            batch_delete_button: batch_delete_button.clone(),
+            batch_cancel_button: batch_cancel_button.clone(),
             config_interval: config_interval.clone(),
             config_order: config_order.clone(),
             config_loop: config_loop.clone(),
@@ -889,6 +945,7 @@ impl VisionPage {
         page_handle.wire_category_tools();
         page_handle.wire_tag_tools();
         page_handle.wire_slideshow();
+        page_handle.wire_batch();
         page_handle
     }
 
@@ -1020,6 +1077,130 @@ impl VisionPage {
                 gtk4::glib::ControlFlow::Break
             }
         });
+    }
+
+    /// 选中/取消选中（同步计数与磁贴勾标）。
+    pub(crate) fn toggle_selected(&self, id: &str) {
+        let mut selected = self.selected_ids.borrow_mut();
+        let now_selected = if let Some(pos) = selected.iter().position(|item| item == id) {
+            selected.remove(pos);
+            false
+        } else {
+            selected.push(id.to_string());
+            true
+        };
+        drop(selected);
+        let count = self.selected_ids.borrow().len();
+        self.batch_count_label.set_text(&batch_count_line(count));
+        self.set_tile_selected_mark(id, now_selected);
+    }
+
+    /// 磁贴勾标（caption 前缀 ✓ ；复用磁贴内层 Label）。
+    fn set_tile_selected_mark(&self, id: &str, selected: bool) {
+        let index = {
+            let ids = self.tile_ids.borrow();
+            ids.iter().position(|tile| tile == id)
+        };
+        let Some(index) = index else { return };
+        let Some(child) = self.grid.child_at_index(index as i32) else {
+            return;
+        };
+        let Some(tile) = child
+            .child()
+            .and_then(|inner| inner.downcast::<gtk4::Box>().ok())
+        else {
+            return;
+        };
+        let Some(first) = tile.first_child() else {
+            return;
+        };
+        let Ok(label) = first.downcast::<gtk4::Label>() else {
+            return;
+        };
+        let item = {
+            let items = self.items.borrow();
+            items.iter().find(|item| item.id == id).cloned()
+        };
+        if let Some(item) = item {
+            let prefix = if selected { "✓ " } else { "" };
+            label.set_text(&format!("{prefix}{}", tile_caption(&item)));
+        }
+    }
+
+    /// M7-h 批量批接线（多选态切换 + 三项批量操作 + 退出；目标=当前筛选相册）。
+    fn wire_batch(&self) {
+        let for_mode = self.clone();
+        self.select_mode_button.connect_clicked(move |_| {
+            let on = !for_mode.selecting.get();
+            for_mode.selecting.set(on);
+            for_mode.sync_select_mode();
+        });
+        let for_add = self.clone();
+        self.batch_add_button.connect_clicked(move |_| {
+            match (current_album_filter(&for_add), for_add.selected_snapshot()) {
+                (Some(_), Some(photo_ids)) if !photo_ids.is_empty() => {
+                    for_add.request(VisionRequest::BatchAddToAlbum { photo_ids })
+                }
+                (None, _) => for_add.hint.set_text("请先点选一个相册（相册列表行）"),
+                _ => for_add.hint.set_text("选中集为空（先在网格点多选照片）"),
+            }
+        });
+        let for_remove = self.clone();
+        self.batch_remove_button.connect_clicked(move |_| {
+            match (
+                current_album_filter(&for_remove),
+                for_remove.selected_snapshot(),
+            ) {
+                (Some(_), Some(photo_ids)) if !photo_ids.is_empty() => {
+                    for_remove.request(VisionRequest::BatchRemoveFromAlbum { photo_ids })
+                }
+                (None, _) => for_remove.hint.set_text("请先点选一个相册（相册列表行）"),
+                _ => for_remove.hint.set_text("选中集为空（先在网格点多选照片）"),
+            }
+        });
+        let for_del = self.clone();
+        self.batch_delete_button.connect_clicked(move |_| {
+            match for_del.selected_snapshot() {
+                Some(photo_ids) if !photo_ids.is_empty() => {
+                    // D-VIS-01：服务端硬删不可逆 → 两步确认（再点一次即删）。
+                    if for_del.delete_armed.get() {
+                        for_del.request(VisionRequest::BatchDeletePhotos { photo_ids });
+                        for_del.delete_armed.set(false);
+                        for_del.batch_delete_button.set_label("批量删除");
+                    } else {
+                        for_del.delete_armed.set(true);
+                        for_del.batch_delete_button.set_label("再点一次确认删除");
+                    }
+                }
+                _ => for_del.hint.set_text("选中集为空（先在网格点多选照片）"),
+            }
+        });
+        let for_cancel = self.clone();
+        let cancel_button = self.batch_cancel_button.clone();
+        cancel_button.connect_clicked(move |_| {
+            for_cancel.selecting.set(false);
+            for_cancel.sync_select_mode();
+        });
+    }
+
+    /// 多选态同步（批量条显隐 + 选中集清空 + 计数行 + 按钮文案复位）。
+    fn sync_select_mode(&self) {
+        let on = self.selecting.get();
+        self.batch_bar.set_visible(on);
+        if !on {
+            self.selected_ids.borrow_mut().clear();
+            self.delete_armed.set(false);
+            self.batch_delete_button.set_label("批量删除");
+        }
+        let count = self.selected_ids.borrow().len();
+        self.batch_count_label.set_text(&batch_count_line(count));
+    }
+
+    /// 选中集快照（多选态外=None；调用方负责空集引导）。
+    pub(crate) fn selected_snapshot(&self) -> Option<Vec<String>> {
+        self.selecting
+            .get()
+            .then(|| self.selected_ids.borrow().clone())
     }
 
     /// 放映叠加层显隐（显=盖网格；隐=回网格）。
@@ -1227,7 +1408,11 @@ impl VisionPage {
             let index = child.index();
             let ids = tile_ids_for_tile.borrow();
             if let Some(id) = ids.get(index as usize) {
-                page_for_tile.request(VisionRequest::OpenPhoto { id: id.clone() });
+                if page_for_tile.selecting.get() {
+                    page_for_tile.toggle_selected(id.as_str());
+                } else {
+                    page_for_tile.request(VisionRequest::OpenPhoto { id: id.clone() });
+                }
             }
         });
         // 浏览行点击：设筛选并回时间线模式（桥负责 تطبيق 筛选重取）。
@@ -1368,6 +1553,12 @@ impl VisionPage {
                     self.slideshow_image
                         .set_filename(Some(std::path::Path::new(path)));
                 }
+            }
+            VisionEvent::BatchDone { op, count } => {
+                self.hint.set_text(&format!("{op}完成（{count} 张）"));
+                self.selecting.set(false);
+                self.sync_select_mode();
+                self.request(VisionRequest::Refresh);
             }
             VisionEvent::SlideshowConfigSaved { interval_secs } => {
                 self.hint.set_text(&format!(
@@ -1913,6 +2104,12 @@ mod tests {
             membership_hint(Some("a1".to_string()), None),
             "请先打开一张照片（查看器）"
         );
+    }
+
+    #[test]
+    fn batch_count_line_renders_selection() {
+        assert_eq!(batch_count_line(0), "已选 0 张");
+        assert_eq!(batch_count_line(3), "已选 3 张");
     }
 
     #[test]

@@ -168,6 +168,9 @@ fn request_label(request: &VisionRequest) -> &'static str {
         VisionRequest::SlideshowStop => "退出放映",
         VisionRequest::SlideshowTick { .. } => "放映打点",
         VisionRequest::SlideshowConfig { .. } => "放映配置",
+        VisionRequest::BatchAddToAlbum { .. } => "批量加入相册",
+        VisionRequest::BatchRemoveFromAlbum { .. } => "批量移出相册",
+        VisionRequest::BatchDeletePhotos { .. } => "批量删除",
     }
 }
 
@@ -475,7 +478,56 @@ async fn handle_request(
                 interval_secs: interval,
             }]
         }
+        // —— M7-h 批量批（域 batch_* 服务端先行+同事务镜像；桥只编排）——
+        VisionRequest::BatchAddToAlbum { photo_ids } => {
+            let Some(album_id) = current_filter_id(shared) else {
+                return vec![failed("批量加入相册", "未选相册（先点选相册列表行）")];
+            };
+            let selection = vision_albums::PhotoSelection { photo_ids };
+            match vision_albums::batch_add_to_album(&client, &pool, &album_id, &selection).await {
+                Ok(summary) => vec![VisionEvent::BatchDone {
+                    op: "批量加入相册".to_string(),
+                    count: summary.ok,
+                }],
+                Err(error) => vec![failed("批量加入相册", &error.user_message())],
+            }
+        }
+        VisionRequest::BatchRemoveFromAlbum { photo_ids } => {
+            let Some(album_id) = current_filter_id(shared) else {
+                return vec![failed("批量移出相册", "未选相册（先点选相册列表行）")];
+            };
+            let selection = vision_albums::PhotoSelection { photo_ids };
+            match vision_albums::batch_remove_from_album(&client, &pool, &album_id, &selection)
+                .await
+            {
+                Ok(summary) => vec![VisionEvent::BatchDone {
+                    op: "批量移出相册".to_string(),
+                    count: summary.ok,
+                }],
+                Err(error) => vec![failed("批量移出相册", &error.user_message())],
+            }
+        }
+        VisionRequest::BatchDeletePhotos { photo_ids } => {
+            let selection = vision_albums::PhotoSelection { photo_ids };
+            match trash::batch_delete_photos(&client, &pool, &selection).await {
+                Ok(summary) => vec![VisionEvent::BatchDone {
+                    op: "批量删除".to_string(),
+                    count: summary.ok,
+                }],
+                Err(error) => vec![failed("批量删除", &error.user_message())],
+            }
+        }
     }
+}
+
+/// 当前筛选 id（批量操作目标；None=未选）。
+fn current_filter_id(shared: &BridgeShared) -> Option<String> {
+    shared
+        .filter
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|filter| filter.id.clone())
 }
 
 /// M7-f：会话态 → UI 事件（进度/标题/当前张 id 与缩略图路径；路径来自 thumb 缓存表）。

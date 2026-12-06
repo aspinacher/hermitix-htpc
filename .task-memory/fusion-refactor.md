@@ -1157,3 +1157,8 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 
 - UI：放映配置行四控件（间隔/顺序 DropDown+循环/解说 CheckButton，login.rs DropDown+StringList 范式）、变更即提交、interval_secs_at 纯函数单测；app 桥配置槽+落槽分支+Start 取槽。v1 下次开始生效；域配置十项另五项留默认。
 - 判据：Rust 六门禁全绿（test 1050 passed 0 failed）+五门禁全绿；clippy 抓 loop_on/captions_on 未入配置字面量（..default() 旁路）即修。
+
+## M7-h 图片域批量多选批（2026-12-06）
+
+- UI：三请求+BatchDone+多选钮+批量条+多选态机（toggle/✓ 前缀/计数/清选择）+两步确认删；app 桥三分支直调域 batch_*。域 BatchSummary 含 per-item outcomes（failed 如实留待 UI 后续细化）。
+- 判据：Rust 六门禁全绿（test 1051 passed 0 failed）+五门禁全绿；batch_cancel_button 字段漏补即修；clippy needless_borrow 抓获。
