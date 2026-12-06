@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
 - 用户文档卷二音乐节实现态注记（2026-12-06，随 M6-d/M6-e 更新）：歌单管理与播放传输已可用（播放后端=本机 mpv，无 mpv 如实验不可用禁假播放）、设备选择下次起播生效、歌词面板与迷你条为后续小批、D-MUS-03 重复入队与一次删全部如实告知——手册与实现态对齐。五门禁全绿。
+- M7-a 图片域相册写侧批（2026-12-06）：UI 增 CreateAlbum、RenameAlbum、DeleteAlbum 三请求与 AlbumMutated 事件、相册工具行（重命名与删除对当前筛选相册）、album_name_guard 单测；app 桥三分支直调域函数（服务端先行加同事务镜像）。Rust 六门禁全绿（test 1046 passed 0 failed）加五门禁全绿；drill 与 membership 批量留下一批。
 - M6-e 小批歌词面板（2026-12-06）：UI 增 LyricLine、LoadLyrics 与 QueryPosition 两请求、三事件、歌词钮与面板、lyrics_markup 纯函数（活跃行加粗+Pango 转义+空占位）、两单测；app 桥增 lyrics 缓存与 load_lyrics（本地缓存读转 parse_lrc，无 LRC 显式反馈）、QueryPosition 走域 active_lrc_index 唯一真相；500ms tick 面板隐藏即停。Rust 六门禁全绿（test 1045 passed 0 failed）加五门禁全绿。
 - M6-e 第三批 Guard 插桩意图登记（2026-12-06）：UI 增 GuardNotice 事件（降级/恢复均播报禁静默）；app 桥增 guard 字段，play_track 起播前 request_exclusive（Granted 静默、DegradedShared 播报）；边界=请求期决策，GuardSink 异步回调与跨域真裁决归后续批。Rust 六门禁全绿（test 1044 passed 0 failed）加五门禁全绿。
 - M6-e 第二批播放传输接线（2026-12-06）：UI 层增 PlayTrack/Pause/Resume/Stop 四请求+PlaybackState 事件+播放传输行（摘原未接线态行与 play_disabled_hint）+playback_state_text 四态单测；app 桥增 mpv_session/playing_id/audio 三字段与四分支（stream_link→presign→mpv 起播单会话、取出会话 set_paused 防跨 await 持锁、Stop 优雅退出、not-feature 显式降级）。禁假播放纪律保持（mpv 缺失=显式失败）。Rust 六门禁全绿（test 1044 passed 0 failed）+五门禁全绿。

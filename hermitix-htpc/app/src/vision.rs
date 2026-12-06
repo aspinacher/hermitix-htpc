@@ -139,6 +139,9 @@ fn request_label(request: &VisionRequest) -> &'static str {
         VisionRequest::BrowseTrash => "回收站",
         VisionRequest::RestorePhoto { .. } => "还原",
         VisionRequest::PurgeExpired => "清理",
+        VisionRequest::CreateAlbum { .. } => "新建相册",
+        VisionRequest::RenameAlbum { .. } => "重命名相册",
+        VisionRequest::DeleteAlbum { .. } => "删除相册",
     }
 }
 
@@ -226,6 +229,31 @@ async fn handle_request(
             Ok(count) => vec![VisionEvent::PurgeDone { count }],
             Err(error) => vec![failed("清理", &error.user_message())],
         },
+        // —— M7-a 相册批（域函数：服务端先行 + 同事务镜像；桥只编排）——
+        VisionRequest::CreateAlbum { name } => {
+            match vision_albums::create_album(&client, &pool, &name).await {
+                Ok(_) => vec![VisionEvent::AlbumMutated {
+                    op: "新建相册".to_string(),
+                }],
+                Err(error) => vec![failed("新建相册", &error.user_message())],
+            }
+        }
+        VisionRequest::RenameAlbum { id, name } => {
+            match vision_albums::rename_album(&client, &pool, &id, &name).await {
+                Ok(_) => vec![VisionEvent::AlbumMutated {
+                    op: "重命名相册".to_string(),
+                }],
+                Err(error) => vec![failed("重命名相册", &error.user_message())],
+            }
+        }
+        VisionRequest::DeleteAlbum { id } => {
+            match vision_albums::delete_album(&client, &pool, &id).await {
+                Ok(_) => vec![VisionEvent::AlbumMutated {
+                    op: "删除相册".to_string(),
+                }],
+                Err(error) => vec![failed("删除相册", &error.user_message())],
+            }
+        }
     }
 }
 

@@ -1123,3 +1123,9 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - UI：LyricLine DTO、两请求、三事件、歌词钮与面板（默认隐藏、点击加载、500ms tick 隐藏即停）、lyrics_markup 纯函数、两单测、三冒烟钩子。app 桥：lyrics 缓存、load_lyrics（本地读转 parse_lrc 转投影）、QueryPosition（位置转 active_lrc_index 域真相转 tick）。
 - 判据：Rust 六门禁全绿（test 1045 passed 0 failed）加五门禁全绿；clippy 抓 unused position_ms 已改留参；断言行修复时误删一条断言已补回。
 - 剩项：真机走查验证歌词同步误差；迷你条壳层批；图片域放映（域层 slideshow 模块缺位需先域批）。
+
+## M7-a 图片域相册写侧批（2026-12-06）
+
+- UI：三请求+AlbumMutated+相册工具行+wire_album_tools+album_name_guard 单测（重命名/删除对当前筛选相册，banner 态即目标不新增选择态）；app 桥三分支直调域 create/rename/delete_album。
+- 判据：Rust 六门禁全绿（test 1046 passed 0 failed）+五门禁全绿；clippy 抓 album_tools dead_code（字段摘除，同 M6-d 教训第三次）。
+- 留下一批：相册 drill（AlbumPhotos）、照片加入/移出相册、批量多选（域函数已齐：fetch_album_photos/add_album_photo/remove_album_photo/batch_add_to_album/batch_remove_from_album）。

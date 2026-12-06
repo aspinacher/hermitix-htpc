@@ -92,6 +92,12 @@ pub enum VisionRequest {
     RestorePhoto { id: String },
     /// 清理已到期镜像（本地硬删；服务端已在删除时销毁，此乃本地收口）。
     PurgeExpired,
+    /// 新建相册（域 create_album：服务端先行取名，同事务镜像）。
+    CreateAlbum { name: String },
+    /// 重命名相册（选中行；域 rename_album）。
+    RenameAlbum { id: String, name: String },
+    /// 删除相册（选中行；域 delete_album，不删照片本体）。
+    DeleteAlbum { id: String },
 }
 
 /// 图片域事件（app 桥 → UI 回合）。
@@ -134,6 +140,8 @@ pub enum VisionEvent {
     AlbumsLoaded { rows: Vec<BrowseRow> },
     /// 分类清单就绪（同上）。
     CategoriesLoaded { rows: Vec<BrowseRow> },
+    /// 相册写操作结果（op=人读操作名；本地累积先行同域口径；UI 自动回刷相册清单）。
+    AlbumMutated { op: String },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
 }
@@ -184,6 +192,25 @@ pub fn tile_caption(item: &PhotoItem) -> String {
     {
         Some(date) => format!("{star}{date}"),
         None => format!("{star}未注明日期"),
+    }
+}
+
+/// 当前筛选相册 id（kind=Album 的 filter 即目标；None=未选相册）。
+fn current_album_filter(page: &VisionPage) -> Option<String> {
+    page.filter
+        .borrow()
+        .as_ref()
+        .filter(|(kind, _, _)| *kind == FilterKind::Album)
+        .map(|(_, id, _)| id.clone())
+}
+
+/// 相册名 UI 层守卫（trim 空白=拒绝；None=不发起请求，禁假操作）。
+pub fn album_name_guard(name: &str) -> Option<String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
     }
 }
 
@@ -397,6 +424,10 @@ pub struct VisionPage {
     /// 当前筛选（kind/id/label；None=全量）。
     pub(crate) filter: Rc<RefCell<Option<(FilterKind, String, String)>>>,
 
+    pub(crate) album_name_entry: gtk4::Entry,
+    pub(crate) create_album_button: gtk4::Button,
+    pub(crate) rename_album_button: gtk4::Button,
+    pub(crate) delete_album_button: gtk4::Button,
     /// 磁贴序号 → photo id（换图/点击索引解析；与 FlowBox 子序一致）。
     pub(crate) tile_ids: Rc<RefCell<Vec<String>>>,
     /// 查看器叠层（页内可见性切换，非第二窗）。
@@ -443,6 +474,24 @@ impl VisionPage {
         upload_status.add_css_class("hermitix-caption");
         upload_status.set_visible(false);
         tools.append(&upload_status);
+        // M7-a 相册批工具行（相册名输入 + 新建/重命名/删除；重命名与删除对当前筛选相册）。
+        let album_tools = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+        album_tools.add_css_class("hermitix-media-card");
+        let album_name_entry = gtk4::Entry::new();
+        album_name_entry.set_placeholder_text(Some("相册名字"));
+        album_name_entry.set_hexpand(true);
+        let create_album_button = gtk4::Button::with_label("新建相册");
+        create_album_button.add_css_class("hermitix-btn");
+        let rename_album_button = gtk4::Button::with_label("重命名");
+        rename_album_button.add_css_class("hermitix-btn-ghost");
+        let delete_album_button = gtk4::Button::with_label("删除相册");
+        delete_album_button.add_css_class("hermitix-btn-ghost");
+        album_tools.append(&album_name_entry);
+        album_tools.append(&create_album_button);
+        album_tools.append(&rename_album_button);
+        album_tools.append(&delete_album_button);
+        slot.append(&album_tools);
+
         let grid = gtk4::FlowBox::new();
         grid.set_max_children_per_line(4);
         grid.set_min_children_per_line(2);
@@ -527,6 +576,10 @@ impl VisionPage {
             mode: Rc::new(std::cell::Cell::new(ViewMode::Timeline)),
             browse_ids: Rc::new(RefCell::new(Vec::new())),
             filter: Rc::new(RefCell::new(None)),
+            album_name_entry: album_name_entry.clone(),
+            create_album_button: create_album_button.clone(),
+            rename_album_button: rename_album_button.clone(),
+            delete_album_button: delete_album_button.clone(),
             tile_ids: Rc::new(RefCell::new(Vec::new())),
             viewer: viewer.clone(),
             viewer_image: viewer_image.clone(),
@@ -547,10 +600,43 @@ impl VisionPage {
             more_button,
             back_button,
         );
+        page_handle.wire_album_tools();
         page_handle
     }
 
     /// 信号接线（刷新/磁贴开查看器/加载更多翻页/查看器返回）。
+    /// M7-a 相册批接线（新建/重命名/删除；重命名与删除的目标=当前筛选相册）。
+    fn wire_album_tools(&self) {
+        let for_create = self.clone();
+        let entry_for_create = self.album_name_entry.clone();
+        self.create_album_button.connect_clicked(move |_| {
+            match album_name_guard(&entry_for_create.text()) {
+                Some(name) => for_create.request(VisionRequest::CreateAlbum { name }),
+                None => for_create.hint.set_text("相册名字不能为空（未发起请求）"),
+            }
+        });
+        // 重命名/删除对当前筛选相册（相册浏览行点击=筛选，banner 即目标）。
+        let for_rename = self.clone();
+        let entry_for_rename = self.album_name_entry.clone();
+        self.rename_album_button.connect_clicked(move |_| {
+            let name = entry_for_rename.text().to_string();
+            match (current_album_filter(&for_rename), album_name_guard(&name)) {
+                (Some(id), Some(name)) => {
+                    for_rename.request(VisionRequest::RenameAlbum { id, name })
+                }
+                (None, _) => for_rename.hint.set_text("请先点选一个相册（相册列表行）"),
+                (_, None) => for_rename.hint.set_text("新相册名不能为空（未发起请求）"),
+            }
+        });
+        let for_delete = self.clone();
+        self.delete_album_button.connect_clicked(move |_| {
+            match current_album_filter(&for_delete) {
+                Some(id) => for_delete.request(VisionRequest::DeleteAlbum { id }),
+                None => for_delete.hint.set_text("请先点选一个相册（相册列表行）"),
+            }
+        });
+    }
+
     fn wire(
         &self,
         grid: gtk4::FlowBox,
@@ -746,6 +832,11 @@ impl VisionPage {
             }
             VisionEvent::CategoriesLoaded { rows } => {
                 self.show_browse(ViewMode::Categories, rows);
+            }
+            VisionEvent::AlbumMutated { op } => {
+                // 写后回刷相册清单（本地累积态即时反映；空名守卫失败不进此臂）。
+                self.hint.set_text(&format!("{op}完成"));
+                self.request(VisionRequest::BrowseAlbums);
             }
             VisionEvent::UploadStarted { name } => {
                 self.upload_status.set_text(&upload_status(&name, None));
@@ -1243,6 +1334,12 @@ fn set_picture_from_file(picture: &gtk4::Picture, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn album_name_guard_rejects_blank_without_request() {
+        assert_eq!(album_name_guard("   "), None, "空白名不得发起请求");
+        assert_eq!(album_name_guard("  旅行  "), Some("旅行".to_string()));
+    }
 
     fn item(id: &str, taken: Option<&str>, favorite: bool) -> PhotoItem {
         PhotoItem {
