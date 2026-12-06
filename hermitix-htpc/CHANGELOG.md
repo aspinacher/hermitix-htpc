@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
 - 用户文档卷二音乐节实现态注记（2026-12-06，随 M6-d/M6-e 更新）：歌单管理与播放传输已可用（播放后端=本机 mpv，无 mpv 如实验不可用禁假播放）、设备选择下次起播生效、歌词面板与迷你条为后续小批、D-MUS-03 重复入队与一次删全部如实告知——手册与实现态对齐。五门禁全绿。
 - 真机回归收官（2026-12-06）：media/upload 500 根因=docker run 覆盖 ENTRYPOINT 时镜像 WORKDIR 未生效（cwd=/）致 ConfigPlugin 读空配置（keys=0，media 走 localhost:9000）；修复=-w /app 加 -Dhermitix.config 双保险（keys=75）；重跑 media-smoke PASS=14 FAIL=0，连同门 1 LOBBY_EXIT=0 构成 SEC-01~07 真实 MySQL 回归双绿。
+- 域冒烟第二批（2026-12-06）：music-smoke PASS=9 FAIL=0、vision-smoke PASS=8 FAIL=0（scan 步因已知缺陷 SKIP）——两域读口与属主写口真机 MySQL 全通；新增缺陷案例 B：vision scan 无 body 走 requireRole 无默认图库回退→403（源码实证，修法=改 resolveGalleryId 回退）；脚本归档 .task-memory/sec-reg/。
 - 真机回归批（2026-12-06）：dev01 四容器部署（server/mysql/redis/rustfs，18081）；SEC 门 1 回归 LOBBY_EXIT=0（同步域租户隔离+管理端 403+契约基线 38 条全覆盖，真实 MySQL）；media-smoke 7 PASS 1 FAIL（upload 500=S3 endpoint 读到 localhost:9000，注入 env 未生效，日志证据在手待修）；发现 register 开放且首用户 bootstrap admin（与 Q2-a 双态口径待核）。
 - 原型容器化部署到 dev01（2026-12-06，硬规则 15）：复用共用容器 hermitix-prototype（nginx:alpine 18080），本工作空间以 htpc 子路径落位；验收 http://10.110.120.10:18080/htpc/ 返回 200 且 53 页+封面 CTA+域切换器实测正常。
 - 修复原型切域后点不回与 topbar 布局不一致（2026-12-06）：域切换器 wrap 幂等移除（原双 sync 叠加致点击目标错位）；stripGlobalNodes 清页面自带全局件加全局四件（域切换+头像+搜索+通知）无条件统一补齐；52 页结构审计一致。五门禁全绿。

@@ -1260,3 +1260,12 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 回归（重跑）：**media-smoke PASS=14 FAIL=0**——upload 201、title-decoded、rename、newest-first、cleanup、subtree parent-covers-child 全过（subtree 404=脚本预期内兜底路径，主断言 PASS）。
 - 至此真机回归双绿：门 1（verify-lobby-gate LOBBY_EXIT=0，同步域租户隔离+403+契约基线）+ media 14/0。SEC-01~07 真实 MySQL 回归面全部跑通。
 - 部署资产留档：/data/hermitix-run/（compose.yml/Dockerfile/dist/app.jar/plugins/application.yml）；SEC 脚本与修复路径卡在 .task-memory/sec-reg/。
+
+## 域冒烟第二批：music 9/0 + vision 8/0，抓到 scan 403 真缺陷（2026-12-06）
+
+- 新增两个真机冒烟（仿 media-smoke 模式）：music-smoke（artists/tracks/favorites/playlists 读口 + 歌单建/列含/删/列无往返）；vision-smoke（photos/albums/categories/dates 读口 + 图库建/列含/改/删/列无往返）。
+- **music-smoke PASS=9 FAIL=0**（真机 MySQL，regprobe admin token）——音乐域读口+歌单属主写口全通。
+- **vision-smoke PASS=8 FAIL=0**，其中 scan 一步记为「已知缺陷 SKIP」——见下。
+- **新缺陷（真机回归抓到的第二个，本地单测没覆盖）**：POST /api/vision/scan 无 body 时 403「无权访问该图库」。源码实证：scan handler `galleryId = textBody(e).pathOptional("prefix")`（字段错位，读成 prefix）+ `requireRole()` 无默认图库回退（对比 dates/timeline 走 resolveGalleryId 有 fallback 所以读口 200）。v2 图库迁移遗留。修法（待用户裁决排期）：scan 改用 resolveGalleryId 回退 + body 键改 galleryId。
+- 脚本bug链（非服务问题，已修）：PowerShell 保留字 $PID 不可赋值；登录 token 字段名是 data.access（非 accessToken）；vision PUT/DELETE 是单数 /api/vision/gallery/{id}（复数 404，契约清单实证）；vision DELETE 返回 200 信封（music 是 204——两域口径不同，按实际断言）。
+- 脚本归档：.task-memory/sec-reg/（music-smoke.ps1 / vision-smoke.ps1 / media-smoke.ps1 / verify-lobby-gate.ps1 + README 修复路径卡）。
