@@ -1298,3 +1298,14 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 七冒烟全绿回归（全新构建产物上跑）：lobby 门 1 EXIT=0（9 步含契约 diff 基线 38 全覆盖）、media 14/0、music 9/0、vision **9/0**（scan 断言含，案例 B 确认已修）、learn 8/0、book 2/0+SKIP（空库）、docs 10/0；FAIL 0 条。
 - sec-reg 资产修复：vision-smoke 归档版括号错位修复、lobby gate 默认账号改 regprobe、contract-check.ps1+lobby-contract-baseline.txt 补拷入 sec-reg（否则契约 diff 步子调失败）、登录调用显式 -Base/-User/-Password 传参。
 - 至此：SEC-01~07 真实 MySQL 回归面在正式构建上全绿；后续服务端改动走正规 Maven 构建即可（无需 javac 热修）。
+
+## 批量失败明细 UI 落地（2026-12-07）：VisionEvent::BatchDone 扩展 failed+details
+
+- 缺口：域层 BatchSummary{ok, failed, outcomes} 早已备齐（albums.rs:403），但 UI 事件只带 ok 计数——
+  批量失败时用户只看到「完成（N 张）」，不知道哪几张失败、为什么。
+- 改造：①VisionEvent::BatchDone 扩展 {count, failed, details}（details=app 侧从 outcomes 生成的失败摘要，
+  前 5 条「短id: user_message」+「等 N 条」；全成功=空串）；②app/src/vision.rs 三处构造点（批量加入/移出/删除）
+  带 failed+details + 新增 batch_failure_details 助手；③hermitix-ui 消费 hint 文案改为
+  「op完成（X 张成功 / Y 张失败：明细）」，全成功时保持原简洁文案。
+- 判据：cargo check -p hermitix-ui -p hermitix-app 0 error 0 warning；cargo test 142 通过（136 UI+6 app）；
+  clippy -D warnings 0；fmt 自动修 1 处缩进后复检 0；git status 仅两个预期文件。

@@ -488,6 +488,8 @@ async fn handle_request(
                 Ok(summary) => vec![VisionEvent::BatchDone {
                     op: "批量加入相册".to_string(),
                     count: summary.ok,
+                    failed: summary.failed,
+                    details: batch_failure_details(&summary),
                 }],
                 Err(error) => vec![failed("批量加入相册", &error.user_message())],
             }
@@ -503,6 +505,8 @@ async fn handle_request(
                 Ok(summary) => vec![VisionEvent::BatchDone {
                     op: "批量移出相册".to_string(),
                     count: summary.ok,
+                    failed: summary.failed,
+                    details: batch_failure_details(&summary),
                 }],
                 Err(error) => vec![failed("批量移出相册", &error.user_message())],
             }
@@ -513,6 +517,8 @@ async fn handle_request(
                 Ok(summary) => vec![VisionEvent::BatchDone {
                     op: "批量删除".to_string(),
                     count: summary.ok,
+                    failed: summary.failed,
+                    details: batch_failure_details(&summary),
                 }],
                 Err(error) => vec![failed("批量删除", &error.user_message())],
             }
@@ -925,6 +931,31 @@ async fn upload_file(
     events
 }
 
+/// 批量失败明细摘要（前 5 条「短id: 原因」，超出计「等 N 条」；全成功=空串）。
+fn batch_failure_details(summary: &vision_albums::BatchSummary) -> String {
+    let bad: Vec<&vision_albums::BatchOutcome> =
+        summary.outcomes.iter().filter(|o| !o.is_ok()).collect();
+    if bad.is_empty() {
+        return String::new();
+    }
+    let mut parts: Vec<String> = bad
+        .iter()
+        .take(5)
+        .map(|o| {
+            let short = o.photo_id.chars().take(6).collect::<String>();
+            let msg = o
+                .error
+                .as_ref()
+                .map(|e| e.user_message())
+                .unwrap_or_else(|| "未知错误".to_string());
+            format!("{short}: {msg}")
+        })
+        .collect();
+    if bad.len() > 5 {
+        parts.push(format!("等 {} 条", bad.len()));
+    }
+    parts.join("；")
+}
 fn failed(request: &str, message: &str) -> VisionEvent {
     VisionEvent::Failed {
         request: request.to_string(),

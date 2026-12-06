@@ -220,7 +220,14 @@ pub enum VisionEvent {
     /// 配置已落槽（下次开始放映生效；v1 不做热切换）。
     SlideshowConfigSaved { interval_secs: u32 },
     /// 批量操作完成（op=人读操作名；count=实际处理行数；UI 清选择并回刷）。
-    BatchDone { op: String, count: usize },
+    /// 批量操作完成（op=人读操作名；count=成功数；failed=失败数；details=失败明细摘要，
+    /// 由 app 侧从 outcomes 生成（前若干条「短id: 原因」，UI 原样透现）。
+    BatchDone {
+        op: String,
+        count: usize,
+        failed: usize,
+        details: String,
+    },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
 }
@@ -1554,8 +1561,18 @@ impl VisionPage {
                         .set_filename(Some(std::path::Path::new(path)));
                 }
             }
-            VisionEvent::BatchDone { op, count } => {
-                self.hint.set_text(&format!("{op}完成（{count} 张）"));
+            VisionEvent::BatchDone {
+                op,
+                count,
+                failed,
+                details,
+            } => {
+                let line = if failed == 0 {
+                    format!("{op}完成（{count} 张成功）")
+                } else {
+                    format!("{op}完成（{count} 张成功 / {failed} 张失败：{details}）")
+                };
+                self.hint.set_text(&line);
                 self.selecting.set(false);
                 self.sync_select_mode();
                 self.request(VisionRequest::Refresh);
