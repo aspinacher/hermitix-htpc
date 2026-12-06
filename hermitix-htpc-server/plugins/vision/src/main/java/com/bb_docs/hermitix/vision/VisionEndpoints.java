@@ -121,9 +121,10 @@ final class VisionEndpoints {
     // ---------- 扫描（VI-1） ----------
 
     private static void scan(HttpExchange e, Ctx c) {
-        String galleryId = textBody(e).pathOptional("prefix").orElse(null);
+        String galleryId = textBody(e).pathOptional("galleryId").orElse(null);
         String userId = VisionGuard.userIdOf(e, c.auth());
-        // 自审：授权校验（扫库=导入+改照片行的重操作；owner/editor 才可触发）
+        // B 修（缺陷清单案例 B）：显式 galleryId 校验成员；缺省走默认图库回退（原读错字段+无回退致新装用户必 403）
+        galleryId = VisionGuard.resolveGalleryId(c.data(), galleryId, userId, c.cfg().visionPrefix());
         requireRole(c.data().mapper(GalleryMapper.class), galleryId, userId, "owner", "editor");
         e.response().json(200, c.scan().scan(galleryId, userId));
     }

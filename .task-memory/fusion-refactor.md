@@ -1269,3 +1269,10 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - **新缺陷（真机回归抓到的第二个，本地单测没覆盖）**：POST /api/vision/scan 无 body 时 403「无权访问该图库」。源码实证：scan handler `galleryId = textBody(e).pathOptional("prefix")`（字段错位，读成 prefix）+ `requireRole()` 无默认图库回退（对比 dates/timeline 走 resolveGalleryId 有 fallback 所以读口 200）。v2 图库迁移遗留。修法（待用户裁决排期）：scan 改用 resolveGalleryId 回退 + body 键改 galleryId。
 - 脚本bug链（非服务问题，已修）：PowerShell 保留字 $PID 不可赋值；登录 token 字段名是 data.access（非 accessToken）；vision PUT/DELETE 是单数 /api/vision/gallery/{id}（复数 404，契约清单实证）；vision DELETE 返回 200 信封（music 是 204——两域口径不同，按实际断言）。
 - 脚本归档：.task-memory/sec-reg/（music-smoke.ps1 / vision-smoke.ps1 / media-smoke.ps1 / verify-lobby-gate.ps1 + README 修复路径卡）。
+
+## 缺陷案例 B 修复关单（2026-12-06）：vision scan 403 → 200 ok
+
+- 修复：VisionEndpoints.java scan()——body 键 prefix→galleryId（错位字段）；requireRole 前插 VisionGuard.resolveGalleryId 默认图库回退（对齐 dates/timeline 范式）。
+- 构建链止损纪要：Maven 全量被 plugins/cache 的 parent relativePath 挡住（4 次同路径失败：根 pom 全量×2、-am 单模块×1、缺 server-api×1）→ 换路径 javac 单文件编译（classpath=host fat jar + 远程运行态 vision classes），scp 覆盖 + docker restart。
+- 验收（外部证据）：重启后 health UP、vision-plugin started；直接打 scan=ok（photos/ 6 objects）；vision-smoke PASS=8 FAIL=0（scan 步恢复显式断言）。
+- 源码改动已入 git（VisionEndpoints.java + 缺陷清单关单 + smoke 脚本 scan 断言恢复）。

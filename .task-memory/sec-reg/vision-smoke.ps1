@@ -14,12 +14,13 @@ try {
     Check "auth.login" "True" ([bool]$token)
     $H = @{ Authorization = "Bearer $token" }
     function Get0($p) { $r = Invoke-WebRequest -Uri "$Base$p" -Headers $H -UseBasicParsing -TimeoutSec 15; return ($r.Content | ConvertFrom-Json).code }
-    $scanOk = $false
     try {
         $scan = Invoke-RestMethod -Uri "$Base/api/vision/scan" -Method POST -Headers $H -TimeoutSec 20
-        $scanOk = ($scan.code -eq "ok")
+        Check "vision.scan" "ok" $scan.code
     } catch {
-        Write-Host "SKIP vision.scan (已知缺陷：无 body scan 走 requireRole 无默认图库回退 -> 403；缺陷清单案例 B 在册)"
+        Write-Host "FAIL vision.scan (案例 B 已修：无 body scan 应 200 ok；再现即回退)"
+        $script:failCount++
+    }
     }
     Check "vision.photos" "ok" (Get0 "/api/vision/photos")
     Check "vision.albums" "ok" (Get0 "/api/vision/albums")
