@@ -1231,3 +1231,12 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 根因（浏览器 DOM 审计实证，非猜）：a) Sidebar.syncTopbar **域切换器 wrap 无幂等移除**——goto 的 early-return 与尾部两次 sync × 52 页重建使 wrap 叠加（实测 p2 出现两个 SWITCH），叠加后点击目标错位=「点不回去」的观感；b) 页面自带搜索/通知/头像按钮与统一注入件混搭（P2 老文本钮+新图标钮并存=半新半旧）。
 - 修复：①syncTopbar 开头幂等移除全部旧 wrap；②stripGlobalNodes 移除页面自带全局件（含 position:relative 包装容器，容器仅一个子节点时整容器移除）；③全局四件无条件统一补齐（域切换+头像+搜索+通知，统一样式）；④isGlobalNode 递归排除容器内全局件，页面功能按钮（查看器/多选等）原位保留。
 - 判据：52 页 topbar 结构审计统一（spacer 后=页面按钮+SWITCH+SEARCH+BELL+USER）；用户路径实测 p2→图片域→p19→回 p2→再图片域全通、wraps=1；五门禁全绿。截图 proto-unified.png。
+
+## 原型容器化部署到 dev01（2026-12-06，落实 AGENTS.md 硬规则 15）
+
+- 规则 15 要求：原型设计完成必须容器化部署到 dev01（10.110.120.10），多会话共用一个容器、按工作空间 URL 路径区分，验收=http://10.110.120.10/<工作空间标识>/ 返回 200 且内容正确。
+- 前置核验（规则 11）：SSH 免密连通 OK、Docker 29.10.1、/data 可写。
+- 复用调研：dev01 已有共用容器 **hermitix-prototype**（nginx:alpine，18080→80，bind-mount /data/prototype→站点根），根目录当前是 muse 会话的原型——不重构、不动它。
+- 部署：本会话原型按纪律先落工作区 .tmp（htpc-proto.tar.gz 83,934B）→ scp → 远端解压到 /data/prototype/htpc/（工作空间英文短标识 htpc）→ 清暂存包。
+- 验收（外部 ground truth）：http://10.110.120.10:18080/htpc/ HTTP 200、标题 Hermitix ✓、53 页 ✓、封面 CTA ✓；产品态实测 active=p2、topbar 域切换器+搜索/通知/头像俱全；截图 dev01-deployed.png。
+- 环境备注：本 profile 无 dsh-ssh-stone 插件（规则 15 指定的 remote_ssh_* 工具不存在），按实际工具链用系统 OpenSSH（C:\WINDOWS\System32\OpenSSH\ssh.exe）+ cmd 批处理绕开 pwsh 的 < 重定向限制——已在登记中记录，待插件就位后切回。

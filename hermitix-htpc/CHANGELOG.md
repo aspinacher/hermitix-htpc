@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added (壳层持久化 2026-12-05)
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
 - 用户文档卷二音乐节实现态注记（2026-12-06，随 M6-d/M6-e 更新）：歌单管理与播放传输已可用（播放后端=本机 mpv，无 mpv 如实验不可用禁假播放）、设备选择下次起播生效、歌词面板与迷你条为后续小批、D-MUS-03 重复入队与一次删全部如实告知——手册与实现态对齐。五门禁全绿。
+- 原型容器化部署到 dev01（2026-12-06，硬规则 15）：复用共用容器 hermitix-prototype（nginx:alpine 18080），本工作空间以 htpc 子路径落位；验收 http://10.110.120.10:18080/htpc/ 返回 200 且 53 页+封面 CTA+域切换器实测正常。
 - 修复原型切域后点不回与 topbar 布局不一致（2026-12-06）：域切换器 wrap 幂等移除（原双 sync 叠加致点击目标错位）；stripGlobalNodes 清页面自带全局件加全局四件（域切换+头像+搜索+通知）无条件统一补齐；52 页结构审计一致。五门禁全绿。
 - 封面进入 CTA 与门禁整改（2026-12-06）：封面头部加「进入跨域首页」主按钮与「看原型导览」次按钮加操作提示行；初版 btn-brand 未定义类被 proto_check 抓即改；五门禁全绿。
 - 原型 topbar 统一重建（2026-12-06，响应用户「按钮还是少了 全部重新调整」）：各页 topbar 尾部由 JS 统一重建——spacer 后统一顺序=原页按钮原位+域切换器+全局三件（搜索/通知/账号，缺则补有不重）；52 页结构一致、切域不丢按钮。五门禁全绿。
