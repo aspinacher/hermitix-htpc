@@ -239,28 +239,65 @@
           (b.key === currentKey ? '<span class="nav-domain-tag">当前</span>' : "") + "</button>";
       }).join("");
     }
-    /* 全局三件（全 52 页统一；原本就有的不重复注入） */
-    function ensureGlobalActions(bar) {
-      var has = function (attr, v) { return !!bar.querySelector("[" + attr + '="' + v + '"]'); };
-      var html = "";
-      if (!has("data-goto", "p3")) html += '<button class="btn btn-ghost btn-icon btn-sm" data-goto="p3" data-icon="search" title="全局搜索"></button>';
-      if (!has("data-goto", "p21")) html += '<button class="btn btn-ghost btn-icon btn-sm" data-goto="p21" data-icon="bell" title="通知中心"></button>';
-      if (!bar.querySelector('[data-icon="user"]')) html += '<button class="btn btn-ghost btn-icon btn-sm" data-icon="user" title="账号"></button>';
-      if (html) bar.insertAdjacentHTML("beforeend", html);
+    /* 全局四件（固定顺序：域切换器+头像+搜索+通知；全 52 页一致） */
+    function globalActionHtml() {
+      return '<button class="btn btn-ghost btn-icon btn-sm" data-goto="p3" data-icon="search" title="全局搜索"></button>' +
+        '<button class="btn btn-ghost btn-icon btn-sm" data-goto="p21" data-icon="bell" title="通知中心"></button>' +
+        '<button class="btn btn-ghost btn-icon btn-sm" data-icon="user" data-toast="原型演示：账号菜单" title="账号"></button>';
     }
-    /* topbar 重建：spacer 后统一顺序 = [原页动作(原位保留)] + [域切换器] + [全局三件] */
+    function isGlobalNode(n) {
+      if (n.nodeType !== 1) return true;
+      if (n.className && String(n.className).indexOf("domain-switch-wrap") !== -1) return true;
+      /* 自身即全局件（含 P2 包装容器内的）→ 一律移除，由统一样式三件替代 */
+      var g = n.getAttribute && (n.getAttribute("data-goto") || "");
+      var ic = n.getAttribute && (n.getAttribute("data-icon") || "");
+      if (g === "p3" || g === "p21" || ic === "user") return true;
+      if (n.querySelector && n.querySelector('[data-goto="p3"],[data-goto="p21"],[data-icon="user"]')) return true;
+      return false;
+    }
+    /* 移除页面自带全局件（含容器），保统一风格 */
+    function stripGlobalNodes(bar) {
+      var all = bar.querySelectorAll('[data-goto="p3"],[data-goto="p21"],[data-icon="user"]');
+      for (var i = 0; i < all.length; i++) {
+        var n = all[i];
+        /* 连同包装容器一起移除（容器无其他内容时） */
+        var parent = n.parentElement;
+        if (parent && parent !== bar && parent.children.length === 1) parent.remove();
+        else n.remove();
+      }
+    }
+    function isOverlayNode(n) {
+      if (n.nodeType !== 1) return false;
+      var c = String(n.className || "");
+      return c.indexOf("menu") !== -1 || n.hasAttribute && (n.hasAttribute("data-modal") || n.hasAttribute("data-drawer") || n.hasAttribute("data-sheet"));
+    }
     function syncTopbar(bar, currentKey) {
-      var wrap = bar.querySelector(".domain-switch-wrap");
-      if (wrap) wrap.remove();
-      var b = currentKey ? groupOf(currentKey) : null;
+      var spacer = bar.querySelector(".spacer");
+      if (!spacer) return;
+      /* 幂等：先移除旧域切换器与页面自带全局件（否则叠加/风格漂移） */
+      var oldWraps = bar.querySelectorAll(".domain-switch-wrap");
+      for (var oi = 0; oi < oldWraps.length; oi++) oldWraps[oi].remove();
+      stripGlobalNodes(bar);
+      /* 1) 收集 spacer 后的页面自有动作（弹层与全局件除外） */
+      var own = [];
+      var node = spacer.nextSibling;
+      while (node) {
+        var next = node.nextSibling;
+        if (node.nodeType === 1 && !isGlobalNode(node) && !isOverlayNode(node)) {
+          own.push(node);
+        }
+        node = next;
+      }
+      own.forEach(function (n) { n.remove(); });
+      /* 2) 重建固定尾部：页面自有动作 + 域切换器 + 头像 + 搜索 + 通知 */
+      own.forEach(function (n) { bar.appendChild(n); });
       var w = document.createElement("div");
       w.className = "domain-switch-wrap";
+      var b = currentKey ? groupOf(currentKey) : null;
       w.innerHTML = buildSwitchBtn(b) + '<div class="domain-switch-menu" data-domain-menu-panel></div>';
-      /* 插在 spacer 之后第一个位置前：找到最后一个 spacer */
-      var spacer = bar.querySelector(".spacer");
-      if (spacer && spacer.nextSibling) bar.insertBefore(w, spacer.nextSibling);
-      else bar.appendChild(w);
-      ensureGlobalActions(bar);
+      bar.appendChild(w);
+      /* 全局四件固定尾部：域切换器 + 头像 + 搜索 + 通知（统一样式，strip 后必补齐） */
+      bar.insertAdjacentHTML("beforeend", globalActionHtml());
     }
     function sync(pageId) {
       var currentKey = PAGE_GROUP[pageId] || null;
