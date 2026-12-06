@@ -1204,3 +1204,9 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 改造：侧栏去掉八域 chip 行——只留固定区（跨域首页/最近/设置）+当前域唯一组（带头当前标记）+原型导览；--sidebar-w 232px→196px 收窄；域切换器改为每页 topbar 右上角一个按钮（当前域名+▾），点击弹出八域菜单（当前域带标记），选域=goto 落地页+侧栏组整体替换+菜单自动关。
 - 落盘：index.html bump q / hifi.js Sidebar 模块重写（buildSidebar+buildSwitchBtn+menuHtml+sync 双写侧栏与 topbar+menu 点击委托）/ hifi.css（domain-switch-btn/menu 样式、chip 旧块删除、宽度收窄）。
 - 实测：P2 首页无域组（首页不属域）；切换器标签随域变（文件）；菜单八域（媒体/图片/音乐/書籍/游戏/办公/学习/文件）；选办公→active=p40 唯一 office 组 4 子项；再选文件→组整体替换为 files、菜单关闭。文档五门禁全绿。截图 proto-topbar-switch.png。
+
+## 域切换器按钮消失故障定位与修复（2026-12-06）
+
+- 用户反馈：切换时 topbar 右侧三个图标按钮还在，但域切换按钮没了（截图 131x33）。
+- 根因（非 JS 逻辑——我的浏览器实测全部正常）：index.html 的 hifi.css 版本引用一直停在 v=c（历次 bump 只替换了 js 引用，css 的 replace 目标串不存在所以静默没生效）——用户浏览器加载的旧 CSS 没有 .domain-switch-btn/.domain-switch-wrap 样式，JS 渲染出的按钮无样式塌隐。JS 侧 wrap 52 个全部在（eval 实证）。
+- 修复：css/js 引用对齐到 v=r；实测按钮 70px flex 可见、截图确认。教训：缓存击破必须**同时校验 css 与 js 两条引用**（read-back 打印实际引用值，不能只查 replace 是否报命中）。
