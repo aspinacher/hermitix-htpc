@@ -1276,3 +1276,10 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 构建链止损纪要：Maven 全量被 plugins/cache 的 parent relativePath 挡住（4 次同路径失败：根 pom 全量×2、-am 单模块×1、缺 server-api×1）→ 换路径 javac 单文件编译（classpath=host fat jar + 远程运行态 vision classes），scp 覆盖 + docker restart。
 - 验收（外部证据）：重启后 health UP、vision-plugin started；直接打 scan=ok（photos/ 6 objects）；vision-smoke PASS=8 FAIL=0（scan 步恢复显式断言）。
 - 源码改动已入 git（VisionEndpoints.java + 缺陷清单关单 + smoke 脚本 scan 断言恢复）。
+
+## 域冒烟第三批：book 2/0（空库 SKIP）+ learn 8/0（2026-12-06）
+
+- learn-smoke：decks/review/stats 读口 + 卡组建→列含→删→列无往返全过；唯一 fixed 是 DELETE 状态码口径（learn=204 非 200，与 music 同）。
+- book-smoke：读口 list 过；远程书库为空 → 读写往返 SKIP（冒烟不灌持久数据，纪律）；灌书后可跑 progress 往返。
+- 至此 dev01 真机冒烟覆盖：门 1（lobby）+ media + music + vision + learn + book 读口；office/docs 域未写冒烟（下批候选）。
+- 脚本全归档 .task-memory/sec-reg/（6 个 smoke+门 1+README 口径备忘）。
