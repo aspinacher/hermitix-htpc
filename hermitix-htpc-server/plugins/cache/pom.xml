@@ -5,6 +5,7 @@
     <groupId>com.bb_docs.hermitix</groupId>
     <artifactId>hermitix-htpc-server</artifactId>
     <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../../pom.xml</relativePath>
   </parent>
   <artifactId>hermitix-plugin-cache</artifactId>
   <name>hermitix-plugin-cache</name>

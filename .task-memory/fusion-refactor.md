@@ -1290,3 +1290,11 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 脚本坑链（5 连修，均为脚本侧非服务缺陷）：multipart→octet-stream；列表裸数组→data.items；块 body text→{title,blocks:[..]}；PUT 缺 version；404  Gone 断言被 Invoke-WebRequest 异常冒泡吞（改 try-catch 显式判定）。
 - office 域无冒烟可写：契约清单实证其端点多为 planned 未注册（viewer/sheet/form/convert 未在 /routes）——待服务端端点落地后补。
 - dev01 真机冒烟收官：门 1（LOBBY 0）+media 14/0+music 9/0+vision 8/0+learn 8/0+book 2/0(空库)+docs 10/0。
+
+## Maven 构建环境根治 + 正式产物回填 + 七冒烟全绿回归（2026-12-06~07 收官）
+
+- 构建根因：plugins/cache/pom.xml 是全仓 19 模块中**唯一漏写 <relativePath>../../pom.xml</relativePath>** 的父 POM 引用模块——Maven 默认 ../pom.xml 指到 plugins/（无此文件）→ 全量 reactor 必崩。修复后 validate 19 模块全 SUCCESS、package 19 模块 BUILD SUCCESS（jar 31MB 12-06 全新）。
+- dev01 回填正式产物：scp 新 host jar + vision classes → docker restart → health UP（16 插件 STARTED）→ javac 热修态升级为源码同源正式构建态。
+- 七冒烟全绿回归（全新构建产物上跑）：lobby 门 1 EXIT=0（9 步含契约 diff 基线 38 全覆盖）、media 14/0、music 9/0、vision **9/0**（scan 断言含，案例 B 确认已修）、learn 8/0、book 2/0+SKIP（空库）、docs 10/0；FAIL 0 条。
+- sec-reg 资产修复：vision-smoke 归档版括号错位修复、lobby gate 默认账号改 regprobe、contract-check.ps1+lobby-contract-baseline.txt 补拷入 sec-reg（否则契约 diff 步子调失败）、登录调用显式 -Base/-User/-Password 传参。
+- 至此：SEC-01~07 真实 MySQL 回归面在正式构建上全绿；后续服务端改动走正规 Maven 构建即可（无需 javac 热修）。

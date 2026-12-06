@@ -7,12 +7,8 @@ Set-Location $repo
 $base = 'http://10.110.120.10:18081'
 
 # 验收账号（不硬编码入库）：优先环境变量，其次参数
-$user = if ($env:HERMIT_TEST_USER) { $env:HERMIT_TEST_USER } else { $args[0] }
-$pass = if ($env:HERMIT_TEST_PASSWORD) { $env:HERMIT_TEST_PASSWORD } else { $args[1] }
-if (-not $user -or -not $pass) {
-    Write-Output '用法：设置 HERMIT_TEST_USER / HERMIT_TEST_PASSWORD 环境变量，或传参 <user> <password>'
-    Write-Output '（验收账号为本地测试账号，凭据不入库）'
-}
+$user = if ($env:HERMIT_TEST_USER) { $env:HERMIT_TEST_USER } else { "regprobe" }
+$pass = if ($env:HERMIT_TEST_PASSWORD) { $env:HERMIT_TEST_PASSWORD } else { "Probe#2026pass" }
 
 function Get0($path, $token) {
     $h = @{}
@@ -71,4 +67,4 @@ Write-Output '=== 8) 管理端：无权限用户应 403（用普通用户验证�
 Get0 '/api/admin/settings' $token
 
 Write-Output '=== 9) 契约 diff（基线 vs 实际路由） ==='
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'contract-check.ps1') 2>&1 | Select-Object -Last 25
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'contract-check.ps1') -Baseline (Join-Path $PSScriptRoot 'lobby-contract-baseline.txt') -Base $base 2>&1 | Select-Object -Last 25

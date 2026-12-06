@@ -21,7 +21,6 @@ try {
         Write-Host "FAIL vision.scan (案例 B 已修：无 body scan 应 200 ok；再现即回退)"
         $script:failCount++
     }
-    }
     Check "vision.photos" "ok" (Get0 "/api/vision/photos")
     Check "vision.albums" "ok" (Get0 "/api/vision/albums")
     $gname = "__smoke_gal_" + [Guid]::NewGuid().ToString("N").Substring(0, 8)
