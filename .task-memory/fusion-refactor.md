@@ -1129,3 +1129,9 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - UI：三请求+AlbumMutated+相册工具行+wire_album_tools+album_name_guard 单测（重命名/删除对当前筛选相册，banner 态即目标不新增选择态）；app 桥三分支直调域 create/rename/delete_album。
 - 判据：Rust 六门禁全绿（test 1046 passed 0 failed）+五门禁全绿；clippy 抓 album_tools dead_code（字段摘除，同 M6-d 教训第三次）。
 - 留下一批：相册 drill（AlbumPhotos）、照片加入/移出相册、批量多选（域函数已齐：fetch_album_photos/add_album_photo/remove_album_photo/batch_add_to_album/batch_remove_from_album）。
+
+## M7-b 图片域相册 membership 批（2026-12-06）
+
+- UI：两请求+AlbumMembershipChanged+两钮+membership_target/membership_hint 纯函数单测（目标=筛选相册+viewer_id；缺一 = 分差提示，禁假操作）；app 桥两分支直调域 add/remove_album_photo。
+- 判据：Rust 六门禁全绿（test 1047 passed 0 failed）+五门禁全绿；set_text 缺 & 编译错两处即修（同型第四次）。
+- 剩项：批量多选 membership；分类/标签写侧；幻灯片放映域批。

@@ -142,6 +142,8 @@ fn request_label(request: &VisionRequest) -> &'static str {
         VisionRequest::CreateAlbum { .. } => "新建相册",
         VisionRequest::RenameAlbum { .. } => "重命名相册",
         VisionRequest::DeleteAlbum { .. } => "删除相册",
+        VisionRequest::AddPhotoToAlbum { .. } => "加入相册",
+        VisionRequest::RemovePhotoFromAlbum { .. } => "移出相册",
     }
 }
 
@@ -252,6 +254,26 @@ async fn handle_request(
                     op: "删除相册".to_string(),
                 }],
                 Err(error) => vec![failed("删除相册", &error.user_message())],
+            }
+        }
+        VisionRequest::AddPhotoToAlbum { album_id, photo_id } => {
+            match vision_albums::add_album_photo(&client, &pool, &album_id, &photo_id).await {
+                Ok(_) => vec![VisionEvent::AlbumMembershipChanged {
+                    album_id,
+                    photo_id,
+                    added: true,
+                }],
+                Err(error) => vec![failed("加入相册", &error.user_message())],
+            }
+        }
+        VisionRequest::RemovePhotoFromAlbum { album_id, photo_id } => {
+            match vision_albums::remove_album_photo(&client, &pool, &album_id, &photo_id).await {
+                Ok(_) => vec![VisionEvent::AlbumMembershipChanged {
+                    album_id,
+                    photo_id,
+                    added: false,
+                }],
+                Err(error) => vec![failed("移出相册", &error.user_message())],
             }
         }
     }

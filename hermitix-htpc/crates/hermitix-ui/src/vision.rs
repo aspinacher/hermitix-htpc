@@ -98,6 +98,10 @@ pub enum VisionRequest {
     RenameAlbum { id: String, name: String },
     /// 删除相册（选中行；域 delete_album，不删照片本体）。
     DeleteAlbum { id: String },
+    /// 把查看器中的照片加入相册（目标=当前筛选相册；域 add_album_photo）。
+    AddPhotoToAlbum { album_id: String, photo_id: String },
+    /// 把查看器中的照片移出相册（域 remove_album_photo）。
+    RemovePhotoFromAlbum { album_id: String, photo_id: String },
 }
 
 /// 图片域事件（app 桥 → UI 回合）。
@@ -142,6 +146,12 @@ pub enum VisionEvent {
     CategoriesLoaded { rows: Vec<BrowseRow> },
     /// 相册写操作结果（op=人读操作名；本地累积先行同域口径；UI 自动回刷相册清单）。
     AlbumMutated { op: String },
+    /// 照片加入/移出相册结果（added=true 加入 / false 移出）。
+    AlbumMembershipChanged {
+        album_id: String,
+        photo_id: String,
+        added: bool,
+    },
     /// 失败（request=人读请求名，message=服务端/本地原因）。
     Failed { request: String, message: String },
 }
@@ -202,6 +212,24 @@ fn current_album_filter(page: &VisionPage) -> Option<String> {
         .as_ref()
         .filter(|(kind, _, _)| *kind == FilterKind::Album)
         .map(|(_, id, _)| id.clone())
+}
+
+/// membership 目标解析（相册+照片齐备才发请求；缺一=None）。
+pub fn membership_target(album: Option<String>, photo: Option<String>) -> Option<(String, String)> {
+    match (album, photo) {
+        (Some(album), Some(photo)) => Some((album, photo)),
+        _ => None,
+    }
+}
+
+/// membership 缺参引导（哪个缺提示哪个；禁假操作）。
+pub fn membership_hint(album: Option<String>, photo: Option<String>) -> String {
+    match (album, photo) {
+        (None, None) => "请先点选相册并打开一张照片".to_string(),
+        (None, Some(_)) => "请先点选一个相册（相册列表行）".to_string(),
+        (Some(_), None) => "请先打开一张照片（查看器）".to_string(),
+        (Some(_), Some(_)) => String::new(),
+    }
 }
 
 /// 相册名 UI 层守卫（trim 空白=拒绝；None=不发起请求，禁假操作）。
@@ -428,6 +456,9 @@ pub struct VisionPage {
     pub(crate) create_album_button: gtk4::Button,
     pub(crate) rename_album_button: gtk4::Button,
     pub(crate) delete_album_button: gtk4::Button,
+    /// M7-b membership：查看器照片 ↔ 当前筛选相册（加入/移出）。
+    pub(crate) add_to_album_button: gtk4::Button,
+    pub(crate) remove_from_album_button: gtk4::Button,
     /// 磁贴序号 → photo id（换图/点击索引解析；与 FlowBox 子序一致）。
     pub(crate) tile_ids: Rc<RefCell<Vec<String>>>,
     /// 查看器叠层（页内可见性切换，非第二窗）。
@@ -490,6 +521,12 @@ impl VisionPage {
         album_tools.append(&create_album_button);
         album_tools.append(&rename_album_button);
         album_tools.append(&delete_album_button);
+        let add_to_album_button = gtk4::Button::with_label("加入相册");
+        add_to_album_button.add_css_class("hermitix-btn-ghost");
+        let remove_from_album_button = gtk4::Button::with_label("移出相册");
+        remove_from_album_button.add_css_class("hermitix-btn-ghost");
+        album_tools.append(&add_to_album_button);
+        album_tools.append(&remove_from_album_button);
         slot.append(&album_tools);
 
         let grid = gtk4::FlowBox::new();
@@ -580,6 +617,8 @@ impl VisionPage {
             create_album_button: create_album_button.clone(),
             rename_album_button: rename_album_button.clone(),
             delete_album_button: delete_album_button.clone(),
+            add_to_album_button: add_to_album_button.clone(),
+            remove_from_album_button: remove_from_album_button.clone(),
             tile_ids: Rc::new(RefCell::new(Vec::new())),
             viewer: viewer.clone(),
             viewer_image: viewer_image.clone(),
@@ -633,6 +672,41 @@ impl VisionPage {
             match current_album_filter(&for_delete) {
                 Some(id) => for_delete.request(VisionRequest::DeleteAlbum { id }),
                 None => for_delete.hint.set_text("请先点选一个相册（相册列表行）"),
+            }
+        });
+        // M7-b membership：查看器照片 ↔ 当前筛选相册。
+        let for_add = self.clone();
+        self.add_to_album_button.connect_clicked(move |_| {
+            let album = current_album_filter(&for_add);
+            let photo = for_add.viewer_id.borrow().clone();
+            match membership_target(album, photo) {
+                Some((album_id, photo_id)) => {
+                    for_add.request(VisionRequest::AddPhotoToAlbum { album_id, photo_id })
+                }
+                None => {
+                    let msg = membership_hint(
+                        current_album_filter(&for_add),
+                        for_add.viewer_id.borrow().clone(),
+                    );
+                    for_add.hint.set_text(&msg);
+                }
+            }
+        });
+        let for_remove = self.clone();
+        self.remove_from_album_button.connect_clicked(move |_| {
+            let album = current_album_filter(&for_remove);
+            let photo = for_remove.viewer_id.borrow().clone();
+            match membership_target(album, photo) {
+                Some((album_id, photo_id)) => {
+                    for_remove.request(VisionRequest::RemovePhotoFromAlbum { album_id, photo_id })
+                }
+                None => {
+                    let msg = membership_hint(
+                        current_album_filter(&for_remove),
+                        for_remove.viewer_id.borrow().clone(),
+                    );
+                    for_remove.hint.set_text(&msg);
+                }
             }
         });
     }
@@ -832,6 +906,22 @@ impl VisionPage {
             }
             VisionEvent::CategoriesLoaded { rows } => {
                 self.show_browse(ViewMode::Categories, rows);
+            }
+            VisionEvent::AlbumMembershipChanged {
+                album_id,
+                photo_id,
+                added,
+            } => {
+                let _ = (album_id.as_str(), photo_id.as_str());
+                self.hint.set_text(if added {
+                    "已加入相册（本地累积先行，在线 ack 尽力）"
+                } else {
+                    "已移出相册（本地累积先行，在线 ack 尽力）"
+                });
+                // 相册筛选态下回刷时间线（成员变化即时反映）。
+                if current_album_filter(self).is_some() {
+                    self.request(VisionRequest::Refresh);
+                }
             }
             VisionEvent::AlbumMutated { op } => {
                 // 写后回刷相册清单（本地累积态即时反映；空名守卫失败不进此臂）。
@@ -1334,6 +1424,25 @@ fn set_picture_from_file(picture: &gtk4::Picture, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn membership_target_requires_both_sides() {
+        assert_eq!(membership_target(None, None), None);
+        assert_eq!(membership_target(Some("a1".to_string()), None), None);
+        assert_eq!(membership_target(None, Some("p1".to_string())), None);
+        assert_eq!(
+            membership_target(Some("a1".to_string()), Some("p1".to_string())),
+            Some(("a1".to_string(), "p1".to_string()))
+        );
+        assert_eq!(
+            membership_hint(None, Some("p1".to_string())),
+            "请先点选一个相册（相册列表行）"
+        );
+        assert_eq!(
+            membership_hint(Some("a1".to_string()), None),
+            "请先打开一张照片（查看器）"
+        );
+    }
 
     #[test]
     fn album_name_guard_rejects_blank_without_request() {
