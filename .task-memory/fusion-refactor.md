@@ -1435,3 +1435,12 @@ NaN
 - 拆错链：①多行 use 块按行截断→unclosed（改括号平衡收集）；②"pub " 贴 doc 注释→invalid（改 fn 行级插 pub）；
   ③imp 状态机泄漏把 launch 段拉进 smoke_reader（in_imp 未按括号平衡关）——同根因连 2 次后换括号平衡法根治。
 - 遗留：smoke_hook 1167 仍超（下轮按域段外提闭包）。
+
+## 规则 22 拆分（2026-12-08 凌晨二）：music.rs 1417 降到 219，七子模块全部达标
+
+- music/types.rs 403/build 159/wire 171/page 254/render 130/smoke 150；母文件留指针+单测 219。
+- 判据：143 测试/clippy 0/fmt 0/workspace 1058 全过；commit e6710cb 推送 0/0。
+- 拆错链（新沉淀）：①sm2 脚本 w() 未定义跑挂→旧连续段残留（duplicate definitions）→补定义重跑；
+  ②seg 首尾法重叠（render_names 与 page_names 区间交叠）→改**逐方法 grab(name) 提取**（reader 范式加强版）；
+  ③vision/widgets 私有模块不可跨引→pub mod widgets；④双重 pub/双重 allow 去重。
+- hermitix-ui 超限剩：media 1341/login 1040（shell 868 临界观察）+ app/smoke_hook 1167。
