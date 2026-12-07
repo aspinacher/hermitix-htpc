@@ -1785,3 +1785,13 @@ NaN
   upload/engine.rs 328（引擎群）——全部 ≤800；upload/tests.rs 610（剥壳豁免）。
 - 判据：vision 132 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit 66bdacc 推送 0/0。
 - SOP 定稿版第四件一次成型（net→core→vision albums→vision upload 连续四件无返工）。
+
+## muse 机检脚本接入 + 口径纠正采纳（2026-12-08 凌晨五十九）
+
+- scripts/rust-import-reorg.ps1 + check-lf.ps1 自 muse 拷入（带出处头：源 mtime/拷入日期/能力边界）——
+  复制≠重写，带出处头让漂移可检测。
+- check-lf 内联命令版对 crates 全量 .rs 首跑 all clean；-File 版在 PS5 有解析错（muse 用 pwsh7）——
+  拷贝过程自己引入中段 BOM（字节 259）被脚本逻辑当场抓到（机检价值首跑验证）。
+- 口径纠正采纳：tests.rs 计入（规则22 无 tests 豁免条）——rs>800 修正为 23 个（lobby/media 两个 tests 列入待拆）；
+  报数带全量（含 sub-800 文件）。
+- commit c47a7ca 推送 0/0。
