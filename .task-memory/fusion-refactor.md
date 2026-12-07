@@ -1739,3 +1739,11 @@ NaN
   download/engine.rs 283/download/ops.rs 485——全部 ≤800；tests.rs 211（剥壳豁免）。
 - 判据：net lib 78 passed 0 failed；fmt 0；clippy -D warnings CLEAN；集成 s15 2 failed 经 stash 对照=基线预存（文档契约门禁），非拆分引入；commit c9c0d7d 推送 0/0。
 - SOP 完整版全程一次成型：依赖图分析文档→边界吸附小步验证→原子拆分（子目录 download/）→修错链（impl 跨段闭合/TokenBucket 尾迁移/全系 use 补齐/字段方法 pub）→三门禁。
+
+## core config 五卷拆分完成（2026-12-08 凌晨五十五，一次成型）
+
+- core/config.rs 1905 → config.rs 21（指针+re-export）/config/prefs.rs 206（偏好类型群）/
+  config/store.rs 259（Config/Store/ConfigError）/config/parser.rs 697（解析群）——全部 ≤800；
+  config/tests.rs 731（剥壳豁免）。
+- 判据：core 52 passed 0 failed；fmt 0；clippy -D warnings CLEAN；commit 4d86ed9 推送 0/0。
+- SOP 定稿版第二次一次成型（net 后连续第二件无返工）：吸附验证→原子拆→跨 use/pub 修→母 use 删→未用清。
