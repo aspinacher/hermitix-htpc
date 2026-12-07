@@ -19,6 +19,8 @@ pub use page::VisionPage;
 
 mod widgets;
 
+mod render;
+
 pub mod smoke;
 
 #[cfg(test)]
