@@ -1391,3 +1391,14 @@ NaN
 - 第四条实测验收：本仓无输入类自测（零合成代码）→ 无可跑项；等价判据=编译期无合成符号+运行期无注入路径，
   若外部会话（twin/muse）复现卡键，本仓不可能是污染源。
 - 沉淀：keyup 配对根治模式已写候选（scope=global, high）——修法优先级=替代合成/finally 释放/前后全释放/liveness 探针。
+
+## 规则 22 拆分四段（2026-12-07 晚）：wire 族拆出，vision 七件全部达标
+
+- vision/wire.rs 443：wire 主装配+五个 wire_* 接线族（职责内聚；impl 跨文件追加）。
+  vision/page.rs 1112→678（build/request/apply_event/struct/filter fns）。
+- 拆错链续记：块终点越过 impl 收括号致 page unclosed→补回；BrowseButtons 字段与 wire 方法提 pub(crate)；
+  孤儿 doc 删 page 侧 + wire.rs 补副本。
+- 判据：143 测试/clippy 0/fmt 0/workspace 1058 全过；commit e61d59b 推送。
+- **vision 拆分总账（原 2497 单文件 → 七件全 ≤800）**：母 318/types 544/page 678/wire 443/render 275/
+  smoke 235/widgets 65；合计 2558（+2.4% 溢价=通知 1-3% 区间内）。
+- crate 级剩余：reader 2794/app 1537/music 1417/media 1341/login 1040（+shell 868 临界观察）。
