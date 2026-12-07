@@ -1666,3 +1666,9 @@ NaN
 - overrange 用例改双态：旧镜像 200=old-image documented（NOTE 提示 Q1 修复在 :q1）；
   q1 镜像 422=Q1 validation active——切镜像后冒烟不假失败。
 - 实测：现役旧镜像走 200 分支 PASS=7 FAIL=0 + NOTE 正确输出。
+
+## 客户端预检口径走查全部收官（2026-12-08 凌晨三十五）：learn 域判定+全域覆盖完成
+
+- learn 走查：validate_deck_name 空白拒收✓；客户端仅 Refresh/SelectDeck 两变体（卡片创建交互面未开发，
+  服务端 requireNonBlank 无对齐缺口）；learn.rs 539 行达标。
+- 走查全域覆盖完成：auth/login/vision/music/book/media/docs/learn 八域，唯一定期修缺口=vision tag_guard（已修）。
