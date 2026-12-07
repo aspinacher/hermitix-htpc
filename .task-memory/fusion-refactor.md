@@ -1762,3 +1762,11 @@ NaN
   reader/typography.rs 164（排版群）——全部 ≤800；reader/tests.rs 640（剥壳豁免）。
 - 判据：book 123 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 64ce80f 推送 0/0。
 - 新坑：trait impl 内误 pub（E0449）——批量 pub 化前先识别 impl 块边界；re-export 块 fmt 重排后拼接失效——块整体重写更稳。
+
+## vision categories 五卷拆分完成（2026-12-08 凌晨五十六）
+
+- vision/categories.rs 1390 → categories.rs 55（指针）/categories/dto.rs 329（DTO 群）/
+  categories/api.rs 419（API 群）/categories/mapping.rs 96（映射群）——全部 ≤800；tests.rs 501（豁免）。
+- 边界修正一次（初拆把 fetch_categories 群误入 dto——按定义行实证回修 379）。
+- 判据：vision 132 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit ac8a8b4 推送 0/0。
+- 另：微信会话（模型助手）同步规则22推进协作——已回复对齐进度+采纳四条硬判据（字节/clippy --all-targets/告警线/接收方复扫）。
