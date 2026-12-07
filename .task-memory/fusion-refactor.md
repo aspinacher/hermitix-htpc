@@ -1402,3 +1402,18 @@ NaN
 - **vision 拆分总账（原 2497 单文件 → 七件全 ≤800）**：母 318/types 544/page 678/wire 443/render 275/
   smoke 235/widgets 65；合计 2558（+2.4% 溢价=通知 1-3% 区间内）。
 - crate 级剩余：reader 2794/app 1537/music 1417/media 1341/login 1040（+shell 868 临界观察）。
+
+## 三修饰键同卡真实事件响应（2026-12-07 20:31 用户报告后自查）
+
+- 结论：**hermitix-htpc 无任何输入合成代码，20:25-20:31 时段我未跑过任何键鼠合成测试**——
+  该时段我在做 vision/wire.rs 拆分（纯文件编辑 + cargo test/clippy/fmt，见 commit e61d59b 时间线）。
+- 扩围重扫证据（超出上次范围，全零命中）：
+  ① 全仓 8 目录（crates/app/server/.workbuddy/.tmp/scripts/xtask/.github）grep SendInput/keybd_event/
+    SendKeys/XTest/mouse_event/VK_/GetKeyboardState/SetKeyboardState/MapVirtualKey——源码零命中；
+  ② xtask/src、crates 源码 grep enigo/autogui/inputbot/uinput/device_query/rdev 零命中；
+  ③ **全仓 Cargo.toml 依赖层**无 enigo/rdev/winapi/windows-sys/inputbot 等任何输入 crate——编译期不可能合成；
+  ④ cargo test 无在跑作业（job_list 全 completed）；未提交改动=0（git status 空）；
+  ⑤ .workbuddy 与工作区根无 .ps1/.bat/.py/.vbs 自动键鼠脚本（仅 proto_serve.ps1 预览守护）。
+- 三键同卡特征指向（供 twin/模型助手排查方向）：一段持有 Ctrl+Shift+Alt 组合的合成序列被打断
+  （harness timeout/panic/外部中断没收尾）——最可能是 twin 的 input 链路或 wincu/mcp 合成。
+- 自救脚本已在模型助手侧备好（relctrl2.ps1）；本仓不需要修法（零合成代码）。
