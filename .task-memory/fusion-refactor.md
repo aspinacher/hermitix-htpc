@@ -1672,3 +1672,9 @@ NaN
 - learn 走查：validate_deck_name 空白拒收✓；客户端仅 Refresh/SelectDeck 两变体（卡片创建交互面未开发，
   服务端 requireNonBlank 无对齐缺口）；learn.rs 539 行达标。
 - 走查全域覆盖完成：auth/login/vision/music/book/media/docs/learn 八域，唯一定期修缺口=vision tag_guard（已修）。
+
+## book-smoke 双态断言 422 分支实测（2026-12-08 凌晨三十六）：Q1 镜像 7/0 全过
+
+- q1 镜像临时容器（18084）跑 book-smoke：PASS=7 FAIL=0，overrange-q1 (422) PASS +
+  NOTE "ACTIVE (Q1 fix live)"——双态断言两分支（200 旧镜像/422 q1 镜像）均已实测。
+- 冒烟资产完全验证：现役切换后无假失败风险闭环。临时容器已销毁。
