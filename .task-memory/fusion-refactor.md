@@ -1600,3 +1600,12 @@ NaN
 - dev01 maven 容器实测：BookOwnershipTest 4/0/0 + BookShelfProgressTest 3/0/0 全过（规则 11）。
 - 附带核实：标签逗号分隔=设计内行为（;; 分隔符口径一致），Q1 该项闭环非缺口。
 - commit e60acf1 推送 0/0。Q1 剩余：无（全部闭环）。
+
+## Q1 部署验证（2026-12-08 凌晨二十四）：percent 校验上线生效
+
+- dev01 构建镜像 hermitix-htpc-server:q1（mvn package + dist 组装 16 插件 + docker build）→
+  临时容器 q1-verify（18082，接 hermitix-run_default 网络）实测：
+  percent=150 → HTTP 422 VALIDATION「percent 必须在 0~100」；percent=100 → 200 落库读回一致。
+- 现役 18081 未动（零风险验证）；临时容器已销毁。
+- 镜像组装细节：build.ps1 的 dist 组装逻辑在 dev01 以 shell 等效执行（app.jar + 16 插件 classes）。
+- Q1/Q3 全闭环。
