@@ -1833,3 +1833,12 @@ NaN
   引擎符号散布（request_resync 等在非预期卷）——拆分前需「测试符号→定义位置」全量映射（依赖图硬前置同样适用）。
 - 修正口径：tests.rs 计入待拆（23 个），lobby/sync/tests 1037 与 media/sync/tests 867 列入待拆清单
   （下一轮先做测试符号映射再执行）。
+
+## learn db/deck 六卷拆分完成（2026-12-08 凌晨六十二）
+
+- learn/db/deck.rs 1038 → deck.rs 27（指针+re-export）/deck/common.rs 26（validate+CardBrief）/
+  deck/repository.rs 111（DeckRow 仓储）/deck/card.rs 236（CardRow 仓储）/deck/member.rs 135（member 仓储）/
+  deck/link.rs 124（link 仓储）——全部 ≤800；deck/tests.rs 404（剥壳豁免）。
+- 命名修正：子卷 deck.rs→repository.rs（避免 mod 嵌套同名 clippy 报错）。
+- 判据：learn 110 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit ed07b15 推送 0/0。
+- 新坑：mod 嵌套同名（deck.rs 内 pub mod deck）——子卷名避用父模块名。
