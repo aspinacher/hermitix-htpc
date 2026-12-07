@@ -1804,3 +1804,13 @@ NaN
 - 判据：book 123 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 0b2433f 推送 0/0。
 - 新坑：原 crate::db::{ 多行 use 块过滤后内容行残留（unexpected }）——多行 use 块过滤需按块整体删除；
   悬空 allow（后跟空行）会被 clippy 抓——allow 归一化时删悬空。
+
+## app reader 六卷拆分完成 + vision re-export 补全（2026-12-08 凌晨六十）
+
+- app/src/reader.rs 1283 → reader.rs 79（mod+use 桥）/reader/shared.rs 80/bridge.rs 251/session.rs 279/
+  tts.rs 262/convert.rs 356——全部 ≤800。reader.rs→reader/ 形态，main.rs 的 mod reader; 零改动。
+- 附带修复：albums/categories/upload 三件拆分时 re-export 不全（app/vision.rs 调用点编译暴露）——
+  按「子卷实际 pub fn 清单」重写 re-export。
+- 判据：vision 132+2 全过；vision+app clippy --all-targets -D warnings 双 CLEAN；fmt 0；commit ae0ee78 推送 0/0。
+- 治理清单修正：app/ 树 2 个漏网（app/reader 1283+app/vision 1023）——扫描范围扩为全仓（crates+app）。
+- 微信会话对账回复：全仓 19 个（含 tests 2）+ PS5 诊断撤回（无报错原文不下结论——对方纠正正确）。
