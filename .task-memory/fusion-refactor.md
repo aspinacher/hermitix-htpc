@@ -1629,3 +1629,9 @@ NaN
 - vision 9/0 + music 9/0 + learn 17/0 + media 14/0 + docs 10/0 + book 7/0 = 66 PASS 0 FAIL（当前 HEAD 端到端无回归）。
 - 修复：media-smoke 凭据过期（musictest→regprobe 统一，与其他脚本同款）。
 - book.progress.server-overrange-doc 用例=旧口径文档用例（现役 18081 旧镜像仍 200，Q1 修复在 q1 镜像已实测 422）。
+
+## 契约核对与 tag 验证回归（2026-12-08 凌晨二十八）：基线全覆盖无漂移
+
+- contract-check（lobby 基线 vs 运行宿主 /routes 双向 diff）：契约一致，基线全覆盖；
+- tag-verify（vision tag 全链路往返）：创建/删除 JSON 往返正常。
+- 加上轮六域冒烟 66/0：当前 HEAD 真机全绿（冒烟+契约+tag 三类资产全过）。
