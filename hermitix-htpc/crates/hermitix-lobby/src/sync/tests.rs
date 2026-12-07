@@ -1,5 +1,11 @@
 #![cfg(test)]
+use super::engine::*;
+use super::outbox::*;
+use super::platform::*;
+use super::push;
+use super::wire::*;
 use super::*;
+use hermitix_net::ws::{WsEvent, CMD_CHANNEL_CAP};
 
 /// P1-1 接缝回归：Push / CommandDropped → Trigger（补 pull 兜底）；Failed →
 /// Failed（重建）；其余自愈类 → Ignore。
