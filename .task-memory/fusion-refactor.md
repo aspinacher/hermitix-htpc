@@ -1917,3 +1917,11 @@ NaN
   timeline/selection.rs 82（PhotoSelection+verify_existing）——全部 ≤800；tests.rs 392（剥壳豁免）。
 - 判据：vision 132 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit 7c95829 推送 0/0。
 - SOP 定稿版第五件一次成型（net→core→vision albums→vision upload→vision timeline 连续五件无返工）。
+
+## learn cards 七卷拆分完成（2026-12-08 凌晨七十二）
+
+- learn/cards.rs 844 → cards.rs 41（指针+re-export）/cards/types.rs 77（常量+DTO+validate）/
+  cards/common.rs 38（card_from_dto）/cards/api.rs 171（CRUD 群 6 fn）/cards/import.rs 68（导入群）/
+  cards/search.rs 45（escape_like/search）——全部 ≤800；tests.rs 434（剥壳豁免）。
+- 判据：learn 110 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit abde3d5 推送 0/0。
+- SOP 定稿版第六件一次成型（连续六件无返工）。
