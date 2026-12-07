@@ -1444,3 +1444,12 @@ NaN
   ②seg 首尾法重叠（render_names 与 page_names 区间交叠）→改**逐方法 grab(name) 提取**（reader 范式加强版）；
   ③vision/widgets 私有模块不可跨引→pub mod widgets；④双重 pub/双重 allow 去重。
 - hermitix-ui 超限剩：media 1341/login 1040（shell 868 临界观察）+ app/smoke_hook 1167。
+
+## 规则 22 拆分（2026-12-08 凌晨三）：media.rs 1341 降到 231，八件全部达标
+
+- media/types.rs 286/build 243/wire 80/page 300/render 186/smoke 133/widgets 53
+  （四个自由 helper：clear_list/count_children/wire_row_filter/nth_child → widgets.rs pub(crate)）。
+- 判据：143 测试/clippy 0/fmt 0/workspace 1058 全过；commit 1ece07a 推送 0/0。
+- 拆错链：gtk4::{...} 块抄漏 Label/ListBox；自由 helper 不在方法清单里被漏（extract 括号深度法补齐）；
+  media/widgets 私有模块跨引→建 mod widgets；MediaPage 字段提 pub(crate)；双重 allow 去重；smoke dead_code allow。
+- hermitix-ui 超限剩：login 1040（临界）+ app/smoke_hook 1167。
