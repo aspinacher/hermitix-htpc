@@ -19,6 +19,8 @@ pub use page::VisionPage;
 
 mod widgets;
 
+mod wire;
+
 mod render;
 
 pub mod smoke;
