@@ -1716,3 +1716,10 @@ NaN
 - 教训：media sync 与 lobby sync 结构不同（mark_pushed 等在 impl 内外混合、derive 依赖复杂）——
   拆分前需做与 lobby 同款的依赖图分析文档（本轮直接套模板跳过了分析步骤，违返 SOP）。
 - lobby 五卷拆分成果（130 全过）不受影响。
+
+## media sync 拆分第二轮失败复盘（2026-12-08 凌晨五十，诚实终止）
+
+- media/sync 依赖图分析文档已有（四群边界）但执行仍失败（unexpected }/derive 孤儿/push 重复定义）——
+  根因：**边界吸附实践不足**（doc/attr 吸附虽已分析，执行时 mod tests 剥壳/常量边界仍出错）。
+- git 还原；media 147 测试回绿。media 拆分列入待办（需第三次尝试，先小步验证边界吸附脚本）。
+- lobby 五卷拆分成果（130 全过）不受影响。
