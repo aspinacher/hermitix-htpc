@@ -17,12 +17,24 @@
 //!   401 单飞因此自动生效；book 层不另建 token 缓存（book.db 缓存镜像非令牌库）。
 //! - 限流：login 20/分、pair 10/分/IP；Auth 队列单在飞=串行化保护轮换。
 
+#[allow(unused_imports)]
+use super::error::*;
+#[allow(unused_imports)]
+use super::opts::*;
+#[allow(unused_imports)]
 use serde::{Deserialize, Serialize};
+#[allow(unused_imports)]
 use serde_json::Value;
 
+#[allow(unused_imports)]
 use hermitix_net::{AuthMode, Queue, UserInfo};
 
-use super::{decode_err, verb_opts, BookClient, BookError};
+#[allow(unused_imports)]
+use super::core::BookClient;
+#[allow(unused_imports)]
+use super::error::{decode_err, net_to_book, BookError};
+#[allow(unused_imports)]
+use super::opts::verb_opts;
 
 /// 登录/pair bound 回包 user 体（camelCase `userId`，同 net UserInfo rename）。
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
