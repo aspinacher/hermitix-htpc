@@ -1778,3 +1778,10 @@ NaN
 - 判据：learn 110 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 500c439 推送 0/0。
 - 新坑：私有 glob 导入（use super::types::*）不能转 re-export——re-export 项必须直接从定义卷导；
   多行 use 块替换后 cargo fmt 重排——块拼接要防 fmt 干扰（写完即验）。
+
+## vision upload 四卷拆分完成（2026-12-08 凌晨五十八）
+
+- vision/upload.rs 1216 → upload.rs 47（指针+re-export）/upload/types.rs 241（常量+状态群）/
+  upload/engine.rs 328（引擎群）——全部 ≤800；upload/tests.rs 610（剥壳豁免）。
+- 判据：vision 132 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit 66bdacc 推送 0/0。
+- SOP 定稿版第四件一次成型（net→core→vision albums→vision upload 连续四件无返工）。
