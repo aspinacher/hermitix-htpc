@@ -1942,3 +1942,11 @@ NaN
   （信息面板群）——全部 ≤800；tests.rs 387（剥壳豁免）。
 - 判据：vision 132 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit d528d53 推送 0/0。
 - SOP 定稿版第六件一次成型（连续六件无返工）。
+
+## learn mirror 五卷拆分完成（2026-12-08 凌晨七十四）
+
+- learn/mirror.rs 925 → mirror.rs 45（指针+re-export）/mirror/lms.rs 70（常量+LmsPullPlan 群）/
+  mirror/lww.rs 122（LWW 仲裁群）/mirror/sync.rs 236（sync_once+pull+stamps）——全部 ≤800；
+  mirror/tests.rs 471（剥壳豁免）。
+- 判据：learn 110 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 3e238b2 推送 0/0。
+- SOP 定稿版第七件一次成型（连续七件无返工）。一级直拆对象清零（viewer+mirror 均已拆）。
