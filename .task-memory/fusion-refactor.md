@@ -1334,3 +1334,14 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 判据：cargo test -p hermitix-ui -p hermitix-app **149 全过**（143 UI+6 app）、clippy -D warnings 0、fmt 0。
 - 真机正反案例（tag-verify.ps1，dev01 自愈后跑）：建图库/建标签/列含/删标签/列无/删不存在 404 全过；反例空名 400 拒；**逗号名 200 接受**=服务端不拒分隔符（客户端 guard 是唯一闸门）→ Q 项登记：服务端是否也拒 csv 分隔符。
 - 环境修复：dev01 compose 依赖栈 14:55 被重建 → server 旧进程 data-plugin 连不上新 mysql → 10 插件 FAILED；docker restart 后 16 全 STARTED。教训：依赖栈重建后必须重启 server（无自动重试）。
+
+## goal round 1（2026-12-07）：规划治理建档 + book 写口补口 7/0 + Q3 服务端校验缺口
+
+- 治理：新建 .task-memory/goal-plan.md（纪律口径 5 条+剩余项清单+脚本资产审计结论）；
+  脚本纪律落地=sec-reg 11 资产受 README 治理、server/scripts 正式目录、.tmp 仅存运行中预览守护（proto_serve），
+  无散落一次性脚本。
+- 事项 1 完成：book-smoke 升级（造/复用 __smoke_ 书→进度 PUT→GET 往返→404 反例）真机 **PASS=7 FAIL=0**；
+  book 域从读口 2/0+SKIP 升为读写双通——目标「正反案例都要验证」在 book 域闭环。
+- 新发现（Q3，同类 Q1）：服务端校验缺口二连——标签名逗号分隔符 200 接受、percent=150 直打 200 接受；
+  客户端 guard（tag_guard）与 clamp（save_progress 0..100）是唯一闸门且均被单测覆盖，服务端是否同拒待用户终裁。
+- 坑：PowerShell 中文脚本必须 utf8-BOM（无 BOM 时 -File 按 ANSI 解析，引号被吞致「字符串丢尾」解析错）——已入 README 纪律。

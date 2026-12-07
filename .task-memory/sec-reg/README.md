@@ -29,3 +29,13 @@
   docker restart htpc-server 后全 STARTED——**依赖栈重建后必须重启 server**（无自动重试）。
 - 真机无 GET /api/vision/galleries（404）——UI 标签流程改为「当前筛选相册 id=gallery_id」，
   无筛选=显式提示先选相册；桥不猜默认图库。
+## 第五批（2026-12-07 book 写口补口 + 服务端校验缺口 Q3）
+
+- book-smoke.ps1 升级：PASS=7 FAIL=0。幂等纪律=优先复用 title 前缀 __smoke_ 的既有书
+  （book 无删除端点，禁累积造数；当前库内 __smoke_book 一件为受控造数）。
+  正例：list、进度 PUT 到 GET 往返（position=smoke-pos-01 回读一致）；反例：进度打不存在书 404。
+- 文档化反例：直打服务端 percent=150 返回 200 接受（服务端不校验越界=缺口；客户端不走此路，
+  域层 save_progress 先 clamp(0,100) 再发，单测 save_progress_clamps_out_of_range_percent 覆盖）。
+- Q3（新增，同类 Q1）：服务端校验缺口二连=标签名不拒逗号分隔符、进度不校 percent 越界；
+  客户端 guard/clamp 是唯一闸门，待用户终裁服务端是否同拒。
+- 落盘纪律：PowerShell 脚本含中文必须 utf8-BOM（无 BOM 时 -File 按 ANSI 解析，中文引号被吞致字符串丢尾）。
