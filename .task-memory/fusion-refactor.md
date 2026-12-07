@@ -1345,3 +1345,11 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 新发现（Q3，同类 Q1）：服务端校验缺口二连——标签名逗号分隔符 200 接受、percent=150 直打 200 接受；
   客户端 guard（tag_guard）与 clamp（save_progress 0..100）是唯一闸门且均被单测覆盖，服务端是否同拒待用户终裁。
 - 坑：PowerShell 中文脚本必须 utf8-BOM（无 BOM 时 -File 按 ANSI 解析，引号被吞致「字符串丢尾」解析错）——已入 README 纪律。
+
+## goal round 2（2026-12-07）：工作区门禁核验 + learn 卡片/刻度写口补口 17/0
+
+- 前置核验：cargo fmt --check 0、clippy --workspace -D warnings 0、test --workspace **1058 全过**（无回归才动手）。
+- learn-smoke 升级（sec-reg 受治理资产）：PASS=17 FAIL=0——卡片造/列含/删/列无 + review 刻度正例
+  （grade=2→SM-2 排程推进）+ 反例三条（grade=4/-1 越界 400、不存在卡片 404）。
+- 探测纪律：review 体字段禁猜——grep 服务端 LearnEndpoints grade handler 拿 0~3 约束（源码+LearnOwnershipTest 双证）再验。
+- 口径续记：各域 DELETE 状态码不同（music/learn=204、vision tag=200、book 无删端点）——冒烟按实际断言。

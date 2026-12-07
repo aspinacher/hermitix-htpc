@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added (壳层持久化 2026-12-05)
 - goal round 1 规划治理+book 写口补口（2026-12-07）：goal-plan.md 建档（纪律 5 条+剩余项+脚本审计）；book-smoke 升级真机 7/0（进度 PUT-GET 往返+404 反例，幂等复用 __smoke_ 书）；Q3 服务端校验缺口二连（标签分隔符/percent 越界均 200，客户端 guard 是唯一闸门）待终裁；PS 中文脚本 utf8-BOM 纪律。
+- goal round 2 门禁核验+learn 写口补口（2026-12-07）：fmt/clippy/test 1058 全过；learn-smoke 升级 PASS=17 FAIL=0（卡片 CRUD+review 刻度正例+越界 400/不存在 404 反例）；DELETE 口径各域不同（learn/music=204）续记。
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
 - 用户文档卷二音乐节实现态注记（2026-12-06，随 M6-d/M6-e 更新）：歌单管理与播放传输已可用（播放后端=本机 mpv，无 mpv 如实验不可用禁假播放）、设备选择下次起播生效、歌词面板与迷你条为后续小批、D-MUS-03 重复入队与一次删全部如实告知——手册与实现态对齐。五门禁全绿。
 - 真机回归收官（2026-12-06）：media/upload 500 根因=docker run 覆盖 ENTRYPOINT 时镜像 WORKDIR 未生效（cwd=/）致 ConfigPlugin 读空配置（keys=0，media 走 localhost:9000）；修复=-w /app 加 -Dhermitix.config 双保险（keys=75）；重跑 media-smoke PASS=14 FAIL=0，连同门 1 LOBBY_EXIT=0 构成 SEC-01~07 真实 MySQL 回归双绿。

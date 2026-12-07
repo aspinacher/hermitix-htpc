@@ -45,3 +45,11 @@
 - Q 项更新：Q1 扩容为「服务端校验缺口二连」——标签名不拒逗号分隔符（200）、进度不校 percent 越界（200）；
   客户端 guard/clamp 是唯一闸门（均有单测覆盖），待用户终裁服务端是否同拒。
 - 资产纪律新增：PowerShell 脚本含中文必须 utf8-BOM 落盘（无 BOM 时 -File 按 ANSI 解析致引号被吞）。
+
+## 本轮进展（2026-12-07 goal round 2）
+
+- 工作区三门禁核验：fmt/clippy/test 1058 全过（健康基线固化）。
+- learn 域写口补口完成：learn-smoke PASS=17 FAIL=0（卡片 CRUD+review 刻度正反）；
+  learn 从「读口+卡组写口」扩为「卡组+卡片+刻度」三层写口全覆盖。
+- 剩余项：Q1/Q3（服务端校验缺口）与 Q2（404/403）待用户终裁；office 冒烟仍阻塞；
+  客户端持续打磨滚动。music/media/vision/docs/book/learn 七域冒烟在册。

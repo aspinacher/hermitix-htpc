@@ -39,3 +39,12 @@
 - Q3（新增，同类 Q1）：服务端校验缺口二连=标签名不拒逗号分隔符、进度不校 percent 越界；
   客户端 guard/clamp 是唯一闸门，待用户终裁服务端是否同拒。
 - 落盘纪律：PowerShell 脚本含中文必须 utf8-BOM（无 BOM 时 -File 按 ANSI 解析，中文引号被吞致字符串丢尾）。
+
+## 第六批（2026-12-07 round2：learn 卡片/刻度写口补口 17/0 + 工作区门禁核验）
+
+- 工作区三门禁先核验：fmt 0 / clippy -D warnings 0 / test **1058 全过**（40 test result 行求和），无回归。
+- learn-smoke.ps1 升级：**PASS=17 FAIL=0**。新增：卡片造→列含→删→列无；review 刻度正例
+  （grade=2 后 SM-2 排程推进 intervalDays≥1）；反例三条——grade=4 越界 **400**、grade=-1 **400**
+  （服务端 grade 须 0~3 校验正确）、打不存在卡片 **404**。
+- 口径备忘续：learn 的 card/deck DELETE 为 **204**（music 204、vision tag 200、book 无删端点）——各域不同，按实际断言。
+- 探测纪律兑现：review 体字段名不猜——grep 服务端 LearnEndpoints.grade handler 拿 grade 0~3 约束再验（LearnOwnershipTest 里 {"grade":2} 为证）。
