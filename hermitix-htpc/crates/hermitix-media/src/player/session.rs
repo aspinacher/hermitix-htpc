@@ -1,0 +1,338 @@
+// media player mpv session (rule-22 split)
+#[allow(unused_imports)]
+use super::discover::*;
+#[allow(unused_imports)]
+use super::play::*;
+#[allow(unused_imports)]
+use crate::client::{MediaClient, MediaError};
+#[allow(unused_imports)]
+use serde::{Deserialize, Serialize};
+#[allow(unused_imports)]
+use std::path::{Path, PathBuf};
+#[allow(unused_imports)]
+use std::process::Stdio;
+#[allow(unused_imports)]
+use std::sync::{Arc, Mutex};
+#[allow(unused_imports)]
+use std::time::Duration;
+#[allow(unused_imports)]
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+#[allow(unused_imports)]
+use tokio::process::{Child, ChildStdin, Command};
+#[allow(unused_imports)]
+use tokio::task::JoinHandle;
+
+/// mpv 启动参数（Input conf 口径：旧仓 player.rs 未用 input-conf，本模块不臆造，
+/// 键盘/OSD 走 mpv 默认绑定 + 05 §4.1 OSD 控件映射）。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MpvLaunch {
+    /// 续播起点秒（--start=；None=从头播）。
+    pub start_secs: Option<f64>,
+    /// 窗口标题（--force-media-title=；OSD 显示片名）。
+    pub title: Option<String>,
+    /// mpv profile 名（--profile=；None=不加载）。
+    pub profile: Option<String>,
+    /// 硬解模式（--hwdec=；None=default auto-safe）。
+    pub hwdec: Option<String>,
+    /// 强制窗口（--force-window；无视频轨/音频-only 源仍出窗口）。
+    pub force_window: bool,
+    /// 字幕轨索引（--sid=；None=默认自动）。
+    pub subtitle_track: Option<i64>,
+    /// 音轨索引（--aid=；None=默认自动）。
+    pub audio_track: Option<i64>,
+}
+
+/// 装配 mpv 参数向量（URL 由调用方追加为末位参数）。
+/// 旧仓同款：缓存/预读/硬解/网络重试四项 + 标题/续播；契约新增 force-window/
+/// profile/sid/aid。
+pub fn build_mpv_args(l: &MpvLaunch) -> Vec<String> {
+    let mut a = Vec::new();
+    if let Some(t) = &l.title {
+        a.push(format!("--force-media-title={}", t));
+    }
+    if l.force_window {
+        a.push("--force-window".to_string());
+    }
+    if let Some(p) = &l.profile {
+        a.push(format!("--profile={}", p));
+    }
+    if let Some(s) = l.start_secs.filter(|s| *s > 0.0) {
+        a.push(format!("--start={}", s));
+    }
+    if let Some(sid) = l.subtitle_track {
+        a.push(format!("--sid={}", sid));
+    }
+    if let Some(aid) = l.audio_track {
+        a.push(format!("--aid={}", aid));
+    }
+    a.push(format!(
+        "--hwdec={}",
+        l.hwdec.as_deref().unwrap_or("auto-safe")
+    ));
+    // 旧仓 player.rs 同款：预缓冲 + 硬解优先 + 网络重试。
+    a.push("--cache-secs=10".to_string());
+    a.push("--demuxer-max-bytes=50M".to_string());
+    a.push("--demuxer-readahead-secs=3".to_string());
+    a.push("--network-timeout=10".to_string());
+    a.push("--stream-lavf-o=reconnect_streamed=1".to_string());
+    a
+}
+
+// ---------- 续播解析（旧仓算法平移：stdout 进度行 → 秒） ----------
+
+/// 解析 mpv 状态行：`AV: 00:00:09 / 00:00:10 (99%) A-V: 0.000 Cache: 0.0s`
+/// → (位置秒, 总时长秒)；非 AV 行返回 None。
+pub fn parse_av(line: &str) -> Option<(f64, f64)> {
+    let rest = line.trim_start().strip_prefix("AV: ")?;
+    let mut it = rest.split('/');
+    let cur = parse_hms(it.next()?.trim())?;
+    let tot_txt = it.next()?.split_whitespace().next()?;
+    let tot = parse_hms(tot_txt)?;
+    Some((cur, tot))
+}
+
+/// mm:ss / hh:mm:ss / 纯秒 → f64 秒。
+pub fn parse_hms(s: &str) -> Option<f64> {
+    let parts: Vec<&str> = s.split(':').collect();
+    match parts.len() {
+        1 => parts[0].parse::<f64>().ok(),
+        2 => Some(parts[0].parse::<f64>().ok()? * 60.0 + parts[1].parse::<f64>().ok()?),
+        3 => Some(
+            parts[0].parse::<f64>().ok()? * 3600.0
+                + parts[1].parse::<f64>().ok()? * 60.0
+                + parts[2].parse::<f64>().ok()?,
+        ),
+        _ => None,
+    }
+}
+
+/// 解析 `PlayResponse.expires_at`（RFC3339）→ epoch 秒；缺失/解析失败 → None
+/// （不过期判定保守为「不重取」，由上层联调补口径，§9-13【缺口】）。
+pub fn parse_expires_at_epoch(rfc3339: Option<&str>) -> Option<i64> {
+    rfc3339
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+        .map(|dt| dt.timestamp())
+}
+
+// ---------- 外挂进程会话 ----------
+
+/// mpv 外挂进程会话：stdout 进度行 → 续播位槽（旧仓同款，目标态 tokio 读任务）；
+/// stderr 末 N 行环形缓冲仅作进程内诊断（**禁外发**：mpv 可能回显 URL，presign
+/// 签名串禁入日志/上报链路）。
+pub struct MpvSession {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    readers: Vec<JoinHandle<()>>,
+    position: Arc<Mutex<Option<(f64, f64)>>>,
+    stderr_tail: Arc<Mutex<Vec<String>>>,
+    /// media_id + token + opts 供 renew 重调 play（§9-13 握手）。
+    media_id: String,
+    access_token: Option<String>,
+    play_opts: PlayOptionsBody,
+    play: PlayResponse,
+}
+
+const STDERR_TAIL_MAX: usize = 8;
+
+impl MpvSession {
+    async fn spawn(
+        mpv_path: &Path,
+        url: &str,
+        args: &[String],
+        media_id: String,
+        access_token: Option<String>,
+        play_opts: PlayOptionsBody,
+        play: PlayResponse,
+    ) -> Result<Self, std::io::Error> {
+        let mut child = Command::new(mpv_path)
+            .args(args)
+            .arg(url)
+            // stdin 管道：优雅退出走 quit 命令（无爆音）；stdout/stderr 接空，防占满阻塞 mpv。
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let mut readers = Vec::new();
+        let position = Arc::new(Mutex::new(None));
+        if let Some(out) = child.stdout.take() {
+            let slot = Arc::clone(&position);
+            readers.push(tokio::spawn(async move {
+                let mut lines = BufReader::new(out).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    if let Some(v) = parse_av(&line) {
+                        if let Ok(mut g) = slot.lock() {
+                            *g = Some(v);
+                        }
+                    }
+                }
+            }));
+        }
+        let stderr_tail: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        if let Some(err) = child.stderr.take() {
+            let slot = Arc::clone(&stderr_tail);
+            readers.push(tokio::spawn(async move {
+                let mut lines = BufReader::new(err).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    if let Ok(mut g) = slot.lock() {
+                        if g.len() >= STDERR_TAIL_MAX {
+                            g.remove(0);
+                        }
+                        g.push(line);
+                    }
+                }
+            }));
+        }
+        // stdin 在装配结构体前取出（Child 移入结构体后不可再借）。
+        let stdin = child.stdin.take();
+        Ok(MpvSession {
+            child,
+            stdin,
+            readers,
+            position,
+            stderr_tail,
+            media_id,
+            access_token,
+            play_opts,
+            play,
+        })
+    }
+
+    /// 最近一次解析到的 (位置秒, 总时长秒)；mpv 未打印进度行 → None。
+    pub fn position(&self) -> Option<(f64, f64)> {
+        self.position
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .copied()
+    }
+
+    /// 进程是否仍在跑（已退出 → false；读任务收尾后 position 为最终位）。
+    pub fn is_running(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+
+    /// stderr 末 N 行（诊断用；禁外发，presign 禁入日志）。
+    pub fn stderr_tail(&self) -> Vec<String> {
+        self.stderr_tail
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    pub fn play(&self) -> &PlayResponse {
+        &self.play
+    }
+
+    /// 本次播放选中的直链是否经服务端代理（proxy?token=）。
+    ///
+    /// 复述 spawn 前 `choose_play_url` 的决策结果而非独立判据：token 缺失/空白时
+    /// 链接走 presign 直链，此处同步报 false（与 choose_play_url 共用 `usable_token`
+    /// 判据，防读写两侧分叉——见该函数注释）。
+    pub fn via_proxy(&self) -> bool {
+        self.access_token.as_deref().is_some_and(usable_token)
+    }
+
+    pub fn expires_at_epoch(&self) -> Option<i64> {
+        parse_expires_at_epoch(self.play.expires_at.as_deref())
+    }
+
+    /// presign 到期判定（net::download::needs_renew 口径：到期前 5 分钟即重取）。
+    pub fn link_needs_renew(&self, now_epoch: i64) -> bool {
+        crate::downloads::link_needs_renew(self.expires_at_epoch(), now_epoch)
+    }
+
+    /// 重取 play 直链（§9-13 握手：拿新 presign/proxy_url；是否热替换播放由上层
+    /// 决定——mpv 重载会断流，热替换时序属联调项【缺口】）。
+    pub async fn renew_link(&mut self, client: &MediaClient) -> Result<PlayUrl, MediaError> {
+        self.play = request_play(client, &self.media_id, &self.play_opts).await?;
+        Ok(choose_play_url(
+            &self.play,
+            self.access_token.as_deref(),
+            client.base_url().as_str(),
+        ))
+    }
+
+    /// 退出恢复无爆音（05 §4.1 FM-MED-18）：先向 stdin 写 `quit` 让 mpv 走正常
+    /// 退出路径（音频设备优雅释放/淡出）→ 等 `MPV_QUIT_GRACE` → 未退才 kill 兜底
+    /// → 回收读任务（stdout EOF 后自然结束，abort 兜底）。
+    /// **禁止在 Drop 里静默 kill**：Drop 不能 await，必须显式调用本方法。
+    pub async fn stop(&mut self) {
+        if let Some(mut stdin) = self.stdin.take() {
+            let _ = stdin.write_all(b"quit\n").await;
+            let _ = stdin.flush().await;
+            drop(stdin); // EOF 亦是退出信号
+        }
+        match tokio::time::timeout(MPV_QUIT_GRACE, self.child.wait()).await {
+            Ok(_) => {}
+            Err(_) => {
+                let _ = self.child.kill().await;
+                let _ = self.child.wait().await; // 收尸防 zombie
+            }
+        }
+        for r in self.readers.drain(..) {
+            r.abort();
+        }
+    }
+}
+
+/// presign 到期重取看门狗（MEDIA-26/D-MEDIA-03 §9-13【缺口】联调项）：
+/// 每 `interval` 检查 `needs_renew`（`now` 参数化可测），命中即重调 play 并把
+/// 新直链交给 `on_renew`（热替换/重启策略由上层定）。循环不自退——上层 spawn
+/// 后按 `is_running()` 或 abort 终止。
+pub async fn watch_play_link<N, F>(
+    session: &mut MpvSession,
+    client: &MediaClient,
+    interval: Duration,
+    now: N,
+    mut on_renew: F,
+) -> Result<(), MediaError>
+where
+    N: Fn() -> i64,
+    F: FnMut(&PlayUrl),
+{
+    loop {
+        tokio::time::sleep(interval).await;
+        if !session.link_needs_renew(now()) {
+            continue;
+        }
+        let url = session.renew_link(client).await?;
+        on_renew(&url);
+    }
+}
+
+/// 完整播放链路（MED-26）：request_play → 选直链（proxy?token= 优行）→
+/// resolve mpv 候选链 → MpvLaunch 装配 → spawn → 读任务接进度。
+/// `mpv_path` 显式指定（测试/自定义优先）；None=走候选链解析。
+pub async fn play_media(
+    client: &MediaClient,
+    media_id: &str,
+    launch: &MpvLaunch,
+    opts: &PlayOptionsBody,
+    mpv_path: Option<&Path>,
+    access_token: Option<String>,
+) -> Result<MpvSession, MediaError> {
+    let play = request_play(client, media_id, opts).await?;
+    let selected = choose_play_url(&play, access_token.as_deref(), client.base_url().as_str());
+    let path = match mpv_path {
+        Some(p) => p.to_path_buf(),
+        None => resolve_mpv_path().ok_or_else(|| MediaError::External {
+            service: "mpv".into(),
+            message: "未找到 mpv 可执行（HERMITIX_MPV / 常见安装目录 / PATH 均未命中）".into(),
+        })?,
+    };
+    let args = build_mpv_args(launch);
+    MpvSession::spawn(
+        &path,
+        &selected.url,
+        &args,
+        media_id.to_string(),
+        access_token,
+        opts.clone(),
+        play,
+    )
+    .await
+    .map_err(|e| MediaError::External {
+        service: "mpv".into(),
+        message: format!("启动 mpv 进程失败: {e}"),
+    })
+}

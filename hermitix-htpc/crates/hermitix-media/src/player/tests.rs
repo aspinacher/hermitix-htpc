@@ -1,0 +1,327 @@
+#![cfg(test)]
+#[allow(unused_imports)]
+use super::discover::*;
+#[allow(unused_imports)]
+use super::play::*;
+#[allow(unused_imports)]
+use super::session::*;
+#[allow(unused_imports)]
+use super::*;
+#[allow(unused_imports)]
+use crate::client::{MediaClient, MediaError};
+#[allow(unused_imports)]
+use serde::{Deserialize, Serialize};
+#[allow(unused_imports)]
+use std::path::{Path, PathBuf};
+#[allow(unused_imports)]
+use std::process::Stdio;
+#[allow(unused_imports)]
+use std::sync::{Arc, Mutex};
+#[allow(unused_imports)]
+use std::time::Duration;
+#[allow(unused_imports)]
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+#[allow(unused_imports)]
+use tokio::process::{Child, ChildStdin, Command};
+#[allow(unused_imports)]
+use tokio::task::JoinHandle;
+
+#[allow(unused_imports)]
+use super::*;
+
+fn sample_play() -> PlayResponse {
+    PlayResponse {
+        url: "https://s3.example.com/bucket/key?X-Amz-Signature=SECRET".into(),
+        proxy_url: "/api/media/m1/stream".into(),
+        expires_at: Some("2026-11-28T12:00:00Z".into()),
+        transcode_available: true,
+        transcode_profile: Some("universal-mp4".into()),
+    }
+}
+
+// ---------- mpv 候选链 ----------
+
+/// 优先级：env 覆盖 > 常见安装目录 > PATH（旧仓口径平移）。
+#[test]
+fn resolve_chain_priority() {
+    let common = vec![PathBuf::from("/opt/mpv/mpv"), PathBuf::from("/common/mpv")];
+    // PATH 分隔符按平台分流（Windows=';'）；此处用 ';'（win32 CI 口径）。
+    // 1) env 覆盖最高（连存在性都不验——显式指定即信任）。
+    let got = resolve_mpv_chain(
+        Some("/custom/mpv"),
+        &common,
+        Some("/usr/bin;/bin"),
+        &["mpv".into()],
+        |_| true,
+    );
+    assert_eq!(got, Some(PathBuf::from("/custom/mpv")));
+
+    // 2) 常见安装目录命中优先于 PATH。
+    let got = resolve_mpv_chain(None, &common, Some("/usr/bin;/bin"), &["mpv".into()], |p| {
+        p == Path::new("/common/mpv") || p == Path::new("/bin/mpv")
+    });
+    assert_eq!(got, Some(PathBuf::from("/common/mpv")));
+
+    // 3) 常见目录全不中 → PATH 首个命中。
+    let got = resolve_mpv_chain(None, &common, Some("/usr/bin;/bin"), &["mpv".into()], |p| {
+        p == Path::new("/bin/mpv")
+    });
+    assert_eq!(got, Some(PathBuf::from("/bin/mpv")));
+
+    // 4) 全不中 → None（上层报「未安装」）。
+    let got = resolve_mpv_chain(
+        None,
+        &common,
+        Some("/usr/bin;/bin"),
+        &["mpv".into()],
+        |_| false,
+    );
+    assert_eq!(got, None);
+}
+
+/// env 覆盖的空白/空串回落下一级（防 HERMITIX_MPV="" 误判为已配置）。
+#[test]
+fn env_override_blank_falls_through() {
+    let got = resolve_mpv_chain(Some("   "), &[], Some("/bin"), &["mpv".into()], |p| {
+        p == Path::new("/bin/mpv")
+    });
+    assert_eq!(got, Some(PathBuf::from("/bin/mpv")));
+}
+
+/// PATH 顺序 + 多 exe 名顺序（Windows 三后缀按序）。
+#[test]
+fn find_in_path_order() {
+    // 目录顺序优先：/a 缺失、/b 命中。
+    let names = vec!["mpv.exe".to_string(), "mpv.com".to_string()];
+    let got = find_in_path(Some(r"C:/a;C:/b"), &names, |p| {
+        p == Path::new(r"C:/b/mpv.exe")
+    });
+    assert_eq!(got, Some(PathBuf::from(r"C:/b/mpv.exe")));
+    // 同目录内 exe 名顺序：.exe 缺失 → .com 命中。
+    let got = find_in_path(Some(r"C:/mpv"), &names, |p| {
+        p == Path::new(r"C:/mpv/mpv.com")
+    });
+    assert_eq!(got, Some(PathBuf::from(r"C:/mpv/mpv.com")));
+    assert_eq!(find_in_path(None, &names, |_| true), None);
+    assert_eq!(find_in_path(Some(""), &names, |_| true), None);
+}
+
+/// 常见安装目录覆盖 winget/scoop 六探测点（旧仓实测口径）。
+#[test]
+fn common_candidates_windows_paths() {
+    let cs = common_candidates(
+        Some(r"C:/Program Files"),
+        Some(r"C:/Program Files (x86)"),
+        Some(r"C:/Users/u/AppData/Local"),
+        Some(r"C:/Users/u"),
+    );
+    assert!(cs.contains(&PathBuf::from(r"C:/Program Files/MPV Player/mpv.exe")));
+    assert!(cs.contains(&PathBuf::from(r"C:/Program Files/mpv/mpv.exe")));
+    assert!(cs.contains(&PathBuf::from(r"C:/Program Files (x86)/mpv/mpv.exe")));
+    assert!(cs.contains(&PathBuf::from(
+        r"C:/Users/u/AppData/Local/Microsoft/WinGet/Links/mpv.exe"
+    )));
+    assert!(cs.contains(&PathBuf::from(r"C:/Users/u/scoop/apps/mpv/current/mpv.exe")));
+    assert!(cs.len() >= 6);
+}
+
+// ---------- token 拼装与直链选择 ----------
+
+/// `?token=` / `&token=` 二分支（proxy_url 可能已带 profile 查询）。
+#[test]
+fn append_query_token_branches() {
+    assert_eq!(
+        append_query_token("/api/media/m1/stream", "abc"),
+        "/api/media/m1/stream?token=abc"
+    );
+    assert_eq!(
+        append_query_token("/api/media/m1/stream?profile=hls", "abc"),
+        "/api/media/m1/stream?profile=hls&token=abc"
+    );
+}
+
+/// proxy_url 相对路径拼 base_url + token 优行；无 token 回落 presign；presign 禁拼 token。
+#[test]
+fn choose_play_url_policy() {
+    let play = sample_play();
+    let picked = choose_play_url(&play, Some("tok-123"), "http://127.0.0.1:47850/");
+    assert!(picked.via_proxy);
+    // 服务端 proxy_url 是相对路径（MediaEndpoints.java:390），必须拼 base_url。
+    assert_eq!(
+        picked.url,
+        "http://127.0.0.1:47850/api/media/m1/stream?token=tok-123"
+    );
+
+    // HLS 转码场景：proxy_url 已带 ?profile= → token 走 & 分支。
+    let hls = PlayResponse {
+        proxy_url: "/api/media/m1/stream?profile=universal-mp4".into(),
+        ..sample_play()
+    };
+    assert_eq!(
+        choose_play_url(&hls, Some("tok-123"), "http://h:47850").url,
+        "http://h:47850/api/media/m1/stream?profile=universal-mp4&token=tok-123"
+    );
+
+    // 空/空白 token 视同无 → presign 直链（禁拼 token）。
+    let picked = choose_play_url(&play, Some("  "), "http://h:47850");
+    assert!(!picked.via_proxy);
+    assert_eq!(picked.url, play.url);
+
+    let picked = choose_play_url(&play, None, "http://h:47850");
+    assert!(!picked.via_proxy);
+    assert_eq!(picked.url, play.url);
+    assert!(!picked.url.contains("token="));
+    assert!(picked.url.contains("X-Amz-Signature=SECRET"));
+}
+
+/// via_proxy 判据与 choose_play_url 汇合（D17 回归）：None/空白 token 两侧同报
+/// 「不经代理」（回落 presign 直链），非空 token 两侧同报 true——读写同判据。
+/// MpvSession 无法单测构造（私有字段 + spawn 真实进程），判据函数化后其调用点
+/// 由本测试经纯函数层覆盖（组装函数自守范式）。
+#[test]
+fn via_proxy_predicate_joins_choose_play_url() {
+    let play = sample_play();
+    for token in [None, Some(""), Some("   "), Some("\t\n")] {
+        let picked = choose_play_url(&play, token, "http://h:47850");
+        assert_eq!(
+            picked.via_proxy,
+            token.is_some_and(usable_token),
+            "token={token:?}：choose_play_url 与 usable_token 判据必须一致"
+        );
+        if !picked.via_proxy {
+            assert_eq!(picked.url, play.url, "不经代理=presign 直链");
+            assert!(!picked.url.contains("token="), "不经代理时禁拼 token");
+        }
+    }
+    let picked = choose_play_url(&play, Some("tok-123"), "http://h:47850");
+    assert!(picked.via_proxy && picked.url.contains("token=tok-123"));
+}
+
+/// proxy_url 归一：相对路径拼 base；绝对地址原样。
+#[test]
+fn resolve_proxy_url_join() {
+    assert_eq!(
+        resolve_proxy_url("http://h:47850/", "/api/media/m1/stream"),
+        "http://h:47850/api/media/m1/stream"
+    );
+    assert_eq!(
+        resolve_proxy_url("http://h:47850", "api/media/m1/stream"),
+        "http://h:47850/api/media/m1/stream"
+    );
+    assert_eq!(
+        resolve_proxy_url("http://h:47850", "https://other/x?token=y"),
+        "https://other/x?token=y"
+    );
+}
+
+// ---------- mpv 参数装配 ----------
+
+/// 全要素装配矩阵（续播/音轨/字幕/标题/profile/force-window + 旧仓固定项）。
+#[test]
+fn mpv_args_matrix() {
+    let args = build_mpv_args(&MpvLaunch {
+        start_secs: Some(95.0),
+        title: Some("片名".into()),
+        profile: Some("fast".into()),
+        hwdec: Some("no".into()),
+        force_window: true,
+        subtitle_track: Some(2),
+        audio_track: Some(1),
+    });
+    assert!(args.contains(&"--force-media-title=片名".to_string()));
+    assert!(args.contains(&"--force-window".to_string()));
+    assert!(args.contains(&"--profile=fast".to_string()));
+    assert!(args.contains(&"--start=95".to_string()));
+    assert!(args.contains(&"--sid=2".to_string()));
+    assert!(args.contains(&"--aid=1".to_string()));
+    assert!(args.contains(&"--hwdec=no".to_string()));
+    // 旧仓 player.rs 同款固定项。
+    assert!(args.contains(&"--cache-secs=10".to_string()));
+    assert!(args.contains(&"--demuxer-max-bytes=50M".to_string()));
+    assert!(args.contains(&"--demuxer-readahead-secs=3".to_string()));
+    assert!(args.contains(&"--network-timeout=10".to_string()));
+    assert!(args.contains(&"--stream-lavf-o=reconnect_streamed=1".to_string()));
+    // 无续播/无音轨时不出现对应参数（None=不显式指定）。
+    assert!(
+        !args.iter().any(|a| a.starts_with("--http-header-fields")),
+        "proxy token 走 URL query，禁 Authorization 头残留"
+    );
+}
+
+/// 默认装配：hwdec 缺省 auto-safe；start 缺省/<=0 不出现（从头播）。
+#[test]
+fn mpv_args_defaults() {
+    let args = build_mpv_args(&MpvLaunch::default());
+    assert!(args.contains(&"--hwdec=auto-safe".to_string()));
+    assert!(!args.iter().any(|a| a.starts_with("--start=")));
+    assert!(!args.iter().any(|a| a.starts_with("--force-window")));
+    assert!(!args.iter().any(|a| a.starts_with("--profile=")));
+    // start=0 属于「从头播」，不产生参数（过滤 >0）。
+    let args0 = build_mpv_args(&MpvLaunch {
+        start_secs: Some(0.0),
+        ..Default::default()
+    });
+    assert!(!args0.iter().any(|a| a.starts_with("--start=")));
+}
+
+// ---------- 续播解析（旧仓算法平移） ----------
+
+/// mpv stdout 进度行样例（AV: hh:mm:ss / mm:ss）。
+#[test]
+fn parse_av_samples() {
+    assert_eq!(
+        parse_av("AV: 00:00:09 / 00:00:10 (99%) A-V: 0.000 Cache: 0.0s"),
+        Some((9.0, 10.0))
+    );
+    assert_eq!(parse_av("AV: 01:30 / 05:00 (30%)"), Some((90.0, 300.0)));
+    assert_eq!(parse_av("AV: 00:00 / 00:00 (0%)"), Some((0.0, 0.0)));
+    // 非 AV 行/坏行 → None（不炸）。
+    assert_eq!(parse_av("Playing: x.mkv"), None);
+    assert_eq!(parse_av("AV: garbage"), None);
+    assert_eq!(parse_hms("90"), Some(90.0));
+    assert_eq!(parse_hms("01:02:03"), Some(3723.0));
+    assert_eq!(parse_hms("bad"), None);
+}
+
+// ---------- presign 到期判定（§9-13 联调项：判定层先落地） ----------
+
+/// expires_at 解析 + needs_renew 边界组合（到期前 5 分钟重取；无/坏值不重取）。
+#[test]
+fn expires_at_renew_boundaries() {
+    assert_eq!(
+        parse_expires_at_epoch(Some("2026-11-28T12:00:00Z")),
+        Some(
+            chrono::DateTime::parse_from_rfc3339("2026-11-28T12:00:00Z")
+                .unwrap()
+                .timestamp()
+        )
+    );
+    assert_eq!(parse_expires_at_epoch(None), None);
+    assert_eq!(parse_expires_at_epoch(Some("not-a-time")), None);
+
+    let base = parse_expires_at_epoch(Some("2026-11-28T12:00:00Z")).unwrap();
+    // 到期前 6 分钟：不重取；前 4 分钟：重取；已过期：重取。
+    assert!(!crate::downloads::link_needs_renew(Some(base), base - 360));
+    assert!(crate::downloads::link_needs_renew(Some(base), base - 240));
+    assert!(crate::downloads::link_needs_renew(Some(base), base + 1));
+    // 无 expires_at（None）：不触发重取。
+    assert!(!crate::downloads::link_needs_renew(None, base));
+}
+
+/// MpvLaunch 默认值：全 None + 无 force_window（从头播 + 默认绑定）。
+#[test]
+fn mpv_launch_default() {
+    let l = MpvLaunch::default();
+    assert_eq!(
+        l,
+        MpvLaunch {
+            start_secs: None,
+            title: None,
+            profile: None,
+            hwdec: None,
+            force_window: false,
+            subtitle_track: None,
+            audio_track: None,
+        }
+    );
+}
