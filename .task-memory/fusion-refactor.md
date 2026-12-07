@@ -1366,3 +1366,13 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
   ③helpers 移出后双重 pub(crate)（split 前已提过可见性）；④smoke.rs use 清单含未用项被 clippy 拒；
   ⑤git 恢复后磁盘文件被覆盖→从 git show 落 tmp 再切，禁在 src 直接切。
 - 资产纪律兑现：sec-reg 冒烟脚本未动（回归不受结构拆分影响——下轮复跑验证）。
+
+## 规则 22 拆分三段（2026-12-07 晚）：render.rs 拆出，page.rs 降到 1112
+
+- render.rs 275：选中态一族（toggle_selected/selected_snapshot/sync_select_mode/set_tile_selected_mark）+
+  展示渲染（show_slideshow/hide_slideshow/show_trash/show_browse/show_timeline/sync_filter_banner/set_tile_image）。
+- wire_* 接线族（含 wire_batch）留 page.rs——误切进 render 后移回，插入点落错致 functions not allowed in struct，
+  git checkout 全目录回滚 + git show 落 tmp 重做成功（纪律：禁在 src 反复切）。
+- 判据：143 测试/clippy 0/fmt 0/workspace 1058 全过；commit 75f52bd 已推送。
+- vision 拆分总账（原 2497 单文件）：母 316 + types 544 + page 1112 + render 275 + smoke 235 + widgets 65。
+NaN
