@@ -1850,5 +1850,5 @@ NaN
   client/tests.rs 634（剥壳豁免）。
 - 命名修正：子卷 client.rs→core.rs（mod 嵌套同名）；auth.rs use 路径随迁（core::BookClient）。
 - 判据：book 123 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 675252c 推送 0/0。
-- 对账闭环（微信会话）：全仓 284 个 .rs、>800=18 个（含 xtask 2 个双方此前都漏+tests 2）；
+- 对账闭环（微信会话）：全仓 284 个 .rs、>800=18 个（含 tests 2）——xtask 2 个（size_gate/model）是本会话漏报（对方清单一直含），已认账不过和稀泥；
   smoke_hook 1180 有评审稿待决策不私拆——改拆 book client 1061。
