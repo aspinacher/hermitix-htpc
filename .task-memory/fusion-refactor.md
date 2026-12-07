@@ -1960,3 +1960,12 @@ NaN
 - 判据：lobby 117+1+1+2+3+1+3 全过（原 114+2 全量不丢）；fmt 0；clippy -D warnings CLEAN；commit 88ef335 推送 0/0。
 - 修错链：tests/ 子目录 super::super 形态（tests 的 super 是 tests 非 sync）、helpers pub、模块路径 use、
   切分边界 attr 断（#[test]/#[tokio::test] 挂回）。
+
+## media sync tests 六卷拆分完成（2026-12-08 凌晨七十六，tests 二级第二件）
+
+- media/sync/tests.rs 866（二级对象）→ tests.rs 13（门面）/tests/common.rs 79（helpers 8 pub）/
+  tests/wire.rs 141（6 TEST）/tests/outbox.rs 251（12 TEST）/tests/apply.rs 181（6 TEST）/
+  tests/e2e.rs 232（4 TEST）——全部 ≤800。
+- 前置：映射文档 + lobby 首件经验直套——一轮收敛（第二次验证映射前置法）。
+- 判据：media 147+2 全过（全量不丢）；fmt 0；clippy -D warnings CLEAN；commit 0dea19c 推送 0/0。
+- xtask 处置定案（微信会话）：报「已知超标·构建工具·建议不拆」，不进运行时、风险收益倒挂。
