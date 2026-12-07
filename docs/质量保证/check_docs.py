@@ -126,7 +126,7 @@ def all_md():
 MD_FILES = all_md()
 
 # ---------- R-ref ----------
-SPLIT_CHARS = "()[]<>" + chr(96) + chr(34) + chr(39) + "，、；：!?！？|*《》（）【】"
+SPLIT_CHARS = "()[]<>" + chr(96) + chr(34) + chr(39) + "，、；：!?！？|*《》（）【】。" + "\u3002\uFF0E\u2026\u2014\u3000"
 for f in MD_FILES:
     text = f.read_text(encoding="utf-8", errors="ignore")
     for ch in SPLIT_CHARS:
