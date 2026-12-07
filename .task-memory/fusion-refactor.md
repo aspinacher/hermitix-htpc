@@ -1647,3 +1647,9 @@ NaN
 - login/注册：validate_registration 已与服务端完全对齐（用户名 [a-z0-9_-]{2,64}+密码 6-128），无缺口；
 - music：当前界面无 playlist 创建/重命名交互面（服务端 create/rename 端点无客户端入口），无对齐问题；
 - fmt --check 0 diff。走查滚动两批累计：vision（tag_guard 补拦）+ login（达标）+ music（无交互面）。
+
+## 客户端预检口径走查第三批收官（2026-12-08 凌晨三十二）：book/media/docs 三域全判达标
+
+- book：上传无客户端交互面；进度 percent=page_percent 纯函数天然 clamp(0,100)+i128 防溢出（设计完备）；
+- media/docs：客户端均无 upload 交互面（无对齐问题）；
+- 走查滚动三批收官：六域全覆盖（vision 修 1 缺口、login 达标、music/book/media/docs 无交互面或天然有界）。
