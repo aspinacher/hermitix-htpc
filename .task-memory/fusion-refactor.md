@@ -1635,3 +1635,9 @@ NaN
 - contract-check（lobby 基线 vs 运行宿主 /routes 双向 diff）：契约一致，基线全覆盖；
 - tag-verify（vision tag 全链路往返）：创建/删除 JSON 往返正常。
 - 加上轮六域冒烟 66/0：当前 HEAD 真机全绿（冒烟+契约+tag 三类资产全过）。
+
+## 客户端打磨（2026-12-08 凌晨三十）：tag_guard 口径与服务端完全对齐
+
+- tag_guard 补拦 ;; 与 |（服务端 requireSafeTagName 口径）——用户输入 a;;b/a|b 时本地预检即拒，
+  省一次服务端往返；单测补反例 4；143 测试全过、fmt 0、clippy 0。
+- 发现方式：客户端/服务端分隔符口径走查（Q1 闭环后口径对齐检查）。commit 68f5685 推送 0/0。
