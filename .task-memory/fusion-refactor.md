@@ -1795,3 +1795,12 @@ NaN
 - 口径纠正采纳：tests.rs 计入（规则22 无 tests 豁免条）——rs>800 修正为 23 个（lobby/media 两个 tests 列入待拆）；
   报数带全量（含 sub-800 文件）。
 - commit c47a7ca 推送 0/0。
+
+## book library 五卷拆分完成（2026-12-08 凌晨六十）
+
+- book/library.rs 1116 → library.rs 46（指针+re-export）/library/common.rs 104（公共群+current_user_id）/
+  library/dto.rs 38（BookDto/BookListDto）/library/projection.rs 335（book_from_dto 290 行大函数+upload_book+ItemRow）
+  ——全部 ≤800；library/tests.rs 598（剥壳豁免）。
+- 判据：book 123 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 0b2433f 推送 0/0。
+- 新坑：原 crate::db::{ 多行 use 块过滤后内容行残留（unexpected }）——多行 use 块过滤需按块整体删除；
+  悬空 allow（后跟空行）会被 clippy 抓——allow 归一化时删悬空。
