@@ -1934,3 +1934,11 @@ NaN
 - 判据：music 86 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit dbc4fb4 推送 0/0。
 - 修错链：use 分发、dto glob 四卷补、run_migrations/read_scan_state/refresh_tracks_search_with re-export 补、
   母 use 群删除（短文件整写第三次验证）、tests allow 双叠/悬空清理。
+
+## vision viewer 六卷拆分完成（2026-12-08 凌晨七十三）
+
+- vision/viewer.rs 970 → viewer.rs 55（指针+re-export）/viewer/types.rs 193（常量+DTO 群 8 个）/
+  viewer/api.rs 226（API 13 fn）/viewer/transform.rs 87（ViewerTransform 缩放群）/viewer/panel.rs 71
+  （信息面板群）——全部 ≤800；tests.rs 387（剥壳豁免）。
+- 判据：vision 132 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit d528d53 推送 0/0。
+- SOP 定稿版第六件一次成型（连续六件无返工）。
