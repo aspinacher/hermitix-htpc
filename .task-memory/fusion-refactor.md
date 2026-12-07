@@ -1747,3 +1747,10 @@ NaN
   config/tests.rs 731（剥壳豁免）。
 - 判据：core 52 passed 0 failed；fmt 0；clippy -D warnings CLEAN；commit 4d86ed9 推送 0/0。
 - SOP 定稿版第二次一次成型（net 后连续第二件无返工）：吸附验证→原子拆→跨 use/pub 修→母 use 删→未用清。
+
+## vision albums 五卷拆分完成（2026-12-08 凌晨五十六，一次成型）
+
+- vision/albums.rs 1276 → albums.rs 65（指针+re-export）/albums/dto.rs 361（DTO 群）/albums/api.rs 362
+  （API 函数群）/albums/mapping.rs 49（投影落缓存群）——全部 ≤800；albums/tests.rs 457（剥壳豁免）。
+- 判据：vision 132 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit 1ffe2a5 推送 0/0。
+- SOP 定稿版第三件一次成型（net→core→vision 连续三件无返工）。
