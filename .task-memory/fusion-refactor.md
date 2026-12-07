@@ -1684,3 +1684,10 @@ NaN
 - vision 服务端分页已 clamp（limit 1-500、offset>=0）；客户端「UI 不识分页语义」——offset 由 app 桥维护，
   客户端无分页预检需求（架构性豁免）；
 - 参数对齐走查全域收官：八域交互面 + vision 分页专项，全部合规（唯修缺口仍=tag_guard 已修）。
+
+## workspace 治理启动（2026-12-08 凌晨四十一）：lobby sync tests 拆分首件
+
+- lobby/sync/mod.rs 2075 → mod.rs 1043（主代码）+ tests.rs 1034（#[cfg(test)] 搬迁）；
+  lobby 全量测试 130 passed 0 failed；fmt 0；clippy 0。
+- 拆分三坑修复：tests.rs 头重复 use（去重）/尾双 }}（mod 外壳残留）/缩进层（-4）。
+- commit fe11f13 推送 0/0。mod.rs 主代码 1043 微超下轮续拆。
