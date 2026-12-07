@@ -1353,3 +1353,16 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
   （grade=2→SM-2 排程推进）+ 反例三条（grade=4/-1 越界 400、不存在卡片 404）。
 - 探测纪律：review 体字段禁猜——grep 服务端 LearnEndpoints grade handler 拿 0~3 约束（源码+LearnOwnershipTest 双证）再验。
 - 口径续记：各域 DELETE 状态码不同（music/learn=204、vision tag=200、book 无删端点）——冒烟按实际断言。
+
+## 规则 22 尺寸拆分 · vision.rs 首批（2026-12-07 晚）
+
+- 触发：会话外通知（规则 22=文档/代码超限必须拆）；hermitix-ui/src/vision.rs 2497 行为本 crate 第二大文件。
+- 落地：母文件 vision.rs 314（指针+mod 装配+单测）；vision/types.rs 544（DTO/enum/纯函数族）；
+  vision/page.rs 1378（struct+impl 业务，**下轮续拆**）；vision/smoke.rs 235（冒烟钩子，impl 跨文件追加）；
+  vision/widgets.rs 65（GTK 零件助手）。
+- 判据：test -p hermitix-ui 143 全过 / clippy -D warnings 0 / fmt 0 / workspace test 1058 全过；纯搬迁零行为变更。
+- 踩坑（5 连修）：①impl 收括号边界按行号估算错 3 次（CRLF 使顶格 } 比对失败）→ 用 trim()+findIndex 定位；
+  ②filter fns 放 types 但其签名引用 page 的 VisionPage（循环依赖）→ 移入 page.rs；
+  ③helpers 移出后双重 pub(crate)（split 前已提过可见性）；④smoke.rs use 清单含未用项被 clippy 拒；
+  ⑤git 恢复后磁盘文件被覆盖→从 git show 落 tmp 再切，禁在 src 直接切。
+- 资产纪律兑现：sec-reg 冒烟脚本未动（回归不受结构拆分影响——下轮复跑验证）。
