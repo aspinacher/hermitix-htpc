@@ -1909,3 +1909,11 @@ NaN
 - ui shell 868：依赖图分析完成（build 685 行巨无霸、12 段依赖矩阵）——强耦合核心三段+易拆尾段四段。
   GTK 装配特例闭包捕获复杂——拆分执行留待充分准备（避免 lobby tests 3 轮失败覆辙）。
 - 微信会话对账闭环：全仓复扫 284→含 xtask 2 个（本会话漏报已认账）；smoke_hook 待决策不私拆获对方认可。
+
+## vision timeline 六卷拆分完成（2026-12-08 凌晨七十一）
+
+- vision/timeline.rs 853 → timeline.rs 47（指针+re-export）/timeline/types.rs 201（常量+DTO+Filter）/
+  timeline/month.rs 41（month_key/group_by_month）/timeline/api.rs 120（API 8 fn）/
+  timeline/selection.rs 82（PhotoSelection+verify_existing）——全部 ≤800；tests.rs 392（剥壳豁免）。
+- 判据：vision 132 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit 7c95829 推送 0/0。
+- SOP 定稿版第五件一次成型（net→core→vision albums→vision upload→vision timeline 连续五件无返工）。
