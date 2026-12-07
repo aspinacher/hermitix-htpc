@@ -1592,3 +1592,11 @@ NaN
   代码目录 18.6K → 母册 10.4K + 卷2 8.6K。
 - 原子化三步铁律第七次成功；字节对账 ✓；check_docs PASS 240 篇 0 违规；commit 6a3a848 推送 0/0。
 - docs 治理终态：全量复扫微超仅剩已登记容忍项（DDL/表格/选型/结论清单连续块+194K 归档件）。
+
+## Q1 修复（2026-12-08 凌晨二十三）：book progress percent 服务端校验（纵深防御）
+
+- BookEndpoints.saveProgress 补 percent 0-100 校验（越界 → 400 VALIDATION 不落库）；
+  BookOwnershipTest 新增正反用例（150/-5 → 400；边界 0/100 → 200 读回一致）。
+- dev01 maven 容器实测：BookOwnershipTest 4/0/0 + BookShelfProgressTest 3/0/0 全过（规则 11）。
+- 附带核实：标签逗号分隔=设计内行为（;; 分隔符口径一致），Q1 该项闭环非缺口。
+- commit e60acf1 推送 0/0。Q1 剩余：无（全部闭环）。
