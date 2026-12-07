@@ -60,3 +60,33 @@
 - pedantic 级 880 条（文档反引号/must_use 属性/cast/wildcard import），均为可选严格集，
   运行时无影响；wildcard 28 条=模块拆分配套（allow(unused) 有意为之）——**判定不镀金，不动作**；
 - 后续若团队标准升级到 pedantic 再统一处理（避免零散打磨）。
+
+## 全 workspace rs 超限清单（2026-12-08 全量复扫发现，规则 22 治理范围补充）
+
+> 此前规则 22 治理只覆盖 hermitix-ui；本轮全量复扫发现其他 crate 共 24 个超限（+smoke_hook=25）。
+> 按优先级滚动拆分（先大后小，同 hermitix-ui 范式：括号深度定位+原子脚本+跨模块可见性）。
+
+| crate | 文件 | 行数 |
+|---|---|---|
+| lobby | sync/mod.rs | 2075 |
+| core | config.rs | 1905 |
+| media | sync/mod.rs | 1432 |
+| net | download.rs | 1401 |
+| vision | albums.rs | 1276 |
+| book | reader.rs | 1289 |
+| book | library.rs | 1116 |
+| book | client/mod.rs | 1061 |
+| learn | review.rs | 1220 |
+| learn | db/deck.rs | 1038 |
+| music | playlists.rs | 1011 |
+| media | library.rs | 1014 |
+| net | client.rs | 805 |
+| music | library.rs | 954 |
+| learn | mirror.rs | 926 |
+| net | ws.rs | 879 |
+| media | player.rs | 880 |
+| ui | shell.rs | 868 |
+| ui | app/smoke_hook.rs | 1181（评审稿已呈报） |
+| learn | cards.rs | 844 |
+| learn | tests/learn_db_smoke.rs | 818（测试文件酌情豁免） |
+
