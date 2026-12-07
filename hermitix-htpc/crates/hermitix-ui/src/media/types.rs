@@ -1,0 +1,285 @@
+//! 视频域页（批次 C-1/C-2：分类管理 UI 闭环 + 批量删除/访问统计；设计基线
+//! `docs/需求文档/领域细分/视频领域/分类管理模块.md` 即本仓 docs 契约盘点同域
+//! 目录；下称「分类管理模块设计」）。
+//!
+//! 契约口径（与设计 §4 架构对齐）：
+//! - **UI/域隔离**（D-C-03）：本模块不依赖 `hermitix-media`；`CategoryRow`/
+//!   `MediaCardItem`/`AssignReport` 为域类型的**镜像**（同 LoginRequest 范式），
+//!   转换归 app 组装层（`app/src/media.rs` MediaBridge）。
+//! - **异步桥**（05 §9.3 同款通道）：用户动作 → `MediaRequest` 经 app 注入的
+//!   `MediaRequestFn` 在 tokio 任务执行；结果以 `MediaEvent` 回合，本页经
+//!   `glib::spawn_future_local` 消费 receiver，回主线程渲染。
+//! - **交互全部页内化**（D-C-07，B-2b 无模态纪律）：新建/重命名=行内 entry；
+//!   删除=两步按钮确认（label 翻「确认？」）；零对话框零模态。
+//! - **检索=本地优先**（D-C-04）：Search 请求由 app 侧在已加载基线上内存过滤，
+//!   本页只负责提交关键词与渲染回传条目，零 SQL 直连。
+//!
+//! 冒烟钩子（`inject_loaded`/`activate_*`）：供无服务端环境驱动页面状态机
+//! （smoke=1 大断言链的视频页段），与登录页 `set_credentials` 同定位——测试
+//! 注入面，不承担生产数据通路（生产事件只从 MediaEvent 来）。
+
+#[allow(unused_imports)]
+use std::cell::{Cell, RefCell};
+#[allow(unused_imports)]
+use std::collections::HashSet;
+#[allow(unused_imports)]
+use std::rc::Rc;
+
+#[allow(unused_imports)]
+use async_channel::Sender;
+#[allow(unused_imports)]
+use gtk4::prelude::*;
+#[allow(unused_imports)]
+use gtk4::{
+    Align, Box as GtkBox, Button, CheckButton, DropDown, Entry, Expression, Label, ListBox,
+    Orientation, StringList,
+};
+
+#[allow(unused_imports)]
+use crate::pages::{page_header, section};
+
+/// 分类树行（域 `CategoryNode` 镜像：depth 缩进、item_count 服务端子树计数）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct CategoryRow {
+    pub id: String,
+    pub name: String,
+    pub depth: usize,
+    /// 服务端子树条目计数（父含全部子孙）；None=本地视图无计数源。
+    pub item_count: Option<i64>,
+}
+
+/// 媒体卡条目（域 DTO 镜像：标题+分类+ watched 徽标；批量勾选源）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct MediaCardItem {
+    pub id: String,
+    pub title: String,
+    pub category_id: Option<String>,
+    pub category_name: Option<String>,
+    pub watched: bool,
+}
+
+/// 批量归类报告（域 `BatchOpSummary` 镜像：串行执行 + 错误汇总口径）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct AssignReport {
+    pub total: usize,
+    pub succeeded: usize,
+    /// (media_id, 人读原因)，顺序=执行顺序。
+    pub failures: Vec<(String, String)>,
+}
+
+/// 媒体请求（C-1 七变体 + C-2 `DeleteItems` 批量删除；共八变体）。
+/// 全部为既有 verified 端点的客户端编排（D-C-04/05/06），零服务端变更。
+#[derive(Debug, Clone, PartialEq)]
+pub enum MediaRequest {
+    /// 全量刷新：分类树 + 条目基线 + 播放统计（服务端分页拉全量 → 落缓存）。
+    Refresh,
+    /// 新建分类（parent_id=None=顶级）。
+    CreateCategory {
+        name: String,
+        parent_id: Option<String>,
+    },
+    /// 重命名分类（只改 name；服务端无 parent 移动/sort 写入口）。
+    RenameCategory { id: String, name: String },
+    /// 删除分类（服务端先清 item 的 category_id 再删）。
+    DeleteCategory { id: String },
+    /// 分类筛选（None=全部；app 侧含子树语义）。
+    FilterByCategory { category_id: Option<String> },
+    /// 本地检索（app 侧在基线上内存过滤，零网络往返）。
+    Search { keyword: String },
+    /// 批量归类（category_id 恒 Some：服务端无法表达清空分类，P2 缺口）。
+    Assign {
+        media_ids: Vec<String>,
+        category_id: Option<String>,
+    },
+    /// 批量删除（C-2：串行逐条 soft-delete；purge_object=false 仅登记删除，
+    /// 真实对象保留——两步确认后由 app 侧编排）。
+    DeleteItems { media_ids: Vec<String> },
+}
+
+/// 媒体事件（app 侧回合 GTK 主循环的终态；每请求恰好一个终态事件，
+/// Assign/DeleteItems 例外：ItemsChanged + 报告双事件按序到达；树写操作携带
+/// TreeChanged + ItemsChanged 双事件维持条目视图与树口径一致）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum MediaEvent {
+    /// 全量加载完成（初始 Refresh；C-2 起携带播放统计）。
+    Loaded {
+        categories: Vec<CategoryRow>,
+        items: Vec<MediaCardItem>,
+        stats: Vec<StatRow>,
+    },
+    /// 分类树变更（新建/重命名/删除后重取）。
+    TreeChanged { categories: Vec<CategoryRow> },
+    /// 条目视图变更（筛选/检索结果）。
+    ItemsChanged { items: Vec<MediaCardItem> },
+    /// 批量归类完成（携带更新后的条目视图）。
+    AssignDone {
+        report: AssignReport,
+        items: Vec<MediaCardItem>,
+    },
+    /// 批量删除完成（C-2：soft-delete 登记；携带存活条目视图）。
+    DeleteDone {
+        report: AssignReport,
+        items: Vec<MediaCardItem>,
+    },
+    /// 失败（request_label 供反馈行人读化）。
+    Failed { request: String, message: String },
+}
+
+/// 播放统计行（域 `PlayStatView` 镜像：history 客户端聚合，D-C-06）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatRow {
+    pub media_id: String,
+    /// join 命中本地标题；未缓存回落 media_id（`cached=false`，UI 标注）。
+    pub title: String,
+    pub play_count: usize,
+    /// 服务端 ISO-8601 原样透传（不解析重排）。
+    pub last_played_at: Option<String>,
+    /// 标题是否来自本地缓存（false=回落 media_id，未缓存标注）。
+    pub cached: bool,
+}
+
+/// 请求执行器（app 注入）：须在**非 GTK 线程**完成（tokio 任务），结果经
+/// `sender` 回传主循环；线程上下文不满足时允许同步直接回传失败。
+pub type MediaRequestFn = Rc<dyn Fn(MediaRequest, Sender<MediaEvent>) + 'static>;
+
+/// 媒体上下文（app 组装层注入；UI 不持有令牌与网络执行器）。
+#[derive(Clone)]
+pub struct MediaPageContext {
+    /// 当前 Profile 配置的服务端地址（展示；None=未配置）。
+    pub server_url: Option<String>,
+    pub on_request: MediaRequestFn,
+}
+
+/// 分类名客户端校验（纯函数）：去空白后不得为空（禁发必失败的空转请求，
+/// 同 `CategoryCreateBody::validate` 的客户端先行口径）。
+pub fn validate_category_name(name: &str) -> Option<String> {
+    if name.trim().is_empty() {
+        return Some("分类名称不能为空".to_string());
+    }
+    None
+}
+
+/// 请求行人读名（纯函数）：失败反馈「{label}失败：{message}」的 label 源。
+pub fn request_label(request: &MediaRequest) -> String {
+    match request {
+        MediaRequest::Refresh => "刷新".to_string(),
+        MediaRequest::CreateCategory { .. } => "新建分类".to_string(),
+        MediaRequest::RenameCategory { .. } => "重命名分类".to_string(),
+        MediaRequest::DeleteCategory { .. } => "删除分类".to_string(),
+        MediaRequest::FilterByCategory { .. } => "分类筛选".to_string(),
+        MediaRequest::Search { .. } => "本地检索".to_string(),
+        MediaRequest::Assign { .. } => "批量归类".to_string(),
+        MediaRequest::DeleteItems { .. } => "批量删除".to_string(),
+    }
+}
+
+/// 批量报告人读行（纯函数）：与域 `BatchOpSummary::summary_line` **同文案**
+/// （UI 独立镜像防跨层漂移；三态由单测钉死）：
+/// 全成功=「N 项全部成功」；部分失败=「N/M 成功；失败：id（原因）；…」。
+pub fn format_assign_report(report: &AssignReport) -> String {
+    if report.failures.is_empty() {
+        return format!("{} 项全部成功", report.total);
+    }
+    let mut line = format!("{}/{} 成功", report.succeeded, report.total);
+    line.push_str("；失败：");
+    let details: Vec<String> = report
+        .failures
+        .iter()
+        .map(|(id, message)| format!("{id}（{message}）"))
+        .collect();
+    line.push_str(&details.join("；"));
+    line
+}
+
+/// 批量条计数文案（纯函数）。
+pub fn selected_summary(selected: usize, total: usize) -> String {
+    format!("已选 {selected} / 共 {total} 项")
+}
+
+/// 失败反馈文案（纯函数）。
+pub fn failure_feedback(request: &str, message: &str) -> String {
+    format!("{request}失败：{message}")
+}
+
+/// 新建行上下文提示（纯函数）：子级新建点名父分类；顶级明确「顶层」。
+pub fn new_category_hint(parent_name: Option<&str>) -> String {
+    match parent_name {
+        Some(name) => format!("新建子分类于：{name}"),
+        None => "新建顶级分类".to_string(),
+    }
+}
+
+/// 统计行人读行（纯函数；D-C-06）：「标题 · N 次 · 最近 {时间}」；
+/// 时间 None=「时间未知」；未缓存标题追加「（未缓存）」标注（非事实源提示）。
+pub fn format_stat_line(stat: &StatRow) -> String {
+    let mut line = format!("{} · {} 次", stat.title, stat.play_count);
+    if !stat.cached {
+        line.push_str("（未缓存）");
+    }
+    line.push_str(&match stat.last_played_at.as_deref() {
+        Some(at) => format!(" · 最近 {at}"),
+        None => " · 时间未知".to_string(),
+    });
+    line
+}
+
+/// 视频页（C-1/C-2：分类管理 UI 闭环 + 批量删除/访问统计；壳层令牌）。
+///
+/// 异步桥结构：动作 → `MediaRequest` 经 `context.on_request`；本页经
+/// `glib::spawn_future_local` 持有 receiver 循环，`MediaEvent` 回主线程渲染。
+///
+/// Clone 为指针级克隆（GTK 封装类型 + Rc 状态语义），供壳层持有与冒烟驱动。
+#[derive(Clone)]
+pub struct MediaPage {
+    /// 页根（入 stack；与域页同一 CSS 页结构）。
+    pub(crate) page: GtkBox,
+    /// 页头反馈行（载入/失败/批量报告统一出口）。
+    pub(crate) hint: Label,
+    /// 分类树（首行=「全部」；widget_name 绑分类 id / "all"）。
+    pub(crate) tree: ListBox,
+    pub(crate) categories: Rc<RefCell<Vec<CategoryRow>>>,
+    /// 当前条目视图（渲染顺序=勾选收集顺序）。
+    pub(crate) item_rows: Rc<RefCell<Vec<MediaCardItem>>>,
+    /// 当前筛选（None=全部；UI 与 app 两侧同源：只由用户动作经请求推进）。
+    pub(crate) current_filter: Rc<RefCell<Option<String>>>,
+    // —— 行内新建/重命名（D-C-07 页内化）——
+    pub(crate) new_row: GtkBox,
+    pub(crate) new_entry: Entry,
+    pub(crate) new_context: Label,
+    pub(crate) new_parent: Rc<RefCell<Option<String>>>,
+    pub(crate) new_confirm_button: Button,
+    pub(crate) rename_row: GtkBox,
+    pub(crate) rename_entry: Entry,
+    pub(crate) rename_id: Rc<RefCell<Option<String>>>,
+    /// 删除两步确认：pending=分类 id + 待复位按钮（换目标即复位旧按钮）。
+    pub(crate) pending_delete: Rc<RefCell<Option<String>>>,
+    pub(crate) pending_button: Rc<RefCell<Option<Button>>>,
+    // —— 工具区 ——
+    pub(crate) refresh_button: Button,
+    pub(crate) search_entry: Entry,
+    pub(crate) search_button: Button,
+    // —— 批量条 ——
+    pub(crate) selected_label: Label,
+    /// 勾选 id 集合（渲染时 set_active 的 suppress 防递归改集合）。
+    pub(crate) selected_ids: Rc<RefCell<HashSet<String>>>,
+    pub(crate) select_all_button: Button,
+    pub(crate) all_selected: Rc<Cell<bool>>,
+    pub(crate) target_dropdown: DropDown,
+    /// DropDown 选中索引 → 分类 id（模型重建时同序刷新）。
+    pub(crate) target_ids: Rc<RefCell<Vec<String>>>,
+    pub(crate) assign_button: Button,
+    /// 批量删除两步确认（C-2 + D-C-07）：pending=首击翻「确认？」，二击发请求。
+    pub(crate) delete_button: Button,
+    pub(crate) delete_pending: Rc<Cell<bool>>,
+    pub(crate) item_count_label: Label,
+    pub(crate) items_list: ListBox,
+    /// set_active 回压 toggled 的抑制位。
+    pub(crate) suppress_toggle: Rc<Cell<bool>>,
+    // —— 访问统计（C-2：history 客户端聚合，D-C-06）——
+    pub(crate) stats_count_label: Label,
+    pub(crate) stats_list: ListBox,
+    pub(crate) stat_rows: Rc<RefCell<Vec<StatRow>>>,
+    /// 回合通道发送端（app 执行器每次请求克隆一份）。
+    pub(crate) events_sender: Sender<MediaEvent>,
+    pub(crate) context: MediaPageContext,
+}
