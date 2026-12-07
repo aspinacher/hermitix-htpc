@@ -1754,3 +1754,11 @@ NaN
   （API 函数群）/albums/mapping.rs 49（投影落缓存群）——全部 ≤800；albums/tests.rs 457（剥壳豁免）。
 - 判据：vision 132 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit 1ffe2a5 推送 0/0。
 - SOP 定稿版第三件一次成型（net→core→vision 连续三件无返工）。
+
+## book reader 六卷拆分完成（2026-12-08 凌晨五十八）
+
+- book/reader.rs 1289 → reader.rs 30（指针+re-export）/reader/link.rs 119（presign 直链群）/
+  reader/progress.rs 175（进度群+Store trait）/reader/bookmark.rs 147（书签群）/
+  reader/typography.rs 164（排版群）——全部 ≤800；reader/tests.rs 640（剥壳豁免）。
+- 判据：book 123 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 64ce80f 推送 0/0。
+- 新坑：trait impl 内误 pub（E0449）——批量 pub 化前先识别 impl 块边界；re-export 块 fmt 重排后拼接失效——块整体重写更稳。
