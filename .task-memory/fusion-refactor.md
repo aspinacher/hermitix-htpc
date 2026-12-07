@@ -1842,3 +1842,13 @@ NaN
 - 命名修正：子卷 deck.rs→repository.rs（避免 mod 嵌套同名 clippy 报错）。
 - 判据：learn 110 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit ed07b15 推送 0/0。
 - 新坑：mod 嵌套同名（deck.rs 内 pub mod deck）——子卷名避用父模块名。
+
+## book client 五卷拆分完成（2026-12-08 凌晨六十三）
+
+- book/client/mod.rs 1061 → mod.rs 88（指针+re-export）/client/error.rs 102（BookError 群）/
+  client/opts.rs 74（请求选项群）/client/core.rs 184（BookClient+settle_delete）——全部 ≤800；
+  client/tests.rs 634（剥壳豁免）。
+- 命名修正：子卷 client.rs→core.rs（mod 嵌套同名）；auth.rs use 路径随迁（core::BookClient）。
+- 判据：book 123 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 675252c 推送 0/0。
+- 对账闭环（微信会话）：全仓 284 个 .rs、>800=18 个（含 xtask 2 个双方此前都漏+tests 2）；
+  smoke_hook 1180 有评审稿待决策不私拆——改拆 book client 1061。
