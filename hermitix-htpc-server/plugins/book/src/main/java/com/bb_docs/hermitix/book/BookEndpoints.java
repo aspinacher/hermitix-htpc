@@ -164,6 +164,9 @@ final class BookEndpoints {
         JsonNode node = jsonBody(e);
         String position = node.path("position").asText(null);
         Integer percent = node.path("percent").isNumber() ? node.path("percent").asInt() : null;
+        if (percent != null && (percent < 0 || percent > 100)) {
+            throw new ApiException(ErrorCode.VALIDATION, "percent 必须在 0~100: " + percent);
+        }
         ProgressMapper mapper = c.data().mapper(ProgressMapper.class);
         if (mapper.find(userId, id) == null) {
             ReadingProgress p = new ReadingProgress();

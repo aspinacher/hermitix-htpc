@@ -176,6 +176,31 @@ class BookOwnershipTest {
         return b.getId();
     }
 
+    @Test
+    @DisplayName("Q1：进度 percent 越界（150/-5）=400 校验拒绝；边界 0/100 正常保存")
+    void progressPercentRangeValidated() throws Exception {
+        // 反例：>100 与 <0 均被服务端拒绝（纵深防御：客户端 guard 之外的服务端兜底）
+        ApiException over = assertThrows(ApiException.class, () -> invoke("PUT", "/api/books/{id}/progress",
+                Map.of("id", pdfId), null, "{\"position\":\"p1\",\"percent\":150}", "u1"));
+        assertEquals(ErrorCode.VALIDATION, over.code(), "percent=150 必须 400");
+
+        ApiException under = assertThrows(ApiException.class, () -> invoke("PUT", "/api/books/{id}/progress",
+                Map.of("id", pdfId), null, "{\"position\":\"p1\",\"percent\":-5}", "u1"));
+        assertEquals(ErrorCode.VALIDATION, under.code(), "percent=-5 必须 400");
+
+        // 反例落库不得发生
+        assertNull(data.mapper(ProgressMapper.class).find("u1", pdfId), "越界请求不得落进度行");
+
+        // 正例：边界 0 与 100 正常保存（读回一致）
+        assertEquals(200, statusOf("PUT", "/api/books/{id}/progress",
+                Map.of("id", pdfId), null, "{\"position\":\"p0\",\"percent\":0}", "u1"), "percent=0 合法");
+        assertEquals(200, statusOf("PUT", "/api/books/{id}/progress",
+                Map.of("id", pdfId), null, "{\"position\":\"p100\",\"percent\":100}", "u1"), "percent=100 合法");
+        ReadingProgress p = data.mapper(ProgressMapper.class).find("u1", pdfId);
+        assertNotNull(p, "边界用例应落进度行");
+        assertEquals(100, p.getPercent(), "读回 percent=100");
+    }
+
     private record PresignProbe(int status, String bookId, String url) {
     }
 }
