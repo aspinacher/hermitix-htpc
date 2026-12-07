@@ -1623,3 +1623,9 @@ NaN
   捕获面实证（顶级句柄 24+预克隆 15，六段无私有集合）、参数化方案（20-30 点）、
   回归判据（143 测试+真机冒烟门）、成本收益（1-2 轮 goal 换规则 22 达标）。
 - 状态=评审稿未执行（需用户认可）；check_docs PASS 242 篇 0 违规；commit d1c4798 推送 0/0。
+
+## 真机冒烟全绿回归（2026-12-08 凌晨二十七）：六域 66 PASS 0 FAIL
+
+- vision 9/0 + music 9/0 + learn 17/0 + media 14/0 + docs 10/0 + book 7/0 = 66 PASS 0 FAIL（当前 HEAD 端到端无回归）。
+- 修复：media-smoke 凭据过期（musictest→regprobe 统一，与其他脚本同款）。
+- book.progress.server-overrange-doc 用例=旧口径文档用例（现役 18081 旧镜像仍 200，Q1 修复在 q1 镜像已实测 422）。

@@ -2,8 +2,8 @@
 # 用法：./scripts/media-smoke.ps1 [-Base http://10.110.120.10:18081] [-User u] [-Pass p]
 param(
     [string]$Base = 'http://10.110.120.10:18081',
-    [string]$User = 'musictest',
-    [string]$Password = 'Music#2026pass'
+    [string]$User = 'regprobe',
+    [string]$Password = 'Probe#2026pass'
 )
 $ErrorActionPreference = 'Stop'
 $passCount = 0; $failCount = 0
