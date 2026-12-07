@@ -1880,3 +1880,12 @@ NaN
 - 判据：music 86 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 4108f72 推送 0/0。
 - 新坑：剥壳 deindent 时嵌套字面量两行丢失（Some(UserInfo 与 }), ）——剥壳后与原版 diff 核对行数；
   母 use 群删除遇多行块残留——短文件整写最稳（第三次验证）。
+
+## media player 五卷拆分完成 + 续6 换册（2026-12-08 凌晨六十七）
+
+- media/player.rs 880 → player.rs 40（指针+re-export）/player/discover.rs 146（mpv 发现群）/
+  player/play.rs 101（play URL 群）/player/session.rs 317（MpvSession+启动参数）——全部 ≤800；
+  player/tests.rs 302（剥壳豁免）。
+- 判据：media 147 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit c9fb147 推送 0/0。
+- 追加型母文件管理：「只写最新册」政策首次主动换册——续5b 冻结（11600B）+ 续6 新建（当前写入册）；
+  换册成本 10 秒 vs 拆册一次主题拆分。
