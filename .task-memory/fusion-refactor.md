@@ -1852,3 +1852,13 @@ NaN
 - 判据：book 123 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 675252c 推送 0/0。
 - 对账闭环（微信会话）：全仓 284 个 .rs、>800=18 个（含 tests 2）——xtask 2 个（size_gate/model）是本会话漏报（对方清单一直含），已认账不过和稀泥；
   smoke_hook 1180 有评审稿待决策不私拆——改拆 book client 1061。
+
+## media library 六卷拆分完成（2026-12-08 凌晨六十四）+ xtask 认账修正
+
+- media/library.rs 1014 → library.rs 45（指针+re-export）/library/common.rs 16（常量群）/
+  library/dto.rs 234（DTO 群+pairs pub）/library/tree.rs 122（分类树 CategoryRef）/library/api.rs 223（API 15 fn）
+  ——全部 ≤800；library/tests.rs 398（剥壳豁免）。
+- 判据：media 147 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit 5cd2ad5 推送 0/0。
+- 认账修正：xtask 2 个（size_gate/model）为本会话漏报（对方清单一直含）——登记已改「双方都漏」→「本会话漏报」，
+  不过和稀泥；顺序建议采纳（xtask 压最后，先清业务代码）。
+- smoke_hook 三重门实证已记（评审稿自声明「未执行、待用户认可」——文档自声明变路障）。
