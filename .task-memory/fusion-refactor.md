@@ -1969,3 +1969,12 @@ NaN
 - 前置：映射文档 + lobby 首件经验直套——一轮收敛（第二次验证映射前置法）。
 - 判据：media 147+2 全过（全量不丢）；fmt 0；clippy -D warnings CLEAN；commit 0dea19c 推送 0/0。
 - xtask 处置定案（微信会话）：报「已知超标·构建工具·建议不拆」，不进运行时、风险收益倒挂。
+
+## learn_db_smoke 四卷拆分完成（2026-12-08 凌晨七十七，tests 二级第三件=tests 全部收敛）
+
+- learn/tests/learn_db_smoke.rs 817（二级对象）→ learn_db_smoke.rs 9（门面）/learn_db_smoke/common.rs 64
+  （helpers+共享 DB use）/learn_db_smoke/smoke.rs 413（巨测单卷）/learn_db_smoke/rest.rs 344（3 TEST）
+  ——全部 ≤800。
+- 前置：映射文档+两轮直套经验——一轮收敛（第三次验证）。
+- 判据：learn 110+4 全过（全量不丢）；fmt 0；clippy -D warnings CLEAN；commit e4f0044 推送 0/0。
+- tests 二级 3 件全部收敛（lobby 1038/media 866/learn_db_smoke 817）——「先映射后执行」方法论三战三捷。
