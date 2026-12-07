@@ -1426,3 +1426,12 @@ NaN
   ReaderPage/TtsView 字段与方法 pub(crate) 全套；母文件 imports 删过头致 unresolved→子模块全套 imports + allow(unused_imports)；
   smoke 钩子 dead_code→impl 级 allow。
 - hermitix-ui 超限文件从 6 降到 4（app 1537/music 1417/media 1341/login 1040；shell 868 临界观察）。
+
+## 规则 22 拆分（2026-12-08 凌晨）：app.rs 1537 降到 127
+
+- app/smoke_hook.rs 1167（attach_smoke_hook 整块，闭包交织）+ app/smoke_reader.rs 284（run_reader_checks）。
+  母文件 app.rs 127（launch+APP_ID+attach_actions+tests）。
+- 判据：143 测试/clippy 0（file-level allow(unused_imports)）/fmt 0/workspace 1058 全过；commit 3f834a8 推送 0/0。
+- 拆错链：①多行 use 块按行截断→unclosed（改括号平衡收集）；②"pub " 贴 doc 注释→invalid（改 fn 行级插 pub）；
+  ③imp 状态机泄漏把 launch 段拉进 smoke_reader（in_imp 未按括号平衡关）——同根因连 2 次后换括号平衡法根治。
+- 遗留：smoke_hook 1167 仍超（下轮按域段外提闭包）。
