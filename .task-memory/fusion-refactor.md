@@ -1462,3 +1462,11 @@ NaN
 - 拆错链：types 尾残段含 LoginPage 的 doc+derive（切块边界差 12 行）→删除孤立段、derive(Clone) 补进 page；
   母文件 tests 用外部 crate 类型→tests mod 补 use。
 - hermitix-ui 超限剩：app/smoke_hook 1167（域段外提待做；shell 868 临界观察）。
+
+## 规则 22 收官治理（2026-12-08 凌晨五）：smoke_hook 导航注释 + 外提设计评审记录
+
+- smoke_hook.rs 1181 行（闭包交织）加六段域段导航表（规则 23 索引层）；
+  按域段外提需参数化约 20 个捕获句柄=行为级重构，列入设计评审（边界③不蛮拆）。
+- 判据：143 测试/clippy 0/fmt 0/workspace 1058 全过；commit 03293e8 推送 0/0。
+- **hermitix-ui 规则 22 治理终态**：vision/reader/app/music/media/login 六处母文件全部达标（80%+ 降幅），
+  剩 smoke_hook 1181（治理=导航+评审项）+ shell 868（临界观察）。
