@@ -1925,3 +1925,12 @@ NaN
   cards/search.rs 45（escape_like/search）——全部 ≤800；tests.rs 434（剥壳豁免）。
 - 判据：learn 110 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit abde3d5 推送 0/0。
 - SOP 定稿版第六件一次成型（连续六件无返工）。
+
+## music library 八卷拆分完成（2026-12-08 凌晨六十九）
+
+- music/library.rs 954 → library.rs 27（指针+re-export）/library/common.rs 28（公共群）/
+  library/dto.rs 168（DTO+from_dto 群）/library/browse.rs 107（browse 6 fn）/library/search.rs 74（检索 3 fn）/
+  library/favorite.rs 63（收藏 3 fn）/library/scan.rs 111（scan+items 群）——全部 ≤800；tests.rs 386（剥壳豁免）。
+- 判据：music 86 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit dbc4fb4 推送 0/0。
+- 修错链：use 分发、dto glob 四卷补、run_migrations/read_scan_state/refresh_tracks_search_with re-export 补、
+  母 use 群删除（短文件整写第三次验证）、tests allow 双叠/悬空清理。
