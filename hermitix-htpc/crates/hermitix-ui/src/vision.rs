@@ -13,15 +13,15 @@ pub mod types;
 
 pub use types::*;
 
-mod page;
+pub(crate) mod page;
 
 pub use page::VisionPage;
 
-mod widgets;
+pub mod widgets;
 
-mod wire;
+pub(crate) mod wire;
 
-mod render;
+pub(crate) mod render;
 
 pub mod smoke;
 
