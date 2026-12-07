@@ -1723,3 +1723,12 @@ NaN
   根因：**边界吸附实践不足**（doc/attr 吸附虽已分析，执行时 mod tests 剥壳/常量边界仍出错）。
 - git 还原；media 147 测试回绿。media 拆分列入待办（需第三次尝试，先小步验证边界吸附脚本）。
 - lobby 五卷拆分成果（130 全过）不受影响。
+
+## media sync 五卷拆分完成（2026-12-08 凌晨五十二，三轮迭代后成功）
+
+- media/sync/mod.rs 1432 → mod.rs 74（指针+re-export）/wire.rs 92（DTO+derive）/pipeline.rs 363（管线群）/
+  engine.rs 97（SyncEngine+impl）——全部 ≤800；tests.rs 867（豁免先例）。
+- 判据：media 147 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit af49f12 推送 0/0。
+- SOP 1.5 步（边界吸附小步验证）四拍全程落地：analyze→执行→修错→门禁。
+- 修错链七连：wire 类型/字段 pub、pipeline 全 fn pub、engine 字段 pub、SyncEngine re-export、
+  常量双份清理（wire 尾 4 个+PULL_LIMIT）、未用 import allow、孤儿 doc×2。
