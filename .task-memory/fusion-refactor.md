@@ -1823,3 +1823,13 @@ NaN
 - 判据：vision 132+2 全过；vision+app clippy --all-targets -D warnings 双 CLEAN；fmt 0；commit a0b23b3 推送 0/0。
 - 治理清单修正：app/ 树清零（reader+vision 两大件已拆）——全仓 rs>800 现余 crates 17（含 tests 2）。
 - 修错链：use 三轮分发、五卷互 use（shared types/fields pub+各卷 fns pub）、母 use 群删除（多行块残留重写）。
+
+## lobby sync tests 拆分尝试失败复盘（2026-12-08 凌晨六十一，迭代 3 轮到顶升级）
+
+- lobby/sync/tests.rs 1037 行主题拆分（八卷：common/ws/wire/outbox/apply/push/integration）3 轮迭代未收敛
+  （helper 跨片依赖/分片 use 补齐多轮/engine 符号散布 request_resync 等）→ 按硬规则 01 迭代上限 git 还原；
+  lobby 119 测试回绿验证。
+- 教训：**tests 文件拆分复杂度高于主代码**——测试对 helper 的隐形耦合（pool/scalar/row 构造器被多组共用）+
+  引擎符号散布（request_resync 等在非预期卷）——拆分前需「测试符号→定义位置」全量映射（依赖图硬前置同样适用）。
+- 修正口径：tests.rs 计入待拆（23 个），lobby/sync/tests 1037 与 media/sync/tests 867 列入待拆清单
+  （下一轮先做测试符号映射再执行）。
