@@ -141,6 +141,7 @@ pub const SIDEBAR_MIN_WIDTH: i32 = 176;
 /// 按子级最小尺寸自动收敛（min/max-position 为只读派生属性，不设死上限令牌）。
 pub const CONTENT_MIN_WIDTH: i32 = 480;
 pub const HEADER_HEIGHT: i32 = 64;
+pub const MINIBAR_HEIGHT: i32 = 40;
 pub const STATUSBAR_HEIGHT: i32 = 32;
 
 /// 生成壳层 CSS（六档基值 11/13/15/18/24/40 × 当前 font_scale）。
@@ -169,6 +170,12 @@ pub fn css(appearance: Appearance) -> String {
          .hermitix-header {{ background-color: {pane}; border-bottom: 1px solid {border}; min-height: 0; }}\n\
          .hermitix-title {{ color: {ink}; font-size: {title}; font-weight: 700; }}\n\
          .hermitix-statusbar {{ background-color: {pane}; border-top: 1px solid {border}; min-height: 0; }}\n\
+        /* 音乐迷你条（壳层常驻；无播放隐藏）*/\
+        .hermitix-minibar {{ background-color: {surface}; border-top: 1px solid {border}; padding: 4px 12px; }}\
+        .hermitix-minibar-body {{ all: unset; padding: 2px 4px; }}\
+        .hermitix-minibar-body:hover {{ background-color: {surface_hover}; border-radius: 8px; }}\
+        .hermitix-minibar-open {{ all: unset; }}\
+        .hermitix-minibar-glyph {{ color: {ink3}; font-size: 16px; padding: 0 6px; }}\
          .hermitix-status {{ color: {ink3}; font-size: {caption}; }}\n\
          /* 页面结构与控件 */\n\
          .hermitix-page {{ background-color: {bg}; padding: {page_margin}px; }}\n\

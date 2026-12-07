@@ -380,6 +380,12 @@ pub struct MusicPage {
     pub(crate) selected_playlist_name: Rc<RefCell<Option<String>>>,
     /// 当前选中曲目（曲库/收藏/专辑曲目行的行点击选择；加歌单/移出源）。
     pub(crate) selected_track: Rc<RefCell<Option<String>>>,
+    /// 曲目 id→标题缓存（render_rows 覆写；迷你条 now-playing 标题源）。
+    track_titles: Rc<RefCell<Vec<(String, String)>>>,
+    /// now-playing 标题（PlaybackState 解析；壳层迷你条轮询源）。
+    now_playing_title: Rc<RefCell<Option<String>>>,
+    /// 最近一次播放位置 ms（迷你条进度文字；行内歌词面板独立算）。
+    last_position_ms: Rc<std::cell::Cell<i64>>,
     /// 播放态（M6-e：是否在播 + 在播曲目 id）。
     pub(crate) playing: Rc<std::cell::Cell<bool>>,
     pub(crate) playing_track: Rc<RefCell<Option<String>>>,
@@ -526,6 +532,9 @@ impl MusicPage {
             selected_track: Rc::new(RefCell::new(None)),
             playing: Rc::new(std::cell::Cell::new(false)),
             playing_track: Rc::new(RefCell::new(None)),
+            now_playing_title: Rc::new(RefCell::new(None)),
+            last_position_ms: Rc::new(std::cell::Cell::new(0)),
+            track_titles: Rc::new(RefCell::new(Vec::new())),
             context: context.clone(),
         };
         handle.wire();
@@ -670,6 +679,11 @@ impl MusicPage {
         });
     }
 
+    /// 迷你条代发（壳层控制入口；与页内按钮同一 request 回路，事件仍回本页 apply）。
+    pub fn request_via_mini(&self, request: MusicRequest) {
+        self.request(request);
+    }
+
     /// 请求投递（闭包每次产新 sender；app 桥回合主循环）。
     fn request(&self, request: MusicRequest) {
         let (tx, rx) = async_channel::bounded::<MusicEvent>(1);
@@ -807,6 +821,15 @@ impl MusicPage {
                     // 停止/暂停后活跃行清空（停后不残留高亮）。
                     self.lyrics_active.set(None);
                 }
+                // 迷你条 now-playing 标题解析（id→标题查缓存；未命中回落 id 原样）。
+                *self.now_playing_title.borrow_mut() = track_id.as_ref().map(|id| {
+                    self.track_titles
+                        .borrow()
+                        .iter()
+                        .find(|(tid, _)| tid == id)
+                        .map(|(_, title)| title.clone())
+                        .unwrap_or_else(|| id.clone())
+                });
             }
             MusicEvent::LyricsLoaded { lines } => {
                 *self.lyrics_lines.borrow_mut() = lines;
@@ -820,10 +843,11 @@ impl MusicPage {
                     .set_markup(&format!("暂无歌词（{track_id} 本地缓存无 LRC）"));
             }
             MusicEvent::PlaybackTick {
-                // position_ms 暂不直显（活跃行已编码进度；留参供后续进度条复用）。
-                position_ms: _,
+                // position_ms 写入 last_position_ms（壳层迷你条进度文字；活跃行仍由歌词面板独占渲染）。
+                position_ms,
                 active,
             } => {
+                self.last_position_ms.set(position_ms);
                 // 面板不可见时不渲染（ticker 已停；双保险）。
                 if self.lyrics_visible.get() {
                     self.lyrics_active.set(active);
@@ -955,6 +979,10 @@ impl MusicPage {
         clear_listbox(&self.track_list);
         self.row_ids.borrow_mut().clear();
         self.favorited.borrow_mut().clear();
+        *self.track_titles.borrow_mut() = items
+            .iter()
+            .map(|it| (it.id.clone(), it.title.clone()))
+            .collect();
         for item in &items {
             let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
             row.set_margin_start(8);
@@ -1108,6 +1136,21 @@ impl MusicPage {
     }
 
     /// 冒烟驱动：歌词面板可见态。
+    /// now-playing 标题（壳层迷你条轮询；None=无播放）。
+    pub fn now_playing_title(&self) -> Option<String> {
+        self.now_playing_title.borrow().clone()
+    }
+
+    /// 播放中标志（壳层迷你条轮询）。
+    pub fn is_playing(&self) -> bool {
+        self.playing.get()
+    }
+
+    /// 最近一次播放位置 ms（壳层迷你条轮询）。
+    pub fn last_position_ms(&self) -> i64 {
+        self.last_position_ms.get()
+    }
+
     pub fn lyrics_visible(&self) -> bool {
         self.lyrics_visible.get()
     }

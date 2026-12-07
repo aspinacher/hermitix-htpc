@@ -21,6 +21,7 @@ pub mod log_panel;
 pub mod login;
 pub mod media;
 pub mod media_key;
+pub mod mini_bar;
 pub mod music;
 pub mod pages;
 pub mod parental;

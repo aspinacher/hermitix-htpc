@@ -28,6 +28,7 @@ use crate::learn::{LearnPage, LearnPageContext};
 use crate::log_panel::{LogLevel, LogPanel};
 use crate::login::{header_session_text, LoggedInUser, LoginContext, LoginPage};
 use crate::media::{MediaPage, MediaPageContext};
+use crate::mini_bar::{MiniBar, MiniBarState};
 use crate::music::{MusicPage, MusicPageContext};
 use crate::pages::{LOGIN_ID, SETTINGS_ID};
 use crate::parental::ParentalSettingsContext;
@@ -760,6 +761,42 @@ impl UiShell {
         let root = gtk4::Box::new(Orientation::Vertical, 0);
         root.add_css_class("hermitix-root");
         root.append(&log_paned);
+
+        // —— 音乐迷你条（壳层常驻；无播放隐藏，占位不挤内容）——
+        // 控制经音乐页代发（同一 request 回路，事件仍回音乐页 apply——壳层不做域二夺）；
+        // 条体点击=win.navigate 音乐页；显隐/文案由 500ms 轮询桥镜像 now-playing 三件套。
+        let mini = music_page.as_ref().map(|music_page| {
+            let page_for_control = music_page.clone();
+            let on_request = Rc::new(move |request: crate::music::MusicRequest| {
+                page_for_control.request_via_mini(request);
+            }) as Rc<dyn Fn(crate::music::MusicRequest)>;
+            let window_for_open = shell.window.clone();
+            let on_open = Rc::new(move || {
+                gtk4::gio::prelude::ActionGroupExt::activate_action(
+                    &window_for_open,
+                    "navigate",
+                    Some(&crate::pages::MUSIC_ID.to_variant()),
+                );
+            }) as Rc<dyn Fn()>;
+            MiniBar::build(on_request, on_open)
+        });
+        if let Some(mini) = mini.as_ref() {
+            root.append(mini.root());
+        }
+        // 轮询桥（500ms，与歌词 tick 同节律；稳态空转=隐藏条不重渲）。
+        if let (Some(mini), Some(music_page)) = (mini, music_page.as_ref()) {
+            let mini_tick = mini.clone();
+            let page_tick = music_page.clone();
+            gtk4::glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+                let state = MiniBarState {
+                    title: page_tick.now_playing_title(),
+                    playing: page_tick.is_playing(),
+                    position_ms: page_tick.last_position_ms(),
+                };
+                mini_tick.apply(&state);
+                gtk4::glib::ControlFlow::Continue
+            });
+        }
 
         // —— StatusBar（footer32）：左=状态文案，右=日志折叠按钮 + 域计数 ——
         let statusbar = gtk4::Box::new(Orientation::Horizontal, 0);

@@ -1309,3 +1309,19 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
   「op完成（X 张成功 / Y 张失败：明细）」，全成功时保持原简洁文案。
 - 判据：cargo check -p hermitix-ui -p hermitix-app 0 error 0 warning；cargo test 142 通过（136 UI+6 app）；
   clippy -D warnings 0；fmt 自动修 1 处缩进后复检 0；git status 仅两个预期文件。
+
+## 音乐迷你条壳层批（2026-12-07）：常驻底栏+轮询桥+3 单测
+
+- 缺口：音乐播放只在音乐页内可控——切到别的域后「正在播什么/暂停一下」无入口。
+- 设计纪律（红线遵守）：①壳层**不劫持音乐域事件流**——数据经 500ms 轮询桥读音乐页三个 getter
+  （now_playing_title/is_playing/last_position_ms），与歌词 tick 同节律；②控制**经音乐页代发**
+  （request_via_mini 走页内同一 request 回路，事件仍回音乐页 apply）；③**不造不存在的端点**——
+  MusicRequest 无 Next/Prev 变体，迷你条只做「暂停/继续+停止+条体跳音乐页」。
+- 落点：新模块 mini_bar.rs（MiniBar 控件+MiniBarState+mini_status_text/mini_position_text 纯函数+3 单测）；
+  music.rs 增 track_titles 缓存/now_playing_title 解析/position_ms 落库/4 getter+request_via_mini；
+  shell.rs root 插条（log_paned 与 statusbar 间）+500ms 轮询桥+win.navigate 跳页；theme.rs 6 条 minibar CSS。
+- 判据：cargo test -p hermitix-ui **139 全过**（含迷你条 3 新测：idle 隐藏/播放可见+1:05 进度/暂停标签+负位钳零）；
+  clippy -p hermitix-ui -D warnings 0；fmt 0。
+- 踩坑链：字段声明漏插（构造先行编译炸）、MusicPageContext vs MusicPage 变量混淆（as_ref 拿到 ctx 不是 page）、
+  window move 进 UiShell 后块内 clone 不可用（改 shell.window.clone）、activate_action 二义性（ActionGroupExt 显式）、
+  fmt 重排致字符串 replace 未命中（按当前文本匹配）。
