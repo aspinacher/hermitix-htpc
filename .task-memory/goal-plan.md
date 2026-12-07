@@ -53,3 +53,10 @@
   learn 从「读口+卡组写口」扩为「卡组+卡片+刻度」三层写口全覆盖。
 - 剩余项：Q1/Q3（服务端校验缺口）与 Q2（404/403）待用户终裁；office 冒烟仍阻塞；
   客户端持续打磨滚动。music/media/vision/docs/book/learn 七域冒烟在册。
+
+## 代码质量判定（2026-12-08：pedantic 扫描后判定无需打磨动作）
+
+- hermitix-ui clippy 默认级 **0 warning**（-D warnings 门禁全绿）；
+- pedantic 级 880 条（文档反引号/must_use 属性/cast/wildcard import），均为可选严格集，
+  运行时无影响；wildcard 28 条=模块拆分配套（allow(unused) 有意为之）——**判定不镀金，不动作**；
+- 后续若团队标准升级到 pedantic 再统一处理（避免零散打磨）。
