@@ -1732,3 +1732,10 @@ NaN
 - SOP 1.5 步（边界吸附小步验证）四拍全程落地：analyze→执行→修错→门禁。
 - 修错链七连：wire 类型/字段 pub、pipeline 全 fn pub、engine 字段 pub、SyncEngine re-export、
   常量双份清理（wire 尾 4 个+PULL_LIMIT）、未用 import allow、孤儿 doc×2。
+
+## net download 五卷拆分完成（2026-12-08 凌晨五十四，一次成型）
+
+- net/download.rs 1401 → download.rs 38（指针+re-export）/download/types.rs 228/download/ratelimit.rs 171/
+  download/engine.rs 283/download/ops.rs 485——全部 ≤800；tests.rs 211（剥壳豁免）。
+- 判据：net lib 78 passed 0 failed；fmt 0；clippy -D warnings CLEAN；集成 s15 2 failed 经 stash 对照=基线预存（文档契约门禁），非拆分引入；commit c9c0d7d 推送 0/0。
+- SOP 完整版全程一次成型：依赖图分析文档→边界吸附小步验证→原子拆分（子目录 download/）→修错链（impl 跨段闭合/TokenBucket 尾迁移/全系 use 补齐/字段方法 pub）→三门禁。
