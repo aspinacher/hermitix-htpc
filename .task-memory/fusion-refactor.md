@@ -1708,3 +1708,11 @@ NaN
   SqlitePool+mark_full_resync、engine hermitix_net use、孤儿 doc×2、mod 声明补全、tests 补三组 use。
 - 判据：lobby 130 passed 0 failed；fmt 0；clippy -D warnings CLEAN；commit de637a7 推送 0/0。
 - 依赖图分析文档先行是成功关键。
+
+## media sync 拆分尝试失败复盘（2026-12-08 凌晨四十九，诚实终止）
+
+- media/sync/mod.rs 1432 行拆分两轮尝试均失败（孤儿 doc/derive/derive 切断/双 pub/子模块路径错）
+  → 按止损纪律 git 还原；media 147 测试回绿验证。
+- 教训：media sync 与 lobby sync 结构不同（mark_pushed 等在 impl 内外混合、derive 依赖复杂）——
+  拆分前需做与 lobby 同款的依赖图分析文档（本轮直接套模板跳过了分析步骤，违返 SOP）。
+- lobby 五卷拆分成果（130 全过）不受影响。
