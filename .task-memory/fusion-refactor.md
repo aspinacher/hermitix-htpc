@@ -1653,3 +1653,10 @@ NaN
 - book：上传无客户端交互面；进度 percent=page_percent 纯函数天然 clamp(0,100)+i128 防溢出（设计完备）；
 - media/docs：客户端均无 upload 交互面（无对齐问题）；
 - 走查滚动三批收官：六域全覆盖（vision 修 1 缺口、login 达标、music/book/media/docs 无交互面或天然有界）。
+
+## dev01 环境事故与恢复（2026-12-08 凌晨三十三）：compose 栈丢失→compose up 全量恢复
+
+- 发现：dev01 mysql/redis/rustfs/mist-server 容器消失（compose 栈丢失，非本轮操作），htpc-server 被重启且 DB 依赖断（降级运行）；
+- 恢复：/data/hermitix-run/compose.yml 在 → docker compose up -d 恢复 mysql(healthy)/redis/rustfs → 重启 htpc-server 重连 DB；
+- 验证：health 200 + login 200 + 16 插件 STARTED（全量恢复）。
+- 根因未明（非本轮操作；时间窗 02:5x~03:4x 之间），已呈报用户知悉。
