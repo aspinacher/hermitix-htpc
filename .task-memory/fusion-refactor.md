@@ -1899,3 +1899,13 @@ NaN
   集成 s15 2 failed=基线预存（stash 对照已证明非拆分引入）；commit cd47330 推送 0/0。
 - 修错链：use 分发、cross uses、常量/type pub、CmdQueue/WsShared/WsHandle pub+字段 pub、
   trait impl 误 pub 回退（E0449 二现）、is_empty/Default 补齐。
+
+## net client 五卷拆分完成 + ui-shell 依赖图文档（2026-12-08 凌晨六十九）
+
+- net/client.rs 805 → client.rs 32（指针+re-export）/client/types.rs 191（envelope/RequestOpts/RawProgress 群）/
+  client/core.rs 343（ApiClient+impl）/client/parse.rs 109（信封解析群）——全部 ≤800；tests 151（豁免）。
+- 判据：net lib 78 passed 0 failed；fmt 0；clippy -D warnings CLEAN；集成 s15 2 failed=基线预存；
+  commit d1be110 推送 0/0（含 ui-shell 拆分依赖图分析文档）。
+- ui shell 868：依赖图分析完成（build 685 行巨无霸、12 段依赖矩阵）——强耦合核心三段+易拆尾段四段。
+  GTK 装配特例闭包捕获复杂——拆分执行留待充分准备（避免 lobby tests 3 轮失败覆辙）。
+- 微信会话对账闭环：全仓复扫 284→含 xtask 2 个（本会话漏报已认账）；smoke_hook 待决策不私拆获对方认可。
