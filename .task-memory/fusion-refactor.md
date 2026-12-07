@@ -1678,3 +1678,9 @@ NaN
 - q1 镜像临时容器（18084）跑 book-smoke：PASS=7 FAIL=0，overrange-q1 (422) PASS +
   NOTE "ACTIVE (Q1 fix live)"——双态断言两分支（200 旧镜像/422 q1 镜像）均已实测。
 - 冒烟资产完全验证：现役切换后无假失败风险闭环。临时容器已销毁。
+
+## vision 分页参数对齐走查（2026-12-08 凌晨三十八）：架构性豁免（桥维护 offset）
+
+- vision 服务端分页已 clamp（limit 1-500、offset>=0）；客户端「UI 不识分页语义」——offset 由 app 桥维护，
+  客户端无分页预检需求（架构性豁免）；
+- 参数对齐走查全域收官：八域交互面 + vision 分页专项，全部合规（唯修缺口仍=tag_guard 已修）。
