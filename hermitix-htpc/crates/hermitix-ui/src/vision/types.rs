@@ -351,6 +351,10 @@ pub fn tag_guard(name: &str) -> Option<String> {
     if trimmed.contains(',') || trimmed.contains(';') || trimmed.contains('、') {
         return None;
     }
+    // 服务端 requireSafeTagName 口径（;; 为 tags_csv 聚合分隔符、| 禁入）——本地同拦，省一次往返。
+    if trimmed.contains(";;") || trimmed.contains('|') {
+        return None;
+    }
     Some(trimmed.to_string())
 }
 

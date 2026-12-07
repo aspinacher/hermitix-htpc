@@ -45,6 +45,9 @@ mod tests {
         assert_eq!(tag_guard("a,b"), None);
         assert_eq!(tag_guard("a;b"), None);
         assert_eq!(tag_guard("a、b"), None);
+        // 反例 4：服务端口径（;; 聚合分隔符与 |）——与 requireSafeTagName 对齐。
+        assert_eq!(tag_guard("a;;b"), None);
+        assert_eq!(tag_guard("a|b"), None);
         // 正例：恰好 64 字边界可过。
         let edge = "y".repeat(64);
         assert_eq!(tag_guard(&edge), Some(edge));
