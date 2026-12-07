@@ -1691,3 +1691,10 @@ NaN
   lobby 全量测试 130 passed 0 failed；fmt 0；clippy 0。
 - 拆分三坑修复：tests.rs 头重复 use（去重）/尾双 }}（mod 外壳残留）/缩进层（-4）。
 - commit fe11f13 推送 0/0。mod.rs 主代码 1043 微超下轮续拆。
+
+## lobby mod.rs 主代码拆分失败复盘（2026-12-08 凌晨四十四，诚实终止）
+
+- mod.rs 1043 主代码四卷拆分（wire/engine/outbox/platform）编译失败：块间耦合深
+  （OutboxRow/enqueue/apply_and_save 与 impl SyncEngine 交织；derive/doc 属性被切断；ws_event_action 跨块引用）
+  → 按止损纪律 git 还原，tests 拆分成果保留（130 全过验证）。
+- 教训：主代码拆分≠tests 拆分——tests 是自包含闭包可安全搬迁；主代码块间依赖需先做函数级依赖图分析。
