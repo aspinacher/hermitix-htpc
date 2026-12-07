@@ -1889,3 +1889,13 @@ NaN
 - 判据：media 147 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit c9fb147 推送 0/0。
 - 追加型母文件管理：「只写最新册」政策首次主动换册——续5b 冻结（11600B）+ 续6 新建（当前写入册）；
   换册成本 10 秒 vs 拆册一次主题拆分。
+
+## net ws 五卷拆分完成（2026-12-08 凌晨六十八）
+
+- net/ws.rs 879 → ws.rs 59（指针+re-export）/ws/config.rs 133（常量+WsConfig/WsPush/WsEvent）/
+  ws/queue.rs 205（CmdQueue/WsHandle）/ws/client.rs 313（SyncWsClient+连接+监督）——全部 ≤800；
+  ws/tests.rs 187（剥壳豁免）。
+- 判据：net lib 78 passed 0 failed；fmt 0；clippy -D warnings CLEAN（含 is_empty/Default 新公共 API 缺口补齐）；
+  集成 s15 2 failed=基线预存（stash 对照已证明非拆分引入）；commit cd47330 推送 0/0。
+- 修错链：use 分发、cross uses、常量/type pub、CmdQueue/WsShared/WsHandle pub+字段 pub、
+  trait impl 误 pub 回退（E0449 二现）、is_empty/Default 补齐。
