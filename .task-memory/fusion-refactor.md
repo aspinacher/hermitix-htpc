@@ -1770,3 +1770,11 @@ NaN
 - 边界修正一次（初拆把 fetch_categories 群误入 dto——按定义行实证回修 379）。
 - 判据：vision 132 passed 0 failed（lib）+集成 2/0；fmt 0；clippy -D warnings CLEAN；commit ac8a8b4 推送 0/0。
 - 另：微信会话（模型助手）同步规则22推进协作——已回复对齐进度+采纳四条硬判据（字节/clippy --all-targets/告警线/接收方复扫）。
+
+## learn review 五卷拆分完成（2026-12-08 凌晨五十七）
+
+- learn/review.rs 1220 → review.rs 18（指针+re-export）/review/types.rs 144（常量+uuid+DTO）/
+  review/session.rs 249（SessionQueue 状态机）/review/drain.rs 99（drain 群）——全部 ≤800；tests.rs 700（豁免）。
+- 判据：learn 110 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 500c439 推送 0/0。
+- 新坑：私有 glob 导入（use super::types::*）不能转 re-export——re-export 项必须直接从定义卷导；
+  多行 use 块替换后 cargo fmt 重排——块拼接要防 fmt 干扰（写完即验）。
