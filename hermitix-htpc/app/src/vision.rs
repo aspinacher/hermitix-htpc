@@ -161,6 +161,9 @@ fn request_label(request: &VisionRequest) -> &'static str {
         VisionRequest::DeleteCategory { .. } => "删除分类",
         VisionRequest::MarkPhotoCategory { .. } => "打标",
         VisionRequest::UnmarkPhotoCategory { .. } => "去标",
+        VisionRequest::LoadGalleryTags { .. } => "浏览标签",
+        VisionRequest::CreateGalleryTag { .. } => "新建标签",
+        VisionRequest::DeleteGalleryTag { .. } => "删除标签",
         VisionRequest::AddPhotoTags { .. } => "打标签",
         VisionRequest::StartSlideshow => "开始放映",
         VisionRequest::SlideshowToggle => "放映切换",
@@ -369,6 +372,59 @@ async fn handle_request(
                     tags: rows.iter().map(|row| row.name.clone()).collect(),
                 }],
                 Err(error) => vec![failed("打标签", &error.user_message())],
+            }
+        }
+        // —— M7-h 标签管理面（域 fetch/create/delete gallery tags；本地同调收尾）——
+        VisionRequest::LoadGalleryTags { gallery_id } => {
+            // 空 gallery_id=默认图库（桥解析：取用户默认；无=显式失败不瞎造）。
+            // 空 gallery_id=无图库上下文（真机无 GET /api/vision/galleries 列表端点，
+            // 桥不猜默认图库——显式失败，UI 已引导先选相册行）。
+            let gid = if gallery_id.trim().is_empty() {
+                return vec![failed("浏览标签", "未选图库（先点相册行；标签按图库归属）")];
+            } else {
+                gallery_id
+            };
+            match vision_categories::fetch_gallery_tags(&client, &gid).await {
+                Ok(tags) => vec![VisionEvent::GalleryTagsLoaded {
+                    rows: tags
+                        .iter()
+                        .map(|tag| hermitix_ui::vision::BrowseRow {
+                            id: tag.id.clone(),
+                            name: tag.name.clone(),
+                            count: tag.photo_count,
+                        })
+                        .collect(),
+                }],
+                Err(error) => vec![failed("浏览标签", &error.user_message())],
+            }
+        }
+        VisionRequest::CreateGalleryTag { gallery_id, name } => {
+            let Some(name) = hermitix_ui::vision::tag_guard(&name) else {
+                return vec![failed(
+                    "新建标签",
+                    "标签名不可用（空/超64字/含逗号分号顿号——未发请求）",
+                )];
+            };
+            // 空 gallery_id=无图库上下文（真机无 GET /api/vision/galleries 列表端点，
+            // 桥不猜默认图库——显式失败，UI 已引导先选相册行）。
+            let gid = if gallery_id.trim().is_empty() {
+                return vec![failed("新建标签", "未选图库（先点相册行；标签按图库归属）")];
+            } else {
+                gallery_id
+            };
+            match vision_categories::create_gallery_tag(&client, &pool, &gid, &name).await {
+                Ok(_) => vec![VisionEvent::TagMutated {
+                    op: "新建标签".to_string(),
+                }],
+                Err(error) => vec![failed("新建标签", &error.user_message())],
+            }
+        }
+        VisionRequest::DeleteGalleryTag { tag_id } => {
+            match vision_categories::delete_tag(&client, &pool, &tag_id).await {
+                Ok(_) => vec![VisionEvent::TagMutated {
+                    op: "删除标签".to_string(),
+                }],
+                Err(error) => vec![failed("删除标签", &error.user_message())],
             }
         }
         // —— M7-f 放映批（域 SlideshowSession 持有顺序/计时/循环；桥只活着转发 tick）——
@@ -807,11 +863,11 @@ async fn filtered_page(
     let domain_filter = timeline::TimelineFilter {
         gallery_id: match filter.kind {
             FilterKind::Album => Some(filter.id.as_str()),
-            FilterKind::Category => None,
+            FilterKind::Category | FilterKind::Tag => None,
         },
         category_id: match filter.kind {
             FilterKind::Category => Some(filter.id.as_str()),
-            FilterKind::Album => None,
+            FilterKind::Album | FilterKind::Tag => None,
         },
         ..timeline::TimelineFilter::default()
     };
@@ -891,6 +947,8 @@ async fn browse(
             }
         }
         ViewMode::Timeline | ViewMode::Trash => Vec::new(),
+        // 标签清单由 LoadGalleryTags 请求直接产出（browse 事件序列不承载；空序列=无追加）。
+        ViewMode::Tags => Vec::new(),
         // 放映态无 browse 事件序列（面板常驻；兜底空序列）。
         ViewMode::Slideshow => Vec::new(),
     }

@@ -50,6 +50,8 @@ pub struct PhotoDetailView {
 pub enum FilterKind {
     Album,
     Category,
+    /// 标签（仅浏览态标识；无时间线过滤端点，行点击显式告知）。
+    Tag,
 }
 
 /// 回收站行投影（本地镜像；purge 剩余天数 None=不可解析；expiring=≤7 天含已过期）。
@@ -138,6 +140,12 @@ pub enum VisionRequest {
         captions_on: bool,
         fade: bool,
     },
+    /// 浏览图库标签清单（域 fetch_gallery_tags；gallery_id=当前筛选或默认图库）。
+    LoadGalleryTags { gallery_id: String },
+    /// 新建图库标签（域 create_gallery_tag：同名幂等；name 本地预检禁空/超长/分隔符）。
+    CreateGalleryTag { gallery_id: String, name: String },
+    /// 删除图库标签（域 delete_tag：级联解绑 photo_tag；服务端 404=不存在）。
+    DeleteGalleryTag { tag_id: String },
     /// 批量加入相册（选中集+当前筛选相册；域 batch_add_to_album）。
     BatchAddToAlbum { photo_ids: Vec<String> },
     /// 批量移出相册（选中集+当前筛选相册；域 batch_remove_from_album）。
@@ -202,6 +210,10 @@ pub enum VisionEvent {
         photo_id: String,
         marked: bool,
     },
+    /// 图库标签清单就绪（行投影：名称+照片数；计数缺失=None 不编造）。
+    GalleryTagsLoaded { rows: Vec<BrowseRow> },
+    /// 标签写操作结果（op=人读操作名；UI 自动回刷标签清单）。
+    TagMutated { op: String },
     /// 照片打标签结果（tags=本次生效的标签名清单）。
     PhotoTagsChanged { photo_id: String, tags: Vec<String> },
     /// 放映态（playing/index/total/caption/progress + 当前张 photo_id/缩略图路径；
@@ -263,6 +275,8 @@ pub enum ViewMode {
     Categories,
     /// 回收站（本地镜像 + 还原/清理）。
     Trash,
+    /// 图库标签清单（M7-h：新建/删除；照片打标签在查看器）。
+    Tags,
     /// 幻灯片放映（M7-f：全页叠加层态）。
     Slideshow,
 }
@@ -360,6 +374,26 @@ pub fn parse_tag_list(input: &str) -> Vec<String> {
     out
 }
 
+/// 标签名 UI 层预检（trim 后：空=拒绝；>64=拒绝；含逗号/分号/顿号=拒绝——csv 分隔符禁入，
+/// 与服务端 400/422 对齐；None=不发请求，禁瞎练）。
+pub fn tag_guard(name: &str) -> Option<String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 64 {
+        return None;
+    }
+    if trimmed.contains(',') || trimmed.contains(';') || trimmed.contains('、') {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+/// 标签行文案（「名称 · N 张」；计数缺失=「名称 · 照片数未同步」不编造）。
+pub fn tag_line(row: &BrowseRow) -> String {
+    match row.count {
+        Some(n) => format!("{} · {n} 张", row.name),
+        None => format!("{} · 照片数未同步", row.name),
+    }
+}
 /// 相册名 UI 层守卫（trim 空白=拒绝；None=不发起请求，禁假操作）。
 pub fn album_name_guard(name: &str) -> Option<String> {
     let trimmed = name.trim();
@@ -481,6 +515,7 @@ pub fn browse_empty_text(mode: ViewMode) -> String {
     match mode {
         ViewMode::Albums => "暂无相册（点刷新重试；未登录/未配置服务端将显式失败）".to_string(),
         ViewMode::Categories => "暂无分类（点刷新重试；未登录/未配置服务端将显式失败）".to_string(),
+        ViewMode::Tags => "暂无标签（上方输入名新建；服务端未配置将显式失败）".to_string(),
         ViewMode::Trash => {
             "回收站为空（本地软删镜像；删除先经服务端确认销毁，D-VIS-01）".to_string()
         }
@@ -545,6 +580,7 @@ pub fn loaded_count_line(count: usize) -> String {
 struct BrowseButtons {
     albums_button: gtk4::Button,
     categories_button: gtk4::Button,
+    tags_button: gtk4::Button,
     trash_button: gtk4::Button,
     filter_clear: gtk4::Button,
 }
@@ -653,12 +689,15 @@ impl VisionPage {
         albums_button.add_css_class("hermitix-btn-ghost");
         let categories_button = gtk4::Button::with_label("分类");
         categories_button.add_css_class("hermitix-btn-ghost");
+        let tags_button = gtk4::Button::with_label("标签");
+        tags_button.add_css_class("hermitix-btn-ghost");
         let upload_button = gtk4::Button::with_label("上传");
         upload_button.add_css_class("hermitix-btn");
         let trash_button = gtk4::Button::with_label("回收站");
         trash_button.add_css_class("hermitix-btn-ghost");
         tools.append(&albums_button);
         tools.append(&categories_button);
+        tools.append(&tags_button);
         tools.append(&trash_button);
         tools.append(&upload_button);
         let count_label = gtk4::Label::new(Some(&empty_text()));
@@ -942,6 +981,7 @@ impl VisionPage {
             BrowseButtons {
                 albums_button,
                 categories_button,
+                tags_button,
                 trash_button,
                 filter_clear,
             },
@@ -1343,6 +1383,24 @@ impl VisionPage {
         categories_button.connect_clicked(move |_| {
             for_categories.request(VisionRequest::BrowseCategories);
         });
+        let for_tags = self.clone();
+        let tags_button = browse.tags_button.clone();
+        tags_button.connect_clicked(move |_| {
+            // 标签按图库归属：当前筛选相册的 id 即 gallery_id（时间线筛选同源）；
+            // 无筛选=无图库上下文，显式提示先选相册（禁瞎传空 id 让桥猜）。
+            let picked = for_tags
+                .filter
+                .borrow()
+                .clone()
+                .filter(|(kind, id, _)| *kind == FilterKind::Album && !id.trim().is_empty())
+                .map(|(_, id, _)| id);
+            match picked {
+                Some(gallery_id) => for_tags.request(VisionRequest::LoadGalleryTags { gallery_id }),
+                None => for_tags
+                    .hint
+                    .set_text("请先点选相册行（标签按图库归属；无筛选=无图库上下文）"),
+            }
+        });
         let for_clear = self.clone();
         let filter_clear = browse.filter_clear.clone();
         filter_clear.connect_clicked(move |_| {
@@ -1586,6 +1644,22 @@ impl VisionPage {
                 self.slideshow_ticking.set(false);
                 self.hide_slideshow();
             }
+            VisionEvent::GalleryTagsLoaded { rows } => {
+                self.show_browse(ViewMode::Tags, rows);
+            }
+            VisionEvent::TagMutated { op } => {
+                self.hint.set_text(&format!("{op}完成（已回刷标签清单）"));
+                // 回刷带当前筛选图库 id（无=不刷，禁传空让桥猜）。
+                let picked = self
+                    .filter
+                    .borrow()
+                    .clone()
+                    .filter(|(kind, id, _)| *kind == FilterKind::Album && !id.trim().is_empty())
+                    .map(|(_, id, _)| id);
+                if let Some(gallery_id) = picked {
+                    self.request(VisionRequest::LoadGalleryTags { gallery_id });
+                }
+            }
             VisionEvent::PhotoTagsChanged { photo_id, tags } => {
                 let _ = photo_id;
                 self.hint
@@ -1735,6 +1809,7 @@ impl VisionPage {
         self.browse_title.set_visible(true);
         self.browse_title.set_text(match mode {
             ViewMode::Albums => "相册（点击按相册筛选）",
+            ViewMode::Tags => "标签（删除走行内按钮；照片打标签在查看器）",
             ViewMode::Categories => "分类（点击按分类筛选）",
             ViewMode::Timeline | ViewMode::Trash => "",
             ViewMode::Slideshow => "",
@@ -1752,6 +1827,7 @@ impl VisionPage {
             item.set_margin_top(4);
             item.set_margin_bottom(4);
             let label = gtk4::Label::new(Some(&match mode {
+                ViewMode::Tags => tag_line(row),
                 ViewMode::Categories => category_line(row),
                 _ => album_line(row),
             }));
@@ -1759,12 +1835,26 @@ impl VisionPage {
             label.set_hexpand(true);
             label.add_css_class("hermitix-body");
             item.append(&label);
+            // 标签行内删除钮（域 delete_tag；行序即 browse_ids 序，取 id 免选择态）。
+            if mode == ViewMode::Tags {
+                let tag_id = row.id.clone();
+                let for_del = self.clone();
+                let del = gtk4::Button::with_label("删除");
+                del.add_css_class("hermitix-btn-ghost");
+                del.connect_clicked(move |_| {
+                    for_del.request(VisionRequest::DeleteGalleryTag {
+                        tag_id: tag_id.clone(),
+                    });
+                });
+                item.append(&del);
+            }
             let list_row = gtk4::ListBoxRow::new();
             list_row.set_selectable(false);
             list_row.set_child(Some(&item));
             self.browse_list.append(&list_row);
             let kind = match mode {
                 ViewMode::Categories => FilterKind::Category,
+                ViewMode::Tags => FilterKind::Tag,
                 _ => FilterKind::Album,
             };
             self.browse_ids
@@ -1884,6 +1974,12 @@ impl VisionPage {
     pub fn activate_browse_row(&self, index: usize) {
         let rows = self.browse_ids.borrow();
         if let Some((kind, id, label)) = rows.get(index) {
+            if *kind == FilterKind::Tag {
+                drop(rows);
+                self.hint
+                    .set_text("标签暂不支持按标签筛选时间线（服务端无过滤端点）");
+                return;
+            }
             self.request(VisionRequest::SetFilter {
                 kind: *kind,
                 id: id.clone(),
@@ -1892,6 +1988,15 @@ impl VisionPage {
         }
     }
 
+    /// 冒烟注入：图库标签清单就绪。
+    pub fn inject_gallery_tags(&self, rows: Vec<BrowseRow>) {
+        self.apply_event(VisionEvent::GalleryTagsLoaded { rows });
+    }
+
+    /// 冒烟注入：标签写操作结果（回刷由事件内自发）。
+    pub fn inject_tag_mutated(&self, op: &str) {
+        self.apply_event(VisionEvent::TagMutated { op: op.to_string() });
+    }
     /// 冒烟注入：上传态三态。
     pub fn inject_upload_started(&self, name: &str) {
         self.apply_event(VisionEvent::UploadStarted {
@@ -2104,6 +2209,47 @@ fn set_picture_from_file(picture: &gtk4::Picture, path: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn tag_guard_accepts_trimmed_name() {
+        assert_eq!(tag_guard("  风景  "), Some("风景".to_string()));
+    }
+
+    #[test]
+    fn tag_guard_rejects_blank_overlong_and_separators() {
+        // 反例 1：空白（trim 后空）。
+        assert_eq!(tag_guard("   "), None);
+        // 反例 2：超 64 字。
+        let long = "x".repeat(65);
+        assert_eq!(tag_guard(&long), None);
+        // 反例 3：csv 分隔符（逗号/分号/顿号）——服务端聚合列禁拆，本地预检拒发。
+        assert_eq!(tag_guard("a,b"), None);
+        assert_eq!(tag_guard("a;b"), None);
+        assert_eq!(tag_guard("a、b"), None);
+        // 正例：恰好 64 字边界可过。
+        let edge = "y".repeat(64);
+        assert_eq!(tag_guard(&edge), Some(edge));
+    }
+
+    #[test]
+    fn tag_line_renders_count_and_missing() {
+        let row = BrowseRow {
+            id: "t1".to_string(),
+            name: "风景".to_string(),
+            count: Some(3),
+        };
+        assert_eq!(tag_line(&row), "风景 · 3 张");
+        let row2 = BrowseRow {
+            id: "t2".to_string(),
+            name: "待同步".to_string(),
+            count: None,
+        };
+        assert_eq!(tag_line(&row2), "待同步 · 照片数未同步");
+    }
+
+    #[test]
+    fn tags_browse_empty_text_is_explicit() {
+        assert!(browse_empty_text(ViewMode::Tags).contains("暂无标签"));
+    }
     #[test]
     fn membership_target_requires_both_sides() {
         assert_eq!(membership_target(None, None), None);

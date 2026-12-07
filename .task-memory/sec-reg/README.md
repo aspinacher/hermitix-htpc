@@ -18,3 +18,14 @@
   块 PUT 需带 version（乐观锁）；docs 块 DELETE=200（music/learn=204、vision=200）。
 - 至此 dev01 冒烟域：门 1+lobby、media、music、vision、learn、book(读口)、docs——八域全绿/读口全通；
   office 端点多为 planned 未注册（契约清单实证），无冒烟可写（待服务端端点落地）。
+## 第四批（2026-12-07 M7-h 标签管理面）
+
+- tag-verify.ps1（真机正反案例，dev01:18081，regprobe 账号）：
+  建图库 200 → 建标签 200 → 列含 200 → 删标签 200 → 列无 200 → 删不存在 **404**；
+  反例：空名 **400** 拒；逗号名 **200 接受**（服务端不拒分隔符——客户端 tag_guard 本地预检是唯一闸门，
+  已登记 Q 项：是否服务端也拒 csv 分隔符防其他客户端破坏聚合列语义）。
+- 环境注记（2026-12-07 15:55 实测）：dev01 compose 依赖栈被重建后 server 旧进程 data-plugin 连不上
+  新 mysql → 16 插件中 10 个 FAILED（auth/data/vision/media/music/book/learn/lobby/docs/audit），
+  docker restart htpc-server 后全 STARTED——**依赖栈重建后必须重启 server**（无自动重试）。
+- 真机无 GET /api/vision/galleries（404）——UI 标签流程改为「当前筛选相册 id=gallery_id」，
+  无筛选=显式提示先选相册；桥不猜默认图库。

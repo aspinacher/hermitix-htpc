@@ -1325,3 +1325,12 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 踩坑链：字段声明漏插（构造先行编译炸）、MusicPageContext vs MusicPage 变量混淆（as_ref 拿到 ctx 不是 page）、
   window move 进 UiShell 后块内 clone 不可用（改 shell.window.clone）、activate_action 二义性（ActionGroupExt 显式）、
   fmt 重排致字符串 replace 未命中（按当前文本匹配）。
+
+## M7-h 标签管理面（UI+桥+真机正反验证，2026-12-07）
+
+- 缺口：标签域函数齐（fetch/create/delete gallery tags + photo tags），但 UI 只有查看器内「给照片打标签」——图库级标签管理面（建/列/删）零入口。
+- 落地：UI VisionRequest/Event 加 6 变体（LoadGalleryTags/CreateGalleryTag/DeleteGalleryTag + GalleryTagsLoaded/TagMutated）；ViewMode::Tags + FilterKind::Tag；工具行「标签」钮（带当前筛选相册 id；无筛选显式提示先选相册——真机无 GET galleries 端点，桥不猜默认图库）；show_browse 双臂（标题/空态/行文案 tag_line/行内删除钮）；activate 行点击显式告知「标签无时间线过滤端点」；app 桥 3 handler（tag_guard 本地预检空/超64/分隔符→不发请求）；冒烟钩子 inject_gallery_tags/inject_tag_mutated。
+- 单测（4 个，正反都有）：tag_guard 正例（trim/64 字边界）+ 反例（空/超长/逗号/分号/顿号）；tag_line 计数与缺失；browse_empty_text Tags 臂。
+- 判据：cargo test -p hermitix-ui -p hermitix-app **149 全过**（143 UI+6 app）、clippy -D warnings 0、fmt 0。
+- 真机正反案例（tag-verify.ps1，dev01 自愈后跑）：建图库/建标签/列含/删标签/列无/删不存在 404 全过；反例空名 400 拒；**逗号名 200 接受**=服务端不拒分隔符（客户端 guard 是唯一闸门）→ Q 项登记：服务端是否也拒 csv 分隔符。
+- 环境修复：dev01 compose 依赖栈 14:55 被重建 → server 旧进程 data-plugin 连不上新 mysql → 10 插件 FAILED；docker restart 后 16 全 STARTED。教训：依赖栈重建后必须重启 server（无自动重试）。

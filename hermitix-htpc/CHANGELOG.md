@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 域切换记录与启动恢复（Q1 余项）：core [shell] last_active_domain 段（解析/保存/空值 warning）；壳层 win.navigate 落盘收口 + resolve_start_domain 启动恢复（未知名/系统页回落总览）；冒烟 verify 断言 HERMITIX_SMOKE_EXPECT_DOMAIN + domain-fail 失败反馈模式。
 - 用户文档卷二音乐节实现态注记（2026-12-06，随 M6-d/M6-e 更新）：歌单管理与播放传输已可用（播放后端=本机 mpv，无 mpv 如实验不可用禁假播放）、设备选择下次起播生效、歌词面板与迷你条为后续小批、D-MUS-03 重复入队与一次删全部如实告知——手册与实现态对齐。五门禁全绿。
 - 真机回归收官（2026-12-06）：media/upload 500 根因=docker run 覆盖 ENTRYPOINT 时镜像 WORKDIR 未生效（cwd=/）致 ConfigPlugin 读空配置（keys=0，media 走 localhost:9000）；修复=-w /app 加 -Dhermitix.config 双保险（keys=75）；重跑 media-smoke PASS=14 FAIL=0，连同门 1 LOBBY_EXIT=0 构成 SEC-01~07 真实 MySQL 回归双绿。
+- M7-h 标签管理面（2026-12-07）：图库级标签建/列/删 UI+桥落地（Request/Event 6 变体+ViewMode::Tags+行内删除钮）；tag_guard 本地预检（空/超64/分隔符）+4 单测正反覆盖；真机 tag-verify 正反案例过（建/列/删/删不存在 404；空名 400）；发现服务端不拒逗号分隔符（Q 项）；dev01 插件 FAILED 自愈（依赖栈重建后须重启 server）。
 - 构建环境根治+全绿回归（2026-12-06~07）：plugins/cache 漏写 relativePath 致全量构建必崩（19 模块唯一漏网）——修复后 validate/package 全 SUCCESS；dev01 回填正式产物重启（16 插件 UP）；七冒烟全绿（门 1+media 14/0+music 9/0+vision 9/0+learn 8/0+book 2/0+docs 10/0，FAIL 0）——SEC 真实 MySQL 回归面在正式构建态收官。
 - 域冒烟第四批收官（2026-12-06）：docs-smoke PASS=10 FAIL=0（octet-stream 上传+块 CRUD+404 gone；5 连脚本修正均为脚本侧）；dev01 真机冒烟八域全通（门 1+media+music+vision+learn+book 读口+docs）；office 端点未注册无冒烟可写（契约实证）。
 - 域冒烟第三批（2026-12-06）：learn-smoke PASS=8 FAIL=0（decks/review/stats+卡组建删往返；DELETE 口径 204）、book-smoke PASS=2 FAIL=0+SKIP（远程空书库读口已验证，不灌持久数据）；至此 dev01 真机冒烟覆盖门 1 与 media/music/vision/learn/book 读口，office/docs 待下批。
