@@ -1950,3 +1950,13 @@ NaN
   mirror/tests.rs 471（剥壳豁免）。
 - 判据：learn 110 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 3e238b2 推送 0/0。
 - SOP 定稿版第七件一次成型（连续七件无返工）。一级直拆对象清零（viewer+mirror 均已拆）。
+
+## lobby sync tests 六卷拆分完成（2026-12-08 凌晨七十五，tests 二级首件）
+
+- lobby/sync/tests.rs 1038（二级对象）→ tests.rs 13（门面）/tests/common.rs 92（helpers 8 pub）/
+  tests/wire.rs 150（7 TEST）/tests/outbox.rs 216（9 TEST）/tests/apply.rs 228（6 TEST）/
+  tests/push.rs 278（12 TEST）——全部 ≤800。
+- 前置：tests拆分符号映射文档（三件 tests 全量映射）——lobby 3 轮不收敛教训的硬前置，本轮一次收敛。
+- 判据：lobby 117+1+1+2+3+1+3 全过（原 114+2 全量不丢）；fmt 0；clippy -D warnings CLEAN；commit 88ef335 推送 0/0。
+- 修错链：tests/ 子目录 super::super 形态（tests 的 super 是 tests 非 sync）、helpers pub、模块路径 use、
+  切分边界 attr 断（#[test]/#[tokio::test] 挂回）。
