@@ -47,14 +47,22 @@ pub mod api;
 pub mod dto;
 pub mod mapping;
 
-pub use api::run_batch;
+pub use api::{
+    add_album_photo, batch_add_to_album, batch_remove_from_album, create_album, create_gallery,
+    delete_album, delete_gallery, fetch_album_photos, fetch_albums, fetch_galleries,
+    fetch_gallery_members, project_album_link, project_album_unlink, remove_album_local,
+    remove_album_photo, remove_gallery_member, rename_album, rename_gallery, run_batch,
+    upsert_gallery_member,
+};
 pub use dto::{
     AlbumDto, AlbumNameBody, AlbumPhotoAddBody, AlbumPhotoDto, AlbumPhotoLinkDto, BatchOutcome,
     BatchSummary, BoolOrId, GalleryDeleteAck, GalleryDeleteResultDto, GalleryDto,
     GalleryMemberBody, GalleryMemberDto, GalleryMemberRemoveDto, GalleryNameBody, PhotoSelection,
     ALBUM_NAME_MAX_LEN, GALLERY_DELETE_NOTICE_VERSION,
 };
-pub use mapping::album_to_row;
+pub use mapping::{
+    album_to_row, cache_album, cache_albums, local_album_photos, local_albums, sync_albums,
+};
 
 #[path = "albums/tests.rs"]
 #[cfg(test)]

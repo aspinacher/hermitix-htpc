@@ -43,8 +43,20 @@
 //!   photo_tags 本地投影）；本地缓存经 db categories/tags 仓储投影。
 
 pub mod api;
+pub use api::{
+    add_photo_tags, create_category, create_gallery_category, create_gallery_tag, delete_category,
+    delete_category_local, delete_physical_category, delete_tag, delete_tag_local,
+    fetch_categories, fetch_gallery_categories, fetch_gallery_tags, fetch_photo_tags,
+    mark_category_photos, move_photo, project_category_marks, project_moved_photo,
+    project_photo_tags, remove_photo_tag, rename_physical_category, unmark_category_photo,
+    update_category,
+};
 pub mod dto;
 pub mod mapping;
+pub use mapping::{
+    cache_categories, cache_category, cache_tag, cache_tags, category_to_row, local_categories,
+    local_categories_by_photo, local_tags, local_tags_by_photo, sync_categories, tag_to_row,
+};
 
 #[path = "categories/tests.rs"]
 #[cfg(test)]
