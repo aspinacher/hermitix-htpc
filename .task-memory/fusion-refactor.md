@@ -1453,3 +1453,12 @@ NaN
 - 拆错链：gtk4::{...} 块抄漏 Label/ListBox；自由 helper 不在方法清单里被漏（extract 括号深度法补齐）；
   media/widgets 私有模块跨引→建 mod widgets；MediaPage 字段提 pub(crate)；双重 allow 去重；smoke dead_code allow。
 - hermitix-ui 超限剩：login 1040（临界）+ app/smoke_hook 1167。
+
+## 规则 22 拆分（2026-12-08 凌晨四）：login.rs 1039 降到 183，三件全部达标
+
+- login/types.rs 297（DTO/enum/Context/类型别名/常量）+ page.rs 589（LoginPage struct+impl，达标）；
+  母文件留指针+单测 183。
+- 判据：143 测试/clippy 0/fmt 0/workspace 1058 全过；commit 21b7eee 推送 0/0。
+- 拆错链：types 尾残段含 LoginPage 的 doc+derive（切块边界差 12 行）→删除孤立段、derive(Clone) 补进 page；
+  母文件 tests 用外部 crate 类型→tests mod 补 use。
+- hermitix-ui 超限剩：app/smoke_hook 1167（域段外提待做；shell 868 临界观察）。
