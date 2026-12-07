@@ -1698,3 +1698,13 @@ NaN
   （OutboxRow/enqueue/apply_and_save 与 impl SyncEngine 交织；derive/doc 属性被切断；ws_event_action 跨块引用）
   → 按止损纪律 git 还原，tests 拆分成果保留（130 全过验证）。
 - 教训：主代码拆分≠tests 拆分——tests 是自包含闭包可安全搬迁；主代码块间依赖需先做函数级依赖图分析。
+
+## lobby sync 五卷拆分完成（2026-12-08 凌晨四十八）：2075 → 七件全达标
+
+- lobby/sync/mod.rs 主代码四卷拆分成功（依赖图分析版）：mod.rs 47（指针）/wire.rs 74（DTO）/
+  shared.rs 9（常量+http_err）/engine.rs 361（SyncEngine+impl）/outbox.rs 438（outbox 管线）/
+  platform.rs 198（平台映射）——全部 ≤800；tests.rs 1038（豁免先例）。
+- 修错链七连：wire 类型/字段 pub、shared pub(crate)、outbox 全 fn pub(crate)、platform async pub(crate)+
+  SqlitePool+mark_full_resync、engine hermitix_net use、孤儿 doc×2、mod 声明补全、tests 补三组 use。
+- 判据：lobby 130 passed 0 failed；fmt 0；clippy -D warnings CLEAN；commit de637a7 推送 0/0。
+- 依赖图分析文档先行是成功关键。
