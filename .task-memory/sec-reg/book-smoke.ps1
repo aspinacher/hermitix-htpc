@@ -42,9 +42,7 @@ try {
         if ($_.Exception.Response) { $code404 = [int]$_.Exception.Response.StatusCode }
     }
     Check "book.progress.unknown-404" "404" $code404
-    # 层级口径：直打服务端越界 percent=150 预期 200（服务端不校验=缺口 Q 项）；
-    # 客户端不走这条路径——域层 save_progress 先 clamp(0,100) 再发（单测
-    # save_progress_clamps_out_of_range_percent 已覆盖），此处只作文档化记录。
+    # Q1 dual-state: percent=150 -> old image 200 (documented) / q1 image 422 (validation active).
     $codeSrv = "none"
     try {
         Invoke-RestMethod -Uri "$Base/api/books/$bid/progress" -Method PUT -Headers $H -ContentType "application/json" -Body (@{position="x";percent=150} | ConvertTo-Json) -TimeoutSec 15 | Out-Null
@@ -52,7 +50,15 @@ try {
     } catch {
         if ($_.Exception.Response) { $codeSrv = [int]$_.Exception.Response.StatusCode }
     }
-    Check "book.progress.server-overrange-doc" "200" $codeSrv
+    if ($codeSrv -eq 200) {
+        Check "book.progress.server-overrange-doc (old-image documented)" "200" $codeSrv
+        Write-Host "NOTE server percent validation: NOT active (old image; Q1 fix in :q1 image)"
+    } elseif ($codeSrv -eq 422) {
+        Check "book.progress.server-overrange-q1 (Q1 validation active)" "422" $codeSrv
+        Write-Host "NOTE server percent validation: ACTIVE (Q1 fix live)"
+    } else {
+        Check "book.progress.server-overrange (200 or 422)" "200|422" $codeSrv
+    }
 } catch {
     $script:failCount++
     Write-Host "FAIL book-smoke 异常: $_"

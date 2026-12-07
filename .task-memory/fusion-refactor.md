@@ -1660,3 +1660,9 @@ NaN
 - 恢复：/data/hermitix-run/compose.yml 在 → docker compose up -d 恢复 mysql(healthy)/redis/rustfs → 重启 htpc-server 重连 DB；
 - 验证：health 200 + login 200 + 16 插件 STARTED（全量恢复）。
 - 根因未明（非本轮操作；时间窗 02:5x~03:4x 之间），已呈报用户知悉。
+
+## book-smoke 双态断言（2026-12-08 凌晨三十四）：Q1 前后镜像兼容（规划治理）
+
+- overrange 用例改双态：旧镜像 200=old-image documented（NOTE 提示 Q1 修复在 :q1）；
+  q1 镜像 422=Q1 validation active——切镜像后冒烟不假失败。
+- 实测：现役旧镜像走 200 分支 PASS=7 FAIL=0 + NOTE 正确输出。
