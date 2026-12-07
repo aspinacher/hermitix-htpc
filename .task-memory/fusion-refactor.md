@@ -1871,3 +1871,12 @@ NaN
 - 报送口径新增（mist 对齐）：追加型母文件单独列一行（字节+告警线状态）——本轮起执行；
   续4/续5 后续追加写最新册（续5b），不回写旧册。
 - 根因认可（四工作区共犯）：文档超限无自动提示——「自己正在写的文件不进自己的超限榜」需每轮主动列行兜底。
+
+## music playlists 七卷拆分完成（2026-12-08 凌晨六十六）
+
+- music/playlists.rs 1011 → playlists.rs 29（指针+re-export）/playlists/types.rs 59（常量+DTO）/
+  playlists/common.rs 55（投影+seq+payload+mirror）/playlists/playlist.rs 244（歌单 API 8 fn）/
+  playlists/favorite.rs 80（收藏 2 fn）/playlists/queue.rs 41（队列快照 3 fn）——全部 ≤800；tests 504（豁免）。
+- 判据：music 86 passed 0 failed（lib）+集成 4/0；fmt 0；clippy -D warnings CLEAN；commit 4108f72 推送 0/0。
+- 新坑：剥壳 deindent 时嵌套字面量两行丢失（Some(UserInfo 与 }), ）——剥壳后与原版 diff 核对行数；
+  母 use 群删除遇多行块残留——短文件整写最稳（第三次验证）。
