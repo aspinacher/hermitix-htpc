@@ -1376,3 +1376,18 @@ monorepo 最大未审实体服务端（354 java=256 主源+98 测试；Maven 多
 - 判据：143 测试/clippy 0/fmt 0/workspace 1058 全过；commit 75f52bd 已推送。
 - vision 拆分总账（原 2497 单文件）：母 316 + types 544 + page 1112 + render 275 + smoke 235 + widgets 65。
 NaN
+
+## 输入合成 Ctrl 锁死自查（2026-12-07，响应跨会话紧急自查通知）
+
+- 结论：**已自查无此问题**（本仓零合成输入代码）。
+- 证据链（全工作区 grep，排除 node_modules/target/备份/.git）：
+  ① SendInput/keybd_event/SendKeys/XTest/mouse_event/SetKeyboardState/MapVirtualKey 等合成 API：
+     **唯一命中**是 media_key.rs:124 注释「LLKHF_INJECTED（SendInput 注入）忽略——本应用不注入键，防自激回环」
+     （该注释本身即声明不注入）。
+  ② GTK 键盘交互：仅 2 处 connect_key_pressed（reader.rs:1075 阅读器翻页、shell.rs:490 Escape），
+     均为**消费真实硬件事件**的 KeyEvent 控制器，非合成。
+  ③ Ctrl 引用全仓 5 处：app.rs set_accels_for_action 声明式 accelerator（Ctrl+Q/Ctrl+comma/Ctrl+L）+注释，
+     零合成。
+- 第四条实测验收：本仓无输入类自测（零合成代码）→ 无可跑项；等价判据=编译期无合成符号+运行期无注入路径，
+  若外部会话（twin/muse）复现卡键，本仓不可能是污染源。
+- 沉淀：keyup 配对根治模式已写候选（scope=global, high）——修法优先级=替代合成/finally 释放/前后全释放/liveness 探针。
