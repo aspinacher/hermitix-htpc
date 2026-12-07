@@ -1417,3 +1417,12 @@ NaN
 - 三键同卡特征指向（供 twin/模型助手排查方向）：一段持有 Ctrl+Shift+Alt 组合的合成序列被打断
   （harness timeout/panic/外部中断没收尾）——最可能是 twin 的 input 链路或 wincu/mcp 合成。
 - 自救脚本已在模型助手侧备好（relctrl2.ps1）；本仓不需要修法（零合成代码）。
+
+## 规则 22 拆分（2026-12-07 深夜）：reader.rs 2794 降到 571，七子模块全部达标
+
+- reader/types.rs 749/build 237/wire 197/page 376/render 265/smoke 257/widgets 333；母文件留指针+单测 571。
+- 判据：143 测试/clippy 0/fmt 0/workspace 1058 全过；commit 837d9a9 已推送，0/0。
+- 拆错链：硬行号切块把 impl { 复制进子块→unclosed，改用按方法括号深度定位重切；
+  ReaderPage/TtsView 字段与方法 pub(crate) 全套；母文件 imports 删过头致 unresolved→子模块全套 imports + allow(unused_imports)；
+  smoke 钩子 dead_code→impl 级 allow。
+- hermitix-ui 超限文件从 6 降到 4（app 1537/music 1417/media 1341/login 1040；shell 868 临界观察）。
