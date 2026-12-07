@@ -1641,3 +1641,9 @@ NaN
 - tag_guard 补拦 ;; 与 |（服务端 requireSafeTagName 口径）——用户输入 a;;b/a|b 时本地预检即拒，
   省一次服务端往返；单测补反例 4；143 测试全过、fmt 0、clippy 0。
 - 发现方式：客户端/服务端分隔符口径走查（Q1 闭环后口径对齐检查）。commit 68f5685 推送 0/0。
+
+## 客户端预检口径走查第二批（2026-12-08 凌晨三十一）：login/music 两域判达标
+
+- login/注册：validate_registration 已与服务端完全对齐（用户名 [a-z0-9_-]{2,64}+密码 6-128），无缺口；
+- music：当前界面无 playlist 创建/重命名交互面（服务端 create/rename 端点无客户端入口），无对齐问题；
+- fmt --check 0 diff。走查滚动两批累计：vision（tag_guard 补拦）+ login（达标）+ music（无交互面）。
