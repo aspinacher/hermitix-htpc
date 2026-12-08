@@ -41,7 +41,7 @@ pub use play::{
 };
 pub use session::{
     build_mpv_args, parse_av, parse_expires_at_epoch, parse_hms, play_media, resume_start_secs,
-    watch_play_link, MpvLaunch, MpvSession, RenewOutcome,
+    speed_levels, watch_play_link, MpvLaunch, MpvSession, RenewOutcome, SkipOutcome,
 };
 
 #[path = "player/tests.rs"]

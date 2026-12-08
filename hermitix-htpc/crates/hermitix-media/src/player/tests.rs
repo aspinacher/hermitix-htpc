@@ -435,6 +435,25 @@ fn loadfile_replace_command_shape() {
     assert_eq!(cmd["command"][2], "replace", "replace 标志=播放不中断换链");
 }
 
+/// FM-MED-28 倍速档位集合（唯一真相）：覆盖 F4 区间端点 0.5/2.0 + 常用档；
+/// 且每档位都过域层合法性判据（validate_speed），禁出现越界档。
+#[test]
+fn speed_levels_cover_range_and_pass_validation() {
+    let levels = super::session::speed_levels();
+    assert!(
+        levels.contains(&0.5) && levels.contains(&2.0),
+        "档位集合须覆盖 F4 区间端点 0.5~2.0"
+    );
+    for level in levels {
+        assert!(
+            super::session::validate_speed(*level).is_ok(),
+            "档位 {level} 须过域层合法性判据"
+        );
+    }
+    // 1.0 为默认档（原型 P8 显示 1.0×）。
+    assert!(levels.contains(&1.0), "默认档 1.0 须在集合内");
+}
+
 /// MED-28 响应正例补充：error=success 带附加字段（request_id 等）仍判 Success。
 #[test]
 fn parse_ipc_response_success_with_extra_fields() {

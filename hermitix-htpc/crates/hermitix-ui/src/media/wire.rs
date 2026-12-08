@@ -66,6 +66,26 @@ impl MediaPage {
         self.stop_playback_button.connect_clicked(move |_| {
             for_stop.request(MediaRequest::StopPlayback);
         });
+        // —— ③步 播放控制条接线 ——
+        // 倍速：点击=请求「推进到下一档」（档位集合唯一真相在域层 speed_levels；
+        // UI **不持档位表**——hermitix-ui 零依赖域 crate 纪律，故只发意图不带值）。
+        let for_speed = self.clone();
+        self.speed_button.connect_clicked(move |_| {
+            for_speed.request(MediaRequest::NextSpeed);
+        });
+        // 音轨：点击=推进到下一轨（真实轨列表需 mpv property 探测，属后续批；
+        // 本步只给「下一轨」简式，索引合法性由域层 validate_track_index 判）。
+        let for_track = self.clone();
+        self.audio_track_button.connect_clicked(move |_| {
+            let next = for_track.audio_track_index.get() + 1;
+            for_track.audio_track_index.set(next);
+            for_track.request(MediaRequest::SetAudioTrack { aid: next });
+        });
+        // 跳过片头：有标记=seek 到 intro；无标记=app 侧显式失败（禁假跳过）。
+        let for_skip = self.clone();
+        self.skip_intro_button.connect_clicked(move |_| {
+            for_skip.request(MediaRequest::SkipIntro);
+        });
         let for_new_confirm = self.clone();
         self.new_confirm_button.connect_clicked(move |_| {
             for_new_confirm.submit_new();

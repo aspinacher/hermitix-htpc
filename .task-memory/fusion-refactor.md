@@ -2667,3 +2667,47 @@ NaN
   ② **「机制归域层、策略归上层」**（域层给单次动作，上层给定时与开关）——避开 `&mut` 跨 await 借用，
   又不让业务语义上浮；③ **跨线程组件的停止语义要含「等它真的退出」**（abort ≠ 已停，须 abort+await join）；
   ④ **纯函数判据下沉到域层**（app/UI 共用同一阈值）；⑤ **追加型族告警线在追加当轮就查**（当轮拆册）。
+
+## 播放链路③步落地（2026-12-09 04:00，goal-21b39e1c 第 3 轮）
+
+- **③步落地：播放控制条（速度/音轨/跳过片头）+ auto_skip 自动跳过**（T7b §十七 装配序第③步）。
+  - 域层 hermitix-media/player/session.rs：`speed_levels()`（倍速档位唯一真相
+    0.5/0.75/1.0/1.25/1.5/2.0）；`SkipOutcome`（None/Skipped/OutroHint）；
+    `MpvSession::auto_skip(&mark, already_handled)`（判据复用 db::marks::auto_skip_target；
+    片头→seek_to；片尾→**仅提示不强跳**）；+1 单测。
+  - app 层：新请求族 NextSpeed/SetAudioTrack/SkipIntro + 事件 PlaybackControl；
+    **auto_skip 1s 独立轮询任务**（位置→本地 get_mark→auto_skip_target→命中则 seek + 幂等标记；
+    会话空→退出不自退）；+3 单测。
+  - UI 层 hermitix-ui/media：播放控制行（三钮 + 状态 Label，文案沿用原型 P8 语义）；
+    `playback_control_text` 纯函数；+2 单测。
+- **四次范围/架构裁决（附仓内实证）**：
+  ① **「章节」落为跳过点跳转**：服务端 chapters 端点缺失（原型 P7 自注 index.html:1318），
+     本地 marks 只存 intro/outro 两个跳过点、**不是章节列表** → 禁臆造章节列表（无数据源=假功能），Q-P7。
+  ② **倍速档位集合**：F4 只给区间 0.5~2.0x、未给档位集合 → 取 0.5/0.75/1.0/1.25/1.5/2.0，
+     落**域层纯函数**（UI 与 app 共用，禁两处各写一份阈值）。
+  ③ **只做音轨（aid）不做字幕轨（sid）**：字幕轨切换属 MED-13，与 FM-MED-14「音轨/声道」
+     验收不同项 → 不在本步扩范围，Q-P8。
+  ④ **auto_skip 用 1s 独立轮询**：MED-25「有标记 seek ≤1s」（R4b:55），60s 看门狗粒度
+     **不满足判据** → 判据先反推机制粒度。
+- **实施期自查修正两处（重要）**：
+  ① **UI 不得持域层档位表**：初稿让 UI 直接调 `hermitix_media::player::speed_levels()`——
+     hermitix-ui **不得依赖 hermitix-media**（R2/R3 白名单 + UI 零持有执行器纪律）→ 改 UI 只发
+     `NextSpeed`（意图），app 层按域层唯一真相解析实际倍速。
+  ② **幂等口径不得两处并行**：auto_skip 初稿 app 层用 `skip_handled` 集合判重、又向域层传
+     `already_handled=false`（=两处幂等机制，同一概念两处存储）→ 改为 `skip_handled` 结果
+     **经域层 `already_handled` 参数传入**，域层判据成为唯一入口。
+- **模块拆分（rule-22 合规）**：③步追加致 `app/src/media.rs` **823 行越 800 硬上限** → 按主题拆为
+  `app/src/media.rs`（615 行：上下文/执行器/编排/库管理）+ `app/src/media/playback.rs`（326 行：
+  播放会话与控制），reader 域同范式；子模块函数以 `pub(super)` 暴露，仅测试用的常量在测试内走
+  `playback::CONST` 全路径（顶层导出会触发 unused import → clippy 红）。
+- **终态快照**：workspace **1083 passed / 0 failed**（基线 1077 → +6）✅ / fmt ✅ / clippy -D warnings ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs **PASS 285 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 仍 3 件（无新增）。
+- **待办有主**：Q-P1 真机（本机**无 mpv** → ①②③三步的 mpv 侧判据均未销）/ **Q-P7 章节=跳过点
+  跳转（服务端 chapters 端点缺失）** / **Q-P8 音轨为递增简式 + 字幕轨留后续（MED-13）** /
+  Q-P5 续播口径 / Q-P6 watch_play_link 待清理 / N3 mockito 契约回归未补 / 续播进度上报未接
+  （域层 record_playback 已就绪，需 30s/暂停/退出节流口径）/ P7 详情页未建；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **蓝图范围也要核可实现性**（无数据源的功能禁造）；② **验收量化口径要落到定时粒度**
+  （判据先反推机制粒度）；③ **档位/阈值类集合下沉域层纯函数**；④ **UI 发意图、app 解析值**
+  （保住 UI→域零依赖）；⑤ **文件余量前置检查**（追加前先看行数，≤800 硬上限）。

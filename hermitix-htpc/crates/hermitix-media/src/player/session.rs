@@ -299,6 +299,35 @@ impl MpvSession {
         Ok(())
     }
 
+    /// auto_skip（③步 · FM-MED-25）：按当前位置 + 本地 marks 判据决定是否跳过片头。
+    ///
+    /// 判据复用 `db::marks::auto_skip_target`（唯一真相，禁复刻阈值）：
+    /// - 位置未知（mpv 未打出 AV: 进度行）→ `SkipOutcome::None`（不动作，禁臆造位置）；
+    /// - 命中片头（position < intro）→ `seek_to(intro)` → `Skipped{secs}`；
+    /// - 命中片尾（position ≥ outro）→ **仅提示不强跳** → `OutroHint{secs}`；
+    /// - `already_handled=true` → `None`（幂等防重由上层持有，marks.rs 注释明写）。
+    ///
+    /// 失败语义：seek 写 stdin 失败 → `Err`（**禁静默**：跳不过要让上层知道）。
+    pub async fn auto_skip(
+        &mut self,
+        mark: &crate::db::marks::MediaMark,
+        already_handled: bool,
+    ) -> Result<SkipOutcome, String> {
+        let Some((position, _duration)) = self.position() else {
+            return Ok(SkipOutcome::None);
+        };
+        match crate::db::marks::auto_skip_target(position as i64, mark, already_handled) {
+            Some(crate::db::marks::SkipAction::SeekTo(secs)) => {
+                self.seek_to(secs as f64).await?;
+                Ok(SkipOutcome::Skipped { secs })
+            }
+            Some(crate::db::marks::SkipAction::ShowOutroHint) => Ok(SkipOutcome::OutroHint {
+                secs: mark.outro_secs.unwrap_or_default(),
+            }),
+            None => Ok(SkipOutcome::None),
+        }
+    }
+
     /// 到期重取 + 换链（看门狗的**单次动作**语义，2026-12-09 ②步）。
     ///
     /// 判据唯一：`link_needs_renew`（到期前 5 分钟，downloads.rs:27-31），不复刻。
@@ -416,6 +445,23 @@ pub(crate) fn mpv_command_json(name: &str, args: &[&str]) -> serde_json::Value {
     }
     serde_json::json!({ "command": cmd })
 }
+/// 倍速档位集合（唯一真相；F4 规定区间 0.5~2.0x，未给档位集合）。
+/// 档位取区间端点 + 常用档（1.25/1.5），域层 `validate_speed` 仍是唯一合法性判据。
+pub fn speed_levels() -> &'static [f64] {
+    &[0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+}
+
+/// auto_skip 结果（③步：播放位置 → 跳过动作的终态）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum SkipOutcome {
+    /// 无标记 / 未命中 / 无位置 → 不动作。
+    None,
+    /// 已跳到片头出点（秒）。
+    Skipped { secs: i64 },
+    /// 进入片尾区间 → **仅提示不强跳**（域层 MED-25 语义：outro=提示不强跳）。
+    OutroHint { secs: i64 },
+}
+
 /// 续期结果（renew_if_needed 的终态；上层据此决定是否需要介入）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum RenewOutcome {

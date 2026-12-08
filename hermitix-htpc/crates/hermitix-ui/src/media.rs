@@ -217,6 +217,28 @@ mod tests {
         assert_eq!(new_category_hint(None), "新建顶级分类");
     }
 
+    /// ③步：播放控制条文案三态（倍速沿用原型 P8 的 `1.0×` 形态；
+    /// 音轨显示索引；跳过片头固定文案）。
+    #[test]
+    fn playback_control_text_covers_three_kinds() {
+        assert_eq!(playback_control_text("倍速", Some("1.5")), "倍速 1.5×");
+        assert_eq!(playback_control_text("音轨", Some("#2")), "音轨 #2");
+        assert_eq!(playback_control_text("跳过片头", None), "已跳过片头");
+        // 未知类型回落原文（禁空文案）。
+        assert_eq!(playback_control_text("其他", None), "其他");
+    }
+
+    /// ③步：新增三请求族有人读名（失败反馈 label 源）。
+    #[test]
+    fn request_label_covers_step3_requests() {
+        assert_eq!(request_label(&MediaRequest::NextSpeed), "设置倍速");
+        assert_eq!(
+            request_label(&MediaRequest::SetAudioTrack { aid: 2 }),
+            "切换音轨"
+        );
+        assert_eq!(request_label(&MediaRequest::SkipIntro), "跳过片头");
+    }
+
     /// M7-播放入口批①：播放目标校验（正例=非空 id 通过；反例=空白 id 拦截，
     /// 禁发必失败请求，同 validate_category_name 纪律）。
     #[test]

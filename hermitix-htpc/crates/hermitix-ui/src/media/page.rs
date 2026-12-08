@@ -319,6 +319,10 @@ impl MediaPage {
                     media_id.as_deref(),
                 ));
             }
+            MediaEvent::PlaybackControl { label, message } => {
+                self.control_hint
+                    .set_text(&playback_control_text(&label, Some(&message)));
+            }
             MediaEvent::Failed { request, message } => {
                 self.hint.set_text(&failure_feedback(&request, &message));
             }

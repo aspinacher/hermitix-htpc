@@ -99,6 +99,14 @@ pub enum MediaRequest {
     Play { media_id: String },
     /// 停止播放（清会话；app 组装层走 mpv stdin quit 优雅退出）。
     StopPlayback,
+    /// 推进倍速到下一档（FM-MED-28：0.5~2.0x；档位集合唯一真相在域层
+    /// `player::speed_levels`，**UI 不持档位表**——UI 零依赖域 crate 的纪律）。
+    /// app 层按域层档位表解析实际倍速并下发；越界由域层 validate_speed 拒绝。
+    NextSpeed,
+    /// 切换音轨（FM-MED-14：轨索引非负；越界由域层 validate_track_index 拒绝）。
+    SetAudioTrack { aid: i64 },
+    /// 手动跳过片头（FM-MED-25 有标记 seek；无标记=显式失败，禁假跳过）。
+    SkipIntro,
 }
 
 /// 媒体事件（app 侧回合 GTK 主循环的终态；每请求恰好一个终态事件，
@@ -132,6 +140,8 @@ pub enum MediaEvent {
         playing: bool,
         media_id: Option<String>,
     },
+    /// 播放控制反馈（③步：倍速/音轨/跳过片头的执行结果出口）。
+    PlaybackControl { label: String, message: String },
     /// 失败（request_label 供反馈行人读化）。
     Failed { request: String, message: String },
 }
@@ -183,6 +193,9 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::DeleteItems { .. } => "批量删除".to_string(),
         MediaRequest::Play { .. } => "播放".to_string(),
         MediaRequest::StopPlayback => "停止".to_string(),
+        MediaRequest::NextSpeed => "设置倍速".to_string(),
+        MediaRequest::SetAudioTrack { .. } => "切换音轨".to_string(),
+        MediaRequest::SkipIntro => "跳过片头".to_string(),
     }
 }
 
@@ -222,6 +235,17 @@ pub fn validate_play_target(media_id: &str) -> Option<String> {
         return Some("播放目标为空（条目数据异常）".to_string());
     }
     None
+}
+
+/// 播放控制条文案（纯函数）：倍速/音轨/跳过三态。
+/// 倍速文案沿用原型 P8 的 `1.0×` 形态（index.html:1409）。
+pub fn playback_control_text(kind: &str, value: Option<&str>) -> String {
+    match (kind, value) {
+        ("倍速", Some(speed)) => format!("倍速 {speed}×"),
+        ("音轨", Some(track)) => format!("音轨 {track}"),
+        ("跳过片头", _) => "已跳过片头".to_string(),
+        _ => kind.to_string(),
+    }
 }
 
 /// 播放态人读文案（纯函数）：播放中/已停止两态。
@@ -296,6 +320,17 @@ pub struct MediaPage {
     pub(crate) search_button: Button,
     /// 停止播放按钮（M7-播放入口批①：清会话；mpv 不可用时由 app 侧显式失败）。
     pub(crate) stop_playback_button: Button,
+    // —— 播放控制条（③步：倍速/音轨/跳过片头）——
+    /// 倍速按钮（点击=切到下一档位；档位集合唯一真相在域层 speed_levels）。
+    pub(crate) speed_button: Button,
+    /// 音轨按钮（点击=切到下一轨；真实轨列表需 mpv property 探测，属后续）。
+    pub(crate) audio_track_button: Button,
+    /// 跳过片头按钮（FM-MED-25 有标记 seek；无标记=显式失败）。
+    pub(crate) skip_intro_button: Button,
+    /// 控制条状态行（当前倍速 / 跳过状态）。
+    pub(crate) control_hint: Label,
+    /// 当前音轨索引（点击音轨钮=推进到下一轨；起始 0；UI 侧计数，值由 app 层下发）。
+    pub(crate) audio_track_index: Rc<Cell<i64>>,
     // —— 批量条 ——
     pub(crate) selected_label: Label,
     /// 勾选 id 集合（渲染时 set_active 的 suppress 防递归改集合）。

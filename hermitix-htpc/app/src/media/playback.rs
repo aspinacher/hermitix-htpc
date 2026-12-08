@@ -1,0 +1,329 @@
+//! 媒体播放会话与控制（rule-22 按主题拆分；app/src/media.rs 母册留指针）。
+//!
+//! 内容：播放入口/停止、倍速/音轨/跳过片头控制、presign 到期看门狗、auto_skip 轮询。
+//! 会话归属与判据口径见 docs/方案文档/系统架构/媒体播放链路接线方案-2026-12-09*.md。
+
+use super::*;
+
+/// 播放入口（M7-播放入口批①）：调域层 play_media 拉起 mpv 外挂进程。
+///
+/// 纪律（与音乐域 M6-e 同范式，app/src/music.rs:541-574）：
+/// - 执行器在 app 组装层，UI 只发意图（UI 零持有执行器）；
+/// - **单会话**：新播放先优雅退出旧会话（禁双 mpv 争音频/画面，镜像音乐域口径）；
+/// - mpv 不可用 → 域层显式失败「未找到 mpv 可执行…」，**禁假播放**；
+/// - 服务端 404/401 等 → 走 MediaError::user_message() 显式反馈，禁静默。
+///
+/// 会话归属：**句柄归 app 组装层**（MpvSession 含 tokio Child/JoinHandle，
+/// 非 Sync 且 stop() 需 await → 禁放 GTK 主线程；另见
+/// docs/方案文档/系统架构/媒体播放链路接线方案-2026-12-09.md §五）。
+/// 边界：本步保证「请求 → mpv 拉起 → 会话在册 → 可显式停止」；
+/// watch_play_link 看门狗 + 控制条/auto_skip 属 T7b §十七 ②③ 步，本步不预造。
+pub(super) async fn play_media_item(
+    shared: &Arc<BridgeShared>,
+    client: &MediaClient,
+    media_id: &str,
+    label: &str,
+    server_url: &str,
+) -> Vec<MediaEvent> {
+    // 标题源=本地基线条目标题（OSD 显示片名，player/session.rs:31）；查不到则 None。
+    let title = {
+        let baseline = shared.baseline.lock().unwrap();
+        baseline
+            .iter()
+            .find(|item| item.id == media_id)
+            .map(|item| item.display_title())
+    };
+    // 续播起点（FM-MED-04）：本地 media_items.last_position + duration → 起播秒。
+    // 判据在域层纯函数 resume_start_secs（无进度/已看透→从头播）；
+    // 服务端真相不可得（无单条目续播查询端点）→ 本地冗余列，登记 Q-P5。
+    let start_secs = match ensure_pool(shared).await {
+        Ok(pool) => match db::items::get_item(&pool, media_id).await {
+            Ok(Some(row)) => {
+                hermitix_media::player::resume_start_secs(row.last_position, row.duration)
+            }
+            Ok(None) => None,
+            Err(error) => {
+                let _ = error;
+                None
+            }
+        },
+        Err(_) => None,
+    };
+    let launch = hermitix_media::player::MpvLaunch {
+        title,
+        start_secs,
+        ..Default::default()
+    };
+    // 画质/字幕/音轨本步不指定（缺省字段不发送，play.rs:38-47）。
+    let opts = hermitix_media::player::PlayOptionsBody::default();
+    // 令牌取会话快照（proxy_url 拼 ?token= 的唯一来源，play.rs:102-116）；
+    // 缺失/空白 → None → 回落 presign 直链（禁拼 token，choose_play_url 判据）。
+    let access_token = client.tokens().snapshot().await.access;
+    // 单会话纪律：新播放先优雅退出旧会话（禁双 mpv 并存）。
+    stop_session(shared).await;
+    match hermitix_media::player::play_media(client, media_id, &launch, &opts, None, access_token)
+        .await
+    {
+        Ok(session) => {
+            *shared.mpv_session.lock().unwrap() = Some(session);
+            *shared.playing_media_id.lock().unwrap() = Some(media_id.to_string());
+            // 看门狗（②步）：定时检查 presign 到期 → 重取新链 → mpv loadfile replace 换链。
+            spawn_renew_watchdog(shared, server_url.to_string());
+            // auto_skip 轮询（③步）：1s tick 保证 FM-MED-25「有标记 seek ≤1s」。
+            spawn_skip_poller(shared);
+            vec![MediaEvent::PlaybackState {
+                playing: true,
+                media_id: Some(media_id.to_string()),
+            }]
+        }
+        Err(error) => vec![failed(label, &error.user_message())],
+    }
+}
+
+/// 停止播放（显式清会话；域层 stop() 走 stdin quit 优雅退出，禁爆音，
+/// 见 player/session.rs:255-331）。无会话 → 显式失败（禁静默成功）。
+pub(super) async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<MediaEvent> {
+    // 先停看门狗与 auto_skip 轮询（禁其在会话清空后再 tick；await join 防竞态）。
+    stop_watchdog(shared).await;
+    stop_skip_poller(shared).await;
+    shared.skip_handled.lock().unwrap().clear();
+    *shared.current_speed.lock().unwrap() = 1.0;
+    let previous = shared.playing_media_id.lock().unwrap().clone();
+    let taken = shared.mpv_session.lock().unwrap().take();
+    match taken {
+        Some(mut session) => {
+            session.stop().await;
+            *shared.playing_media_id.lock().unwrap() = None;
+            vec![MediaEvent::PlaybackState {
+                playing: false,
+                media_id: previous,
+            }]
+        }
+        None => vec![failed(label, "无播放会话（请先播放）")],
+    }
+}
+
+/// 取出会话并优雅停止（单会话纪律复用；无会话=静默 no-op）。
+pub(super) async fn stop_session(shared: &BridgeShared) {
+    stop_watchdog(shared).await;
+    stop_skip_poller(shared).await;
+    shared.skip_handled.lock().unwrap().clear();
+    *shared.current_speed.lock().unwrap() = 1.0;
+    let taken = shared.mpv_session.lock().unwrap().take();
+    if let Some(mut session) = taken {
+        session.stop().await;
+    }
+    *shared.playing_media_id.lock().unwrap() = None;
+}
+
+/// 推进倍速到下一档（FM-MED-28）：档位集合唯一真相=域层 `player::speed_levels`
+/// （UI 零依赖域 crate，故由 app 层解析实际倍速）。越界由域层 validate_speed 拒绝。
+/// 无会话 → 显式失败（禁静默）。
+pub(super) async fn next_speed(shared: &BridgeShared, label: &str) -> Vec<MediaEvent> {
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(mut session) = taken else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let levels = hermitix_media::player::speed_levels();
+    let current = shared.current_speed.lock().unwrap().to_owned();
+    let next = levels
+        .iter()
+        .copied()
+        .find(|level| *level > current + f64::EPSILON)
+        .unwrap_or_else(|| levels[0]);
+    let outcome = session.set_speed(next).await;
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    match outcome {
+        Ok(()) => {
+            *shared.current_speed.lock().unwrap() = next;
+            vec![MediaEvent::PlaybackControl {
+                label: "倍速".to_string(),
+                message: format!("{next}"),
+            }]
+        }
+        Err(message) => vec![failed(label, &message)],
+    }
+}
+
+/// 切换音轨（FM-MED-14）：轨索引非负由域层 validate_track_index 判；
+/// 无会话 → 显式失败（禁静默）。
+pub(super) async fn set_audio_track(
+    shared: &BridgeShared,
+    label: &str,
+    aid: i64,
+) -> Vec<MediaEvent> {
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(mut session) = taken else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let outcome = session.set_tracks(Some(aid), None).await;
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    match outcome {
+        Ok(()) => vec![MediaEvent::PlaybackControl {
+            label: "音轨".to_string(),
+            message: format!("#{aid}"),
+        }],
+        Err(message) => vec![failed(label, &message)],
+    }
+}
+
+/// 手动跳过片头（FM-MED-25 有标记 seek；无标记 → 显式失败，禁假跳过）。
+pub(super) async fn skip_intro(shared: &BridgeShared, label: &str) -> Vec<MediaEvent> {
+    let Some(media_id) = shared.playing_media_id.lock().unwrap().clone() else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let Ok(pool) = ensure_pool(shared).await else {
+        return vec![failed(label, "media.db 初始化失败")];
+    };
+    let mark = match db::marks::get_mark(&pool, &media_id).await {
+        Ok(Some(mark)) => mark,
+        Ok(None) => return vec![failed(label, "该条目无跳过点标记（无法跳过）")],
+        Err(error) => return vec![failed(label, &error.to_string())],
+    };
+    let Some(intro) = mark.intro_secs.filter(|secs| *secs > 0) else {
+        return vec![failed(label, "该条目无片头标记（无法跳过）")];
+    };
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(mut session) = taken else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let outcome = session.seek_to(intro as f64).await;
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    match outcome {
+        Ok(()) => {
+            shared.skip_handled.lock().unwrap().insert(media_id);
+            vec![MediaEvent::PlaybackControl {
+                label: "跳过片头".to_string(),
+                message: String::new(),
+            }]
+        }
+        Err(message) => vec![failed(label, &message)],
+    }
+}
+
+/// auto_skip 轮询间隔（秒）：FM-MED-25 要求「有标记 seek ≤1s」→ 1s tick，
+/// 保证进入片头区间后最迟 1s 内触发跳过（60s 看门狗粒度不满足该判据）。
+pub(super) const SKIP_POLL_INTERVAL_SECS: u64 = 1;
+
+/// auto_skip 轮询任务（③步 · FM-MED-25）：每 1s 取位置 → 读本地 marks →
+/// `auto_skip_target` 判据 → 命中片头则 `seek_to(intro)` 并记幂等标记。
+///
+/// 纪律：会话为空 → 退出（不自退）；`skip_handled` 保证同一 media_id **只跳一次**；
+/// seek 失败保留会话（播放可续）但**不记已处理**（下次 tick 可重试）。
+pub(super) fn spawn_skip_poller(shared: &Arc<BridgeShared>) {
+    let owned = Arc::clone(shared);
+    let handle = owned.handle.clone();
+    let task = handle.spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(SKIP_POLL_INTERVAL_SECS)).await;
+            let Some(media_id) = owned.playing_media_id.lock().unwrap().clone() else {
+                return;
+            };
+            // 幂等防重：该条目本会话已跳过片头 → 不再动作（marks.rs 注释口径：
+            // 幂等状态由上层持有，经域层 already_handled 参数传入）。
+            if owned.skip_handled.lock().unwrap().contains(&media_id) {
+                continue;
+            }
+            let Ok(pool) = ensure_pool(&owned).await else {
+                continue;
+            };
+            let Ok(Some(mark)) = db::marks::get_mark(&pool, &media_id).await else {
+                continue;
+            };
+            let taken = owned.mpv_session.lock().unwrap().take();
+            let Some(mut session) = taken else {
+                return;
+            };
+            // 幂等防重**经域层参数传入**（already_handled），不另设并行判据——
+            // 避免「同一概念两处存储」口径分叉（marks.rs 注释：幂等由上层持有）。
+            let already = owned.skip_handled.lock().unwrap().contains(&media_id);
+            let outcome = session.auto_skip(&mark, already).await;
+            *owned.mpv_session.lock().unwrap() = Some(session);
+            if let Ok(hermitix_media::player::SkipOutcome::Skipped { .. }) = outcome {
+                owned.skip_handled.lock().unwrap().insert(media_id);
+            }
+        }
+    });
+    *shared.skip_task.lock().unwrap() = Some(task);
+}
+
+/// 终止 auto_skip 轮询任务（停止/替换播放时调用；禁双轮询并存）。
+pub(super) async fn stop_skip_poller(shared: &BridgeShared) {
+    let task = shared.skip_task.lock().unwrap().take();
+    if let Some(task) = task {
+        task.abort();
+        let _ = task.await;
+    }
+}
+
+/// 看门狗检查间隔（秒）：到期前 5 分钟判定（link_needs_renew），60s 一次足够及时。
+pub(super) const RENEW_WATCHDOG_INTERVAL_SECS: u64 = 60;
+
+/// 启动 presign 到期看门狗（②步）：定时 tick → 会话存在则 `renew_if_needed(replace=true)`
+/// （到期重取 play + mpv `loadfile … replace` 真换链，播放不中断）。
+///
+/// 纪律：
+/// - **不自退**：会话被停止/替换后 tick 时发现会话为空即退出循环（禁孤儿任务）；
+/// - 换链失败只记录（**presign URL 禁入日志**），不打断播放（mpv 仍持旧链可续到自然结束）；
+/// - 看门狗任务句柄入 BridgeShared，停止/替换时 abort（禁双看门狗并存）。
+pub(super) fn spawn_renew_watchdog(shared: &Arc<BridgeShared>, server_url: String) {
+    let owned = Arc::clone(shared);
+    let handle = owned.handle.clone();
+    let task = handle.spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(RENEW_WATCHDOG_INTERVAL_SECS)).await;
+            // 会话为空=已停止/被替换 → 退出（不自退禁令）。
+            let taken = owned.mpv_session.lock().unwrap().take();
+            let Some(mut session) = taken else {
+                return;
+            };
+            // 客户端按 tick 现构（MediaClient 非 Clone）：与主请求同口径——
+            // 服务端地址取启动时快照，令牌取会话槽当前快照（401 单飞刷新同源）。
+            let tokens = {
+                let guard = owned.session.lock().await;
+                guard.as_ref().map(|adapter| adapter.tokens())
+            };
+            let Some(tokens) = tokens else {
+                // 未登录（会话已清）→ 无从重取，放回会话并退出看门狗。
+                *owned.mpv_session.lock().unwrap() = Some(session);
+                return;
+            };
+            let client = match MediaClient::connect_with_tokens(&server_url, tokens).await {
+                Ok(client) => client,
+                Err(_) => {
+                    *owned.mpv_session.lock().unwrap() = Some(session);
+                    continue;
+                }
+            };
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            match session.renew_if_needed(&client, now, true).await {
+                Ok(hermitix_media::player::RenewOutcome::NotDue) => {}
+                Ok(_) => {}
+                Err(_) => {
+                    // 换链失败：保留会话（播放可续到自然结束），禁把 URL 写入日志。
+                }
+            }
+            *owned.mpv_session.lock().unwrap() = Some(session);
+        }
+    });
+    *shared.renew_task.lock().unwrap() = Some(task);
+}
+
+/// 终止看门狗任务（停止/替换播放时调用；禁双看门狗并存）。
+///
+/// 竞态说明：看门狗 tick 期间会把会话短暂「借出」到局部变量（`&mut MpvSession` 需跨
+/// await 持有借用，std MutexGuard 禁跨 await 持锁 → 只能取出再放回）。此时用户点
+/// 「停止」会看到会话槽为空。**处置**：停止路径先 abort 看门狗任务（使其不再持会话），
+/// 再取会话；若 abort 发生在 tick 的 await 之后、放回之前，会话仍会回到槽里——
+/// 故停止路径改为**循环取一次**（abort 后 tick 不会再取新的），并在取到后再停。
+pub(super) async fn stop_watchdog(shared: &BridgeShared) {
+    let task = shared.renew_task.lock().unwrap().take();
+    if let Some(task) = task {
+        task.abort();
+        // abort 后 join 等待任务真正退出（避免任务在放回会话途中被丢弃 → 会话丢失）。
+        let _ = task.await;
+    }
+}
