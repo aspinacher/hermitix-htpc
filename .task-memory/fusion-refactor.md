@@ -2092,3 +2092,12 @@ NaN
 - shell.rs 917 行（build 本体持续收窄：骨架 shell 构造/域页构建/回填/收尾主线+四装配器）。
 - 判据：ui 143 passed 0 failed；fmt 0；clippy CLEAN；1268 提交推送 0/0。
 - 下一轮：headerbar 装配器内 search/会话段可再分 + action 群（导航/偏好/登录）装配器——逐段推进至全装配器化。
+
+## BuilderCtx 后第三波装配器（2026-12-08 凌晨九十五）
+
+- build_navigate_action 抽出（导航 action 段 33 行；签名 fn(&UiShell, on_save_domain: SaveDomainFn)
+  -> SimpleAction）——on_save_domain 为 build 局部（域页回调产物）经参数传入；add_action 收口留 build
+  （装配器只建不挂——「收口动作留调用侧」要点，c509488）。
+- shell.rs 923 行（build 主线持续收窄）；判据：ui 143/0；clippy CLEAN；1270 提交推送 0/0。
+- 修错链：add_action(&navigate) 留装配器内致 build 内变量未用——收口动作留调用侧。
+- 下一轮：headerbar 装配器内三 action（login/preferences/reader）抽 build_session_actions。
