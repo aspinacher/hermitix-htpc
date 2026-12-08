@@ -2101,3 +2101,11 @@ NaN
 - shell.rs 923 行（build 主线持续收窄）；判据：ui 143/0；clippy CLEAN；1270 提交推送 0/0。
 - 修错链：add_action(&navigate) 留装配器内致 build 内变量未用——收口动作留调用侧。
 - 下一轮：headerbar 装配器内三 action（login/preferences/reader）抽 build_session_actions。
+
+## BuilderCtx 后第四波装配器（2026-12-08 凌晨九十七）
+
+- build_session_actions 抽出（login/preferences/reader 三 action 45 行语义整体）从 build_headerbar
+  装配器内独立——header 返回值不再被 action 污染（9c6eb60）。
+- shell.rs 927 行（build_headerbar 回归纯 HeaderBar 组装职责）；判据：ui 143/0；clippy CLEAN
+  （**一次过零修错**——装配器模式成熟度实证）；1272 提交推送 0/0。
+- 累计五装配器：nav_rail_and_content/navigate/headerbar/session_actions/log_action。
