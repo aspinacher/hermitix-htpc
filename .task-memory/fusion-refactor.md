@@ -2109,3 +2109,12 @@ NaN
 - shell.rs 927 行（build_headerbar 回归纯 HeaderBar 组装职责）；判据：ui 143/0；clippy CLEAN
   （**一次过零修错**——装配器模式成熟度实证）；1272 提交推送 0/0。
 - 累计五装配器：nav_rail_and_content/navigate/headerbar/session_actions/log_action。
+
+## BuilderCtx 后第五波装配器（2026-12-08 凌晨九十九）
+
+- build_server_wrappers 抽出（server_save/server_probe 回调群 37 行，读 server 注入回调+shell 反馈句柄，
+  返回组装好的 ServerSettingsContext）（328bbd6）。
+- shell.rs 935 行（build 主线清晰但总行数涨——装配器签名+组装块开销累积）；
+  判据：ui 143/0；clippy CLEAN；1274 提交推送 0/0。
+- 修错链：python 切分 seg 漏 server_context 组装块（装配器末尾孤引用）——切分后核对「装配器返回值依赖」。
+- 下一轮：装配器族移 shell/ 子目录（纯搬移零风险）解总行数超限；域页构建段分组（回调群依赖 cell 状态）缓行评估。
