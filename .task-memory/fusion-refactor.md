@@ -2118,3 +2118,17 @@ NaN
   判据：ui 143/0；clippy CLEAN；1274 提交推送 0/0。
 - 修错链：python 切分 seg 漏 server_context 组装块（装配器末尾孤引用）——切分后核对「装配器返回值依赖」。
 - 下一轮：装配器族移 shell/ 子目录（纯搬移零风险）解总行数超限；域页构建段分组（回调群依赖 cell 状态）缓行评估。
+
+## shell.rs 拆分为 shell/ 目录（2026-12-08 凌晨一百零一，BuilderCtx 轮收官）
+
+- shell.rs 935 → **534 行**（UiShell struct+PageContexts+impl build 主线+mod 声明）+
+  shell/assemblers.rs **416 行**（七装配器族 pub(super)）+ shell/select_view.rs **17 行**——全部 ≤800。
+- build 主线内 Self::build_xxx → assemblers::build_xxx 直呼；装配器闭包从 &UiShell 参数捕获
+  （BuilderCtx 捕获统一使然——「给人看的拆分」与「给机器看的门禁」同步）。
+- 修错链：impl 关闭 brace 归属（装配器段带走 impl 尾四方法——set_status/current_page_id/
+  show_start_page/show_home 放回 mod impl 块）/ use 群分家（mod.rs 瘦身+assemblers 完整 use）/
+  unused 清理 / Orientation 归属 / MiniBar 迁移。
+- 判据：ui 143 passed 0 failed；fmt 0；clippy -D warnings CLEAN——**shell.rs 超限清零（935→534）**；
+  commit 2147d08 推送 0/0。
+- 沉淀：**拆分带子目录时 impl 尾方法会随段漂移——「切割边界=impl 关闭 brace」必须先验**；
+  分卷 use 群独立补全（勿假设与母册共享）。
