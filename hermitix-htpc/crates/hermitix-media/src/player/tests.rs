@@ -325,3 +325,37 @@ fn mpv_launch_default() {
         }
     );
 }
+
+/// FM-MED-28/14/25 前置：mpv JSON IPC 命令构造（纯函数正例：set/seek/quit 各形态）。
+#[test]
+fn mpv_command_json_builds_expected_shapes() {
+    let set_speed = super::session::mpv_command_json("set", &["speed", "1.5"]);
+    assert_eq!(set_speed["command"][0], "set");
+    assert_eq!(set_speed["command"][1], "speed");
+    assert_eq!(set_speed["command"][2], "1.5");
+    let seek = super::session::mpv_command_json("seek", &["90.5", "absolute"]);
+    assert_eq!(seek["command"][1], "90.5");
+    assert_eq!(seek["command"][2], "absolute");
+    let quit = super::session::mpv_command_json("quit", &[]);
+    assert_eq!(quit["command"][0], "quit");
+    assert!(quit["command"].get(1).is_none());
+}
+
+/// FM-MED-28 反例：非法倍速被 mpv_command_json 层拒绝（0.5~2.0 之外）。
+#[test]
+fn set_speed_rejects_out_of_range() {
+    assert!(super::session::validate_speed(1.5).is_ok());
+    assert!(super::session::validate_speed(0.5).is_ok());
+    assert!(super::session::validate_speed(0.4).is_err());
+    assert!(super::session::validate_speed(2.1).is_err());
+    assert!(super::session::validate_speed(-1.0).is_err());
+}
+
+/// FM-MED-14 反例：负轨索引被拒绝（轨索引非负）。
+#[test]
+fn set_tracks_rejects_negative_index() {
+    assert!(super::session::validate_track_index(Some(0)).is_ok());
+    assert!(super::session::validate_track_index(Some(3)).is_ok());
+    assert!(super::session::validate_track_index(None).is_ok());
+    assert!(super::session::validate_track_index(Some(-1)).is_err());
+}

@@ -256,11 +256,67 @@ impl MpvSession {
     /// 退出路径（音频设备优雅释放/淡出）→ 等 `MPV_QUIT_GRACE` → 未退才 kill 兜底
     /// → 回收读任务（stdout EOF 后自然结束，abort 兜底）。
     /// **禁止在 Drop 里静默 kill**：Drop 不能 await，必须显式调用本方法。
+    /// JSON IPC 命令写入 stdin（mpv stdin 协议：单行 JSON + 换行；通道保留供运行时控制）。
+    pub async fn send_command(
+        &mut self,
+        command: &serde_json::Value,
+    ) -> Result<(), std::io::Error> {
+        if let Some(stdin) = self.stdin.as_mut() {
+            let line = command.to_string() + "\n";
+            stdin.write_all(line.as_bytes()).await?;
+            stdin.flush().await?;
+            Ok(())
+        } else {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::BrokenPipe,
+                "mpv stdin 已关闭（会话已 stop）",
+            ))
+        }
+    }
+
+    /// FM-MED-28：倍速切换（0.5~2.0x；T3 正例切换 ≤1s、反例进度按真实时长）。
+    pub async fn set_speed(&mut self, speed: f64) -> Result<(), String> {
+        validate_speed(speed)?;
+        self.send_command(&mpv_command_json("set", &["speed", &format!("{speed}")]))
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// FM-MED-14：音轨/字幕切换（--aid/--sid 运行时版；None=默认自动）。
+    pub async fn set_tracks(&mut self, aid: Option<i64>, sid: Option<i64>) -> Result<(), String> {
+        validate_track_index(aid)?;
+        validate_track_index(sid)?;
+        if let Some(a) = aid {
+            self.send_command(&mpv_command_json("set", &["aid", &a.to_string()]))
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        if let Some(s) = sid {
+            self.send_command(&mpv_command_json("set", &["sid", &s.to_string()]))
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    /// FM-MED-25：章节/区间跳过（seek 绝对秒；降级链上层按 skip 点调用）。
+    pub async fn seek_to(&mut self, secs: f64) -> Result<(), String> {
+        if secs < 0.0 {
+            return Err(format!("seek 秒数非负要求：{secs}"));
+        }
+        self.send_command(&mpv_command_json("seek", &[&format!("{secs}"), "absolute"]))
+            .await
+            .map_err(|e| e.to_string())
+    }
+
     pub async fn stop(&mut self) {
-        if let Some(mut stdin) = self.stdin.take() {
-            let _ = stdin.write_all(b"quit\n").await;
-            let _ = stdin.flush().await;
-            drop(stdin); // EOF 亦是退出信号
+        // quit 走 send_command（通道保留语义统一）；EOF 兜底保留（stdin 写失败=进程已退）。
+        if self
+            .send_command(&mpv_command_json("quit", &[]))
+            .await
+            .is_err()
+        {
+            let _ = self.child.kill().await;
         }
         match tokio::time::timeout(MPV_QUIT_GRACE, self.child.wait()).await {
             Ok(_) => {}
@@ -275,6 +331,32 @@ impl MpvSession {
     }
 }
 
+/// FM-MED-28 校验：倍速范围 0.5~2.0（T3 正例区间；出界拒绝由调用方落日志）。
+pub(crate) fn validate_speed(speed: f64) -> Result<(), String> {
+    if (0.5..=2.0).contains(&speed) {
+        Ok(())
+    } else {
+        Err(format!("倍速出界（0.5~2.0）：{speed}"))
+    }
+}
+
+/// FM-MED-14 校验：轨索引非负（None=默认自动）。
+pub(crate) fn validate_track_index(idx: Option<i64>) -> Result<(), String> {
+    match idx {
+        None => Ok(()),
+        Some(n) if n >= 0 => Ok(()),
+        Some(n) => Err(format!("轨索引非负要求：{n}")),
+    }
+}
+
+/// mpv JSON IPC 命令构造（纯函数可测）：{"command": [name, ...args]}。
+pub(crate) fn mpv_command_json(name: &str, args: &[&str]) -> serde_json::Value {
+    let mut cmd = vec![serde_json::Value::String(name.to_string())];
+    for a in args {
+        cmd.push(serde_json::Value::String((*a).to_string()));
+    }
+    serde_json::json!({ "command": cmd })
+}
 /// presign 到期重取看门狗（MEDIA-26/D-MEDIA-03 §9-13【缺口】联调项）：
 /// 每 `interval` 检查 `needs_renew`（`now` 参数化可测），命中即重调 play 并把
 /// 新直链交给 `on_renew`（热替换/重启策略由上层定）。循环不自退——上层 spawn
