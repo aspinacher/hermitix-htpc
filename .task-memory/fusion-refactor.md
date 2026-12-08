@@ -2471,3 +2471,10 @@ NaN
   preview|download / BOO chapter|highlight|font_scale / LOB install|verify|fix——上轮 MED/MUS 已扩）；
 - 判据：PASS 79 例 × 1064 测试名全域映射；续8 第四节登记（4,099B 线内）；1335 提交 AHEAD=0；
 - 沉淀：**同义词族维护纪律全域化——六域一次性审查扩充（不逐域零补），防同义盲区全域化**。
+
+## 源码树 rs>800 口径修正（2026-12-08 11:50，全量复扫）
+
+- 全量复扫（crates+app+xtask）：rs>800 = **3 件**（smoke_hook 1,189 / xtask model 926 / size_gate 1,027）——
+  旧口径「4 件」含已拆 tests 件（拆分轮清零后分级清单未回溯）；三件均缓行登记；
+- T7 §十五 + 续8 第五节登记（49f8c74；check_docs PASS 275 篇；续8 5,015B 线内；1337 提交 AHEAD=0）。
+- 沉淀：**分级清单随拆分更新要回溯**——「新立判据回溯扫旧数」的清单版（数从扫描来不从记忆来）。
