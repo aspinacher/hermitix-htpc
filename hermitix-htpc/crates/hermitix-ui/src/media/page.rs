@@ -211,6 +211,8 @@ impl MediaPage {
     /// 播放入口（M7-播放入口批①）：**行级**播放（原型 P7 剧集行「播放」同构），
     /// 作用于本行条目；空白 id 客户端拦截，**不发必失败请求**。
     pub(crate) fn play_item(&self, media_id: &str) {
+        // ⑪轮：本次播放由本页发起 → 置「待切播放器页」标志（播放成功后切 `media.player`）。
+        self.pending_player_route.set(true);
         if let Some(message) = validate_play_target(media_id) {
             self.hint.set_text(&message);
             return;
@@ -308,8 +310,8 @@ impl MediaPage {
             MediaEvent::PlaybackState {
                 playing,
                 media_id,
-                position_secs,
-                duration_secs,
+                position_secs: _,
+                duration_secs: _,
             } => {
                 let title = media_id.as_ref().and_then(|id| {
                     self.item_rows
@@ -323,34 +325,25 @@ impl MediaPage {
                     title.as_deref(),
                     media_id.as_deref(),
                 ));
-                // 播放态标志（暂停/继续钮的可用性判据）；停止时清暂停态。
+                // ⑪轮：播放控制行已迁到播放器页（`media.player`）——媒体库页只留播放态标志。
                 self.playing.set(playing);
-                if !playing {
-                    self.paused.set(false);
+                // ⑪轮：本页发起的播放成功 → 切到播放器页（原型 P8 是播放后的主界面）。
+                // 只在**本页发起**时切（标志位），避免外部触发的播放把用户从别的页拽走；
+                // 导航槽空（壳层未回填）→ 不切（禁假跳转）。
+                if playing && self.pending_player_route.replace(false) {
+                    let navigate = self.navigate_slot.borrow().clone();
+                    if let Some(navigate) = navigate {
+                        navigate("media.player");
+                    }
                 }
-                let paused = self.paused.get();
-                self.pause_button.set_sensitive(playing && !paused);
-                self.resume_button.set_sensitive(playing && paused);
-                // ⑧步：播放时间标签（`01:05 / 02:36`；未知=--:-- / --:--）。
-                self.time_label
-                    .set_text(&playback_time_text(position_secs, duration_secs));
-                // ±10s 仅在**位置已知**时可用（位置未知 → app 侧显式提示，禁空转）。
-                let seekable = playing && position_secs.is_some();
-                self.seek_back_button.set_sensitive(seekable);
-                self.seek_forward_button.set_sensitive(seekable);
             }
-            MediaEvent::PlaybackControl { label, message } => {
-                self.control_hint
-                    .set_text(&playback_control_text(&label, Some(&message)));
-                // 暂停/继续互斥置灰（避免重复点击；未播放时都不可用）。
-                let paused = label == "暂停";
-                self.paused.set(paused);
-                let playing = self.playing.get();
-                self.pause_button.set_sensitive(playing && !paused);
-                self.resume_button.set_sensitive(playing && paused);
+            MediaEvent::PlaybackControl { .. } => {
+                // ⑪轮：控制回显由播放器页承载（媒体库页无控制行）。
             }
             MediaEvent::Failed { request, message } => {
                 self.hint.set_text(&failure_feedback(&request, &message));
+                // ⑪轮：播放失败 → 清「待切播放器页」标志（否则**下次别的播放**成功会误切页）。
+                self.pending_player_route.set(false);
             }
         }
     }

@@ -118,6 +118,9 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     let appearance = store.config().appearance;
     // Q1 余项：壳层启动落位（上次记录的域页；None=总览）。
     let initial_domain = store.config().last_active_domain;
+    // ⑪轮：域内路由恢复记录（[shell] last_route；与域记录**两个事实**——
+    // 域记录决定「进哪个域」，路由记录决定「在该域哪页」）。
+    let initial_route = store.config().last_route;
     // 服务端地址随 Profile 配置；未配置时启动状态显式提示（禁默认地址兜底）。
     let server_url = store.config().server_url;
     let startup_status = if store.warnings().is_empty() {
@@ -184,6 +187,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         music_context,
         storage_context,
         initial_domain,
+        initial_route,
         // ⑩轮：域/路由落盘回调下沉到 app/src/routes.rs（main.rs 只调用——
         // R5 门禁「app 入口 ≤300 行」；05 §1.2 指定的 app 侧路由模块位置）。
         routes::save_domain_callback(store_for_domain.clone()),

@@ -51,6 +51,8 @@ pub fn launch(
     // Q1 余项：壳层恢复启动落位（None=总览；仅内容域页可恢复）+ 域切换落盘
     // 注入（app 组装层持 ConfigStore；UI 零持有）。
     initial_domain: Option<String>,
+    // ⑪轮：域内路由恢复记录（[shell] last_route；与域记录两个事实）。
+    initial_route: Option<String>,
     on_save_domain: impl Fn(&str) -> Result<(), String> + 'static,
     // ⑩轮：域内路由落盘回调（app 组装层 → save_last_route；与域落盘两个事实）。
     on_save_route: impl Fn(&str) -> Result<(), String> + 'static,
@@ -86,7 +88,7 @@ pub fn launch(
             },
         );
         // Q1 余项：启动落位=上次记录的域页（未记录/未知名回落总览）。
-        shell.show_start_page(initial_domain.as_deref());
+        shell.show_start_page(initial_domain.as_deref(), initial_route.as_deref());
         attach_actions(app);
         // 钩子须先于 present 注册：GTK4 的 map 信号在首帧呈现时发出。
         attach_smoke_hook(app, &shell);

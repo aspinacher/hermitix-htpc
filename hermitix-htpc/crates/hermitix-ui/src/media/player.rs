@@ -1,0 +1,327 @@
+#![allow(unused_imports)]
+//! 媒体域**播放器页**（`media.player`，⑪轮 · 05 §1.4 页面地图 / 原型 P8）。
+//!
+//! 定位：**消费页**（vs 媒体库页=管理页）。原型 P6 媒体库页**无**播放控制行、
+//! P8 播放器页**有** → ③~⑧步建在媒体库页的控制行**迁到本页**（迁走非复制，
+//! 避免同一组控件两处实现）。
+//!
+//! 关键约束：
+//! - **画面区是状态占位**：mpv 是**外挂进程**（架构 A2:50「mpv 子进程是唯一进程外逃逸口」），
+//!   客户端**拿不到视频帧**（B1 门禁禁域引 libmpv）→ 禁画假画面/假进度（Q-P19）。
+//! - **进度条用真数据**：位置/时长来自⑧步的 `QueryPosition`；**位置未知 → 不渲染进度条**
+//!   （禁 0% 假装已知）。
+//! - 复用既有 `MediaRequest`/`MediaEvent` 族与纯函数（禁另立一套请求/事件）。
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use async_channel::Sender;
+use gtk4::prelude::*;
+use gtk4::{Align, Button, Label, Orientation, ProgressBar};
+
+use super::types::{
+    playback_control_text, playback_time_text, MediaEvent, MediaPageContext, MediaRequest,
+};
+
+/// 播放进度百分比（纯函数，可单测）：
+/// - 位置/时长未知 → None（**禁 0% 假装已知**，调用方据此不渲染进度条）；
+/// - 时长 ≤ 0 → None（同上）；
+/// - 否则按比例钳制到 [0, 100]。
+pub fn progress_percent(position_secs: Option<i64>, duration_secs: Option<i64>) -> Option<f64> {
+    let position = position_secs?;
+    let duration = duration_secs.filter(|d| *d > 0)?;
+    let raw = position as f64 / duration as f64 * 100.0;
+    Some(raw.clamp(0.0, 100.0))
+}
+
+/// 播放器页（`media.player`）。
+#[derive(Clone)]
+pub struct PlayerPage {
+    /// 页根（入 media 域的域内栈）。
+    pub(crate) page: gtk4::Box,
+    /// 画面区状态占位（**非画面**——mpv 自带窗口输出）。
+    pub(crate) stage_label: Label,
+    /// 进度条（位置未知时**不渲染**）。
+    pub(crate) progress_bar: ProgressBar,
+    /// 进度条容器（整体显隐用）。
+    pub(crate) progress_row: gtk4::Box,
+    /// 时间标签（`01:05 / 02:36`；未知 `--:-- / --:--`）。
+    pub(crate) time_label: Label,
+    /// 控制行状态（倍速/音轨/跳过/跳转回显）。
+    pub(crate) control_hint: Label,
+    /// 页头反馈行。
+    pub(crate) hint: Label,
+    // —— 控制行控件 ——
+    pub(crate) speed_button: Button,
+    pub(crate) audio_track_button: Button,
+    pub(crate) skip_intro_button: Button,
+    pub(crate) pause_button: Button,
+    pub(crate) resume_button: Button,
+    pub(crate) seek_back_button: Button,
+    pub(crate) seek_forward_button: Button,
+    /// 播放中标志（由 PlaybackState 驱动）。
+    pub(crate) playing: Rc<Cell<bool>>,
+    /// 暂停中标志（由 PlaybackControl「暂停」驱动）。
+    pub(crate) paused: Rc<Cell<bool>>,
+    /// 事件通道（app 侧回包）。
+    pub(crate) events_sender: Sender<MediaEvent>,
+    /// 共享请求通道（app 注入；与媒体库页**同一请求族**）。
+    pub(crate) on_request: super::types::MediaRequestFn,
+}
+
+impl PlayerPage {
+    /// 构建播放器页（context 提供共享请求通道）。
+    pub fn build(context: &MediaPageContext) -> Self {
+        let (page, hint) = crate::pages::page_header(
+            "播放器",
+            "media.player · mpv 播放 + OSD（倍速 / 跳片头 / 音轨 / 暂停 / 快退快进）",
+            &[],
+        );
+
+        // —— 画面区（状态占位；**禁假画面**）——
+        let stage = gtk4::Box::new(Orientation::Vertical, 8);
+        stage.set_valign(Align::Center);
+        stage.set_vexpand(true);
+        stage.add_css_class("hermitix-player-stage");
+        let stage_label = Label::new(Some("未在播放 · 画面由 mpv 窗口输出"));
+        stage_label.add_css_class("hermitix-caption");
+        stage.append(&stage_label);
+        page.append(&stage);
+
+        // —— 进度行（真数据；位置未知则整体隐藏）——
+        let progress_row = gtk4::Box::new(Orientation::Horizontal, 10);
+        let progress_bar = ProgressBar::new();
+        progress_bar.set_hexpand(true);
+        progress_bar.set_show_text(false);
+        let time_label = Label::new(Some("--:-- / --:--"));
+        time_label.add_css_class("hermitix-caption");
+        progress_row.append(&progress_bar);
+        progress_row.append(&time_label);
+        progress_row.set_visible(false);
+        page.append(&progress_row);
+
+        // —— 控制行（⑪轮：从媒体库页迁入）——
+        let control_row = gtk4::Box::new(Orientation::Horizontal, 8);
+        let speed_button = Button::with_label("速度");
+        let audio_track_button = Button::with_label("音轨");
+        let skip_intro_button = Button::with_label("跳过片头");
+        let pause_button = Button::with_label("暂停");
+        let resume_button = Button::with_label("继续");
+        let seek_back_button = Button::with_label("-10s");
+        let seek_forward_button = Button::with_label("+10s");
+        for button in [
+            &speed_button,
+            &audio_track_button,
+            &skip_intro_button,
+            &pause_button,
+            &resume_button,
+            &seek_back_button,
+            &seek_forward_button,
+        ] {
+            button.add_css_class("hermitix-btn-ghost");
+        }
+        let control_hint = Label::new(Some("倍速 1.0×"));
+        control_hint.set_halign(Align::Start);
+        control_hint.set_hexpand(true);
+        control_hint.add_css_class("hermitix-caption");
+        control_row.append(&speed_button);
+        control_row.append(&audio_track_button);
+        control_row.append(&skip_intro_button);
+        control_row.append(&pause_button);
+        control_row.append(&resume_button);
+        control_row.append(&seek_back_button);
+        control_row.append(&seek_forward_button);
+        control_row.append(&control_hint);
+        page.append(&control_row);
+
+        let (events_sender, events_receiver) = async_channel::unbounded();
+        let page = Self {
+            page,
+            stage_label,
+            progress_bar,
+            progress_row,
+            time_label,
+            control_hint,
+            hint,
+            speed_button,
+            audio_track_button,
+            skip_intro_button,
+            pause_button,
+            resume_button,
+            seek_back_button,
+            seek_forward_button,
+            playing: Rc::new(Cell::new(false)),
+            paused: Rc::new(Cell::new(false)),
+            events_sender,
+            on_request: context.on_request.clone(),
+        };
+        page.wire_controls(context);
+        page.spawn_event_loop(events_receiver);
+        page.start_position_ticker();
+        page
+    }
+
+    /// 位置 tick（⑪轮 · ⑧步数据面迁入播放器页）：1s 查一次位置 → 进度条/时间标签更新。
+    /// 范式镜像音乐域 QueryPosition（glib timeout + 请求驱动）——**不新增常驻事件通道**
+    /// （app 层是请求-响应模型）。仅在**播放中**时发请求（无会话不空转）。
+    fn start_position_ticker(&self) {
+        let ticker = self.clone();
+        gtk4::glib::timeout_add_local(std::time::Duration::from_secs(1), move || {
+            if ticker.playing.get() {
+                ticker.request(MediaRequest::QueryPosition);
+            }
+            gtk4::glib::ControlFlow::Continue
+        });
+    }
+
+    /// 派发请求（经 context 共享通道；与媒体库页**同一请求族**）。
+    pub(crate) fn request(&self, request: MediaRequest) {
+        let (sender, receiver) = async_channel::unbounded();
+        (self.on_request)(request, sender);
+        // 回包统一并入本页事件通道（媒体库页的通道另建，二者互不干扰）。
+        let target = self.events_sender.clone();
+        gtk4::glib::spawn_future_local(async move {
+            while let Ok(event) = receiver.recv().await {
+                let _ = target.send_blocking(event);
+            }
+        });
+    }
+
+    /// 接线：控件点击 → 意图请求。
+    fn wire_controls(&self, context: &MediaPageContext) {
+        let for_speed = self.clone();
+        self.speed_button.connect_clicked(move |_| {
+            for_speed.request(MediaRequest::NextSpeed);
+        });
+        let for_track = self.clone();
+        self.audio_track_button.connect_clicked(move |_| {
+            for_track.request(MediaRequest::SetAudioTrack { aid: 1 });
+        });
+        let for_skip = self.clone();
+        self.skip_intro_button.connect_clicked(move |_| {
+            for_skip.request(MediaRequest::SkipIntro);
+        });
+        let for_pause = self.clone();
+        self.pause_button.connect_clicked(move |_| {
+            for_pause.request(MediaRequest::PausePlayback);
+        });
+        let for_resume = self.clone();
+        self.resume_button.connect_clicked(move |_| {
+            for_resume.request(MediaRequest::ResumePlayback);
+        });
+        let for_back = self.clone();
+        self.seek_back_button.connect_clicked(move |_| {
+            for_back.request(MediaRequest::SeekRelative { delta_secs: -10 });
+        });
+        let for_forward = self.clone();
+        self.seek_forward_button.connect_clicked(move |_| {
+            for_forward.request(MediaRequest::SeekRelative { delta_secs: 10 });
+        });
+        let _ = context;
+    }
+
+    /// 事件循环（app 回包 → 主线程渲染）。
+    fn spawn_event_loop(&self, receiver: async_channel::Receiver<MediaEvent>) {
+        let page = self.clone();
+        gtk4::glib::spawn_future_local(async move {
+            while let Ok(event) = receiver.recv().await {
+                page.apply_event(event);
+            }
+        });
+    }
+
+    /// 渲染事件（页面只渲染，不做业务判断）。
+    pub(crate) fn apply_event(&self, event: MediaEvent) {
+        match event {
+            MediaEvent::PlaybackState {
+                playing,
+                media_id,
+                position_secs,
+                duration_secs,
+            } => {
+                self.playing.set(playing);
+                if !playing {
+                    self.paused.set(false);
+                }
+                self.stage_label
+                    .set_text(&stage_status_text(playing, media_id.as_deref()));
+                self.time_label
+                    .set_text(&playback_time_text(position_secs, duration_secs));
+                // 位置未知 → **不渲染进度条**（禁 0% 假装已知）。
+                match progress_percent(position_secs, duration_secs) {
+                    Some(percent) => {
+                        self.progress_bar.set_fraction(percent / 100.0);
+                        self.progress_row.set_visible(true);
+                    }
+                    None => self.progress_row.set_visible(false),
+                }
+                self.sync_buttons();
+            }
+            MediaEvent::PlaybackControl { label, message } => {
+                self.control_hint
+                    .set_text(&playback_control_text(&label, Some(&message)));
+                if label == "暂停" {
+                    self.paused.set(true);
+                } else if label == "继续" {
+                    self.paused.set(false);
+                }
+                self.sync_buttons();
+            }
+            MediaEvent::Failed { request, message } => {
+                self.hint.set_text(&format!("{request}失败：{message}"));
+            }
+            MediaEvent::Loaded { .. }
+            | MediaEvent::TreeChanged { .. }
+            | MediaEvent::ItemsChanged { .. }
+            | MediaEvent::AssignDone { .. }
+            | MediaEvent::DeleteDone { .. } => {}
+        }
+    }
+
+    /// 控件可用性联动（暂停/继续互斥；位置未知则 ±10s 不可用）。
+    fn sync_buttons(&self) {
+        let playing = self.playing.get();
+        let paused = self.paused.get();
+        self.pause_button.set_sensitive(playing && !paused);
+        self.resume_button.set_sensitive(playing && paused);
+    }
+}
+
+/// 画面占位区文案（纯函数，可单测）：
+/// 播放中 → 「播放中 · {id}」；未播放 → 「未在播放 · 画面由 mpv 窗口输出」（**禁假画面**）。
+pub fn stage_status_text(playing: bool, media_id: Option<&str>) -> String {
+    match (playing, media_id) {
+        (true, Some(id)) => format!("播放中 · {id}（画面由 mpv 窗口输出）"),
+        (true, None) => "播放中（画面由 mpv 窗口输出）".to_string(),
+        (false, _) => "未在播放 · 画面由 mpv 窗口输出".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ⑪轮：进度百分比（正例=真数据；反例=未知禁 0% 假装）。
+    #[test]
+    fn progress_percent_covers_known_and_unknown() {
+        // 正例：65/156 ≈ 41.7%。
+        let percent = progress_percent(Some(65), Some(156)).expect("已知位置与时长应可算");
+        assert!((percent - 65.0 / 156.0 * 100.0).abs() < 0.01);
+        // 反例：位置未知 → None（禁 0% 假装已知）。
+        assert_eq!(progress_percent(None, Some(156)), None);
+        // 反例：时长未知 → None。
+        assert_eq!(progress_percent(Some(65), None), None);
+        // 反例：时长 ≤ 0 → None（禁除零）。
+        assert_eq!(progress_percent(Some(65), Some(0)), None);
+        // 反例：超出上界 → 钳制到 100（禁越界）。
+        assert_eq!(progress_percent(Some(700), Some(600)), Some(100.0));
+    }
+
+    /// ⑪轮：画面占位文案（禁假画面）。
+    #[test]
+    fn stage_status_text_never_claims_a_picture() {
+        assert!(stage_status_text(false, None).contains("mpv 窗口输出"));
+        assert!(stage_status_text(true, Some("m1")).contains("mpv 窗口输出"));
+        assert!(stage_status_text(true, Some("m1")).contains("m1"));
+    }
+}

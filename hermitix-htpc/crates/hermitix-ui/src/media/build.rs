@@ -127,45 +127,7 @@ impl MediaPage {
         tools_row.append(&search_entry);
         tools_row.append(&search_button);
         tools_row.append(&stop_playback_button);
-        // —— 播放控制行（③步：倍速 / 音轨 / 跳过片头）——
-        // 控件文案沿用原型 P8 语义（index.html:1409-1415：倍速 chip / 音轨 chip /
-        // 跳过片头状态）。速档与轨索引的合法性判据在域层（禁 UI 自造阈值）。
-        let control_row = GtkBox::new(Orientation::Horizontal, 8);
-        let speed_button = Button::with_label("速度");
-        speed_button.add_css_class("hermitix-btn-ghost");
-        let audio_track_button = Button::with_label("音轨");
-        audio_track_button.add_css_class("hermitix-btn-ghost");
-        let skip_intro_button = Button::with_label("跳过片头");
-        skip_intro_button.add_css_class("hermitix-btn-ghost");
-        // 暂停/继续（⑤步：F4 底部控制栏「播放暂停」；文案沿用音乐域既有词汇）。
-        // 两钮互斥置灰：未播放时都不可用（禁对空会话发暂停）。
-        let pause_button = Button::with_label("暂停");
-        pause_button.add_css_class("hermitix-btn-ghost");
-        let resume_button = Button::with_label("继续");
-        resume_button.add_css_class("hermitix-btn-ghost");
-        pause_button.set_sensitive(false);
-        resume_button.set_sensitive(false);
-        // ±10s 相对跳转（⑧步：F4 §6.2 底部栏 -10s/+10s）+ 播放时间标签。
-        let seek_back_button = Button::with_label("-10s");
-        seek_back_button.add_css_class("hermitix-btn-ghost");
-        let seek_forward_button = Button::with_label("+10s");
-        seek_forward_button.add_css_class("hermitix-btn-ghost");
-        let time_label = Label::new(Some("--:-- / --:--"));
-        time_label.add_css_class("hermitix-caption");
-        let control_hint = Label::new(Some("倍速 1.0×"));
-        control_hint.set_halign(Align::Start);
-        control_hint.set_hexpand(true);
-        control_hint.add_css_class("hermitix-caption");
-        control_row.append(&speed_button);
-        control_row.append(&audio_track_button);
-        control_row.append(&skip_intro_button);
-        control_row.append(&pause_button);
-        control_row.append(&resume_button);
-        control_row.append(&seek_back_button);
-        control_row.append(&seek_forward_button);
-        control_row.append(&time_label);
-        control_row.append(&control_hint);
-        tools_slot.append(&control_row);
+
         tools_slot.append(&tools_row);
 
         let batch_row = GtkBox::new(Orientation::Horizontal, 8);
@@ -247,18 +209,9 @@ impl MediaPage {
             search_entry,
             search_button,
             stop_playback_button,
-            speed_button,
-            audio_track_button,
-            skip_intro_button,
-            pause_button,
-            resume_button,
-            seek_back_button,
-            seek_forward_button,
-            time_label,
             playing: Rc::new(Cell::new(false)),
-            paused: Rc::new(Cell::new(false)),
-            control_hint,
-            audio_track_index: Rc::new(Cell::new(0)),
+            pending_player_route: Rc::new(Cell::new(false)),
+            navigate_slot: context.navigate_slot.clone(),
             selected_label,
             selected_ids: Rc::new(RefCell::new(HashSet::new())),
             select_all_button,

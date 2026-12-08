@@ -84,6 +84,8 @@ pub fn run(
     music: Option<music::MusicPageContext>,
     storage: storage_status::StorageStatusContext,
     initial_domain: Option<String>,
+    // ⑪轮：域内路由恢复记录（[shell] last_route；与域记录两个事实）。
+    initial_route: Option<String>,
     on_save_domain: impl Fn(&str) -> Result<(), String> + 'static,
     // ⑩轮：域内路由落盘回调（app 组装层 → save_last_route；与域落盘两个事实）。
     on_save_route: impl Fn(&str) -> Result<(), String> + 'static,
@@ -102,6 +104,7 @@ pub fn run(
         music,
         storage,
         initial_domain,
+        initial_route,
         on_save_domain,
         on_save_route,
     ) {

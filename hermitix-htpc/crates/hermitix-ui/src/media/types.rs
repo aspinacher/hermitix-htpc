@@ -176,12 +176,27 @@ pub struct StatRow {
 /// `sender` 回传主循环；线程上下文不满足时允许同步直接回传失败。
 pub type MediaRequestFn = Rc<dyn Fn(MediaRequest, Sender<MediaEvent>) + 'static>;
 
+/// 导航触发回调（壳层注入；UI 只发意图，禁 UI 自持窗口句柄）。
+///
+/// ⑪轮：媒体库页点「播放」成功后需切到**域内路由页** `media.player`；
+/// 导航是壳层职责（单一收口 `win.navigate`）→ UI 经本回调请求切页。
+pub type NavigateFn = Rc<dyn Fn(&str) + 'static>;
+
+/// 导航触发**共享槽**（app 建槽 → 壳层填回调）：
+///
+/// 媒体 context 由 **app 组装层**构造（壳层只接收），故壳层无法事后改已构造的
+/// context 字段 → 用**共享槽**（`Rc<RefCell<Option<NavigateFn>>>`）由壳层回填。
+/// 槽空 → 播放后**不自动切页**（禁假跳转）。
+pub type NavigateSlot = Rc<RefCell<Option<NavigateFn>>>;
+
 /// 媒体上下文（app 组装层注入；UI 不持有令牌与网络执行器）。
 #[derive(Clone)]
 pub struct MediaPageContext {
     /// 当前 Profile 配置的服务端地址（展示；None=未配置）。
     pub server_url: Option<String>,
     pub on_request: MediaRequestFn,
+    /// 导航触发共享槽（⑪轮；壳层 build 时回填回调；槽空=不自动切页）。
+    pub navigate_slot: NavigateSlot,
 }
 
 /// 分类名客户端校验（纯函数）：去空白后不得为空（禁发必失败的空转请求，
@@ -360,31 +375,16 @@ pub struct MediaPage {
     pub(crate) search_button: Button,
     /// 停止播放按钮（M7-播放入口批①：清会话；mpv 不可用时由 app 侧显式失败）。
     pub(crate) stop_playback_button: Button,
-    // —— 播放控制条（③步：倍速/音轨/跳过片头）——
-    /// 倍速按钮（点击=切到下一档位；档位集合唯一真相在域层 speed_levels）。
-    pub(crate) speed_button: Button,
-    /// 音轨按钮（点击=切到下一轨；真实轨列表需 mpv property 探测，属后续）。
-    pub(crate) audio_track_button: Button,
-    /// 跳过片头按钮（FM-MED-25 有标记 seek；无标记=显式失败）。
-    pub(crate) skip_intro_button: Button,
-    /// 暂停按钮（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
-    pub(crate) pause_button: Button,
-    /// 继续按钮（与暂停互斥置灰，避免重复点击）。
-    pub(crate) resume_button: Button,
-    /// 快退 10s 按钮（F4 §6.2 底部栏 -10s）。
-    pub(crate) seek_back_button: Button,
-    /// 快进 10s 按钮（F4 §6.2 底部栏 +10s）。
-    pub(crate) seek_forward_button: Button,
-    /// 播放时间标签（`01:05 / 02:36` 形态；未知=--:-- / --:--）。
-    pub(crate) time_label: Label,
-    /// 播放中标志（由 PlaybackState 事件驱动；暂停/继续钮的可用性判据）。
+    /// 播放中标志（由 PlaybackState 事件驱动；媒体库页播放态提示用）。
+    ///
+    /// ⑪轮：播放控制行已**迁到播放器页**（`media.player`）——原型 P6 媒体库页无控制行、
+    /// P8 播放器页有（index.html:1404-1417）。此处只留播放态标志供页头提示。
     pub(crate) playing: Rc<Cell<bool>>,
-    /// 暂停中标志（由 PlaybackControl「暂停」事件驱动）。
-    pub(crate) paused: Rc<Cell<bool>>,
-    /// 控制条状态行（当前倍速 / 跳过状态）。
-    pub(crate) control_hint: Label,
-    /// 当前音轨索引（点击音轨钮=推进到下一轨；起始 0；UI 侧计数，值由 app 层下发）。
-    pub(crate) audio_track_index: Rc<Cell<i64>>,
+    /// 「待切播放器页」标志（⑪轮）：媒体库页点「播放」→ 播放成功后切 `media.player`。
+    /// 标志置位 = 本次播放由本页发起（避免外部触发的播放把用户从别的页拽走）。
+    pub(crate) pending_player_route: Rc<Cell<bool>>,
+    /// 导航触发共享槽（⑪轮；壳层回填；槽空=不自动切页）。
+    pub(crate) navigate_slot: super::types::NavigateSlot,
     // —— 批量条 ——
     pub(crate) selected_label: Label,
     /// 勾选 id 集合（渲染时 set_active 的 suppress 防递归改集合）。

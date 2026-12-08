@@ -9,10 +9,12 @@ pub mod types;
 pub use types::*;
 mod build;
 mod page;
+pub mod player;
 mod render;
 pub mod smoke;
 mod widgets;
 mod wire;
+pub use player::PlayerPage;
 pub use smoke::*;
 
 #[cfg(test)]

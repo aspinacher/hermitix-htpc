@@ -348,6 +348,9 @@ impl UiShell {
 
         // 批次 C-1：视频域页（分类管理 UI 闭环）——壳层即时构建入栈，冒烟经此回归。
         let media_page = media.as_ref().map(MediaPage::build);
+        // ⑪轮：播放器页（`media.player`）——media 域的**域内路由页**（原型 P8）。
+        // 与媒体库页**共用** MediaPageContext 的请求通道（同一请求/事件族，禁另立一套）。
+        let player_page = media.as_ref().map(crate::media::PlayerPage::build);
         let vision_page = vision.as_ref().map(VisionPage::build);
         let music_page = music.as_ref().map(MusicPage::build);
 
@@ -483,6 +486,13 @@ impl UiShell {
             domain_stack.set_vexpand(true);
             domain_stack.set_hexpand(true);
             domain_stack.add_titled(&page, Some(id), label);
+            // ⑪轮：media 域追加域内路由页 `media.player`（原型 P8 播放器页）。
+            // 域内页 id = **路由 id**（`media.player`），与注册表一致（导航二分按此匹配）。
+            if id == crate::pages::VIDEO_ID {
+                if let Some(player) = player_page.as_ref() {
+                    domain_stack.add_titled(&player.page, Some("media.player"), "播放器");
+                }
+            }
             host.content_slot.append(&domain_stack);
             shell.domain_stacks.push((id, domain_stack));
             shell.stack.add_titled(host.root(), Some(id), label);
@@ -505,6 +515,20 @@ impl UiShell {
             on_save_route.clone(),
         );
         shell.window.add_action(&navigate);
+        // ⑪轮：回填**导航触发槽**（media context 由 app 组装层构造，壳层无法改其字段
+        // → 用共享槽回填）。媒体库页点「播放」成功后经此切到 `media.player`。
+        // 导航仍走 `win.navigate` 单一收口（禁第二条导航路径）。
+        if let Some(media_context) = media.as_ref() {
+            let window_for_nav = shell.window.clone();
+            let slot = media_context.navigate_slot.clone();
+            *slot.borrow_mut() = Some(Rc::new(move |target: &str| {
+                gtk4::gio::prelude::ActionGroupExt::activate_action(
+                    &window_for_nav,
+                    "navigate",
+                    Some(&target.to_variant()),
+                );
+            }));
+        }
         // —— HeaderBar（装配器拆分，BuilderCtx 后闭包从 shell 参数捕获）——
         let header = assemblers::build_headerbar(&shell, rail.clone(), body.clone(), &server);
         shell.window.set_titlebar(Some(&header));
@@ -548,9 +572,15 @@ impl UiShell {
         self.stack.visible_child_name().map(|name| name.to_string())
     }
 
-    /// 启动落位（Q1 余项）：显式记录的域页原样恢复；未记录/未知名回落
-    /// 总览。登录/设置系统页不在恢复集（见 pages::resolve_start_domain）。
-    pub fn show_start_page(&self, preferred: Option<&str>) {
+    /// 启动落位（Q1 余项 + ⑪轮域内路由恢复）：
+    ///
+    /// **两个粒度依次恢复**（§1.3「页栈只持久化 `last_route`，回域时重建栈并落到该路由」）：
+    /// 1. `preferred`（域记录 `[shell] last_active_domain`）→ 域级落位；
+    /// 2. `route`（域内路由记录 `[shell] last_route`）→ 该域的**域内栈**落页；
+    ///    命中该域路由表才落，否则落该域**默认页**（`resolve_start_route` 判据）。
+    ///
+    /// 登录/设置系统页不在恢复集（见 pages::resolve_start_domain）。
+    pub fn show_start_page(&self, preferred: Option<&str>, route: Option<&str>) {
         let id = crate::pages::resolve_start_domain(preferred);
         let buttons: Vec<(String, Button)> = self
             .nav_buttons
@@ -558,6 +588,19 @@ impl UiShell {
             .map(|(id, btn)| (id.to_string(), btn.clone()))
             .collect();
         select_view(&self.stack, &buttons, id);
+        // 域内路由恢复：命中该域路由表 → 切域内栈；否则该域保持默认页（禁乱落）。
+        for (domain, decls) in &self.domain_routes {
+            if *domain != id {
+                continue;
+            }
+            let Some(resolved) = crate::pages::resolve_start_route(decls, route) else {
+                return;
+            };
+            if let Some((_, domain_stack)) = self.domain_stacks.iter().find(|(d, _)| *d == id) {
+                domain_stack.set_visible_child_name(resolved);
+                *self.current_route.borrow_mut() = Some(resolved.to_string());
+            }
+        }
     }
     /// 默认落位「总览」。
     pub fn show_home(&self) {

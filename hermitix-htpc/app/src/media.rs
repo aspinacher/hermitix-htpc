@@ -110,6 +110,8 @@ pub fn context(
     MediaPageContext {
         server_url: login_bridge.server_url_snapshot(),
         on_request: executor(Arc::clone(&shared), store),
+        // ⑪轮：导航共享槽（app 建槽 → 壳层回填；槽空=播放后不自动切页，禁假跳转）。
+        navigate_slot: Rc::new(RefCell::new(None)),
     }
 }
 
