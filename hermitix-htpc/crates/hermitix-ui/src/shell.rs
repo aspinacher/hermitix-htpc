@@ -632,7 +632,39 @@ impl UiShell {
             }
         });
         shell.window.add_action(&navigate);
+        // —— HeaderBar（装配器拆分，BuilderCtx 后闭包从 shell 参数捕获）——
+        let header = Self::build_headerbar(&shell, rail.clone(), body.clone(), &server);
+        shell.window.set_titlebar(Some(&header));
 
+        // —— 日志折叠 action（装配器）——
+        let log_action = Self::build_log_action(&shell);
+        shell.window.add_action(&log_action);
+
+        // —— 尾部面板（装配器，返回 root）——
+        let root = Self::build_tail_panels(&shell, body.clone(), music_page.clone());
+        shell.window.set_child(Some(&root));
+
+        shell.window.set_child(Some(&root));
+        // 关闭按钮收口（2026-12-04 真机复现修复）：旧态无 close_request 接线，
+        // 窗口销毁后主循环未及时收敛 → 进程存活但无窗口的僵滞态（两次复现）。
+        // 显式 quit：run() 返回 → main 退出，行为与「工具栏退出」一致（退出=终止）。
+        let app_for_quit = app.clone();
+        shell.window.connect_close_request(move |_| {
+            app_for_quit.quit();
+            gtk4::glib::Propagation::Proceed
+        });
+        shell
+            .log
+            .append(LogLevel::Info, "界面就绪：状态栏与日志面板已启用");
+        shell.show_home();
+        shell
+    }
+    fn build_headerbar(
+        shell: &UiShell,
+        rail: gtk4::Box,
+        body: gtk4::Paned,
+        server: &ServerSettingsContext,
+    ) -> gtk4::HeaderBar {
         // —— HeaderBar（窗口 layer，三段式工具条）——
         let header = gtk4::HeaderBar::new();
         header.add_css_class("hermitix-header");
@@ -753,7 +785,10 @@ impl UiShell {
             });
             shell.window.add_action(&reader_action);
         }
+        header
+    }
 
+    fn build_log_action(shell: &UiShell) -> SimpleAction {
         // —— 日志面板折叠/展开 action：状态栏按钮与 F12 共用唯一收口 ——
         let log_for_action = shell.log.clone();
         let log_action = SimpleAction::new("toggle-log", None);
@@ -762,12 +797,18 @@ impl UiShell {
             log_for_action.set_expanded(next);
         });
         shell.window.add_action(&log_action);
-        shell.window.set_titlebar(Some(&header));
+        log_action
+    }
 
+    fn build_tail_panels(
+        shell: &UiShell,
+        body: gtk4::Paned,
+        music_page: Option<MusicPage>,
+    ) -> gtk4::Box {
         // —— 日志面板（任务 A）：Paned 承载 body + Revealer(log)，分隔条即拖拽调高手柄 ——
         let log_paned = Paned::new(Orientation::Vertical);
         log_paned.add_css_class("hermitix-log-paned");
-        log_paned.set_start_child(Some(&body));
+        log_paned.set_start_child(Some(body.upcast_ref::<gtk4::Widget>()));
         log_paned.set_end_child(Some(shell.log.widget()));
         log_paned.set_vexpand(true);
         log_paned.set_hexpand(true);
@@ -833,21 +874,7 @@ impl UiShell {
         domain_count.add_css_class("hermitix-status");
         statusbar.append(&domain_count);
         root.append(&statusbar);
-
-        shell.window.set_child(Some(&root));
-        // 关闭按钮收口（2026-12-04 真机复现修复）：旧态无 close_request 接线，
-        // 窗口销毁后主循环未及时收敛 → 进程存活但无窗口的僵滞态（两次复现）。
-        // 显式 quit：run() 返回 → main 退出，行为与「工具栏退出」一致（退出=终止）。
-        let app_for_quit = app.clone();
-        shell.window.connect_close_request(move |_| {
-            app_for_quit.quit();
-            gtk4::glib::Propagation::Proceed
-        });
-        shell
-            .log
-            .append(LogLevel::Info, "界面就绪：状态栏与日志面板已启用");
-        shell.show_home();
-        shell
+        root
     }
 
     /// 状态栏文案（跨页反馈统一出口；Toast 浮层随 COM-05 批次接入）。
