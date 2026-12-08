@@ -1,5 +1,34 @@
 // app vision browse+upload (rule-22 split)
 #[allow(unused_imports)]
+use super::dispatch::*;
+#[allow(unused_imports)]
+use super::shared::*;
+#[allow(unused_imports)]
+use chrono::Utc;
+#[allow(unused_imports)]
+use hermitix_core::config::ConfigStore;
+#[allow(unused_imports)]
+use hermitix_core::profile::Profile;
+#[allow(unused_imports)]
+use hermitix_net::download::{DownloadEngine, DownloadId, DownloadState};
+#[allow(unused_imports)]
+use hermitix_net::Queue;
+#[allow(unused_imports)]
+use hermitix_ui::vision::{
+    BrowseRow, FilterKind, PhotoDetailView, PhotoItem, TrashRowView, ViewMode, VisionEvent,
+    VisionPageContext, VisionRequest, VisionRequestFn,
+};
+#[allow(unused_imports)]
+use hermitix_vision::albums as vision_albums;
+#[allow(unused_imports)]
+use hermitix_vision::categories as vision_categories;
+#[allow(unused_imports)]
+use hermitix_vision::client::VisionClient;
+#[allow(unused_imports)]
+use hermitix_vision::db;
+#[allow(unused_imports)]
+use hermitix_vision::{slideshow as vision_slideshow, timeline, trash, upload, viewer, SqlitePool};
+#[allow(unused_imports)]
 use std::cell::RefCell;
 #[allow(unused_imports)]
 use std::collections::HashSet;
@@ -13,35 +42,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 #[allow(unused_imports)]
 use tokio::sync::OnceCell;
-#[allow(unused_imports)]
-use chrono::Utc;
-#[allow(unused_imports)]
-use super::dispatch::*;
-#[allow(unused_imports)]
-use hermitix_ui::vision::{
-    BrowseRow, FilterKind, PhotoDetailView, PhotoItem, TrashRowView, ViewMode, VisionEvent,
-    VisionPageContext, VisionRequest, VisionRequestFn,
-};
-#[allow(unused_imports)]
-use hermitix_core::config::ConfigStore;
-#[allow(unused_imports)]
-use hermitix_core::profile::Profile;
-#[allow(unused_imports)]
-use hermitix_net::download::{DownloadEngine, DownloadId, DownloadState};
-#[allow(unused_imports)]
-use hermitix_net::Queue;
-#[allow(unused_imports)]
-use hermitix_vision::albums as vision_albums;
-#[allow(unused_imports)]
-use hermitix_vision::categories as vision_categories;
-#[allow(unused_imports)]
-use hermitix_vision::client::VisionClient;
-#[allow(unused_imports)]
-use hermitix_vision::db;
-#[allow(unused_imports)]
-use super::shared::*;
-#[allow(unused_imports)]
-use hermitix_vision::{slideshow as vision_slideshow, timeline, trash, upload, viewer, SqlitePool};
 
 /// PhotoBrief → UI 投影（无筛选路径用）。
 pub fn brief_items(rows: &[db::photos::PhotoBrief]) -> Vec<PhotoItem> {

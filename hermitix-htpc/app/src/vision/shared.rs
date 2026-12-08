@@ -1,5 +1,24 @@
 // app vision shared state (rule-22 split)
 #[allow(unused_imports)]
+use chrono::Utc;
+#[allow(unused_imports)]
+use hermitix_core::config::ConfigStore;
+#[allow(unused_imports)]
+use hermitix_core::profile::Profile;
+#[allow(unused_imports)]
+use hermitix_net::download::{DownloadEngine, DownloadId, DownloadState};
+#[allow(unused_imports)]
+use hermitix_net::Queue;
+#[allow(unused_imports)]
+use hermitix_ui::vision::{
+    BrowseRow, FilterKind, PhotoDetailView, PhotoItem, TrashRowView, ViewMode, VisionEvent,
+    VisionPageContext, VisionRequest, VisionRequestFn,
+};
+#[allow(unused_imports)]
+use hermitix_vision::db;
+#[allow(unused_imports)]
+use hermitix_vision::{slideshow as vision_slideshow, timeline, trash, upload, viewer, SqlitePool};
+#[allow(unused_imports)]
 use std::cell::RefCell;
 #[allow(unused_imports)]
 use std::collections::HashSet;
@@ -13,25 +32,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 #[allow(unused_imports)]
 use tokio::sync::OnceCell;
-#[allow(unused_imports)]
-use chrono::Utc;
-#[allow(unused_imports)]
-use hermitix_ui::vision::{
-    BrowseRow, FilterKind, PhotoDetailView, PhotoItem, TrashRowView, ViewMode, VisionEvent,
-    VisionPageContext, VisionRequest, VisionRequestFn,
-};
-#[allow(unused_imports)]
-use hermitix_core::config::ConfigStore;
-#[allow(unused_imports)]
-use hermitix_core::profile::Profile;
-#[allow(unused_imports)]
-use hermitix_net::download::{DownloadEngine, DownloadId, DownloadState};
-#[allow(unused_imports)]
-use hermitix_vision::{slideshow as vision_slideshow, timeline, trash, upload, viewer, SqlitePool};
-#[allow(unused_imports)]
-use hermitix_vision::db;
-#[allow(unused_imports)]
-use hermitix_net::Queue;
 
 /// 回收站单页 limit（本地镜像读；保留期 30 天窗口有界，200 覆盖常规存量）。
 pub(crate) const TRASH_PAGE_LIMIT: i64 = 200;

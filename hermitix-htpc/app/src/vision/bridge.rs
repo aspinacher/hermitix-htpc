@@ -1,5 +1,24 @@
 // app vision bridge entry (rule-22 split)
 #[allow(unused_imports)]
+use super::dispatch::*;
+#[allow(unused_imports)]
+use super::shared::*;
+#[allow(unused_imports)]
+use chrono::Utc;
+#[allow(unused_imports)]
+use hermitix_core::config::ConfigStore;
+#[allow(unused_imports)]
+use hermitix_core::profile::Profile;
+#[allow(unused_imports)]
+use hermitix_net::download::{DownloadEngine, DownloadId, DownloadState};
+#[allow(unused_imports)]
+use hermitix_net::Queue;
+#[allow(unused_imports)]
+use hermitix_ui::vision::{
+    BrowseRow, FilterKind, PhotoDetailView, PhotoItem, TrashRowView, ViewMode, VisionEvent,
+    VisionPageContext, VisionRequest, VisionRequestFn,
+};
+#[allow(unused_imports)]
 use std::cell::RefCell;
 #[allow(unused_imports)]
 use std::collections::HashSet;
@@ -13,25 +32,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 #[allow(unused_imports)]
 use tokio::sync::OnceCell;
-#[allow(unused_imports)]
-use chrono::Utc;
-#[allow(unused_imports)]
-use super::dispatch::*;
-#[allow(unused_imports)]
-use super::shared::*;
-#[allow(unused_imports)]
-use hermitix_ui::vision::{
-    BrowseRow, FilterKind, PhotoDetailView, PhotoItem, TrashRowView, ViewMode, VisionEvent,
-    VisionPageContext, VisionRequest, VisionRequestFn,
-};
-#[allow(unused_imports)]
-use hermitix_core::config::ConfigStore;
-#[allow(unused_imports)]
-use hermitix_core::profile::Profile;
-#[allow(unused_imports)]
-use hermitix_net::download::{DownloadEngine, DownloadId, DownloadState};
-#[allow(unused_imports)]
-use hermitix_net::Queue;
 
 /// 组装 UI 图片上下文（与 media/reader/learn 桥同一组装层范式）。
 pub fn context(
