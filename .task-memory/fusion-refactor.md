@@ -2311,3 +2311,15 @@ NaN
   workspace build ✅ / check_docs PASS 271 篇 ✅ / check_t3_coverage PASS ✅ /
   ui 143+media 150+2 ✅ / shell 族 534/416/17 ✅ / 1308 提交 AHEAD=0 ✅。
 - T7 附录 §十一 健康巡检表落盘（10,122B ≤15K）。等待用户决策期间维持终态。
+
+## T7 §十二：FM-MED-25 定性修正（2026-12-08 10:20，关键词盲区自查）
+
+- §七 对账关键词「chapter|skip」未命中「marks/intro/outro」——**同义不同词漏等价命名**
+  （扫描范围不完整家族第五种变体的对账版）。
+- 复核修正：FM-MED-25 降级链**数据层已实现且已测**（db/marks.rs get/set/clear+3 测试，
+  手动档优先/服务端章节档兜底——与 04 §1.5 gap 设计一致）+ IPC seek_to 已备（第一批）；
+  剩「播放时自动 seek 接线」（播放链路批次）。
+- MED 行为层缺口 3 → 2（倍速 MED-28/音轨字幕 MED-14 复核确认无运行时切换实现）。
+- 判据：check_docs PASS 271 篇（T7 11162B ≤15K）；media 150/0 复验；commit a2aa949 推送 0/0。
+- 沉淀：**对账关键词表要含同义词族**（skip/chapter/intro/outro/marks/bookmark）——
+  check_t3_coverage.py DOMAIN_MAP 后续批次扩充同义词。
