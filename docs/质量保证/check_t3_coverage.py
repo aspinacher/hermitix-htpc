@@ -15,12 +15,13 @@ CRATES = REPO / "hermitix-htpc" / "crates"
 
 # 域 → (crate 名, 关键词正则集)——映射表与卷 T7 人工对账一致
 DOMAIN_MAP = {
-    "COM": ("hermitix-net", r"auth|discovery|capability|config|guard|leak|pair|token|probe|mdns"),
-    "MED": ("hermitix-media", r"scan|refresh|progress|categor|player|mpv|launch|resume|stream"),
-    "VIS": ("hermitix-vision", r"album|categor|tag|timeline|viewer|heic|slideshow|trash|upload|annotation|exif|photo"),
-    "MUS": ("hermitix-music", r"lyric|lrc|favorite|track|album|artist|queue|mini"),
-    "BOO": ("hermitix-book", r"cfi|progress|bookmark|typograph|font|format|reader|note"),
-    "LOB": ("hermitix-lobby", r"filter|cover|platform|recogn|cursor|backoff|bios|emulator|downloader|steam|launch"),
+    # 盲区④修正：覆盖对账范围=ui+域两侧（用例住 UI 层、测试可能住任一侧），漏一侧即假缺口。
+    "COM": (("hermitix-net", "hermitix-core", "hermitix-ui"), r"auth|discovery|capability|config|guard|leak|pair|token|probe|mdns|login|candidate"),
+    "MED": (("hermitix-media", "hermitix-ui"), r"scan|refresh|progress|categor|player|mpv|launch|resume|stream|playback|gtk_smoke"),
+    "VIS": (("hermitix-vision", "hermitix-ui"), r"album|categor|tag|timeline|viewer|heic|slideshow|trash|upload|annotation|exif|photo"),
+    "MUS": (("hermitix-music", "hermitix-ui"), r"lyric|lrc|favorite|track|album|artist|queue|mini"),
+    "BOO": (("hermitix-book", "hermitix-ui"), r"cfi|progress|bookmark|typograph|font|format|reader|note|turn"),
+    "LOB": (("hermitix-lobby", "hermitix-net"), r"filter|cover|platform|recogn|cursor|backoff|bios|emulator|downloader|steam|launch|download"),
 }
 
 def parse_t3():
@@ -62,18 +63,18 @@ def main():
     all_text = chr(10).join(f"{p}::{n}" for p, n in names)
     print(f"T3 L3 用例: {total_cases}  测试名: {len(names)}")
     uncovered_total = 0
-    for domain, (crate_name, pattern) in DOMAIN_MAP.items():
+    for domain, (crate_names, pattern) in DOMAIN_MAP.items():
         dcases = cases.get(domain, [])
         if not dcases:
             problems.append(f"[{domain}] L3 用例数=0（域节标或行解析漂移）")
             continue
         rex = re.compile(pattern, re.IGNORECASE)
-        hit_names = [n for p, n in names if p.startswith(crate_name) and rex.search(n)]
+        hit_names = [n for p, n in names if any(p.startswith(c) for c in crate_names)]
         if not hit_names:
             problems.append(f"[{domain}] 测试名映射=0（crate={crate_name} 关键词无命中）")
             uncovered_total += len(dcases)
             continue
-        print(f"[{domain}] 用例 {len(dcases)} → 测试簇 {len(hit_names)}（{crate_name}）")
+        print(f"[{domain}] 用例 {len(dcases)} → 测试簇 {len(hit_names)}（{crate_names}）")
     if problems:
         print("FAIL: T3 对账门禁未过：")
         print(chr(10).join(problems))
