@@ -242,9 +242,9 @@ async fn handle_request(
 }
 
 // ====== OpenBook 全链（presign → download → open_epub → Loaded） ======
-
-/// T-BOO-02 开书直链握手：提交下载前筛可用链。网络错误（read_link 失败）
-/// 直接上抛（同 open_book 其它步骤口径，禁回合内空转烧重试）；仅「链本身
-/// 不可用」（TTL 低于余量折减下限 / 临期进入预刷窗口）在回合内重取。
-// clippy result_large_err：ReaderEvent 事件枚举含多域载荷（232B）——
-// app↔ui 事件通道既定契约，禁为收窄 Err 改事件结构（反不兼容旧代码纪律）。
+//
+// 2026-12-09：本文件末尾原有两段**孤儿注释**（T-BOO-02 开书直链握手说明 +
+// clippy result_large_err 说明）在 ae0ee78 拆分时被留在此处且未接住任何条目，
+// rustfmt 报 "expected item after doc comment" 且无法解析本模块。
+// 处理：T-BOO-02 注释**归位**到 reader/session.rs 的 open_book 函数上方；
+// clippy 说明归位到 reader/shared.rs 的 ReaderEvent 定义处。禁留孤儿注释。

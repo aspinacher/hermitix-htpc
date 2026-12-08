@@ -61,6 +61,11 @@ impl MediaPage {
         self.delete_button.connect_clicked(move |_| {
             for_delete.submit_delete();
         });
+        // 停止播放（M7-播放入口批①）：清会话请求（无会话时由 app 侧显式失败）。
+        let for_stop = self.clone();
+        self.stop_playback_button.connect_clicked(move |_| {
+            for_stop.request(MediaRequest::StopPlayback);
+        });
         let for_new_confirm = self.clone();
         self.new_confirm_button.connect_clicked(move |_| {
             for_new_confirm.submit_new();

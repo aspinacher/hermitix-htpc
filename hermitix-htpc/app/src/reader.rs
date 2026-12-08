@@ -63,6 +63,10 @@ use hermitix_ui::reader::{
     ReaderRequest, ReaderRequestFn, ReaderTtsState, ReadingPosition as UiPosition, TocRow,
     Typography as UiTypography, Viewport,
 };
+// clippy result_large_err：ReaderEvent 事件枚举含多域载荷（232B）——
+// app↔ui 事件通道既定契约，禁为收窄 Err 改事件结构（反不兼容旧代码纪律）。
+// （2026-12-09 归位：此说明原在 reader/bridge.rs 末尾悬空未接住条目，
+// 致 rustfmt 无法解析该模块；移至 ReaderEvent 的 app 侧引用处。）
 
 mod bridge;
 mod convert;
@@ -72,7 +76,7 @@ mod tts;
 
 pub use bridge::context;
 
-use shared::*;
-use session::*;
-use tts::*;
 use convert::*;
+use session::*;
+use shared::*;
+use tts::*;

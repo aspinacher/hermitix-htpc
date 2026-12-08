@@ -427,7 +427,10 @@ async fn submit_byte_download_roundtrip_writes_dest_file() {
         )
         .await;
     let engine = Arc::new(DownloadEngine::new(0).expect("engine"));
-    let dest_dir = std::env::temp_dir().join("vis-submit-byte-test");
+    // 临时目录政策（2026-11-29 硬规则）：禁 OS 临时目录，走 hermitix-core::tmp
+    // 政策目录；unique(tag) 已代建目录且并行/重复运行互不踩踏。
+    // （2026-12-09 修复：原用 std::env::temp_dir() 触发 xtask R8 违规。）
+    let dest_dir = hermitix_core::tmp::unique("vis-submit-byte-test");
     std::fs::create_dir_all(&dest_dir).unwrap();
     let dest = dest_dir.join("p1-original.jpg");
     let _ = std::fs::remove_file(&dest);
@@ -488,7 +491,9 @@ async fn submit_byte_download_presign_error_propagates() {
         )
         .await;
     let engine = Arc::new(DownloadEngine::new(0).expect("engine"));
-    let dest = std::env::temp_dir().join("vis-submit-byte-test-ghost.jpg");
+    // 反例路径只需**不存在**的目标：政策目录下取一个未创建的文件即可
+    // （禁 OS 临时目录，xtask R8）。
+    let dest = hermitix_core::tmp::unique("vis-submit-byte-ghost").join("ghost.jpg");
     let result = submit_byte_download(&client, &engine, "ghost", &dest, true, None).await;
     assert!(result.is_err(), "presign 错误信封应传播 VisionError");
     assert!(!dest.exists(), "失败路径不应落地文件");

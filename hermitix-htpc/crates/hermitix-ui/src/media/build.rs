@@ -120,9 +120,13 @@ impl MediaPage {
         search_entry.add_css_class("hermitix-entry");
         let search_button = Button::with_label("检索");
         search_button.add_css_class("hermitix-btn-ghost");
+        // 停止播放（M7-播放入口批①）：与「播放」行级 chip 配对，清 mpv 会话。
+        let stop_playback_button = Button::with_label("停止");
+        stop_playback_button.add_css_class("hermitix-btn-ghost");
         tools_row.append(&refresh_button);
         tools_row.append(&search_entry);
         tools_row.append(&search_button);
+        tools_row.append(&stop_playback_button);
         tools_slot.append(&tools_row);
 
         let batch_row = GtkBox::new(Orientation::Horizontal, 8);
@@ -203,6 +207,7 @@ impl MediaPage {
             refresh_button,
             search_entry,
             search_button,
+            stop_playback_button,
             selected_label,
             selected_ids: Rc::new(RefCell::new(HashSet::new())),
             select_all_button,

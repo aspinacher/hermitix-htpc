@@ -94,6 +94,11 @@ pub enum MediaRequest {
     /// 批量删除（C-2：串行逐条 soft-delete；purge_object=false 仅登记删除，
     /// 真实对象保留——两步确认后由 app 侧编排）。
     DeleteItems { media_ids: Vec<String> },
+    /// 播放指定条目（M7-播放入口批①：app 组装层调 hermitix_media::player::play_media
+    /// 拉起 mpv；UI 零持有执行器，本请求只是「意图」）。
+    Play { media_id: String },
+    /// 停止播放（清会话；app 组装层走 mpv stdin quit 优雅退出）。
+    StopPlayback,
 }
 
 /// 媒体事件（app 侧回合 GTK 主循环的终态；每请求恰好一个终态事件，
@@ -120,6 +125,12 @@ pub enum MediaEvent {
     DeleteDone {
         report: AssignReport,
         items: Vec<MediaCardItem>,
+    },
+    /// 播放态（playing=是否在播；media_id=None=已停止）。
+    /// 镜像音乐域 MusicEvent::PlaybackState（music/types.rs:137-141）。
+    PlaybackState {
+        playing: bool,
+        media_id: Option<String>,
     },
     /// 失败（request_label 供反馈行人读化）。
     Failed { request: String, message: String },
@@ -170,6 +181,8 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::Search { .. } => "本地检索".to_string(),
         MediaRequest::Assign { .. } => "批量归类".to_string(),
         MediaRequest::DeleteItems { .. } => "批量删除".to_string(),
+        MediaRequest::Play { .. } => "播放".to_string(),
+        MediaRequest::StopPlayback => "停止".to_string(),
     }
 }
 
@@ -199,6 +212,29 @@ pub fn selected_summary(selected: usize, total: usize) -> String {
 /// 失败反馈文案（纯函数）。
 pub fn failure_feedback(request: &str, message: &str) -> String {
     format!("{request}失败：{message}")
+}
+
+/// 播放目标 id 客户端校验（纯函数）：空白 id 禁发（禁发必失败的空转请求，
+/// 同 validate_category_name 纪律）。非空即通过（行级播放，语义同原型
+/// P7 剧集行「播放」按钮 index.html:1339-1340）。
+pub fn validate_play_target(media_id: &str) -> Option<String> {
+    if media_id.trim().is_empty() {
+        return Some("播放目标为空（条目数据异常）".to_string());
+    }
+    None
+}
+
+/// 播放态人读文案（纯函数）：播放中/已停止两态。
+/// 标题源 = 条目标题（缺标题回落 media_id，禁空文案）。
+pub fn playback_state_text(playing: bool, title: Option<&str>, media_id: Option<&str>) -> String {
+    match (playing, title, media_id) {
+        (true, Some(t), _) => format!("播放中 · {t}"),
+        (true, None, Some(id)) => format!("播放中 · {id}"),
+        (true, None, None) => "播放中".to_string(),
+        (false, Some(t), _) => format!("已停止 · {t}"),
+        (false, None, Some(id)) => format!("已停止 · {id}"),
+        (false, None, None) => "未播放".to_string(),
+    }
 }
 
 /// 新建行上下文提示（纯函数）：子级新建点名父分类；顶级明确「顶层」。
@@ -258,6 +294,8 @@ pub struct MediaPage {
     pub(crate) refresh_button: Button,
     pub(crate) search_entry: Entry,
     pub(crate) search_button: Button,
+    /// 停止播放按钮（M7-播放入口批①：清会话；mpv 不可用时由 app 侧显式失败）。
+    pub(crate) stop_playback_button: Button,
     // —— 批量条 ——
     pub(crate) selected_label: Label,
     /// 勾选 id 集合（渲染时 set_active 的 suppress 防递归改集合）。

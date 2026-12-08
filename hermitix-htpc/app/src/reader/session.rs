@@ -55,6 +55,11 @@ async fn wait_download(
     }
 }
 
+/// T-BOO-02 开书直链握手：提交下载前筛可用链。网络错误（read_link 失败）
+/// 直接上抛（同 open_book 其它步骤口径，禁回合内空转烧重试）；仅「链本身
+/// 不可用」（TTL 低于余量折减下限 / 临期进入预刷窗口）在回合内重取。
+/// （2026-12-09 归位：此注释原在 reader/bridge.rs 末尾悬空未接住条目，
+/// 致 rustfmt 无法解析该模块；按「研发阶段错误实现直接重构」移至本函数上方。）
 async fn open_book(
     shared: &BridgeShared,
     client: &BookClient,

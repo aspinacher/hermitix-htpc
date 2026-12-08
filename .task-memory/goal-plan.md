@@ -13,15 +13,30 @@
 4. **四拍节律**：每关行动→检查→反思→登记，登记落 .task-memory/fusion-refactor.md。
 5. **门禁不全绿不提交**：六门禁（doctor/fmt-check/clippy/conflicts/test/skip-gated）+ 文档五门禁。
 
+## 本轮进展（2026-12-09 goal-21b39e1c 第 1 轮）
+
+- MED 播放链路装配序①落地：条目行「播放」chip + 工具区「停止」chip 打通域层 play_media；
+  会话归 app 组装层（对 T7b 蓝图初稿的架构纠正，附证三条）；单会话纪律 + 显式停止齐备。
+- 方案落盘 docs/方案文档/系统架构/媒体播放链路接线方案-2026-12-09.md；T7b §十七 已回写。
+- 连带修复既有缺陷两处：reader 孤儿 doc-comment 致 rustfmt 无法解析（归位）、R8 OS 临时目录违规 2 条
+  （改走 hermitix_core::tmp::unique）。
+- 终态：workspace 1073/0 · fmt ✅ · clippy -D warnings ✅ · conflicts 11/11 PASS ·
+  check_docs PASS 279 篇 · check_t3_coverage PASS · 源码 rs>800 仍 3 件（无新增）。
+
 ## 剩余项清单（按序推进）
 
 | # | 事项 | 性质 | 状态 |
 |---|---|---|---|
-| 1 | book 域写口真机往返（上传临时书→进度 PUT/GET→自清理；book-smoke SKIP→PASS） | 正反验证补口 | 本轮 |
+| 1 | book 域写口真机往返（上传临时书→进度 PUT/GET→自清理；book-smoke SKIP→PASS） | 正反验证补口 | **已完成**（PASS=7 FAIL=0） |
 | 2 | Q1：标签名分隔符服务端是否也拒（防破坏聚合列） | **待用户终裁** | 挂起 |
 | 3 | Q2：404/403 口径三案（缺陷清单第 5 节） | **待用户终裁** | 挂起 |
 | 4 | office 域冒烟 | 阻塞（端点未注册，契约实证 planned） | 挂起 |
 | 5 | 客户端持续打磨（按反馈/走查滚动） | 持续 | 常驻 |
+| 6 | MED 播放链路装配序①（播放入口接线） | 功能接线 | **已完成 2026-12-09**（行级播放+停止 chip；会话归 app 层；1073/0 全门禁绿） |
+| 7 | MED 播放链路②（watch_play_link 看门狗 + 续播起点 last_position→start_secs） | 功能接线 | 待做（蓝图 T7b §十七 ②） |
+| 8 | MED 播放链路③（控制条 速度/音轨/章节 + auto_skip） | 功能接线 | 待做（蓝图 T7b §十七 ③） |
+| 9 | MED 播放真机验证（本机无 mpv → mpv 拉起/停止判据未销） | 真机补口 | **阻塞于环境**（Q-P1） |
+| 10 | play 端点 mockito 契约回归（404→显式失败，N3） | 正反验证补口 | 待做 |
 
 ## 已完成基线（2026-12-07 核）
 

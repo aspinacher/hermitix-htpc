@@ -2595,3 +2595,31 @@ NaN
 - 1354 提交 AHEAD=0 推送 0/0（d9ec0f1）；终态与工作树一致无未登记变更；
 - 待办全部有主：三件用户决策（Q2/18081/smoke_hook）+两批次（MED 播放链路蓝图在 T7b §十七/
   MED 方法层接线）+例行自检四件机检化在册。
+
+## 播放入口批①落地（2026-12-09 01:50，goal-21b39e1c 第 1 轮）
+
+- **装配序第①步落地**（T7b §十七 蓝图）：视频域页条目行「播放」chip + 工具区「停止」chip
+  打通到域层 `hermitix_media::player::play_media`；`MediaRequest::Play`/`StopPlayback` +
+  `MediaEvent::PlaybackState` 三件齐备；播放态经纯函数 `playback_state_text` 回写 hint。
+- **会话归 app 组装层**（对蓝图初稿的架构纠正，附证三条：UI 无 hermitix-media 依赖撞 R2/R3
+  白名单 / MpvSession 非 Sync 且 stop() 需 await / 音乐域 M6-e 既有范式）：
+  `BridgeShared.mpv_session` + `playing_media_id`；单会话纪律 + 显式停止（stdin quit 禁爆音）。
+- **入口行级**（复核原型 P7 剧集行「播放」index.html:1339-1340 后修正初稿的「选集恰 1 条」，
+  避免假失败）：点哪行播哪行；仅空白 media_id 拦截（validate_play_target）。
+- **方案与蓝图回写**：docs/方案文档/系统架构/媒体播放链路接线方案-2026-12-09.md（9,354B 起）；
+  T7b §十七补记（句柄归属修正 + ①步已落地 + ②③未做 + 真机判据未销）。
+- **连带修复既有缺陷两处**（本轮跑门禁暴露，按「错误实现直接重构」就地修并留证）：
+  ① app/src/reader/bridge.rs 末尾**孤儿 doc-comment**（T-BOO-02 + clippy 说明未接住条目）
+     致 rustfmt `failed to resolve mod bridge`、阻断整个 app crate 格式化与门禁 → **归位**
+     （session.rs 的 open_book 上方 / reader.rs 的 ReaderEvent 引用处）。
+  ② R8 全域禁 OS 临时目录违规 2 条（vision viewer/tests.rs:430,491，既有提交 2583ec9）→
+     改走 `hermitix_core::tmp::unique(tag)`。
+- **终态快照**：workspace **1073 passed / 0 failed**（基线 1070 → +3）✅ / fmt ✅ /
+  clippy -D warnings 0 ✅ / xtask conflicts **11/11 PASS**（R8 转绿）✅ / check_docs PASS 279 篇 ✅ /
+  check_t3_coverage PASS ✅（MED 15 用例 → 307 簇）/ 源码树 rs>800 仍 3 件（无新增）。
+- **待办有主**：Q-P1 真机（本机**无 mpv** → mpv 拉起/停止判据未销）/ Q-P2 play 端点回包形态未取证 /
+  Q-P3 P7 详情页是否新建 / Q-P4 句柄归属修正待复核 / ②步 watch_play_link + 续播起点 /
+  ③步控制条+auto_skip / N3 mockito 契约回归补；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① 「设计蓝图也要核」——蓝图是规划输入不是已批准规格，实施时以仓内事实为准并回写；
+  ② 孤儿注释修法=归位而非删除；③ 门禁暴露的既有缺陷就地修但须留证禁无痕混改；
+  ④ PowerShell 管道 Select-String 无匹配时 exit 1 ≠ 命令失败（以输出+Finished 判）。

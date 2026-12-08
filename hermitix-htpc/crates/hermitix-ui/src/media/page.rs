@@ -208,6 +208,20 @@ impl MediaPage {
         ids.get(index).cloned()
     }
 
+    /// 播放入口（M7-播放入口批①）：**行级**播放（原型 P7 剧集行「播放」同构），
+    /// 作用于本行条目；空白 id 客户端拦截，**不发必失败请求**。
+    pub(crate) fn play_item(&self, media_id: &str) {
+        if let Some(message) = validate_play_target(media_id) {
+            self.hint.set_text(&message);
+            return;
+        }
+        self.hint
+            .set_text(&playback_state_text(true, None, Some(media_id)));
+        self.request(MediaRequest::Play {
+            media_id: media_id.to_string(),
+        });
+    }
+
     pub(crate) fn card_toggled(&self, id: &str, active: bool) {
         if self.suppress_toggle.get() {
             return;
@@ -290,6 +304,20 @@ impl MediaPage {
                 self.render_items();
                 self.hint
                     .set_text(&format!("批量删除：{}", format_assign_report(&report)));
+            }
+            MediaEvent::PlaybackState { playing, media_id } => {
+                let title = media_id.as_ref().and_then(|id| {
+                    self.item_rows
+                        .borrow()
+                        .iter()
+                        .find(|item| &item.id == id)
+                        .map(|item| item.title.clone())
+                });
+                self.hint.set_text(&playback_state_text(
+                    playing,
+                    title.as_deref(),
+                    media_id.as_deref(),
+                ));
             }
             MediaEvent::Failed { request, message } => {
                 self.hint.set_text(&failure_feedback(&request, &message));

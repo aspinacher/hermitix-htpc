@@ -137,9 +137,25 @@ impl MediaPage {
             check.connect_toggled(move |button| {
                 page_for_toggle.card_toggled(&id_for_toggle, button.is_active());
             });
+            // 播放入口 chip（原型 P7「播放」逐字文案；M7-播放入口批①）：
+            // 作用于当前选集（恰选 1 条；守卫在 resolve_play_target 纯函数）。
+            let play_button = Button::with_label("播放");
+            play_button.add_css_class("hermitix-chip");
+            let page_for_play = self.clone();
+            let id_for_play = item.id.clone();
+            play_button.connect_clicked(move |_| {
+                page_for_play.play_item(&id_for_play);
+            });
+            let cell = GtkBox::new(Orientation::Horizontal, 8);
+            cell.set_margin_start(8);
+            cell.set_margin_end(8);
+            cell.set_margin_top(2);
+            cell.set_margin_bottom(2);
+            cell.append(&check);
+            cell.append(&play_button);
             let row = gtk4::ListBoxRow::new();
             row.set_selectable(false);
-            row.set_child(Some(&check));
+            row.set_child(Some(&cell));
             self.items_list.append(&row);
         }
         self.suppress_toggle.set(false);

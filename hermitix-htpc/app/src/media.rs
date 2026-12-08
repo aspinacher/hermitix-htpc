@@ -58,6 +58,12 @@ struct BridgeShared {
     categories: Mutex<Vec<CategoryDto>>,
     filter: Mutex<Option<String>>,
     keyword: Mutex<String>,
+    /// mpv 会话句柄（M7-播放入口批①）：**归 app 组装层**（MpvSession 含 tokio
+    /// Child/JoinHandle，非 Sync 且 stop() 需 await → 禁放 GTK 主线程）。
+    /// 单会话纪律：同一时刻最多一个 mpv 会话。
+    mpv_session: Mutex<Option<hermitix_media::player::MpvSession>>,
+    /// 当前播放条目 id（会话在册的伴生状态；停止后清空）。
+    playing_media_id: Mutex<Option<String>>,
 }
 
 /// 组装 UI 媒体上下文（与 LoginBridge::login_context 同一组装层范式）。
@@ -77,6 +83,8 @@ pub fn context(
         categories: Mutex::new(Vec::new()),
         filter: Mutex::new(None),
         keyword: Mutex::new(String::new()),
+        mpv_session: Mutex::new(None),
+        playing_media_id: Mutex::new(None),
     });
     MediaPageContext {
         server_url: login_bridge.server_url_snapshot(),
@@ -228,6 +236,10 @@ async fn handle_request(
                 }
             }
         }
+        MediaRequest::Play { media_id } => {
+            play_media_item(shared, &client, &media_id, &label).await
+        }
+        MediaRequest::StopPlayback => stop_playback(shared, &label).await,
         MediaRequest::DeleteItems { media_ids } => {
             let Ok(pool) = ensure_pool(shared).await else {
                 return vec![failed(&label, "media.db 初始化失败")];
@@ -257,6 +269,86 @@ async fn handle_request(
             }
         }
     }
+}
+
+/// 播放入口（M7-播放入口批①）：调域层 play_media 拉起 mpv 外挂进程。
+///
+/// 纪律（与音乐域 M6-e 同范式，app/src/music.rs:541-574）：
+/// - 执行器在 app 组装层，UI 只发意图（UI 零持有执行器）；
+/// - **单会话**：新播放先优雅退出旧会话（禁双 mpv 争音频/画面，镜像音乐域口径）；
+/// - mpv 不可用 → 域层显式失败「未找到 mpv 可执行…」，**禁假播放**；
+/// - 服务端 404/401 等 → 走 MediaError::user_message() 显式反馈，禁静默。
+///
+/// 会话归属：**句柄归 app 组装层**（MpvSession 含 tokio Child/JoinHandle，
+/// 非 Sync 且 stop() 需 await → 禁放 GTK 主线程；另见
+/// docs/方案文档/系统架构/媒体播放链路接线方案-2026-12-09.md §五）。
+/// 边界：本步保证「请求 → mpv 拉起 → 会话在册 → 可显式停止」；
+/// watch_play_link 看门狗 + 控制条/auto_skip 属 T7b §十七 ②③ 步，本步不预造。
+async fn play_media_item(
+    shared: &BridgeShared,
+    client: &MediaClient,
+    media_id: &str,
+    label: &str,
+) -> Vec<MediaEvent> {
+    // 标题源=本地基线条目标题（OSD 显示片名，player/session.rs:31）；查不到则 None。
+    let title = {
+        let baseline = shared.baseline.lock().unwrap();
+        baseline
+            .iter()
+            .find(|item| item.id == media_id)
+            .map(|item| item.display_title())
+    };
+    let launch = hermitix_media::player::MpvLaunch {
+        title,
+        ..Default::default()
+    };
+    // 画质/字幕/音轨本步不指定（缺省字段不发送，play.rs:38-47）。
+    let opts = hermitix_media::player::PlayOptionsBody::default();
+    // 令牌取会话快照（proxy_url 拼 ?token= 的唯一来源，play.rs:102-116）；
+    // 缺失/空白 → None → 回落 presign 直链（禁拼 token，choose_play_url 判据）。
+    let access_token = client.tokens().snapshot().await.access;
+    // 单会话纪律：新播放先优雅退出旧会话（禁双 mpv 并存）。
+    stop_session(shared).await;
+    match hermitix_media::player::play_media(client, media_id, &launch, &opts, None, access_token)
+        .await
+    {
+        Ok(session) => {
+            *shared.mpv_session.lock().unwrap() = Some(session);
+            *shared.playing_media_id.lock().unwrap() = Some(media_id.to_string());
+            vec![MediaEvent::PlaybackState {
+                playing: true,
+                media_id: Some(media_id.to_string()),
+            }]
+        }
+        Err(error) => vec![failed(label, &error.user_message())],
+    }
+}
+
+/// 停止播放（显式清会话；域层 stop() 走 stdin quit 优雅退出，禁爆音，
+/// 见 player/session.rs:255-331）。无会话 → 显式失败（禁静默成功）。
+async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<MediaEvent> {
+    let previous = shared.playing_media_id.lock().unwrap().clone();
+    let taken = shared.mpv_session.lock().unwrap().take();
+    match taken {
+        Some(mut session) => {
+            session.stop().await;
+            *shared.playing_media_id.lock().unwrap() = None;
+            vec![MediaEvent::PlaybackState {
+                playing: false,
+                media_id: previous,
+            }]
+        }
+        None => vec![failed(label, "无播放会话（请先播放）")],
+    }
+}
+
+/// 取出会话并优雅停止（单会话纪律复用；无会话=静默 no-op）。
+async fn stop_session(shared: &BridgeShared) {
+    let taken = shared.mpv_session.lock().unwrap().take();
+    if let Some(mut session) = taken {
+        session.stop().await;
+    }
+    *shared.playing_media_id.lock().unwrap() = None;
 }
 
 /// Refresh：分类树 + 全量条目 + 播放统计 → 缓存 → 内存基线

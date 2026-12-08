@@ -217,6 +217,50 @@ mod tests {
         assert_eq!(new_category_hint(None), "新建顶级分类");
     }
 
+    /// M7-播放入口批①：播放目标校验（正例=非空 id 通过；反例=空白 id 拦截，
+    /// 禁发必失败请求，同 validate_category_name 纪律）。
+    #[test]
+    fn validate_play_target_rejects_blank_only() {
+        assert_eq!(validate_play_target("m1"), None);
+        assert_eq!(
+            validate_play_target("  "),
+            Some("播放目标为空（条目数据异常）".to_string())
+        );
+        assert_eq!(
+            validate_play_target(""),
+            Some("播放目标为空（条目数据异常）".to_string())
+        );
+    }
+
+    /// M7-播放入口批①：播放态文案四态（播放中/已停止 × 有标题/仅 id）。
+    #[test]
+    fn playback_state_text_covers_four_states() {
+        assert_eq!(
+            playback_state_text(true, Some("沙丘 3"), Some("m1")),
+            "播放中 · 沙丘 3"
+        );
+        assert_eq!(playback_state_text(true, None, Some("m1")), "播放中 · m1");
+        assert_eq!(playback_state_text(true, None, None), "播放中");
+        assert_eq!(
+            playback_state_text(false, Some("沙丘 3"), Some("m1")),
+            "已停止 · 沙丘 3"
+        );
+        assert_eq!(playback_state_text(false, None, Some("m1")), "已停止 · m1");
+        assert_eq!(playback_state_text(false, None, None), "未播放");
+    }
+
+    /// M7-播放入口批①：请求人读名覆盖播放/停止（失败反馈 label 源）。
+    #[test]
+    fn request_label_covers_play_and_stop() {
+        assert_eq!(
+            request_label(&MediaRequest::Play {
+                media_id: "m1".into()
+            }),
+            "播放"
+        );
+        assert_eq!(request_label(&MediaRequest::StopPlayback), "停止");
+    }
+
     /// GTK 层不变量改由冒烟真机回归（需 Display；ui 单测不构造 widget）：
     /// HERMITIX_UI_SMOKE=media 驱动 activate_new_root → new_row_visible、
     /// close_new_row → 行收起、blank name → feedback 校验文案。本仓 GTK 单测
