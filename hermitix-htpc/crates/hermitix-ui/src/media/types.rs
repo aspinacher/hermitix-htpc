@@ -112,6 +112,9 @@ pub enum MediaRequest {
     /// 查询播放位置（⑧步：进度条/时间显示的数据源；1s tick 驱动，
     /// 镜像音乐域 QueryPosition 范式——**请求驱动**，不新增常驻事件通道）。
     QueryPosition,
+    /// 绝对跳转（⑫轮：F4「进度条 interactive seek」；目标秒由 UI 按点击比例算出，
+    /// **禁越界**——越界判据在域层/纯函数）。
+    SeekTo { secs: i64 },
     /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
     PausePlayback,
     /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
@@ -152,6 +155,9 @@ pub enum MediaEvent {
         media_id: Option<String>,
         position_secs: Option<i64>,
         duration_secs: Option<i64>,
+        /// ⑫轮（Q-P16）：已缓冲秒数（`cache-duration` property；None=未知/未读到，
+        /// **禁 0 冒充未知**）。
+        cache_secs: Option<i64>,
     },
     /// 播放控制反馈（③步：倍速/音轨/跳过片头的执行结果出口）。
     PlaybackControl { label: String, message: String },
@@ -226,6 +232,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::SkipIntro => "跳过片头".to_string(),
         MediaRequest::SeekRelative { .. } => "跳转".to_string(),
         MediaRequest::QueryPosition => "查询播放位置".to_string(),
+        MediaRequest::SeekTo { .. } => "跳转".to_string(),
         MediaRequest::PausePlayback => "暂停".to_string(),
         MediaRequest::ResumePlayback => "继续".to_string(),
     }

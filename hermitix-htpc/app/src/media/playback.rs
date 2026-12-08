@@ -80,6 +80,7 @@ pub(super) async fn play_media_item(
                 media_id: Some(media_id.to_string()),
                 position_secs: None,
                 duration_secs: None,
+                cache_secs: None,
             }]
         }
         Err(error) => vec![failed(label, &error.user_message())],
@@ -117,6 +118,7 @@ pub(super) async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<Med
                     media_id: previous,
                     position_secs: None,
                     duration_secs: None,
+                    cache_secs: None,
                 }];
             };
             session.stop().await;
@@ -128,6 +130,7 @@ pub(super) async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<Med
                 media_id: previous,
                 position_secs: None,
                 duration_secs: None,
+                cache_secs: None,
             }]
         }
         None => vec![failed(label, "无播放会话（请先播放）")],
@@ -435,22 +438,46 @@ pub(super) async fn seek_relative(
     }
 }
 
+/// 缓冲段读取降频（⑫轮）：property 读取比位置读取**重**（IPC 往返 + 3s 超时风险），
+/// 故**不与 1s 位置 tick 同步** → 每 5s 读一次（缓冲段变化慢，降频无感知）。
+/// 判据：距上次读缓冲 ≥5s 才读（否则沿用上次值）。
+const CACHE_READ_INTERVAL_SECS: u64 = 5;
+
 /// 查询播放位置（⑧步 · 进度条/时间显示的数据源）：
 /// 范式镜像音乐域 QueryPosition（**请求驱动**；app 层是请求-响应模型，无常驻事件通道）。
 /// 无会话 → 回 playing=false（禁静默无反应）；位置未知 → None（**禁 0 冒充未知**）。
 pub(super) async fn query_position(shared: &BridgeShared) -> Vec<MediaEvent> {
     let media_id = shared.playing_media_id.lock().unwrap().clone();
     let taken = shared.mpv_session.lock().unwrap().take();
-    let Some(session) = taken else {
+    let Some(mut session) = taken else {
         *shared.mpv_session.lock().unwrap() = None;
         return vec![MediaEvent::PlaybackState {
             playing: false,
             media_id: None,
             position_secs: None,
             duration_secs: None,
+            cache_secs: None,
         }];
     };
     let position = session.position();
+    // ⑫轮（Q-P16）：读 mpv `cache-duration` property（缓冲段真数据），**降频读**
+    // （property 读取含 IPC 往返 + 3s 超时风险；每 1s 读会拖慢位置刷新）。
+    // 读失败/超时 → None（**禁猜缓冲**）；距上次读 <5s → 沿用上次值。
+    let now = std::time::Instant::now();
+    let due = shared
+        .last_cache_read
+        .lock()
+        .unwrap()
+        .map(|last| now.duration_since(last).as_secs() >= CACHE_READ_INTERVAL_SECS)
+        .unwrap_or(true);
+    let cache_secs = if due {
+        let value = session.cache_duration().await;
+        *shared.last_cache_read.lock().unwrap() = Some(now);
+        value
+    } else {
+        *shared.last_cache_secs.lock().unwrap()
+    };
+    *shared.last_cache_secs.lock().unwrap() = cache_secs;
     *shared.mpv_session.lock().unwrap() = Some(session);
     let (position_secs, duration_secs) = match position {
         Some((position, duration)) => (
@@ -468,7 +495,30 @@ pub(super) async fn query_position(shared: &BridgeShared) -> Vec<MediaEvent> {
         media_id,
         position_secs,
         duration_secs,
+        cache_secs,
     }]
+}
+
+/// 绝对跳转（⑫轮：F4「进度条 interactive seek」）：目标秒由 UI 按点击比例算出
+/// （比例→秒的换算落纯函数 `player::property::seek_target_seconds`，禁 UI 自造阈值）。
+/// 无会话 → 显式失败；目标非法（负数）→ 显式失败（禁越界跳转）。
+pub(super) async fn seek_to(shared: &BridgeShared, label: &str, secs: i64) -> Vec<MediaEvent> {
+    if secs < 0 {
+        return vec![failed(label, "跳转目标非法（禁越界）")];
+    }
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(mut session) = taken else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let outcome = session.seek_to(secs as f64).await;
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    match outcome {
+        Ok(()) => vec![MediaEvent::PlaybackControl {
+            label: "跳转".to_string(),
+            message: format!("{secs}s"),
+        }],
+        Err(message) => vec![failed(label, &message)],
+    }
 }
 
 /// auto_skip 轮询间隔（秒）：FM-MED-25 要求「有标记 seek ≤1s」→ 1s tick，

@@ -2985,3 +2985,40 @@ NaN
   禁让 UI 自持窗口句柄；禁把导航做成第二条路径）；② **一次性动作标志要在所有终止路径复位**（成功/失败/取消，
   否则跨请求串扰）；③ **迁走控件要四层同清**（构建/声明/接线/事件渲染）；④ **外挂进程场景禁画假画面**
   （状态占位 + 明示「画面由 mpv 窗口输出」）；⑤ **进度条数据源未知就不渲染**（禁 0% 假装已知）。
+
+## mpv property 读取通道（2026-12-09 08:00，goal-21b39e1c 第 12 轮）
+
+- **⑫轮落地（Q-P16 机制侧）**：F4:37 进度条要求的**缓冲段**与 **interactive seek** 从此有真数据源。
+  - 域层 hermitix-media/player/property.rs（新增）：槽管理（register/fill/take/clear）、`next_request_id`、
+    `parse_cache_seconds`、`PROPERTY_READ_TIMEOUT_SECS=3`；+3 单测。
+  - 域层 session.rs：`IpcResponse` 扩 `Property{request_id,data}`；`MpvSession::get_property`
+    （request_id 关联 + 3s 超时即 Err + 失败必清槽）+ `cache_duration()`；stdout 读取器分流
+    （property 回包归位；非 JSON 行仍走 `parse_av`）。
+  - app 层：`query_position` 回填 `cache_secs`（**降频 5s 读**）+ 新 `SeekTo{secs}` 请求族。
+  - UI 层（播放器页）：**缓冲段**（两层 ProgressBar 叠放）+ **点进度条跳转**（`GestureClick` → 比例 →
+    绝对秒 → `SeekTo`）。
+  - **判据落 core**（`buffer_percent` / `seek_target_seconds`）——hermitix-ui **零依赖 hermitix-media**，
+    ui 与域共用 core 一份判据。
+- **实施期修正四处**：
+  ① **判据下沉层级选错**：初稿让 UI 直接调 `hermitix_media::player::property::buffer_percent`
+     → **hermitix-ui 零依赖 hermitix-media**（R2/R3 白名单）→ 改判据落 **core**（Shared 白名单）。
+  ② **IPC 分类器判据过宽，破坏既有测试**：初稿「有 request_id → Property」吃掉既有命令响应形态
+     （`{"error":"success","request_id":1}`）→ 判据收紧为「有 request_id **且**有 data 键」。
+  ③ **GTK API 细节**：手势类型在 `gtk4::auto::*` 重导出（`gtk4::GestureClick` 直接可用）；
+     GTK 4.12 起 `widget.allocation()` **废弃** → 改 `widget.width()`（clippy 门禁会拦）。
+  ④ **MutexGuard 解引用类型不匹配**（E0308）→ 显式 `*`。
+- **终态快照**：workspace **1122 passed / 0 failed**（基线 1116 → +6）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs PASS ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **待办有主**：Q-P1 真机（**property 读取真机链路同样待验**：回包时序/超时/缓冲值精度）/
+  **Q-P20 property 超时口径 3s 待真机复跑后调整** / **Q-P16 机制侧已销·章节标记仍缺数据源**
+  （Q-P7 服务端 chapters 端点缺失 → 本轮**不渲染章节标记**）/ Q-P15 键盘合同（页面已存在，下一批可接；
+  需与 Q-P18 一并定）/ Q-P18 域内返回语义 / Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装 /
+  Q-P17（P7 端点缺口，转服务端）/ Q-P7 章节=跳过点跳转 / Q-P8 音轨递增简式+字幕轨留后续 /
+  Q-P11 本地补报队列；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **共享判据落 core**（ui 与域都要用的纯判据 → core；禁各层复刻）；
+  ② **扩既有分类枚举而非另立解析器**（stdout JSON 分类是唯一分流点 → 扩枚举，禁第二套分流）；
+  ③ **property 读取三要素**（request_id 关联禁按到达顺序猜 + 超时即 Err 禁无限等 + 失败必清槽禁孤儿槽）；
+  ④ **重资源读取要降频**（property 读取比位置读取重 → 不与快 tick 同步，降频窗口内沿用上次值）；
+  ⑤ **进度条分段用叠放表达**（GTK ProgressBar 无原生分段 → 两层叠放，禁画假缓冲段）；
+  ⑥ **分类分支要考虑与既有形态的边界**（新判据不能吃掉旧形态）。

@@ -312,6 +312,7 @@ impl MediaPage {
                 media_id,
                 position_secs: _,
                 duration_secs: _,
+                cache_secs: _,
             } => {
                 let title = media_id.as_ref().and_then(|id| {
                     self.item_rows

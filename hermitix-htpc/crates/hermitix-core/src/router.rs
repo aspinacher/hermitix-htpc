@@ -151,6 +151,33 @@ pub const MEDIA_ROUTES: &[RouteDecl] = &[
     },
 ];
 
+/// 播放缓冲比例（纯函数，唯一真相）：cache/duration → 百分数，钳制到 [0,100]。
+///
+/// ⑫轮（Q-P16）：判据落 **core**（ui 与域共用一份——hermitix-ui **零依赖 hermitix-media**，
+/// 故禁在 ui 层复刻此判据）。
+/// - 时长未知/≤0 → None（**禁 0% 假装已知**）；
+/// - 缓冲未知 → None（禁渲染缓冲段）。
+pub fn buffer_percent(cache_secs: Option<i64>, duration_secs: Option<i64>) -> Option<f64> {
+    let cache = cache_secs.filter(|c| *c >= 0)?;
+    let duration = duration_secs.filter(|d| *d > 0)?;
+    let raw = cache as f64 / duration as f64 * 100.0;
+    Some(raw.clamp(0.0, 100.0))
+}
+
+/// 进度条点击位置 → 绝对秒（纯函数，唯一真相）：F4「进度条 interactive seek」。
+///
+/// ⑫轮：判据落 **core**（ui/域共用；ui 零依赖 hermitix-media）。
+/// - 比例越界（<0 / >1）→ None（**禁越界跳转**）；
+/// - 时长未知/≤0 → None（禁猜时长）；
+/// - 否则 = 比例 × 时长（取整秒）。
+pub fn seek_target_seconds(percent: f64, duration_secs: Option<i64>) -> Option<i64> {
+    if !percent.is_finite() || percent < 0.0 || percent > 1.0 {
+        return None;
+    }
+    let duration = duration_secs.filter(|d| *d > 0)?;
+    Some((percent * duration as f64).floor() as i64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,6 +246,19 @@ mod tests {
     fn route_reachable_follows_domain_decls() {
         assert!(route_reachable(MEDIA_ROUTES, "media.player"));
         assert!(!route_reachable(MEDIA_ROUTES, "media.unknown"));
+    }
+
+    /// ⑫轮（Q-P16）：缓冲比例与点击跳转判据（正例 + 反例：未知 → None，禁 0%/越界）。
+    #[test]
+    fn buffer_and_seek_criteria_reject_unknown_and_out_of_range() {
+        assert_eq!(buffer_percent(Some(50), Some(200)), Some(25.0));
+        assert_eq!(buffer_percent(Some(500), Some(200)), Some(100.0));
+        assert_eq!(buffer_percent(None, Some(200)), None);
+        assert_eq!(buffer_percent(Some(50), None), None);
+        assert_eq!(seek_target_seconds(0.5, Some(200)), Some(100));
+        assert_eq!(seek_target_seconds(-0.1, Some(200)), None);
+        assert_eq!(seek_target_seconds(1.1, Some(200)), None);
+        assert_eq!(seek_target_seconds(0.5, None), None);
     }
 
     /// 路由归属一致性：前缀必须 == 域 key（防跨域误命中）。

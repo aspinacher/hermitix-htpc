@@ -3,6 +3,7 @@
 use super::discover::*;
 #[allow(unused_imports)]
 use super::play::*;
+use super::property::*;
 #[allow(unused_imports)]
 use crate::client::{MediaClient, MediaError};
 #[allow(unused_imports)]
@@ -132,6 +133,10 @@ pub struct MpvSession {
     play: PlayResponse,
     /// 暂停态（⑤步：暂停/继续命令的本端事实；mpv 未回读确认，命令即事实）。
     paused: bool,
+    /// ⑫轮（Q-P16）：property 回包等待槽（request_id → 数据）。
+    property_slots: PropertySlots,
+    /// ⑫轮：会话内 request_id 计数器（单调递增；并发读时区分回包）。
+    next_request_id: i64,
 }
 
 const STDERR_TAIL_MAX: usize = 8;
@@ -185,15 +190,30 @@ impl MpvSession {
             .spawn()?;
         let mut readers = Vec::new();
         let position = Arc::new(Mutex::new(None));
+        // ⑫轮（Q-P16）：property 槽**读线程与会话共享同一 Arc**（禁各建一份 → 槽不通）。
+        let property_slots: PropertySlots = Arc::new(Mutex::new(std::collections::HashMap::new()));
         if let Some(out) = child.stdout.take() {
             let slot = Arc::clone(&position);
+            // ⑫轮（Q-P16）：property 回包按 request_id 归位（读线程写槽；
+            // 与会话持**同一 Arc**——禁各建一份导致槽不通）。
+            let property_slots = Arc::clone(&property_slots);
             readers.push(tokio::spawn(async move {
                 let mut lines = BufReader::new(out).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
-                    if let Some(v) = parse_av(&line) {
-                        if let Ok(mut g) = slot.lock() {
-                            *g = Some(v);
+                    // ⑫轮：先判 JSON（property 回包 / 命令响应 / 事件），
+                    // 非 JSON 行（AV: 进度线）仍走 parse_av（既有位置通道不变）。
+                    match parse_ipc_response(&line) {
+                        IpcResponse::Property { request_id, data } => {
+                            fill_slot(&property_slots, request_id, data);
                         }
+                        IpcResponse::NotJson => {
+                            if let Some(v) = parse_av(&line) {
+                                if let Ok(mut g) = slot.lock() {
+                                    *g = Some(v);
+                                }
+                            }
+                        }
+                        _ => {}
                     }
                 }
             }));
@@ -226,6 +246,8 @@ impl MpvSession {
             play_opts,
             play,
             paused: false,
+            property_slots,
+            next_request_id: 0,
         })
     }
 
@@ -236,6 +258,53 @@ impl MpvSession {
             .unwrap_or_else(|e| e.into_inner())
             .as_ref()
             .copied()
+    }
+
+    /// ⑫轮（Q-P16）：读取 mpv property（`get_property <name>`）。
+    ///
+    /// 流程：分配 request_id → 登记等待槽 → 发命令（带 request_id）→ 轮询槽等回包
+    /// （≤ `PROPERTY_READ_TIMEOUT_SECS`）→ 取回并清槽。
+    /// - **超时即 Err**（禁无限等；超时常量 = `PROPERTY_READ_TIMEOUT_SECS`）；
+    /// - 回包按 **request_id 归位**（禁按到达顺序猜）；
+    /// - 失败/超时**必清槽**（禁留孤儿槽）。
+    pub async fn get_property(&mut self, name: &str) -> Result<serde_json::Value, String> {
+        self.next_request_id = next_request_id(self.next_request_id);
+        let request_id = self.next_request_id;
+        register_slot(&self.property_slots, request_id);
+        let mut command = mpv_command_json("get_property", &[name]);
+        if let Some(object) = command.as_object_mut() {
+            object.insert(
+                "request_id".to_string(),
+                serde_json::Value::from(request_id),
+            );
+        }
+        let send = self.send_command(&command).await;
+        if let Err(error) = send {
+            clear_slot(&self.property_slots, request_id);
+            return Err(error.to_string());
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(PROPERTY_READ_TIMEOUT_SECS);
+        loop {
+            if let Some(data) = take_slot(&self.property_slots, request_id) {
+                return Ok(data);
+            }
+            if std::time::Instant::now() >= deadline {
+                clear_slot(&self.property_slots, request_id);
+                return Err(format!(
+                    "读取 mpv property {name} 超时（>{PROPERTY_READ_TIMEOUT_SECS}s）"
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    /// ⑫轮（Q-P16）：缓冲秒数（`cache-duration` property）。
+    ///
+    /// - property 读失败 → None（**禁猜缓冲**）；
+    /// - 值非数值/负值 → None（判据在 `property::parse_cache_seconds`）。
+    pub async fn cache_duration(&mut self) -> Option<i64> {
+        let data = self.get_property("cache-duration").await.ok()?;
+        parse_cache_seconds(&data)
     }
 
     /// 进程是否仍在跑（已退出 → false；读任务收尾后 position 为最终位）。
@@ -487,11 +556,20 @@ pub enum IpcResponse {
     Error(String),
     /// 事件行（{"event":"<名>"}，如 seek/file-loaded/end-file）。
     Event(String),
+    /// **property 回包**（{"data":<值>,"request_id":N}）——⑫轮新增（Q-P16）。
+    /// 回包按 `request_id` 归位到对应等待方（禁按到达顺序猜）。
+    Property {
+        request_id: i64,
+        data: serde_json::Value,
+    },
     /// 非 JSON 行（terminal 文本混流，如 AV: 进度行）。
     NotJson,
 }
 
 /// MED-28/14 响应处理前置：stdout 单行分类（纯函数；路由由 IPC 读线程做）。
+///
+/// ⑫轮（Q-P16）：新增 **property 回包**形态 —— mpv 的 `get_property` 回包为
+/// `{"data":<值>,"request_id":N}`（无 `error`/`event` 键）→ 旧口径落 `NotJson` 被丢弃。
 pub fn parse_ipc_response(line: &str) -> IpcResponse {
     let v: serde_json::Value = match serde_json::from_str(line) {
         Ok(v) => v,
@@ -500,12 +578,29 @@ pub fn parse_ipc_response(line: &str) -> IpcResponse {
     if let Some(ev) = v.get("event").and_then(|e| e.as_str()) {
         return IpcResponse::Event(ev.to_string());
     }
+    // ⑫轮：property 回包（带 request_id **且有 data 键**）——须在 error 分支**之前**判
+    // （property 读取失败时回包可能同时带 error 字段）。
+    //
+    // 判据必须**同时**看 request_id 与 data：mpv 的**命令响应也带 request_id**
+    // （如 `{"error":"success","request_id":1}`）→ 只看 request_id 会把命令响应误判为 property。
+    if let (Some(request_id), Some(data)) = (
+        v.get("request_id").and_then(|id| id.as_i64()),
+        v.get("data"),
+    ) {
+        return IpcResponse::Property {
+            request_id,
+            data: data.clone(),
+        };
+    }
     match v.get("error").and_then(|e| e.as_str()) {
         Some("success") => IpcResponse::Success,
         Some(msg) => IpcResponse::Error(msg.to_string()),
         None => IpcResponse::NotJson,
     }
 }
+
+/// ⑫轮：property 读取等待槽与 request_id 分配迁至 `player/property.rs`
+/// （rule-22 按主题拆分；本文件只留会话侧接线）。
 /// mpv JSON IPC 命令构造（纯函数可测）：{"command": [name, ...args]}。
 pub(crate) fn mpv_command_json(name: &str, args: &[&str]) -> serde_json::Value {
     let mut cmd = vec![serde_json::Value::String(name.to_string())];

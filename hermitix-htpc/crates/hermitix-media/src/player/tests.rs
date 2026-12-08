@@ -490,6 +490,35 @@ fn seek_relative_target_covers_bounds_and_guards() {
     assert_eq!(f(Some(90), None, 10), Some(100.0));
 }
 
+/// ⑫轮（Q-P16）：property 回包分类（正例=带 request_id + data → Property；
+/// 反例=旧口径落 NotJson 被丢弃的形态已被覆盖）。
+#[test]
+fn parse_ipc_response_classifies_property_reply() {
+    use super::session::parse_ipc_response;
+    use super::session::IpcResponse;
+    // 正例①：数值 data。
+    assert_eq!(
+        parse_ipc_response(r#"{"data":12.5,"request_id":7}"#),
+        IpcResponse::Property {
+            request_id: 7,
+            data: serde_json::json!(12.5),
+        }
+    );
+    // 正例②：字符串 data（property 名/值可为字符串）。
+    assert_eq!(
+        parse_ipc_response(r#"{"data":"video","request_id":8}"#),
+        IpcResponse::Property {
+            request_id: 8,
+            data: serde_json::json!("video"),
+        }
+    );
+    // 反例：命令响应也带 request_id（无 data 键）→ 仍判 Success（禁误判为 property）。
+    assert_eq!(
+        parse_ipc_response(r#"{"error":"success","request_id":1}"#),
+        IpcResponse::Success
+    );
+}
+
 /// MED-28 响应正例补充：error=success 带附加字段（request_id 等）仍判 Success。
 #[test]
 fn parse_ipc_response_success_with_extra_fields() {

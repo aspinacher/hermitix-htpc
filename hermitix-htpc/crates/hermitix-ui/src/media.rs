@@ -252,6 +252,12 @@ mod tests {
         assert_eq!(playback_time_text(Some(3725), None), "01:02:05 / --:--");
     }
 
+    /// ⑫轮（Q-P16）：绝对跳转请求有人读名（点进度条跳转的失败反馈 label 源）。
+    #[test]
+    fn request_label_covers_seek_to_request() {
+        assert_eq!(request_label(&MediaRequest::SeekTo { secs: 120 }), "跳转");
+    }
+
     /// ⑧步：新增请求族有人读名。
     #[test]
     fn request_label_covers_step8_requests() {

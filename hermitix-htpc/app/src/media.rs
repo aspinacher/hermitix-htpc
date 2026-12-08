@@ -76,6 +76,11 @@ struct BridgeShared {
     progress_server_url: Mutex<Option<String>>,
     /// 暂停态（⑤步：暂停期间心跳跳过；暂停成功即终报一次进度）。
     paused: Mutex<bool>,
+    /// ⑫轮（Q-P16）：上次读 mpv `cache-duration` 的时刻（缓冲段**降频读**判据；
+    /// property 读取含 IPC 往返 + 超时风险，故不与 1s 位置 tick 同步）。
+    last_cache_read: Mutex<Option<std::time::Instant>>,
+    /// ⑫轮：上次读到的缓冲秒数（降频窗口内沿用；None=未知）。
+    last_cache_secs: Mutex<Option<i64>>,
     /// presign 到期看门狗任务句柄（②步；停止/替换播放时 abort，禁双看门狗并存）。
     renew_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -105,6 +110,8 @@ pub fn context(
         progress_task: Mutex::new(None),
         progress_server_url: Mutex::new(None),
         paused: Mutex::new(false),
+        last_cache_read: Mutex::new(None),
+        last_cache_secs: Mutex::new(None),
         renew_task: Mutex::new(None),
     });
     MediaPageContext {
@@ -270,6 +277,7 @@ async fn handle_request(
             playback::seek_relative(shared, &label, delta_secs).await
         }
         MediaRequest::QueryPosition => playback::query_position(shared).await,
+        MediaRequest::SeekTo { secs } => playback::seek_to(shared, &label, secs).await,
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
         MediaRequest::DeleteItems { media_ids } => {

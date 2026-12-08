@@ -41,8 +41,11 @@ pub struct PlayerPage {
     pub(crate) page: gtk4::Box,
     /// 画面区状态占位（**非画面**——mpv 自带窗口输出）。
     pub(crate) stage_label: Label,
-    /// 进度条（位置未知时**不渲染**）。
+    /// 进度条（播放层；位置未知时**不渲染**）。
     pub(crate) progress_bar: ProgressBar,
+    /// 缓冲段进度条（⑫轮：叠在播放层**下方**，宽度=已缓冲比例；
+    /// 数据源=mpv `cache-duration` property；未知 → 0 宽（禁假缓冲））。
+    pub(crate) buffer_bar: ProgressBar,
     /// 进度条容器（整体显隐用）。
     pub(crate) progress_row: gtk4::Box,
     /// 时间标签（`01:05 / 02:36`；未知 `--:-- / --:--`）。
@@ -63,6 +66,8 @@ pub struct PlayerPage {
     pub(crate) playing: Rc<Cell<bool>>,
     /// 暂停中标志（由 PlaybackControl「暂停」驱动）。
     pub(crate) paused: Rc<Cell<bool>>,
+    /// 当前总时长（秒；点进度条跳转换算用；None=未知 → 禁跳转）。
+    pub(crate) duration_secs: Rc<Cell<Option<i64>>>,
     /// 事件通道（app 侧回包）。
     pub(crate) events_sender: Sender<MediaEvent>,
     /// 共享请求通道（app 注入；与媒体库页**同一请求族**）。
@@ -90,12 +95,22 @@ impl PlayerPage {
 
         // —— 进度行（真数据；位置未知则整体隐藏）——
         let progress_row = gtk4::Box::new(Orientation::Horizontal, 10);
+        // 缓冲段（⑫轮）：叠放两层 ProgressBar —— 下层=缓冲比例，上层=播放比例。
+        // GTK ProgressBar 无原生分段 → 用**叠放**表达（禁画假缓冲段）。
+        let bars = gtk4::Box::new(Orientation::Vertical, 0);
+        bars.set_hexpand(true);
+        let buffer_bar = ProgressBar::new();
+        buffer_bar.set_hexpand(true);
+        buffer_bar.set_show_text(false);
+        buffer_bar.set_fraction(0.0);
         let progress_bar = ProgressBar::new();
         progress_bar.set_hexpand(true);
         progress_bar.set_show_text(false);
+        bars.append(&buffer_bar);
+        bars.append(&progress_bar);
         let time_label = Label::new(Some("--:-- / --:--"));
         time_label.add_css_class("hermitix-caption");
-        progress_row.append(&progress_bar);
+        progress_row.append(&bars);
         progress_row.append(&time_label);
         progress_row.set_visible(false);
         page.append(&progress_row);
@@ -139,6 +154,7 @@ impl PlayerPage {
             page,
             stage_label,
             progress_bar,
+            buffer_bar,
             progress_row,
             time_label,
             control_hint,
@@ -152,9 +168,11 @@ impl PlayerPage {
             seek_forward_button,
             playing: Rc::new(Cell::new(false)),
             paused: Rc::new(Cell::new(false)),
+            duration_secs: Rc::new(Cell::new(None)),
             events_sender,
             on_request: context.on_request.clone(),
         };
+        page.wire_progress_seek(context);
         page.wire_controls(context);
         page.spawn_event_loop(events_receiver);
         page.start_position_ticker();
@@ -185,6 +203,33 @@ impl PlayerPage {
                 let _ = target.send_blocking(event);
             }
         });
+    }
+
+    /// 进度条点击跳转（⑫轮：F4「进度条 interactive seek」）：
+    ///
+    /// 点击位置 → 比例 → **绝对秒**（判据落 core `seek_target_seconds`，禁 UI 自造阈值）
+    /// → 发 `SeekTo` 请求。时长未知 / 比例越界 → **不动作**（禁越界跳转）。
+    fn wire_progress_seek(&self, context: &MediaPageContext) {
+        let for_seek = self.clone();
+        let gesture = gtk4::GestureClick::new();
+        gesture.connect_released(move |gesture, _n_press, x, _y| {
+            let Some(widget) = gesture.widget() else {
+                return;
+            };
+            // GTK 4.12 起 `allocation()` 废弃 → 用 `width()`（新 API）。
+            let width = widget.width() as f64;
+            if width <= 0.0 {
+                return;
+            }
+            let percent = (x / width).clamp(0.0, 1.0);
+            let duration = for_seek.duration_secs.get();
+            let Some(secs) = hermitix_core::router::seek_target_seconds(percent, duration) else {
+                return;
+            };
+            for_seek.request(MediaRequest::SeekTo { secs });
+        });
+        self.progress_bar.add_controller(gesture);
+        let _ = context;
     }
 
     /// 接线：控件点击 → 意图请求。
@@ -238,6 +283,7 @@ impl PlayerPage {
                 media_id,
                 position_secs,
                 duration_secs,
+                cache_secs,
             } => {
                 self.playing.set(playing);
                 if !playing {
@@ -252,8 +298,20 @@ impl PlayerPage {
                     Some(percent) => {
                         self.progress_bar.set_fraction(percent / 100.0);
                         self.progress_row.set_visible(true);
+                        // ⑫轮（Q-P16）：缓冲段真数据（cache-duration）；
+                        // 缓冲未知 → 0 宽（**禁假缓冲段**）；缓冲比例判据在域层纯函数。
+                        let buffer_ratio =
+                            hermitix_core::router::buffer_percent(cache_secs, duration_secs)
+                                .map(|percent| percent / 100.0)
+                                .unwrap_or(0.0);
+                        self.buffer_bar.set_fraction(buffer_ratio);
+                        // 记录时长供点击跳转换算（比例→秒判据在域层纯函数）。
+                        self.duration_secs.set(duration_secs);
                     }
-                    None => self.progress_row.set_visible(false),
+                    None => {
+                        self.progress_row.set_visible(false);
+                        self.duration_secs.set(None);
+                    }
                 }
                 self.sync_buttons();
             }

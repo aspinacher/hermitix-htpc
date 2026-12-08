@@ -29,6 +29,7 @@ use crate::client::{MediaClient, MediaError};
 
 pub mod discover;
 pub mod play;
+pub mod property;
 pub mod session;
 
 pub use discover::{
