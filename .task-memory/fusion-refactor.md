@@ -2075,3 +2075,12 @@ NaN
   E0434 根源（前段闭包捕获局部变量）随之消除；shell.rs 868 → 870 行（±2，捕获统一后边界干净可再分装配器）。
 - 判据：ui 143 passed 0 failed（两轮均过）；fmt 0；clippy -D warnings CLEAN；1256 → 1264 提交推送 0/0。
 - 修错链：theme 已有手动 Clone（derive 冲突 E0119 即撤）；闭包参数 window 未用改 _window（捕获统一副作用）。
+
+## shell.rs 装配器拆分成功（2026-12-08 凌晨九十一，BuilderCtx 后首次拆分）
+
+- build_headerbar/build_log_action/build_tail_panels 三段装配器抽出至 impl 层（7bf75ae）——
+  **E0434 彻底消除的完整闭环**（BuilderCtx 捕获统一 → 装配器从 &shell 参数捕获 → 拆分成功）。
+- build() 保留装配主线：骨架/域页构建/回填/收尾；修错链：body 实为 Paned（upcast_ref::<Widget>）/
+  music_page 裸 MusicPage 非 Rc / app 参数未消费删除 / 闭包参数 _window 改名。
+- 判据：ui 143 passed 0 failed；clippy CLEAN；shell.rs 912 行（build 本体 685 → ~480，装配器+45 签名开销）。
+- 下一轮：rail 段/content 段纯搬移抽取（无闭包依赖，零风险）。
