@@ -2377,3 +2377,12 @@ NaN
 - IpcResponse 枚举+parse_ipc_response 纯函数+3 单测（b571c6c）——MED-28/14 响应处理就绪；
   media 159/0（+3）；clippy CLEAN；T7 §十四更新（13845B ≤15K）；1321 提交 AHEAD=0；报送 commit 短号：b571c6c。
 - MED 行为层现状终版：命令发送+响应分类双层就绪——接线归播放链路批次；真机验证归 RP1。
+
+## MED 行为层收官（2026-12-08 11:20，双层就绪——按可选优化原则停）
+
+- 健康快照全绿（build ✅ / check_docs PASS 271 ✅ / check_t3_coverage PASS ✅ /
+  media 159+2 / ui 143 / shell 族 534/416/17）——无漂移。
+- **MED 行为层收官判定**：双层就绪（send_command 发命令 + parse_ipc_response 分类 + 三行为方法 +
+  marks 数据层 + auto_skip_target 判定 + seek_to 执行）——**继续加码（读线程路由/wait_for_response）=
+  镀金**（接线归播放链路批次，等用户排期）——按「可选优化不占待办」原则停。
+- MED 现状定格：**方法层+响应分类就绪，接线与真机验证待播放链路批次（用户排期）**。
