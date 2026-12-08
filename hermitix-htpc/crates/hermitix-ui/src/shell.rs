@@ -285,49 +285,8 @@ impl UiShell {
 
         // 服务端保存/探测 wrapper（任务 B-1）：持久化回调由 app 注入，此处只补
         // 状态栏与日志回写，与外观保存同一反馈口径。
-        let server_save: SaveServerFn = {
-            let inner_save = server.on_save.clone();
-            let save_status = shell.status_label.clone();
-            let save_log = shell.log.clone();
-            Rc::new(move |server_url: Option<String>| {
-                let target = server_url.clone().unwrap_or_else(|| "（清除）".to_string());
-                match inner_save(server_url) {
-                    Ok(()) => {
-                        save_status.set_text(&format!("服务端地址已保存：{target}"));
-                        save_log.append(LogLevel::Info, &format!("服务端地址已保存：{target}"));
-                        Ok(())
-                    }
-                    Err(error) => {
-                        save_status.set_text(&format!("服务端地址保存失败：{error}"));
-                        save_log.append(LogLevel::Warn, &format!("服务端地址保存失败：{error}"));
-                        Err(error)
-                    }
-                }
-            })
-        };
-        let server_probe: ProbeServerFn = {
-            let inner_probe = server.on_probe.clone();
-            let probe_status = shell.status_label.clone();
-            let probe_log = shell.log.clone();
-            Rc::new(move |base_url: &str| match inner_probe(base_url) {
-                Ok(detail) => {
-                    probe_status.set_text(&format!("服务端测试：{detail}"));
-                    probe_log.append(LogLevel::Info, &format!("服务端测试：{detail}"));
-                    Ok(detail)
-                }
-                Err(error) => {
-                    probe_status.set_text(&format!("服务端测试失败：{error}"));
-                    probe_log.append(LogLevel::Warn, &format!("服务端测试失败：{error}"));
-                    Err(error)
-                }
-            })
-        };
-        let server_context = ServerSettingsContext {
-            server_url: server.server_url.clone(),
-            candidates: server.candidates.clone(),
-            on_save: server_save,
-            on_probe: server_probe,
-        };
+        // 服务端保存/探测 wrapper（装配器拆分）：持久化回调由 app 注入，反馈走 shell 句柄。
+        let server_context = Self::build_server_wrappers(&server, &shell);
         // P-RT-20：阅读器运行期字号同步通道（设置页构建在先、阅读器页在后，
         // 故先置空槽、页构建后登记）。
         let reader_scale_sync: crate::reader::FontScaleSyncCell = Rc::new(RefCell::new(None));
@@ -753,6 +712,55 @@ impl UiShell {
 
         Self::build_session_actions(shell);
         header
+    }
+
+    fn build_server_wrappers(
+        server: &ServerSettingsContext,
+        shell: &UiShell,
+    ) -> ServerSettingsContext {
+        let server_save: SaveServerFn = {
+            let inner_save = server.on_save.clone();
+            let save_status = shell.status_label.clone();
+            let save_log = shell.log.clone();
+            Rc::new(move |server_url: Option<String>| {
+                let target = server_url.clone().unwrap_or_else(|| "（清除）".to_string());
+                match inner_save(server_url) {
+                    Ok(()) => {
+                        save_status.set_text(&format!("服务端地址已保存：{target}"));
+                        save_log.append(LogLevel::Info, &format!("服务端地址已保存：{target}"));
+                        Ok(())
+                    }
+                    Err(error) => {
+                        save_status.set_text(&format!("服务端地址保存失败：{error}"));
+                        save_log.append(LogLevel::Warn, &format!("服务端地址保存失败：{error}"));
+                        Err(error)
+                    }
+                }
+            })
+        };
+        let server_probe: ProbeServerFn = {
+            let inner_probe = server.on_probe.clone();
+            let probe_status = shell.status_label.clone();
+            let probe_log = shell.log.clone();
+            Rc::new(move |base_url: &str| match inner_probe(base_url) {
+                Ok(detail) => {
+                    probe_status.set_text(&format!("服务端测试：{detail}"));
+                    probe_log.append(LogLevel::Info, &format!("服务端测试：{detail}"));
+                    Ok(detail)
+                }
+                Err(error) => {
+                    probe_status.set_text(&format!("服务端测试失败：{error}"));
+                    probe_log.append(LogLevel::Warn, &format!("服务端测试失败：{error}"));
+                    Err(error)
+                }
+            })
+        };
+        ServerSettingsContext {
+            server_url: server.server_url.clone(),
+            candidates: server.candidates.clone(),
+            on_save: server_save,
+            on_probe: server_probe,
+        }
     }
 
     fn build_session_actions(shell: &UiShell) {
