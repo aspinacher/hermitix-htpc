@@ -141,6 +141,23 @@ pub fn resolve_start_domain(requested: Option<&str>) -> &'static str {
         .unwrap_or(HOME_ID)
 }
 
+/// 内容域页 id 列表（⑩轮 · 导航二分判据用；**与 `PAGES` 前七项同源**，
+/// 禁另写一份域 id 表）。
+pub fn domain_ids() -> Vec<&'static str> {
+    domain_entries().iter().map(|(id, _)| *id).collect()
+}
+
+/// 域路由注册表装配点（⑩轮 · 05 §1.2「域自注册」）：
+///
+/// **单一装配点**——壳层构建时取本表注册域路由声明；各页**禁自报**（禁造第二份路由表）。
+/// key = 域 id，value = 该域路由声明切片（core::router 单一事实源）。
+pub fn domain_route_decls() -> Vec<(&'static str, &'static [hermitix_core::router::RouteDecl])> {
+    vec![(
+        hermitix_core::router::MEDIA_DOMAIN.0,
+        hermitix_core::router::MEDIA_ROUTES,
+    )]
+}
+
 /// 域内路由恢复判据（09 轮 · 05 §1.3「页栈只持久化 `last_route`，回域时重建栈并
 /// 落到该路由」）：
 ///

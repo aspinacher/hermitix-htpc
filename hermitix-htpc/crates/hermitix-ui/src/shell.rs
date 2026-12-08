@@ -19,7 +19,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk4::prelude::*;
-use gtk4::{ApplicationWindow, Button, Label, Orientation, Stack};
+use gtk4::{ApplicationWindow, Button, Label, Orientation, Stack, StackTransitionType};
 
 use crate::learn::{LearnPage, LearnPageContext};
 use crate::log_panel::{LogLevel, LogPanel};
@@ -97,10 +97,16 @@ pub struct PageContexts {
     /// Q1 余项：域切换落盘回调（app 组装层持 ConfigStore；UI 零持有配置存储）。
     /// None 不适用——壳层导航恒调用点，失败入日志面板（禁假报成功）。
     pub on_save_domain: SaveDomainFn,
+    /// ⑩轮：域内路由落盘回调（app 组装层 → `save_last_route`；与域落盘**两个事实**）。
+    pub on_save_route: SaveRouteFn,
 }
 
 /// 域切换落盘回调签名（app 组装层注入；Err=人读失败原因，入日志面板）。
 pub type SaveDomainFn = Rc<dyn Fn(&str) -> Result<(), String>>;
+
+/// 域内路由落盘回调签名（⑩轮 · app 组装层注入 → `save_last_route`；
+/// Err=人读失败原因，入日志面板，**不打断导航**）。
+pub type SaveRouteFn = Rc<dyn Fn(&str) -> Result<(), String>>;
 
 /// 壳层：HeaderBar + NavRail(可收起,Paned 拖拽调宽) + Content(滚动 Stack) + StatusBar(折叠日志)。
 pub struct UiShell {
@@ -141,6 +147,15 @@ pub struct UiShell {
     /// 收口「构期快照永久失效」缺口）。冒烟钩子经此取证登记态。
     pub(crate) reader_scale_sync: crate::reader::FontScaleSyncCell,
     nav_buttons: Vec<(&'static str, Button)>,
+    /// 域路由注册表（⑩轮 · 05 §1.2「域自注册」）：域 id → 该域路由声明切片。
+    /// **单一装配点** = `pages::domain_route_decls()`；域 unload = 移除该域条目
+    /// （§1.2「域 unload 后该域全部路由不可达」）。
+    pub(crate) domain_routes: Vec<(&'static str, &'static [hermitix_core::router::RouteDecl])>,
+    /// 每域独立页栈（⑩轮 · 05 §1.3「NavStack 每域独立页栈」）：域 id → 该域的域内栈。
+    /// 域级 `stack` 的每一项 = 一个域的 `DomainHost`（其内含该域的域内栈）。
+    pub(crate) domain_stacks: Vec<(&'static str, Stack)>,
+    /// 当前可见的域内路由 id（None=当前在域首页/系统页；冒烟取证用）。
+    pub(crate) current_route: std::cell::RefCell<Option<String>>,
 }
 
 impl UiShell {
@@ -163,6 +178,7 @@ impl UiShell {
             music,
             storage: storage_context,
             on_save_domain,
+            on_save_route,
         } = pages;
         let window = ApplicationWindow::builder()
             .application(app)
@@ -214,6 +230,9 @@ impl UiShell {
             login_button: login_button.clone(),
             reader_scale_sync: crate::reader::FontScaleSyncCell::default(),
             nav_buttons,
+            domain_routes: Vec::new(),
+            domain_stacks: Vec::new(),
+            current_route: RefCell::new(None),
         };
 
         let apply_session = {
@@ -445,6 +464,11 @@ impl UiShell {
             },
         );
 
+        // ⑩轮（补篇九）：每域独立页栈（05 §1.3「NavStack 每域独立页栈」）。
+        // 域级 stack 的每一项 = 一个域的 DomainHost（其内含该域的域内栈）；
+        // 域内路由页挂进该域的域内栈；域首页 = 该域默认路由页。
+        // 域路由注册表 = pages::domain_route_decls()（**单一装配点**，禁各页自报）。
+        shell.domain_routes = crate::pages::domain_route_decls();
         for (id, label, page) in crate::pages::domain_pages(
             media_page.as_ref(),
             open_reader,
@@ -453,7 +477,14 @@ impl UiShell {
             music_page.as_ref(),
         ) {
             let host = DomainHost::new();
-            host.content_slot.append(&page);
+            // 域内栈：承载该域的域内路由页（域首页 = 该域默认路由页 → 现有域页本身）。
+            let domain_stack = Stack::new();
+            domain_stack.set_transition_type(StackTransitionType::Crossfade);
+            domain_stack.set_vexpand(true);
+            domain_stack.set_hexpand(true);
+            domain_stack.add_titled(&page, Some(id), label);
+            host.content_slot.append(&domain_stack);
+            shell.domain_stacks.push((id, domain_stack));
             shell.stack.add_titled(host.root(), Some(id), label);
         }
         // 登录/设置页入栈（与域页同构，经 win.navigate 切页；侧栏「系统」组同源）。
@@ -468,7 +499,11 @@ impl UiShell {
             "设置",
         );
 
-        let navigate = assemblers::build_navigate_action(&shell, on_save_domain.clone());
+        let navigate = assemblers::build_navigate_action(
+            &shell,
+            on_save_domain.clone(),
+            on_save_route.clone(),
+        );
         shell.window.add_action(&navigate);
         // —— HeaderBar（装配器拆分，BuilderCtx 后闭包从 shell 参数捕获）——
         let header = assemblers::build_headerbar(&shell, rail.clone(), body.clone(), &server);
@@ -503,7 +538,13 @@ impl UiShell {
     }
 
     /// 当前栈页 id（冒烟取证启动落位用；None=无可见页）。
+    ///
+    /// ⑩轮：若当前在**域内路由页**，返回**域内路由 id**（如 `media.player`）——
+    /// 取证粒度与「当前页」语义一致（域内页也是当前页）；否则返回域级 id。
     pub fn current_page_id(&self) -> Option<String> {
+        if let Some(route) = self.current_route.borrow().clone() {
+            return Some(route);
+        }
         self.stack.visible_child_name().map(|name| name.to_string())
     }
 

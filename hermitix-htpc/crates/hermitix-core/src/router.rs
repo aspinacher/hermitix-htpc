@@ -93,6 +93,21 @@ pub fn route_reachable(decls: &'static [RouteDecl], id: &str) -> bool {
     resolve_route(decls, id).is_some()
 }
 
+/// 路由归属域（纯函数）：路由 id 的**域前缀**（点前段）。
+/// 无点 → None（**禁猜归属**：域内路由 id 必带点）。
+pub fn route_domain_prefix(id: &str) -> Option<&str> {
+    id.split_once('.').map(|(prefix, _)| prefix)
+}
+
+/// 路由归属一致性判据（纯函数）：路由 id 前缀必须 == 注册表 key（域 id）。
+///
+/// 用途：注册表 key 与其声明的路由前缀**不一致**时（如误把 `MEDIA_ROUTES` 挂到
+/// `video` 域），若不校验就会**跨域误命中**（域内路由 id 被解析到别的域）。
+/// → 本函数返回 false，调用方**跳过该域**（禁跨域误命中）。
+pub fn route_belongs_to(domain: &str, route_id: &str) -> bool {
+    route_domain_prefix(route_id) == Some(domain)
+}
+
 /// media 域 id。
 pub const MEDIA_DOMAIN: DomainId = DomainId("media");
 
@@ -204,6 +219,18 @@ mod tests {
     fn route_reachable_follows_domain_decls() {
         assert!(route_reachable(MEDIA_ROUTES, "media.player"));
         assert!(!route_reachable(MEDIA_ROUTES, "media.unknown"));
+    }
+
+    /// 路由归属一致性：前缀必须 == 域 key（防跨域误命中）。
+    #[test]
+    fn route_belongs_to_requires_matching_prefix() {
+        assert!(route_belongs_to("media", "media.player"));
+        // 反例：域 key 与路由前缀不一致 → 不属该域（禁跨域误命中）。
+        assert!(!route_belongs_to("video", "media.player"));
+        // 反例：无点 id → 无归属（禁猜归属）。
+        assert!(!route_belongs_to("media", "player"));
+        assert_eq!(route_domain_prefix("media.player"), Some("media"));
+        assert_eq!(route_domain_prefix("player"), None);
     }
 
     /// 二级键：(DomainId, RouteId) 组合可区分同 id 不同域。

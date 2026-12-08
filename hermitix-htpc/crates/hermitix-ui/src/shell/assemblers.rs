@@ -1,6 +1,6 @@
 //! 壳层装配器族（rule-22 拆分：自 shell.rs 迁入；闭包从 &UiShell 参数捕获）。
 
-use super::select_view::select_view;
+use super::select_view::{resolve_nav_target, select_view, NavTarget};
 use super::{SaveDomainFn, UiShell};
 use crate::log_panel::LogLevel;
 use crate::mini_bar::{MiniBar, MiniBarState};
@@ -15,7 +15,11 @@ use gtk4::{
 };
 use std::rc::Rc;
 
-pub(super) fn build_navigate_action(shell: &UiShell, on_save_domain: SaveDomainFn) -> SimpleAction {
+pub(super) fn build_navigate_action(
+    shell: &UiShell,
+    on_save_domain: SaveDomainFn,
+    on_save_route: crate::shell::SaveRouteFn,
+) -> SimpleAction {
     // —— 窗口级导航 action：导航按钮与总览快捷入口共用同一收口 ——
     let navigate = SimpleAction::new("navigate", Some(gtk4::glib::VariantTy::STRING));
     let stack_for_action = shell.stack.clone();
@@ -32,19 +36,55 @@ pub(super) fn build_navigate_action(shell: &UiShell, on_save_domain: SaveDomainF
     let log_for_nav = shell.log.clone();
     let status_for_nav = shell.status_label.clone();
     let save_domain_for_nav = on_save_domain.clone();
+    let save_route_for_nav = on_save_route.clone();
+    let domain_routes_for_nav = shell.domain_routes.clone();
+    let domain_stacks_for_nav = shell.domain_stacks.clone();
+    let current_route_for_nav = shell.current_route.clone();
     navigate.connect_activate(move |_, param| {
         let id = param.and_then(|p| p.str()).unwrap_or_default();
-        select_view(&stack_for_action, &buttons_for_action, id);
-        if let Some((_, label)) = page_labels.iter().find(|(page_id, _)| page_id == id) {
-            log_for_nav.append(LogLevel::Info, &format!("导航：{label}（{id}）"));
-            status_for_nav.set_text(&format!("当前：{label}"));
-        }
-        // Q1 余项：域切换落盘。只有内容域页记录（resolve_start_domain 收编
-        // 的才回显原 id；登录/设置等系统页不记录、不恢复）——恢复语义
-        // 「开机即回原域」（05 §首域激活顺序，kiosk SC-12 步 1）。
-        if crate::pages::resolve_start_domain(Some(id)) == id {
-            if let Err(error) = save_domain_for_nav(id) {
-                log_for_nav.append(LogLevel::Warn, &format!("域记录落盘失败（{id}）：{error}"));
+        // ⑩轮（补篇九）：导航**二分**——命中域路由表 → 切该域的域内栈页；
+        // 否则按域页 id → 切域级栈；未知名 → 不切页（禁回落猜路由）。
+        let domain_ids: Vec<&'static str> = crate::pages::domain_ids();
+        match resolve_nav_target(id, &domain_routes_for_nav, &domain_ids) {
+            NavTarget::InDomain(domain, route_id) => {
+                // 切域级栈到该域 + 切该域的域内栈到目标路由。
+                select_view(&stack_for_action, &buttons_for_action, domain);
+                if let Some((_, domain_stack)) =
+                    domain_stacks_for_nav.iter().find(|(d, _)| *d == domain)
+                {
+                    domain_stack.set_visible_child_name(route_id);
+                }
+                *current_route_for_nav.borrow_mut() = Some(route_id.to_string());
+                log_for_nav.append(LogLevel::Info, &format!("导航：域内路由 {route_id}"));
+                status_for_nav.set_text(&format!("当前：{route_id}"));
+                // 域内路由落盘（⑩轮）：与域落盘**两个事实**，互不影响；
+                // 失败只记 Warn，**不打断导航**（与域落盘失败口径一致）。
+                if let Err(error) = save_route_for_nav(route_id) {
+                    log_for_nav.append(
+                        LogLevel::Warn,
+                        &format!("路由记录落盘失败（{route_id}）：{error}"),
+                    );
+                }
+            }
+            NavTarget::Domain(domain) => {
+                select_view(&stack_for_action, &buttons_for_action, domain);
+                *current_route_for_nav.borrow_mut() = None;
+                if let Some((_, label)) = page_labels.iter().find(|(page_id, _)| page_id == id) {
+                    log_for_nav.append(LogLevel::Info, &format!("导航：{label}（{id}）"));
+                    status_for_nav.set_text(&format!("当前：{label}"));
+                }
+                // Q1 余项：域切换落盘。只有内容域页记录（resolve_start_domain 收编
+                // 的才回显原 id；登录/设置等系统页不记录、不恢复）——恢复语义
+                // 「开机即回原域」（05 §首域激活顺序，kiosk SC-12 步 1）。
+                if crate::pages::resolve_start_domain(Some(id)) == id {
+                    if let Err(error) = save_domain_for_nav(id) {
+                        log_for_nav
+                            .append(LogLevel::Warn, &format!("域记录落盘失败（{id}）：{error}"));
+                    }
+                }
+            }
+            NavTarget::Unknown => {
+                log_for_nav.append(LogLevel::Warn, &format!("导航目标未知名（{id}）：已忽略"));
             }
         }
     });

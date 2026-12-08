@@ -42,6 +42,7 @@ mod switch;
 // 批次 P1-6：泄漏哨兵桥（07 §7.3 RSS 斜率→优雅重启；GUI 渠道接线）。
 #[cfg(not(feature = "headless"))]
 mod leak;
+mod routes;
 
 fn main() -> hermitix_ui::glib::ExitCode {
     // 共享层常驻（非可选依赖）+ 域层按渠道特性编译进（feature hub 唯一接线端）
@@ -130,7 +131,8 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     let store = Rc::new(RefCell::new(store));
     // Q1 余项：域切换落盘（壳层导航收口 → ConfigStore [shell] 段；冒烟注入失败
     // 路径同外观保存口径 HERMITIX_UI_SMOKE_FAIL_SAVE）。
-    let inject_save_domain_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_DOMAIN").is_some();
+    // ⑩轮：落盘回调已下沉到 routes 模块（该模块内读同一冒烟开关，
+    // 域/路由落盘共用一条故障注入通道，禁造第二个开关）。
     let store_for_domain = store.clone();
     // 批次 P1-6：泄漏哨兵启动期接线（07 §7.3；段缺席=不启动、非法=显式失败，
     // 口径与返回值零义务——详见 leak 模块 doc）。
@@ -182,15 +184,10 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         music_context,
         storage_context,
         initial_domain,
-        move |domain| {
-            if inject_save_domain_failure {
-                return Err("冒烟注入：配置不可写".to_string());
-            }
-            store_for_domain
-                .borrow_mut()
-                .save_last_active_domain(domain)
-                .map_err(|error| error.to_string())
-        },
+        // ⑩轮：域/路由落盘回调下沉到 app/src/routes.rs（main.rs 只调用——
+        // R5 门禁「app 入口 ≤300 行」；05 §1.2 指定的 app 侧路由模块位置）。
+        routes::save_domain_callback(store_for_domain.clone()),
+        routes::save_route_callback(store_for_domain.clone()),
     )
 }
 

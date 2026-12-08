@@ -52,6 +52,8 @@ pub fn launch(
     // 注入（app 组装层持 ConfigStore；UI 零持有）。
     initial_domain: Option<String>,
     on_save_domain: impl Fn(&str) -> Result<(), String> + 'static,
+    // ⑩轮：域内路由落盘回调（app 组装层 → save_last_route；与域落盘两个事实）。
+    on_save_route: impl Fn(&str) -> Result<(), String> + 'static,
 ) -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
 
@@ -60,6 +62,8 @@ pub fn launch(
     let on_save = Rc::new(on_save);
     // Q1 余项：域切换落盘回调（PageContexts 成束入壳层；别名见 shell::SaveDomainFn）。
     let on_save_domain: crate::shell::SaveDomainFn = Rc::new(on_save_domain);
+    // ⑩轮：域内路由落盘回调（别名见 shell::SaveRouteFn）。
+    let on_save_route: crate::shell::SaveRouteFn = Rc::new(on_save_route);
     app.connect_activate(move |app| {
         themes.apply(initial_appearance);
         let shell = crate::shell::UiShell::build(
@@ -78,6 +82,7 @@ pub fn launch(
                 music: music.clone(),
                 storage: storage.clone(),
                 on_save_domain: on_save_domain.clone(),
+                on_save_route: on_save_route.clone(),
             },
         );
         // Q1 余项：启动落位=上次记录的域页（未记录/未知名回落总览）。
