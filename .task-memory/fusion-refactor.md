@@ -2364,3 +2364,10 @@ NaN
   报数纪律双向收敛。
 - 终态一致（shell 族 533/441/17 + ui 143/0 + workspace 1056/0 + 规则22 双侧结案）。
 - **协作终章完成。** 后续按本会话节奏，数字争议双向带三样仲裁。
+
+## MED-25 三层齐（2026-12-08 10:45，T7 §十三落地；缺口②清零）
+
+- auto_skip_target 判定纯函数+SkipAction 枚举+6 单测（c4c1965）——MED-25 三层齐
+  （数据层 marks.rs/判定层 auto_skip_target/执行层 IPC seek_to）；T7 §十三更新（4b52af3）；
+  media 156/0（+6）；clippy CLEAN；check_docs PASS 271 篇（T7 13355B ≤15K）；1319 提交 AHEAD=0。
+- 修错链：大段 splice 异常（1095 行暴涨）——回滚+行级最小手术重插+每步读回验证（沉淀入库）。
