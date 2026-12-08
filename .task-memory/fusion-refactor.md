@@ -2371,3 +2371,9 @@ NaN
   （数据层 marks.rs/判定层 auto_skip_target/执行层 IPC seek_to）；T7 §十三更新（4b52af3）；
   media 156/0（+6）；clippy CLEAN；check_docs PASS 271 篇（T7 13355B ≤15K）；1319 提交 AHEAD=0。
 - 修错链：大段 splice 异常（1095 行暴涨）——回滚+行级最小手术重插+每步读回验证（沉淀入库）。
+
+## MED 行为层第二批：响应分类就绪（2026-12-08 11:00，T7 §十四）
+
+- IpcResponse 枚举+parse_ipc_response 纯函数+3 单测（b571c6c）——MED-28/14 响应处理就绪；
+  media 159/0（+3）；clippy CLEAN；T7 §十四更新（13845B ≤15K）；1321 提交 AHEAD=0；报送 commit 短号：b571c6c。
+- MED 行为层现状终版：命令发送+响应分类双层就绪——接线归播放链路批次；真机验证归 RP1。
