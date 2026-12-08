@@ -2268,3 +2268,12 @@ NaN
   真机验证归 RP1）。
 - 修错链：stop 的 stdin.take() 与通道保留冲突（重构统一走 send_command）+ validate 接线漏
   （validate_track_index unused 抓出）+ super 路径（tests 的 super 是 player 非 session）。
+
+## 机检盲区④修正：映射改双侧（2026-12-08 凌晨一百三十四）
+
+- check_t3_coverage.py DOMAIN_MAP 每域改 crate 元组（如 VIS=(hermitix-vision, hermitix-ui)），
+  映射命中=任一侧；消费端 any() 适配（28df6ea）。
+- 依据：UI 层域相关测试实存（VIS 23/MED 19/MUS 17/BOO 23/COM 15/LOB 0）——单侧映射有假缺口风险。
+- 判据：PASS——T3 L3 79 例 × 1055 测试名（ui 145+域 crate），六域双侧全命中；check_docs PASS 271 篇；
+  1302 提交推送 0/0；报送 commit 短号：28df6ea。
+- 对方两处慢一拍更正：缺口①已补（2583ec9）/五域对账已完成（6e3699d）——快照滞后第四次同因。
