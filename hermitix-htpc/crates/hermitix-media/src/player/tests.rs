@@ -454,6 +454,18 @@ fn speed_levels_cover_range_and_pass_validation() {
     assert!(levels.contains(&1.0), "默认档 1.0 须在集合内");
 }
 
+/// ⑤步：暂停/继续的 JSON IPC 命令形状（正例两态）。
+/// 沿用域内 JSON IPC（set_speed/set_tracks 同通道），禁用音乐域的文本 IPC 形态。
+#[test]
+fn pause_command_shape_uses_json_ipc() {
+    let pause = super::session::mpv_command_json("set", &["pause", "yes"]);
+    assert_eq!(pause["command"][0], "set");
+    assert_eq!(pause["command"][1], "pause");
+    assert_eq!(pause["command"][2], "yes", "暂停=set pause yes");
+    let resume = super::session::mpv_command_json("set", &["pause", "no"]);
+    assert_eq!(resume["command"][2], "no", "继续=set pause no");
+}
+
 /// MED-28 响应正例补充：error=success 带附加字段（request_id 等）仍判 Success。
 #[test]
 fn parse_ipc_response_success_with_extra_fields() {

@@ -130,6 +130,8 @@ pub struct MpvSession {
     access_token: Option<String>,
     play_opts: PlayOptionsBody,
     play: PlayResponse,
+    /// 暂停态（⑤步：暂停/继续命令的本端事实；mpv 未回读确认，命令即事实）。
+    paused: bool,
 }
 
 const STDERR_TAIL_MAX: usize = 8;
@@ -194,6 +196,7 @@ impl MpvSession {
             access_token,
             play_opts,
             play,
+            paused: false,
         })
     }
 
@@ -297,6 +300,28 @@ impl MpvSession {
                 .map_err(|e| e.to_string())?;
         }
         Ok(())
+    }
+
+    /// 暂停/继续（⑤步 · F4 底部控制栏「播放暂停」）：沿用域内 **JSON IPC**
+    /// （与 set_speed/set_tracks 同通道，禁另立 IPC 形态；音乐域的文本 IPC 是各域自范式，
+    /// 禁跨域混用）。
+    ///
+    /// 语义：暂停=mpv `set pause yes`，**不断流、保进度**（同音乐域口径）；
+    /// 写 stdin 失败 → `Err`（**禁假暂停**：失败必须让上层知道）。
+    pub async fn set_paused(&mut self, paused: bool) -> Result<(), String> {
+        let flag = if paused { "yes" } else { "no" };
+        self.send_command(&mpv_command_json("set", &["pause", flag]))
+            .await
+            .map_err(|error| error.to_string())?;
+        self.paused = paused;
+        Ok(())
+    }
+
+    /// 会话内暂停态（供 app 层判心跳跳过与事件回写）。
+    ///
+    /// 注：mpv 未回读确认，置位以**本端最后一次命令**为准（与音乐域同口径：命令即事实）。
+    pub fn is_paused(&self) -> bool {
+        self.paused
     }
 
     /// auto_skip（③步 · FM-MED-25）：按当前位置 + 本地 marks 判据决定是否跳过片头。

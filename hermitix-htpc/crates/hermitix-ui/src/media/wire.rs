@@ -86,6 +86,15 @@ impl MediaPage {
         self.skip_intro_button.connect_clicked(move |_| {
             for_skip.request(MediaRequest::SkipIntro);
         });
+        // 暂停/继续（⑤步）：两个独立请求（禁 UI 侧 toggle 猜态——app 层按会话真实态判定）。
+        let for_pause = self.clone();
+        self.pause_button.connect_clicked(move |_| {
+            for_pause.request(MediaRequest::PausePlayback);
+        });
+        let for_resume = self.clone();
+        self.resume_button.connect_clicked(move |_| {
+            for_resume.request(MediaRequest::ResumePlayback);
+        });
         let for_new_confirm = self.clone();
         self.new_confirm_button.connect_clicked(move |_| {
             for_new_confirm.submit_new();

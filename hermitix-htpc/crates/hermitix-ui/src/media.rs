@@ -228,6 +228,20 @@ mod tests {
         assert_eq!(playback_control_text("其他", None), "其他");
     }
 
+    /// ⑤步：控制条文案覆盖暂停/继续两态（回显「已暂停」「播放中」）。
+    #[test]
+    fn playback_control_text_covers_pause_and_resume() {
+        assert_eq!(playback_control_text("暂停", None), "已暂停");
+        assert_eq!(playback_control_text("继续", None), "播放中");
+    }
+
+    /// ⑤步：暂停/继续请求有人读名（失败反馈 label 源）。
+    #[test]
+    fn request_label_covers_pause_and_resume() {
+        assert_eq!(request_label(&MediaRequest::PausePlayback), "暂停");
+        assert_eq!(request_label(&MediaRequest::ResumePlayback), "继续");
+    }
+
     /// ③步：新增三请求族有人读名（失败反馈 label 源）。
     #[test]
     fn request_label_covers_step3_requests() {

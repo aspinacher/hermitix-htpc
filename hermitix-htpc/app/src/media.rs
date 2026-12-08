@@ -74,6 +74,8 @@ struct BridgeShared {
     progress_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// 上报用服务端地址快照（进度上报任务按 tick 现构客户端所需）。
     progress_server_url: Mutex<Option<String>>,
+    /// 暂停态（⑤步：暂停期间心跳跳过；暂停成功即终报一次进度）。
+    paused: Mutex<bool>,
     /// presign 到期看门狗任务句柄（②步；停止/替换播放时 abort，禁双看门狗并存）。
     renew_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -102,6 +104,7 @@ pub fn context(
         skip_task: Mutex::new(None),
         progress_task: Mutex::new(None),
         progress_server_url: Mutex::new(None),
+        paused: Mutex::new(false),
         renew_task: Mutex::new(None),
     });
     MediaPageContext {
@@ -261,6 +264,8 @@ async fn handle_request(
         MediaRequest::NextSpeed => next_speed(shared, &label).await,
         MediaRequest::SetAudioTrack { aid } => set_audio_track(shared, &label, aid).await,
         MediaRequest::SkipIntro => skip_intro(shared, &label).await,
+        MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
+        MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
         MediaRequest::DeleteItems { media_ids } => {
             let Ok(pool) = ensure_pool(shared).await else {
                 return vec![failed(&label, "media.db 初始化失败")];

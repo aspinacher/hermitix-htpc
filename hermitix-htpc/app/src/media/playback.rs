@@ -118,6 +118,7 @@ pub(super) async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<Med
             session.stop().await;
             *shared.playing_media_id.lock().unwrap() = None;
             *shared.progress_server_url.lock().unwrap() = None;
+            *shared.paused.lock().unwrap() = false;
             vec![MediaEvent::PlaybackState {
                 playing: false,
                 media_id: previous,
@@ -257,6 +258,11 @@ fn spawn_progress_reporter(shared: &Arc<BridgeShared>, server_url: String) {
             let Some(media_id) = owned.playing_media_id.lock().unwrap().clone() else {
                 return;
             };
+            // **暂停期间停发心跳**（位置不变=无信息增量，且持续打服务端；
+            // 04-接口契约-卷C2:64 的节流语义=进度变化才上报）。
+            if *owned.paused.lock().unwrap() {
+                continue;
+            }
             // 取会话读位置（不持锁跨 await：std MutexGuard 禁跨 await 持锁）。
             let taken = owned.mpv_session.lock().unwrap().take();
             let Some(session) = taken else {
@@ -360,6 +366,41 @@ pub(super) async fn stop_progress_reporter(shared: &BridgeShared) {
     if let Some(task) = task {
         task.abort();
         let _ = task.await;
+    }
+}
+
+/// 暂停/继续（⑤步 · F4 底部控制栏「播放暂停」）：
+/// 语义=mpv `set pause yes/no`（**不断流、保进度**，同音乐域口径）；
+/// **暂停成功时走暂停终报**（契约「暂停/退出终报」，不等 15s 节流窗口）；
+/// 「继续」不终报（位置未变，禁双写）。
+/// 无会话 → 显式失败（禁静默成功）。
+pub(super) async fn set_paused(
+    shared: &BridgeShared,
+    label: &str,
+    paused: bool,
+) -> Vec<MediaEvent> {
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(mut session) = taken else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let outcome = session.set_paused(paused).await;
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    match outcome {
+        Ok(()) => {
+            *shared.paused.lock().unwrap() = paused;
+            // 暂停终报（契约要求）；继续不终报（位置未变）。
+            if paused {
+                let url = shared.progress_server_url.lock().unwrap().clone();
+                if let Some(url) = url {
+                    report_progress_terminal(shared, &url).await;
+                }
+            }
+            vec![MediaEvent::PlaybackControl {
+                label: if paused { "暂停" } else { "继续" }.to_string(),
+                message: String::new(),
+            }]
+        }
+        Err(message) => vec![failed(label, &message)],
     }
 }
 
@@ -505,5 +546,21 @@ mod tests {
             "上报间隔须与域层节流判据同源（禁两处各写阈值）"
         );
         assert_eq!(PROGRESS_TICK_SECS, 15, "契约层口径=15s");
+    }
+
+    /// ⑤步：暂停终报的节流判据**必须走终报路径**（terminal=true 立即报，
+    /// 不受 15s 心跳节流限制）——契约「暂停/退出终报」的核心。
+    /// 反例锚：若误用 terminal=false，则暂停后最长 15s 才落库（不满足终报语义）。
+    #[test]
+    fn pause_terminal_report_bypasses_heartbeat_throttle() {
+        let now = std::time::Instant::now();
+        assert!(
+            hermitix_media::history::should_report_progress(Some(now), now, true),
+            "终报须立即上报（不受心跳节流限制）"
+        );
+        assert!(
+            !hermitix_media::history::should_report_progress(Some(now), now, false),
+            "心跳在节流窗口内不报"
+        );
     }
 }

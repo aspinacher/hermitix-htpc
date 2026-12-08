@@ -107,6 +107,10 @@ pub enum MediaRequest {
     SetAudioTrack { aid: i64 },
     /// 手动跳过片头（FM-MED-25 有标记 seek；无标记=显式失败，禁假跳过）。
     SkipIntro,
+    /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
+    PausePlayback,
+    /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
+    ResumePlayback,
 }
 
 /// 媒体事件（app 侧回合 GTK 主循环的终态；每请求恰好一个终态事件，
@@ -196,6 +200,8 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::NextSpeed => "设置倍速".to_string(),
         MediaRequest::SetAudioTrack { .. } => "切换音轨".to_string(),
         MediaRequest::SkipIntro => "跳过片头".to_string(),
+        MediaRequest::PausePlayback => "暂停".to_string(),
+        MediaRequest::ResumePlayback => "继续".to_string(),
     }
 }
 
@@ -237,13 +243,15 @@ pub fn validate_play_target(media_id: &str) -> Option<String> {
     None
 }
 
-/// 播放控制条文案（纯函数）：倍速/音轨/跳过三态。
+/// 播放控制条文案（纯函数）：倍速/音轨/跳过/暂停/继续五态。
 /// 倍速文案沿用原型 P8 的 `1.0×` 形态（index.html:1409）。
 pub fn playback_control_text(kind: &str, value: Option<&str>) -> String {
     match (kind, value) {
         ("倍速", Some(speed)) => format!("倍速 {speed}×"),
         ("音轨", Some(track)) => format!("音轨 {track}"),
         ("跳过片头", _) => "已跳过片头".to_string(),
+        ("暂停", _) => "已暂停".to_string(),
+        ("继续", _) => "播放中".to_string(),
         _ => kind.to_string(),
     }
 }
@@ -327,6 +335,14 @@ pub struct MediaPage {
     pub(crate) audio_track_button: Button,
     /// 跳过片头按钮（FM-MED-25 有标记 seek；无标记=显式失败）。
     pub(crate) skip_intro_button: Button,
+    /// 暂停按钮（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
+    pub(crate) pause_button: Button,
+    /// 继续按钮（与暂停互斥置灰，避免重复点击）。
+    pub(crate) resume_button: Button,
+    /// 播放中标志（由 PlaybackState 事件驱动；暂停/继续钮的可用性判据）。
+    pub(crate) playing: Rc<Cell<bool>>,
+    /// 暂停中标志（由 PlaybackControl「暂停」事件驱动）。
+    pub(crate) paused: Rc<Cell<bool>>,
     /// 控制条状态行（当前倍速 / 跳过状态）。
     pub(crate) control_hint: Label,
     /// 当前音轨索引（点击音轨钮=推进到下一轨；起始 0；UI 侧计数，值由 app 层下发）。

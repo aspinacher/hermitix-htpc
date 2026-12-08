@@ -137,6 +137,14 @@ impl MediaPage {
         audio_track_button.add_css_class("hermitix-btn-ghost");
         let skip_intro_button = Button::with_label("跳过片头");
         skip_intro_button.add_css_class("hermitix-btn-ghost");
+        // 暂停/继续（⑤步：F4 底部控制栏「播放暂停」；文案沿用音乐域既有词汇）。
+        // 两钮互斥置灰：未播放时都不可用（禁对空会话发暂停）。
+        let pause_button = Button::with_label("暂停");
+        pause_button.add_css_class("hermitix-btn-ghost");
+        let resume_button = Button::with_label("继续");
+        resume_button.add_css_class("hermitix-btn-ghost");
+        pause_button.set_sensitive(false);
+        resume_button.set_sensitive(false);
         let control_hint = Label::new(Some("倍速 1.0×"));
         control_hint.set_halign(Align::Start);
         control_hint.set_hexpand(true);
@@ -144,6 +152,8 @@ impl MediaPage {
         control_row.append(&speed_button);
         control_row.append(&audio_track_button);
         control_row.append(&skip_intro_button);
+        control_row.append(&pause_button);
+        control_row.append(&resume_button);
         control_row.append(&control_hint);
         tools_slot.append(&control_row);
         tools_slot.append(&tools_row);
@@ -230,6 +240,10 @@ impl MediaPage {
             speed_button,
             audio_track_button,
             skip_intro_button,
+            pause_button,
+            resume_button,
+            playing: Rc::new(Cell::new(false)),
+            paused: Rc::new(Cell::new(false)),
             control_hint,
             audio_track_index: Rc::new(Cell::new(0)),
             selected_label,

@@ -318,10 +318,24 @@ impl MediaPage {
                     title.as_deref(),
                     media_id.as_deref(),
                 ));
+                // 播放态标志（暂停/继续钮的可用性判据）；停止时清暂停态。
+                self.playing.set(playing);
+                if !playing {
+                    self.paused.set(false);
+                }
+                let paused = self.paused.get();
+                self.pause_button.set_sensitive(playing && !paused);
+                self.resume_button.set_sensitive(playing && paused);
             }
             MediaEvent::PlaybackControl { label, message } => {
                 self.control_hint
                     .set_text(&playback_control_text(&label, Some(&message)));
+                // 暂停/继续互斥置灰（避免重复点击；未播放时都不可用）。
+                let paused = label == "暂停";
+                self.paused.set(paused);
+                let playing = self.playing.get();
+                self.pause_button.set_sensitive(playing && !paused);
+                self.resume_button.set_sensitive(playing && paused);
             }
             MediaEvent::Failed { request, message } => {
                 self.hint.set_text(&failure_feedback(&request, &message));
