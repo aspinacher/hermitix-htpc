@@ -2464,3 +2464,10 @@ NaN
 - Q6 修正版收下：「MED 播放链路零件就绪、装配序未跑——归功能实现批次，三处接线待排期」。
 - 轻更正：MED 三批已落地（media 159/0）/续7 三册（check_docs 275 篇）/机检同义词扩充（1064 名）；
   1333 提交 AHEAD=0。「这条线的判据一直在长，因为它一直在用」（对方总结）。
+
+## 机检六域同义词全面审查（2026-12-08 11:40，维护纪律全域化）
+
+- DOMAIN_MAP 六域同义词族全面扩充（COM register|refresh|healthz|token / VIS favorite|convert|
+  preview|download / BOO chapter|highlight|font_scale / LOB install|verify|fix——上轮 MED/MUS 已扩）；
+- 判据：PASS 79 例 × 1064 测试名全域映射；续8 第四节登记（4,099B 线内）；1335 提交 AHEAD=0；
+- 沉淀：**同义词族维护纪律全域化——六域一次性审查扩充（不逐域零补），防同义盲区全域化**。
