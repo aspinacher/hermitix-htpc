@@ -178,6 +178,53 @@ pub fn seek_target_seconds(percent: f64, duration_secs: Option<i64>) -> Option<i
     Some((percent * duration as f64).floor() as i64)
 }
 
+/// 播放器页键位动作（⑬轮 · Q-P15）：F4:41 键位合同的**当前有能力**部分。
+///
+/// 只含**已有能力**的键位：无能力/无数据源的键位（音量/静音/全屏/字幕/截图/JKL）
+/// **不接**（接了就是假键位，登记 Q-P21）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PlayerKeyAction {
+    /// 空格：按当前暂停态发暂停或继续（**禁 UI toggle 猜态**）。
+    TogglePause,
+    /// ←：快退 10s。
+    SeekBackward,
+    /// →：快进 10s。
+    SeekForward,
+    /// 数字键 1~9：跳到进度 10%~90%。
+    JumpPercent(f64),
+    /// Esc：pop 域内页栈（回该域默认页；F5 §7.7 + F3:69）。
+    PopDomainPage,
+}
+
+/// 数字键 → 进度比例（纯函数）：键位 1~9 → 0.1~0.9。
+/// 越界键（0 / >9 / 非数字）→ None（**禁猜比例**）。
+pub fn progress_key_percent(key: u32) -> Option<f64> {
+    if !(1..=9).contains(&key) {
+        return None;
+    }
+    Some(key as f64 / 10.0)
+}
+
+/// 键位 → 播放器动作（纯函数，唯一真相）：F4:41 键位合同的**当前有能力**部分。
+///
+/// - `space` → `TogglePause`；
+/// - `Left` / `Right` → ±10s；
+/// - 数字键 `1`~`9` → `JumpPercent(0.1~0.9)`；
+/// - `Escape` → `PopDomainPage`；
+/// - 其余键 → None（**不做假键位**）。
+pub fn player_key_action(key: &str) -> Option<PlayerKeyAction> {
+    match key {
+        "space" => Some(PlayerKeyAction::TogglePause),
+        "Left" => Some(PlayerKeyAction::SeekBackward),
+        "Right" => Some(PlayerKeyAction::SeekForward),
+        "Escape" => Some(PlayerKeyAction::PopDomainPage),
+        other => {
+            let digit = other.parse::<u32>().ok()?;
+            progress_key_percent(digit).map(PlayerKeyAction::JumpPercent)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -246,6 +293,44 @@ mod tests {
     fn route_reachable_follows_domain_decls() {
         assert!(route_reachable(MEDIA_ROUTES, "media.player"));
         assert!(!route_reachable(MEDIA_ROUTES, "media.unknown"));
+    }
+
+    /// ⑬轮（Q-P15）：键位 → 动作映射（正例四类 + 反例：无能力键位/越界数字 → None）。
+    #[test]
+    fn player_key_action_covers_capable_keys_only() {
+        assert_eq!(
+            player_key_action("space"),
+            Some(PlayerKeyAction::TogglePause)
+        );
+        assert_eq!(
+            player_key_action("Left"),
+            Some(PlayerKeyAction::SeekBackward)
+        );
+        assert_eq!(
+            player_key_action("Right"),
+            Some(PlayerKeyAction::SeekForward)
+        );
+        assert_eq!(
+            player_key_action("Escape"),
+            Some(PlayerKeyAction::PopDomainPage)
+        );
+        assert_eq!(
+            player_key_action("3"),
+            Some(PlayerKeyAction::JumpPercent(0.3))
+        );
+        // 反例：无能力的键位（音量/静音/全屏/字幕/截图/JKL）→ 不做假键位。
+        assert_eq!(player_key_action("Up"), None);
+        assert_eq!(player_key_action("Down"), None);
+        assert_eq!(player_key_action("m"), None);
+        assert_eq!(player_key_action("f"), None);
+        assert_eq!(player_key_action("c"), None);
+        assert_eq!(player_key_action("s"), None);
+        assert_eq!(player_key_action("j"), None);
+        // 反例：越界数字键 → None（禁猜比例）。
+        assert_eq!(player_key_action("0"), None);
+        assert_eq!(progress_key_percent(0), None);
+        assert_eq!(progress_key_percent(10), None);
+        assert_eq!(progress_key_percent(9), Some(0.9));
     }
 
     /// ⑫轮（Q-P16）：缓冲比例与点击跳转判据（正例 + 反例：未知 → None，禁 0%/越界）。

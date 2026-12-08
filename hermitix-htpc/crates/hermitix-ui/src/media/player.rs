@@ -68,6 +68,8 @@ pub struct PlayerPage {
     pub(crate) paused: Rc<Cell<bool>>,
     /// 当前总时长（秒；点进度条跳转换算用；None=未知 → 禁跳转）。
     pub(crate) duration_secs: Rc<Cell<Option<i64>>>,
+    /// 导航触发共享槽（⑪轮；壳层回填；槽空 → Esc 不动作，禁假 pop）。
+    pub(crate) navigate_slot: super::types::NavigateSlot,
     /// 事件通道（app 侧回包）。
     pub(crate) events_sender: Sender<MediaEvent>,
     /// 共享请求通道（app 注入；与媒体库页**同一请求族**）。
@@ -169,9 +171,11 @@ impl PlayerPage {
             playing: Rc::new(Cell::new(false)),
             paused: Rc::new(Cell::new(false)),
             duration_secs: Rc::new(Cell::new(None)),
+            navigate_slot: context.navigate_slot.clone(),
             events_sender,
             on_request: context.on_request.clone(),
         };
+        page.wire_keyboard(context);
         page.wire_progress_seek(context);
         page.wire_controls(context);
         page.spawn_event_loop(events_receiver);
@@ -203,6 +207,80 @@ impl PlayerPage {
                 let _ = target.send_blocking(event);
             }
         });
+    }
+
+    /// 键盘合同接线（⑬轮 · Q-P15）：F4:41 键位合同的**当前有能力**部分。
+    ///
+    /// 范式镜像阅读器（reader/wire.rs:146-187）：`EventControllerKey` + **Capture 相位**
+    /// + `connect_key_pressed` + `Stop/Proceed` 传播控制（未处理的键继续下传）。
+    ///
+    /// 只接**已有能力**的键位：空格（暂停/继续）· ←→（±10s）· 1-9（进度 10%~90%）·
+    /// Esc（pop 域内页栈）。无能力键位（音量/静音/全屏/字幕/截图/JKL）**不接**（禁假键位，Q-P21）。
+    fn wire_keyboard(&self, context: &MediaPageContext) {
+        let key = gtk4::EventControllerKey::new();
+        key.set_propagation_phase(gtk4::PropagationPhase::Capture);
+        let page_for_key = self.clone();
+        key.connect_key_pressed(move |_, key, _, _| {
+            let Some(keyval) = keyval_name(key) else {
+                return gtk4::glib::Propagation::Proceed;
+            };
+            let Some(action) = hermitix_core::router::player_key_action(&keyval) else {
+                return gtk4::glib::Propagation::Proceed;
+            };
+            match action {
+                hermitix_core::router::PlayerKeyAction::TogglePause => {
+                    // 未播放时不发（禁对空会话暂停）。
+                    if !page_for_key.playing.get() {
+                        return gtk4::glib::Propagation::Proceed;
+                    }
+                    // 按**事件回写的**暂停态发对应请求（禁 UI toggle 猜态）。
+                    if page_for_key.paused.get() {
+                        page_for_key.request(MediaRequest::ResumePlayback);
+                    } else {
+                        page_for_key.request(MediaRequest::PausePlayback);
+                    }
+                    gtk4::glib::Propagation::Stop
+                }
+                hermitix_core::router::PlayerKeyAction::SeekBackward => {
+                    if !page_for_key.playing.get() {
+                        return gtk4::glib::Propagation::Proceed;
+                    }
+                    page_for_key.request(MediaRequest::SeekRelative { delta_secs: -10 });
+                    gtk4::glib::Propagation::Stop
+                }
+                hermitix_core::router::PlayerKeyAction::SeekForward => {
+                    if !page_for_key.playing.get() {
+                        return gtk4::glib::Propagation::Proceed;
+                    }
+                    page_for_key.request(MediaRequest::SeekRelative { delta_secs: 10 });
+                    gtk4::glib::Propagation::Stop
+                }
+                hermitix_core::router::PlayerKeyAction::JumpPercent(percent) => {
+                    if !page_for_key.playing.get() {
+                        return gtk4::glib::Propagation::Proceed;
+                    }
+                    let duration = page_for_key.duration_secs.get();
+                    let Some(secs) = hermitix_core::router::seek_target_seconds(percent, duration)
+                    else {
+                        return gtk4::glib::Propagation::Proceed;
+                    };
+                    page_for_key.request(MediaRequest::SeekTo { secs });
+                    gtk4::glib::Propagation::Stop
+                }
+                hermitix_core::router::PlayerKeyAction::PopDomainPage => {
+                    // Esc = pop 域内页栈（F5 §7.7 + F3:69）→ 回该域默认页。
+                    let navigate = page_for_key.navigate_slot.borrow().clone();
+                    if let Some(navigate) = navigate {
+                        navigate("media.library");
+                        gtk4::glib::Propagation::Stop
+                    } else {
+                        gtk4::glib::Propagation::Proceed
+                    }
+                }
+            }
+        });
+        self.page.add_controller(key);
+        let _ = context;
     }
 
     /// 进度条点击跳转（⑫轮：F4「进度条 interactive seek」）：
@@ -345,6 +423,30 @@ impl PlayerPage {
     }
 }
 
+/// GTK 键 → 键位名（纯函数，可单测）：供 core `player_key_action` 判据使用。
+///
+/// 只映射**当前有能力**的键位：空格 / ← / → / Esc / 数字 1~9。
+/// 其余键 → None（**不做假键位**）。
+pub fn keyval_name(key: gtk4::gdk::Key) -> Option<String> {
+    use gtk4::gdk::Key;
+    match key {
+        Key::space => Some("space".to_string()),
+        Key::Left => Some("Left".to_string()),
+        Key::Right => Some("Right".to_string()),
+        Key::Escape => Some("Escape".to_string()),
+        Key::_1 => Some("1".to_string()),
+        Key::_2 => Some("2".to_string()),
+        Key::_3 => Some("3".to_string()),
+        Key::_4 => Some("4".to_string()),
+        Key::_5 => Some("5".to_string()),
+        Key::_6 => Some("6".to_string()),
+        Key::_7 => Some("7".to_string()),
+        Key::_8 => Some("8".to_string()),
+        Key::_9 => Some("9".to_string()),
+        _ => None,
+    }
+}
+
 /// 画面占位区文案（纯函数，可单测）：
 /// 播放中 → 「播放中 · {id}」；未播放 → 「未在播放 · 画面由 mpv 窗口输出」（**禁假画面**）。
 pub fn stage_status_text(playing: bool, media_id: Option<&str>) -> String {
@@ -373,6 +475,22 @@ mod tests {
         assert_eq!(progress_percent(Some(65), Some(0)), None);
         // 反例：超出上界 → 钳制到 100（禁越界）。
         assert_eq!(progress_percent(Some(700), Some(600)), Some(100.0));
+    }
+
+    /// ⑬轮（Q-P15）：键位名映射（正例=有能力键位；反例=无能力键位 → None，禁假键位）。
+    #[test]
+    fn keyval_name_covers_capable_keys_only() {
+        use gtk4::gdk::Key;
+        assert_eq!(keyval_name(Key::space), Some("space".to_string()));
+        assert_eq!(keyval_name(Key::Left), Some("Left".to_string()));
+        assert_eq!(keyval_name(Key::Right), Some("Right".to_string()));
+        assert_eq!(keyval_name(Key::Escape), Some("Escape".to_string()));
+        assert_eq!(keyval_name(Key::_3), Some("3".to_string()));
+        assert_eq!(keyval_name(Key::_9), Some("9".to_string()));
+        // 反例：无能力的键位（音量/静音/全屏/字幕/截图/JKL）→ 不映射（禁假键位）。
+        assert_eq!(keyval_name(Key::Up), None);
+        assert_eq!(keyval_name(Key::Down), None);
+        assert_eq!(keyval_name(Key::_0), None);
     }
 
     /// ⑪轮：画面占位文案（禁假画面）。

@@ -3022,3 +3022,42 @@ NaN
   ④ **重资源读取要降频**（property 读取比位置读取重 → 不与快 tick 同步，降频窗口内沿用上次值）；
   ⑤ **进度条分段用叠放表达**（GTK ProgressBar 无原生分段 → 两层叠放，禁画假缓冲段）；
   ⑥ **分类分支要考虑与既有形态的边界**（新判据不能吃掉旧形态）。
+
+## 播放器页键盘合同 + Esc 三级（2026-12-09 08:40，goal-21b39e1c 第 13 轮）
+
+- **前轮登记订正（第⑫轮的 Q-P15「无处安放」与 Q-P18「返回语义未定义」均属过度）**：
+  深查 **卷F4:41 + 卷F5 §7.7 + 卷F3:69 + 用户文档 02:33** 后确认方案早已定清——
+  键位全表（F4:41）/ Esc 三级「fe-05 升为定稿」（F5 §7.7：先关浮层→退沉浸→出域）/
+  域页栈 **Esc=pop**（F3:69）/ 用户可见语义（02:33）**四处一致** → 按已定方案实现，**非待裁决项**。
+- **⑬轮落地：只接「当前有能力」的键位**：
+  - core 判据（唯一真相，ui 与域共用）：`PlayerKeyAction{TogglePause,SeekBackward,SeekForward,
+    JumpPercent(f64),PopDomainPage}` + `player_key_action` + `progress_key_percent`；+1 单测
+    （正例六类 + 反例：无能力键位/越界数字 → None）。
+  - UI 播放器页键盘接线：`EventControllerKey` + **Capture 相位** + `Stop/Proceed`（镜像阅读器
+    reader/wire.rs:146-187 范式）；空格按**事件回写**的暂停态发暂停/继续（**禁 UI toggle 猜态**）；
+    ←→=±10s；1-9=进度 10%~90%；Esc=pop 域内页栈（经⑪轮导航共享槽→回该域默认页）；
+    纯函数 `keyval_name`；+1 单测。
+  - 未播放时所有播放键不动作（禁对空会话暂停/跳转）；
+  - **Esc 不双重消费**：壳层 Escape 控制器**只加在 reader_window**（沉浸窗），主窗口无。
+- **实施期修正四处**：
+  ① **run_code 里嵌 Rust 源码**（纪律违反）→ harness 解析报「Expected ',', got 'ident'」→
+     改用 `tools.edit` 直接调用（Rust 源码只进工具参数，禁嵌 run_code）；
+  ② **`gdk::Key` 是 enum 不是整数键值**（`as u32` → E0605；`connect_key_pressed` 参数是 `gdk::Key`）
+     → 改**直接 match**（与阅读器域一致，禁按整数键码算）；
+  ③ **`glib` 模块路径** → 用 `gtk4::glib::Propagation::`（gtk4 重导出 glib）；
+  ④ **失败检测误报**（工具坑）：正则 `FAILED` 命中正常行「0 failed」→ 改用**行首锚定**
+     `(?m)^test result: FAILED` + `ok. N passed; M failed` 聚合。
+- **终态快照**：workspace **1124 passed / 0 failed**（基线 1122 → +2）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs PASS ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **待办有主**：Q-P1 真机（**键盘键位真机可用性同样待验**：GTK 焦点/按键捕获）/
+  **Q-P21（新）其余 6 组键位无能力/无数据源**（↑↓音量/M静音需域层 set_volume；F全屏需 mpv fullscreen
+  命令；C字幕属 MED-13；S截图无 mpv 命令通道；JKL 无对应能力）→ **接了就是假键位**，显式登记 /
+  Q-P18 订正销项 / Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装 / Q-P17（P7 端点缺口，转服务端）/
+  Q-P7 章节=跳过点跳转 / Q-P8 音轨递增简式+字幕轨留后续 / Q-P11 本地补报队列；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **接键位前先核能力**（无对应命令/数据源的键位**不接**，接了是假键位 → 显式登记缺口清单）；
+  ② **键位判据下沉 core**（ui 与域共用，禁各写一份）；③ **键盘接线镜像既有范式**
+  （EventControllerKey + Capture 相位 + Stop/Proceed，禁自创一套）；④ **Capture 相位优先级要核**
+  （页内 Capture 与未来窗级 Capture 会竞争 → 现状核实，避免双重消费）；
+  ⑤ **判失败用行首锚定模式**（禁匹配子串：「0 failed」含「failed」）。
