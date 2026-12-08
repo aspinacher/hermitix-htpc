@@ -283,11 +283,34 @@ impl UiShell {
         // 登录成功时若已登记即触发探测；未登记=设置页未构建完成，静默跳过）。
         let storage_slot: Rc<RefCell<Option<crate::storage_status::StorageStatusSection>>> =
             Rc::new(RefCell::new(None));
+        // —— BuilderCtx 第 2 步：骨架 shell 提前构造（域页字段 None 占位，域页构建后回填）——
+        // 装配上下文唯一持有点=UiShell 字段：此后全部闭包捕获 shell.xxx 克隆，禁再捕获局部变量。
+        #[allow(unused_mut)]
+        let mut shell = UiShell {
+            window: window.clone(),
+            stack: stack.clone(),
+            theme: theme.clone(),
+            settings: None,
+            status_label: status_label.clone(),
+            log: log.clone(),
+            login: None,
+            media: None,
+            reader: None,
+            reader_window: None,
+            learn: None,
+            vision: None,
+            music: None,
+            session_label: session_label.clone(),
+            login_button: login_button.clone(),
+            reader_scale_sync: crate::reader::FontScaleSyncCell::default(),
+            nav_buttons: Vec::new(),
+        };
+
         let apply_session = {
             let session_label = session_label.clone();
             let login_button = login_button.clone();
-            let status_label = status_label.clone();
-            let log = log.clone();
+            let status_label = shell.status_label.clone();
+            let log = shell.log.clone();
             let current_server = current_server.clone();
             let session_user = session_user.clone();
             // 2026-12-04：登录成功即探测一次服务端存储状态（设置页「存储与媒体源」区
@@ -326,8 +349,8 @@ impl UiShell {
         // 重算 + 状态栏/日志留痕（与设置页保存同一反馈口径，禁双轨文案）。
         let on_server_changed = {
             let session_label = session_label.clone();
-            let status_label = status_label.clone();
-            let log = log.clone();
+            let status_label = shell.status_label.clone();
+            let log = shell.log.clone();
             let current_server = current_server.clone();
             let session_user = session_user.clone();
             Rc::new(move |server_url: Option<String>| {
@@ -350,8 +373,8 @@ impl UiShell {
         // 状态栏与日志回写，与外观保存同一反馈口径。
         let server_save: SaveServerFn = {
             let inner_save = server.on_save.clone();
-            let save_status = status_label.clone();
-            let save_log = log.clone();
+            let save_status = shell.status_label.clone();
+            let save_log = shell.log.clone();
             Rc::new(move |server_url: Option<String>| {
                 let target = server_url.clone().unwrap_or_else(|| "（清除）".to_string());
                 match inner_save(server_url) {
@@ -370,8 +393,8 @@ impl UiShell {
         };
         let server_probe: ProbeServerFn = {
             let inner_probe = server.on_probe.clone();
-            let probe_status = status_label.clone();
-            let probe_log = log.clone();
+            let probe_status = shell.status_label.clone();
+            let probe_log = shell.log.clone();
             Rc::new(move |base_url: &str| match inner_probe(base_url) {
                 Ok(detail) => {
                     probe_status.set_text(&format!("服务端测试：{detail}"));
@@ -397,8 +420,8 @@ impl UiShell {
         let settings_page = SettingsPage::build(
             &theme,
             {
-                let status = status_label.clone();
-                let save_log = log.clone();
+                let status = shell.status_label.clone();
+                let save_log = shell.log.clone();
                 let reader_scale_sync = reader_scale_sync.clone();
                 move |appearance: Appearance| {
                     let summary = format!(
@@ -457,7 +480,7 @@ impl UiShell {
             // composed on_exit 到达，无需另接线。
             let app_exit = context.on_exit.clone();
             let hide_window = reader_window.clone();
-            let exit_log = log.clone();
+            let exit_log = shell.log.clone();
             let composed_exit = Rc::new(move || {
                 app_exit();
                 // hide() 自 4.10 废弃：WidgetExt::set_visible(false) 同义。
@@ -517,29 +540,19 @@ impl UiShell {
             learn.unwrap_or_else(|| crate::learn::LearnPageContext { on_request: None });
         let learn_page = LearnPage::build(&learn_context);
 
-        let shell = UiShell {
-            window,
-            stack,
-            theme,
-            settings: Some(settings_page),
-            status_label,
-            log,
-            login: Some(login_page),
-            media: media_page.clone(),
-            reader: reader_page.as_ref().map(|(page, _)| page.clone()),
-            reader_window: reader_page.as_ref().map(|(_, window)| window.clone()),
-            learn: Some(learn_page.clone()),
-            vision: vision_page.clone(),
-            music: music_page.clone(),
-            session_label,
-            login_button,
-            nav_buttons,
-            reader_scale_sync: reader_scale_sync.clone(),
-        };
+        // —— BuilderCtx 第 3 步：域页字段回填（骨架 shell 构造时 None 占位，域页构建后统一回填）——
+        shell.login = Some(login_page);
+        shell.settings = Some(settings_page);
+        shell.media = media_page.clone();
+        shell.reader = reader_page.as_ref().map(|(page, _)| page.clone());
+        shell.reader_window = reader_page.as_ref().map(|(_, window)| window.clone());
+        shell.learn = Some(learn_page.clone());
+        shell.vision = vision_page.clone();
+        shell.music = music_page.clone();
 
         // 阅读器 present 收口（RT-3）：书籍页入口闭包（None=未接线，入口显式未启用）。
-        let open_reader: Option<Rc<dyn Fn()>> = reader_page.as_ref().map(|(_, window)| {
-            let present_window = window.clone();
+        let open_reader: Option<Rc<dyn Fn()>> = reader_page.as_ref().map(|(_, _window)| {
+            let present_window = shell.window.clone();
             let present_log = shell.log.clone();
             Rc::new(move || {
                 present_window.present();
