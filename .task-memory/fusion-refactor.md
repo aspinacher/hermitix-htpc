@@ -2323,3 +2323,13 @@ NaN
 - 判据：check_docs PASS 271 篇（T7 11162B ≤15K）；media 150/0 复验；commit a2aa949 推送 0/0。
 - 沉淀：**对账关键词表要含同义词族**（skip/chapter/intro/outro/marks/bookmark）——
   check_t3_coverage.py DOMAIN_MAP 后续批次扩充同义词。
+
+## T7 §十三：MED 行为层定性精化（2026-12-08 10:30，方法层实装确认）
+
+- 复核 player/session.rs（421 行）：第一批（abeb3b6）已实装方法层（set_speed/set_tracks/seek_to
+  +validate 校验器+单测 3 个）——§七「无实现」定性过时，修正（d48bd52；T7 12624B ≤15K；
+  check_docs PASS 271 篇）。
+- 定性层级终版（五级）：①实现度缺口（功能不存在）②方法层就绪/验证缺口（方法在、接线与
+  真机验证未做）③测试缺口（功能在测试无）④性能层（归 RP1）⑤积木齐未装配（归批次排期）。
+- MED 三项现处②：处置=「接线与端到端验证」（归 UI 播放控制批次+RP1 真机）——不再是「先补实现」。
+- 对方两处慢一拍更正：五域对账已完成（6e3699d）/MED-28/14 定性过时（本轮修正）。
