@@ -385,3 +385,112 @@ async fn local_captions_joins_bodies_in_order() {
     );
     assert!(local_captions(&pool, "ghost").await.unwrap().is_empty());
 }
+
+/// VIS-11 字节拉取链路（submit_byte_download）正例：presign→DownloadEngine 提交→
+/// mock 下载端点回 JPEG 字节→轮询至 Done→dest 文件落地（sha256_expect=None 免校验）。
+#[tokio::test]
+async fn submit_byte_download_roundtrip_writes_dest_file() {
+    let mut server = mockito::Server::new_async().await;
+    let jpeg: Vec<u8> = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x01, 0x02, 0x03, 0xFF, 0xD9];
+    let download_path = "/blob/p1/original.jpg";
+    let dl = server
+        .mock("GET", download_path)
+        .with_status(200)
+        .with_body(jpeg.clone())
+        .create_async()
+        .await;
+    let presign_body = json!({
+        "code": "ok",
+        "message": "",
+        "data": { "photo_id": "p1", "url": format!("{}{}", server.url(), download_path) },
+    });
+    let ps = server
+        .mock("GET", "/api/vision/photo/p1/thumb?full=true")
+        .with_status(200)
+        .with_body(presign_body.to_string())
+        .create_async()
+        .await;
+    let client = VisionClient::connect(server.url().as_str())
+        .await
+        .expect("client");
+    client
+        .tokens()
+        .apply(
+            "at-test".into(),
+            Some("rt-test".into()),
+            3600,
+            Some(hermitix_net::UserInfo {
+                user_id: "u1".into(),
+                username: "tester".into(),
+                ..Default::default()
+            }),
+        )
+        .await;
+    let engine = Arc::new(DownloadEngine::new(0).expect("engine"));
+    let dest_dir = std::env::temp_dir().join("vis-submit-byte-test");
+    std::fs::create_dir_all(&dest_dir).unwrap();
+    let dest = dest_dir.join("p1-original.jpg");
+    let _ = std::fs::remove_file(&dest);
+    let id = submit_byte_download(&client, &engine, "p1", &dest, true, None)
+        .await
+        .expect("submit");
+    for _ in 0..100 {
+        if let Some(p) = engine.status(id).await {
+            if matches!(p.state, hermitix_net::download::DownloadState::Done) {
+                break;
+            }
+            if matches!(p.state, hermitix_net::download::DownloadState::Failed(_)) {
+                panic!("下载失败: {:?}", p.state);
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let p = engine.status(id).await.expect("progress");
+    assert!(
+        matches!(p.state, hermitix_net::download::DownloadState::Done),
+        "state={:?}",
+        p.state
+    );
+    assert!(p.sha256_ok, "无期望值时应置 true");
+    let written = std::fs::read(&dest).expect("dest 文件应存在");
+    assert_eq!(written, jpeg);
+    ps.assert_async().await;
+    dl.assert_async().await;
+    let _ = std::fs::remove_file(&dest);
+}
+
+/// VIS-11 字节拉取链路反例：presign 端点返回错误信封（Host code!=ok）→
+/// VisionError 传播（不提交下载任务）。
+#[tokio::test]
+async fn submit_byte_download_presign_error_propagates() {
+    let mut server = mockito::Server::new_async().await;
+    let err_body = json!({ "code": "NOT_FOUND", "message": "无此照片", "data": null });
+    let ps = server
+        .mock("GET", "/api/vision/photo/ghost/thumb?full=true")
+        .with_status(200)
+        .with_body(err_body.to_string())
+        .create_async()
+        .await;
+    let client = VisionClient::connect(server.url().as_str())
+        .await
+        .expect("client");
+    client
+        .tokens()
+        .apply(
+            "at-test".into(),
+            Some("rt-test".into()),
+            3600,
+            Some(hermitix_net::UserInfo {
+                user_id: "u1".into(),
+                username: "tester".into(),
+                ..Default::default()
+            }),
+        )
+        .await;
+    let engine = Arc::new(DownloadEngine::new(0).expect("engine"));
+    let dest = std::env::temp_dir().join("vis-submit-byte-test-ghost.jpg");
+    let result = submit_byte_download(&client, &engine, "ghost", &dest, true, None).await;
+    assert!(result.is_err(), "presign 错误信封应传播 VisionError");
+    assert!(!dest.exists(), "失败路径不应落地文件");
+    ps.assert_async().await;
+}
