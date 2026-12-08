@@ -359,3 +359,46 @@ fn set_tracks_rejects_negative_index() {
     assert!(super::session::validate_track_index(None).is_ok());
     assert!(super::session::validate_track_index(Some(-1)).is_err());
 }
+
+/// MED-28/14 响应处理：parse_ipc_response 四形态正例（Success/Error/Event/非 JSON）。
+#[test]
+fn parse_ipc_response_classifies_four_shapes() {
+    use super::session::parse_ipc_response;
+    use super::session::IpcResponse;
+    assert_eq!(
+        parse_ipc_response(r#"{"error":"success"}"#),
+        IpcResponse::Success
+    );
+    assert_eq!(
+        parse_ipc_response(r#"{"error":"invalid parameter"}"#),
+        IpcResponse::Error("invalid parameter".into())
+    );
+    assert_eq!(
+        parse_ipc_response(r#"{"event":"seek"}"#),
+        IpcResponse::Event("seek".into())
+    );
+    assert_eq!(
+        parse_ipc_response("AV: 00:00:09 / 00:00:10 (99%)"),
+        IpcResponse::NotJson
+    );
+}
+
+/// MED-28/14 响应处理反例：JSON 但无 error/event 键（如 get_property 回包）→ NotJson
+///（当前分类器只认 error/event 两键；get_property 结果路由归后续批次）。
+#[test]
+fn parse_ipc_response_json_without_known_keys_is_not_json() {
+    use super::session::parse_ipc_response;
+    use super::session::IpcResponse;
+    assert_eq!(parse_ipc_response(r#"{"data": 42}"#), IpcResponse::NotJson);
+}
+
+/// MED-28 响应正例补充：error=success 带附加字段（request_id 等）仍判 Success。
+#[test]
+fn parse_ipc_response_success_with_extra_fields() {
+    use super::session::parse_ipc_response;
+    use super::session::IpcResponse;
+    assert_eq!(
+        parse_ipc_response(r#"{"error":"success","request_id":1}"#),
+        IpcResponse::Success
+    );
+}

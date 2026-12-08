@@ -349,6 +349,34 @@ pub(crate) fn validate_track_index(idx: Option<i64>) -> Result<(), String> {
     }
 }
 
+/// mpv IPC 响应/事件分类（纯函数）：单行 stdout JSON → 结构化结果。
+#[derive(Debug, Clone, PartialEq)]
+pub enum IpcResponse {
+    /// 命令成功（{"error":"success"}）。
+    Success,
+    /// 命令失败（{"error":"<消息>"}）。
+    Error(String),
+    /// 事件行（{"event":"<名>"}，如 seek/file-loaded/end-file）。
+    Event(String),
+    /// 非 JSON 行（terminal 文本混流，如 AV: 进度行）。
+    NotJson,
+}
+
+/// MED-28/14 响应处理前置：stdout 单行分类（纯函数；路由由 IPC 读线程做）。
+pub fn parse_ipc_response(line: &str) -> IpcResponse {
+    let v: serde_json::Value = match serde_json::from_str(line) {
+        Ok(v) => v,
+        Err(_) => return IpcResponse::NotJson,
+    };
+    if let Some(ev) = v.get("event").and_then(|e| e.as_str()) {
+        return IpcResponse::Event(ev.to_string());
+    }
+    match v.get("error").and_then(|e| e.as_str()) {
+        Some("success") => IpcResponse::Success,
+        Some(msg) => IpcResponse::Error(msg.to_string()),
+        None => IpcResponse::NotJson,
+    }
+}
 /// mpv JSON IPC 命令构造（纯函数可测）：{"command": [name, ...args]}。
 pub(crate) fn mpv_command_json(name: &str, args: &[&str]) -> serde_json::Value {
     let mut cmd = vec![serde_json::Value::String(name.to_string())];
