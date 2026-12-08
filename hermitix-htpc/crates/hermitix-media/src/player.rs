@@ -40,8 +40,8 @@ pub use play::{
     PlayResponse, PlayUrl,
 };
 pub use session::{
-    build_mpv_args, parse_av, parse_expires_at_epoch, parse_hms, play_media, watch_play_link,
-    MpvLaunch, MpvSession,
+    build_mpv_args, parse_av, parse_expires_at_epoch, parse_hms, play_media, resume_start_secs,
+    watch_play_link, MpvLaunch, MpvSession, RenewOutcome,
 };
 
 #[path = "player/tests.rs"]

@@ -299,6 +299,37 @@ impl MpvSession {
         Ok(())
     }
 
+    /// 到期重取 + 换链（看门狗的**单次动作**语义，2026-12-09 ②步）。
+    ///
+    /// 判据唯一：`link_needs_renew`（到期前 5 分钟，downloads.rs:27-31），不复刻。
+    /// - 未到期 → `RenewOutcome::NotDue`（**零网络请求**，禁空转）；
+    /// - 到期 → `renew_link` 重取新链；`replace=true` 时用 mpv 标准 JSON IPC
+    ///   `loadfile <url> replace` **真换链**（播放不中断、进度延续）；
+    ///   `replace=false` 时仅刷新句柄内 play（上层须知未换链）。
+    ///
+    /// 失败语义：换链写 stdin 失败 → `Err`（**禁静默**：换链失败必须让上层知道）。
+    pub async fn renew_if_needed(
+        &mut self,
+        client: &MediaClient,
+        now_epoch: i64,
+        replace: bool,
+    ) -> Result<RenewOutcome, MediaError> {
+        if !self.link_needs_renew(now_epoch) {
+            return Ok(RenewOutcome::NotDue);
+        }
+        let url = self.renew_link(client).await?;
+        if !replace {
+            return Ok(RenewOutcome::Renewed);
+        }
+        self.send_command(&mpv_command_json("loadfile", &[&url.url, "replace"]))
+            .await
+            .map_err(|error| MediaError::External {
+                service: "mpv".into(),
+                message: format!("换链失败（mpv loadfile replace）：{error}"),
+            })?;
+        Ok(RenewOutcome::Replaced)
+    }
+
     /// FM-MED-25：章节/区间跳过（seek 绝对秒；降级链上层按 skip 点调用）。
     pub async fn seek_to(&mut self, secs: f64) -> Result<(), String> {
         if secs < 0.0 {
@@ -385,6 +416,40 @@ pub(crate) fn mpv_command_json(name: &str, args: &[&str]) -> serde_json::Value {
     }
     serde_json::json!({ "command": cmd })
 }
+/// 续期结果（renew_if_needed 的终态；上层据此决定是否需要介入）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum RenewOutcome {
+    /// 未到期（零网络请求；禁空转）。
+    NotDue,
+    /// 已重取新链但**未换链**（replace=false：仅刷新句柄内 play，
+    /// 正在播的 mpv 仍持旧链——上层须知其语义）。
+    Renewed,
+    /// 已重取新链并**换链成功**（mpv loadfile replace，播放不中断）。
+    Replaced,
+}
+
+/// 续播起点判据（纯函数）：本地 last_position（秒）+ duration → 起播秒。
+///
+/// 口径（FM-MED-04 续播 + 04 §4.1 MEDIA-26）：
+/// - `last_position <= 0` → None（从头播）；
+/// - `last_position >= duration * 90%` → None（**已看透从头播**，禁从结尾起播）；
+/// - 其余 → Some(last_position)。
+///
+/// 边界（已知限制，Q-P5）：服务端真相=meta.playback_progress，本函数用本地
+/// media_items.last_position（客户端冗余列）——服务端**无单条目续播查询端点**，
+/// 故多设备取较新者（误差 <5s）当前不可保证。
+pub fn resume_start_secs(last_position: i64, duration: Option<i64>) -> Option<f64> {
+    if last_position <= 0 {
+        return None;
+    }
+    if let Some(d) = duration {
+        if d > 0 && last_position.saturating_mul(10) >= d.saturating_mul(9) {
+            return None;
+        }
+    }
+    Some(last_position as f64)
+}
+
 /// presign 到期重取看门狗（MEDIA-26/D-MEDIA-03 §9-13【缺口】联调项）：
 /// 每 `interval` 检查 `needs_renew`（`now` 参数化可测），命中即重调 play 并把
 /// 新直链交给 `on_renew`（热替换/重启策略由上层定）。循环不自退——上层 spawn

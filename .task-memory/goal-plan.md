@@ -33,10 +33,11 @@
 | 4 | office 域冒烟 | 阻塞（端点未注册，契约实证 planned） | 挂起 |
 | 5 | 客户端持续打磨（按反馈/走查滚动） | 持续 | 常驻 |
 | 6 | MED 播放链路装配序①（播放入口接线） | 功能接线 | **已完成 2026-12-09**（行级播放+停止 chip；会话归 app 层；1073/0 全门禁绿） |
-| 7 | MED 播放链路②（watch_play_link 看门狗 + 续播起点 last_position→start_secs） | 功能接线 | 待做（蓝图 T7b §十七 ②） |
+| 7 | MED 播放链路②（presign 到期看门狗 + 续播起点 last_position→start_secs） | 功能接线 | **已完成 2026-12-09**（域层 renew_if_needed tick 语义 + mpv loadfile replace 真换链 + resume_start_secs 判据；1077/0 全门禁绿） |
 | 8 | MED 播放链路③（控制条 速度/音轨/章节 + auto_skip） | 功能接线 | 待做（蓝图 T7b §十七 ③） |
 | 9 | MED 播放真机验证（本机无 mpv → mpv 拉起/停止判据未销） | 真机补口 | **阻塞于环境**（Q-P1） |
 | 10 | play 端点 mockito 契约回归（404→显式失败，N3） | 正反验证补口 | 待做 |
+| 11 | MED 播放链路③（控制条 速度/音轨/章节 + auto_skip） | 功能接线 | 待做（蓝图 T7b §十七 ③） |
 
 ## 已完成基线（2026-12-07 核）
 

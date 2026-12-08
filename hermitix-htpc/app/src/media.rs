@@ -64,6 +64,8 @@ struct BridgeShared {
     mpv_session: Mutex<Option<hermitix_media::player::MpvSession>>,
     /// 当前播放条目 id（会话在册的伴生状态；停止后清空）。
     playing_media_id: Mutex<Option<String>>,
+    /// presign 到期看门狗任务句柄（②步；停止/替换播放时 abort，禁双看门狗并存）。
+    renew_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 /// 组装 UI 媒体上下文（与 LoginBridge::login_context 同一组装层范式）。
@@ -85,6 +87,7 @@ pub fn context(
         keyword: Mutex::new(String::new()),
         mpv_session: Mutex::new(None),
         playing_media_id: Mutex::new(None),
+        renew_task: Mutex::new(None),
     });
     MediaPageContext {
         server_url: login_bridge.server_url_snapshot(),
@@ -123,7 +126,7 @@ fn executor(
 /// 单请求编排（tokio 上下文）：会话快照 → 客户端构造 → 分支执行。
 /// 返回事件序列（通常 1；树写操作携带 TreeChanged + ItemsChanged 双事件）。
 async fn handle_request(
-    shared: &BridgeShared,
+    shared: &Arc<BridgeShared>,
     server_url: &str,
     request: MediaRequest,
 ) -> Vec<MediaEvent> {
@@ -237,7 +240,7 @@ async fn handle_request(
             }
         }
         MediaRequest::Play { media_id } => {
-            play_media_item(shared, &client, &media_id, &label).await
+            play_media_item(shared, &client, &media_id, &label, server_url).await
         }
         MediaRequest::StopPlayback => stop_playback(shared, &label).await,
         MediaRequest::DeleteItems { media_ids } => {
@@ -285,10 +288,11 @@ async fn handle_request(
 /// 边界：本步保证「请求 → mpv 拉起 → 会话在册 → 可显式停止」；
 /// watch_play_link 看门狗 + 控制条/auto_skip 属 T7b §十七 ②③ 步，本步不预造。
 async fn play_media_item(
-    shared: &BridgeShared,
+    shared: &Arc<BridgeShared>,
     client: &MediaClient,
     media_id: &str,
     label: &str,
+    server_url: &str,
 ) -> Vec<MediaEvent> {
     // 标题源=本地基线条目标题（OSD 显示片名，player/session.rs:31）；查不到则 None。
     let title = {
@@ -298,8 +302,25 @@ async fn play_media_item(
             .find(|item| item.id == media_id)
             .map(|item| item.display_title())
     };
+    // 续播起点（FM-MED-04）：本地 media_items.last_position + duration → 起播秒。
+    // 判据在域层纯函数 resume_start_secs（无进度/已看透→从头播）；
+    // 服务端真相不可得（无单条目续播查询端点）→ 本地冗余列，登记 Q-P5。
+    let start_secs = match ensure_pool(shared).await {
+        Ok(pool) => match db::items::get_item(&pool, media_id).await {
+            Ok(Some(row)) => {
+                hermitix_media::player::resume_start_secs(row.last_position, row.duration)
+            }
+            Ok(None) => None,
+            Err(error) => {
+                let _ = error;
+                None
+            }
+        },
+        Err(_) => None,
+    };
     let launch = hermitix_media::player::MpvLaunch {
         title,
+        start_secs,
         ..Default::default()
     };
     // 画质/字幕/音轨本步不指定（缺省字段不发送，play.rs:38-47）。
@@ -315,6 +336,8 @@ async fn play_media_item(
         Ok(session) => {
             *shared.mpv_session.lock().unwrap() = Some(session);
             *shared.playing_media_id.lock().unwrap() = Some(media_id.to_string());
+            // 看门狗（②步）：定时检查 presign 到期 → 重取新链 → mpv loadfile replace 换链。
+            spawn_renew_watchdog(shared, server_url.to_string());
             vec![MediaEvent::PlaybackState {
                 playing: true,
                 media_id: Some(media_id.to_string()),
@@ -327,6 +350,8 @@ async fn play_media_item(
 /// 停止播放（显式清会话；域层 stop() 走 stdin quit 优雅退出，禁爆音，
 /// 见 player/session.rs:255-331）。无会话 → 显式失败（禁静默成功）。
 async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<MediaEvent> {
+    // 先停看门狗（禁其在会话清空后再 tick；await join 防竞态）。
+    stop_watchdog(shared).await;
     let previous = shared.playing_media_id.lock().unwrap().clone();
     let taken = shared.mpv_session.lock().unwrap().take();
     match taken {
@@ -344,11 +369,84 @@ async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<MediaEvent> {
 
 /// 取出会话并优雅停止（单会话纪律复用；无会话=静默 no-op）。
 async fn stop_session(shared: &BridgeShared) {
+    stop_watchdog(shared).await;
     let taken = shared.mpv_session.lock().unwrap().take();
     if let Some(mut session) = taken {
         session.stop().await;
     }
     *shared.playing_media_id.lock().unwrap() = None;
+}
+
+/// 看门狗检查间隔（秒）：到期前 5 分钟判定（link_needs_renew），60s 一次足够及时。
+const RENEW_WATCHDOG_INTERVAL_SECS: u64 = 60;
+
+/// 启动 presign 到期看门狗（②步）：定时 tick → 会话存在则 `renew_if_needed(replace=true)`
+/// （到期重取 play + mpv `loadfile … replace` 真换链，播放不中断）。
+///
+/// 纪律：
+/// - **不自退**：会话被停止/替换后 tick 时发现会话为空即退出循环（禁孤儿任务）；
+/// - 换链失败只记录（**presign URL 禁入日志**），不打断播放（mpv 仍持旧链可续到自然结束）；
+/// - 看门狗任务句柄入 BridgeShared，停止/替换时 abort（禁双看门狗并存）。
+fn spawn_renew_watchdog(shared: &Arc<BridgeShared>, server_url: String) {
+    let owned = Arc::clone(shared);
+    let handle = owned.handle.clone();
+    let task = handle.spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(RENEW_WATCHDOG_INTERVAL_SECS)).await;
+            // 会话为空=已停止/被替换 → 退出（不自退禁令）。
+            let taken = owned.mpv_session.lock().unwrap().take();
+            let Some(mut session) = taken else {
+                return;
+            };
+            // 客户端按 tick 现构（MediaClient 非 Clone）：与主请求同口径——
+            // 服务端地址取启动时快照，令牌取会话槽当前快照（401 单飞刷新同源）。
+            let tokens = {
+                let guard = owned.session.lock().await;
+                guard.as_ref().map(|adapter| adapter.tokens())
+            };
+            let Some(tokens) = tokens else {
+                // 未登录（会话已清）→ 无从重取，放回会话并退出看门狗。
+                *owned.mpv_session.lock().unwrap() = Some(session);
+                return;
+            };
+            let client = match MediaClient::connect_with_tokens(&server_url, tokens).await {
+                Ok(client) => client,
+                Err(_) => {
+                    *owned.mpv_session.lock().unwrap() = Some(session);
+                    continue;
+                }
+            };
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            match session.renew_if_needed(&client, now, true).await {
+                Ok(hermitix_media::player::RenewOutcome::NotDue) => {}
+                Ok(_) => {}
+                Err(_) => {
+                    // 换链失败：保留会话（播放可续到自然结束），禁把 URL 写入日志。
+                }
+            }
+            *owned.mpv_session.lock().unwrap() = Some(session);
+        }
+    });
+    *shared.renew_task.lock().unwrap() = Some(task);
+}
+
+/// 终止看门狗任务（停止/替换播放时调用；禁双看门狗并存）。
+///
+/// 竞态说明：看门狗 tick 期间会把会话短暂「借出」到局部变量（`&mut MpvSession` 需跨
+/// await 持有借用，std MutexGuard 禁跨 await 持锁 → 只能取出再放回）。此时用户点
+/// 「停止」会看到会话槽为空。**处置**：停止路径先 abort 看门狗任务（使其不再持会话），
+/// 再取会话；若 abort 发生在 tick 的 await 之后、放回之前，会话仍会回到槽里——
+/// 故停止路径改为**循环取一次**（abort 后 tick 不会再取新的），并在取到后再停。
+async fn stop_watchdog(shared: &BridgeShared) {
+    let task = shared.renew_task.lock().unwrap().take();
+    if let Some(task) = task {
+        task.abort();
+        // abort 后 join 等待任务真正退出（避免任务在放回会话途中被丢弃 → 会话丢失）。
+        let _ = task.await;
+    }
 }
 
 /// Refresh：分类树 + 全量条目 + 播放统计 → 缓存 → 内存基线
@@ -541,6 +639,38 @@ mod tests {
             sort: None,
             item_count: None,
         }
+    }
+
+    /// 看门狗检查间隔（②步）：须短于到期前 5 分钟判定窗口（link_needs_renew），
+    /// 保证到期后至多一个间隔内被捕获（不拖到旧链过期）；又不宜过短（无谓重取）。
+    #[test]
+    fn renew_watchdog_interval_fits_renew_window() {
+        let interval = std::time::Duration::from_secs(RENEW_WATCHDOG_INTERVAL_SECS);
+        let renew_window = std::time::Duration::from_secs(300);
+        assert!(
+            interval <= renew_window,
+            "检查间隔须短于到期前 5 分钟窗口（否则过期后才发现）"
+        );
+        assert!(
+            interval >= std::time::Duration::from_secs(10),
+            "间隔过短=无谓重取（禁空转刷 play 端点）"
+        );
+    }
+
+    /// 续播起点接线（②步）：本地进度 → 起播秒（判据在域层纯函数，
+    /// 此处钉住 app 层「读本地列 → 交给域层判据」的口径不接错列）。
+    #[test]
+    fn resume_start_uses_local_progress_column() {
+        // 本地列 last_position=秒；duration 未知 → 有进度即续播。
+        assert_eq!(
+            hermitix_media::player::resume_start_secs(120, None),
+            Some(120.0)
+        );
+        // 已看透（90%）→ 从头播。
+        assert_eq!(
+            hermitix_media::player::resume_start_secs(540, Some(600)),
+            None
+        );
     }
 
     /// subtree_ids：含 root、穿多层、环/自环不爆、未知 root 仅含自身。

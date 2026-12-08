@@ -392,6 +392,49 @@ fn parse_ipc_response_json_without_known_keys_is_not_json() {
     assert_eq!(parse_ipc_response(r#"{"data": 42}"#), IpcResponse::NotJson);
 }
 
+/// FM-MED-04 续播起点判据三态（纯函数）：
+/// 正例=正常进度起播；反例一=无进度从头播；反例二=已看透（≥90%）从头播。
+#[test]
+fn resume_start_secs_covers_three_states() {
+    assert_eq!(
+        super::session::resume_start_secs(0, Some(600)),
+        None,
+        "无进度=从头播"
+    );
+    assert_eq!(
+        super::session::resume_start_secs(-5, Some(600)),
+        None,
+        "负进度=从头播"
+    );
+    assert_eq!(
+        super::session::resume_start_secs(90, Some(600)),
+        Some(90.0),
+        "正常进度=续播"
+    );
+    assert_eq!(
+        super::session::resume_start_secs(540, Some(600)),
+        None,
+        "已看透（540/600=90%）=从头播"
+    );
+    assert_eq!(
+        super::session::resume_start_secs(600, Some(600)),
+        None,
+        "播完=从头播"
+    );
+    // duration 未知（服务端未回传）→ 有进度即续播（不做 90% 判定，禁臆造时长）。
+    assert_eq!(super::session::resume_start_secs(90, None), Some(90.0));
+}
+
+/// 换链 IPC 命令形状（正例）：loadfile + url + replace（mpv 标准 JSON IPC）。
+/// 形状断言为纯函数层（MpvSession 私有字段不可外部构造，见 via_proxy_predicate 注释口径）。
+#[test]
+fn loadfile_replace_command_shape() {
+    let cmd = super::session::mpv_command_json("loadfile", &["http://h/stream?token=t", "replace"]);
+    assert_eq!(cmd["command"][0], "loadfile");
+    assert_eq!(cmd["command"][1], "http://h/stream?token=t");
+    assert_eq!(cmd["command"][2], "replace", "replace 标志=播放不中断换链");
+}
+
 /// MED-28 响应正例补充：error=success 带附加字段（request_id 等）仍判 Success。
 #[test]
 fn parse_ipc_response_success_with_extra_fields() {

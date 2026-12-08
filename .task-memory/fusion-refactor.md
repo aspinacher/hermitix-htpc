@@ -2623,3 +2623,47 @@ NaN
 - **沉淀**：① 「设计蓝图也要核」——蓝图是规划输入不是已批准规格，实施时以仓内事实为准并回写；
   ② 孤儿注释修法=归位而非删除；③ 门禁暴露的既有缺陷就地修但须留证禁无痕混改；
   ④ PowerShell 管道 Select-String 无匹配时 exit 1 ≠ 命令失败（以输出+Finished 判）。
+
+## 播放链路②步落地（2026-12-09 03:00，goal-21b39e1c 第 2 轮）
+
+- **②步落地：presign 到期看门狗 + 续播起点接线**（T7b §十七 装配序第②步）。
+  - 域层 hermitix-media/player/session.rs 新增 `MpvSession::renew_if_needed(client, now, replace)`：
+    判据唯一（`link_needs_renew`，到期前 5 分钟）→ 未到期 `RenewOutcome::NotDue`（**零网络请求**）
+    → 到期 `renew_link` 重取新链 → `replace=true` 时用 mpv 标准 JSON IPC
+    **`loadfile <url> replace` 真换链**（播放不中断）；换链写 stdin 失败 → 显式 Err（禁静默）。
+  - 域层新增纯函数 `resume_start_secs(last_position, duration)`（FM-MED-04：无进度→None；
+    ≥90% 时长（已看透）→None；否则 Some(秒)）。
+  - app 层 app/src/media.rs：起播读本地 `media_items.last_position`+`duration` → `MpvLaunch.start_secs`；
+    起播成功后 spawn 看门狗（60s tick，句柄入 `renew_task`）；停止/替换时 abort+await join。
+  - 补篇方案落盘 docs/方案文档/系统架构/媒体播放链路接线方案-2026-12-09-补篇.md（8,976B 起）；
+    交接记录 docs/交付成果/交接记录/媒体播放看门狗与续播接线-2026-12-09.md；
+    阶段总结②步节 → 因母册追加后 13,378B 触发 12,000B 告警线，**当轮拆册**至
+    docs/交付成果/阶段总结-2026-12-09-续1.md（7,310B），母册瘦身 6,949B + 留指针。
+- **三次架构裁决（对蓝图②的修正，附仓内实证）**：
+  ① **看门狗归属**：蓝图原写「watch_play_link 看门狗 spawn」——该函数需 `&mut MpvSession`
+     且**循环不自退**，与「句柄存 std Mutex」不可兼容（无法借出 `&mut` 跨 await；MutexGuard
+     禁跨 await 持锁）→ 改**域层单次 tick 语义 `renew_if_needed`**（域层持机制、上层给策略），
+     定时器归上层。既有 `watch_play_link` 保留（公共 API 兼容），标注待清理（Q-P6）。
+  ② **换链方式**：蓝图原判据「到期自动换链」——但 `renew_link` **只更新 `self.play`，不换正在播的 URL**
+     （域层注释：mpv 重载会断流，热替换时序属【缺口】）→ 按字面实现=**重取了但播放仍用旧链**
+     （空转件）→ 改用 mpv 标准 IPC `loadfile … replace` 真换链。
+  ③ **续播起点**：本地 `media_items.last_position`（服务端 playback_progress 的客户端冗余列）——
+     **服务端无单条目续播查询端点**（已归档文档实证）→ 多设备取较新者（FM-MED-04 误差 <5s）
+     当前**不可保证**，登记 Q-P5。
+- **终态快照**：workspace **1077 passed / 0 failed**（基线 1073 → +4）✅ / fmt ✅（须在
+  `hermitix-htpc/` 子目录执行）/ clippy -D warnings 0 ✅ / xtask conflicts **11/11 PASS** ✅ /
+  check_docs **PASS 284 篇 0 违规** ✅ / check_t3_coverage PASS ✅ / 源码树 rs>800 仍 3 件（无新增；
+  app/src/media.rs 639 行、player/session.rs 449 行均 ≤800）。
+- **实施期修正两处**：① `MediaClient` **非 Clone**（E0308）→ 看门狗每 tick 用服务端地址快照 +
+  会话槽令牌快照**现构客户端**（同主请求口径）；`handle_request`/`play_media_item` 签名改
+  `&Arc<BridgeShared>`（看门狗任务需 `'static` 所有权），`Arc::clone` 克隆到新名 `owned` 供异步块捕获。
+  ② **停止与看门狗竞态**：tick 期间会话被「借出」，用户点停止会看到空槽（假失败）→ 停止路径改为
+  **先 abort 并 await join 看门狗**（`stop_watchdog` 因此为 async），再取会话。
+- **待办有主**：Q-P1 真机（本机**无 mpv** → mpv 拉起/换链/停止判据未销）/ Q-P2 play 端点回包形态未取证 /
+  Q-P3 P7 详情页是否新建 / Q-P4 句柄归属修正待复核 / **Q-P5 续播口径限制（多设备误差 <5s 不可保证）** /
+  **Q-P6 watch_play_link 待清理** / ③步控制条+auto_skip 未做 / N3 mockito 契约回归未补；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **蓝图判据也要核「能不能真做到」**——判据落空时先核实现面再定方案（与①轮「句柄归属」同源）；
+  ② **「机制归域层、策略归上层」**（域层给单次动作，上层给定时与开关）——避开 `&mut` 跨 await 借用，
+  又不让业务语义上浮；③ **跨线程组件的停止语义要含「等它真的退出」**（abort ≠ 已停，须 abort+await join）；
+  ④ **纯函数判据下沉到域层**（app/UI 共用同一阈值）；⑤ **追加型族告警线在追加当轮就查**（当轮拆册）。
