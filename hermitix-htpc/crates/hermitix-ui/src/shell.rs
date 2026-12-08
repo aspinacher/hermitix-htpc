@@ -751,6 +751,11 @@ impl UiShell {
         // （与登录同权不同重），头部只保留会话状态与登录/登出切换，减双入口冗余。
         // win.preferences 动作保留（快捷键与壳层 API 仍可用唯一收口）。
 
+        Self::build_session_actions(shell);
+        header
+    }
+
+    fn build_session_actions(shell: &UiShell) {
         // 登录 action（任务 B-2 + B-2b）：按钮与快捷键共用唯一入口——未登录切
         // 登录栈页（win.navigate，非模态），已登录点击=登出（本地会话清除；
         // 禁调不存在的服务端 logout 端点）。
@@ -796,7 +801,6 @@ impl UiShell {
             });
             shell.window.add_action(&reader_action);
         }
-        header
     }
 
     fn build_log_action(shell: &UiShell) -> SimpleAction {
