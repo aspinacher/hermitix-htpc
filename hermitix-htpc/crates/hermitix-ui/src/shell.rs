@@ -182,93 +182,7 @@ impl UiShell {
         // —— 日志面板（任务 A）：默认折叠，壳层装配时注入宿主 Paned ——
         let log = Rc::new(LogPanel::new());
 
-        // —— NavRail（总览/媒体库五域/学习；可通过 HeaderBar 侧栏键收起）——
-        // 2026-12-04 改版：三段式（品牌行 → 导航分区 → 底部系统区）取代旧四组平铺。
-        let rail = gtk4::Box::new(Orientation::Vertical, 0);
-        rail.add_css_class("hermitix-sidebar");
-        // 批次 L-1：width-request 兼作最小宽（Paned min-position 只读派生，经子级
-        // 最小尺寸收敛）= 拖拽下限；初始档位由 body Paned position 单独表达。
-        rail.set_width_request(crate::theme::SIDEBAR_MIN_WIDTH);
-        rail.set_valign(Align::Fill);
-
-        // 品牌行：侧栏标识锚点（原首屏被「总览」组标签占据，识别度弱）。
-        let brand = Label::new(Some("Hermitix"));
-        brand.set_halign(Align::Start);
-        brand.add_css_class("hermitix-brand");
-        rail.append(&brand);
-
-        let mut nav_buttons = Vec::new();
-        for section in crate::pages::nav_sections() {
-            if let Some(text) = section.label {
-                let group_label = Label::new(Some(text));
-                group_label.set_halign(Align::Start);
-                group_label.add_css_class("hermitix-nav-label");
-                rail.append(&group_label);
-            }
-            for (id, label) in section.items {
-                let btn = Button::builder()
-                    .label(*label)
-                    .action_name("win.navigate")
-                    .action_target(&id.to_variant())
-                    .build();
-                btn.set_halign(Align::Fill);
-                btn.add_css_class("hermitix-nav-item");
-                rail.append(&btn);
-                nav_buttons.push((*id, btn));
-            }
-        }
-
-        // 底部系统区（登录/设置）：spacer 压底 + 分隔线 + foot 样式按钮——
-        // 账号/设置入口与内容导航同动作不同权重，防混排在视觉上同级。
-        let nav_spacer = gtk4::Box::new(Orientation::Vertical, 0);
-        nav_spacer.set_vexpand(true);
-        rail.append(&nav_spacer);
-        let nav_sep = gtk4::Separator::new(Orientation::Horizontal);
-        nav_sep.add_css_class("hermitix-nav-sep");
-        rail.append(&nav_sep);
-        for (id, label) in crate::pages::nav_system_entries() {
-            let btn = Button::builder()
-                .label(*label)
-                .action_name("win.navigate")
-                .action_target(&id.to_variant())
-                .build();
-            btn.set_halign(Align::Fill);
-            btn.add_css_class("hermitix-nav-item");
-            btn.add_css_class("hermitix-nav-foot");
-            rail.append(&btn);
-            nav_buttons.push((*id, btn));
-        }
-
-        // —— Content：Stack 承载各域 DomainHost（切域不白屏：不销毁子页）——
-        let stack = Stack::new();
-        stack.set_transition_type(StackTransitionType::Crossfade);
-        stack.set_vexpand(true);
-        stack.set_hexpand(true);
-
-        // —— Content：ScrolledWindow 承载 Stack（内容区最小可用宽=侧栏拖宽上限）——
-        let scroll = ScrolledWindow::new();
-        scroll.set_hscrollbar_policy(PolicyType::Never);
-        scroll.set_child(Some(&stack));
-        scroll.set_vexpand(true);
-        scroll.set_hexpand(true);
-        // 内容区最小宽（width-request 兼作最小宽）：侧栏拖宽上限随之收敛。
-        scroll.set_width_request(crate::theme::CONTENT_MIN_WIDTH);
-
-        // —— body：NavRail + Content 水平 Paned（批次 L-1：分隔条拖拽调宽；
-        // 先于 HeaderBar 目录钮构造——收起/展开闭包须持有本 Paned 回位）——
-        let body = Paned::new(Orientation::Horizontal);
-        body.add_css_class("hermitix-body-paned");
-        body.set_position(crate::theme::SIDEBAR_WIDTH);
-        // 窗口缩放由内容区吸收：侧栏保持用户拖出的宽度，不随窗口伸缩。
-        body.set_resize_start_child(false);
-        body.set_resize_end_child(true);
-        // 拖拽手柄加宽（视觉分离提示 + 易抓取），分隔条样式见 theme::css。
-        body.set_wide_handle(true);
-        body.set_vexpand(true);
-        body.set_hexpand(true);
-        body.set_start_child(Some(&rail));
-        body.set_end_child(Some(&scroll));
-
+        let (rail, nav_buttons, stack, body) = Self::build_nav_rail_and_content();
         // —— 登录/设置页（B-2b 弹窗页内化）：壳层即时构建入栈，不再有模态窗 ——
         // 会话状态收敛目标（header 标签/按钮 + 状态栏 + 日志同一口径）。
         // 服务端地址与会话用户为页间共享可变状态（B-3 登录页服务端发现区
@@ -303,7 +217,7 @@ impl UiShell {
             session_label: session_label.clone(),
             login_button: login_button.clone(),
             reader_scale_sync: crate::reader::FontScaleSyncCell::default(),
-            nav_buttons: Vec::new(),
+            nav_buttons,
         };
 
         let apply_session = {
@@ -659,6 +573,97 @@ impl UiShell {
         shell.show_home();
         shell
     }
+    fn build_nav_rail_and_content() -> (gtk4::Box, Vec<(&'static str, Button)>, Stack, gtk4::Paned)
+    {
+        // —— NavRail（总览/媒体库五域/学习；可通过 HeaderBar 侧栏键收起）——
+        // 2026-12-04 改版：三段式（品牌行 → 导航分区 → 底部系统区）取代旧四组平铺。
+        let rail = gtk4::Box::new(Orientation::Vertical, 0);
+        rail.add_css_class("hermitix-sidebar");
+        // 批次 L-1：width-request 兼作最小宽（Paned min-position 只读派生，经子级
+        // 最小尺寸收敛）= 拖拽下限；初始档位由 body Paned position 单独表达。
+        rail.set_width_request(crate::theme::SIDEBAR_MIN_WIDTH);
+        rail.set_valign(Align::Fill);
+
+        // 品牌行：侧栏标识锚点（原首屏被「总览」组标签占据，识别度弱）。
+        let brand = Label::new(Some("Hermitix"));
+        brand.set_halign(Align::Start);
+        brand.add_css_class("hermitix-brand");
+        rail.append(&brand);
+
+        let mut nav_buttons = Vec::new();
+        for section in crate::pages::nav_sections() {
+            if let Some(text) = section.label {
+                let group_label = Label::new(Some(text));
+                group_label.set_halign(Align::Start);
+                group_label.add_css_class("hermitix-nav-label");
+                rail.append(&group_label);
+            }
+            for (id, label) in section.items {
+                let btn = Button::builder()
+                    .label(*label)
+                    .action_name("win.navigate")
+                    .action_target(&id.to_variant())
+                    .build();
+                btn.set_halign(Align::Fill);
+                btn.add_css_class("hermitix-nav-item");
+                rail.append(&btn);
+                nav_buttons.push((*id, btn));
+            }
+        }
+
+        // 底部系统区（登录/设置）：spacer 压底 + 分隔线 + foot 样式按钮——
+        // 账号/设置入口与内容导航同动作不同权重，防混排在视觉上同级。
+        let nav_spacer = gtk4::Box::new(Orientation::Vertical, 0);
+        nav_spacer.set_vexpand(true);
+        rail.append(&nav_spacer);
+        let nav_sep = gtk4::Separator::new(Orientation::Horizontal);
+        nav_sep.add_css_class("hermitix-nav-sep");
+        rail.append(&nav_sep);
+        for (id, label) in crate::pages::nav_system_entries() {
+            let btn = Button::builder()
+                .label(*label)
+                .action_name("win.navigate")
+                .action_target(&id.to_variant())
+                .build();
+            btn.set_halign(Align::Fill);
+            btn.add_css_class("hermitix-nav-item");
+            btn.add_css_class("hermitix-nav-foot");
+            rail.append(&btn);
+            nav_buttons.push((*id, btn));
+        }
+
+        // —— Content：Stack 承载各域 DomainHost（切域不白屏：不销毁子页）——
+        let stack = Stack::new();
+        stack.set_transition_type(StackTransitionType::Crossfade);
+        stack.set_vexpand(true);
+        stack.set_hexpand(true);
+
+        // —— Content：ScrolledWindow 承载 Stack（内容区最小可用宽=侧栏拖宽上限）——
+        let scroll = ScrolledWindow::new();
+        scroll.set_hscrollbar_policy(PolicyType::Never);
+        scroll.set_child(Some(&stack));
+        scroll.set_vexpand(true);
+        scroll.set_hexpand(true);
+        // 内容区最小宽（width-request 兼作最小宽）：侧栏拖宽上限随之收敛。
+        scroll.set_width_request(crate::theme::CONTENT_MIN_WIDTH);
+
+        // —— body：NavRail + Content 水平 Paned（批次 L-1：分隔条拖拽调宽；
+        // 先于 HeaderBar 目录钮构造——收起/展开闭包须持有本 Paned 回位）——
+        let body = Paned::new(Orientation::Horizontal);
+        body.add_css_class("hermitix-body-paned");
+        body.set_position(crate::theme::SIDEBAR_WIDTH);
+        // 窗口缩放由内容区吸收：侧栏保持用户拖出的宽度，不随窗口伸缩。
+        body.set_resize_start_child(false);
+        body.set_resize_end_child(true);
+        // 拖拽手柄加宽（视觉分离提示 + 易抓取），分隔条样式见 theme::css。
+        body.set_wide_handle(true);
+        body.set_vexpand(true);
+        body.set_hexpand(true);
+        body.set_start_child(Some(&rail));
+        body.set_end_child(Some(&scroll));
+        (rail, nav_buttons, stack, body)
+    }
+
     fn build_headerbar(
         shell: &UiShell,
         rail: gtk4::Box,
