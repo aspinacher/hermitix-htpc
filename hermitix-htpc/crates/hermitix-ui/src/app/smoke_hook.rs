@@ -44,11 +44,20 @@ pub fn attach_smoke_hook(app: &Application, shell: &crate::shell::UiShell) {
     let stack = shell.stack.clone();
     let window = shell.window.clone();
     let themes = shell.theme.clone();
-    let settings = shell.settings.clone();
-    let login = shell.login.clone();
+    let settings = shell
+        .settings
+        .clone()
+        .expect("settings 页恒构建（BuilderCtx 回填语义）");
+    let login = shell
+        .login
+        .clone()
+        .expect("login 页恒构建（BuilderCtx 回填语义）");
     let media = shell.media.clone();
     // 批次 RT-10：学习域页句柄（壳层恒构建；无桥=页内显式未启用反馈）。
-    let learn = shell.learn.clone();
+    let learn = shell
+        .learn
+        .clone()
+        .expect("learn 页恒构建（BuilderCtx 回填语义）");
     let session_label = shell.session_label.clone();
     let status = shell.status_label.clone();
     let log = shell.log.clone();

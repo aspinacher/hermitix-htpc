@@ -112,12 +112,12 @@ pub struct UiShell {
     pub stack: Stack,
     pub(crate) theme: ThemeController,
     /// 设置页（B-2b 弹窗页内化：模态窗 → 内容栈页；壳层即时构建，冒烟经此回归）。
-    pub(crate) settings: SettingsPage,
+    pub(crate) settings: Option<SettingsPage>,
     pub(crate) status_label: Label,
     /// 状态栏日志面板（任务 A：折叠/展开 + Paned 拖拽调高；冒烟断言经此暴露）。
     pub log: Rc<LogPanel>,
     /// 登录页（任务 B-2 登录页 + B-2b 去模态：壳层即时构建入栈）。
-    pub(crate) login: LoginPage,
+    pub(crate) login: Option<LoginPage>,
     /// 视频域页（批次 C-1：分类管理 UI 闭环；None=渠道未启用媒体接线，
     /// 视频位回落占位骨架；Some 时冒烟钩子经此驱动页内状态机）。
     pub(crate) media: Option<MediaPage>,
@@ -127,7 +127,7 @@ pub struct UiShell {
     /// 学习域页（批次 RT-10：学习页 UI 闭环，纯 UI 零 app 桥）：壳层即时构建入栈，
     /// 冒烟钩子经此驱动页内状态机；on_request 恒 None=桥未接线（RT-11 接线后 app
     /// 注入执行器），页内动作给显式未启用反馈，禁假功能。
-    pub(crate) learn: LearnPage,
+    pub(crate) learn: Option<LearnPage>,
     /// 图片域页（同 learn 恒构建；None=渠道未启用，页内给显式未启用反馈）。
     pub(crate) vision: Option<VisionPage>,
     /// 音乐域页（同 learn 恒构建；None=渠道未启用，页内给显式未启用反馈）。
@@ -521,14 +521,14 @@ impl UiShell {
             window,
             stack,
             theme,
-            settings: settings_page,
+            settings: Some(settings_page),
             status_label,
             log,
-            login: login_page,
+            login: Some(login_page),
             media: media_page.clone(),
             reader: reader_page.as_ref().map(|(page, _)| page.clone()),
             reader_window: reader_page.as_ref().map(|(_, window)| window.clone()),
-            learn: learn_page.clone(),
+            learn: Some(learn_page.clone()),
             vision: vision_page.clone(),
             music: music_page.clone(),
             session_label,
@@ -575,12 +575,16 @@ impl UiShell {
             shell.stack.add_titled(host.root(), Some(id), label);
         }
         // 登录/设置页入栈（与域页同构，经 win.navigate 切页；侧栏「系统」组同源）。
-        shell
-            .stack
-            .add_titled(&shell.login.page, Some(LOGIN_ID), "登录");
-        shell
-            .stack
-            .add_titled(&shell.settings.page, Some(SETTINGS_ID), "设置");
+        shell.stack.add_titled(
+            &shell.login.as_ref().expect("login 页恒构建").page,
+            Some(LOGIN_ID),
+            "登录",
+        );
+        shell.stack.add_titled(
+            &shell.settings.as_ref().expect("settings 页恒构建").page,
+            Some(SETTINGS_ID),
+            "设置",
+        );
 
         // —— 窗口级导航 action：导航按钮与总览快捷入口共用同一收口 ——
         let navigate = SimpleAction::new("navigate", Some(gtk4::glib::VariantTy::STRING));
@@ -695,7 +699,7 @@ impl UiShell {
         // 登录栈页（win.navigate，非模态），已登录点击=登出（本地会话清除；
         // 禁调不存在的服务端 logout 端点）。
         let login_action = SimpleAction::new("login", None);
-        let login_for_action = shell.login.clone();
+        let login_for_action = shell.login.clone().expect("login 页恒构建");
         let window_for_login = shell.window.clone();
         let log_for_login = shell.log.clone();
         login_action.connect_activate(move |_, _| {
