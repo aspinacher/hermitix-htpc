@@ -67,6 +67,36 @@ where
     Ok(res.rows_affected())
 }
 
+/// 自动跳过动作（MED-25 降级链 T3 语义：intro=auto_skip 强跳；outro=提示不强跳）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum SkipAction {
+    /// 片头：自动 seek 到片头出点（auto_skip）。
+    SeekTo(i64),
+    /// 片尾：进片尾区间仅提示（OSD 语义，不强跳）。
+    ShowOutroHint,
+}
+
+/// FM-MED-25：播放位置→跳过动作判定（纯函数；幂等防重由上层 already_handled 持有）。
+pub fn auto_skip_target(
+    position_secs: i64,
+    mark: &MediaMark,
+    already_handled: bool,
+) -> Option<SkipAction> {
+    if already_handled {
+        return None;
+    }
+    if let Some(intro) = mark.intro_secs {
+        if intro > 0 && position_secs < intro {
+            return Some(SkipAction::SeekTo(intro));
+        }
+    }
+    if let Some(outro) = mark.outro_secs {
+        if outro > 0 && position_secs >= outro {
+            return Some(SkipAction::ShowOutroHint);
+        }
+    }
+    None
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,4 +145,91 @@ mod tests {
         // 重复 clear 不影响。
         assert_eq!(clear_mark(&pool, "m1").await.unwrap(), 0);
     }
+}
+
+/// FM-MED-25 正例：position 在 intro 区间 → SeekTo(intro_secs)（auto_skip）。
+#[test]
+fn auto_skip_target_seeks_past_intro() {
+    let mark = MediaMark {
+        media_id: "m1".into(),
+        intro_secs: Some(90),
+        outro_secs: None,
+        auto_detected: false,
+        updated_at: String::new(),
+    };
+    assert_eq!(
+        auto_skip_target(30, &mark, false),
+        Some(SkipAction::SeekTo(90))
+    );
+}
+
+/// 反例①：position 已出 intro 区间（≥intro）→ None（不重复跳）。
+#[test]
+fn auto_skip_target_none_when_past_intro() {
+    let mark = MediaMark {
+        media_id: "m1".into(),
+        intro_secs: Some(90),
+        outro_secs: None,
+        auto_detected: false,
+        updated_at: String::new(),
+    };
+    assert_eq!(auto_skip_target(90, &mark, false), None);
+    assert_eq!(auto_skip_target(500, &mark, false), None);
+}
+
+/// 反例②：already_handled=true → None（幂等防重：同一次播放只处理一次）。
+#[test]
+fn auto_skip_target_idempotent_guard() {
+    let mark = MediaMark {
+        media_id: "m1".into(),
+        intro_secs: Some(90),
+        outro_secs: None,
+        auto_detected: false,
+        updated_at: String::new(),
+    };
+    assert_eq!(auto_skip_target(30, &mark, true), None);
+}
+
+/// 正例：position 进入 outro 区间（≥outro）→ ShowOutroHint（提示不强跳）。
+#[test]
+fn auto_skip_target_shows_outro_hint() {
+    let mark = MediaMark {
+        media_id: "m1".into(),
+        intro_secs: None,
+        outro_secs: Some(120),
+        auto_detected: true,
+        updated_at: String::new(),
+    };
+    assert_eq!(
+        auto_skip_target(125, &mark, false),
+        Some(SkipAction::ShowOutroHint)
+    );
+    // outro 边界前不提示。
+    assert_eq!(auto_skip_target(119, &mark, false), None);
+}
+
+/// 反例③：无 mark（get_mark None 场景等价：intro/outro 均 None）→ None。
+#[test]
+fn auto_skip_target_none_without_marks() {
+    let mark = MediaMark {
+        media_id: "m1".into(),
+        intro_secs: None,
+        outro_secs: None,
+        auto_detected: false,
+        updated_at: String::new(),
+    };
+    assert_eq!(auto_skip_target(30, &mark, false), None);
+}
+
+/// 反例④：intro=0（零区间无效）→ None（intro>0 才启用，防空转死循环）。
+#[test]
+fn auto_skip_target_ignores_zero_intro() {
+    let mark = MediaMark {
+        media_id: "m1".into(),
+        intro_secs: Some(0),
+        outro_secs: None,
+        auto_detected: false,
+        updated_at: String::new(),
+    };
+    assert_eq!(auto_skip_target(0, &mark, false), None);
 }
