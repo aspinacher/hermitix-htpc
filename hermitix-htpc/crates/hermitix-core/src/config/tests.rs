@@ -300,6 +300,75 @@ fn reader_section_incomplete_falls_back_with_warning() {
     );
 }
 
+/// 09 轮：`[shell] last_route`（域内路由记录）与 `last_active_domain`（域记录）**并存**——
+/// 两个粒度两个事实；既有域记录语义**不变**（反例锚：不破坏既有契约）。
+#[test]
+fn shell_last_route_parses_and_round_trips_alongside_domain() {
+    let root = crate::tmp::unique("config-shell-route");
+    // 段缺席 = None（静默，与域记录同口径）。
+    let none_profile = profile(&crate::tmp::unique("config-shell-route-none"), "kid");
+    assert_eq!(
+        ConfigStore::load(&none_profile)
+            .unwrap()
+            .config()
+            .last_route,
+        None
+    );
+    let profile = profile(&root, "dad");
+    fs::create_dir_all(profile.dir()).unwrap();
+    fs::write(
+        profile.config_path(),
+        "version = 5\n[shell]\nlast_active_domain = \"video\"\nlast_route = \"media.player\"\n\n[theme]\nmode = \"Ocean\"\n",
+    )
+    .unwrap();
+    let mut store = ConfigStore::load(&profile).unwrap();
+    // 正例①：两个键各自承接，互不覆盖。
+    assert_eq!(
+        store.config().last_route.as_deref(),
+        Some("media.player"),
+        "域内路由记录应原样承接（词汇校验归壳层）"
+    );
+    assert_eq!(
+        store.config().last_active_domain.as_deref(),
+        Some("video"),
+        "既有域记录语义不变（两粒度并存）"
+    );
+    assert!(store.warnings().is_empty(), "合法记录不应记 warning");
+    // 保存路由 → 重载 → 键收敛为一次，域记录不受影响。
+    store.save_last_route("media.library").unwrap();
+    let reloaded = ConfigStore::load(&profile).unwrap();
+    assert_eq!(
+        reloaded.config().last_route.as_deref(),
+        Some("media.library"),
+        "保存后重载应读到新路由"
+    );
+    assert_eq!(
+        reloaded.config().last_active_domain.as_deref(),
+        Some("video"),
+        "保存路由不得改动域记录"
+    );
+    let source = fs::read_to_string(profile.config_path()).unwrap();
+    assert_eq!(
+        source.matches("last_route =").count(),
+        1,
+        "路由键应收敛为一次"
+    );
+    assert_eq!(
+        source.matches("last_active_domain =").count(),
+        1,
+        "域键应收敛为一次"
+    );
+    // 空串 = 清除路由记录（回域时落该域默认页），域记录仍在。
+    store.save_last_route("  ").unwrap();
+    let cleared = ConfigStore::load(&profile).unwrap();
+    assert_eq!(cleared.config().last_route, None, "空串按未记录");
+    assert_eq!(
+        cleared.config().last_active_domain.as_deref(),
+        Some("video"),
+        "清路由不得清域记录"
+    );
+}
+
 #[test]
 fn shell_last_active_domain_parses_and_round_trips() {
     let root = crate::tmp::unique("config-shell-domain");

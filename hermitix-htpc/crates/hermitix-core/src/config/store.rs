@@ -33,6 +33,13 @@ pub struct Config {
     /// ui 依赖纪律，不复制第二份词汇表）；本层只承接显式记录过的页面 id 原样
     /// 字符串，合法性（是否在场页面）由壳层恢复时判定，禁在此层预校验词汇。
     pub last_active_domain: Option<String>,
+    /// 壳层最近活动**域内路由**（`[shell] last_route`，09 轮 · 05 §1.3「页栈只持久化
+    /// `last_route`，回域时重建栈并落到该路由」；None=未记录 → 落该域**默认页**）。
+    ///
+    /// 与 `last_active_domain` **并存**：前者记「在哪个域」、本键记「在该域哪页」——
+    /// 两个粒度是**两个事实**，合并会丢信息且破坏既有契约（不改动既有键语义）。
+    /// 词汇合法性由壳层恢复时判定（域声明表），core 不预校验（禁复制词汇表）。
+    pub last_route: Option<String>,
 }
 
 impl Config {
@@ -52,6 +59,7 @@ impl Config {
             leak_sentinel: None,
             parental: None,
             last_active_domain: None,
+            last_route: None,
         }
     }
 
@@ -193,6 +201,25 @@ impl ConfigStore {
         write_recoverable(&self.path, updated.as_bytes())?;
         self.source = updated;
         self.config.last_active_domain = (!trimmed.is_empty()).then(|| trimmed.to_string());
+        self.warnings.clear();
+        Ok(())
+    }
+
+    /// 保存壳层最近活动**域内路由**（`[shell] last_route` 单键重写；口径同
+    /// save_last_active_domain：整节重写 + 原子落盘 + 内存推进）。
+    ///
+    /// 09 轮 · 05 §1.3「页栈只持久化 `last_route`，回域时重建栈并落到该路由」。
+    /// 空串 = 清除记录（回域时落该域默认页），非空才落盘。词汇合法性不在本层校验。
+    pub fn save_last_route(&mut self, route: &str) -> Result<(), ConfigError> {
+        let trimmed = route.trim();
+        let updated = update_section(
+            &self.source,
+            "shell",
+            &[("last_route", format!("last_route = \"{}\"", trimmed))],
+        );
+        write_recoverable(&self.path, updated.as_bytes())?;
+        self.source = updated;
+        self.config.last_route = (!trimmed.is_empty()).then(|| trimmed.to_string());
         self.warnings.clear();
         Ok(())
     }

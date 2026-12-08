@@ -141,6 +141,26 @@ pub fn resolve_start_domain(requested: Option<&str>) -> &'static str {
         .unwrap_or(HOME_ID)
 }
 
+/// 域内路由恢复判据（09 轮 · 05 §1.3「页栈只持久化 `last_route`，回域时重建栈并
+/// 落到该路由」）：
+///
+/// - `requested` 命中该域路由声明 → 原样采用；
+/// - 未命中 / None → 落该域**默认页**（注册表首项）；该域无声明 → None（**禁造默认页**）。
+///
+/// 词汇校验**只在壳层单点**（core 不复制路由表）；本函数是壳层装配的纯判据部分。
+pub fn resolve_start_route(
+    decls: &'static [hermitix_core::router::RouteDecl],
+    requested: Option<&str>,
+) -> Option<&'static str> {
+    let requested = requested.map(str::trim).filter(|id| !id.is_empty());
+    if let Some(id) = requested {
+        if let Some(decl) = hermitix_core::router::resolve_route(decls, id) {
+            return Some(decl.id.0);
+        }
+    }
+    hermitix_core::router::default_route(decls).map(|decl| decl.id.0)
+}
+
 /// 统一页头：标题 + 说明 + 动作区（右侧）+ 反馈行。
 /// 登录/设置页（B-2b）与域页共用同一页头结构，保证页族视觉一致。
 pub(crate) fn page_header(title: &str, subtitle: &str, actions: &[(&str, bool)]) -> (Box, Label) {
@@ -511,6 +531,32 @@ mod tests {
     }
 
     /// Q1 余项：启动落位解析——域页 id 原样恢复；未知名/空/系统页回落总览。
+    /// 09 轮：域内路由恢复判据（正例=命中采用；反例=未知名/空/无声明 → 默认页或 None）。
+    #[test]
+    fn resolve_start_route_falls_back_to_domain_default() {
+        let media = hermitix_core::router::MEDIA_ROUTES;
+        // 正例①：命中 → 原样采用。
+        assert_eq!(
+            resolve_start_route(media, Some("media.player")),
+            Some("media.player")
+        );
+        // 正例②：无记录 → 落域默认页（media.library）。
+        assert_eq!(resolve_start_route(media, None), Some("media.library"));
+        // 反例①：未知名 → 落默认页（**禁回落猜路由**）。
+        assert_eq!(
+            resolve_start_route(media, Some("media.nope")),
+            Some("media.library")
+        );
+        // 反例②：空白串 → 落默认页。
+        assert_eq!(
+            resolve_start_route(media, Some("   ")),
+            Some("media.library")
+        );
+        // 反例③：域无路由声明 → None（**禁造默认页**）。
+        let empty: &[hermitix_core::router::RouteDecl] = &[];
+        assert_eq!(resolve_start_route(empty, Some("media.player")), None);
+    }
+
     #[test]
     fn resolve_start_domain_filters_unknown_and_system_pages() {
         for id in [

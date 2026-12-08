@@ -1,0 +1,217 @@
+//! 路由类型层与纯判据（05 §1.2 骨架 + §1.4 页面地图）。
+//!
+//! 方案已定（05-前端实现详设.md §1.2）：
+//! - `RouteId`（`"media.library"` / `"shell.home"`，**域前缀防撞车**）；
+//! - `RouteDecl { id, title_key, guard, pane }`（**const 数据，域自描述**）；
+//! - 二级键 `(DomainId, RouteId)`（域前缀 + 域内页）。
+//!
+//! 本模块只落**类型 + 纯判据**（可单测、零依赖）；**注册表（装配态）**归 ui 壳层
+//! （壳层持 `HashMap<DomainId, &'static [RouteDecl]>`，域 unload = 移除该域条目，
+//! 与 §1.2「域 unload 后该域全部路由不可达」一致）。
+//!
+//! 纪律：core **无会话概念** → `RouteGuard` 只做**门槛判据枚举 + 可读谓词**，
+//! **禁在 core 判权限**（权限判定实现属 app 层）。
+
+/// 域 id（`media` / `video` / `books` …）——与 05 §1.4 页面地图的域前缀一致。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DomainId(pub &'static str);
+
+/// 路由 id（`media.library` / `shell.home`）——**域前缀防撞车**。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RouteId(pub &'static str);
+
+/// 路由访问门槛（**判据枚举**，非权限判定实现；权限判定属 app 层会话/Guard）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RouteGuard {
+    /// 公开（无需登录）。
+    Public,
+    /// 需登录。
+    LoginRequired,
+    /// 需分级过滤（kid Profile）。
+    ProfileFiltered,
+    /// 需资源 Guard（如 GPU/Audio 独占）。
+    ResourceGuard,
+}
+
+impl RouteGuard {
+    /// 是否需要登录态。
+    pub fn requires_login(self) -> bool {
+        matches!(
+            self,
+            RouteGuard::LoginRequired | RouteGuard::ProfileFiltered
+        )
+    }
+
+    /// 是否需要资源 Guard（如 GPU/Audio 独占）。
+    pub fn is_resource_guard(self) -> bool {
+        matches!(self, RouteGuard::ResourceGuard)
+    }
+}
+
+/// 页的载体形态（决定壳层用内容栈 / 沉浸窗 / 模态承载）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneKind {
+    /// 内容栈页（域内页栈的常规页）。
+    Content,
+    /// 沉浸窗（独立 ApplicationWindow，如 book.reader）。
+    Immersive,
+    /// 模态页。
+    Modal,
+}
+
+/// 路由声明（**const 数据，域自描述**；05 §1.2）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RouteDecl {
+    /// 路由 id（域前缀式，全局唯一）。
+    pub id: RouteId,
+    /// 标题键（i18n 键；此处给中文页面名键位）。
+    pub title_key: &'static str,
+    /// 访问门槛。
+    pub guard: RouteGuard,
+    /// 载体形态。
+    pub pane: PaneKind,
+}
+
+/// 二级键 `(DomainId, RouteId)`——域前缀 + 域内页（05 §1.2 表查找键）。
+pub fn route_key(domain: DomainId, route: RouteId) -> (DomainId, RouteId) {
+    (domain, route)
+}
+
+/// 按 id 精确解析路由声明；未知 id → None（**禁回落猜路由**）。
+pub fn resolve_route(decls: &'static [RouteDecl], id: &str) -> Option<&'static RouteDecl> {
+    decls.iter().find(|decl| decl.id.0 == id)
+}
+
+/// 域默认页 = 注册表**首项**（域自注册时声明顺序即默认序；05 §1.3「回域时重建栈并落到该路由」）。
+/// 空声明切片 → None（**禁造默认页**）。
+pub fn default_route(decls: &'static [RouteDecl]) -> Option<&'static RouteDecl> {
+    decls.first()
+}
+
+/// 路由可达判据（域未 unload = 该域声明非空且含该路由；§1.2「域 unload 后该域全部路由不可达」）。
+pub fn route_reachable(decls: &'static [RouteDecl], id: &str) -> bool {
+    resolve_route(decls, id).is_some()
+}
+
+/// media 域 id。
+pub const MEDIA_DOMAIN: DomainId = DomainId("media");
+
+/// media 域路由声明（05 §1.4 页面地图六行；**顺序即默认页序**）。
+pub const MEDIA_ROUTES: &[RouteDecl] = &[
+    RouteDecl {
+        id: RouteId("media.library"),
+        title_key: "media.library",
+        guard: RouteGuard::LoginRequired,
+        pane: PaneKind::Content,
+    },
+    RouteDecl {
+        id: RouteId("media.detail"),
+        title_key: "media.detail",
+        guard: RouteGuard::LoginRequired,
+        pane: PaneKind::Content,
+    },
+    RouteDecl {
+        id: RouteId("media.player"),
+        title_key: "media.player",
+        guard: RouteGuard::ResourceGuard,
+        pane: PaneKind::Content,
+    },
+    RouteDecl {
+        id: RouteId("media.transcode"),
+        title_key: "media.transcode",
+        guard: RouteGuard::LoginRequired,
+        pane: PaneKind::Content,
+    },
+    RouteDecl {
+        id: RouteId("media.history"),
+        title_key: "media.history",
+        guard: RouteGuard::LoginRequired,
+        pane: PaneKind::Content,
+    },
+    RouteDecl {
+        id: RouteId("media.downloads"),
+        title_key: "media.downloads",
+        guard: RouteGuard::LoginRequired,
+        pane: PaneKind::Content,
+    },
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// P1：media 域 6 路由齐备且 id 精确（§1.4 页面地图六行）。
+    #[test]
+    fn media_routes_cover_page_map_six_rows() {
+        assert_eq!(MEDIA_ROUTES.len(), 6, "media 域 6 个路由（05 §1.4）");
+        for id in [
+            "media.library",
+            "media.detail",
+            "media.player",
+            "media.transcode",
+            "media.history",
+            "media.downloads",
+        ] {
+            assert!(
+                resolve_route(MEDIA_ROUTES, id).is_some(),
+                "media 域应含路由 {id}"
+            );
+        }
+    }
+
+    /// P2：域默认页 = `media.library`（注册表首项）。
+    #[test]
+    fn default_route_is_library_page() {
+        let decl = default_route(MEDIA_ROUTES).expect("media 域应有默认页");
+        assert_eq!(decl.id, RouteId("media.library"));
+    }
+
+    /// P3：RouteGuard 纯谓词（LoginRequired/ProfileFiltered 需登录；ResourceGuard 需资源）。
+    #[test]
+    fn route_guard_predicates() {
+        assert!(RouteGuard::LoginRequired.requires_login());
+        assert!(RouteGuard::ProfileFiltered.requires_login());
+        assert!(!RouteGuard::Public.requires_login());
+        assert!(!RouteGuard::LoginRequired.is_resource_guard());
+        assert!(RouteGuard::ResourceGuard.is_resource_guard());
+    }
+
+    /// P3b：media.player 的门槛是资源 Guard（GPU/Audio，§1.4「登录+Guard(GPU/Audio)」）。
+    #[test]
+    fn player_route_requires_resource_guard() {
+        let player = resolve_route(MEDIA_ROUTES, "media.player").expect("应存在");
+        assert!(player.guard.is_resource_guard(), "播放器需 GPU/Audio Guard");
+    }
+
+    /// N1：未知路由 id → None（**禁回落猜路由**）。
+    #[test]
+    fn resolve_unknown_route_returns_none() {
+        assert!(resolve_route(MEDIA_ROUTES, "media.nope").is_none());
+        assert!(resolve_route(MEDIA_ROUTES, "video.library").is_none());
+        assert!(resolve_route(MEDIA_ROUTES, "media.library.extra").is_none());
+    }
+
+    /// N2：空声明切片 → default_route = None（**禁造默认页**）。
+    #[test]
+    fn empty_decls_have_no_default_route() {
+        let empty: &[RouteDecl] = &[];
+        assert!(default_route(empty).is_none());
+        assert!(!route_reachable(empty, "media.library"));
+    }
+
+    /// 域未 unload 判据：声明非空且含该路由 → 可达。
+    #[test]
+    fn route_reachable_follows_domain_decls() {
+        assert!(route_reachable(MEDIA_ROUTES, "media.player"));
+        assert!(!route_reachable(MEDIA_ROUTES, "media.unknown"));
+    }
+
+    /// 二级键：(DomainId, RouteId) 组合可区分同 id 不同域。
+    #[test]
+    fn route_key_is_two_level() {
+        assert_ne!(
+            route_key(MEDIA_DOMAIN, RouteId("media.library")),
+            route_key(DomainId("video"), RouteId("media.library"))
+        );
+    }
+}

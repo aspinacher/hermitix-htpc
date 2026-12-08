@@ -2877,3 +2877,40 @@ NaN
   （None + `--:--`，禁 `00:00` 假装已知）；④ **控件可用性依数据**（±10s 仅位置已知时可用）；
   ⑤ **形态事实先查原型再定**（原型 DOM 结构是「壳内页」的直接证据，优先于 F4 措辞推断）；
   ⑥ **纯函数判据放模块级而非类型关联函数**（要跨层共用时，关联函数无法 `pub use` 导出）。
+
+## 域内多页机制 · 类型层与纯判据（2026-12-09 06:30，goal-21b39e1c 第 9 轮）
+
+- **前轮登记订正（第 8 轮的 Q-P13「形态待裁决」属过度）**：05-前端实现详设.md §1.2~§1.4
+  **方案早已定清**：§1.2（`RouteId`/`RouteDecl{id,title_key,guard,pane}`/`RouteGuard`/`PaneKind` +
+  `(DomainId,RouteId)` 二级键 + register/unregister/resolve）、§1.3（**NavStack 每域独立页栈** +
+  域实例不缓存 + 页栈只持久化 `last_route` + 侧栏=**域级 NavRail Tab**）、§1.4（media 域 **6 路由**：
+  `media.library`/`media.detail`/`media.player`/`media.transcode`/`media.history`/`media.downloads`；
+  **P7 = `media.detail`**，与 `media.player` 是两个不同页）。→ **不需用户裁决**，按方案实现。
+- **本轮落地**：
+  - core 新增 `router.rs`（零依赖纯 Rust）：`DomainId`/`RouteId`（域前缀防撞车）、`RouteGuard` + 纯谓词
+    `requires_login()`/`is_resource_guard()`、`PaneKind`、`RouteDecl`、纯函数 `route_key`/`resolve_route`
+    （未知→None 禁回落猜路由）/`default_route`（注册表首项；空→None 禁造默认页）/`route_reachable`、
+    `MEDIA_ROUTES`（6 路由，**顺序即默认页序**）+8 单测；
+  - core 配置新增 `[shell] last_route`（域内路由记录，与 `last_active_domain` **并存**：前者记「在哪个域」、
+    本键记「在该域哪页」）+ Config 字段/parser/store/save + config.example.toml +1 单测；
+  - ui 新增 `resolve_start_route`（域内路由恢复判据：命中采用 / 未知名→域默认页 / 无声明→None）+1 单测。
+- **裁决**：① **注册表用域声明切片 + 纯查找函数，不建全局可变单例**（§1.2 骨架的
+  `static ROUTE_TABLE: LazyLock<RwLock<HashMap>>` 难单测；注册表属装配态 → 留 ui 壳层批）；
+  ② **`last_route` 独立键，不改 `last_active_domain` 语义**（两粒度=两事实，合并丢信息且破坏既有契约/单测/冒烟）；
+  ③ **`RouteGuard` 只做门槛判据，core 不判权限**（core 无会话概念）。
+- **终态快照**：workspace **1111 passed / 0 failed**（基线 1101 → +10）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs **PASS 303 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **实施期修正**：`#[test]` 属性重复（clippy：duplicated attribute + 上一函数 never used）——
+  在既有 `#[test] fn` 前插入新测试时把**上一函数遗留的 `#[test]`** 当成了新函数的 → 新测试自带属性、
+  原属性归位回原函数。
+- **待办有主**：**Q-P17（转服务端，新）** P7 详情页的 chapters/versions/书签端点缺口（原型 P7:1318 自注）→
+  客户端在此之前只做元数据部分（禁造假 Tab）/ **壳层装配批**（域路由注册表 + **每域独立页栈**
+  现状=全域一个 Stack shell.rs:457-465 + 域内路由落盘回调 `on_save_route`）/ 播放器页 UI（数据面已备）/
+  Q-P1 真机 / Q-P14 mpv 一键安装 / Q-P15 键盘合同 / Q-P16 mpv property 通道 / Q-P7 章节=跳过点跳转 /
+  Q-P8 音轨递增简式+字幕轨留后续 / Q-P11 本地补报队列；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **判「是否待用户裁决」前先读方案母册的裁决层**（分卷详设不含裁决，母册才有；误判会把
+  「按方案实施」变成「无谓打扰用户」）；② **协议类型下沉 core + 纯判据先行**（类型/判据=可测纯逻辑，
+  装配态留壳层批，禁一次性造全局单例又不可测）；③ **两个粒度=两个事实=两个键**（禁合并，
+  合并丢信息且破坏既有契约）；④ **core 不预校验词汇**（路由/页面词汇校验只在壳层单点，禁造第二份真相）；
+  ⑤ **默认页=注册表首项**（顺序即默认序；空注册表→无默认页）。

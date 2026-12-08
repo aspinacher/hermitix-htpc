@@ -43,6 +43,8 @@ pub fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     let mut ls_cooldown: Option<u64> = None;
     // [shell] 段累积（Q1 余项：单键原样承接，非法/空值 → warning 后按未记录）。
     let mut sh_domain: Option<String> = None;
+    // 09 轮：域内路由记录（与域记录并存，两个粒度两个事实；词汇校验在壳层）。
+    let mut sh_route: Option<String> = None;
     // [parental] 段累积（Q9：段头在场即显式配置；缺键取终签默认值并 warning）。
     let mut pa_enabled: Option<bool> = None;
     let mut pa_limit: Option<u32> = None;
@@ -139,6 +141,17 @@ pub fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
                     // 未知名恢复时由壳层回落总览（见 ui resolve_start_domain）。
                     sh_domain = Some(unquoted.to_string());
                 }
+            } else if key.eq_ignore_ascii_case("last_route") {
+                let unquoted = value.trim_matches(['"', '\'']).trim();
+                if unquoted.is_empty() {
+                    warnings.push(format!(
+                        "壳层路由记录 {value:?} 为空，[shell] 段按未记录处理（回域时落该域默认页）"
+                    ));
+                } else {
+                    // 词汇校验壳层单点（域路由声明表）：core 不复制路由表，
+                    // 未知名恢复时由壳层落该域默认页。
+                    sh_route = Some(unquoted.to_string());
+                }
             }
             continue;
         }
@@ -203,6 +216,7 @@ pub fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     // 处理并 warning（见 in_shell 分支）。
     let _ = seen_shell;
     config.last_active_domain = sh_domain;
+    config.last_route = sh_route;
     (config, warnings)
 }
 

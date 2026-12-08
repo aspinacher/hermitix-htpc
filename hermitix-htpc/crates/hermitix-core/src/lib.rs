@@ -4,6 +4,7 @@ pub mod config;
 pub mod guard;
 pub mod leak;
 pub mod profile;
+pub mod router;
 pub mod tmp;
 
 pub const CRATE_NAME: &str = "hermitix-core";
