@@ -513,6 +513,36 @@ impl UiShell {
             "设置",
         );
 
+        let navigate = Self::build_navigate_action(&shell, on_save_domain.clone());
+        shell.window.add_action(&navigate);
+        // —— HeaderBar（装配器拆分，BuilderCtx 后闭包从 shell 参数捕获）——
+        let header = Self::build_headerbar(&shell, rail.clone(), body.clone(), &server);
+        shell.window.set_titlebar(Some(&header));
+
+        // —— 日志折叠 action（装配器）——
+        let log_action = Self::build_log_action(&shell);
+        shell.window.add_action(&log_action);
+
+        // —— 尾部面板（装配器，返回 root）——
+        let root = Self::build_tail_panels(&shell, body.clone(), music_page.clone());
+        shell.window.set_child(Some(&root));
+
+        shell.window.set_child(Some(&root));
+        // 关闭按钮收口（2026-12-04 真机复现修复）：旧态无 close_request 接线，
+        // 窗口销毁后主循环未及时收敛 → 进程存活但无窗口的僵滞态（两次复现）。
+        // 显式 quit：run() 返回 → main 退出，行为与「工具栏退出」一致（退出=终止）。
+        let app_for_quit = app.clone();
+        shell.window.connect_close_request(move |_| {
+            app_for_quit.quit();
+            gtk4::glib::Propagation::Proceed
+        });
+        shell
+            .log
+            .append(LogLevel::Info, "界面就绪：状态栏与日志面板已启用");
+        shell.show_home();
+        shell
+    }
+    fn build_navigate_action(shell: &UiShell, on_save_domain: SaveDomainFn) -> SimpleAction {
         // —— 窗口级导航 action：导航按钮与总览快捷入口共用同一收口 ——
         let navigate = SimpleAction::new("navigate", Some(gtk4::glib::VariantTy::STRING));
         let stack_for_action = shell.stack.clone();
@@ -546,33 +576,9 @@ impl UiShell {
             }
         });
         shell.window.add_action(&navigate);
-        // —— HeaderBar（装配器拆分，BuilderCtx 后闭包从 shell 参数捕获）——
-        let header = Self::build_headerbar(&shell, rail.clone(), body.clone(), &server);
-        shell.window.set_titlebar(Some(&header));
-
-        // —— 日志折叠 action（装配器）——
-        let log_action = Self::build_log_action(&shell);
-        shell.window.add_action(&log_action);
-
-        // —— 尾部面板（装配器，返回 root）——
-        let root = Self::build_tail_panels(&shell, body.clone(), music_page.clone());
-        shell.window.set_child(Some(&root));
-
-        shell.window.set_child(Some(&root));
-        // 关闭按钮收口（2026-12-04 真机复现修复）：旧态无 close_request 接线，
-        // 窗口销毁后主循环未及时收敛 → 进程存活但无窗口的僵滞态（两次复现）。
-        // 显式 quit：run() 返回 → main 退出，行为与「工具栏退出」一致（退出=终止）。
-        let app_for_quit = app.clone();
-        shell.window.connect_close_request(move |_| {
-            app_for_quit.quit();
-            gtk4::glib::Propagation::Proceed
-        });
-        shell
-            .log
-            .append(LogLevel::Info, "界面就绪：状态栏与日志面板已启用");
-        shell.show_home();
-        shell
+        navigate
     }
+
     fn build_nav_rail_and_content() -> (gtk4::Box, Vec<(&'static str, Button)>, Stack, gtk4::Paned)
     {
         // —— NavRail（总览/媒体库五域/学习；可通过 HeaderBar 侧栏键收起）——
