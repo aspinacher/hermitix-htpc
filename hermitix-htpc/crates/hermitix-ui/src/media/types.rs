@@ -107,6 +107,11 @@ pub enum MediaRequest {
     SetAudioTrack { aid: i64 },
     /// 手动跳过片头（FM-MED-25 有标记 seek；无标记=显式失败，禁假跳过）。
     SkipIntro,
+    /// 相对跳转（⑧步：F4 §6.2 底部栏 -10s/+10s；位置未知=显式提示，禁空转）。
+    SeekRelative { delta_secs: i64 },
+    /// 查询播放位置（⑧步：进度条/时间显示的数据源；1s tick 驱动，
+    /// 镜像音乐域 QueryPosition 范式——**请求驱动**，不新增常驻事件通道）。
+    QueryPosition,
     /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
     PausePlayback,
     /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
@@ -140,9 +145,13 @@ pub enum MediaEvent {
     },
     /// 播放态（playing=是否在播；media_id=None=已停止）。
     /// 镜像音乐域 MusicEvent::PlaybackState（music/types.rs:137-141）。
+    /// 位置字段（⑧步）：position_secs/duration_secs = 播放位置/总时长（秒）；
+    /// None=位置未知（**禁 0 冒充未知**，mpv 未打出 AV: 进度行即未知）。
     PlaybackState {
         playing: bool,
         media_id: Option<String>,
+        position_secs: Option<i64>,
+        duration_secs: Option<i64>,
     },
     /// 播放控制反馈（③步：倍速/音轨/跳过片头的执行结果出口）。
     PlaybackControl { label: String, message: String },
@@ -200,6 +209,8 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::NextSpeed => "设置倍速".to_string(),
         MediaRequest::SetAudioTrack { .. } => "切换音轨".to_string(),
         MediaRequest::SkipIntro => "跳过片头".to_string(),
+        MediaRequest::SeekRelative { .. } => "跳转".to_string(),
+        MediaRequest::QueryPosition => "查询播放位置".to_string(),
         MediaRequest::PausePlayback => "暂停".to_string(),
         MediaRequest::ResumePlayback => "继续".to_string(),
     }
@@ -241,6 +252,27 @@ pub fn validate_play_target(media_id: &str) -> Option<String> {
         return Some("播放目标为空（条目数据异常）".to_string());
     }
     None
+}
+
+/// 播放时间文案（纯函数，⑧步）：`01:05 / 02:36` 形态（原型 P8:1407）。
+/// 位置/时长未知 → `--:-- / --:--`（**禁 0 冒充未知**：mpv 未出进度行即未知）。
+pub fn playback_time_text(position_secs: Option<i64>, duration_secs: Option<i64>) -> String {
+    fn hms(total: Option<i64>) -> String {
+        match total.filter(|secs| *secs >= 0) {
+            Some(secs) => {
+                let hours = secs / 3600;
+                let minutes = (secs % 3600) / 60;
+                let seconds = secs % 60;
+                if hours > 0 {
+                    format!("{hours:02}:{minutes:02}:{seconds:02}")
+                } else {
+                    format!("{minutes:02}:{seconds:02}")
+                }
+            }
+            None => "--:--".to_string(),
+        }
+    }
+    format!("{} / {}", hms(position_secs), hms(duration_secs))
 }
 
 /// 播放控制条文案（纯函数）：倍速/音轨/跳过/暂停/继续五态。
@@ -339,6 +371,12 @@ pub struct MediaPage {
     pub(crate) pause_button: Button,
     /// 继续按钮（与暂停互斥置灰，避免重复点击）。
     pub(crate) resume_button: Button,
+    /// 快退 10s 按钮（F4 §6.2 底部栏 -10s）。
+    pub(crate) seek_back_button: Button,
+    /// 快进 10s 按钮（F4 §6.2 底部栏 +10s）。
+    pub(crate) seek_forward_button: Button,
+    /// 播放时间标签（`01:05 / 02:36` 形态；未知=--:-- / --:--）。
+    pub(crate) time_label: Label,
     /// 播放中标志（由 PlaybackState 事件驱动；暂停/继续钮的可用性判据）。
     pub(crate) playing: Rc<Cell<bool>>,
     /// 暂停中标志（由 PlaybackControl「暂停」事件驱动）。

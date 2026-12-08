@@ -95,6 +95,26 @@ impl MediaPage {
         self.resume_button.connect_clicked(move |_| {
             for_resume.request(MediaRequest::ResumePlayback);
         });
+        // ±10s 相对跳转（⑧步：F4 §6.2 底部栏 -10s/+10s）。
+        // UI **不计算目标位置**（边界判据在域层 seek_relative_target，禁两处各写阈值）。
+        let for_back = self.clone();
+        self.seek_back_button.connect_clicked(move |_| {
+            for_back.request(MediaRequest::SeekRelative { delta_secs: -10 });
+        });
+        let for_forward = self.clone();
+        self.seek_forward_button.connect_clicked(move |_| {
+            for_forward.request(MediaRequest::SeekRelative { delta_secs: 10 });
+        });
+        // 位置 tick（⑧步）：1s 查一次位置 → 进度条/时间标签更新。
+        // 范式镜像音乐域 QueryPosition（wire.rs:123-131：glib timeout + 请求驱动）——
+        // **不新增常驻事件通道**（app 层是请求-响应模型，无 events_tx 常驻口）。
+        let ticker = self.clone();
+        gtk4::glib::timeout_add_local(std::time::Duration::from_secs(1), move || {
+            if ticker.playing.get() {
+                ticker.request(MediaRequest::QueryPosition);
+            }
+            gtk4::glib::ControlFlow::Continue
+        });
         let for_new_confirm = self.clone();
         self.new_confirm_button.connect_clicked(move |_| {
             for_new_confirm.submit_new();

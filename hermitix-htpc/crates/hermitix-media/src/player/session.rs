@@ -136,6 +136,35 @@ pub struct MpvSession {
 
 const STDERR_TAIL_MAX: usize = 8;
 
+/// 相对跳转目标判据（纯函数，唯一真相）：F4 §6.2 底部栏 -10s/+10s。
+///
+/// - `position_secs` 未知 → None（**禁猜位置**）；
+/// - 目标 = position + delta，**钳制到 [0, duration]**（duration 未知时只钳下界）；
+/// - 目标 == 当前位置（delta=0 或已在边界）→ None（**禁发空转 seek**）。
+///
+/// 判据下沉域层（app/UI 共用一份阈值，禁两处各写）。
+pub fn seek_relative_target(
+    position_secs: Option<i64>,
+    duration_secs: Option<i64>,
+    delta_secs: i64,
+) -> Option<f64> {
+    let position = position_secs?;
+    if position < 0 {
+        return None;
+    }
+    let raw = position.saturating_add(delta_secs);
+    let mut target = if raw < 0 { 0 } else { raw };
+    if let Some(duration) = duration_secs.filter(|d| *d > 0) {
+        if target > duration {
+            target = duration;
+        }
+    }
+    if target == position {
+        return None;
+    }
+    Some(target as f64)
+}
+
 impl MpvSession {
     async fn spawn(
         mpv_path: &Path,
@@ -322,6 +351,21 @@ impl MpvSession {
     /// 注：mpv 未回读确认，置位以**本端最后一次命令**为准（与音乐域同口径：命令即事实）。
     pub fn is_paused(&self) -> bool {
         self.paused
+    }
+
+    /// 相对跳转（-10s/+10s；F4 §6.2 底部栏）：位置未知 → Ok(None)（不动作）；
+    /// 否则按判据算目标 → seek_to → 回目标秒（供 UI 回显）。
+    pub async fn seek_relative(&mut self, delta_secs: i64) -> Result<Option<f64>, String> {
+        let (position, duration) = match self.position() {
+            Some((position, duration)) => (Some(position as i64), Some(duration as i64)),
+            None => (None, None),
+        };
+        let Some(target) = crate::player::seek_relative_target(position, duration, delta_secs)
+        else {
+            return Ok(None);
+        };
+        self.seek_to(target).await?;
+        Ok(Some(target))
     }
 
     /// auto_skip（③步 · FM-MED-25）：按当前位置 + 本地 marks 判据决定是否跳过片头。

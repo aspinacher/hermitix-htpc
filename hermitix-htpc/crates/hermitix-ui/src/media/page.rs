@@ -305,7 +305,12 @@ impl MediaPage {
                 self.hint
                     .set_text(&format!("批量删除：{}", format_assign_report(&report)));
             }
-            MediaEvent::PlaybackState { playing, media_id } => {
+            MediaEvent::PlaybackState {
+                playing,
+                media_id,
+                position_secs,
+                duration_secs,
+            } => {
                 let title = media_id.as_ref().and_then(|id| {
                     self.item_rows
                         .borrow()
@@ -326,6 +331,13 @@ impl MediaPage {
                 let paused = self.paused.get();
                 self.pause_button.set_sensitive(playing && !paused);
                 self.resume_button.set_sensitive(playing && paused);
+                // ⑧步：播放时间标签（`01:05 / 02:36`；未知=--:-- / --:--）。
+                self.time_label
+                    .set_text(&playback_time_text(position_secs, duration_secs));
+                // ±10s 仅在**位置已知**时可用（位置未知 → app 侧显式提示，禁空转）。
+                let seekable = playing && position_secs.is_some();
+                self.seek_back_button.set_sensitive(seekable);
+                self.seek_forward_button.set_sensitive(seekable);
             }
             MediaEvent::PlaybackControl { label, message } => {
                 self.control_hint

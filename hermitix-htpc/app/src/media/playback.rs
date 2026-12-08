@@ -78,6 +78,8 @@ pub(super) async fn play_media_item(
             vec![MediaEvent::PlaybackState {
                 playing: true,
                 media_id: Some(media_id.to_string()),
+                position_secs: None,
+                duration_secs: None,
             }]
         }
         Err(error) => vec![failed(label, &error.user_message())],
@@ -113,6 +115,8 @@ pub(super) async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<Med
                 return vec![MediaEvent::PlaybackState {
                     playing: false,
                     media_id: previous,
+                    position_secs: None,
+                    duration_secs: None,
                 }];
             };
             session.stop().await;
@@ -122,6 +126,8 @@ pub(super) async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<Med
             vec![MediaEvent::PlaybackState {
                 playing: false,
                 media_id: previous,
+                position_secs: None,
+                duration_secs: None,
             }]
         }
         None => vec![failed(label, "无播放会话（请先播放）")],
@@ -402,6 +408,67 @@ pub(super) async fn set_paused(
         }
         Err(message) => vec![failed(label, &message)],
     }
+}
+
+/// 相对跳转（⑧步：F4 §6.2 底部栏 -10s/+10s）。
+/// - 无会话 → 显式失败（「无播放会话（请先播放）」，禁静默）；
+/// - 位置未知 → 显式提示「位置未知，暂不能快退/快进」（**禁空转 seek**）；
+/// - 目标判据在域层 `player::seek_relative_target`（唯一真相，禁在 app 层复刻阈值）。
+pub(super) async fn seek_relative(
+    shared: &BridgeShared,
+    label: &str,
+    delta_secs: i64,
+) -> Vec<MediaEvent> {
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(mut session) = taken else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let outcome = session.seek_relative(delta_secs).await;
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    match outcome {
+        Ok(Some(target)) => vec![MediaEvent::PlaybackControl {
+            label: "跳转".to_string(),
+            message: format!("{:.0}s", target),
+        }],
+        Ok(None) => vec![failed(label, "位置未知，暂不能快退/快进")],
+        Err(message) => vec![failed(label, &message)],
+    }
+}
+
+/// 查询播放位置（⑧步 · 进度条/时间显示的数据源）：
+/// 范式镜像音乐域 QueryPosition（**请求驱动**；app 层是请求-响应模型，无常驻事件通道）。
+/// 无会话 → 回 playing=false（禁静默无反应）；位置未知 → None（**禁 0 冒充未知**）。
+pub(super) async fn query_position(shared: &BridgeShared) -> Vec<MediaEvent> {
+    let media_id = shared.playing_media_id.lock().unwrap().clone();
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(session) = taken else {
+        *shared.mpv_session.lock().unwrap() = None;
+        return vec![MediaEvent::PlaybackState {
+            playing: false,
+            media_id: None,
+            position_secs: None,
+            duration_secs: None,
+        }];
+    };
+    let position = session.position();
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    let (position_secs, duration_secs) = match position {
+        Some((position, duration)) => (
+            Some(position as i64),
+            if duration > 0.0 {
+                Some(duration as i64)
+            } else {
+                None
+            },
+        ),
+        None => (None, None),
+    };
+    vec![MediaEvent::PlaybackState {
+        playing: true,
+        media_id,
+        position_secs,
+        duration_secs,
+    }]
 }
 
 /// auto_skip 轮询间隔（秒）：FM-MED-25 要求「有标记 seek ≤1s」→ 1s tick，

@@ -466,6 +466,30 @@ fn pause_command_shape_uses_json_ipc() {
     assert_eq!(resume["command"][2], "no", "继续=set pause no");
 }
 
+/// ⑧步：相对跳转目标判据（F4 §6.2 底部栏 -10s/+10s）。
+/// 正例：+10s / -10s；反例：位置未知 / 已到边界禁空转 / 时长未知只钳下界 / 下界钳制。
+#[test]
+fn seek_relative_target_covers_bounds_and_guards() {
+    let f = super::seek_relative_target;
+    // 正例①：位置 90s / 总 600s，+10s → 100。
+    assert_eq!(f(Some(90), Some(600), 10), Some(100.0));
+    // 正例②：-10s → 80。
+    assert_eq!(f(Some(90), Some(600), -10), Some(80.0));
+    // 正例③：下界钳制（位置 5s，-10s → 0，禁负数）。
+    assert_eq!(f(Some(5), Some(600), -10), Some(0.0));
+    // 正例④：上界钳制（位置 595s，+10s → 600）。
+    assert_eq!(f(Some(595), Some(600), 10), Some(600.0));
+    // 反例①：位置未知 → None（禁猜位置）。
+    assert_eq!(f(None, Some(600), 10), None);
+    // 反例②：已到上界 → None（禁空转 seek）。
+    assert_eq!(f(Some(600), Some(600), 10), None);
+    // 反例③：delta=0 → None（禁空转 seek）。
+    assert_eq!(f(Some(90), Some(600), 0), None);
+    // 反例④：时长未知 → 只钳下界（位置 5s，-10s → 0；位置 90s，+10s → 100）。
+    assert_eq!(f(Some(5), None, -10), Some(0.0));
+    assert_eq!(f(Some(90), None, 10), Some(100.0));
+}
+
 /// MED-28 响应正例补充：error=success 带附加字段（request_id 等）仍判 Success。
 #[test]
 fn parse_ipc_response_success_with_extra_fields() {

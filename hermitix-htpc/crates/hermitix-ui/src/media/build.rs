@@ -145,6 +145,13 @@ impl MediaPage {
         resume_button.add_css_class("hermitix-btn-ghost");
         pause_button.set_sensitive(false);
         resume_button.set_sensitive(false);
+        // ±10s 相对跳转（⑧步：F4 §6.2 底部栏 -10s/+10s）+ 播放时间标签。
+        let seek_back_button = Button::with_label("-10s");
+        seek_back_button.add_css_class("hermitix-btn-ghost");
+        let seek_forward_button = Button::with_label("+10s");
+        seek_forward_button.add_css_class("hermitix-btn-ghost");
+        let time_label = Label::new(Some("--:-- / --:--"));
+        time_label.add_css_class("hermitix-caption");
         let control_hint = Label::new(Some("倍速 1.0×"));
         control_hint.set_halign(Align::Start);
         control_hint.set_hexpand(true);
@@ -154,6 +161,9 @@ impl MediaPage {
         control_row.append(&skip_intro_button);
         control_row.append(&pause_button);
         control_row.append(&resume_button);
+        control_row.append(&seek_back_button);
+        control_row.append(&seek_forward_button);
+        control_row.append(&time_label);
         control_row.append(&control_hint);
         tools_slot.append(&control_row);
         tools_slot.append(&tools_row);
@@ -242,6 +252,9 @@ impl MediaPage {
             skip_intro_button,
             pause_button,
             resume_button,
+            seek_back_button,
+            seek_forward_button,
+            time_label,
             playing: Rc::new(Cell::new(false)),
             paused: Rc::new(Cell::new(false)),
             control_hint,

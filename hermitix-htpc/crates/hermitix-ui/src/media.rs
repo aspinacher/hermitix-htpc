@@ -235,6 +235,31 @@ mod tests {
         assert_eq!(playback_control_text("继续", None), "播放中");
     }
 
+    /// ⑧步：播放时间文案（`01:05 / 02:36` 形态；未知=--:-- / --:--）。
+    /// 反例锚：位置未知时禁显示 00:00（禁 0 冒充未知）。
+    #[test]
+    fn playback_time_text_covers_known_and_unknown() {
+        assert_eq!(playback_time_text(Some(65), Some(156)), "01:05 / 02:36");
+        assert_eq!(playback_time_text(Some(0), Some(0)), "00:00 / 00:00");
+        // 反例：位置/时长未知 → --:-- / --:--（禁 0 冒充）。
+        assert_eq!(playback_time_text(None, None), "--:-- / --:--");
+        assert_eq!(playback_time_text(Some(65), None), "01:05 / --:--");
+        // 反例：负值视为未知（禁负数格式化）。
+        assert_eq!(playback_time_text(Some(-1), Some(100)), "--:-- / 01:40");
+        // 超 1 小时 → 带小时位。
+        assert_eq!(playback_time_text(Some(3725), None), "01:02:05 / --:--");
+    }
+
+    /// ⑧步：新增请求族有人读名。
+    #[test]
+    fn request_label_covers_step8_requests() {
+        assert_eq!(
+            request_label(&MediaRequest::SeekRelative { delta_secs: -10 }),
+            "跳转"
+        );
+        assert_eq!(request_label(&MediaRequest::QueryPosition), "查询播放位置");
+    }
+
     /// ⑤步：暂停/继续请求有人读名（失败反馈 label 源）。
     #[test]
     fn request_label_covers_pause_and_resume() {

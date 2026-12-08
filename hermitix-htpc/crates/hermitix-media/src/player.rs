@@ -44,6 +44,9 @@ pub use session::{
     speed_levels, watch_play_link, MpvLaunch, MpvSession, RenewOutcome, SkipOutcome,
 };
 
+// 相对跳转判据为纯函数（供 app/UI 共用一份阈值）：随 session 一同导出。
+pub use session::seek_relative_target;
+
 #[path = "player/tests.rs"]
 #[cfg(test)]
 mod tests;

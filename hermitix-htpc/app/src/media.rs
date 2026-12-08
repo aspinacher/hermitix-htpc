@@ -264,6 +264,10 @@ async fn handle_request(
         MediaRequest::NextSpeed => next_speed(shared, &label).await,
         MediaRequest::SetAudioTrack { aid } => set_audio_track(shared, &label, aid).await,
         MediaRequest::SkipIntro => skip_intro(shared, &label).await,
+        MediaRequest::SeekRelative { delta_secs } => {
+            playback::seek_relative(shared, &label, delta_secs).await
+        }
+        MediaRequest::QueryPosition => playback::query_position(shared).await,
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
         MediaRequest::DeleteItems { media_ids } => {

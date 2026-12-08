@@ -2841,3 +2841,39 @@ NaN
   ② **零依赖工具的探测口径=报事实 + 自限措辞**（「必要不充分条件」显式声明边界，禁复刻候选链造第二套真相）；
   ③ **判红分级**（构建必需缺失=FAIL；运行时可选依赖缺失=WARN + 可执行安装提示）；
   ④ **让验证前置可机器判定**（「mpv 是否就位」从人肉探测变一条命令出结论，直接服务 Q-P1）。
+
+## 播放器页数据面前置（2026-12-09 06:00，goal-21b39e1c 第 8 轮）
+
+- **⑧步落地（播放器页数据面前置，不依赖形态裁决的纯增量）**：
+  - 域层 hermitix-media/player/session.rs：模块级**纯函数** `seek_relative_target(position,duration,delta)`
+    （位置未知→None；目标钳制到 [0,duration]，duration 未知只钳下界；目标==当前位置→None **禁空转 seek**）；
+    `MpvSession::seek_relative(delta)`；+1 单测（正例 4 + 反例 4）。
+  - app 层：新请求族 `SeekRelative{delta_secs}` / `QueryPosition`；`seek_relative` 无会话→失败、
+    位置未知→显式提示「位置未知，暂不能快退/快进」（禁空转）；`query_position` 回填位置。
+  - UI 层 hermitix-ui/media：`PlaybackState` 扩位置字段（None=未知，**禁 0 冒充**）；纯函数
+    `playback_time_text`（`01:05 / 02:36`，未知 `--:--`，超 1h 带小时位）；控制行增「-10s」「+10s」+
+    时间标签；**1s 位置 tick**（glib timeout，镜像音乐域 QueryPosition 范式）；±10s 钮仅在位置已知时可用；
+    +2 单测。
+- **形态事实订正（重要）**：**播放器页是「壳内路由页」，不是独立窗**——原型 P8 =
+  `<section class="page" id="p8" data-pid="P8" data-title="播放器">`（index.html:1375-1393，含
+  sidebar + topbar「播放器」）；**reader 才是独立窗**（沉浸场景特殊，shell.rs:131-134）。
+  → 订正第 6 轮对 Q-P13 的推断（当时据 F4「区域」措辞疑为独立窗）。
+- **客户端页 id 体系 = 域=1 页**（pages.rs:14-39：`video`/`photos`/… + PAGES 九项）；F4 的
+  media.library/player/history/downloads 是**域内 4 页** → **域内多页机制尚不存在** → 播放器页落地
+  需壳层扩展 + 侧栏 IA 取舍 → 登记 **Q-P13 扩展**待用户裁决；本轮只做不依赖该决策的部分。
+- **终态快照**：workspace **1101 passed / 0 failed**（基线 1098 → +3）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs PASS ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **文档治理修正**：T7b §十七 补记六曾被插在补记五之前（节号断档，违规则 22 ⑩）→ 已重排为
+  补记一~七连续，并追加补记七。**教训**：追加到多轮累积文档时，插入点须选**文档末尾**，
+  禁替换中间段落（否则节号乱序）。
+- **待办有主**：Q-P13 扩展（播放器页形态 + 域内多页机制 + 侧栏 IA + 恢复粒度）/ **Q-P15 键盘合同**
+  （空格/←→/F/1-9，随 Q-P13 一并落）/ **Q-P16 mpv property 通道**（缓冲段/章节标记，禁用假进度条）/
+  Q-P1 真机 / Q-P14 mpv 一键安装入口 / Q-P7 章节=跳过点跳转 / Q-P8 音轨递增简式+字幕轨留后续 /
+  Q-P11 本地补报队列；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **相对跳转判据下沉域层纯函数**（位置未知/边界钳制/禁空转三条规则一处定义，app/UI 共用）；
+  ② **周期性刷新走请求驱动**（镜像音乐域 QueryPosition：UI glib timeout 发意图请求 → app 回数据，
+  **不新增常驻事件通道**——app 层是请求-响应模型，无 events_tx 常驻口）；③ **未知值禁 0 冒充**
+  （None + `--:--`，禁 `00:00` 假装已知）；④ **控件可用性依数据**（±10s 仅位置已知时可用）；
+  ⑤ **形态事实先查原型再定**（原型 DOM 结构是「壳内页」的直接证据，优先于 F4 措辞推断）；
+  ⑥ **纯函数判据放模块级而非类型关联函数**（要跨层共用时，关联函数无法 `pub use` 导出）。
