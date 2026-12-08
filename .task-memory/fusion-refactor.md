@@ -2196,3 +2196,9 @@ NaN
   筛选 25/识别 4/游标 7/BIOS 5/校验跨 crate lobby downloader+net download 10）。
 - 沉淀：**对账定性三层**（实现度缺口/测试缺口/性能层）+ **跨 crate 覆盖**（LOB-11 校验=
   lobby downloader+net download 两处合力）。
+
+## 域页构建段评估定稿（2026-12-08 凌晨一百二十，BuilderCtx 延续收口）
+
+- 域页构建段（219-412，~194 行）保留在 build() 登记缓行：依赖 ≈8 参数（cell 状态群+三 context）+
+  时序语义（storage_slot 登记后置）——拆走违「序的可见性」判据（依赖图 §七 定稿）。
+- **BuilderCtx 延续收口**：五波装配器+目录拆分完成（全 ≤800）+ 域页段定性保留——shell.rs 534 达标。
