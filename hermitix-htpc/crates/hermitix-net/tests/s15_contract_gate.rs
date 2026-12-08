@@ -149,6 +149,30 @@ fn domain_paths(root: &Path, spec: &DomainSpec) -> (PathBuf, PathBuf) {
     (base.join("契约盘点.md"), base.join("基线快照-v1.json"))
 }
 
+/// 规则22⑨：契约盘点支持一族文件（母册 + 契约盘点-卷*.md 分卷）视为一份逻辑文档。
+fn read_md_family(base: &std::path::Path) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let main = base.join("契约盘点.md");
+    if main.exists() {
+        parts.push(std::fs::read_to_string(&main).unwrap_or_default());
+    }
+    let mut volumes: Vec<PathBuf> = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(base) {
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.contains("契约盘点-卷") && name.ends_with(".md") && name != "契约盘点.md"
+            {
+                volumes.push(e.path());
+            }
+        }
+    }
+    volumes.sort();
+    for v in volumes {
+        parts.push(std::fs::read_to_string(&v).unwrap_or_default());
+    }
+    parts.join("\n")
+}
+
 fn is_java_ref(s: &str) -> bool {
     match s.rsplit_once(':') {
         Some((file, lines)) if file.ends_with(".java") => {
@@ -462,8 +486,7 @@ fn s15_m0_batches_archived() {
             problems.push(format!("[{}] 缺少 {}", spec.key, json_path.display()));
         }
         if md_exists && json_exists {
-            let md = std::fs::read_to_string(&md_path)
-                .unwrap_or_else(|e| panic!("读取 {} 失败: {e}", md_path.display()));
+            let md = read_md_family(md_path.parent().unwrap());
             let json = std::fs::read_to_string(&json_path)
                 .unwrap_or_else(|e| panic!("读取 {} 失败: {e}", json_path.display()));
             problems.extend(validate_domain(spec, &md, &json, true));
@@ -492,8 +515,7 @@ fn s15_later_batches_schema_if_landed() {
             continue;
         }
         if md_exists && json_exists {
-            let md = std::fs::read_to_string(&md_path)
-                .unwrap_or_else(|e| panic!("读取 {} 失败: {e}", md_path.display()));
+            let md = read_md_family(md_path.parent().unwrap());
             let json = std::fs::read_to_string(&json_path)
                 .unwrap_or_else(|e| panic!("读取 {} 失败: {e}", json_path.display()));
             problems.extend(validate_domain(spec, &md, &json, false));
