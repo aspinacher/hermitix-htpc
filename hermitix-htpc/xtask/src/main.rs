@@ -315,6 +315,28 @@ fn cmd_doctor() -> i32 {
         }
     }
 
+    // 6) 运行时依赖体检（GTK4 / mpv）——对齐 06-实施运维-卷O3-依赖与CI.md:76
+    //    声称的「toolchain/GTK 版本/mpv/PATH 体检」（此前实现缺此项，属文档与实现
+    //    不符的既有缺陷，2026-12-09 补齐）。
+    //    判红口径：仅 GTK4 开发依赖缺失判红（构建 hermitix-ui 必需）；
+    //    mpv 缺失/不可执行均为 WARN（mpv 不打包、winget 引导，见卷O4:12 / 卷O5:67）。
+    //    探测口径：不复刻域层 mpv 候选链（xtask 零依赖硬约束，见 Cargo.toml:2-4）——
+    //    只报事实（HERMITIX_MPV 覆盖 / PATH 命中），并自述为**必要不充分条件**
+    //    （域层 resolve_mpv_path 还会查 winget/scoop 常见安装路径）。
+    let mpv_probe = doctor::probe_mpv();
+    let mpv_version_result = match &mpv_probe {
+        doctor::MpvProbe::Override(path) | doctor::MpvProbe::InPath(path) => {
+            Some(doctor::mpv_version(path))
+        }
+        doctor::MpvProbe::NotFound => None,
+    };
+    let (dep_lines, dep_fatal) =
+        doctor::render_runtime_deps(doctor::probe_gtk4_version(), &mpv_probe, mpv_version_result);
+    if dep_fatal {
+        ok = false;
+    }
+    lines.extend(dep_lines);
+
     println!("{}", lines.join("\n"));
     println!("结果：{}", if ok { "PASS" } else { "FAIL" });
     if ok {

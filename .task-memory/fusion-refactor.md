@@ -2812,3 +2812,32 @@ NaN
   ② **上游口径变更后派生口径必须回写**（否则验收与实现各说各话=两处真相）；
   ③ **无数据源的功能禁造**（原型有四 Tab 但三/四个无端点/契约基线 → 标缺口等端点到位）；
   ④ **形态取舍不代决，但把不依赖该决策的部分先做掉**（数据面契约回归）。
+
+## doctor 运行时依赖体检（2026-12-09 05:40，goal-21b39e1c 第 7 轮）
+
+- **修复「文档声称 ≠ 实现」的既有缺陷**：06-实施运维-卷O3-依赖与CI.md:76 声称
+  `cargo xtask doctor` 做「toolchain/**GTK 版本/mpv/PATH 体检**（含 `pkg-config --modversion gtk4`
+  输出版本漂移防线）」，实跑 doctor **只有** 工具链 + 13 成员清单 → **实现缺项**（不是文档错）→
+  按「错误实现直接重构」补齐实现（doctor 新增第六项「运行时依赖体检」）。
+- **新增能力**（xtask/src/doctor.rs）：`probe_gtk4_version()`（pkg-config --modversion gtk4，实测
+  **4.24.2**）、`probe_mpv()`/`which_mpv()`（HERMITIX_MPV 覆盖 + PATH 命中）、`mpv_version()`、
+  **纯函数** `render_runtime_deps()`（输出行 + 判红标志）；+4 单测。
+- **三次裁决**：① **判红分级**——仅 GTK4 开发依赖缺失判红（构建 hermitix-ui 必需）；mpv 缺失/
+  不可执行均 WARN（mpv 不打包、winget 引导，卷O4:12 / 卷O5:67 三级降级链），否则开发机永远红；
+  ② **不复刻域层候选链**——xtask 零依赖硬约束（Cargo.toml:2-4）无法复用域层 `resolve_mpv_path`
+  → doctor 只报事实，措辞明写「域层探测还会查 winget/scoop 常见安装路径，故本项为**必要不充分条件**」，
+  禁表述成「未安装 mpv」这种会被当成事实的断言；③ **判红分支用纯函数单测覆盖**——Windows 上有多份
+  pkg-config，环境改造式反例验证脆弱 → 抽 `render_runtime_deps` 纯函数覆盖正反四态。
+- **终态快照**：`cargo xtask doctor` 实跑 `[OK] GTK4 开发依赖：4.24.2` + `[WARN] mpv 未在 PATH
+  （…必要不充分条件…winget install shinchiro.mpv）` → **结果 PASS**；反例实测（HERMITIX_MPV 指向
+  不存在路径）→ `[WARN] mpv 存在但无法执行` 仍 PASS；xtask **44 passed / 0 failed**（+4）；
+  workspace **1098 passed / 0 failed**；fmt ✅ / clippy ✅ / conflicts **11/11 PASS** ✅ /
+  check_docs PASS ✅ / check_t3_coverage PASS ✅ / 源码树 rs>800 无新增超限。
+- **待办有主**：Q-P1 真机（**「mpv 是否就位」已机器化**，但真机播放判据本身仍需有 mpv 的环境实跑）/
+  **Q-P14 mpv 一键安装入口未落 UI**（待播放器窗口批）/ Q-P13 P7 形态待用户裁决 /
+  Q-P12 播放器窗口 / Q-P7 章节=跳过点跳转 / Q-P8 音轨递增简式+字幕轨留后续 / Q-P11 本地补报队列；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **工具能力清单要对账实现**（文档声称的探测项逐条实跑，缺项按缺陷处理，禁「文档写错」搪塞）；
+  ② **零依赖工具的探测口径=报事实 + 自限措辞**（「必要不充分条件」显式声明边界，禁复刻候选链造第二套真相）；
+  ③ **判红分级**（构建必需缺失=FAIL；运行时可选依赖缺失=WARN + 可执行安装提示）；
+  ④ **让验证前置可机器判定**（「mpv 是否就位」从人肉探测变一条命令出结论，直接服务 Q-P1）。
