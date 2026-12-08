@@ -2084,3 +2084,11 @@ NaN
   music_page 裸 MusicPage 非 Rc / app 参数未消费删除 / 闭包参数 _window 改名。
 - 判据：ui 143 passed 0 failed；clippy CLEAN；shell.rs 912 行（build 本体 685 → ~480，装配器+45 签名开销）。
 - 下一轮：rail 段/content 段纯搬移抽取（无闭包依赖，零风险）。
+
+## BuilderCtx 后第二波装配器（2026-12-08 凌晨九十三）
+
+- build_nav_rail_and_content 抽出（rail 57 行+content/paned 30 行纯组件构建，零 shell 依赖零风险）——
+  返回 (rail, nav_buttons, stack, body)，nav_buttons 骨架 shell 构造时直填（81dc7ce）。
+- shell.rs 917 行（build 本体持续收窄：骨架 shell 构造/域页构建/回填/收尾主线+四装配器）。
+- 判据：ui 143 passed 0 failed；fmt 0；clippy CLEAN；1268 提交推送 0/0。
+- 下一轮：headerbar 装配器内 search/会话段可再分 + action 群（导航/偏好/登录）装配器——逐段推进至全装配器化。
