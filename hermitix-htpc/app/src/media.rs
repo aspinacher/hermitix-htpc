@@ -70,6 +70,10 @@ struct BridgeShared {
     skip_handled: Mutex<HashSet<String>>,
     /// auto_skip 轮询任务句柄（③步；1s tick，停止/替换播放时 abort+join）。
     skip_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// 进度上报任务句柄（④步；15s tick，停止/替换播放时 abort+join）。
+    progress_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// 上报用服务端地址快照（进度上报任务按 tick 现构客户端所需）。
+    progress_server_url: Mutex<Option<String>>,
     /// presign 到期看门狗任务句柄（②步；停止/替换播放时 abort，禁双看门狗并存）。
     renew_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -96,6 +100,8 @@ pub fn context(
         current_speed: Mutex::new(1.0),
         skip_handled: Mutex::new(HashSet::new()),
         skip_task: Mutex::new(None),
+        progress_task: Mutex::new(None),
+        progress_server_url: Mutex::new(None),
         renew_task: Mutex::new(None),
     });
     MediaPageContext {

@@ -71,6 +71,10 @@ pub(super) async fn play_media_item(
             spawn_renew_watchdog(shared, server_url.to_string());
             // auto_skip 轮询（③步）：1s tick 保证 FM-MED-25「有标记 seek ≤1s」。
             spawn_skip_poller(shared);
+            // 进度上报任务（④步）：15s 心跳（契约口径），退出/seek 时另有终报。
+            spawn_progress_reporter(shared, server_url.to_string());
+            // 终报用的服务端地址快照（停止播放时终报用；同一 Profile 内地址不变）。
+            *shared.progress_server_url.lock().unwrap() = Some(server_url.to_string());
             vec![MediaEvent::PlaybackState {
                 playing: true,
                 media_id: Some(media_id.to_string()),
@@ -86,14 +90,34 @@ pub(super) async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<Med
     // 先停看门狗与 auto_skip 轮询（禁其在会话清空后再 tick；await join 防竞态）。
     stop_watchdog(shared).await;
     stop_skip_poller(shared).await;
+    stop_progress_reporter(shared).await;
     shared.skip_handled.lock().unwrap().clear();
     *shared.current_speed.lock().unwrap() = 1.0;
     let previous = shared.playing_media_id.lock().unwrap().clone();
     let taken = shared.mpv_session.lock().unwrap().take();
     match taken {
-        Some(mut session) => {
+        Some(session) => {
+            // **退出终报**（FM-MED-04「退出均落库」）：在会话停掉前取最后位置上报一次。
+            // 统一走 report_progress_terminal（唯一实现，禁此处再内联一份——
+            // 同一逻辑两处=分叉隐患）。该函数内部取会话读位置，故此处先把会话放回槽。
+            *shared.mpv_session.lock().unwrap() = Some(session);
+            // server_url 快照**先取出再 await**（临时 MutexGuard 若跨 await → future 失去 Send）。
+            let url_snapshot = shared.progress_server_url.lock().unwrap().clone();
+            if let Some(url) = url_snapshot {
+                report_progress_terminal(shared, &url).await;
+            }
+            let taken = shared.mpv_session.lock().unwrap().take();
+            let Some(mut session) = taken else {
+                *shared.playing_media_id.lock().unwrap() = None;
+                *shared.progress_server_url.lock().unwrap() = None;
+                return vec![MediaEvent::PlaybackState {
+                    playing: false,
+                    media_id: previous,
+                }];
+            };
             session.stop().await;
             *shared.playing_media_id.lock().unwrap() = None;
+            *shared.progress_server_url.lock().unwrap() = None;
             vec![MediaEvent::PlaybackState {
                 playing: false,
                 media_id: previous,
@@ -107,6 +131,7 @@ pub(super) async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<Med
 pub(super) async fn stop_session(shared: &BridgeShared) {
     stop_watchdog(shared).await;
     stop_skip_poller(shared).await;
+    stop_progress_reporter(shared).await;
     shared.skip_handled.lock().unwrap().clear();
     *shared.current_speed.lock().unwrap() = 1.0;
     let taken = shared.mpv_session.lock().unwrap().take();
@@ -188,6 +213,15 @@ pub(super) async fn skip_intro(shared: &BridgeShared, label: &str) -> Vec<MediaE
         return vec![failed(label, "无播放会话（请先播放）")];
     };
     let outcome = session.seek_to(intro as f64).await;
+    // seek 后位置跳变 → 终报（不等 15s 节流窗口，否则服务端记录的是跳前位置）。
+    // 注意：server_url 快照**先取出再 await**（std MutexGuard 禁跨 await 持锁，
+    // 且会让 future 失去 Send → 跨线程 spawn 编译失败）。
+    if outcome.is_ok() {
+        let url = shared.progress_server_url.lock().unwrap().clone();
+        if let Some(url) = url {
+            report_progress_terminal(shared, &url).await;
+        }
+    }
     *shared.mpv_session.lock().unwrap() = Some(session);
     match outcome {
         Ok(()) => {
@@ -198,6 +232,134 @@ pub(super) async fn skip_intro(shared: &BridgeShared, label: &str) -> Vec<MediaE
             }]
         }
         Err(message) => vec![failed(label, &message)],
+    }
+}
+
+/// 进度上报节流间隔（秒）：契约层口径 **15s**（04-接口契约-卷C2:64 / 卷C3:32 /
+/// 卷C6:51 + 原型 P8 四处一致「15s 节流 + 暂停/退出终报」）。
+/// 判据唯一真相在域层 `history::should_report_progress`（禁在 app 层复刻阈值）。
+const PROGRESS_TICK_SECS: u64 = 15;
+
+/// 进度上报任务（④步 · FM-MED-04）：每 15s 检查是否该上报当前播放位置。
+///
+/// 纪律：
+/// - 上报队列=**Heartbeat**（域层 record_playback 内定，C5:77「播放心跳」）；
+/// - **失败不打断播放**（04 详设:116「不弹框打断播放」）→ 失败仅记 stderr 诊断；
+/// - **无位置不上报**（mpv 未打出 AV: 进度行 → position()=None → 禁上报 0 冒充位置）；
+/// - 会话为空 → 退出（不自退）。
+fn spawn_progress_reporter(shared: &Arc<BridgeShared>, server_url: String) {
+    let owned = Arc::clone(shared);
+    let handle = owned.handle.clone();
+    let task = handle.spawn(async move {
+        let mut last_reported: Option<std::time::Instant> = None;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(PROGRESS_TICK_SECS)).await;
+            let Some(media_id) = owned.playing_media_id.lock().unwrap().clone() else {
+                return;
+            };
+            // 取会话读位置（不持锁跨 await：std MutexGuard 禁跨 await 持锁）。
+            let taken = owned.mpv_session.lock().unwrap().take();
+            let Some(session) = taken else {
+                return;
+            };
+            let position = session.position();
+            *owned.mpv_session.lock().unwrap() = Some(session);
+            let Some((position_secs, duration_secs)) = position else {
+                continue;
+            };
+            let now = std::time::Instant::now();
+            if !hermitix_media::history::should_report_progress(last_reported, now, false) {
+                continue;
+            }
+            let Ok(pool) = ensure_pool(&owned).await else {
+                continue;
+            };
+            let tokens = {
+                let guard = owned.session.lock().await;
+                guard.as_ref().map(|adapter| adapter.tokens())
+            };
+            let Some(tokens) = tokens else {
+                return;
+            };
+            let client = match MediaClient::connect_with_tokens(&server_url, tokens).await {
+                Ok(client) => client,
+                Err(_) => continue,
+            };
+            let position_i64 = position_secs as i64;
+            let duration_i64 = if duration_secs > 0.0 {
+                Some(duration_secs as i64)
+            } else {
+                None
+            };
+            match hermitix_media::history::record_playback(
+                &client,
+                &pool,
+                &media_id,
+                position_i64,
+                duration_i64,
+            )
+            .await
+            {
+                Ok(_) => last_reported = Some(now),
+                Err(_) => {
+                    // 失败不打断播放（禁弹框）；不更新 last_reported → 下个 tick 重试。
+                    eprintln!("[media] 播放进度上报失败（不打断播放）");
+                }
+            }
+        }
+    });
+    *shared.progress_task.lock().unwrap() = Some(task);
+}
+
+/// 进度**终报**（退出 / seek 后位置跳变时立即上报一次，不等 15s 节流窗口）。
+/// 失败不打断（仅记诊断）。
+async fn report_progress_terminal(shared: &BridgeShared, server_url: &str) {
+    let Some(media_id) = shared.playing_media_id.lock().unwrap().clone() else {
+        return;
+    };
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(session) = taken else {
+        return;
+    };
+    let position = session.position();
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    let Some((position_secs, duration_secs)) = position else {
+        return;
+    };
+    let Ok(pool) = ensure_pool(shared).await else {
+        return;
+    };
+    let tokens = {
+        let guard = shared.session.lock().await;
+        guard.as_ref().map(|adapter| adapter.tokens())
+    };
+    let Some(tokens) = tokens else {
+        return;
+    };
+    let Ok(client) = MediaClient::connect_with_tokens(server_url, tokens).await else {
+        return;
+    };
+    let duration_i64 = if duration_secs > 0.0 {
+        Some(duration_secs as i64)
+    } else {
+        None
+    };
+    let _ = hermitix_media::history::record_playback(
+        &client,
+        &pool,
+        &media_id,
+        position_secs as i64,
+        duration_i64,
+    )
+    .await;
+}
+
+/// 终止进度上报任务（停止/替换播放时调用；禁双上报并存）。
+pub(super) async fn stop_progress_reporter(shared: &BridgeShared) {
+    let task = shared.progress_task.lock().unwrap().take();
+    if let Some(task) = task {
+        task.abort();
+        let _ = task.await;
     }
 }
 
@@ -325,5 +487,23 @@ pub(super) async fn stop_watchdog(shared: &BridgeShared) {
         task.abort();
         // abort 后 join 等待任务真正退出（避免任务在放回会话途中被丢弃 → 会话丢失）。
         let _ = task.await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ④步：进度上报间隔对齐**契约层口径 15s**（04-接口契约-卷C2:64 / 卷C3:32 /
+    /// 卷C6:51 + 原型 P8 四处一致「15s 节流 + 暂停/退出终报」）。
+    /// 反例锚：R4b 验收总表写「≈30s」（口径差异登记 Q-P9），本实现按契约取 15s。
+    #[test]
+    fn progress_tick_matches_contract_interval() {
+        assert_eq!(
+            PROGRESS_TICK_SECS,
+            hermitix_media::history::PROGRESS_HEARTBEAT_INTERVAL_SECS,
+            "上报间隔须与域层节流判据同源（禁两处各写阈值）"
+        );
+        assert_eq!(PROGRESS_TICK_SECS, 15, "契约层口径=15s");
     }
 }

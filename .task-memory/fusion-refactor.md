@@ -2711,3 +2711,41 @@ NaN
 - **沉淀**：① **蓝图范围也要核可实现性**（无数据源的功能禁造）；② **验收量化口径要落到定时粒度**
   （判据先反推机制粒度）；③ **档位/阈值类集合下沉域层纯函数**；④ **UI 发意图、app 解析值**
   （保住 UI→域零依赖）；⑤ **文件余量前置检查**（追加前先看行数，≤800 硬上限）。
+
+## 续播进度上报 + N3 契约回归（2026-12-09 04:30，goal-21b39e1c 第 4 轮）
+
+- **FM-MED-04 续播进度上报落地**：15s 心跳 + 退出/seek 终报。
+  - 域层 hermitix-media/history.rs：`PROGRESS_HEARTBEAT_INTERVAL_SECS`（15s）+ 纯函数
+    `should_report_progress(last_reported_at, now, terminal)`（心跳 ≥15s；终报立即；首次必报）
+    ——判据下沉域层（app/UI 共用一份）。
+  - **队列纠正**：`record_playback` 的 `Queue::Interactive` → `Queue::Heartbeat`
+    （04-接口契约-卷C5:77 明列「播放心跳」走 Heartbeat；Interactive 是用户交互队列，
+    心跳入 Interactive 会抢占交互配额）。
+  - app 层 app/src/media/playback.rs：进度上报任务（15s tick，与 auto_skip 1s **分离**——
+    auto_skip 是位置判据、心跳是网络写入，合并会让写入频率被 1s 粒度带偏）；终报=退出+
+    seek 后；**无位置不上报**（禁上报 0 冒充位置）；**失败不打断播放**（04 详设:116，仅记诊断、
+    不更新去重标记→下轮重试）。
+- **N3 契约回归落地**（hermitix-media/player/tests_contract.rs，mockito 进程内）：
+  play 200 正例 / 404 反例（→NotFound 显式失败）；record 200 正例（**含本地双写落库回读**）/
+  400 反例（→Validation）。共 4 例。
+- **net 信封路由既有缺陷修正（N3 首跑实证）**：`envelope_for_path` 只按 `/api/media` 前缀
+  判 Raw → media 域 **playback 端点组**（`/api/playback/*`，同域不同前缀）被按 Host 解析 →
+  Raw 回包无 `code` 字段 → Host 解析器走「非信封体按状态兜底」→ **HTTP 200 误报
+  `Internal("（HTTP 200）")`**。基线快照 MEDIA-41 `response_form=Raw` / `live_response_form=Raw`
+  （服务端 MediaEndpoints.java:111）为准 → Raw 判定增 `starts_with("/api/playback")` + net 单测钉死。
+- **口径裁决**：节流 **15s（契约层四处一致）** vs **≈30s（R4b 验收总表一处）** → 取契约层，
+  差异登记 **Q-P9**（待回写验收总表）。
+- **终态快照**：workspace **1090 passed / 0 failed**（基线 1083 → +7）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs **PASS 288 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 仍 3 件（无新增；media.rs 561 / playback.rs 433 / history.rs 342 行）。
+- **实施期修正三处**：① net 信封路由（上述，既有实现缺陷）；② 终报逻辑两处并行 → 统一走
+  `report_progress_terminal`（唯一实现）；③ Rust 纪律——**临时 MutexGuard 跨 await → future 失去
+  Send**（E0277，跨线程 spawn 编译失败）→ 快照必须先取出再 await；**`mod tests` 须在文件末尾**。
+- **待办有主**：Q-P1 真机（本机**无 mpv** → ①~④步 mpv 侧判据均未销）/ **Q-P9 节流口径差异
+  （15s vs 30s）** / **Q-P10 暂停终报待暂停控制** / **Q-P11 本地补报队列（outbox 仅覆盖 media_mark）** /
+  Q-P7 章节=跳过点跳转 / Q-P8 音轨递增简式 + 字幕轨留后续（MED-13）/ P7 详情页未建 /
+  播放器窗口+OSD 全量控件未做；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **契约实测形态优先于实现的前缀推断**（基线快照 `live_response_form`）；
+  ② **同域端点组要整体纳入同一信封判定**（前缀推断易漏）；③ **口径冲突按「层」裁决**
+  （契约层多处一致 > 验收总表一处）；④ **上报类副作用三要素**：无数据不上报 / 失败不打断 /
+  失败不更新去重标记；⑤ **同一逻辑两处并行=分叉隐患**（自查必查「是否已有实现可复用」）。

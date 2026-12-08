@@ -34,6 +34,23 @@ fn envelope_routing_by_domain() {
     assert_eq!(envelope_for_path("/api/lobby/games"), Envelope::Host);
 }
 
+/// media 域 playback 端点组同属 media 域 → Raw 平铺（基线快照 MEDIA-41 实测
+/// `response_form=Raw` / `live_response_form=Raw`）。原实现漏判前缀 → Raw 回包被
+/// 当 Host 解析 → 200 误报 Internal（2026-12-09 N3 契约回归实证）。
+#[test]
+fn envelope_routing_covers_media_playback_group() {
+    assert_eq!(
+        envelope_for_path("/api/playback/record"),
+        Envelope::Raw,
+        "播放心跳端点实测为 Raw 平铺（MEDIA-41）"
+    );
+    assert_eq!(
+        envelope_for_path("/api/playback/history"),
+        Envelope::Raw,
+        "观看历史端点实测为 Raw 平铺（MEDIA-42）"
+    );
+}
+
 #[test]
 fn host_success_takes_data() {
     let body = br#"{"code":"ok","message":"","traceId":"t1","data":{"page":1,"items":[]}}"#;

@@ -47,3 +47,7 @@ pub use session::{
 #[path = "player/tests.rs"]
 #[cfg(test)]
 mod tests;
+
+#[path = "player/tests_contract.rs"]
+#[cfg(test)]
+mod tests_contract;

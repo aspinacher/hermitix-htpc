@@ -100,6 +100,31 @@ fn is_watched(position_seconds: i64, duration_seconds: Option<i64>) -> bool {
     }
 }
 
+/// 播放心跳节流间隔（秒）：契约层口径 **15s**（04-接口契约-卷C2:64 / 卷C3:32 /
+/// 卷C6:51 + 原型 P8 四处一致「15s 节流 + 暂停/退出终报」）。
+/// 终报（退出 / seek 后位置跳变）**不受**本节流限制。
+pub const PROGRESS_HEARTBEAT_INTERVAL_SECS: u64 = 15;
+
+/// 进度上报节流判据（纯函数，唯一真相）：
+/// - `terminal=true`（退出 / seek 后终报）→ **立即报**（不等节流窗口）；
+/// - 心跳：距上次成功上报 ≥ `PROGRESS_HEARTBEAT_INTERVAL_SECS` 才报；
+/// - 首次（`last_reported_at=None`）→ 报。
+///
+/// 判据下沉域层（app/UI 共用一份，禁两处各写阈值）。
+pub fn should_report_progress(
+    last_reported_at: Option<std::time::Instant>,
+    now: std::time::Instant,
+    terminal: bool,
+) -> bool {
+    if terminal {
+        return true;
+    }
+    match last_reported_at {
+        None => true,
+        Some(last) => now.duration_since(last).as_secs() >= PROGRESS_HEARTBEAT_INTERVAL_SECS,
+    }
+}
+
 /// MEDIA-41：上报播放位置（upsert user+item）→ 成功后本地进度双写（同调用刷新）。
 pub async fn record_playback(
     client: &MediaClient,
@@ -113,8 +138,10 @@ pub async fn record_playback(
         position_seconds,
         duration_seconds,
     };
+    // 队列=Heartbeat（契约 04-接口契约-卷C5:77 明列「播放心跳」走 Heartbeat 队列；
+    // Interactive 是用户交互队列，心跳入 Interactive 会抢占交互配额）。
     let ack = client
-        .post_json("/api/playback/record", &body, Queue::Interactive)
+        .post_json("/api/playback/record", &body, Queue::Heartbeat)
         .await?;
     // 本地双写：服务端先写成功 → 本地缓存同调用刷新（不回滚语义）。
     let watched = is_watched(position_seconds, duration_seconds);
@@ -183,6 +210,37 @@ mod tests {
             rating: Some(1),
             deleted,
         }
+    }
+
+    /// 进度上报节流判据（纯函数，正例 + 反例）：
+    /// 正例=首次上报 / 距上次 ≥15s / 终报；反例=距上次 <15s 的心跳。
+    #[test]
+    fn progress_throttle_allows_heartbeat_only_after_interval() {
+        let now = std::time::Instant::now();
+        // 正例①：首次 → 报。
+        assert!(should_report_progress(None, now, false), "首次应上报");
+        // 反例：刚报过（0s）→ 心跳不报。
+        assert!(
+            !should_report_progress(Some(now), now, false),
+            "距上次 <15s 的心跳不应上报"
+        );
+        // 反例：14s → 仍不报（边界内）。
+        let last = now - std::time::Duration::from_secs(14);
+        assert!(
+            !should_report_progress(Some(last), now, false),
+            "14s 未达 15s 阈值不应上报"
+        );
+        // 正例②：15s → 报（边界）。
+        let last = now - std::time::Duration::from_secs(15);
+        assert!(
+            should_report_progress(Some(last), now, false),
+            "15s 达阈值应上报"
+        );
+        // 正例③：终报 → 立即报（不受节流限制）。
+        assert!(
+            should_report_progress(Some(now), now, true),
+            "终报（退出/seek 后）应立即上报"
+        );
     }
 
     /// record body serde：序列化写 media_id；反序列化同收 item_id（双命名）。

@@ -30,8 +30,18 @@ pub enum Envelope {
 }
 
 /// 路径 → 信封模式（域配置唯一定义处；契约盘点逐端点响应形态的运行时投影）。
+///
+/// Raw 判定含 **media 域的 playback 端点组**（`/api/playback/*`）：该组与 media
+/// 组同属 media 域（04 §4.1「playback 端点组」），实测回包为 Raw 平铺
+/// （基线快照 MEDIA-41 `response_form=Raw` / `live_response_form=Raw`，
+/// 服务端 MediaEndpoints.java:111）。原实现只按 `/api/media` 前缀判定，
+/// 导致 `/api/playback/record` 被按 Host 信封解析 → Raw 回包无 `code` 字段 →
+/// 200 响应被误判为 `Internal("（HTTP 200）")`（2026-12-09 N3 契约回归实证）。
 pub fn envelope_for_path(path: &str) -> Envelope {
-    if path.starts_with("/api/media") || path == "/api/discover" {
+    if path.starts_with("/api/media")
+        || path.starts_with("/api/playback")
+        || path == "/api/discover"
+    {
         Envelope::Raw
     } else {
         Envelope::Host
