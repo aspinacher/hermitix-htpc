@@ -283,6 +283,20 @@ report = {
 out = Path(__file__).parent / "审计报告" / "机器校验.json"
 out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
 
+
+# ---------- 追加型族告警线机检（rule-22⑪：提醒会遗忘，保障不会） ----------
+# 阶段总结*.md 为追加型：12,000B 告警（WARN 列出，提示拆册）；15,000B 硬超限计入 issues（FAIL）。
+print("--- 追加型族监控（阶段总结*.md）---")
+append_dir = Path(__file__).parent.parent / "交付成果"
+append_files = sorted(append_dir.glob("阶段总结*.md")) if append_dir.is_dir() else []
+for af in append_files:
+    b = af.stat().st_size
+    flag = "OK" if b <= 12000 else ("WARN" if b <= 15000 else "OVER")
+    print("  [" + flag + "] " + af.name + " " + str(b) + "B")
+    if b > 15000:
+        issues.append({"rule": "R22-append", "where": af.name, "msg": "追加型硬超限 " + str(b) + "B > 15000B，按只写最新册拆分"})
+if not append_files:
+    issues.append({"rule": "R22-append", "where": "交付成果", "msg": "追加型族扫描为空（目录漂移？）"})
 print("扫描文档: " + str(len(MD_FILES)) + "  功能点卡: " + str(len(all_ids)))
 print("结论: " + report["verdict"] + "  违规: " + str(len(issues)))
 for i in issues:
