@@ -321,6 +321,10 @@ pub async fn search_metadata(
         .await
 }
 
+#[path = "detail/tests_contract.rs"]
+#[cfg(test)]
+mod tests_contract;
+
 #[cfg(test)]
 mod tests {
     use super::*;
