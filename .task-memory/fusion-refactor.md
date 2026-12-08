@@ -2210,3 +2210,12 @@ NaN
 - 对方规则22⑦ 判据补全（同文件抽取总行数微增是正常代价/超 800 移子目录是第③步）——
   我的执行顺序（⑤装配器化→⑦移子目录）正是按它走的。
 - htpc 终态复验：shell 族三文件全 ≤800 + ui 143/0 + workspace 1056/0 + 1290 提交 AHEAD=0。
+
+## T7 缺口①清零：VIS 字节拉链路单测补齐（2026-12-08 凌晨一百一十六）
+
+- submit_byte_download 正反两例补齐（2583ec9）：正例（mock presign+mock 下载端点+轮询 Done+
+  dest 字节匹配+sha256_ok 语义）/反例（presign 错误信封→VisionError 传播不落地）。
+- 判据：vision 134 passed 0 failed（+2）；clippy CLEAN；T7 附录更新（L3 覆盖 72→73）；
+  check_docs PASS 271 篇（T7 8316B）；1293 提交推送 0/0；报送 commit 短号：2583ec9+1ebd99b。
+- 修错链：tokens().apply 4 参（UserInfo 第 4 参来自 hermitix_net 非 crate::client）+ apply 返回 unit 去 unwrap。
+- T7 缺口状态终版：实现度 3（MED 行为层，待用户）+ 性能 2（归 RP1）+ 覆盖薄 1（观察）——**测试可补缺口清零**。
