@@ -2257,3 +2257,14 @@ NaN
   代码块手术第 12 条（impl 尾方法漂移/分卷 use 独立补全）。
 - **协作终章**：双方结案确认；后续本会话按节奏推进（打磨方向四项待用户优先级），
   数字争议带 commit 短号+时点仲裁（规矩已固化）。
+
+## MED 行为层第一批：mpv JSON IPC 运行时控制（2026-12-08 凌晨一百三十一，T7 方向③落地）
+
+- **发现**：MpvSession 已有 stdin 管道（quit 通道）——**mpv stdin 即 JSON IPC**，无需 named pipe（跨平台简化）。
+- 实现（abeb3b6）：send_command（JSON 行写入，通道保留语义——stop 不再 take stdin）+ 三行为方法
+  （set_speed 0.5~2.0 校验/set_tracks aid+sid 非负校验/seek_to 非负校验）+ 两纯函数校验器；
+- 单测 3 个（命令构造形态/倍速边界/轨索引负拒）；判据：media 150/0（+3）；clippy CLEAN；1300 提交里程碑。
+- T7 打磨方向③第一批：FM-MED-28/14/25 从「实现度缺口」→「实现+单测就绪」（运行时接线归 UI 批次、
+  真机验证归 RP1）。
+- 修错链：stop 的 stdin.take() 与通道保留冲突（重构统一走 send_command）+ validate 接线漏
+  （validate_track_index unused 抓出）+ super 路径（tests 的 super 是 player 非 session）。
