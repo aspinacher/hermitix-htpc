@@ -210,6 +210,20 @@ impl MediaPage {
 
     /// 播放入口（M7-播放入口批①）：**行级**播放（原型 P7 剧集行「播放」同构），
     /// 作用于本行条目；空白 id 客户端拦截，**不发必失败请求**。
+    /// 加载详情（⑭轮）：发 `LoadDetail` 请求 + 导航到域内路由页 `media.detail`。
+    ///
+    /// 回包经**共享事件通道**广播（⑭轮）→ 详情页渲染；本页不消费该事件。
+    pub(crate) fn load_detail(&self, media_id: &str) {
+        self.request(MediaRequest::LoadDetail {
+            media_id: media_id.to_string(),
+        });
+        // 导航到详情页（经⑪轮导航共享槽 → `win.navigate` 单一收口）。
+        let navigate = self.navigate_slot.borrow().clone();
+        if let Some(navigate) = navigate {
+            navigate("media.detail");
+        }
+    }
+
     pub(crate) fn play_item(&self, media_id: &str) {
         // ⑪轮：本次播放由本页发起 → 置「待切播放器页」标志（播放成功后切 `media.player`）。
         self.pending_player_route.set(true);
@@ -337,6 +351,9 @@ impl MediaPage {
                         navigate("media.player");
                     }
                 }
+            }
+            MediaEvent::DetailLoaded { .. } => {
+                // ⑭轮：详情数据由详情页承载（媒体库页不渲染）。
             }
             MediaEvent::PlaybackControl { .. } => {
                 // ⑪轮：控制回显由播放器页承载（媒体库页无控制行）。

@@ -8,12 +8,14 @@
 pub mod types;
 pub use types::*;
 mod build;
+pub mod detail;
 mod page;
 pub mod player;
 mod render;
 pub mod smoke;
 mod widgets;
 mod wire;
+pub use detail::DetailPage;
 pub use player::PlayerPage;
 pub use smoke::*;
 

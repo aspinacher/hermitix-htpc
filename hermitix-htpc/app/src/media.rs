@@ -40,8 +40,8 @@ use hermitix_media::manage::{
     filter_by_keyword, join_stat_titles,
 };
 use hermitix_ui::media::{
-    request_label, AssignReport, CategoryRow, MediaCardItem, MediaEvent, MediaPageContext,
-    MediaRequest, StatRow,
+    request_label, AssignReport, CategoryRow, MediaCardItem, MediaDetailData, MediaEvent,
+    MediaPageContext, MediaRequest, StatRow,
 };
 
 /// 跨线程共享态（tokio 任务写入/读取；std Mutex 临界区极短且无 await 持锁）。
@@ -114,11 +114,15 @@ pub fn context(
         last_cache_secs: Mutex::new(None),
         renew_task: Mutex::new(None),
     });
+    // ⑭轮：共享事件通道（同域多页广播；详情页需收到别的页发起的请求的回包）。
+    let (events_sender, events_receiver) = async_channel::unbounded();
     MediaPageContext {
         server_url: login_bridge.server_url_snapshot(),
-        on_request: executor(Arc::clone(&shared), store),
+        on_request: executor(Arc::clone(&shared), store, events_sender.clone()),
         // ⑪轮：导航共享槽（app 建槽 → 壳层回填；槽空=播放后不自动切页，禁假跳转）。
         navigate_slot: Rc::new(RefCell::new(None)),
+        events_sender,
+        events_receiver,
     }
 }
 
@@ -127,6 +131,7 @@ pub fn context(
 fn executor(
     shared: Arc<BridgeShared>,
     store: Rc<RefCell<ConfigStore>>,
+    events_sender: async_channel::Sender<MediaEvent>,
 ) -> Rc<dyn Fn(MediaRequest, async_channel::Sender<MediaEvent>) + 'static> {
     Rc::new(
         move |request: MediaRequest, sender: async_channel::Sender<MediaEvent>| {
@@ -141,9 +146,13 @@ fn executor(
             };
             let shared = Arc::clone(&shared);
             let handle = shared.handle.clone();
+            // ⑭轮：回包**双发**——请求方 sender（请求-响应）+ 共享通道（同域多页广播）。
+            // 共享通道让详情页能收到**别的页**发起的请求的回包；各页自行忽略不关心的事件。
+            let broadcast = events_sender.clone();
             handle.spawn(async move {
                 for event in handle_request(&shared, &server_url, request).await {
-                    let _ = sender.send(event).await;
+                    let _ = sender.send(event.clone()).await;
+                    let _ = broadcast.send(event).await;
                 }
             });
         },
@@ -278,6 +287,9 @@ async fn handle_request(
         }
         MediaRequest::QueryPosition => playback::query_position(shared).await,
         MediaRequest::SeekTo { secs } => playback::seek_to(shared, &label, secs).await,
+        MediaRequest::LoadDetail { media_id } => {
+            playback::load_detail(&client, &label, &media_id).await
+        }
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
         MediaRequest::DeleteItems { media_ids } => {

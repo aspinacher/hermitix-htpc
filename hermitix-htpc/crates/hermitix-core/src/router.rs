@@ -225,6 +225,74 @@ pub fn player_key_action(key: &str) -> Option<PlayerKeyAction> {
     }
 }
 
+/// 媒体详情页：时长文案（纯函数，唯一真相）：`2h36m` / `36m`；未知 → None。
+///
+/// ⑭轮：判据落 core（ui 与域共用一份，禁在 ui 层各写字符串拼装）。
+pub fn media_duration_text(seconds: Option<i64>) -> Option<String> {
+    let total = seconds.filter(|s| *s >= 0)?;
+    let hours = total / 3600;
+    let minutes = (total % 3600) / 60;
+    if hours > 0 {
+        Some(format!("{hours}h{minutes}m"))
+    } else {
+        Some(format!("{minutes}m"))
+    }
+}
+
+/// 媒体详情页：画质 tag（纯函数，唯一真相）：4K / 1080P / 720P / 480P；未知 → None。
+///
+/// ⑭轮：原型 P7 的「4K HDR」tag **无独立字段** → 由 width/height 推（**禁猜画质**：
+/// 任一未知 → None，不渲染 tag）。
+pub fn media_quality_tag(width: Option<i64>, height: Option<i64>) -> Option<String> {
+    let w = width.filter(|v| *v > 0)?;
+    let h = height.filter(|v| *v > 0)?;
+    let long_edge = w.max(h);
+    match long_edge {
+        v if v >= 3800 => Some("4K".to_string()),
+        v if v >= 1900 => Some("1080P".to_string()),
+        v if v >= 1200 => Some("720P".to_string()),
+        v if v >= 600 => Some("480P".to_string()),
+        _ => None,
+    }
+}
+
+/// 媒体详情页：副标题行（纯函数，唯一真相）：
+/// `年份 · 类型 · 时长 · 导演：X · 主演：A / B`——**缺项跳过**（禁空片段、禁「未知」占位）。
+///
+/// ⑭轮：release_date 取前 4 位年份；runtime 为**分钟**（服务端元数据口径）。
+pub fn media_meta_line(
+    release_date: Option<&str>,
+    genres: Option<&str>,
+    runtime_minutes: Option<i64>,
+    director: Option<&str>,
+    cast_names: Option<&str>,
+) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(year) = release_date
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .and_then(|s| {
+            s.get(0..4)
+                .filter(|part| part.chars().all(|c| c.is_ascii_digit()))
+        })
+    {
+        parts.push(year.to_string());
+    }
+    if let Some(genre) = genres.map(str::trim).filter(|s| !s.is_empty()) {
+        parts.push(genre.to_string());
+    }
+    if let Some(minutes) = runtime_minutes.filter(|m| *m > 0) {
+        parts.push(format!("{minutes} 分钟"));
+    }
+    if let Some(director) = director.map(str::trim).filter(|s| !s.is_empty()) {
+        parts.push(format!("导演：{director}"));
+    }
+    if let Some(cast) = cast_names.map(str::trim).filter(|s| !s.is_empty()) {
+        parts.push(format!("主演：{cast}"));
+    }
+    parts.join(" · ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,6 +361,47 @@ mod tests {
     fn route_reachable_follows_domain_decls() {
         assert!(route_reachable(MEDIA_ROUTES, "media.player"));
         assert!(!route_reachable(MEDIA_ROUTES, "media.unknown"));
+    }
+
+    /// ⑭轮：媒体详情页展示判据（正例 + 反例：未知 → None/空行，禁猜/禁空片段）。
+    #[test]
+    fn media_detail_criteria_cover_known_and_unknown() {
+        // 时长：9360s → 2h36m；未知 → None。
+        assert_eq!(media_duration_text(Some(9360)), Some("2h36m".to_string()));
+        assert_eq!(media_duration_text(Some(2160)), Some("36m".to_string()));
+        assert_eq!(media_duration_text(None), None);
+        // 画质：3840×2160 → 4K；1920×1080 → 1080P；未知 → None（禁猜画质）。
+        assert_eq!(
+            media_quality_tag(Some(3840), Some(2160)),
+            Some("4K".to_string())
+        );
+        assert_eq!(
+            media_quality_tag(Some(1920), Some(1080)),
+            Some("1080P".to_string())
+        );
+        assert_eq!(media_quality_tag(None, Some(1080)), None);
+        assert_eq!(media_quality_tag(Some(1920), None), None);
+        // 副标题行：缺项跳过（禁空片段）；全缺 → 空串（不渲染该行）。
+        assert_eq!(
+            media_meta_line(
+                Some("2026-03-01"),
+                Some("科幻 / 冒险"),
+                Some(156),
+                Some("D· Denis"),
+                Some("A / B")
+            ),
+            "2026 · 科幻 / 冒险 · 156 分钟 · 导演：D· Denis · 主演：A / B"
+        );
+        assert_eq!(
+            media_meta_line(None, None, None, None, None),
+            "",
+            "全缺 → 空串（调用方据此不渲染该行）"
+        );
+        assert_eq!(
+            media_meta_line(None, Some("科幻"), None, None, None),
+            "科幻",
+            "缺项跳过，禁出现「· ·」空片段"
+        );
     }
 
     /// ⑬轮（Q-P15）：键位 → 动作映射（正例四类 + 反例：无能力键位/越界数字 → None）。

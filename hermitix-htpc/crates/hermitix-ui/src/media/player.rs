@@ -403,6 +403,9 @@ impl PlayerPage {
                 }
                 self.sync_buttons();
             }
+            MediaEvent::DetailLoaded { .. } => {
+                // ⑭轮：详情数据由详情页承载（播放器页不渲染）。
+            }
             MediaEvent::Failed { request, message } => {
                 self.hint.set_text(&format!("{request}失败：{message}"));
             }

@@ -146,6 +146,17 @@ impl MediaPage {
             play_button.connect_clicked(move |_| {
                 page_for_play.play_item(&id_for_play);
             });
+            // 详情入口 chip（⑭轮：媒体库 → 详情是原型 P7 的既定流；
+            // 入口形态沿用③轮行级 chip 范式，禁另起一套）。
+            // 动作：发 `LoadDetail`（回包经**共享事件通道**广播 → 详情页渲染）
+            // + 导航到域内路由页 `media.detail`（经⑪轮导航共享槽）。
+            let detail_button = Button::with_label("详情");
+            detail_button.add_css_class("hermitix-chip");
+            let page_for_detail = self.clone();
+            let id_for_detail = item.id.clone();
+            detail_button.connect_clicked(move |_| {
+                page_for_detail.load_detail(&id_for_detail);
+            });
             let cell = GtkBox::new(Orientation::Horizontal, 8);
             cell.set_margin_start(8);
             cell.set_margin_end(8);
@@ -153,6 +164,7 @@ impl MediaPage {
             cell.set_margin_bottom(2);
             cell.append(&check);
             cell.append(&play_button);
+            cell.append(&detail_button);
             let row = gtk4::ListBoxRow::new();
             row.set_selectable(false);
             row.set_child(Some(&cell));

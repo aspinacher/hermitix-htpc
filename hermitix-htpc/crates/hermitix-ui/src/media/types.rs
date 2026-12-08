@@ -115,6 +115,8 @@ pub enum MediaRequest {
     /// 绝对跳转（⑫轮：F4「进度条 interactive seek」；目标秒由 UI 按点击比例算出，
     /// **禁越界**——越界判据在域层/纯函数）。
     SeekTo { secs: i64 },
+    /// 加载媒体详情（⑭轮：`media.detail` 页；实体 + 元数据双源）。
+    LoadDetail { media_id: String },
     /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
     PausePlayback,
     /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
@@ -163,6 +165,42 @@ pub enum MediaEvent {
     PlaybackControl { label: String, message: String },
     /// 失败（request_label 供反馈行人读化）。
     Failed { request: String, message: String },
+    /// ⑭轮：媒体详情加载完成（`media.detail` 页；实体 + 元数据双源）。
+    ///
+    /// 数据用 **UI 自持结构**（`MediaDetailData`）——hermitix-ui **零依赖 hermitix-media**，
+    /// 由 **app 层**从域 DTO 转换（禁 UI 直接引用域类型）。
+    DetailLoaded { data: MediaDetailData },
+}
+
+/// 媒体详情数据（⑭轮 · UI 自持结构；app 层从域 DTO 转换）。
+///
+/// 字段全部 `Option`（**未知即 None**，禁空串冒充）；渲染判据落 core 纯函数。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MediaDetailData {
+    /// 条目 id。
+    pub media_id: String,
+    /// 条目标题（实体 title → 元数据 title_cn 兜底顺序由 app 决定）。
+    pub title: Option<String>,
+    /// 分级（1=普通/2=青少年/3=成人 → 展示文案由 core 判据给）。
+    pub rating_level: Option<i64>,
+    /// 分辨率宽（判画质 tag 用）。
+    pub width: Option<i64>,
+    /// 分辨率高（判画质 tag 用）。
+    pub height: Option<i64>,
+    /// 时长（秒；实体 duration）。
+    pub duration_secs: Option<i64>,
+    /// 简介（元数据 overview）。
+    pub overview: Option<String>,
+    /// 类型（元数据 genres）。
+    pub genres: Option<String>,
+    /// 导演（元数据 director）。
+    pub director: Option<String>,
+    /// 主演（元数据 cast_names）。
+    pub cast_names: Option<String>,
+    /// 上映日期（元数据 release_date）。
+    pub release_date: Option<String>,
+    /// 片长分钟（元数据 runtime）。
+    pub runtime_minutes: Option<i64>,
 }
 
 /// 播放统计行（域 `PlayStatView` 镜像：history 客户端聚合，D-C-06）。
@@ -203,6 +241,14 @@ pub struct MediaPageContext {
     pub on_request: MediaRequestFn,
     /// 导航触发共享槽（⑪轮；壳层 build 时回填回调；槽空=不自动切页）。
     pub navigate_slot: NavigateSlot,
+    /// ⑭轮：**共享事件通道**（同域多页共用）。
+    ///
+    /// 背景：app 层回包只发给**请求方**的 sender（请求-响应模型）→ 同域第二张页
+    /// （如详情页）收不到别的页发起的请求的回包。→ 本槽让 app 回包**额外**广播到同域所有页，
+    /// 各页自行忽略不关心的事件（媒体库页忽略 `DetailLoaded`，详情页忽略 `PlaybackState`）。
+    pub events_sender: Sender<MediaEvent>,
+    /// 共享事件通道的**接收端**（⑭轮；Receiver 可 clone → 同域多页各自订阅）。
+    pub events_receiver: async_channel::Receiver<MediaEvent>,
 }
 
 /// 分类名客户端校验（纯函数）：去空白后不得为空（禁发必失败的空转请求，
@@ -233,6 +279,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::SeekRelative { .. } => "跳转".to_string(),
         MediaRequest::QueryPosition => "查询播放位置".to_string(),
         MediaRequest::SeekTo { .. } => "跳转".to_string(),
+        MediaRequest::LoadDetail { .. } => "加载详情".to_string(),
         MediaRequest::PausePlayback => "暂停".to_string(),
         MediaRequest::ResumePlayback => "继续".to_string(),
     }

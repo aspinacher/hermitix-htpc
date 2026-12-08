@@ -351,6 +351,8 @@ impl UiShell {
         // ⑪轮：播放器页（`media.player`）——media 域的**域内路由页**（原型 P8）。
         // 与媒体库页**共用** MediaPageContext 的请求通道（同一请求/事件族，禁另立一套）。
         let player_page = media.as_ref().map(crate::media::PlayerPage::build);
+        // ⑭轮：媒体详情页（`media.detail`，原型 P7 元数据部分）。
+        let detail_page = media.as_ref().map(crate::media::DetailPage::build);
         let vision_page = vision.as_ref().map(VisionPage::build);
         let music_page = music.as_ref().map(MusicPage::build);
 
@@ -491,6 +493,10 @@ impl UiShell {
             if id == crate::pages::VIDEO_ID {
                 if let Some(player) = player_page.as_ref() {
                     domain_stack.add_titled(&player.page, Some("media.player"), "播放器");
+                }
+                // ⑭轮：详情页（域内路由 id = `media.detail`，与注册表一致）。
+                if let Some(detail) = detail_page.as_ref() {
+                    domain_stack.add_titled(&detail.page, Some("media.detail"), "媒体详情");
                 }
             }
             host.content_slot.append(&domain_stack);

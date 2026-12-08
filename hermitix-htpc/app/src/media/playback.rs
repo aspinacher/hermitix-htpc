@@ -521,6 +521,48 @@ pub(super) async fn seek_to(shared: &BridgeShared, label: &str, secs: i64) -> Ve
     }
 }
 
+/// 加载媒体详情（⑭轮 · `media.detail` 页；实体 + 元数据双源）。
+///
+/// - `get_media`（实体，**必需**）失败 → 显式失败（**禁空页**）；
+/// - `get_metadata`（元数据，**可选**）失败 / found=false → `metadata=None` →
+///   **只渲染实体部分**（禁显示空简介卡）。
+///
+/// 数据转换在 app 层（域 DTO → UI 自持结构 `MediaDetailData`）——
+/// hermitix-ui **零依赖 hermitix-media**，禁 UI 直接引用域类型。
+pub(super) async fn load_detail(
+    client: &MediaClient,
+    label: &str,
+    media_id: &str,
+) -> Vec<MediaEvent> {
+    let item = match hermitix_media::detail::get_media(client, media_id).await {
+        Ok(item) => item,
+        Err(error) => return vec![failed(label, &error.user_message())],
+    };
+    // 元数据为**增强**：失败/未找到 → None（仍回实体）。
+    let metadata = hermitix_media::detail::get_metadata(client, media_id)
+        .await
+        .ok()
+        .flatten();
+    let data = MediaDetailData {
+        media_id: item.id.clone(),
+        title: item
+            .title
+            .clone()
+            .or_else(|| metadata.as_ref().and_then(|m| m.title_cn.clone())),
+        rating_level: item.rating,
+        width: item.width,
+        height: item.height,
+        duration_secs: item.duration,
+        overview: metadata.as_ref().and_then(|m| m.overview.clone()),
+        genres: metadata.as_ref().and_then(|m| m.genres.clone()),
+        director: metadata.as_ref().and_then(|m| m.director.clone()),
+        cast_names: metadata.as_ref().and_then(|m| m.cast_names.clone()),
+        release_date: metadata.as_ref().and_then(|m| m.release_date.clone()),
+        runtime_minutes: metadata.as_ref().and_then(|m| m.runtime),
+    };
+    vec![MediaEvent::DetailLoaded { data }]
+}
+
 /// auto_skip 轮询间隔（秒）：FM-MED-25 要求「有标记 seek ≤1s」→ 1s tick，
 /// 保证进入片头区间后最迟 1s 内触发跳过（60s 看门狗粒度不满足该判据）。
 pub(super) const SKIP_POLL_INTERVAL_SECS: u64 = 1;

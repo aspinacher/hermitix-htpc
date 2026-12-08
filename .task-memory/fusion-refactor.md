@@ -3061,3 +3061,41 @@ NaN
   （EventControllerKey + Capture 相位 + Stop/Proceed，禁自创一套）；④ **Capture 相位优先级要核**
   （页内 Capture 与未来窗级 Capture 会竞争 → 现状核实，避免双重消费）；
   ⑤ **判失败用行首锚定模式**（禁匹配子串：「0 failed」含「failed」）。
+
+## P7 元数据页 media.detail（2026-12-09 09:20，goal-21b39e1c 第 14 轮）
+
+- **⑭轮落地：P7 元数据页 `media.detail`**（第 6 轮立项评估兑现）：
+  - **只做元数据部分**（裁决 A）：海报占位 + 播放钮 + 标题 + 分级 tag + 画质 tag + 副标题行 +
+    **简介卡**；**四 Tab + 收藏/标记 + 分享一律不渲染**（原型 P7:1318 自注「无服务端点 / chapters 端点缺失 /
+    versions-episodes 契约基线未定」→ **无数据源=假功能，禁渲染**）。
+  - **域层零改动**：`get_media`（实体，必需）+ `get_metadata`（元数据，可选）已就绪且契约**已实证**。
+  - **展示判据落 core**（裁决 B）：`media_meta_line`（缺项跳过禁空片段）/ `media_quality_tag`
+    （4K~480P，未知→None 禁猜画质）/ `media_duration_text`（`2h36m`）+1 单测。
+  - **UI 自持数据**：`MediaDetailData`（全 Option）+ app 层从域 DTO 转换——hermitix-ui **零依赖
+    hermitix-media**（初稿让事件族直接持域 DTO → E0433 → 改自持结构）。
+  - **同域多页补广播通道**（架构缺口）：app 回包原只发**请求方** sender → 详情页收不到媒体库页发起的
+    `LoadDetail` 回包 → context 增共享 Sender+Receiver（Receiver 可 clone）+ 回包**双发**；各页自行忽略
+    不关心的事件。
+  - **入口**：媒体库行级「详情」chip → 发 `LoadDetail` + 导航到 `media.detail`（经⑪轮导航共享槽）。
+  - +2 单测（core 展示判据 + UI 分级 tag 文案）。
+- **实施期修正四处**：
+  ① **UI 事件数据必须 UI 自持**（域 DTO 只在 app 层出现）；
+  ② **同域第二张页必须补广播通道**（请求-响应模型下 app 回包只到请求方）；
+  ③ **run_code 纪律再犯两次**（把 Rust 源码写进工具参数 + `old_string>` 笔误 → harness 解析失败）
+     → 严格分开：run_code 只放工具调用；
+  ④ **`load_detail` 重复造 client**（handle_request 已统一构造）→ 改为接收 `&MediaClient`（禁第二套连接逻辑）。
+- **终态快照**：workspace **1126 passed / 0 failed**（基线 1124 → +2）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs PASS ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **待办有主**：Q-P1 真机（**详情页真机（服务端可达时）待验**）/ **Q-P22（新）详情页入口位置属 IA 取舍**
+  （本轮按原型既定流「媒体库 → 详情」落行级 chip；若要改侧栏形态请裁决）/ Q-P17 四 Tab 端点（转服务端）/
+  Q-P21 其余 6 组键位无能力（音量/静音需域层 set_volume；全屏需 mpv fullscreen；字幕属 MED-13；
+  截图无 mpv 命令通道；JKL 无对应能力）/ Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装 /
+  Q-P7 章节=跳过点跳转 / Q-P8 音轨递增简式+字幕轨留后续 / Q-P11 本地补报队列 /
+  **media 域剩余三页**（transcode/history/downloads，域层 API 就绪度待核）；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **UI 事件族的数据结构必须 UI 自持**（域 DTO 只在 app 层出现，UI 零依赖域 crate）；
+  ② **同域第二张页必须补广播通道**（context 持 Sender+Receiver，Receiver 可 clone；app 回包双发；
+  各页自行忽略不关心的事件）；③ **无数据源的功能不渲染**（禁空 Tab、禁假按钮）；
+  ④ **展示判据落 core**（副标题行/画质/时长是判据 → 一份）；
+  ⑤ **新增能力优先复用既有设施**（client 复用统一构造、导航复用共享槽、播放复用既有请求族）。
