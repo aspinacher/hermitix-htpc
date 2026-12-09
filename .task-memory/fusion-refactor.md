@@ -3443,3 +3443,40 @@ NaN
   ③ **批量替换前先 grep 带绑定的 pattern**（禁无差别正则）；
   ④ **外挂进程的功能，客户端不得回显自己不知道的状态**（全屏 → 禁造标签）；
   ⑤ **文件接近行数上限先拆**（playback.rs 890 → 拆出 audio.rs → 715）。
+
+## Q-P36 客户端 mpv 全屏态回显（2026-12-09 17:00，goal-21b39e1c 第 24 轮）
+
+- **Q-P36 销项（能力侧）**：客户端可**回读** mpv 全屏态并**如实**显示（含未知态）。
+  - **域层**：`player/property.rs` 新增 `parse_fullscreen(&Value) -> Option<bool>`（与 `parse_cache_seconds`
+    **同构**：JSON bool → Some(bool)；其他 → None=未知）；`MpvSession::fullscreen_state()`：回读
+    `fullscreen` property，**最多 3 次**（间隔 100ms），取**最后一次有效值**；全失败 → None。
+    **不自持态**（回读是真相源 → 自持会与 mpv 分裂）；+1 单测（正例 bool + 反例非 bool → None）。
+  - **app 层**：`audio::toggle_fullscreen` → 切换命令 → **回读** `fullscreen_state()` → 回
+    `MediaEvent::FullscreenState { fullscreen: Option<bool> }`（**None = 未知**，禁猜）。
+  - **UI 层**：控制行新增**只读**全屏标签「mpv 全屏」/「mpv 窗口」/「mpv 全屏 --」；文案判据落
+    core `fullscreen_display_text(Option<bool>)` +1 单测。
+  - **零新机制**：`get_property` 已是**通用**通道（⑫轮）→ 直接复用（禁另立 fullscreen 查询通道）。
+- **实施期修正三处**：
+  ① **doc 注释错位破坏邻接函数（clippy 拦截）**：把新函数 doc 插在 `parse_cache_seconds` 的 **doc
+     列表中段** → 其 doc 与函数体被**隔断** → clippy `doc_lazy_continuation` 报错（编译期才发现）→
+     重排为「各自 doc 紧贴各自函数」。**教训**：**插入点必须选在函数体之间**，禁插进另一个函数的
+     doc 列表中段；
+  ② **`match` 单模式 → clippy `single_match`**：`match parse_fullscreen(&data) { Some(v) => …, None => {} }`
+     → 改 `if let`（两处）；
+  ③ **run_code 纪律（连续多轮反复，本轮 6 次）** → 每次只做**一个** edit 调用；Rust 源码只进工具参数。
+- **终态快照**：workspace **1146 passed / 0 failed**（基线 1144 → +2）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs **PASS 348 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **待办有主**：**Q-P36（销项·能力侧）** 可回读并如实显示 mpv 全屏态（**真机行为待验**：本机无 mpv，
+  `fullscreen` property 回读值/重试次数是否够**未实测**）/**Q-P38（新）mpv `property-change` 事件流更准**
+  （需扩 stdout 分流器，⑫轮只分流 Property 回包）/**Q-P31（待用户裁决）同条目重复发起 → 同落盘路径冲突**：
+  A 带任务 id 后缀 / B 拒绝重下 —— **倾向 A**/**Q-P37 音量滑杆未做**/**Q-P21 余下三组** C 字幕（MED-13）/
+  S 截图（无 mpv 命令通道）/ J-K-L（无对应能力）/ Q-P32 两枚 chip 语义分名 / Q-P30 完成行「打开」动作无能力 /
+  Q-P1 真机 / Q-P24 转码取消端点 / Q-P25 域内页入口 IA / Q-P17 P7 四 Tab 端点（转服务端）/
+  Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装入口 / Q-P7 章节=跳过点跳转 /
+  Q-P8 音轨递增简式+字幕轨留后续 / Q-P11 本地补报队列；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **回读优先于自持**（外部进程状态用回读=真相源，禁自持分裂）；
+  ② **异步生效的命令要「回读 + 有限重试」**（一次回读不作数；仍不确定 → None，禁回落假状态）；
+  ③ **同名概念要写明归属**（mpv 窗口全屏 ≠ 客户端 kiosk 全屏 → 文案必须写「mpv」）；
+  ④ **插入点选在函数体之间**（禁把新 doc 插进邻接函数的 doc 列表中段）；
+  ⑤ **`match` 单模式用 `if let`**（clippy single_match）。

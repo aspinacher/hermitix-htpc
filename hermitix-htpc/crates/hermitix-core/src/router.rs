@@ -335,6 +335,20 @@ pub fn download_limit_kbps(mb_per_sec: f64) -> u32 {
     kbps as u32
 }
 
+/// 播放器页 mpv 全屏态文案（㉔轮 · Q-P36；纯函数，唯一真相）。
+///
+/// - `Some(true)` → 「mpv 全屏」；`Some(false)` → 「mpv 窗口」；
+/// - `None`（未知）→ 「mpv 全屏 --」（**禁猜**；不得回落「窗口」= 假状态）；
+/// - 文案**必须写明「mpv」**：mpv 窗口全屏 ≠ 客户端 kiosk 全屏（F5:91/122）→
+///   禁混用（否则用户误以为客户端进全屏）。
+pub fn fullscreen_display_text(fullscreen: Option<bool>) -> String {
+    match fullscreen {
+        Some(true) => "mpv 全屏".to_string(),
+        Some(false) => "mpv 窗口".to_string(),
+        None => "mpv 全屏 --".to_string(),
+    }
+}
+
 /// 播放器页音量文案（㉓轮 · Q-P35；纯函数，唯一真相）。
 ///
 /// - `muted=true` → 「静音」（**优先于**音量数值，静音时音量不可见更贴实况）；
@@ -597,6 +611,15 @@ mod tests {
         assert_eq!(download_limit_kbps(f64::INFINITY), 0);
         // 小数向上取整（实际限速不小于设定值）。
         assert_eq!(download_limit_kbps(1.5), 12);
+    }
+
+    /// ㉔轮（Q-P36）：mpv 全屏态文案（正例 + 反例：未知 → 「mpv 全屏 --」，禁猜/禁假状态）。
+    #[test]
+    fn fullscreen_display_text_distinguishes_mpv_window_state() {
+        assert_eq!(fullscreen_display_text(Some(true)), "mpv 全屏");
+        assert_eq!(fullscreen_display_text(Some(false)), "mpv 窗口");
+        // 反例：未知 → 「mpv 全屏 --」（**禁**回落「mpv 窗口」= 假状态）。
+        assert_eq!(fullscreen_display_text(None), "mpv 全屏 --");
     }
 
     /// ㉓轮（Q-P35）：音量文案（正例 + 反例：未知 → 「音量 --」，禁猜数值；静音优先）。

@@ -56,6 +56,11 @@ pub struct PlayerPage {
     ///
     /// 值来自 **结构化事件** `AudioState`（域层自持真值）→ **禁解析 message 文本**取态。
     pub(crate) volume_label: Label,
+    /// ㉔轮（Q-P36）：mpv 全屏态标签（**只读**回显：`mpv 全屏` / `mpv 窗口` / `mpv 全屏 --`）。
+    ///
+    /// 值来自 **结构化事件** `FullscreenState`（域层**回读** mpv property）→ **禁猜**。
+    /// 文案**写明「mpv」**：mpv 窗口全屏 ≠ 客户端 kiosk 全屏（F5:91/122）→ 禁混用。
+    pub(crate) fullscreen_label: Label,
     /// 页头反馈行。
     pub(crate) hint: Label,
     // —— 控制行控件 ——
@@ -158,6 +163,11 @@ impl PlayerPage {
         volume_label.set_halign(Align::Start);
         volume_label.add_css_class("hermitix-caption");
         control_row.append(&volume_label);
+        // ㉔轮（Q-P36）：mpv 全屏态标签（初值未知 → 「mpv 全屏 --」，禁猜）。
+        let fullscreen_label = Label::new(Some("mpv 全屏 --"));
+        fullscreen_label.set_halign(Align::Start);
+        fullscreen_label.add_css_class("hermitix-caption");
+        control_row.append(&fullscreen_label);
         page.append(&control_row);
 
         let (events_sender, events_receiver) = async_channel::unbounded();
@@ -170,6 +180,7 @@ impl PlayerPage {
             time_label,
             control_hint,
             volume_label,
+            fullscreen_label,
             hint,
             speed_button,
             audio_track_button,
@@ -438,6 +449,11 @@ impl PlayerPage {
                 self.sync_buttons();
             }
             // ㉓轮（Q-P35）：**音频态**（结构化事件）→ 渲染音量标签（只读回显）。
+            // ㉔轮（Q-P36）：mpv 全屏态（结构化事件）→ 渲染全屏标签（只读回显）。
+            MediaEvent::FullscreenState { fullscreen } => {
+                self.fullscreen_label
+                    .set_text(&hermitix_core::router::fullscreen_display_text(fullscreen));
+            }
             MediaEvent::AudioState { volume, muted } => {
                 self.volume_label
                     .set_text(&hermitix_core::router::volume_display_text(

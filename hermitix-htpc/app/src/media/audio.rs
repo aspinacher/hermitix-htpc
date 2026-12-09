@@ -88,12 +88,21 @@ pub(super) async fn toggle_fullscreen(shared: &BridgeShared, label: &str) -> Vec
         return vec![failed(label, "无播放会话（请先播放）")];
     };
     let outcome = session.toggle_fullscreen().await;
+    // ㉔轮（Q-P36）：**回读** mpv 全屏态（真相源；None=未知，不自持、不假状态）。
+    let fullscreen = if outcome.is_ok() {
+        session.fullscreen_state().await
+    } else {
+        None
+    };
     *shared.mpv_session.lock().unwrap() = Some(session);
     match outcome {
-        Ok(()) => vec![MediaEvent::PlaybackControl {
-            label: label.to_string(),
-            message: "已切换全屏（mpv 窗口）".to_string(),
-        }],
+        Ok(()) => vec![
+            MediaEvent::PlaybackControl {
+                label: label.to_string(),
+                message: hermitix_core::router::fullscreen_display_text(fullscreen),
+            },
+            MediaEvent::FullscreenState { fullscreen },
+        ],
         Err(message) => vec![failed(label, &message)],
     }
 }

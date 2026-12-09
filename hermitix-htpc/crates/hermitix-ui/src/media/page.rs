@@ -364,7 +364,8 @@ impl MediaPage {
                     }
                 }
             }
-            MediaEvent::AudioState { .. }
+            MediaEvent::FullscreenState { .. }
+            | MediaEvent::AudioState { .. }
             | MediaEvent::DownloadRows { .. }
             | MediaEvent::TranscodeTasks { .. }
             | MediaEvent::TranscodeProfiles { .. }

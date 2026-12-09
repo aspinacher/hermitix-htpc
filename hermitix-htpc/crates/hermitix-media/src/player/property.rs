@@ -63,7 +63,15 @@ pub fn clear_slot(slots: &PropertySlots, request_id: i64) {
     guard.remove(&request_id);
 }
 
+/// ⑳四轮（Q-P36）：mpv `fullscreen` property 解析（纯函数，与 `parse_cache_seconds` 同构）。
+///
+/// JSON `true`/`false` → `Some(bool)`；其他（数值/字符串/null/缺）→ `None`（**未知**，禁猜）。
+pub fn parse_fullscreen(data: &Value) -> Option<bool> {
+    data.as_bool()
+}
+
 /// 缓冲秒数解析（纯函数）：mpv `cache-duration` 为秒数浮点；
+///
 /// - 非数值 / 负值 / 非有限 → None（**禁猜缓冲**）；
 /// - 否则取整秒（UI 粒度）。
 pub fn parse_cache_seconds(data: &Value) -> Option<i64> {
@@ -106,5 +114,16 @@ mod tests {
         assert_eq!(parse_cache_seconds(&Value::from(-1.0)), None);
         assert_eq!(parse_cache_seconds(&Value::from("n/a")), None);
         assert_eq!(parse_cache_seconds(&Value::Null), None);
+    }
+
+    /// ㉔轮（Q-P36）：fullscreen 解析（正例 bool + 反例：非 bool → None，禁猜全屏态）。
+    #[test]
+    fn fullscreen_parse_rejects_non_boolean() {
+        assert_eq!(parse_fullscreen(&Value::from(true)), Some(true));
+        assert_eq!(parse_fullscreen(&Value::from(false)), Some(false));
+        // 反例：非 bool → None（**未知**，不得回落「非全屏」= 假状态）。
+        assert_eq!(parse_fullscreen(&Value::from(1)), None);
+        assert_eq!(parse_fullscreen(&Value::from("yes")), None);
+        assert_eq!(parse_fullscreen(&Value::Null), None);
     }
 }

@@ -218,6 +218,10 @@ pub enum MediaEvent {
     ///
     /// 值来自域层**自持真值**（㉒轮「命令即事实」：成功才置态）→ UI 不猜、不解析文本。
     AudioState { volume: u8, muted: bool },
+    /// ㉔轮（Q-P36）：**mpv 全屏态**（None = **未知**，禁猜/禁假状态）。
+    ///
+    /// 值来自域层**回读** mpv `fullscreen` property（回读是真相源 → 不自持）。
+    FullscreenState { fullscreen: Option<bool> },
 }
 
 /// 下载队列行（⑰轮 · UI 自持结构）。

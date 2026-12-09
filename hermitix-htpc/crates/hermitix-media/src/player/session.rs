@@ -316,6 +316,31 @@ impl MpvSession {
         parse_cache_seconds(&data)
     }
 
+    /// ㉔轮（Q-P36）：回读 mpv **全屏态**（`fullscreen` property）。
+    ///
+    /// - **回读 + 有限重试**：`cycle fullscreen` 的实际生效由**窗口管理层**决定（异步）→
+    ///   立即回读可能仍是旧值 → 最多回读 **3 次**（间隔 100ms），取**最后一次有效值**；
+    /// - 全部失败/非 bool → `None`（**未知**；**禁**回落「非全屏」= 假状态）；
+    /// - **不自持态**（回读是真相源 → 自持会与 mpv 分裂）。
+    pub async fn fullscreen_state(&mut self) -> Option<bool> {
+        /// 回读重试次数（含首次）。
+        const READ_ATTEMPTS: usize = 3;
+        /// 重试间隔（毫秒）——给窗口管理层响应留时间。
+        const RETRY_INTERVAL_MS: u64 = 100;
+        let mut last = None;
+        for attempt in 0..READ_ATTEMPTS {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_millis(RETRY_INTERVAL_MS)).await;
+            }
+            if let Ok(data) = self.get_property("fullscreen").await {
+                if let Some(value) = crate::player::property::parse_fullscreen(&data) {
+                    last = Some(value);
+                }
+            }
+        }
+        last
+    }
+
     /// 进程是否仍在跑（已退出 → false；读任务收尾后 position 为最终位）。
     pub fn is_running(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
