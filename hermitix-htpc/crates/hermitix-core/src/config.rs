@@ -16,3 +16,5 @@ pub use store::{Config, ConfigError, ConfigStore};
 #[path = "config/tests.rs"]
 #[cfg(test)]
 mod tests;
+// ⑳轮（rule-22 按主题拆分）：[network] 段测试独立成文件（母册 tests.rs 留指针）。
+mod tests_network;

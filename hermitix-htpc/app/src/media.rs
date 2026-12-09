@@ -136,6 +136,16 @@ fn executor(
 ) -> Rc<dyn Fn(MediaRequest, async_channel::Sender<MediaEvent>) + 'static> {
     Rc::new(
         move |request: MediaRequest, sender: async_channel::Sender<MediaEvent>| {
+            // ⑳轮（Q-P27）：限速设置**不需服务端**（纯本地配置 + 运行时参数）→
+            // 在 executor 内**前置处理**（不经 handle_request，避免拿 client 走网络路径）。
+            if let MediaRequest::SetDownloadLimit { kbps } = &request {
+                let label = request_label(&request);
+                let events = downloads::set_download_limit(&store, &label, *kbps);
+                for event in events {
+                    let _ = sender.send_blocking(event);
+                }
+                return;
+            }
             // 服务端地址取当前配置快照（设置页改址即时生效）；None=未配置，
             // 同步直接失败反馈（禁默认地址兜底，反硬编码纪律）。
             let Some(server_url) = store.borrow().config().server_url.clone() else {
@@ -315,6 +325,10 @@ async fn handle_request(
         // ⑲轮：发起下载（presign 直链 → 组装任务 → 提交全域唯一 engine；标题随带）。
         MediaRequest::StartDownload { media_id } => {
             downloads::start_download(shared, &client, &label, &media_id).await
+        }
+        // ⑳轮（Q-P27）：限速设置**已在 executor 前置处理**（不需服务端）→ 此处不可达。
+        MediaRequest::SetDownloadLimit { .. } => {
+            vec![failed(&label, "限速设置路径不可达（应在执行器前置处理）")]
         }
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,

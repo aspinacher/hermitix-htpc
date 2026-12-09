@@ -1,12 +1,15 @@
 //! 媒体下载队列桥（rule-22 按主题拆分；app/src/media.rs 母册留指针）。
 //!
-//! 内容：下载队列加载（快照 → UI 自持结构）+ 暂停/恢复/取消/续传四个动作。
+//! 内容：下载队列加载（快照 → UI 自持结构）+ 暂停/恢复/取消/续传四个动作
+//! + **发起下载**（⑲轮）+ **设置限速**（⑳轮 Q-P27）。
 //!
 //! 关键口径：
 //! - 数据源 = **全域唯一** engine（app/src/download.rs，⑯轮进程级单例）；
 //! - 快照**不含 url**（presign 签名禁入 UI）；**含标题**（⑱轮 Q-P29，标题非敏感）；
 //! - **续传**：上层只传 id → engine 用**内存中的任务参数**重提交同 id（⑱轮 Q-P28，
 //!   url 不出 engine，禁持久化天然满足）；
+//! - **限速**：运行时生效（改 engine 令牌桶）+ `[network] bandwidth_limit_kbps` 持久化
+//!   （⑳轮 Q-P27；**唯一持久化位置**；写盘失败 → 回滚运行时值，不留分裂态）；
 //! - UI 自持结构（禁 UI 引用 net 类型）。
 
 use super::*;
@@ -134,6 +137,41 @@ pub(super) async fn start_download(
     vec![MediaEvent::PlaybackControl {
         label: label.to_string(),
         message: format!("已入队（任务 {task_id}）"),
+    }]
+}
+
+/// ⑳轮（Q-P27）：**设置下载限速**（kbps；0=不限速）——运行时生效 + 配置持久化。
+///
+/// 口径：
+/// - **运行时生效**：改全域唯一 engine 的令牌桶速率（已在途任务下一次 acquire 即按新速率）；
+/// - **配置持久化**：写 `[network] bandwidth_limit_kbps`（**唯一持久化位置**；禁第二份真相）；
+/// - 写配置失败 → **回滚运行时值**（保持「运行时与持久化一致」，不留分裂态）。
+pub(super) fn set_download_limit(
+    store: &Rc<RefCell<ConfigStore>>,
+    label: &str,
+    kbps: u32,
+) -> Vec<MediaEvent> {
+    let engine = match crate::download::engine() {
+        Ok(engine) => engine,
+        Err(message) => return vec![failed(label, &message)],
+    };
+    let previous = engine.bandwidth_limit_kbps();
+    engine.set_bandwidth_limit_kbps(kbps);
+    let saved = store
+        .borrow_mut()
+        .save_download_bandwidth_limit_kbps(Some(kbps));
+    if let Err(error) = saved {
+        // 写盘失败 → 回滚运行时值（不留下「运行时已改、配置未存」的分裂态）。
+        engine.set_bandwidth_limit_kbps(previous);
+        return vec![failed(label, &format!("限速配置保存失败：{error}"))];
+    }
+    vec![MediaEvent::PlaybackControl {
+        label: label.to_string(),
+        message: if kbps == 0 {
+            "已取消限速".to_string()
+        } else {
+            format!("限速已设为 {kbps} kbps")
+        },
     }]
 }
 

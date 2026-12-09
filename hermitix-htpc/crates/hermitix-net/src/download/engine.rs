@@ -198,6 +198,18 @@ impl DownloadEngine {
         &self.bucket
     }
 
+    /// ⑳轮（Q-P27）：**运行时改限速**（kbps，0=不限速）——对全部下载任务生效。
+    ///
+    /// engine 是**唯一入口**（禁让上层直接改 bucket 字段）。已在途任务**下一次 acquire 即按新速率**。
+    pub fn set_bandwidth_limit_kbps(&self, kbps: u32) {
+        self.bucket.set_bandwidth_limit_kbps(kbps);
+    }
+
+    /// ⑳轮（Q-P27）：当前限速回显（kbps，0=不限速）——供 UI 展示当前值。
+    pub fn bandwidth_limit_kbps(&self) -> u32 {
+        self.bucket.bandwidth_limit_kbps()
+    }
+
     /// 提交任务并入队执行（返回任务 id）。同 id 重复提交视为重新下载。
     pub async fn submit(self: &Arc<Self>, task: DownloadTask) -> DownloadId {
         let id = task.id;

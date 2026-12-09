@@ -1,7 +1,7 @@
 // core config store + error (rule-22 split)
 use super::parser::{
-    default_source, parse_config, recover_interrupted_swap, update_appearance, update_network,
-    update_section, write_recoverable,
+    default_source, parse_config, recover_interrupted_swap, update_appearance,
+    update_bandwidth_limit, update_network, update_section, write_recoverable,
 };
 use super::prefs::*;
 use crate::profile::Profile;
@@ -16,6 +16,9 @@ pub struct Config {
     /// 服务端地址（`[network] server_url`，本地偏好 carve-out；None=未配置——
     /// 反硬编码纪律：不落任何默认地址，缺省由设置页/发现流程显式提供）。
     pub server_url: Option<String>,
+    /// ⑳轮（Q-P27）：下载限速（`[network] bandwidth_limit_kbps`，kbps；0=不限速；
+    /// None=未配置 → 不限速）。**唯一持久化位置**（禁第二份真相）。
+    pub download_bandwidth_limit_kbps: Option<u32>,
     /// 阅读排版四旋钮（`[book]` 段；None=未配置——app 侧回落 hermitix-book 域
     /// `Typography` 缺省，缺省值单一事实源在域层，本层不复制第二份）。
     pub reader: Option<ReaderPrefs>,
@@ -54,6 +57,7 @@ impl Config {
                 },
             },
             server_url: None,
+            download_bandwidth_limit_kbps: None,
             reader: None,
             tts: None,
             leak_sentinel: None,
@@ -238,6 +242,22 @@ impl ConfigStore {
         write_recoverable(&self.path, updated.as_bytes())?;
         self.source = updated;
         self.config.appearance = appearance;
+        self.warnings.clear();
+        Ok(())
+    }
+
+    /// ⑳轮（Q-P27）：保存下载限速（`[network] bandwidth_limit_kbps`；None=清除该键）。
+    ///
+    /// 与 save_server_url 同构：先整体重写文本再原子落盘，成功后推进内存快照；
+    /// 只动本键（`server_url` 原文保留）。
+    pub fn save_download_bandwidth_limit_kbps(
+        &mut self,
+        kbps: Option<u32>,
+    ) -> Result<(), ConfigError> {
+        let updated = update_bandwidth_limit(&self.source, kbps);
+        write_recoverable(&self.path, updated.as_bytes())?;
+        self.source = updated;
+        self.config.download_bandwidth_limit_kbps = kbps;
         self.warnings.clear();
         Ok(())
     }

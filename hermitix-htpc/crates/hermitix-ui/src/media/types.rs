@@ -137,6 +137,8 @@ pub enum MediaRequest {
     RetryDownload { id: String },
     /// ⑲轮：**发起下载**（取 presign 直链 → 提交任务；标题随任务带）。
     StartDownload { media_id: String },
+    /// ⑳轮（Q-P27）：**设置下载限速**（kbps；0=不限速）——运行时生效 + 配置持久化。
+    SetDownloadLimit { kbps: u32 },
     /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
     PausePlayback,
     /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
@@ -380,6 +382,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::CancelDownload { .. } => "取消下载".to_string(),
         MediaRequest::RetryDownload { .. } => "续传下载".to_string(),
         MediaRequest::StartDownload { .. } => "发起下载".to_string(),
+        MediaRequest::SetDownloadLimit { .. } => "设置下载限速".to_string(),
         MediaRequest::PausePlayback => "暂停".to_string(),
         MediaRequest::ResumePlayback => "继续".to_string(),
     }

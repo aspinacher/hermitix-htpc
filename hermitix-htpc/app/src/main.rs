@@ -117,6 +117,9 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         }
     };
     let appearance = store.config().appearance;
+    // ⑳轮（Q-P27）：下载限速初值（`[network] bandwidth_limit_kbps`；未配置 → 0 = 不限速）
+    // → **先于** engine 首次构造记入（engine 惰性构造；否则首启动不限速 = 口径分裂）。
+    download::set_initial_limit_kbps(store.config().download_bandwidth_limit_kbps.unwrap_or(0));
     // Q1 余项：壳层启动落位（上次记录的域页；None=总览）。
     let initial_domain = store.config().last_active_domain;
     // ⑪轮：域内路由恢复记录（[shell] last_route；与域记录**两个事实**——

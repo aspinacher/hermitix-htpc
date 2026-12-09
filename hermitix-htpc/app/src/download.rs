@@ -18,12 +18,27 @@ use hermitix_net::download::DownloadEngine;
 /// 进程级下载引擎单例（`OnceLock` 惰性构造；**全域唯一**）。
 static ENGINE: OnceLock<std::result::Result<Arc<DownloadEngine>, String>> = OnceLock::new();
 
+/// ⑳轮（Q-P27）：**构造期初始限速**（kbps；0=不限速）——启动时从配置读入。
+///
+/// 语义：engine 惰性构造 → 配置值必须**先于**首次构造记入（否则首启动不限速，
+/// 与「重启后保留」口径分裂）。构造后仍可运行时改（`set_bandwidth_limit_kbps`）。
+static INITIAL_LIMIT_KBPS: OnceLock<u32> = OnceLock::new();
+
+/// 记入**构造期**初始限速（启动时从 `[network] bandwidth_limit_kbps` 读入）。
+///
+/// 只在 engine **尚未构造**时生效（构造后改限速请走运行时 API）。
+pub fn set_initial_limit_kbps(kbps: u32) {
+    let _ = INITIAL_LIMIT_KBPS.set(kbps);
+}
+
 /// 取全域下载引擎（进程内唯一实例；Err=构造失败的人读原因）。
 pub fn engine() -> Result<Arc<DownloadEngine>, String> {
     ENGINE
         .get_or_init(|| {
             // DownloadEngine::new 同步构造（reqwest Client 内部共享池）。
-            DownloadEngine::new(0)
+            // ⑳轮（Q-P27）：构造期限速取启动配置（未配置 → 0 = 不限速）。
+            let limit = INITIAL_LIMIT_KBPS.get().copied().unwrap_or(0);
+            DownloadEngine::new(limit)
                 .map(Arc::new)
                 .map_err(|error| format!("下载引擎初始化失败：{error}"))
         })

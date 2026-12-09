@@ -87,6 +87,9 @@ pub fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
             if key.eq_ignore_ascii_case("server_url") {
                 let unquoted = value.trim_matches(['"', '\'']).trim();
                 config.server_url = (!unquoted.is_empty()).then(|| unquoted.to_string());
+            } else if key.eq_ignore_ascii_case("bandwidth_limit_kbps") {
+                // ⑳轮（Q-P27）：下载限速（kbps；0=不限速）；非法值 → 警告 + 按未配置处理（禁猜值）。
+                config.download_bandwidth_limit_kbps = parse_u32_field(key, value, &mut warnings);
             }
             continue;
         }
@@ -516,6 +519,67 @@ pub fn append_missing(
     if !wrote_scale {
         output.push(scale_line.to_string());
     }
+}
+
+/// ⑳轮（Q-P27）：`[network] bandwidth_limit_kbps` 重写（下载限速 kbps；0=不限速）。
+///
+/// 不变量与 `update_network` 同源：None=删除该键（去重收敛）；Some=原值行替换、
+/// 缺键时插入到 `[network]` 段首键位；整节缺失且 Some=文末追加 `[network]` 节；
+/// 其余行/节原文保留。**只动本键**（禁顺带改 `server_url`）。
+pub fn update_bandwidth_limit(source: &str, kbps: Option<u32>) -> String {
+    let key_line = kbps.map(|value| format!("bandwidth_limit_kbps = {value}"));
+    let mut output = Vec::new();
+    let mut in_network = false;
+    let mut seen_network = false;
+    let mut wrote_key = false;
+
+    for raw_line in source.lines() {
+        let trimmed = raw_line.trim();
+        if is_section_header(trimmed) {
+            if in_network && !wrote_key {
+                if let Some(line) = &key_line {
+                    output.push(line.clone());
+                    wrote_key = true;
+                }
+            }
+            in_network = trimmed.eq_ignore_ascii_case("[network]");
+            seen_network |= in_network;
+            output.push(raw_line.to_string());
+            continue;
+        }
+        if in_network {
+            let content = trimmed.split('#').next().unwrap_or_default().trim();
+            if let Some((key, _)) = content.split_once('=') {
+                if key.trim().eq_ignore_ascii_case("bandwidth_limit_kbps") {
+                    if !wrote_key {
+                        if let Some(line) = &key_line {
+                            output.push(line.clone());
+                            wrote_key = true;
+                        }
+                    }
+                    continue;
+                }
+            }
+        }
+        output.push(raw_line.to_string());
+    }
+    if in_network && !wrote_key {
+        if let Some(line) = &key_line {
+            output.push(line.clone());
+        }
+    }
+    if !seen_network {
+        if let Some(line) = key_line {
+            if !output.is_empty() && !output.last().is_some_and(|last| last.is_empty()) {
+                output.push(String::new());
+            }
+            output.push("[network]".to_string());
+            output.push(line);
+        }
+    }
+    let mut result = output.join("\n");
+    result.push('\n');
+    result
 }
 
 /// `[network] server_url` 重写：None=删除该键（去重收敛）；Some=原值行替换、

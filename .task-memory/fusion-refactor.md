@@ -3289,3 +3289,41 @@ NaN
   标题取基线同源）；② **展示字段与路径字段分离**（标题含非法字符 → 路径字段用服务生成的稳定 id）；
   ③ **扩展名不猜**（format 未知 → 无扩展名；含分隔符 → 丢弃，防目录穿越）；
   ④ **加控件后 grep append 核唯一性**；⑤ **同 workspace 的 cargo 命令串行化**。
+
+## Q-P27 下载限速运行时可改 + 配置持久化（2026-12-09 14:20，goal-21b39e1c 第 20 轮）
+
+- **Q-P27 能力侧销项**（原型 P15 限速滑杆的能力前提；**UI 滑杆留下一轮**，裁决 C：不做半成品）：
+  - **net 层：限速运行时可改**：`TokenBucket.global_bps`/`capacity_global` → **`AtomicU64`（存 f64 bits）**
+    （原为不可变字段）；新增 `set_bandwidth_limit_kbps`：**速率 + burst 容量同改**（与构造时同式）、
+    **桶存量不清零**（清零 = 奖励突发）；`acquire` **每轮取速率+容量成对快照**（已在途任务下次 acquire
+    即生效）；`DownloadEngine::set_bandwidth_limit_kbps`/`bandwidth_limit_kbps`（**engine 是唯一入口**）
+    + `TokenBucket::global_tokens()`（只读观测口）；+1 net 单测（回显 + 0=不限速 + **存量改速前后相等**）。
+  - **core 配置层：限速持久化**：`[network] bandwidth_limit_kbps`（kbps，0=不限速；None=未配置→不限速）
+    —— `Config` 字段 + parser 读取（`parse_u32_field`，**非法值 → 警告 + 按未配置处理**，禁猜值）+
+    **`update_bandwidth_limit`** 写回（与 `update_network` 同不变量：去重收敛/缺节追加/**只动本键**）+
+    `ConfigStore::save_download_bandwidth_limit_kbps`；+1 core 单测（缺省/解析/写回/非法值四态）。
+  - **app 层**：`set_initial_limit_kbps` + `INITIAL_LIMIT_KBPS`（**先于 engine 首次构造**记入启动配置
+    → 首启动即按配置限速）；`set_download_limit`（**运行时生效 + 配置持久化**；**写盘失败 → 回滚运行时值**，
+    不留分裂态）；新请求族 `SetDownloadLimit{kbps}` → **executor 前置处理**（纯本地，不走网络路径）。
+- **实施期修正五处**：
+  ① **PowerShell 5.1 不支持 here-string 内含 `&`**：用 .ps1 脚本批量插 Rust → 解析失败 + 中文编码乱码
+     → **改用 `tools.edit`/`tools.write` 直接写文件**（**shell 只做「执行」，不做「拼源码」**）；
+  ② **`pwsh` 不在 PATH** → 改 `powershell -File`（且**失败后不要连带删脚本**，否则重试找不到文件）；
+  ③ **测试断言写错（真实失败）**：「存量应有限值」在不限速（capacity=∞）下失败 → 判据改为
+     「改速前后存量**相等**」（∞ 是既有「不限速」语义，不是 bug）；
+  ④ **私有字段不可测**：`TokenBucket.state` 私有 → 加**只读观测口** `global_tokens()`（禁开放可变字段）；
+  ⑤ **run_code 纪律（连续多轮反复）** → run_code 只放工具调用；长代码改用 `tools.write` 整文件重写。
+- **终态快照**：workspace **1140 passed / 0 failed**（基线 1138 → +2）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs **PASS 336 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **待办有主**：**Q-P33（新）限速滑杆 UI 未做**（裁决 C：不做半成品）→ 下轮落 UI（GTK4 Scale + 即时生效 +
+  回显当前值 + 0=不限速；**能力已齐**）/ Q-P31 同条目重复发起 → 同落盘路径冲突待裁 /
+  Q-P32 两枚 chip 语义分名 / Q-P30 完成行「打开」动作无能力 / Q-P1 真机（**下载页真机需真实下载源**）/
+  Q-P24 转码取消端点 / Q-P25 域内页入口 IA / Q-P17 P7 四 Tab 端点（转服务端）/ Q-P21 其余 6 组键位无能力 /
+  Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装入口 / Q-P7 章节=跳过点跳转 /
+  Q-P8 音轨递增简式+字幕轨留后续 / Q-P11 本地补报队列；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **运行时要改的量 → 内部可变形**（Atomic + 每次读快照；速率与容量**成对读**）；
+  ② **改速不清存量**（清零 = 奖励突发）；③ **写盘失败要回滚运行时值**（保持运行时与持久化一致）；
+  ④ **惰性单例 + 启动配置**（配置先于首次构造记入，否则首启动与重启后行为不一致）；
+  ⑤ **要测私有状态 → 加只读观测口**（禁开放可变字段）；
+  ⑥ **测试断言要覆盖边界语义**（∞ 是既有「不限速」语义，不是 bug）。

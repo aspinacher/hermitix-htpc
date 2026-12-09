@@ -52,18 +52,42 @@ struct Buckets {
 /// 由桶容量 burst（首个 8MB 段立即可得）近似。
 pub struct TokenBucket {
     /// 全局账户带宽 bytes/s（0=不限）。
-    global_bps: f64,
+    ///
+    /// ⑳轮（Q-P27）：改 **`AtomicU64`（存 f64 的 bits）** → **运行时可改**（原型限速滑杆
+    /// 要求即时生效）。`acquire` 每次取快照（读开销相对网络 IO 可忽略）。
+    global_bps: std::sync::atomic::AtomicU64,
     /// Background 子配额 bytes/s（0=不限）。
     background_bps: f64,
-    capacity_global: f64,
+    /// 全局桶 burst 容量（随速率重算；同 `global_bps` 的原子存法）。
+    capacity_global: std::sync::atomic::AtomicU64,
     capacity_background: f64,
     state: Mutex<Buckets>,
+}
+
+/// f64 → 原子存法（bits）。
+fn f64_to_bits(value: f64) -> u64 {
+    value.to_bits()
+}
+
+/// 原子存法 → f64。
+fn bits_to_f64(bits: u64) -> f64 {
+    f64::from_bits(bits)
+}
+
+/// 原子读 f64。
+fn load_f64(cell: &std::sync::atomic::AtomicU64) -> f64 {
+    bits_to_f64(cell.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// 原子写 f64。
+fn store_f64(cell: &std::sync::atomic::AtomicU64, value: f64) {
+    cell.store(f64_to_bits(value), std::sync::atomic::Ordering::Relaxed);
 }
 
 impl std::fmt::Debug for TokenBucket {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TokenBucket")
-            .field("global_bps", &self.global_bps)
+            .field("global_bps", &load_f64(&self.global_bps))
             .field("background_bps", &self.background_bps)
             .finish()
     }
@@ -86,15 +110,38 @@ impl TokenBucket {
             f64::INFINITY
         };
         TokenBucket {
-            global_bps,
+            global_bps: std::sync::atomic::AtomicU64::new(f64_to_bits(global_bps)),
             background_bps,
-            capacity_global,
+            capacity_global: std::sync::atomic::AtomicU64::new(f64_to_bits(capacity_global)),
             capacity_background,
             state: Mutex::new(Buckets {
                 global: Pool::new(capacity_global),
                 background: Pool::new(capacity_background),
             }),
         }
+    }
+
+    /// ⑳轮（Q-P27）：全局桶当前存量（只读观测口；供测试与诊断读存量）。
+    ///
+    /// 用途：验证「改速**不清桶存量**」（清零 = 奖励突发，违背限速语义）。
+    pub async fn global_tokens(&self) -> f64 {
+        self.state.lock().await.global.tokens
+    }
+
+    /// ⑳轮（Q-P27）：**运行时改限速**（kbps，0=不限速）——对全部下载任务生效。
+    ///
+    /// - **速率 + burst 容量同改**（与构造时同式：burst = min(1 秒带宽, 8MB 段)；0 → ∞）；
+    /// - **桶存量不清零**（清零 = 奖励突发，违背「限速」语义）；
+    /// - 已在途任务**下一次 acquire 即按新速率**（即时生效）。
+    pub fn set_bandwidth_limit_kbps(&self, kbps: u32) {
+        let global_bps = kbps_to_bytes_per_sec(kbps);
+        let capacity_global = if global_bps > 0.0 {
+            global_bps.min(SEGMENT_SIZE as f64)
+        } else {
+            f64::INFINITY
+        };
+        store_f64(&self.global_bps, global_bps);
+        store_f64(&self.capacity_global, capacity_global);
     }
 
     /// 覆盖 Background 子配额（bytes/s；0=不限）。
@@ -112,32 +159,36 @@ impl TokenBucket {
         self.background_bps = background_bps;
         self.capacity_background = capacity;
         self.state = Mutex::new(Buckets {
-            global: Pool::new(self.capacity_global),
+            global: Pool::new(load_f64(&self.capacity_global)),
             background: Pool::new(capacity),
         });
         self
     }
 
     pub fn bandwidth_limit_kbps(&self) -> u32 {
-        if self.global_bps <= 0.0 {
+        let global_bps = load_f64(&self.global_bps);
+        if global_bps <= 0.0 {
             return 0;
         }
-        (self.global_bps * 8.0 / 1000.0).round() as u32
+        (global_bps * 8.0 / 1000.0).round() as u32
     }
 
     /// 取 `bytes` 个令牌（不足则睡到补足；账户不限 + 非 Background 受限时立即返回）。
     pub async fn acquire(&self, priority: DownloadPriority, bytes: u64) {
         let need = bytes.max(1) as f64;
         let bg_limited = priority == DownloadPriority::Background && self.background_bps > 0.0;
-        if self.global_bps <= 0.0 && !bg_limited {
-            return; // 带宽不限：立即可得
-        }
         loop {
+            // ⑳轮（Q-P27）：**每轮取速率+容量快照**（运行时改速即时生效；
+            // 速率与容量成对读，避免同一轮内不一致）。
+            let global_bps = load_f64(&self.global_bps);
+            let capacity_global = load_f64(&self.capacity_global);
+            if global_bps <= 0.0 && !bg_limited {
+                return; // 带宽不限：立即可得
+            }
             let wait = {
                 let now = Instant::now();
                 let mut st = self.state.lock().await;
-                st.global
-                    .refill(self.global_bps, self.capacity_global, need, now);
+                st.global.refill(global_bps, capacity_global, need, now);
                 if bg_limited {
                     st.background
                         .refill(self.background_bps, self.capacity_background, need, now);
@@ -149,15 +200,15 @@ impl TokenBucket {
                             Some(wait_secs.map_or(deficit / rate, |w: f64| w.max(deficit / rate)));
                     }
                 };
-                if self.global_bps > 0.0 {
-                    note(need - st.global.tokens, self.global_bps);
+                if global_bps > 0.0 {
+                    note(need - st.global.tokens, global_bps);
                 }
                 if bg_limited {
                     note(need - st.background.tokens, self.background_bps);
                 }
                 match wait_secs {
                     None => {
-                        if self.global_bps > 0.0 {
+                        if global_bps > 0.0 {
                             st.global.tokens -= need;
                         }
                         if bg_limited {

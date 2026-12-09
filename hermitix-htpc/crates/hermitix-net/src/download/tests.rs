@@ -129,6 +129,25 @@ fn terminal_entry(id: DownloadId, state: DownloadState) -> TaskEntry {
     }
 }
 
+/// ⑳轮（Q-P27）：**运行时改限速**——速率+burst 同改、**桶存量不清零**（禁奖励突发）。
+#[tokio::test]
+async fn bandwidth_limit_is_adjustable_at_runtime() {
+    let engine = DownloadEngine::new(0).expect("engine");
+    // 正例：改速后回显一致（engine → bucket 唯一入口）。
+    assert_eq!(engine.bandwidth_limit_kbps(), 0, "0=不限速");
+    engine.set_bandwidth_limit_kbps(1024);
+    assert_eq!(engine.bandwidth_limit_kbps(), 1024);
+    engine.set_bandwidth_limit_kbps(0);
+    assert_eq!(engine.bandwidth_limit_kbps(), 0, "回到不限速");
+    // 反例锚：改速**不清桶存量**（清零 = 奖励突发，违背限速语义）。
+    // 观察口径：改速前后存量**相等**（不限速时为 ∞，限速后仍保持 ∞，不改写存量）。
+    let bucket = engine.bucket();
+    let before = bucket.global_tokens().await;
+    engine.set_bandwidth_limit_kbps(2048);
+    let after = bucket.global_tokens().await;
+    assert_eq!(before, after, "改速不得改写桶存量");
+}
+
 /// ⑯轮（Q-P23）：队列快照——列出全部任务 + 进度；
 /// **活动任务在前、终态在后**；快照只带 `DownloadProgress`（**禁带 url**：presign 签名）。
 #[tokio::test]
