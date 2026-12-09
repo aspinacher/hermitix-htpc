@@ -3250,3 +3250,42 @@ NaN
   比「上层另存参数」更安全且更省）；② **敏感级别要分级**（url 禁入快照，但标题非敏感可带，
   不能一刀切）；③ **含原子标志的类型不能派生 Clone**（显式写复制语义）；
   ④ **加字段与删字段都要全量扫构造点**；⑤ **文件逼近行数上限先拆**（不撞线再加码）。
+
+## 下载任务「发起」路径（2026-12-09 13:40，goal-21b39e1c 第 19 轮）
+
+- **⑲轮落地：下载发起链路**（第⑱轮登记：media 域有 `MediaDownloads.submit` 能力但**无 app/UI 发起
+  入口** → 队列无新任务来源）：
+  - **app 层** `start_download(shared, client, label, media_id)`：
+    ① 标题 + 格式取**本地基线**（`display_title()`，与播放 OSD 片名**同源**；查不到 → None →
+       **禁编造标题**）；② `request_play` → **presign 直链**（`PlayResponse.url`，签名自带鉴权）→
+       **禁拼 token、不走 proxy**（proxy 是给 mpv 的 Range 代理，需 `?token=`，下载器不能带 Bearer 头）；
+    ③ 目录 = **`cache/media/`**（遵各域 `cache/<域>/` 约定：music→`cache/music`、vision→`cache/vision`、
+       reader→`cache/book`）；建目录失败 → 显式失败；
+    ④ **文件名 = `{media_id}[.{format}]`**（判据落 core `download_file_name`；**标题不入路径**——
+       标题含 `/ : * ? " < > |` 等非法字符；`format` 未知 → **无扩展名**（禁猜 mp4）；`format`
+       含路径分隔符 → 丢弃 format，**防目录穿越**）；
+    ⑤ 组装 `MediaDownloadRequest`（**标题随任务带** → 承接 Q-P29 闭环）→ `MediaDownloads::new(engine).submit()`
+       → 提交**全域唯一** engine（⑯轮单例）；⑥ 回任务 id（复用 `PlaybackControl` 反馈族）。
+  - **UI 层**：媒体库行级新增「**下载**」chip（发起）；原「下载」（看队列）改名「**队列**」
+    （Q-P32 语义分名）。
+  - **域层零改动**。+1 单测（core 文件名派生：正例 + 反例 format 非法/未知 → 不带扩展名）。
+- **实施期修正三处**：
+  ① **重复 append（自查发现）**：误把 `downloads_button` append 两次（UI 出两个「队列」钮）→
+     grep `cell.append` 全量核 → 移除。**教训**：加控件后 grep append 序列核**唯一性**；
+  ② **同 workspace 的 cargo 命令禁并发**：前台 + 后台同跑 `cargo test` → 前台 600s 超时（争锁）→ 串行化；
+  ③ **run_code 纪律（连续多轮反复）** → run_code 只放工具调用；Rust 源码只进工具参数。
+- **终态快照**：workspace **1138 passed / 0 failed**（基线 1137 → +1）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs PASS ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **待办有主**：**Q-P31（新）同一条目重复发起 → 同落盘路径**（后写覆盖前写）；文件名冲突处置待裁 /
+  **Q-P32（新）两枚 chip 已语义分名**（下载=发起 / 队列=看队列）；若要更明确图标/文案请裁决 /
+  **Q-P27 限速运行时不可改**（需 engine 增 API；限速持久化归 core 配置层）/
+  **Q-P30 完成行「打开」动作无能力**（需路径 + 桌面集成）→ 不渲染 /
+  Q-P1 真机（**下载发起真机需真实下载源**）/ Q-P24 转码取消端点 / Q-P25 域内页入口 IA /
+  Q-P17 P7 四 Tab 端点（转服务端）/ Q-P21 其余 6 组键位无能力 / Q-P22 详情页入口 IA /
+  Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装入口 / Q-P7 章节=跳过点跳转 /
+  Q-P8 音轨递增简式+字幕轨留后续 / Q-P11 本地补报队列；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **发起链路的四个口径**（presign 直链不拼 token/文件名用 id+format/目录遵 cache/<域>/约定/
+  标题取基线同源）；② **展示字段与路径字段分离**（标题含非法字符 → 路径字段用服务生成的稳定 id）；
+  ③ **扩展名不猜**（format 未知 → 无扩展名；含分隔符 → 丢弃，防目录穿越）；
+  ④ **加控件后 grep append 核唯一性**；⑤ **同 workspace 的 cargo 命令串行化**。

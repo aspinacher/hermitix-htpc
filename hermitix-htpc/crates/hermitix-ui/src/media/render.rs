@@ -172,12 +172,24 @@ impl MediaPage {
             history_button.connect_clicked(move |_| {
                 page_for_history.open_domain_page(MediaRequest::LoadHistory, "media.history");
             });
-            // ⑰轮：下载队列入口 chip → 发 `LoadDownloads` + 切 `media.downloads`。
-            let downloads_button = Button::with_label("下载");
+            // ⑰轮：下载**队列**入口 chip → 发 `LoadDownloads` + 切 `media.downloads`。
+            // ⑲轮：文案由「下载」改为「**队列**」——与本轮新增的「下载」（发起下载）区分
+            // （Q-P32：两枚 chip 同名易混 → 语义分名）。
+            let downloads_button = Button::with_label("队列");
             downloads_button.add_css_class("hermitix-chip");
             let page_for_downloads = self.clone();
             downloads_button.connect_clicked(move |_| {
                 page_for_downloads.open_domain_page(MediaRequest::LoadDownloads, "media.downloads");
+            });
+            // ⑲轮：**发起下载**入口 chip → 发 `StartDownload`（presign → 提交任务；标题随带）。
+            let start_download_button = Button::with_label("下载");
+            start_download_button.add_css_class("hermitix-chip");
+            let page_for_start = self.clone();
+            let id_for_start = item.id.clone();
+            start_download_button.connect_clicked(move |_| {
+                page_for_start.request(MediaRequest::StartDownload {
+                    media_id: id_for_start.clone(),
+                });
             });
             let cell = GtkBox::new(Orientation::Horizontal, 8);
             cell.set_margin_start(8);
@@ -190,6 +202,7 @@ impl MediaPage {
             cell.append(&transcode_button);
             cell.append(&history_button);
             cell.append(&downloads_button);
+            cell.append(&start_download_button);
             let row = gtk4::ListBoxRow::new();
             row.set_selectable(false);
             row.set_child(Some(&cell));

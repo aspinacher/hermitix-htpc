@@ -274,6 +274,29 @@ pub fn download_progress_percent(received: u64, total: Option<u64>) -> Option<f6
     Some(((received as f64 / total as f64) * 100.0).clamp(0.0, 100.0))
 }
 
+/// 下载文件名派生（⑲轮 · 纯函数，唯一真相）：`{media_id}[.{format}]`。
+///
+/// - **标题不入路径**（标题是展示字段，可能含 `/ : * ? " < > |` 等非法字符）→
+///   用服务生成的稳定 `media_id` + `format` 派生；
+/// - `format` 未知/空白 → **无扩展名**（**禁猜** `mp4`）；
+/// - `format` 含路径分隔符或非法字符 → **丢弃该 format**（只留 id），防目录穿越。
+pub fn download_file_name(media_id: &str, format: Option<&str>) -> String {
+    let id = media_id.trim();
+    let mut name = id.to_string();
+    if let Some(format) = format.map(str::trim).filter(|f| !f.is_empty()) {
+        // 只接受「字母数字 + 点」组成的扩展名（禁路径分隔符与其他非法字符）。
+        let safe = format
+            .trim_start_matches('.')
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.');
+        if safe {
+            name.push('.');
+            name.push_str(format.trim_start_matches('.'));
+        }
+    }
+    name
+}
+
 /// 下载状态文案（⑯轮 · Q-P23；纯函数，唯一真相）。
 ///
 /// 状态值为服务端/引擎给出的原文（`queued`/`running`/`paused`/`done`/`failed`）。
@@ -492,6 +515,19 @@ mod tests {
         assert_eq!(download_progress_percent(50, Some(200)), Some(25.0));
         assert_eq!(download_progress_percent(0, None), None);
         assert_eq!(download_progress_percent(0, Some(0)), None);
+    }
+
+    /// ⑲轮：下载文件名派生（正例 + 反例：format 非法/未知 → 不带扩展名，禁猜/禁目录穿越）。
+    #[test]
+    fn download_file_name_rejects_unsafe_format() {
+        assert_eq!(download_file_name("m1", Some("mkv")), "m1.mkv");
+        assert_eq!(download_file_name("m1", Some(".mp4")), "m1.mp4");
+        // 反例：format 未知/空白 → 无扩展名（禁猜 mp4）。
+        assert_eq!(download_file_name("m1", None), "m1");
+        assert_eq!(download_file_name("m1", Some("  ")), "m1");
+        // 反例：format 含路径分隔符 → 丢弃 format（防目录穿越），只留 id。
+        assert_eq!(download_file_name("m1", Some("../evil")), "m1");
+        assert_eq!(download_file_name("m1", Some("a/b")), "m1");
     }
 
     /// ⑯轮：下载状态文案（已知五态 + 未知原样透出，禁编造）。

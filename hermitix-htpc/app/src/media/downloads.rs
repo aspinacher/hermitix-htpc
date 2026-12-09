@@ -80,6 +80,63 @@ pub(super) async fn download_action(
     }
 }
 
+/// ⑲轮：**发起下载**（取 presign 直链 → 组装任务 → 提交到全域唯一 engine）。
+///
+/// 口径：
+/// - **用 presign 直链**（`PlayResponse.url`，签名自带鉴权）→ **禁拼 token、不走 proxy**
+///   （proxy 是给 mpv 的 Range 代理，需 `?token=`，下载器不能带 Bearer 头）；
+/// - **文件名 = id + format**（判据落 core `download_file_name`；**标题不入路径**——
+///   标题含非法字符）；
+/// - **目录 = `cache/media/`**（遵各域 `cache/<域>/` 约定）；
+/// - 标题取本地基线 `display_title()`（与 OSD 片名同源；查不到 → None → **禁编造标题**）。
+pub(super) async fn start_download(
+    shared: &BridgeShared,
+    client: &MediaClient,
+    label: &str,
+    media_id: &str,
+) -> Vec<MediaEvent> {
+    // 标题 + 格式：本地基线（与播放 OSD 同源）。
+    let (title, format) = {
+        let baseline = shared.baseline.lock().unwrap();
+        baseline
+            .iter()
+            .find(|item| item.id == media_id)
+            .map(|item| (Some(item.display_title()), item.format.clone()))
+            .unwrap_or((None, None))
+    };
+    // presign 直链（下载用 url；proxy_url 是给 mpv 的，禁用）。
+    let opts = hermitix_media::player::PlayOptionsBody::default();
+    let play = match hermitix_media::player::request_play(client, media_id, &opts).await {
+        Ok(play) => play,
+        Err(error) => return vec![failed(label, &error.user_message())],
+    };
+    // 下载目录（cache/media/；与各域 cache/<域>/ 约定同构）。
+    let dir = shared.cache_dir.join("media");
+    if let Err(error) = tokio::fs::create_dir_all(&dir).await {
+        return vec![failed(label, &format!("下载目录创建失败：{error}"))];
+    }
+    let file_name = hermitix_core::router::download_file_name(media_id, format.as_deref());
+    let request = hermitix_media::downloads::MediaDownloadRequest {
+        url: play.url,
+        dest_path: dir.join(file_name),
+        priority: hermitix_net::download::DownloadPriority::Background,
+        total_bytes: None,
+        sha256_expect: None,
+        title,
+    };
+    let engine = match crate::download::engine() {
+        Ok(engine) => engine,
+        Err(message) => return vec![failed(label, &message)],
+    };
+    let task_id = hermitix_media::downloads::MediaDownloads::new(engine)
+        .submit(&request)
+        .await;
+    vec![MediaEvent::PlaybackControl {
+        label: label.to_string(),
+        message: format!("已入队（任务 {task_id}）"),
+    }]
+}
+
 /// 下载动作种类（app 层内部枚举；请求族在 UI 层）。
 #[derive(Debug, Clone, Copy)]
 pub(super) enum DownloadActionKind {

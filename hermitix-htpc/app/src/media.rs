@@ -312,6 +312,10 @@ async fn handle_request(
         MediaRequest::RetryDownload { id } => {
             downloads::download_action(&label, downloads::DownloadActionKind::Retry, &id).await
         }
+        // ⑲轮：发起下载（presign 直链 → 组装任务 → 提交全域唯一 engine；标题随带）。
+        MediaRequest::StartDownload { media_id } => {
+            downloads::start_download(shared, &client, &label, &media_id).await
+        }
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
         MediaRequest::DeleteItems { media_ids } => {

@@ -135,6 +135,8 @@ pub enum MediaRequest {
     CancelDownload { id: String },
     /// ⑱轮（Q-P28）：续传（失败态专属；重试同 id 任务，**上层只传 id**）。
     RetryDownload { id: String },
+    /// ⑲轮：**发起下载**（取 presign 直链 → 提交任务；标题随任务带）。
+    StartDownload { media_id: String },
     /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
     PausePlayback,
     /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
@@ -377,6 +379,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::ResumeDownload { .. } => "恢复下载".to_string(),
         MediaRequest::CancelDownload { .. } => "取消下载".to_string(),
         MediaRequest::RetryDownload { .. } => "续传下载".to_string(),
+        MediaRequest::StartDownload { .. } => "发起下载".to_string(),
         MediaRequest::PausePlayback => "暂停".to_string(),
         MediaRequest::ResumePlayback => "继续".to_string(),
     }
