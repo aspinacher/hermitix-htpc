@@ -38,7 +38,11 @@ pub(super) async fn load_downloads() -> Vec<MediaEvent> {
             },
         })
         .collect();
-    vec![MediaEvent::DownloadRows { rows }]
+    vec![MediaEvent::DownloadRows {
+        rows,
+        // ⑳轮（Q-P33）：回传**当前实际生效**限速（kbps；0=不限速）→ UI 回填滑杆。
+        limit_kbps: engine.bandwidth_limit_kbps(),
+    }]
 }
 
 /// 下载状态 → 状态名（纯函数，app 层内联；UI 侧再经 core 判据出中文文案）。

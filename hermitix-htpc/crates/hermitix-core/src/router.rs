@@ -297,6 +297,32 @@ pub fn download_file_name(media_id: &str, format: Option<&str>) -> String {
     name
 }
 
+/// 下载限速换算：kbps → MB/s（⑳轮 UI 滑杆用；**纯函数**，ui 与 app 共用一份）。
+///
+/// 口径依据：net/download.rs「`config.network.bandwidth_limit_kbps`」+ config.example.toml
+/// （方案口径 = kbps）vs 原型 P15 限速卡（滑杆 0~20 **MB/s**）→ 换算判据落 core。
+/// 0 kbps → 0.0 MB/s（**0 = 不限速**，禁显示成「限速 0 MB/s」）。
+pub fn download_limit_mb_per_sec(kbps: u32) -> f64 {
+    f64::from(kbps) / 8.0
+}
+
+/// 下载限速换算：MB/s → kbps（⑳轮 UI 滑杆 → 请求单位）。
+///
+/// - **向上取整**（避免实际限速低于用户设定：用户设 1 MB/s → 8 kbps 恰好；
+///   小数如 1.5 MB/s → 12 kbps，保证不小于设定值）；
+/// - 负/非有限 → **0 = 不限速**（禁负值进引擎）；
+/// - 上限夹到 `u32::MAX`（防溢出）。
+pub fn download_limit_kbps(mb_per_sec: f64) -> u32 {
+    if !mb_per_sec.is_finite() || mb_per_sec <= 0.0 {
+        return 0;
+    }
+    let kbps = (mb_per_sec * 8.0).ceil();
+    if kbps >= f64::from(u32::MAX) {
+        return u32::MAX;
+    }
+    kbps as u32
+}
+
 /// 下载状态文案（⑯轮 · Q-P23；纯函数，唯一真相）。
 ///
 /// 状态值为服务端/引擎给出的原文（`queued`/`running`/`paused`/`done`/`failed`）。
@@ -528,6 +554,22 @@ mod tests {
         // 反例：format 含路径分隔符 → 丢弃 format（防目录穿越），只留 id。
         assert_eq!(download_file_name("m1", Some("../evil")), "m1");
         assert_eq!(download_file_name("m1", Some("a/b")), "m1");
+    }
+
+    /// ⑳轮：下载限速换算（正例双向 + 反例：0/负/非有限 → 不限速）。
+    #[test]
+    fn download_limit_conversion_is_bidirectional() {
+        assert_eq!(download_limit_mb_per_sec(80), 10.0);
+        assert_eq!(download_limit_kbps(10.0), 80);
+        // 反例：0 → 不限速（双向都是 0，禁「限速 0 MB/s」歧义）。
+        assert_eq!(download_limit_mb_per_sec(0), 0.0);
+        assert_eq!(download_limit_kbps(0.0), 0);
+        // 反例：负/非有限 → 0 = 不限速（禁负值进引擎）。
+        assert_eq!(download_limit_kbps(-5.0), 0);
+        assert_eq!(download_limit_kbps(f64::NAN), 0);
+        assert_eq!(download_limit_kbps(f64::INFINITY), 0);
+        // 小数向上取整（实际限速不小于设定值）。
+        assert_eq!(download_limit_kbps(1.5), 12);
     }
 
     /// ⑯轮：下载状态文案（已知五态 + 未知原样透出，禁编造）。

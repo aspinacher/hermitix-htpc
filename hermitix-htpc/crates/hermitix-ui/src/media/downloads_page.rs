@@ -11,7 +11,7 @@
 //! - **限速滑杆 / 失败续传 / 三张统计卡不渲染**（Q-P27 / Q-P28 / 无数据源 → 禁假数字）；
 //! - 进度总量未知 → **不显示百分比**（禁 0 冒充未知）。
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use async_channel::Sender;
@@ -19,6 +19,19 @@ use gtk4::prelude::*;
 use gtk4::{Align, Button, Label, ListBox, Orientation, ProgressBar};
 
 use super::types::{DownloadRowData, MediaEvent, MediaPageContext, MediaRequest};
+
+/// ⑳轮（Q-P33）：限速滑杆**去抖静默时长**（滑杆停止变化多久后才发请求）。
+pub const LIMIT_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// 限速数值文案（纯函数，可单测）：`不限速` / `N MB/s`。
+///
+/// 0 → **「不限速」**（禁显示成「限速 0 MB/s」——歧义）。
+pub fn limit_display_text(mb_per_sec: f64) -> String {
+    if !mb_per_sec.is_finite() || mb_per_sec <= 0.0 {
+        return "不限速".to_string();
+    }
+    format!("{:.0} MB/s", mb_per_sec)
+}
 
 /// 下载队列页（`media.downloads`）。
 #[derive(Clone)]
@@ -37,6 +50,17 @@ pub struct DownloadsPage {
     pub(crate) events_sender: Sender<MediaEvent>,
     /// 共享请求通道（app 注入）。
     pub(crate) on_request: super::types::MediaRequestFn,
+    /// ⑳轮（Q-P33）：限速滑杆（0~20 MB/s；原型 P15 形态；值换算到 kbps 发请求）。
+    pub(crate) limit_scale: gtk4::Scale,
+    /// ⑳轮：限速数值文案（「不限速」/「N MB/s」）。
+    pub(crate) limit_label: Label,
+    /// ⑳轮：**回填抑制标志**（回填滑杆时禁触发去抖请求，禁回环）。
+    pub(crate) suppress_limit_request: Rc<Cell<bool>>,
+    /// ⑳轮：滑杆**最近一次变化时刻**（去抖判据；None=无待发变更）。
+    ///
+    /// GTK 的 `timeout_add_local_once` **不可取消** → 不用「取消上一次定时器」，改用
+    /// **时间戳判据**：值变化只记时刻，由 2s tick 检查「已静默 ≥500ms」再发请求。
+    pub(crate) limit_changed_at: Rc<RefCell<Option<std::time::Instant>>>,
 }
 
 impl DownloadsPage {
@@ -54,6 +78,22 @@ impl DownloadsPage {
         let rows_list = ListBox::new();
         rows_list.set_selection_mode(gtk4::SelectionMode::None);
         page.append(&rows_list);
+        // ⑳轮（Q-P33）：限速卡（原型 P15：滑杆 0~20 MB/s + 数值 + 说明）。
+        let limit_title = Label::new(Some("限速"));
+        limit_title.set_halign(Align::Start);
+        limit_title.add_css_class("hermitix-body");
+        page.append(&limit_title);
+        let limit_scale = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, 0.0, 20.0, 1.0);
+        limit_scale.set_hexpand(true);
+        page.append(&limit_scale);
+        let limit_label = Label::new(Some("不限速"));
+        limit_label.set_halign(Align::Start);
+        limit_label.add_css_class("hermitix-caption");
+        page.append(&limit_label);
+        let limit_note = Label::new(Some("0 = 不限速；对全部下载任务生效，重启后保留"));
+        limit_note.set_halign(Align::Start);
+        limit_note.add_css_class("hermitix-caption");
+        page.append(&limit_note);
 
         let events_sender = context.events_sender.clone();
         let downloads = Self {
@@ -64,10 +104,51 @@ impl DownloadsPage {
             rows: Rc::new(RefCell::new(Vec::new())),
             events_sender,
             on_request: context.on_request.clone(),
+            limit_scale,
+            limit_label,
+            suppress_limit_request: Rc::new(Cell::new(false)),
+            limit_changed_at: Rc::new(RefCell::new(None)),
         };
+        downloads.wire_limit_scale();
         downloads.spawn_event_loop(context.events_receiver.clone());
         downloads.start_queue_ticker();
         downloads
+    }
+
+    /// ⑳轮（Q-P33）：接线限速滑杆——**文案即时更新** + **500ms 去抖**后发请求。
+    ///
+    /// 去抖理由：`connect_value_changed` 在拖动时连续触发（每秒多次）→ 每次都发请求 =
+    /// 每次都写配置 + 改引擎（磁盘写放大 + 状态抖动）→ 只在**停止变化 500ms 后**发一次。
+    /// 回填（app 回包）时用 `suppress_limit_request` 抑制（禁「回填即发请求」的回环）。
+    fn wire_limit_scale(&self) {
+        let for_scale = self.clone();
+        self.limit_scale.connect_value_changed(move |scale| {
+            let mb_per_sec = scale.value();
+            for_scale
+                .limit_label
+                .set_text(&limit_display_text(mb_per_sec));
+            if for_scale.suppress_limit_request.get() {
+                return;
+            }
+            // 去抖：只记**最近变化时刻**（GTK 一次性定时器不可取消 → 改时间戳判据，
+            // 由 2s tick 检查「已静默 ≥500ms」再发请求）。
+            *for_scale.limit_changed_at.borrow_mut() = Some(std::time::Instant::now());
+        });
+    }
+
+    /// ⑳轮（Q-P33）：去抖检查（由队列 tick 驱动）：滑杆**已静默 ≥500ms** → 发一次请求。
+    fn flush_debounced_limit(&self) {
+        let pending = self.limit_changed_at.borrow().map(|at| at.elapsed());
+        let Some(elapsed) = pending else {
+            return;
+        };
+        if elapsed < LIMIT_DEBOUNCE {
+            return;
+        }
+        *self.limit_changed_at.borrow_mut() = None;
+        let mb_per_sec = self.limit_scale.value();
+        let kbps = hermitix_core::router::download_limit_kbps(mb_per_sec);
+        self.request(MediaRequest::SetDownloadLimit { kbps });
     }
 
     /// 队列 tick（⑰轮）：2s 拉一次队列 → 进度/状态实时更新。
@@ -77,6 +158,8 @@ impl DownloadsPage {
     fn start_queue_ticker(&self) {
         let ticker = self.clone();
         gtk4::glib::timeout_add_local(std::time::Duration::from_secs(2), move || {
+            // ⑳轮（Q-P33）：先冲刷去抖中的限速变更（松手即生效），再刷队列。
+            ticker.flush_debounced_limit();
             ticker.request(MediaRequest::LoadDownloads);
             gtk4::glib::ControlFlow::Continue
         });
@@ -107,12 +190,27 @@ impl DownloadsPage {
     /// 渲染事件（页面只渲染，不做业务判断）。
     pub(crate) fn apply_event(&self, event: MediaEvent) {
         match event {
-            MediaEvent::DownloadRows { rows } => self.render_rows(&rows),
+            MediaEvent::DownloadRows { rows, limit_kbps } => {
+                // ⑳轮（Q-P33）：先回填限速（回显**实际生效值**，禁 UI 自持上次设置值）。
+                self.apply_limit_value(limit_kbps);
+                self.render_rows(&rows);
+            }
             MediaEvent::Failed { request, message } => {
                 self.hint.set_text(&format!("{request}失败：{message}"));
             }
             _ => {}
         }
+    }
+
+    /// ⑳轮（Q-P33）：回填限速滑杆 + 文案（**回显实际生效值**）。
+    ///
+    /// 回填用 `suppress_limit_request` **抑制触发**（禁「回填即发请求」的回环）。
+    fn apply_limit_value(&self, limit_kbps: u32) {
+        let mb_per_sec = hermitix_core::router::download_limit_mb_per_sec(limit_kbps);
+        self.suppress_limit_request.set(true);
+        self.limit_scale.set_value(mb_per_sec);
+        self.suppress_limit_request.set(false);
+        self.limit_label.set_text(&limit_display_text(mb_per_sec));
     }
 
     /// 渲染队列（每行：序号 + 状态 + 进度 + 按状态的动作钮）。
@@ -234,6 +332,16 @@ pub fn active_download_count(rows: &[DownloadRowData]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ⑳轮（Q-P33）：限速文案（正例 + 反例：0 → 「不限速」，禁显示「限速 0 MB/s」歧义）。
+    #[test]
+    fn limit_display_text_marks_zero_as_unlimited() {
+        assert_eq!(limit_display_text(10.0), "10 MB/s");
+        assert_eq!(limit_display_text(0.0), "不限速");
+        // 反例：负/非有限 → 不限速（禁负值进引擎）。
+        assert_eq!(limit_display_text(-1.0), "不限速");
+        assert_eq!(limit_display_text(f64::NAN), "不限速");
+    }
 
     /// ⑰轮：队列行文案（正例 + 反例：总量未知 → 无百分比段，禁 0 冒充）。
     #[test]

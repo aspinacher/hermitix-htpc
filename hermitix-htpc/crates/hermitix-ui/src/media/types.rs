@@ -199,7 +199,13 @@ pub enum MediaEvent {
     /// ⑮轮：观看历史行（UI 自持结构）。
     HistoryRows { rows: Vec<HistoryRowData> },
     /// ⑰轮：下载队列行（UI 自持结构；app 层从 net 快照转换）。
-    DownloadRows { rows: Vec<DownloadRowData> },
+    ///
+    /// ⑳轮（Q-P33）：`limit_kbps` = **当前实际生效**的限速（kbps；0=不限速）→ UI 回填滑杆
+    /// （禁 UI 自持「上次设置值」，会与引擎实际值分裂）。
+    DownloadRows {
+        rows: Vec<DownloadRowData>,
+        limit_kbps: u32,
+    },
 }
 
 /// 下载队列行（⑰轮 · UI 自持结构）。
