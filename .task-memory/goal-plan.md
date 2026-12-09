@@ -64,7 +64,8 @@
 | 37 | Q-P21 键位缺口能力补齐（域层 set_volume + mpv fullscreen 命令） | 功能接线 | **能力侧已完成 2026-12-09**（音量/静音/全屏：域层 mpv 命令 + 状态自持 + 纯函数判据 + app 请求族；1143/0）；**Q-P35 键位接入 UI 留下一轮**；余下三组（C 字幕/S 截图/JKL）仍无能力 |
 | 38 | Q-P35 播放器页键位接入（↑↓ 音量 / M 静音 / F 全屏 + 音量/静音态回显 UI） | 功能接线 | **已完成 2026-12-09**（core 键位映射扩四组 + 结构化事件 AudioState + 音量只读标签；app 拆 audio.rs；1144/0；Q-P36 全屏态回显 + Q-P37 音量滑杆新登记） |
 | 39 | Q-P36 客户端全屏态回显（mpv 侧回读 fullscreen property + 事件流） | 架构 + 功能接线 | **能力侧已完成 2026-12-09**（域层 parse_fullscreen + fullscreen_state 回读3次重试 + app 回传 FullscreenState + UI 只读标签；1146/0；真机回读行为待验；Q-P38 事件流新登记） |
-| 40 | Q-P38 mpv property-change 事件流（扩 stdout 分流器 → fullscreen 等 property 变化即推送） | 架构 + 功能接线 | 待做（比轮询回读更准） |
+| 40 | Q-P38 mpv property-change 事件流（扩 stdout 分流器 → fullscreen 等 property 变化即推送） | 架构 + 功能接线 | **能力侧已完成 2026-12-09**（分类器 PropertyChange 形态 + 按名槽 + 读线程分流 + 会话启动订阅 + 事件优先/轮询兜底；1148/0；Q-P39 换链后订阅有效性新登记） |
+| 41 | Q-P27 限速运行时可改（engine 增「改限速」API + 限速值归 core 配置层持久化） | 架构 + 功能接线 | 待做（原型 P15 限速滑杆的能力前提） |
 | 32 | Q-P27 限速运行时可改（engine 增 API + 限速值归 core 配置层持久化） | 架构 + 功能接线 | 待做 |
 | 30 | Q-P21 键位缺口能力补齐（域层 set_volume + mpv fullscreen 命令） | 功能接线 | 待做 |
 | 28 | Q-P21 键位缺口能力补齐（域层 set_volume + mpv fullscreen 命令） | 功能接线 | 待做 |

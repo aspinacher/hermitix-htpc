@@ -3480,3 +3480,38 @@ NaN
   ③ **同名概念要写明归属**（mpv 窗口全屏 ≠ 客户端 kiosk 全屏 → 文案必须写「mpv」）；
   ④ **插入点选在函数体之间**（禁把新 doc 插进邻接函数的 doc 列表中段）；
   ⑤ **`match` 单模式用 `if let`**（clippy single_match）。
+
+## Q-P38 mpv property-change 事件流（2026-12-09 17:40，goal-21b39e1c 第 25 轮）
+
+- **Q-P38 能力侧销项**：mpv `property-change` **事件流**可用（订阅 + 分流 + 按名槽 + **优先于轮询回读**）。
+  - **net 层分类器**：新增 `IpcResponse::PropertyChange{name, data}`（**不改**既有 `Event(String)` 语义）；
+    判据：事件名 = `property-change` **且**带 `name` → 新形态，否则仍是 `Event`。
+  - **按名观察槽**（property.rs）：`PropertyWatchSlots = Arc<Mutex<HashMap<String, Value>>>` +
+    `fill_watch_slot` / `watch_slot_value`；与 request_id 槽**并存、职责不同**。
+  - **读线程分流**：stdout 读到 `PropertyChange` → 写按名槽（与会话**同一 Arc**——⑫轮教训：禁各建一份 → 槽不通）。
+  - **会话启动即订阅**：`observe_property fullscreen 1`（mpv **默认不推** property-change → 必须先订阅）；
+    同步写 stdin，**写失败忽略**（禁因订阅失败阻断播放）。
+  - **事件优先、轮询兜底**：`fullscreen_state()` 先看按名槽 → 无 → 轮询回读兜底（㉔轮已实现，**保留**）。
+  - +2 单测（分类器：正例 property-change + 反例①其它事件仍 Event + 反例②缺 name 仍 Event +
+    反例③**property 回包不误判**为事件；按名槽：未订阅 → None / 同名覆盖为最新值）。
+  - **app / UI 层零改动**（事件流在域层收敛 → `fullscreen_state()` 返回值不变）。
+- **实施期修正三处**：
+  ① **两类槽职责混淆的诱惑**：property **回包**（按 request_id 归位）与 property **事件**（按名归位）
+     → 若把事件塞进 request_id 槽（事件**无** request_id）→ 槽永远不通 → 明确**两套槽并存、各司其职**。
+     **教训**：**归位键不同的两类数据禁共用一套槽**；
+  ② **`spawn` 内无法调 `&mut self` 方法**（返回 `Self` 非 async）→ 构造会话**之前**用 `stdin.as_mut()`
+     **同步写**订阅命令（写失败忽略）；
+  ③ **run_code 纪律（连续多轮反复，本轮 5 次）** → 每次只做**一个** edit 调用；grep 正则禁未转义 `(`。
+- **终态快照**：workspace **1148 passed / 0 failed**（基线 1146 → +2）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs PASS ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **待办有主**：**Q-P38（能力侧销项）** 事件流可用（**真机行为待验**：本机无 mpv → 是否按订阅推送、
+  level 1 语义均未实测）/**Q-P39（新）订阅仅在会话启动后发一次** → `loadfile replace` 换链后订阅是否仍有效
+  待真机验证（若失效需重订阅）/**Q-P31（待用户裁决）同条目重复发起 → 同落盘路径冲突**：A 带任务 id 后缀 /
+  B 拒绝重下 —— **倾向 A**/**Q-P37 音量滑杆未做**/**Q-P21 余下三组** C 字幕（MED-13）/ S 截图（无 mpv 命令通道）/
+  J-K-L（无对应能力）/ Q-P32 两枚 chip 语义分名 / Q-P30 完成行「打开」动作无能力 / Q-P1 真机 /
+  Q-P24 转码取消端点 / Q-P25 域内页入口 IA / Q-P17 P7 四 Tab 端点（转服务端）/ Q-P22 详情页入口 IA /
+  Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装入口 / Q-P7 章节=跳过点跳转 /
+  Q-P8 音轨递增简式+字幕轨留后续 / Q-P11 本地补报队列；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **归位键不同的两类数据禁共用一套槽**；② **订阅是前提**（mpv 默认不推 property-change）；
+  ③ **新数据流先做兜底**（旧轮询保留，禁急删）；④ **`spawn` 内不能调 `&mut self`**（构造前用 stdin 直接写命令）。

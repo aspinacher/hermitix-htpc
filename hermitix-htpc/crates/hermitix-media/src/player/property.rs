@@ -13,6 +13,25 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
+/// ㉕轮（Q-P38）：**按名 property 观察槽**（property-change 事件用；**无 request_id**）。
+///
+/// 与 request_id 槽**并存、职责不同**：
+/// - request_id 槽：服务 `get_property` 的**回包**（按 request_id 归位，⑫轮）；
+/// - 按名槽：服务 `property-change` **事件**（按 property 名归位，本轮）。
+pub type PropertyWatchSlots = Arc<Mutex<HashMap<String, Value>>>;
+
+/// 写入按名观察槽（读线程写；同名覆盖为最新值）。
+pub fn fill_watch_slot(slots: &PropertyWatchSlots, name: &str, data: Value) {
+    let mut guard = slots.lock().unwrap_or_else(|e| e.into_inner());
+    guard.insert(name.to_string(), data);
+}
+
+/// 读取按名观察槽的**最新值**（不消费；事件是状态流，保留最新值更贴语义）。
+pub fn watch_slot_value(slots: &PropertyWatchSlots, name: &str) -> Option<Value> {
+    let guard = slots.lock().unwrap_or_else(|e| e.into_inner());
+    guard.get(name).cloned()
+}
+
 /// property 读取等待槽（一次一槽；回包按 request_id 归位）。
 #[derive(Debug, Clone)]
 pub struct PropertySlot {

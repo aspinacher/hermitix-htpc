@@ -44,6 +44,58 @@ fn volume_after_delta_clamps_to_range() {
     assert_eq!(volume_after_delta(-10, 0), 0);
 }
 
+/// ㉕轮（Q-P38）：property 变化事件分类（正例）+ 不误判（反例）。
+#[test]
+fn parse_ipc_response_classifies_property_change_event() {
+    use super::session::parse_ipc_response;
+    // 正例：property-change 事件 → 新形态（按名 + 值）。
+    match parse_ipc_response(r#"{"event":"property-change","name":"fullscreen","data":true}"#) {
+        IpcResponse::PropertyChange { name, data } => {
+            assert_eq!(name, "fullscreen");
+            assert_eq!(data, serde_json::Value::from(true));
+        }
+        other => panic!("应判为 PropertyChange，实得 {other:?}"),
+    }
+    // 反例①：其它事件仍是 `Event`（**不改**既有语义）。
+    assert_eq!(
+        parse_ipc_response(r#"{"event":"seek"}"#),
+        IpcResponse::Event("seek".to_string())
+    );
+    // 反例②：property-change **缺 name** → 仍判 `Event`（禁误判为 property 变化）。
+    assert_eq!(
+        parse_ipc_response(r#"{"event":"property-change"}"#),
+        IpcResponse::Event("property-change".to_string())
+    );
+    // 反例③：property **回包**（顶层 request_id + data）**不**误判为事件。
+    assert_eq!(
+        parse_ipc_response(r#"{"data":12.5,"request_id":7}"#),
+        IpcResponse::Property {
+            request_id: 7,
+            data: serde_json::Value::from(12.5),
+        }
+    );
+}
+
+/// ㉕轮（Q-P38）：按名观察槽（同名覆盖为最新值；未订阅 → None）。
+#[test]
+fn watch_slot_keeps_latest_value_by_name() {
+    use super::property::{fill_watch_slot, watch_slot_value, PropertyWatchSlots};
+    let slots: PropertyWatchSlots = Arc::new(Mutex::new(std::collections::HashMap::new()));
+    // 未订阅 → None（**未知**，禁猜）。
+    assert_eq!(watch_slot_value(&slots, "fullscreen"), None);
+    fill_watch_slot(&slots, "fullscreen", serde_json::Value::from(false));
+    assert_eq!(
+        watch_slot_value(&slots, "fullscreen"),
+        Some(serde_json::Value::from(false))
+    );
+    // 同名覆盖 → 最新值。
+    fill_watch_slot(&slots, "fullscreen", serde_json::Value::from(true));
+    assert_eq!(
+        watch_slot_value(&slots, "fullscreen"),
+        Some(serde_json::Value::from(true))
+    );
+}
+
 fn sample_play() -> PlayResponse {
     PlayResponse {
         url: "https://s3.example.com/bucket/key?X-Amz-Signature=SECRET".into(),

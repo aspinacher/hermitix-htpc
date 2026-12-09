@@ -143,6 +143,11 @@ pub struct MpvSession {
     property_slots: PropertySlots,
     /// ⑫轮：会话内 request_id 计数器（单调递增；并发读时区分回包）。
     next_request_id: i64,
+    /// ㉕轮（Q-P38）：**按名 property 观察槽**（property-change 事件 → 最新值）。
+    ///
+    /// 与 `property_slots`（request_id 回包槽）**并存、职责不同**；读线程写、会话读
+    /// （**同一 Arc**——⑫轮教训：禁各建一份 → 槽不通）。
+    watch_slots: PropertyWatchSlots,
 }
 
 const STDERR_TAIL_MAX: usize = 8;
@@ -198,11 +203,16 @@ impl MpvSession {
         let position = Arc::new(Mutex::new(None));
         // ⑫轮（Q-P16）：property 槽**读线程与会话共享同一 Arc**（禁各建一份 → 槽不通）。
         let property_slots: PropertySlots = Arc::new(Mutex::new(std::collections::HashMap::new()));
+        // ㉕轮（Q-P38）：按名观察槽（property-change 事件 → 最新值；与 request_id 槽**同一生命周期**）。
+        let watch_slots: PropertyWatchSlots =
+            Arc::new(Mutex::new(std::collections::HashMap::new()));
         if let Some(out) = child.stdout.take() {
             let slot = Arc::clone(&position);
             // ⑫轮（Q-P16）：property 回包按 request_id 归位（读线程写槽；
             // 与会话持**同一 Arc**——禁各建一份导致槽不通）。
             let property_slots = Arc::clone(&property_slots);
+            // ㉕轮（Q-P38）：读线程把 property 变化事件写入**按名槽**（与会话同一 Arc）。
+            let watch_slots = Arc::clone(&watch_slots);
             readers.push(tokio::spawn(async move {
                 let mut lines = BufReader::new(out).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
@@ -211,6 +221,10 @@ impl MpvSession {
                     match parse_ipc_response(&line) {
                         IpcResponse::Property { request_id, data } => {
                             fill_slot(&property_slots, request_id, data);
+                        }
+                        // ㉕轮（Q-P38）：property 变化事件 → 按名槽（无 request_id，按名归位）。
+                        IpcResponse::PropertyChange { name, data } => {
+                            fill_watch_slot(&watch_slots, &name, data);
                         }
                         IpcResponse::NotJson => {
                             if let Some(v) = parse_av(&line) {
@@ -240,7 +254,17 @@ impl MpvSession {
             }));
         }
         // stdin 在装配结构体前取出（Child 移入结构体后不可再借）。
-        let stdin = child.stdin.take();
+        let mut stdin = child.stdin.take();
+        // ㉕轮（Q-P38）：**订阅 property 变化事件**（mpv 默认不推 → 必须先订阅）。
+        // 同步写一行命令（mpv stdin 协议：单行 JSON + 换行）；**写失败忽略**（禁因订阅失败
+        // 阻断播放）——全屏态仍有轮询回读兜底（㉔轮）。
+        if let Some(stream) = stdin.as_mut() {
+            let command = mpv_command_json("observe_property", &["fullscreen", "1"]);
+            let _ = stream
+                .write_all((command.to_string() + "\n").as_bytes())
+                .await;
+            let _ = stream.flush().await;
+        }
         Ok(MpvSession {
             child,
             stdin,
@@ -256,9 +280,15 @@ impl MpvSession {
             volume: 100,
             muted: false,
             property_slots,
+            // ㉕轮（Q-P38）：按名观察槽（读线程写、会话读；**同一 Arc**）。
+            watch_slots,
             next_request_id: 0,
         })
     }
+
+    // ㉕轮（Q-P38）：**订阅 property 变化事件**（mpv 默认不推 → 必须先订阅）。
+    // 订阅失败**不影响会话**（禁因订阅失败阻断播放）；全屏态仍有轮询回读兜底。
+    // 订阅 `fullscreen`（level 1 = 变化即推）。
 
     /// 最近一次解析到的 (位置秒, 总时长秒)；mpv 未打印进度行 → None。
     pub fn position(&self) -> Option<(f64, f64)> {
@@ -327,6 +357,13 @@ impl MpvSession {
         const READ_ATTEMPTS: usize = 3;
         /// 重试间隔（毫秒）——给窗口管理层响应留时间。
         const RETRY_INTERVAL_MS: u64 = 100;
+        // ㉕轮（Q-P38）：**事件优先**——按名槽有值 → 直接用（事件流无延迟、无重试）；
+        // 无 → **轮询回读兜底**（保留，禁急删；覆盖「未订阅成功/旧版 mpv」）。
+        if let Some(data) = watch_slot_value(&self.watch_slots, "fullscreen") {
+            if let Some(value) = parse_fullscreen(&data) {
+                return Some(value);
+            }
+        }
         let mut last = None;
         for attempt in 0..READ_ATTEMPTS {
             if attempt > 0 {
@@ -339,6 +376,19 @@ impl MpvSession {
             }
         }
         last
+    }
+
+    /// ㉕轮（Q-P38）：**订阅 property 变化事件**（mpv `observe_property <name> <level>`）。
+    ///
+    /// mpv **默认不推** property-change → 必须**先订阅**才会推；`level` 1 = 变化即推。
+    /// 订阅失败不影响会话（**禁**因订阅失败阻断播放）。
+    pub async fn observe_property(&mut self, name: &str, level: u32) -> Result<(), String> {
+        self.send_command(&mpv_command_json(
+            "observe_property",
+            &[name, &level.to_string()],
+        ))
+        .await
+        .map_err(|error| error.to_string())
     }
 
     /// 进程是否仍在跑（已退出 → false；读任务收尾后 position 为最终位）。
@@ -659,6 +709,14 @@ pub enum IpcResponse {
     Error(String),
     /// 事件行（{"event":"<名>"}，如 seek/file-loaded/end-file）。
     Event(String),
+    /// ㉕轮（Q-P38）：**property 变化事件**（`{"event":"property-change","name":<名>,"data":<值>}`）。
+    ///
+    /// 需**先 `observe_property` 订阅**（mpv 默认不推）；**无 request_id** → 按名归位
+    /// （与 property **回包**形态不同：回包有**顶层** `request_id`+`data`）。
+    PropertyChange {
+        name: String,
+        data: serde_json::Value,
+    },
     /// **property 回包**（{"data":<值>,"request_id":N}）——⑫轮新增（Q-P16）。
     /// 回包按 `request_id` 归位到对应等待方（禁按到达顺序猜）。
     Property {
@@ -679,6 +737,18 @@ pub fn parse_ipc_response(line: &str) -> IpcResponse {
         Err(_) => return IpcResponse::NotJson,
     };
     if let Some(ev) = v.get("event").and_then(|e| e.as_str()) {
+        // ㉕轮（Q-P38）：property 变化事件**细分**（事件名 = property-change 且带 name）；
+        // 其它事件仍是 `Event(name)`（**不改**既有语义）。
+        if ev == "property-change" {
+            if let (Some(name), Some(data)) =
+                (v.get("name").and_then(|n| n.as_str()), v.get("data"))
+            {
+                return IpcResponse::PropertyChange {
+                    name: name.to_string(),
+                    data: data.clone(),
+                };
+            }
+        }
         return IpcResponse::Event(ev.to_string());
     }
     // ⑫轮：property 回包（带 request_id **且有 data 键**）——须在 error 分支**之前**判
