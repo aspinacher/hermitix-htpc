@@ -107,6 +107,8 @@ final class MediaEndpoints {
         router.delete("/api/transcode/profiles/{id}", guard, e -> deleteProfile(e, c));
         router.post("/api/transcode", guard, e -> submitTranscode(e, c));
         router.get("/api/transcode/{taskId}", guard, e -> transcodeStatus(e, c));
+        // Q-P24: cancel a transcode task (owner or admin only).
+        router.delete("/api/transcode/{taskId}", guard, e -> cancelTranscode(e, c));
         // 元数据/续播/反馈
         router.get("/api/metadata/search", guard, e -> searchMetadata(e, c));
         router.post("/api/playback/record", guard, e -> recordPlayback(e, c));
@@ -732,6 +734,38 @@ final class MediaEndpoints {
         out.put("progress", task.getProgress());
         out.put("output_key", task.getOutputKey());
         out.put("error_msg", task.getErrorMsg());
+        MediaReply.json(e.response(), out);
+    }
+
+    /**
+     * Q-P24: cancel a transcode task (idempotent: terminal tasks answer 200 with the current status).
+     *
+     * <ul>
+     *   <li>unknown task -> 404; neither owner nor admin -> 403 (cancelling consumes resources,
+     *       same policy as deleting an item);</li>
+     *   <li>cancelled -> status=cancelled; already terminal -> current status (idempotent);</li>
+     *   <li>the server also kills the ffmpeg process and removes the work directory.</li>
+     * </ul>
+     */
+    private static void cancelTranscode(HttpExchange e, Ctx c) {
+        String taskId = e.request().pathVar("taskId");
+        TranscodeTask task = c.data().mapper(TranscodeMapper.class).findById(taskId);
+        if (task == null) {
+            MediaReply.notFound(e.response(), "任务不存在");
+            return;
+        }
+        var principal = AuthFlow.principalOf(e, c.auth());
+        boolean allowed = principal != null
+                && (task.getUserId() == null || task.getUserId().equals(principal.userId()) || principal.hasRole("admin"));
+        if (!allowed) {
+            MediaReply.error(e.response(), 403, "forbidden", "仅任务归属者或管理员可取消转码");
+            return;
+        }
+        c.transcode().cancel(taskId);
+        TranscodeTask after = c.data().mapper(TranscodeMapper.class).findById(taskId);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("task_id", taskId);
+        out.put("status", after == null ? TranscodeTask.CANCELLED : after.getStatus());
         MediaReply.json(e.response(), out);
     }
 

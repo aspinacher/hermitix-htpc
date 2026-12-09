@@ -40,6 +40,8 @@ public final class MediaTranscodeService implements AutoCloseable {
     private final Path workdir;
     private volatile Thread autoScanThread;
     private volatile boolean autoStopped;
+    /** Q-P24: running ffmpeg processes by task id (cancelled tasks are killed so they stop producing output). */
+    private final java.util.concurrent.ConcurrentHashMap<String, Process> running = new java.util.concurrent.ConcurrentHashMap<>();
     public MediaTranscodeService(DataAccess data, MediaPluginConfig cfg, MediaStorage storage,
             TranscodeProfileService profiles) {
         this.data = data;
@@ -132,6 +134,49 @@ public final class MediaTranscodeService implements AutoCloseable {
         return n;
     }
 
+    /**
+     * Q-P24: cancel a transcode task by id (explicit user cancel).
+     *
+     * <ul>
+     *   <li>Only pending/running tasks move to cancelled (atomic SQL); terminal tasks return false
+     *       and the endpoint answers idempotently with the current status;</li>
+     *   <li>The ffmpeg process is killed, otherwise it would keep producing and overwrite the state with done;</li>
+     *   <li>The task work directory is removed so no half-finished output stays behind.</li>
+     * </ul>
+     *
+     * @return true when this call cancelled the task; false when it was already terminal
+     */
+    public boolean cancel(String taskId) {
+        TranscodeMapper mapper = data.mapper(TranscodeMapper.class);
+        int affected = mapper.cancelById(taskId);
+        if (affected <= 0) {
+            return false;
+        }
+        Process process = running.remove(taskId);
+        if (process != null) {
+            process.destroyForcibly();
+            LOG.info("转码任务已取消 task={}", taskId);
+        }
+        try {
+            deleteRecursively(workdir.resolve(taskId));
+        } catch (Exception cleanupFailure) {
+            LOG.warn("转码取消后工作目录清理失败 task={} err={}", taskId, cleanupFailure.toString());
+        }
+        return true;
+    }
+
+    /** Q-P24: recursive delete (cleans half-finished output; failures are logged only). */
+    private static void deleteRecursively(Path dir) throws java.io.IOException {
+        if (!Files.exists(dir)) {
+            return;
+        }
+        try (var stream = Files.walk(dir)) {
+            for (Path path : stream.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
+            }
+        }
+    }
+
     /** 持久化任务并投递执行（由端点在 201 后调用）。 */
     public TranscodeTask submit(String userId, String itemId, String profileIdOrName) {
         TranscodeProfile profile = profiles.resolve(profileIdOrName);
@@ -167,6 +212,8 @@ public final class MediaTranscodeService implements AutoCloseable {
             List<String> cmd = buildFfmpegCommand(storage.presignGetInternal(item.getObjectKey(), cfg.s3PresignTtl()), profile, outDir);
             LOG.info("转码开始 task={} profile={} cmd={}", taskId, profile.getName(), String.join(" ", cmd));
             Process process = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            // Q-P24: register the process handle so cancellation can kill it.
+            running.put(taskId, process);
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
@@ -192,10 +239,18 @@ String outputPrefix = "transcode/" + task.getItemId() + "/" + profile.getName() 
             mapper.updateResult(task);
             LOG.info("转码完成 task={} output={}", taskId, task.getOutputKey());
         } catch (Exception failure) {
+            // Q-P24: a cancelled task keeps its cancelled status (killing ffmpeg raises an exception here).
+            TranscodeTask current = mapper.findById(taskId);
+            if (current != null && TranscodeTask.CANCELLED.equals(current.getStatus())) {
+                LOG.info("转码任务已取消（不覆盖状态）task={}", taskId);
+                return;
+            }
             task.setStatus(TranscodeTask.FAILED);
             task.setErrorMsg(String.valueOf(failure.getMessage()).substring(0, Math.min(500, String.valueOf(failure.getMessage()).length())));
             mapper.updateResult(task);
             LOG.warn("转码失败 task={} err={}", taskId, failure.toString());
+        } finally {
+            running.remove(taskId);
         }
     }
 

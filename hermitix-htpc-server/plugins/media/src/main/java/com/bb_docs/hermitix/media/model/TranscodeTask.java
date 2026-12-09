@@ -8,6 +8,8 @@ public class TranscodeTask {
     public static final String RUNNING = "running";
     public static final String DONE = "done";
     public static final String FAILED = "failed";
+    /** Q-P24: cancelled by explicit user request (distinct from failed=deleted cascade). */
+    public static final String CANCELLED = "cancelled";
 
     private String id;
     private String userId;

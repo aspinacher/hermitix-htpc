@@ -123,6 +123,8 @@ pub enum MediaRequest {
     LoadTranscodeProfiles,
     /// ⑮轮：提交转码任务（body=item_id+profile，契约盘点 MEDIA-38 订正口径）。
     SubmitTranscode { item_id: String, profile_id: String },
+    /// ⑯轮（Q-P24）：**取消转码任务**（服务端 DELETE /api/transcode/{taskId}）。
+    CancelTranscode { task_id: String },
     /// ⑮轮：加载观看历史（`media.history` 页；全量记录，limit 默认 50，禁 page/size）。
     LoadHistory,
     /// ⑰轮：加载下载队列（`media.downloads` 页；**全域唯一** engine 的快照）。
@@ -422,6 +424,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::LoadTranscodeTasks => "加载转码任务".to_string(),
         MediaRequest::LoadTranscodeProfiles => "加载转码档位".to_string(),
         MediaRequest::SubmitTranscode { .. } => "提交转码".to_string(),
+        MediaRequest::CancelTranscode { .. } => "取消转码".to_string(),
         MediaRequest::LoadHistory => "加载观看历史".to_string(),
         MediaRequest::LoadDownloads => "加载下载队列".to_string(),
         MediaRequest::PauseDownload { .. } => "暂停下载".to_string(),

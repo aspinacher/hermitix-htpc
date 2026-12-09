@@ -293,7 +293,35 @@ pub async fn local_all_tasks(pool: &sqlx::SqlitePool) -> Result<Vec<TranscodeTas
         .map_err(|e| MediaError::Internal(format!("读转码缓存失败: {e}")))
 }
 
-/// 取消本地任务态（MED-21 用户取消；服务端无 cancel 端点，本地置 canceled 停轮询）。
+/// ⑯轮（Q-P24）：**取消转码任务**（服务端 DELETE /api/transcode/{taskId} → 本地置 canceled 停轮询）。
+///
+/// 服务端取消成功（200 + status）后同步本地状态；服务端取消失败 → **本地不动**
+/// （禁本地假取消：服务端仍在跑，轮询会继续）。
+pub async fn cancel_remote(
+    client: &MediaClient,
+    pool: &sqlx::SqlitePool,
+    task_id: &str,
+) -> Result<String, MediaError> {
+    let ack: TranscodeCancelAck = client
+        .delete_req(&format!("/api/transcode/{task_id}"), Queue::Interactive)
+        .await?
+        .ok_or_else(|| MediaError::Internal("取消转码任务回包为空".into()))?;
+    if ack.status == STATUS_CANCELED {
+        transcode::transition(pool, task_id, STATUS_CANCELED, false)
+            .await
+            .map_err(|e| MediaError::Internal(format!("取消转码任务失败: {e}")))?;
+    }
+    Ok(ack.status)
+}
+
+/// ⑯轮（Q-P24）：服务端取消回包（snake_case 平铺）。
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct TranscodeCancelAck {
+    pub task_id: String,
+    pub status: String,
+}
+
+/// 取消本地任务态（MED-21 用户取消；⑯轮起服务端已有 cancel 端点，此函数仅改本地态）。
 pub async fn mark_canceled(pool: &sqlx::SqlitePool, task_id: &str) -> Result<bool, MediaError> {
     let n = transcode::transition(pool, task_id, STATUS_CANCELED, false)
         .await

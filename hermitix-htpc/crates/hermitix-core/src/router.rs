@@ -387,6 +387,17 @@ pub fn screenshot_file_name(media_id: &str, timestamp: &str) -> String {
     format!("screenshot-{safe}-{stamp}.png")
 }
 
+/// ⑯轮（Q-P24）：转码任务**是否可取消**（纯函数，唯一真相）。
+///
+/// 终态（done/failed/canceled/cancelled）→ **不可取消**（禁对已结束任务发取消）；
+/// 其余（pending/queued/running/未知）→ 可取消（未知态**允许尝试**，由服务端裁决）。
+pub fn transcode_task_cancellable(status: &str) -> bool {
+    !matches!(
+        status.trim().to_ascii_lowercase().as_str(),
+        "done" | "failed" | "canceled" | "cancelled"
+    )
+}
+
 /// ⑯轮（Q-P43）：OSD 顶部栏**自动隐藏延时**（卷F4:36「3s 自动隐藏」）。
 pub const OSD_TOPBAR_HIDE_DELAY: std::time::Duration = std::time::Duration::from_secs(3);
 
@@ -748,6 +759,19 @@ mod tests {
             screenshot_file_name("m1", "12/34"),
             "screenshot-m1-12_34.png"
         );
+    }
+
+    /// ⑯轮（Q-P24）：转码任务可取消性（正例：非终态可取消；反例：终态禁取消）。
+    #[test]
+    fn transcode_task_cancellable_rejects_terminal_states() {
+        assert!(transcode_task_cancellable("running"));
+        assert!(transcode_task_cancellable("pending"));
+        assert!(transcode_task_cancellable("queued"));
+        assert!(transcode_task_cancellable(""));
+        assert!(!transcode_task_cancellable("done"));
+        assert!(!transcode_task_cancellable("failed"));
+        assert!(!transcode_task_cancellable("canceled"));
+        assert!(!transcode_task_cancellable("cancelled"));
     }
 
     /// ⑯轮（Q-P43）：OSD 顶部栏可见性（正例 + 反例：3s 无输入 → 隐藏；暂停/缓冲/错误 → 恒可见）。

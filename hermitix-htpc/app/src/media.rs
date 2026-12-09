@@ -319,6 +319,10 @@ async fn handle_request(
             item_id,
             profile_id,
         } => playback::submit_transcode(shared, &client, &label, &item_id, &profile_id).await,
+        // ⑯轮（Q-P24）：取消转码任务（服务端取消 → 本地同步置 canceled）。
+        MediaRequest::CancelTranscode { task_id } => {
+            playback::cancel_transcode(shared, &client, &label, &task_id).await
+        }
         MediaRequest::LoadHistory => playback::load_history(&client).await,
         MediaRequest::LoadDownloads => downloads::load_downloads().await,
         MediaRequest::PauseDownload { id } => {

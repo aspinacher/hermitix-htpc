@@ -3843,3 +3843,44 @@ NaN
   （禁 UI 解析错误文本反推）；③ **启动期事实启动探测一次**（禁每次播放都探 FS）；
   ④ **外部核验按源分级**（官方小文件 > 镜像 manpage > 长手册页）；⑤ **命令名未经权威原文核实 → 不落代码**
   （能力面存在 ≠ 命令可用；禁猜 = 禁假能力）。
+
+## ㉞轮 · Q-P24 转码取消（服务端端点 + 客户端接入，全链路可验）（2026-12-09 23:30）
+
+- **Q-P24 销项（服务端 + 客户端全链路）**：转码任务**取消**（此前服务端无 cancel 端点 → 客户端只能本地置态
+  「停轮询」，服务端仍继续跑 ffmpeg）。
+  - **服务端**（`hermitix-htpc-server/plugins/media`，Java/Maven）：`TranscodeTask.CANCELLED`；
+    `TranscodeMapper.cancelById(id)` + XML SQL（**仅** pending/running 可取消，已终态返回 0 → 幂等）；
+    `MediaTranscodeService.cancel(taskId)`：原子置 cancelled → **强杀 ffmpeg 进程**（新增
+    `ConcurrentHashMap<String,Process> running` 句柄表）→ **删工作目录**；`run()` catch **不覆盖**已取消状态；
+    `MediaEndpoints` 新增 `DELETE /api/transcode/{taskId}`：404 不存在 / **403 非归属者且非管理员**（取消消耗
+    资源，口径同删除条目）/ 取消生效 cancelled / 已是终态 **200 + 当前状态**（幂等）。
+  - **Rust**：`transcode::cancel_remote`（服务端确认 cancelled 才**同步本地态**；失败 → **本地不动**，禁本地假取消）。
+  - **app**：`MediaRequest::CancelTranscode{task_id}` → `cancel_transcode` 桥接。
+  - **UI**：转码任务行「取消」按钮（**仅非终态可点**）；可取消判据落 **core** `transcode_task_cancellable` +1 单测。
+  - **服务端契约测试** `TranscodeCancelTest`（**3 tests**，H2 + 真实 XML）：pending/running→cancelled；
+    done/failed/cancelled **不受影响**（幂等）；不存在 → 0 行。
+- **实施期修正四处**：
+  ① **外部核验通道全面受阻（止损换路径）**：`modsearch` 全引擎失败（firecrawl 配额 20h、keenable/yocom ECONNRESET）、
+     `read_page` 对 raw.githubusercontent 限流（len=107）、`web_fetch` 对 raw.githubusercontent/manpages 失败 → **Q-P49 达
+     止损边界** → **不落代码**（禁猜命令名），登记保持待核实；**转做不依赖外部核验的实质项**（Q-P24）。
+     **教训**：外部核验受阻时**及时止损转做可验证项**，禁在同一条路上反复试；
+  ② **本机无 Maven → 找到仓库内已有的 Maven 安装包**：`hermitix-htpc-server/.tmp/apache-maven-3.9.11-bin.zip`
+     → 解压到工作区 `.tmp/maven/` 即得 mvn 3.9.11（Java 25 匹配）→ **本机即可构建验证服务端**（无需上传
+     292MB 到 dev01）。**教训**：**先找仓库内既有工具资产**（规则 2 资产检索前置），比现装/现传快得多；
+  ③ **Java 源文件编码未固定 → 中文注释被 GBK 解码破坏（真实编译失败）**：新测试文件用 UTF-8 写入，pom 的
+     `maven-compiler-plugin` **未配 encoding** → javac 用平台默认（Windows GBK）→ 中文字符串字面量被破坏 →
+     「`@Test` 非法表达式」→ 改为**纯英文**测试文件（断言消息 + 注释）+ **我新增的中文注释全转英文**（既有文件不动）
+     → **BUILD SUCCESS**。**教训**：**构建未固定 encoding 时，新文件用 ASCII**（禁依赖平台默认字符集）；
+  ④ **run_code 纪律（连续多轮反复，本轮 3 次 `old_string>` 笔误 + 1 次 `<$text>` 标签笔误）** → 每次只做**一个** edit 调用。
+- **终态快照**：服务端 **BUILD SUCCESS**（media **35 tests 全绿**（+3）/ server-api 23 全绿）；Rust workspace
+  **1168 passed / 0 failed**（基线 1165 → +1）✅ / fmt ✅ / clippy ✅ / conflicts **11/11 PASS** ✅ /
+  check_docs **PASS 377 篇 0 违规** ✅ / check_t3_coverage PASS ✅ / rs>800 无新增超限 ✅。
+- **待办有主**：**Q-P24（已销项）** 转码取消全链路（**真机行为待验**：本机无 mpv / 未部署服务端实例）/
+  **Q-P31/Q-P30/Q-P42/Q-P21-JKL/Q-P46（待你裁决，评分队列见阶段总结 §⑤）**/**Q-P49** mpv 画质运行时命令名
+  （能力面已证存在；外部核验恢复后再核）/**Q-P48** mpv「一键安装」入口（架构新增）/**Q-P17 P7 四 Tab 端点**
+  → 服务端**在本仓库** → 可端到端实现并构建验证（同 Q-P24 路径）/Q-P1 真机 / Q-P7 章节=跳过点跳转 /
+  Q-P25 域内页入口 IA / Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装入口；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **服务端缺口在本仓库** → 可端到端实现并**真构建验证**；② **优先找仓库内既有工具资产**（Maven zip 已在仓）；
+  ③ **构建未固定 encoding → 新文件纯 ASCII**；④ **取消类操作三件套**（原子状态变更 + 停外部进程 +
+  清半成品产物）+ **catch 不覆盖**终态 + **幂等**；⑤ **外部核验受阻 → 止损转做可验证项**。

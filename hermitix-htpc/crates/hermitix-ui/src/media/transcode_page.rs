@@ -161,7 +161,7 @@ impl TranscodePage {
         }
     }
 
-    /// 渲染任务列表（**无取消按钮**：服务端无 cancel 端点）。
+    /// 渲染任务列表（⑯轮 · Q-P24：**非终态**行带「取消」按钮——服务端已有 cancel 端点）。
     fn render_tasks(&self, tasks: &[TranscodeTaskData]) {
         *self.tasks.borrow_mut() = tasks.to_vec();
         while let Some(child) = self.tasks_list.first_child() {
@@ -182,6 +182,21 @@ impl TranscodePage {
             }
             cell.append(&text);
             cell.append(&bar);
+            // ⑯轮（Q-P24）：取消按钮（**仅非终态**可点；终态禁发取消请求）。
+            let cancel = Button::with_label("取消");
+            cancel.add_css_class("hermitix-btn-ghost");
+            let cancellable = hermitix_core::router::transcode_task_cancellable(&task.status);
+            cancel.set_sensitive(cancellable);
+            if cancellable {
+                let for_cancel = self.clone();
+                let task_id = task.task_id.clone();
+                cancel.connect_clicked(move |_| {
+                    for_cancel.request(MediaRequest::CancelTranscode {
+                        task_id: task_id.clone(),
+                    });
+                });
+            }
+            cell.append(&cancel);
             let list_row = gtk4::ListBoxRow::new();
             list_row.set_selectable(false);
             list_row.set_child(Some(&cell));

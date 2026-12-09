@@ -35,4 +35,7 @@ public interface TranscodeMapper {
 
     /** SE-9 打磨：删媒体级联取消 pending/running 任务（标记 failed=deleted） */
     int cancelByItem(@Param("itemId") String itemId);
+
+    /** Q-P24: cancel by task id (only while pending/running; terminal states return 0 -> endpoint is idempotent). */
+    int cancelById(@Param("id") String id);
 }

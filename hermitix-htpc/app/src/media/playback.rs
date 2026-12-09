@@ -704,6 +704,27 @@ pub(super) async fn submit_transcode(
     }
 }
 
+/// 取消转码任务（⑯轮 · Q-P24）：服务端 DELETE /api/transcode/{taskId} → 本地同步置 canceled。
+///
+/// 服务端取消失败 → **本地不动**（禁本地假取消：服务端仍在跑，轮询会继续）。
+pub(super) async fn cancel_transcode(
+    shared: &BridgeShared,
+    client: &MediaClient,
+    label: &str,
+    task_id: &str,
+) -> Vec<MediaEvent> {
+    let Ok(pool) = ensure_pool(shared).await else {
+        return vec![failed(label, "media.db 初始化失败")];
+    };
+    match hermitix_media::transcode::cancel_remote(client, &pool, task_id).await {
+        Ok(status) => vec![MediaEvent::PlaybackControl {
+            label: "取消转码".to_string(),
+            message: format!("{task_id} -> {status}"),
+        }],
+        Err(error) => vec![failed(label, &error.user_message())],
+    }
+}
+
 /// 加载观看历史（⑮轮 · `media.history` 页）：全量记录（limit 默认 50，禁 page/size）。
 pub(super) async fn load_history(client: &MediaClient) -> Vec<MediaEvent> {
     match hermitix_media::history::fetch_history(client, None).await {
