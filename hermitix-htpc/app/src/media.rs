@@ -127,6 +127,8 @@ pub fn context(
     // 地址取**登录快照**（禁取 `progress_server_url`——停止播放即清空 → 停止后仍需补报）；
     // 失败**静默**（不打断启动，禁弹框）。
     replay::spawn_startup_replay(Arc::clone(&shared), login_bridge.server_url_snapshot());
+    // ㉝轮（Q-P14 前半段）：**启动探测 mpv 可用性** → 广播结构化事件（缺失则播放器页常显提示）。
+    availability::spawn_availability_probe(events_sender.clone());
     MediaPageContext {
         server_url: login_bridge.server_url_snapshot(),
         on_request: executor(Arc::clone(&shared), store, events_sender.clone()),
@@ -386,6 +388,7 @@ async fn handle_request(
 // 播放会话与控制（起播/停止/倍速/音轨/跳过片头/看门狗/auto_skip 轮询）拆至 media/playback.rs。
 // 拆分原因：rule-22 单文件 ≤800 行（母册追加③步后 823 行越线）。
 mod audio;
+mod availability;
 mod downloads;
 mod playback;
 mod replay;

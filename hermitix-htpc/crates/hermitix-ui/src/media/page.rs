@@ -366,7 +366,8 @@ impl MediaPage {
                     }
                 }
             }
-            MediaEvent::PlaybackTitle { .. }
+            MediaEvent::PlayerAvailability { .. }
+            | MediaEvent::PlaybackTitle { .. }
             | MediaEvent::SubtitleState { .. }
             | MediaEvent::FullscreenState { .. }
             | MediaEvent::AudioState { .. }

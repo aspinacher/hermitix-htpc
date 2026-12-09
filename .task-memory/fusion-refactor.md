@@ -3798,3 +3798,48 @@ NaN
   ③ **property 读取并入既有降频窗口**（同批次同窗口 → 零额外往返频率）；
   ④ **edit 报错后先 grep/read 核实实际状态**（重做 = 重复插入）；
   ⑤ **跨文档相对引用按所在目录算层级**（check_docs R-ref 是有效拦门）。
+
+## ㉝轮 · mpv 缺失常显提示 + Q-P44 画质命令面核查（2026-12-09 22:00）
+
+- **Q-P14 前半段销项（mpv 缺失**常显**提示）**：原先 mpv 缺失只在**播放失败瞬间**经 `hint`（一次性反馈）
+  呈现 → 用户不点播放**看不到** → 改**播放器页常显**。
+  - **core**：`mpv_missing_notice_text()`（未检测到 mpv · 播放不可用 · **三条处置途径**：安装 mpv /
+    设 `HERMITIX_MPV` / 加入 PATH）+ `mpv_missing_notice_visible(mpv_available)`（有 mpv → **不显示**，
+    禁「已就绪」噪声）+2 单测。
+  - **域层**：**零改动**（`player::discover::resolve_mpv_path()` 已具备 → 零新机制）。
+  - **app** 新文件 `app/src/media/availability.rs`：**启动探测一次**（mpv 路径是启动期环境事实；装完需重启
+    app 才可见 → 禁每次播放都探 FS）→ 广播 `MediaEvent::PlayerAvailability{mpv_available}`。
+  - **ui**：播放器页**常显** `availability_label`（初值**隐藏**——探测未到不臆断缺失）；按 core 判据显隐；
+    其余页加忽略臂。
+- **Q-P44 画质命令面核查（结论：能力面**存在**，命令名未获权威原文 → **不落**）**：
+  - mpv 官方键绑定章原文：「(The following keys are valid only when using a video output that supports the
+    corresponding adjustment.) **1 and 2** Adjust contrast. **3 and 4** Adjust brightness. **5 and 6** Adjust
+    gamma. **7 and 8** Adjust saturation.」→ **运行时画质调整能力存在** ✅；**关键约束**：仅当**视频输出
+    支持该调整**时有效。
+  - Debian mpv manpage：「--brightness=<-100-100>（默认 0）」「--contrast=<-100-100>」「--saturation=<-100-100>」
+    → **三参数范围与默认值** ✅。
+  - **精确运行时命令名**经 8 次外部核验（mpv 手册 properties 章 / 官方仓库 rst 分段 / GitHub 代码搜索需登录 /
+    Debian manpage 分段 / firecrawl 超时回退）**均未取到权威原文** → **禁猜命令名**（猜错 = 运行时无效且
+    本机无 mpv 无法验 = 假能力）→ **不落**，登记 **Q-P49**（待权威核实；核实后可落三滑杆 + 分档记忆）。
+- **实施期修正三处**：
+  ① **误判 edit 失败 → 重复插入（第二次复现）**：`mod availability;` 重做 → **重复声明** → 编译报错
+     `the name availability is defined multiple times` → grep 确认后删一行。**教训**（㉜轮已沉淀，本轮
+     **再次复现**）：**edit 报错后先 grep/read 核实实际状态**，禁盲目重做；
+  ② **外部核验的权威源选择（mpv 长文档）**：`read_page` 长页只返回前 20000 字符（目录区）；`web_fetch`
+     对 raw.githubusercontent.com **失败**、对 mpv.io 成功但**截断 100000 字符**；GitHub 代码搜索**需登录**；
+     firecrawl **超时回退**到摘要模型 → 8 次尝试后**换源**（官方 input.rst 键绑定章 + Debian manpage）才取到原文。
+     **教训**：长文档核验要**按可用源分级**，别在同一长页反复分段；
+  ③ **run_code 纪律（连续多轮反复，本轮 3 次 `old_string>` 笔误 + 重复插入）** → 每次只做**一个** edit 调用；
+     报错后先核实再动。
+- **终态快照**：workspace **1167 passed / 0 failed**（基线 1165 → +2）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs **PASS 375 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **待办有主**：**Q-P14（前半段销项）** mpv 缺失常显提示落地（**「一键安装」未做** = 进程外动作 + 需桌面/包管理器
+  集成 = 架构新增 → **Q-P48 待裁决**）/**Q-P49（新·待核实）** mpv 画质运行时命令名/**Q-P44**「更多」菜单画质项
+  仍置灰（原因需更新为「命令名待权威核实」）/**Q-P31/Q-P30/Q-P42/Q-P21-JKL/Q-P46（待你裁决，评分队列
+  见阶段总结 §⑤）**/**Q-P1（真机，不变）**/Q-P7/Q-P17/Q-P24/Q-P25/Q-P22/Q-P19 维持既有口径；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **环境事实要常显，不只报在失败瞬间**（一次性 hint 会被时间冲掉）；② **「有无依赖」走结构化事件**
+  （禁 UI 解析错误文本反推）；③ **启动期事实启动探测一次**（禁每次播放都探 FS）；
+  ④ **外部核验按源分级**（官方小文件 > 镜像 manpage > 长手册页）；⑤ **命令名未经权威原文核实 → 不落代码**
+  （能力面存在 ≠ 命令可用；禁猜 = 禁假能力）。

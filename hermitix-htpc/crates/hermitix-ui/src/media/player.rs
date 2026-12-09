@@ -53,6 +53,10 @@ pub struct PlayerPage {
     /// 与 `cache_secs`（**已缓冲秒数**）**语义不同**，两者并存；缓冲时顶部栏**强制常显**
     /// （卷F4:36「暂停/缓冲/错误时强制常显」）。
     pub(crate) buffering: Rc<Cell<Option<bool>>>,
+    /// ㉝轮（Q-P14 前半段）：**mpv 缺失提示**标签（**常显**；有 mpv 时隐藏，禁噪声）。
+    ///
+    /// 缺失是**环境事实**（非瞬时错误）→ 常显在控制行；文案判据落 core `mpv_missing_notice_text`。
+    pub(crate) availability_label: Label,
     /// 进度条（播放层；位置未知时**不渲染**）。
     pub(crate) progress_bar: ProgressBar,
     /// 缓冲段进度条（⑫轮：叠在播放层**下方**，宽度=已缓冲比例；
@@ -194,6 +198,12 @@ impl PlayerPage {
         subtitle_label.set_halign(Align::Start);
         subtitle_label.add_css_class("hermitix-caption");
         control_row.append(&subtitle_label);
+        // ㉝轮（Q-P14 前半段）：mpv 缺失提示（**常显**；初值隐藏——探测结果未到前不臆断缺失）。
+        let availability_label = Label::new(Some(hermitix_core::router::mpv_missing_notice_text()));
+        availability_label.set_halign(Align::Start);
+        availability_label.add_css_class("hermitix-caption");
+        availability_label.set_visible(false);
+        control_row.append(&availability_label);
         page.append(&control_row);
 
         let (events_sender, events_receiver) = async_channel::unbounded();
@@ -212,6 +222,7 @@ impl PlayerPage {
             volume_label,
             fullscreen_label,
             subtitle_label,
+            availability_label,
             hint,
             speed_button,
             audio_track_button,
@@ -518,6 +529,13 @@ impl PlayerPage {
                     ));
             }
             // ⑯轮（Q-P43）：播放标题（结构化事件）→ 顶部栏标题回填。
+            // ㉝轮（Q-P14 前半段）：mpv 可用性 → 缺失则**常显**提示；有 mpv 则隐藏（禁噪声）。
+            MediaEvent::PlayerAvailability { mpv_available } => {
+                // 显隐判据落 core（唯一真相；禁 UI 各写一份取反）。
+                self.availability_label.set_visible(
+                    hermitix_core::router::mpv_missing_notice_visible(mpv_available),
+                );
+            }
             MediaEvent::PlaybackTitle { title } => {
                 self.topbar.set_title(title.as_deref());
             }

@@ -341,6 +341,21 @@ pub fn download_limit_kbps(mb_per_sec: f64) -> u32 {
     kbps as u32
 }
 
+/// ㉝轮（Q-P14 前半段）：mpv 缺失提示**是否应显示**（纯函数，唯一真相）。
+///
+/// `mpv_available=true` → **不显示**（禁「已就绪」之类噪声）；`false` → 显示缺失提示。
+pub fn mpv_missing_notice_visible(mpv_available: bool) -> bool {
+    !mpv_available
+}
+
+/// ㉝轮（Q-P14 前半段）：**mpv 缺失提示**文案（纯函数，唯一真相）。
+///
+/// 口径：明说「未检测到 mpv」+「播放不可用」+ **三条处置途径**（安装 mpv / 设 `HERMITIX_MPV` /
+/// 加入 PATH）—— 禁只说「播放失败」（用户不知怎么办）。
+pub fn mpv_missing_notice_text() -> &'static str {
+    "未检测到 mpv 可执行 · 播放不可用 · 请安装 mpv，或设置 HERMITIX_MPV 环境变量，或将 mpv 加入 PATH"
+}
+
 /// ⑰轮（Q-P21-S）：截图文件名（纯函数，唯一真相；**禁路径穿越 / 禁覆盖**）。
 ///
 /// - `media_id` 中的路径分隔符与非法字符（`/` `\\` `:` 等）→ 替换为 `_`；
@@ -694,6 +709,23 @@ mod tests {
         assert_eq!(download_limit_kbps(f64::INFINITY), 0);
         // 小数向上取整（实际限速不小于设定值）。
         assert_eq!(download_limit_kbps(1.5), 12);
+    }
+
+    /// ㉝轮（Q-P14 前半段）：mpv 缺失提示**显隐**判据（正例 + 反例：有 mpv 时**不显示**噪声）。
+    #[test]
+    fn mpv_missing_notice_hidden_when_available() {
+        assert!(mpv_missing_notice_visible(false), "缺 mpv 时应显示提示");
+        assert!(!mpv_missing_notice_visible(true), "有 mpv 时禁显示噪声");
+    }
+
+    /// ㉝轮（Q-P14 前半段）：mpv 缺失提示文案（正例：含三条处置途径，禁只说「播放失败」）。
+    #[test]
+    fn mpv_missing_notice_lists_recovery_paths() {
+        let text = mpv_missing_notice_text();
+        assert!(text.contains("mpv"), "应点明缺的是 mpv");
+        assert!(text.contains("播放不可用"), "应明说影响（禁只说失败）");
+        assert!(text.contains("HERMITIX_MPV"), "应给出环境变量途径");
+        assert!(text.contains("PATH"), "应给出 PATH 途径");
     }
 
     /// ⑰轮（Q-P21-S）：截图文件名（正例 + 反例：路径穿越 → 安全名；空 id → media）。
