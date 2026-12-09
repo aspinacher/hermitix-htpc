@@ -78,6 +78,33 @@ pub(super) async fn toggle_mute(shared: &BridgeShared, label: &str) -> Vec<Media
     }
 }
 
+/// 切换字幕**可见性**（⑯轮 · Q-P21-C；F4 键位 C「字幕开关/循环」）。
+///
+/// mpv `set sub-visibility` 是**设值**语义 → 域层自持当前态并翻转（命令即事实，同 `muted` 范式）；
+/// 翻转后**回读**（`sub-visibility` + `track-list`）→ 回**结构化事件**（UI 不猜、不解析文本）。
+pub(super) async fn toggle_subtitle(shared: &BridgeShared, label: &str) -> Vec<MediaEvent> {
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(mut session) = taken else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let outcome = session.toggle_subtitle_visible().await;
+    // 回读（真相源）：可见性 + 轨统计（未知 → None，禁猜）。
+    let (visible, tracks) = if outcome.is_ok() {
+        session.subtitle_state().await
+    } else {
+        (None, None)
+    };
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    match outcome {
+        Ok(_) => vec![MediaEvent::SubtitleState {
+            visible,
+            current: tracks.map(|tracks| tracks.current).unwrap_or(None),
+            total: tracks.map(|tracks| tracks.total),
+        }],
+        Err(message) => vec![failed(label, &message)],
+    }
+}
+
 /// 切换全屏（㉒轮 · Q-P21；F4 键位 F；mpv 窗口自有全屏）。
 ///
 /// mpv `cycle fullscreen` **自带切换** → 域层**不自持态**（禁造多余状态）；

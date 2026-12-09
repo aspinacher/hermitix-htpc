@@ -147,6 +147,8 @@ pub enum MediaRequest {
     ToggleMute,
     /// ㉒轮（Q-P21）：切换**全屏**（F4 键位 F；mpv 窗口自有全屏）。
     ToggleFullscreen,
+    /// ⑯轮（Q-P21-C）：切换字幕**可见性**（F4 键位 C「字幕开关/循环」）。
+    ToggleSubtitle,
     /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
     PausePlayback,
     /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
@@ -222,6 +224,14 @@ pub enum MediaEvent {
     ///
     /// 值来自域层**回读** mpv `fullscreen` property（回读是真相源 → 不自持）。
     FullscreenState { fullscreen: Option<bool> },
+    /// ⑯轮（Q-P21-C）：**字幕态**（可见性 + 轨统计；None=**未知**，禁猜）。
+    ///
+    /// 值来自域层**回读**（`sub-visibility` + `track-list`）→ UI 不猜、不解析文本。
+    SubtitleState {
+        visible: Option<bool>,
+        current: Option<usize>,
+        total: Option<usize>,
+    },
 }
 
 /// 下载队列行（⑰轮 · UI 自持结构）。
@@ -409,6 +419,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::VolumeDown => "减小音量".to_string(),
         MediaRequest::ToggleMute => "切换静音".to_string(),
         MediaRequest::ToggleFullscreen => "切换全屏".to_string(),
+        MediaRequest::ToggleSubtitle => "切换字幕".to_string(),
         MediaRequest::PausePlayback => "暂停".to_string(),
         MediaRequest::ResumePlayback => "继续".to_string(),
     }

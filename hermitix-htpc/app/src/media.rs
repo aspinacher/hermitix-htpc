@@ -340,6 +340,8 @@ async fn handle_request(
         // ㉒轮（Q-P21）：静音翻转（M）/ 全屏切换（F）。
         MediaRequest::ToggleMute => audio::toggle_mute(shared, &label).await,
         MediaRequest::ToggleFullscreen => audio::toggle_fullscreen(shared, &label).await,
+        // ⑯轮（Q-P21-C）：字幕可见性开关。
+        MediaRequest::ToggleSubtitle => audio::toggle_subtitle(shared, &label).await,
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
         MediaRequest::DeleteItems { media_ids } => {

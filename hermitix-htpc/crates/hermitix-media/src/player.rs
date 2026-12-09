@@ -31,6 +31,7 @@ pub mod discover;
 pub mod play;
 pub mod property;
 pub mod session;
+pub mod subtitle;
 
 pub use discover::{
     find_in_path, mpv_exe_names, resolve_mpv_chain, resolve_mpv_path, MPV_ENV_VAR,

@@ -139,6 +139,11 @@ pub struct MpvSession {
     volume: u8,
     /// ⑳轮（Q-P21）：当前静音态（mpv `set mute yes/no` 口径；自持供 M 键翻转）。
     muted: bool,
+    /// ⑯轮（Q-P21-C）：当前字幕**可见性**（mpv `set sub-visibility yes/no` 口径）。
+    ///
+    /// 自持语义同 `muted`（**命令即事实**：成功才置态）；**回读优先**（外部 OSD 也可能改 →
+    /// `subtitle_state` 回读为真相校正，回读失败才回落本值）。
+    pub(crate) sub_visible: bool,
     /// ⑫轮（Q-P16）：property 回包等待槽（request_id → 数据）。
     property_slots: PropertySlots,
     /// ⑫轮：会话内 request_id 计数器（单调递增；并发读时区分回包）。
@@ -279,6 +284,8 @@ impl MpvSession {
             // ⑳轮（Q-P21）：音量默认 100（满）、未静音（mpv 默认口径）。
             volume: 100,
             muted: false,
+            // ⑯轮（Q-P21-C）：字幕默认可见（mpv 默认口径）。
+            sub_visible: true,
             property_slots,
             // ㉕轮（Q-P38）：按名观察槽（读线程写、会话读；**同一 Arc**）。
             watch_slots,

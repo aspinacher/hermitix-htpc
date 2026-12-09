@@ -61,6 +61,10 @@ pub struct PlayerPage {
     /// 值来自 **结构化事件** `FullscreenState`（域层**回读** mpv property）→ **禁猜**。
     /// 文案**写明「mpv」**：mpv 窗口全屏 ≠ 客户端 kiosk 全屏（F5:91/122）→ 禁混用。
     pub(crate) fullscreen_label: Label,
+    /// ⑯轮（Q-P21-C）：字幕态标签（**只读**回显：`字幕 2/3 · 开` / `字幕 --`）。
+    ///
+    /// 值来自 **结构化事件** `SubtitleState`（域层**回读** mpv property）→ **禁猜**。
+    pub(crate) subtitle_label: Label,
     /// 页头反馈行。
     pub(crate) hint: Label,
     // —— 控制行控件 ——
@@ -168,6 +172,11 @@ impl PlayerPage {
         fullscreen_label.set_halign(Align::Start);
         fullscreen_label.add_css_class("hermitix-caption");
         control_row.append(&fullscreen_label);
+        // ⑯轮（Q-P21-C）：字幕态标签（初值未知 → 「字幕 --」，禁猜）。
+        let subtitle_label = Label::new(Some("字幕 --"));
+        subtitle_label.set_halign(Align::Start);
+        subtitle_label.add_css_class("hermitix-caption");
+        control_row.append(&subtitle_label);
         page.append(&control_row);
 
         let (events_sender, events_receiver) = async_channel::unbounded();
@@ -181,6 +190,7 @@ impl PlayerPage {
             control_hint,
             volume_label,
             fullscreen_label,
+            subtitle_label,
             hint,
             speed_button,
             audio_track_button,
@@ -266,7 +276,8 @@ impl PlayerPage {
                 hermitix_core::router::PlayerKeyAction::VolumeUp
                 | hermitix_core::router::PlayerKeyAction::VolumeDown
                 | hermitix_core::router::PlayerKeyAction::ToggleMute
-                | hermitix_core::router::PlayerKeyAction::ToggleFullscreen => {
+                | hermitix_core::router::PlayerKeyAction::ToggleFullscreen
+                | hermitix_core::router::PlayerKeyAction::ToggleSubtitle => {
                     if !page_for_key.playing.get() {
                         return gtk4::glib::Propagation::Proceed;
                     }
@@ -280,8 +291,12 @@ impl PlayerPage {
                         hermitix_core::router::PlayerKeyAction::ToggleMute => {
                             page_for_key.request(MediaRequest::ToggleMute);
                         }
-                        _ => {
+                        hermitix_core::router::PlayerKeyAction::ToggleFullscreen => {
                             page_for_key.request(MediaRequest::ToggleFullscreen);
+                        }
+                        _ => {
+                            // ⑯轮（Q-P21-C）：字幕可见性开关。
+                            page_for_key.request(MediaRequest::ToggleSubtitle);
                         }
                     }
                     gtk4::glib::Propagation::Stop
@@ -450,6 +465,17 @@ impl PlayerPage {
             }
             // ㉓轮（Q-P35）：**音频态**（结构化事件）→ 渲染音量标签（只读回显）。
             // ㉔轮（Q-P36）：mpv 全屏态（结构化事件）→ 渲染全屏标签（只读回显）。
+            // ⑯轮（Q-P21-C）：字幕态（结构化事件）→ 渲染字幕标签（只读回显）。
+            MediaEvent::SubtitleState {
+                visible,
+                current,
+                total,
+            } => {
+                self.subtitle_label
+                    .set_text(&hermitix_core::router::subtitle_display_text(
+                        visible, current, total,
+                    ));
+            }
             MediaEvent::FullscreenState { fullscreen } => {
                 self.fullscreen_label
                     .set_text(&hermitix_core::router::fullscreen_display_text(fullscreen));
@@ -508,6 +534,9 @@ pub fn keyval_name(key: gtk4::gdk::Key) -> Option<String> {
         Key::M => Some("M".to_string()),
         Key::f => Some("f".to_string()),
         Key::F => Some("F".to_string()),
+        // ⑯轮（Q-P21-C）：字幕可见性开关（F4:41「C 字幕开关/循环」）。
+        Key::c => Some("c".to_string()),
+        Key::C => Some("C".to_string()),
         Key::_1 => Some("1".to_string()),
         Key::_2 => Some("2".to_string()),
         Key::_3 => Some("3".to_string()),
@@ -567,9 +596,11 @@ mod tests {
         assert_eq!(keyval_name(Key::M), Some("M".to_string()));
         assert_eq!(keyval_name(Key::f), Some("f".to_string()));
         assert_eq!(keyval_name(Key::F), Some("F".to_string()));
+        // ⑯轮（Q-P21-C）：字幕可见性开关键位。
+        assert_eq!(keyval_name(Key::c), Some("c".to_string()));
+        assert_eq!(keyval_name(Key::C), Some("C".to_string()));
         assert_eq!(keyval_name(Key::_9), Some("9".to_string()));
-        // 反例：**仍无能力**的键位（字幕/截图/JKL）→ 不映射（禁假键位）。
-        assert_eq!(keyval_name(Key::c), None);
+        // 反例：**仍无能力**的键位（截图/JKL）→ 不映射（禁假键位）。
         assert_eq!(keyval_name(Key::s), None);
         assert_eq!(keyval_name(Key::j), None);
         assert_eq!(keyval_name(Key::_0), None);

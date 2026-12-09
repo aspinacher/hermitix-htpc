@@ -202,6 +202,8 @@ pub enum PlayerKeyAction {
     ToggleMute,
     /// ㉓轮（Q-P35）：F：切换全屏（mpv 窗口自有全屏；客户端**无句柄**→禁回显客户端态）。
     ToggleFullscreen,
+    /// ⑯轮（Q-P21-C）：C：字幕**可见性**开关（F4:41「字幕开关/循环」；轨循环另用 `cycle sub`）。
+    ToggleSubtitle,
 }
 
 /// 数字键 → 进度比例（纯函数）：键位 1~9 → 0.1~0.9。
@@ -230,6 +232,7 @@ pub fn player_key_action(key: &str) -> Option<PlayerKeyAction> {
         "Down" => Some(PlayerKeyAction::VolumeDown),
         "m" | "M" => Some(PlayerKeyAction::ToggleMute),
         "f" | "F" => Some(PlayerKeyAction::ToggleFullscreen),
+        "c" | "C" => Some(PlayerKeyAction::ToggleSubtitle),
         other => {
             let digit = other.parse::<u32>().ok()?;
             progress_key_percent(digit).map(PlayerKeyAction::JumpPercent)
@@ -333,6 +336,27 @@ pub fn download_limit_kbps(mb_per_sec: f64) -> u32 {
         return u32::MAX;
     }
     kbps as u32
+}
+
+/// 播放器页字幕态文案（⑯轮 · Q-P21-C；纯函数，唯一真相）。
+///
+/// - `visible=None`（未知）→ 「字幕 --」（**禁猜**）；
+/// - 轨统计已知 → 「字幕 2/3 · 开」/「字幕 2/3 · 关」（current=None → 「字幕 ?/3 · 开」）；
+/// - 轨统计未知 → 「字幕 · 开」/「字幕 · 关」（轨数未知 → **禁猜**）。
+pub fn subtitle_display_text(
+    visible: Option<bool>,
+    current: Option<usize>,
+    total: Option<usize>,
+) -> String {
+    let Some(visible) = visible else {
+        return "字幕 --".to_string();
+    };
+    let state = if visible { "开" } else { "关" };
+    match (current, total) {
+        (Some(current), Some(total)) => format!("字幕 {current}/{total} · {state}"),
+        (None, Some(total)) => format!("字幕 ?/{total} · {state}"),
+        _ => format!("字幕 · {state}"),
+    }
 }
 
 /// 播放器页 mpv 全屏态文案（㉔轮 · Q-P36；纯函数，唯一真相）。
@@ -613,6 +637,26 @@ mod tests {
         assert_eq!(download_limit_kbps(1.5), 12);
     }
 
+    /// ⑯轮（Q-P21-C）：字幕态文案（正例 + 反例：未知 → 「字幕 --」，禁猜轨数/可见性）。
+    #[test]
+    fn subtitle_display_text_distinguishes_unknown_from_known() {
+        assert_eq!(
+            subtitle_display_text(Some(true), Some(2), Some(3)),
+            "字幕 2/3 · 开"
+        );
+        assert_eq!(
+            subtitle_display_text(Some(false), Some(2), Some(3)),
+            "字幕 2/3 · 关"
+        );
+        assert_eq!(
+            subtitle_display_text(Some(true), None, Some(3)),
+            "字幕 ?/3 · 开"
+        );
+        assert_eq!(subtitle_display_text(Some(true), None, None), "字幕 · 开");
+        // 反例：可见性未知 → 「字幕 --」（**禁猜**）。
+        assert_eq!(subtitle_display_text(None, Some(2), Some(3)), "字幕 --");
+    }
+
     /// ㉔轮（Q-P36）：mpv 全屏态文案（正例 + 反例：未知 → 「mpv 全屏 --」，禁猜/禁假状态）。
     #[test]
     fn fullscreen_display_text_distinguishes_mpv_window_state() {
@@ -679,8 +723,16 @@ mod tests {
             player_key_action("F"),
             Some(PlayerKeyAction::ToggleFullscreen)
         );
-        // 反例：**仍无能力**的键位（字幕/截图/JKL）→ 不做假键位。
-        assert_eq!(player_key_action("c"), None);
+        // ⑯轮（Q-P21-C）：字幕可见性开关**已有能力**（㉘轮能力侧）→ 键位已接。
+        assert_eq!(
+            player_key_action("c"),
+            Some(PlayerKeyAction::ToggleSubtitle)
+        );
+        assert_eq!(
+            player_key_action("C"),
+            Some(PlayerKeyAction::ToggleSubtitle)
+        );
+        // 反例：**仍无能力**的键位（截图/JKL）→ 不做假键位。
         assert_eq!(player_key_action("s"), None);
         assert_eq!(player_key_action("j"), None);
         // 反例：越界数字键 → None（禁猜比例）。
