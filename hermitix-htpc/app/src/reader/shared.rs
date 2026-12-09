@@ -28,8 +28,8 @@ struct BridgeShared {
     session: crate::session::SessionSlot,
     /// user_id 实时单元（登录桥持；书签属主键）。
     user_id: crate::session::UserIdCell,
-    /// 下载引擎每进程一次（B1 全域唯一下载入口）。
-    engine: OnceCell<Arc<DownloadEngine>>,
+    // ⑯轮 Q-P23：下载引擎改为 **app 层进程级单例**（app/src/download.rs）——
+    // 本域不再自持（此前与 vision 各一份 = 两个队列，偏离方案「进程内单实例」）。
     /// book.db 每进程一次（按 Profile cache 目录；SQLite 全缓存 carve-out）。
     store: OnceCell<Arc<BookLocalStore>>,
     /// 阅读进度端口实例（门面注入与 save_progress 域函数共实例；meta.db §3.2

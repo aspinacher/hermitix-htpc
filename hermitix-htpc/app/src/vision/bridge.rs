@@ -43,7 +43,6 @@ pub fn context(
         handle: login_bridge.runtime_handle(),
         session: login_bridge.session_handle(),
         pool: OnceCell::new(),
-        engine: OnceCell::new(),
         cache_dir: profile.dir().join("cache").join("vision"),
         offset: Mutex::new(0),
         inflight: Mutex::new(HashSet::new()),

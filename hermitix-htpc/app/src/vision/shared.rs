@@ -53,8 +53,8 @@ pub struct BridgeShared {
     pub session: crate::session::SessionSlot,
     /// vision.db 每进程一次（按 Profile cache 目录；SQLite 全缓存 carve-out）。
     pub pool: OnceCell<SqlitePool>,
-    /// 下载引擎每进程一次（B1 全域唯一下载入口）。
-    pub engine: OnceCell<Arc<DownloadEngine>>,
+    // ⑯轮 Q-P23：下载引擎改为 **app 层进程级单例**（app/src/download.rs）——
+    // 本域不再自持（此前与 reader 各一份 = 两个队列，偏离方案「进程内单实例」）。
     pub cache_dir: PathBuf,
     /// 下一页 offset（本桥维护；Refresh 归零、LoadMore 递增）。
     pub offset: Mutex<i64>,

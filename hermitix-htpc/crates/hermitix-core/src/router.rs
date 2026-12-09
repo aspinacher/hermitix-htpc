@@ -239,6 +239,21 @@ pub fn media_duration_text(seconds: Option<i64>) -> Option<String> {
     }
 }
 
+/// 下载状态文案（⑯轮 · Q-P23；纯函数，唯一真相）。
+///
+/// 状态值为服务端/引擎给出的原文（`queued`/`running`/`paused`/`done`/`failed`）。
+/// 未知状态 → **原样透出**（禁编造已知状态名）。
+pub fn download_state_text(state: &str) -> String {
+    match state {
+        "queued" => "排队中".to_string(),
+        "running" => "下载中".to_string(),
+        "paused" => "已暂停".to_string(),
+        "done" => "已完成".to_string(),
+        "failed" => "失败".to_string(),
+        other => other.to_string(),
+    }
+}
+
 /// 媒体详情页：时钟文案（纯函数，唯一真相）：`01:05` / `02:36`（**保留秒**）。
 ///
 /// ⑮轮：与 `media_duration_text`（`2h36m`，用于简介/档位）**分属两种形态**——
@@ -423,6 +438,18 @@ mod tests {
             "科幻",
             "缺项跳过，禁出现「· ·」空片段"
         );
+    }
+
+    /// ⑯轮：下载状态文案（已知五态 + 未知原样透出，禁编造）。
+    #[test]
+    fn download_state_text_covers_known_states() {
+        assert_eq!(download_state_text("queued"), "排队中");
+        assert_eq!(download_state_text("running"), "下载中");
+        assert_eq!(download_state_text("paused"), "已暂停");
+        assert_eq!(download_state_text("done"), "已完成");
+        assert_eq!(download_state_text("failed"), "失败");
+        // 反例：未知状态 → 原样透出（禁编造已知状态名）。
+        assert_eq!(download_state_text("weird"), "weird");
     }
 
     /// ⑬轮（Q-P15）：键位 → 动作映射（正例四类 + 反例：无能力键位/越界数字 → None）。

@@ -177,19 +177,9 @@ fn tts_event(follow: &FollowAlong, index: usize) -> ReaderEvent {
 
 // ====== 初始化 helpers（OnceCell 每进程一次） ======
 
-/// 下载引擎（0=不限速；`[network] bandwidth_limit_kbps` core 未解析域，归网络
-/// 配置批——禁臆造限速值，0 为引擎中性语义）。
-async fn ensure_engine(shared: &BridgeShared) -> Result<Arc<DownloadEngine>, String> {
-    shared
-        .engine
-        .get_or_try_init(|| async {
-            // DownloadEngine::new 同步构造（reqwest Client 内部共享池）。
-            DownloadEngine::new(0)
-                .map(Arc::new)
-                .map_err(|error| format!("下载引擎初始化失败：{error}"))
-        })
-        .await
-        .cloned()
+/// 下载引擎：**全域单例**（⑯轮 Q-P23；此前本域自持一份 → 与 vision 各一队列，偏离方案）。
+async fn ensure_engine(_shared: &BridgeShared) -> Result<Arc<DownloadEngine>, String> {
+    crate::download::engine()
 }
 
 /// book.db 每进程一次：建 cache/book 目录 → 直连文件（create_if_missing）→

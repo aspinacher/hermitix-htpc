@@ -18,7 +18,6 @@ pub fn context(
         handle: login_bridge.runtime_handle(),
         session: login_bridge.session_handle(),
         user_id: login_bridge.user_id_handle(),
-        engine: OnceCell::new(),
         store: OnceCell::new(),
         progress: Arc::new(InMemoryProgressStore::default()),
         cache_dir: profile.dir().join("cache"),

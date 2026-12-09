@@ -140,6 +140,31 @@ impl DownloadEngine {
         })
     }
 
+    /// ⑯轮（Q-P23）：**队列快照**（列出全部任务 + 进度）。
+    ///
+    /// - **只克隆 `DownloadProgress`**（id/状态/字节/重试/优先级/sha256_ok）——
+    ///   **不含 `url` / `dest_path`**（url 是 presign 直链，**含签名参数**，
+    ///   进快照 = 进 UI = 可能入日志 → 禁带）。
+    /// - 排序：**活动任务在前、终态在后**；同组内按 id 稳定序（**禁随机序**）。
+    pub async fn snapshot(&self) -> Vec<DownloadProgress> {
+        let table = self.tasks.lock().await;
+        let mut rows: Vec<DownloadProgress> = table
+            .map
+            .values()
+            .map(|entry| entry.progress.clone())
+            .collect();
+        drop(table);
+        rows.sort_by(|left, right| {
+            let left_active = !is_terminal_state(&left.state);
+            let right_active = !is_terminal_state(&right.state);
+            right_active
+                .cmp(&left_active)
+                // DownloadId 未 derive Ord → 按内部 Uuid 排序（Uuid: Ord）。
+                .then_with(|| left.id.0.cmp(&right.id.0))
+        });
+        rows
+    }
+
     /// 挂 DomainLimiter（下载请求按 `Queue::Background` 取许可）。
     pub fn with_limiter(mut self, limiter: Arc<DomainLimiter>) -> Self {
         self.limiter = Some(limiter);

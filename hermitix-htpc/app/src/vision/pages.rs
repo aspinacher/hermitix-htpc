@@ -285,15 +285,7 @@ pub async fn ensure_pool(shared: &BridgeShared) -> Result<SqlitePool, String> {
         .cloned()
 }
 
-/// 下载引擎每进程一次（0=不限速；[network] bandwidth_limit_kbps 归网络配置批）。
-pub async fn ensure_engine(shared: &BridgeShared) -> Result<Arc<DownloadEngine>, String> {
-    shared
-        .engine
-        .get_or_try_init(|| async {
-            DownloadEngine::new(0)
-                .map(Arc::new)
-                .map_err(|error| format!("下载引擎初始化失败：{error}"))
-        })
-        .await
-        .cloned()
+/// 下载引擎：**全域单例**（⑯轮 Q-P23；此前本域自持一份 → 与 reader 各一队列，偏离方案）。
+pub async fn ensure_engine(_shared: &BridgeShared) -> Result<Arc<DownloadEngine>, String> {
+    crate::download::engine()
 }

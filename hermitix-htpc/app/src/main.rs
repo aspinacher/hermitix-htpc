@@ -41,6 +41,7 @@ mod settings;
 mod switch;
 // 批次 P1-6：泄漏哨兵桥（07 §7.3 RSS 斜率→优雅重启；GUI 渠道接线）。
 #[cfg(not(feature = "headless"))]
+mod download;
 mod leak;
 mod routes;
 

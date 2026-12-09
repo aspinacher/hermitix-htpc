@@ -129,6 +129,30 @@ fn terminal_entry(id: DownloadId, state: DownloadState) -> TaskEntry {
     }
 }
 
+/// ⑯轮（Q-P23）：队列快照——列出全部任务 + 进度；
+/// **活动任务在前、终态在后**；快照只带 `DownloadProgress`（**禁带 url**：presign 签名）。
+#[tokio::test]
+async fn snapshot_lists_all_tasks_active_first() {
+    let engine = DownloadEngine::new(0).expect("engine");
+    let active_id = tid(9001);
+    let terminal_id = tid(9002);
+    {
+        let mut g = engine.tasks.lock().await;
+        g.map
+            .insert(active_id, terminal_entry(active_id, DownloadState::Running));
+        g.map.insert(
+            terminal_id,
+            terminal_entry(terminal_id, DownloadState::Done),
+        );
+    }
+    let rows = engine.snapshot().await;
+    assert_eq!(rows.len(), 2, "快照应列出全部任务");
+    assert_eq!(rows[0].id, active_id, "活动任务应排在终态之前（稳定序）");
+    assert_eq!(rows[1].id, terminal_id);
+    // 反例锚：快照项类型**不含 url 字段**（类型层面即禁签名泄漏）。
+    let _ = rows[0].state;
+}
+
 /// 终态条目超 cap 时 FIFO 淘汰最旧（P1-5 前任务表只增不减）。
 #[tokio::test]
 async fn terminal_snapshots_bounded_oldest_first() {
