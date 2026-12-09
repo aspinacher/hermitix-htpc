@@ -10,7 +10,7 @@
 
 use crate::client::MediaClient;
 use crate::db;
-use crate::history::record_playback;
+use crate::history::{record_playback, record_playback_or_queue, PlaybackOutcome};
 use crate::player::play::{request_play, PlayOptionsBody};
 
 /// 正例：play 端点 200 → 回包按 Raw 平铺解析（04 §4.1 MEDIA-26）。
@@ -118,6 +118,123 @@ async fn record_endpoint_succeeds_and_writes_local_progress() {
         .expect("row");
     assert_eq!(row.last_position, 90);
     assert!(!row.watched, "15% 进度不应标记看完");
+    m.assert_async().await;
+}
+
+/// ⑯轮（Q-P11）：record 端点**失败** → **本地双写 + 入补报队列**（进度**不丢**）。
+#[tokio::test]
+async fn record_failure_queues_local_progress_for_replay() {
+    let mut server = mockito::Server::new_async().await;
+    let m = server
+        .mock("POST", "/api/playback/record")
+        .with_status(500)
+        .with_header("content-type", "application/json")
+        .with_body(r#"{"error":"server unavailable"}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    let client = MediaClient::connect(server.url().as_str())
+        .await
+        .expect("client");
+    let pool = db::connect("sqlite::memory:").await.expect("pool");
+    db::run_migrations(&pool).await.expect("migrations");
+    db::items::refresh_items(
+        &pool,
+        &[db::items::MediaItemRow {
+            id: "m1".into(),
+            title: "沙丘 3".into(),
+            title_raw: None,
+            object_key: None,
+            category_id: None,
+            library_id: None,
+            file_size: None,
+            duration: Some(600),
+            width: None,
+            height: None,
+            format: None,
+            cover_thumb_id: None,
+            watched: false,
+            last_position: 0,
+            rating: None,
+            deleted: false,
+        }],
+    )
+    .await
+    .expect("seed");
+    let outcome = record_playback_or_queue(&client, &pool, "m1", 90, Some(600))
+        .await
+        .expect("失败应转为本地留存（禁抛 Err 静默丢）");
+    assert!(
+        matches!(outcome, PlaybackOutcome::QueuedLocally { .. }),
+        "服务端失败应本地留存待补报，实得 {outcome:?}"
+    );
+    // 本地双写已落（进度不丢）。
+    let row = db::items::get_item(&pool, "m1")
+        .await
+        .expect("read")
+        .expect("row");
+    assert_eq!(row.last_position, 90, "服务端失败时本地仍应记录进度");
+    // 入补报队列（独立表）。
+    let pending = db::playback_outbox::list_pending_playback(&pool, 10)
+        .await
+        .expect("list");
+    assert_eq!(pending.len(), 1, "应有一条待补报");
+    assert_eq!(pending[0].media_id, "m1");
+    assert_eq!(pending[0].position_seconds, 90);
+    m.assert_async().await;
+}
+
+/// ⑯轮（Q-P11）：record 端点**成功** → **不入补报队列**（不产生冗余待补报）。
+#[tokio::test]
+async fn record_success_does_not_queue_outbox() {
+    let mut server = mockito::Server::new_async().await;
+    let m = server
+        .mock("POST", "/api/playback/record")
+        .with_status(200)
+        .with_header("content-type", "application/json")
+        .with_body(r#"{"status":"ok","media_id":"m1"}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    let client = MediaClient::connect(server.url().as_str())
+        .await
+        .expect("client");
+    let pool = db::connect("sqlite::memory:").await.expect("pool");
+    db::run_migrations(&pool).await.expect("migrations");
+    db::items::refresh_items(
+        &pool,
+        &[db::items::MediaItemRow {
+            id: "m1".into(),
+            title: "沙丘 3".into(),
+            title_raw: None,
+            object_key: None,
+            category_id: None,
+            library_id: None,
+            file_size: None,
+            duration: Some(600),
+            width: None,
+            height: None,
+            format: None,
+            cover_thumb_id: None,
+            watched: false,
+            last_position: 0,
+            rating: None,
+            deleted: false,
+        }],
+    )
+    .await
+    .expect("seed");
+    let outcome = record_playback_or_queue(&client, &pool, "m1", 90, Some(600))
+        .await
+        .expect("上报应成功");
+    assert!(
+        matches!(outcome, PlaybackOutcome::Reported { .. }),
+        "服务端成功应直报，实得 {outcome:?}"
+    );
+    let pending = db::playback_outbox::list_pending_playback(&pool, 10)
+        .await
+        .expect("list");
+    assert!(pending.is_empty(), "成功上报不应产生待补报行");
     m.assert_async().await;
 }
 

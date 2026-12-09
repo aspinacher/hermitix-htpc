@@ -306,7 +306,10 @@ fn spawn_progress_reporter(shared: &Arc<BridgeShared>, server_url: String) {
             } else {
                 None
             };
-            match hermitix_media::history::record_playback(
+            // ⑯轮（Q-P11）：改用 `record_playback_or_queue`——服务端失败 → **本地双写 + 入补报队列**
+            // （进度**不丢**，待重放器补报）；成功 → 直报。两种情况都算「已处理」→ 更新节流窗口
+            // （**禁** 15s 一次的无谓重试；补报由重放器负责，Q-P40）。
+            match hermitix_media::history::record_playback_or_queue(
                 &client,
                 &pool,
                 &media_id,
@@ -315,9 +318,15 @@ fn spawn_progress_reporter(shared: &Arc<BridgeShared>, server_url: String) {
             )
             .await
             {
-                Ok(_) => last_reported = Some(now),
+                Ok(hermitix_media::history::PlaybackOutcome::Reported { .. }) => {
+                    last_reported = Some(now);
+                }
+                Ok(hermitix_media::history::PlaybackOutcome::QueuedLocally { error }) => {
+                    last_reported = Some(now);
+                    eprintln!("[media] 播放进度已本地留存待补报：{error}");
+                }
                 Err(_) => {
-                    // 失败不打断播放（禁弹框）；不更新 last_reported → 下个 tick 重试。
+                    // 入队本身失败（DB 故障）→ 不打断播放（禁弹框）；不更新 last_reported → 下个 tick 重试。
                     eprintln!("[media] 播放进度上报失败（不打断播放）");
                 }
             }
@@ -359,7 +368,8 @@ async fn report_progress_terminal(shared: &BridgeShared, server_url: &str) {
     } else {
         None
     };
-    let _ = hermitix_media::history::record_playback(
+    // ⑯轮（Q-P11）：终报同样走 `record_playback_or_queue`（失败 → 本地留存待补报，**进度不丢**）。
+    let _ = hermitix_media::history::record_playback_or_queue(
         &client,
         &pool,
         &media_id,

@@ -151,6 +151,55 @@ pub async fn record_playback(
     Ok(ack)
 }
 
+/// ⑯轮（Q-P11）：播放进度上报**结果**（服务端优先；失败 → 本地留存待补报）。
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlaybackOutcome {
+    /// 服务端已接收（ack 原样透传）。
+    Reported { ack: PlaybackRecordAckDto },
+    /// 服务端不可达 → **已本地双写 + 入补报队列**（进度**不丢**，待重放器补报）。
+    QueuedLocally { error: String },
+}
+
+/// ⑯轮（Q-P11）：上报播放进度，**失败不丢进度**。
+///
+/// 流程：
+/// 1. 先调 `record_playback`（**服务端优先**，语义不变）→ 成功即 `Reported`；
+/// 2. 失败 → **本地双写**（`write_local_progress`，与成功路径同写）→ **入补报队列**
+///    （`media_playback_outbox`，**独立表**；禁复用 `sync_outbox`——服务端未注册该实体）
+///    → 返回 `QueuedLocally`（**禁**再抛 Err 让 app 静默丢进度）。
+///
+/// 既有 `record_playback` **不改**（纯上报语义保持不变）。
+pub async fn record_playback_or_queue(
+    client: &MediaClient,
+    pool: &SqlitePool,
+    media_id: &str,
+    position_seconds: i64,
+    duration_seconds: Option<i64>,
+) -> Result<PlaybackOutcome, MediaError> {
+    match record_playback(client, pool, media_id, position_seconds, duration_seconds).await {
+        Ok(ack) => Ok(PlaybackOutcome::Reported { ack }),
+        Err(error) => {
+            let message = error.user_message();
+            // 本地双写（与成功路径同写）：服务端不可达时**进度仍留本地**。
+            let watched = is_watched(position_seconds, duration_seconds);
+            db::items::write_local_progress(pool, media_id, watched, position_seconds)
+                .await
+                .map_err(db_err)?;
+            // 入补报队列（独立表；同 media_id 覆盖为最新位置）。
+            db::playback_outbox::enqueue_playback(
+                pool,
+                media_id,
+                position_seconds,
+                duration_seconds,
+                &message,
+            )
+            .await
+            .map_err(db_err)?;
+            Ok(PlaybackOutcome::QueuedLocally { error: message })
+        }
+    }
+}
+
 /// MEDIA-42：观看历史（limit 默认 50；数组直出——禁按 page/size 解析，D-MEDIA-04 双轨）。
 pub async fn fetch_history(
     client: &MediaClient,

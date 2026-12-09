@@ -7,6 +7,7 @@ pub mod categories;
 pub mod items;
 pub mod marks;
 pub mod outbox;
+pub mod playback_outbox;
 pub mod transcode;
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
@@ -113,19 +114,19 @@ mod tests {
         assert_eq!(quick_check(&pool).await.unwrap(), "ok");
     }
 
-    /// schema_version 镜像 roundtrip：迁移自动写入（0001+0002 → version 2），set 可覆写。
+    /// schema_version 镜像 roundtrip：迁移自动写入（0001~0003 → version 3），set 可覆写。
     #[tokio::test]
     async fn schema_mirror_roundtrip() {
         let pool = pool().await;
         run_migrations(&pool).await.unwrap();
         let (db, version) = get_schema_mirror(&pool).await.unwrap().unwrap();
         assert_eq!(db, "media");
-        assert_eq!(version, 2);
-        set_schema_mirror(&pool, 3, "media 0003_later")
+        assert_eq!(version, 3);
+        set_schema_mirror(&pool, 4, "media 0004_later")
             .await
             .unwrap();
         let (_, version2) = get_schema_mirror(&pool).await.unwrap().unwrap();
-        assert_eq!(version2, 3);
+        assert_eq!(version2, 4);
         assert_eq!(quick_check(&pool).await.unwrap(), "ok");
     }
 }

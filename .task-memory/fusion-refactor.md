@@ -3515,3 +3515,45 @@ NaN
   Q-P8 音轨递增简式+字幕轨留后续 / Q-P11 本地补报队列；待用户决策三件不变（Q2/18081/smoke_hook）。
 - **沉淀**：① **归位键不同的两类数据禁共用一套槽**；② **订阅是前提**（mpv 默认不推 property-change）；
   ③ **新数据流先做兜底**（旧轮询保留，禁急删）；④ **`spawn` 内不能调 `&mut self`**（构造前用 stdin 直接写命令）。
+
+## Q-P11 播放进度本地补报队列 + Q-P27 登记订正（2026-12-09 18:00，goal-21b39e1c 第 26 轮）
+
+- **前轮登记订正**：goal-plan「Q-P27 …**Q-P33 滑杆 UI 待做**」= **登记漂移**（Q-P33 已于㉑轮销项：
+  下载页限速卡 0~20 MB/s + 文案即时更新 + 500ms 去抖 + 回填回显）→ **Q-P27 全部销项**（能力侧⑳轮 + UI 侧㉑轮）。
+- **Q-P11 能力侧销项**（离线/失败**不丢进度**）：
+  - **缺口确认**：`record_playback` = 服务端成功 → 本地双写（失败即整体 Err，**本地也不写**）+ app 层
+    `let _ =` 静默丢弃 → **离线时进度全丢**。
+  - **不能用 `sync_outbox` 推 `/api/sync/push`**：归档实证「**服务端 SUPPORTED_ENTITIES 与 media 插件
+    25 路由均无 media_mark 端点**」→ `unknown entity` → **永驻 pending**（永不补报成功）→
+    **必须独立补报队列**（goal-plan 原判断成立）。
+  - **迁移 0003** `media_playback_outbox`（独立表；media_id PK；**禁**复用 sync_outbox：语义不同 + 污染同步批次）。
+  - **仓储** `db/playback_outbox.rs`：`enqueue_playback`（**upsert 覆盖**为最新位置；attempts **累加保留**；
+    last_error 更新）/ `list_pending_playback`（**updated_at 升序稳定序**，limit≤0 → 空批）/ `delete_playback` /
+    `mark_playback_attempt`（行保留）+3 单测。
+  - **业务** `record_playback_or_queue`（**新增**，**不改** `record_playback` 既有语义）：服务端成功 → `Reported`；
+    失败 → **本地双写**（进度不丢）+ **入补报队列** → `QueuedLocally`（**禁**再抛 Err 让 app 静默丢）。
+  - **app 调用点**：心跳 + 终报改用新函数（失败也更新节流窗口 → 禁 15s 一次的无谓重试；补报交重放器）。
+  - +2 mockito 契约测试（500 → 本地双写 + 入队 + 行内容；200 → **不入队**）。
+- **实施期修正三处**：
+  ① **新增迁移破坏既有版本断言（真实测试失败 2 处）**：`schema_mirror_roundtrip`（version==2）与
+     `migration_0002_sync_state_smoke` → 同步更新为 3。**教训**：**加迁移必查版本号断言**（迁移清单最大值是权威）；
+  ② **`crate::tmp` 不在 media crate**：新仓储测试照抄别处 `tmp::sqlite_url` → E0432 → 改**内存库**
+     （同 player/tests_contract.rs 范式）。**教训**：**跨 crate 抄测试代码要核依赖面**；
+  ③ **run_code 纪律（连续多轮反复，本轮 3 次）** → 每次只做**一个** edit 调用；Rust 源码只进工具参数。
+- **终态快照**：workspace **1153 passed / 0 failed**（基线 1148 → +5）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs PASS ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **待办有主**：**Q-P11（能力侧销项）** 补报**机制**齐备（**网络恢复后本轮不会自动补报**，需重放器）/
+  **Q-P40（新）补报重放器未做**（定时扫待补报 → 重打 `/api/playback/record` → 成功删 / 失败 attempts+1）/
+  **Q-P27（订正销项）** 能力侧⑳轮 + UI 侧㉑轮全部落地（登记漂移已订正）/
+  **Q-P31（待用户裁决）同条目重复发起 → 同落盘路径冲突**：A 带任务 id 后缀 / B 拒绝重下 —— **倾向 A**/
+  Q-P37 音量滑杆未做 / Q-P21 余下三组 C 字幕（MED-13）/ S 截图（无 mpv 命令通道）/ J-K-L（无对应能力）/
+  Q-P32 两枚 chip 语义分名 / Q-P30 完成行「打开」动作无能力 / Q-P1 真机（**补报真机行为待验**）/
+  Q-P24 转码取消端点 / Q-P25 域内页入口 IA / Q-P17 P7 四 Tab 端点（转服务端）/ Q-P22 详情页入口 IA /
+  Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装入口 / Q-P7 章节=跳过点跳转 /
+  Q-P8 音轨递增简式+字幕轨留后续；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **先查服务端实体白名单**（补报通道由白名单决定，禁凭端点名猜；归档实证优先）；
+  ② **补报表自建 vs 复用**（语义不同 + 白名单不匹配 → 自建独立表）；
+  ③ **同主键覆盖（upsert）**（补报=服务端 LWW → 只留最新，禁累积历史行）；
+  ④ **失败不抛 Err**（已本地留存 → 再抛会被静默丢；用结果枚举表达两种结局）；
+  ⑤ **加迁移必查版本号断言**；⑥ **跨 crate 抄测试代码要核依赖面**。
