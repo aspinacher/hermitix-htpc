@@ -331,11 +331,11 @@ async fn handle_request(
             vec![failed(&label, "限速设置路径不可达（应在执行器前置处理）")]
         }
         // ㉒轮（Q-P21）：音量步进（↑↓；步长 5%，夹 0~100）。
-        MediaRequest::VolumeUp => playback::adjust_volume(shared, &label, 1).await,
-        MediaRequest::VolumeDown => playback::adjust_volume(shared, &label, -1).await,
+        MediaRequest::VolumeUp => audio::adjust_volume(shared, &label, 1).await,
+        MediaRequest::VolumeDown => audio::adjust_volume(shared, &label, -1).await,
         // ㉒轮（Q-P21）：静音翻转（M）/ 全屏切换（F）。
-        MediaRequest::ToggleMute => playback::toggle_mute(shared, &label).await,
-        MediaRequest::ToggleFullscreen => playback::toggle_fullscreen(shared, &label).await,
+        MediaRequest::ToggleMute => audio::toggle_mute(shared, &label).await,
+        MediaRequest::ToggleFullscreen => audio::toggle_fullscreen(shared, &label).await,
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
         MediaRequest::DeleteItems { media_ids } => {
@@ -371,6 +371,7 @@ async fn handle_request(
 
 // 播放会话与控制（起播/停止/倍速/音轨/跳过片头/看门狗/auto_skip 轮询）拆至 media/playback.rs。
 // 拆分原因：rule-22 单文件 ≤800 行（母册追加③步后 823 行越线）。
+mod audio;
 mod downloads;
 mod playback;
 use playback::{next_speed, play_media_item, set_audio_track, skip_intro, stop_playback};

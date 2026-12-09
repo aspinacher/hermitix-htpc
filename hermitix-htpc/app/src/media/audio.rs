@@ -1,0 +1,99 @@
+//! 媒体音频控制桥（rule-22 按主题拆分；app/src/media.rs 母册留指针）。
+//!
+//! 内容：音量步进（↑↓）· 静音翻转（M）· 全屏切换（F）——㉒轮能力侧 + ㉓轮键位接入。
+//!
+//! 关键口径：
+//! - **命令即事实**：域层自持音量/静音态（成功才置态）→ app 回传**真值**
+//!   （`MediaEvent::AudioState`）→ UI **不猜、不解析 message 文本**；
+//! - **全屏不回显客户端态**：mpv 是外挂进程自有窗口（架构 A2:50）→ 客户端**无窗口句柄**
+//!   → 只能给**人读反馈**，**禁显示**「全屏中/窗口」标签（禁造假状态，Q-P36）。
+
+use super::*;
+
+/// 音量步进（㉒轮 · Q-P21；F4 键位 ↑↓；步长 5%，夹 0~100）。
+///
+/// 无会话 → 显式失败（禁静默）；域层 `adjust_volume` 内部夹边并回显生效值。
+pub(super) async fn adjust_volume(
+    shared: &BridgeShared,
+    label: &str,
+    delta: i32,
+) -> Vec<MediaEvent> {
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(mut session) = taken else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let outcome = session.adjust_volume(delta).await;
+    // ㉓轮（Q-P35）：成功后回传**音频态真值**（音量 + 静音；结构化事件）。
+    let audio_state = outcome
+        .as_ref()
+        .ok()
+        .map(|_| (session.volume(), session.is_muted()));
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    match outcome {
+        Ok(volume) => vec![
+            MediaEvent::PlaybackControl {
+                label: label.to_string(),
+                message: format!("{volume}%"),
+            },
+            MediaEvent::AudioState {
+                volume,
+                muted: audio_state.map(|(_, muted)| muted).unwrap_or(false),
+            },
+        ],
+        Err(message) => vec![failed(label, &message)],
+    }
+}
+
+/// 翻转静音（㉒轮 · Q-P21；F4 键位 M）。
+///
+/// mpv `set mute` 是**设值**语义 → 域层自持当前态并翻转（命令即事实，同 `paused` 范式）。
+pub(super) async fn toggle_mute(shared: &BridgeShared, label: &str) -> Vec<MediaEvent> {
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(mut session) = taken else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let outcome = session.toggle_muted().await;
+    let audio_state = outcome
+        .as_ref()
+        .ok()
+        .map(|_| (session.volume(), session.is_muted()));
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    match outcome {
+        Ok(muted) => vec![
+            MediaEvent::PlaybackControl {
+                label: label.to_string(),
+                message: if muted {
+                    "已静音"
+                } else {
+                    "已取消静音"
+                }
+                .to_string(),
+            },
+            MediaEvent::AudioState {
+                volume: audio_state.map(|(volume, _)| volume).unwrap_or(0),
+                muted,
+            },
+        ],
+        Err(message) => vec![failed(label, &message)],
+    }
+}
+
+/// 切换全屏（㉒轮 · Q-P21；F4 键位 F；mpv 窗口自有全屏）。
+///
+/// mpv `cycle fullscreen` **自带切换** → 域层**不自持态**（禁造多余状态）；
+/// 客户端**无 mpv 窗口句柄** → **不回显客户端全屏态**（禁造假状态，Q-P36）。
+pub(super) async fn toggle_fullscreen(shared: &BridgeShared, label: &str) -> Vec<MediaEvent> {
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(mut session) = taken else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let outcome = session.toggle_fullscreen().await;
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    match outcome {
+        Ok(()) => vec![MediaEvent::PlaybackControl {
+            label: label.to_string(),
+            message: "已切换全屏（mpv 窗口）".to_string(),
+        }],
+        Err(message) => vec![failed(label, &message)],
+    }
+}

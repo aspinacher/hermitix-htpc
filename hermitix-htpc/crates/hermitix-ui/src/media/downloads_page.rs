@@ -190,6 +190,8 @@ impl DownloadsPage {
     /// 渲染事件（页面只渲染，不做业务判断）。
     pub(crate) fn apply_event(&self, event: MediaEvent) {
         match event {
+            // ㉓轮（Q-P35）：音频态由播放器页承载（下载页不渲染）。
+            MediaEvent::AudioState { .. } => {}
             MediaEvent::DownloadRows { rows, limit_kbps } => {
                 // ⑳轮（Q-P33）：先回填限速（回显**实际生效值**，禁 UI 自持上次设置值）。
                 self.apply_limit_value(limit_kbps);

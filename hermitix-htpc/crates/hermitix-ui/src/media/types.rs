@@ -214,6 +214,10 @@ pub enum MediaEvent {
         rows: Vec<DownloadRowData>,
         limit_kbps: u32,
     },
+    /// ㉓轮（Q-P35）：**音频态**（音量 + 静音）——结构化事件（**禁解析 message 文本**取态）。
+    ///
+    /// 值来自域层**自持真值**（㉒轮「命令即事实」：成功才置态）→ UI 不猜、不解析文本。
+    AudioState { volume: u8, muted: bool },
 }
 
 /// 下载队列行（⑰轮 · UI 自持结构）。

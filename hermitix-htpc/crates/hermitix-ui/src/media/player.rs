@@ -52,6 +52,10 @@ pub struct PlayerPage {
     pub(crate) time_label: Label,
     /// 控制行状态（倍速/音轨/跳过/跳转回显）。
     pub(crate) control_hint: Label,
+    /// ㉓轮（Q-P35）：音量标签（**只读**回显：`80%` / `静音` / 未知 `音量 --`）。
+    ///
+    /// 值来自 **结构化事件** `AudioState`（域层自持真值）→ **禁解析 message 文本**取态。
+    pub(crate) volume_label: Label,
     /// 页头反馈行。
     pub(crate) hint: Label,
     // —— 控制行控件 ——
@@ -149,6 +153,11 @@ impl PlayerPage {
         control_row.append(&seek_back_button);
         control_row.append(&seek_forward_button);
         control_row.append(&control_hint);
+        // ㉓轮（Q-P35）：音量标签（**只读**回显；初值未知 → 「音量 --」，禁猜数值）。
+        let volume_label = Label::new(Some("音量 --"));
+        volume_label.set_halign(Align::Start);
+        volume_label.add_css_class("hermitix-caption");
+        control_row.append(&volume_label);
         page.append(&control_row);
 
         let (events_sender, events_receiver) = async_channel::unbounded();
@@ -160,6 +169,7 @@ impl PlayerPage {
             progress_row,
             time_label,
             control_hint,
+            volume_label,
             hint,
             speed_button,
             audio_track_button,
@@ -238,6 +248,30 @@ impl PlayerPage {
                         page_for_key.request(MediaRequest::ResumePlayback);
                     } else {
                         page_for_key.request(MediaRequest::PausePlayback);
+                    }
+                    gtk4::glib::Propagation::Stop
+                }
+                // ㉓轮（Q-P35）：音量（↑↓）/ 静音（M）/ 全屏（F）——㉒轮能力侧已具备。
+                hermitix_core::router::PlayerKeyAction::VolumeUp
+                | hermitix_core::router::PlayerKeyAction::VolumeDown
+                | hermitix_core::router::PlayerKeyAction::ToggleMute
+                | hermitix_core::router::PlayerKeyAction::ToggleFullscreen => {
+                    if !page_for_key.playing.get() {
+                        return gtk4::glib::Propagation::Proceed;
+                    }
+                    match action {
+                        hermitix_core::router::PlayerKeyAction::VolumeUp => {
+                            page_for_key.request(MediaRequest::VolumeUp);
+                        }
+                        hermitix_core::router::PlayerKeyAction::VolumeDown => {
+                            page_for_key.request(MediaRequest::VolumeDown);
+                        }
+                        hermitix_core::router::PlayerKeyAction::ToggleMute => {
+                            page_for_key.request(MediaRequest::ToggleMute);
+                        }
+                        _ => {
+                            page_for_key.request(MediaRequest::ToggleFullscreen);
+                        }
                     }
                     gtk4::glib::Propagation::Stop
                 }
@@ -403,6 +437,14 @@ impl PlayerPage {
                 }
                 self.sync_buttons();
             }
+            // ㉓轮（Q-P35）：**音频态**（结构化事件）→ 渲染音量标签（只读回显）。
+            MediaEvent::AudioState { volume, muted } => {
+                self.volume_label
+                    .set_text(&hermitix_core::router::volume_display_text(
+                        Some(volume),
+                        muted,
+                    ));
+            }
             MediaEvent::DownloadRows { .. }
             | MediaEvent::TranscodeTasks { .. }
             | MediaEvent::TranscodeProfiles { .. }
@@ -443,6 +485,13 @@ pub fn keyval_name(key: gtk4::gdk::Key) -> Option<String> {
         Key::Left => Some("Left".to_string()),
         Key::Right => Some("Right".to_string()),
         Key::Escape => Some("Escape".to_string()),
+        // ㉓轮（Q-P35）：音量（↑↓）/ 静音（M）/ 全屏（F）——㉒轮能力侧已具备。
+        Key::Up => Some("Up".to_string()),
+        Key::Down => Some("Down".to_string()),
+        Key::m => Some("m".to_string()),
+        Key::M => Some("M".to_string()),
+        Key::f => Some("f".to_string()),
+        Key::F => Some("F".to_string()),
         Key::_1 => Some("1".to_string()),
         Key::_2 => Some("2".to_string()),
         Key::_3 => Some("3".to_string()),
@@ -495,10 +544,18 @@ mod tests {
         assert_eq!(keyval_name(Key::Right), Some("Right".to_string()));
         assert_eq!(keyval_name(Key::Escape), Some("Escape".to_string()));
         assert_eq!(keyval_name(Key::_3), Some("3".to_string()));
+        // ㉓轮（Q-P35）：音量/静音/全屏键位名（㉒轮能力侧已具备）。
+        assert_eq!(keyval_name(Key::Up), Some("Up".to_string()));
+        assert_eq!(keyval_name(Key::Down), Some("Down".to_string()));
+        assert_eq!(keyval_name(Key::m), Some("m".to_string()));
+        assert_eq!(keyval_name(Key::M), Some("M".to_string()));
+        assert_eq!(keyval_name(Key::f), Some("f".to_string()));
+        assert_eq!(keyval_name(Key::F), Some("F".to_string()));
         assert_eq!(keyval_name(Key::_9), Some("9".to_string()));
-        // 反例：无能力的键位（音量/静音/全屏/字幕/截图/JKL）→ 不映射（禁假键位）。
-        assert_eq!(keyval_name(Key::Up), None);
-        assert_eq!(keyval_name(Key::Down), None);
+        // 反例：**仍无能力**的键位（字幕/截图/JKL）→ 不映射（禁假键位）。
+        assert_eq!(keyval_name(Key::c), None);
+        assert_eq!(keyval_name(Key::s), None);
+        assert_eq!(keyval_name(Key::j), None);
         assert_eq!(keyval_name(Key::_0), None);
     }
 

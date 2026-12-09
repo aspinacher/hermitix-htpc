@@ -364,7 +364,8 @@ impl MediaPage {
                     }
                 }
             }
-            MediaEvent::DownloadRows { .. }
+            MediaEvent::AudioState { .. }
+            | MediaEvent::DownloadRows { .. }
             | MediaEvent::TranscodeTasks { .. }
             | MediaEvent::TranscodeProfiles { .. }
             | MediaEvent::HistoryRows { .. } => {

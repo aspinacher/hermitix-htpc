@@ -180,7 +180,7 @@ pub fn seek_target_seconds(percent: f64, duration_secs: Option<i64>) -> Option<i
 
 /// 播放器页键位动作（⑬轮 · Q-P15）：F4:41 键位合同的**当前有能力**部分。
 ///
-/// 只含**已有能力**的键位：无能力/无数据源的键位（音量/静音/全屏/字幕/截图/JKL）
+/// 只含**已有能力**的键位：无能力/无数据源的键位（字幕/截图/JKL）
 /// **不接**（接了就是假键位，登记 Q-P21）。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PlayerKeyAction {
@@ -194,6 +194,14 @@ pub enum PlayerKeyAction {
     JumpPercent(f64),
     /// Esc：pop 域内页栈（回该域默认页；F5 §7.7 + F3:69）。
     PopDomainPage,
+    /// ㉓轮（Q-P35）：↑：音量增（步长 5%，㉒轮能力侧）。
+    VolumeUp,
+    /// ㉓轮（Q-P35）：↓：音量减（步长 5%）。
+    VolumeDown,
+    /// ㉓轮（Q-P35）：M：翻转静音（域层自持当前态）。
+    ToggleMute,
+    /// ㉓轮（Q-P35）：F：切换全屏（mpv 窗口自有全屏；客户端**无句柄**→禁回显客户端态）。
+    ToggleFullscreen,
 }
 
 /// 数字键 → 进度比例（纯函数）：键位 1~9 → 0.1~0.9。
@@ -218,6 +226,10 @@ pub fn player_key_action(key: &str) -> Option<PlayerKeyAction> {
         "Left" => Some(PlayerKeyAction::SeekBackward),
         "Right" => Some(PlayerKeyAction::SeekForward),
         "Escape" => Some(PlayerKeyAction::PopDomainPage),
+        "Up" => Some(PlayerKeyAction::VolumeUp),
+        "Down" => Some(PlayerKeyAction::VolumeDown),
+        "m" | "M" => Some(PlayerKeyAction::ToggleMute),
+        "f" | "F" => Some(PlayerKeyAction::ToggleFullscreen),
         other => {
             let digit = other.parse::<u32>().ok()?;
             progress_key_percent(digit).map(PlayerKeyAction::JumpPercent)
@@ -321,6 +333,21 @@ pub fn download_limit_kbps(mb_per_sec: f64) -> u32 {
         return u32::MAX;
     }
     kbps as u32
+}
+
+/// 播放器页音量文案（㉓轮 · Q-P35；纯函数，唯一真相）。
+///
+/// - `muted=true` → 「静音」（**优先于**音量数值，静音时音量不可见更贴实况）；
+/// - `volume=None`（未知）→ 「音量 --」（**禁猜数值**）；
+/// - 否则 → 「音量 N%」。
+pub fn volume_display_text(volume: Option<u8>, muted: bool) -> String {
+    if muted {
+        return "静音".to_string();
+    }
+    match volume {
+        Some(value) => format!("音量 {value}%"),
+        None => "音量 --".to_string(),
+    }
 }
 
 /// 下载状态文案（⑯轮 · Q-P23；纯函数，唯一真相）。
@@ -572,6 +599,15 @@ mod tests {
         assert_eq!(download_limit_kbps(1.5), 12);
     }
 
+    /// ㉓轮（Q-P35）：音量文案（正例 + 反例：未知 → 「音量 --」，禁猜数值；静音优先）。
+    #[test]
+    fn volume_display_text_handles_unknown_and_muted() {
+        assert_eq!(volume_display_text(Some(80), false), "音量 80%");
+        assert_eq!(volume_display_text(Some(80), true), "静音");
+        assert_eq!(volume_display_text(None, false), "音量 --");
+        assert_eq!(volume_display_text(None, true), "静音");
+    }
+
     /// ⑯轮：下载状态文案（已知五态 + 未知原样透出，禁编造）。
     #[test]
     fn download_state_text_covers_known_states() {
@@ -607,11 +643,20 @@ mod tests {
             player_key_action("3"),
             Some(PlayerKeyAction::JumpPercent(0.3))
         );
-        // 反例：无能力的键位（音量/静音/全屏/字幕/截图/JKL）→ 不做假键位。
-        assert_eq!(player_key_action("Up"), None);
-        assert_eq!(player_key_action("Down"), None);
-        assert_eq!(player_key_action("m"), None);
-        assert_eq!(player_key_action("f"), None);
+        // ㉓轮（Q-P35）：音量/静音/全屏**已有能力**（㉒轮能力侧）→ 键位已接。
+        assert_eq!(player_key_action("Up"), Some(PlayerKeyAction::VolumeUp));
+        assert_eq!(player_key_action("Down"), Some(PlayerKeyAction::VolumeDown));
+        assert_eq!(player_key_action("m"), Some(PlayerKeyAction::ToggleMute));
+        assert_eq!(player_key_action("M"), Some(PlayerKeyAction::ToggleMute));
+        assert_eq!(
+            player_key_action("f"),
+            Some(PlayerKeyAction::ToggleFullscreen)
+        );
+        assert_eq!(
+            player_key_action("F"),
+            Some(PlayerKeyAction::ToggleFullscreen)
+        );
+        // 反例：**仍无能力**的键位（字幕/截图/JKL）→ 不做假键位。
         assert_eq!(player_key_action("c"), None);
         assert_eq!(player_key_action("s"), None);
         assert_eq!(player_key_action("j"), None);
