@@ -29,6 +29,21 @@ use tokio::task::JoinHandle;
 #[allow(unused_imports)]
 use super::*;
 
+/// ⑳轮（Q-P21）：音量步进纯函数（正例 + 反例：越界夹边，禁带非法值进 mpv）。
+#[test]
+fn volume_after_delta_clamps_to_range() {
+    // 正例：±5 步进。
+    assert_eq!(volume_after_delta(50, 1), 55);
+    assert_eq!(volume_after_delta(50, -1), 45);
+    // 反例①：上界夹 100（禁 105 进 mpv）。
+    assert_eq!(volume_after_delta(98, 1), 100);
+    // 反例②：下界夹 0（禁负值进 mpv）。
+    assert_eq!(volume_after_delta(3, -1), 0);
+    // 反例③：当前值越界 → 先夹再步进（禁把非法当前值带进结果）。
+    assert_eq!(volume_after_delta(200, 0), 100);
+    assert_eq!(volume_after_delta(-10, 0), 0);
+}
+
 fn sample_play() -> PlayResponse {
     PlayResponse {
         url: "https://s3.example.com/bucket/key?X-Amz-Signature=SECRET".into(),

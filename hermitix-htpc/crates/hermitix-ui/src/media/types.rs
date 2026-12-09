@@ -139,6 +139,14 @@ pub enum MediaRequest {
     StartDownload { media_id: String },
     /// ⑳轮（Q-P27）：**设置下载限速**（kbps；0=不限速）——运行时生效 + 配置持久化。
     SetDownloadLimit { kbps: u32 },
+    /// ㉒轮（Q-P21）：音量**增**（F4 键位 ↑；步长 5%）。
+    VolumeUp,
+    /// ㉒轮（Q-P21）：音量**减**（F4 键位 ↓；步长 5%）。
+    VolumeDown,
+    /// ㉒轮（Q-P21）：翻转**静音**（F4 键位 M）。
+    ToggleMute,
+    /// ㉒轮（Q-P21）：切换**全屏**（F4 键位 F；mpv 窗口自有全屏）。
+    ToggleFullscreen,
     /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
     PausePlayback,
     /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
@@ -389,6 +397,10 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::RetryDownload { .. } => "续传下载".to_string(),
         MediaRequest::StartDownload { .. } => "发起下载".to_string(),
         MediaRequest::SetDownloadLimit { .. } => "设置下载限速".to_string(),
+        MediaRequest::VolumeUp => "增大音量".to_string(),
+        MediaRequest::VolumeDown => "减小音量".to_string(),
+        MediaRequest::ToggleMute => "切换静音".to_string(),
+        MediaRequest::ToggleFullscreen => "切换全屏".to_string(),
         MediaRequest::PausePlayback => "暂停".to_string(),
         MediaRequest::ResumePlayback => "继续".to_string(),
     }

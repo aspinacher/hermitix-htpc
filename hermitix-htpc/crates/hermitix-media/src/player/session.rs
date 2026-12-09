@@ -133,6 +133,12 @@ pub struct MpvSession {
     play: PlayResponse,
     /// 暂停态（⑤步：暂停/继续命令的本端事实；mpv 未回读确认，命令即事实）。
     paused: bool,
+    /// ⑳轮（Q-P21）：当前音量（0~100；mpv `set volume` 口径）。
+    ///
+    /// 自持语义同 `paused`（**命令即事实**：以本端最后一次成功命令为准）。
+    volume: u8,
+    /// ⑳轮（Q-P21）：当前静音态（mpv `set mute yes/no` 口径；自持供 M 键翻转）。
+    muted: bool,
     /// ⑫轮（Q-P16）：property 回包等待槽（request_id → 数据）。
     property_slots: PropertySlots,
     /// ⑫轮：会话内 request_id 计数器（单调递增；并发读时区分回包）。
@@ -246,6 +252,9 @@ impl MpvSession {
             play_opts,
             play,
             paused: false,
+            // ⑳轮（Q-P21）：音量默认 100（满）、未静音（mpv 默认口径）。
+            volume: 100,
+            muted: false,
             property_slots,
             next_request_id: 0,
         })
@@ -415,6 +424,64 @@ impl MpvSession {
         Ok(())
     }
 
+    /// ⑳轮（Q-P21）：设置音量（0~100；mpv `set volume N`）。
+    ///
+    /// 写 stdin 失败 → `Err`（**禁假音量**）；**成功才置自持态**（禁状态分裂）。
+    pub async fn set_volume(&mut self, volume: u8) -> Result<(), String> {
+        self.send_command(&mpv_command_json("set", &["volume", &volume.to_string()]))
+            .await
+            .map_err(|error| error.to_string())?;
+        self.volume = volume;
+        Ok(())
+    }
+
+    /// ⑳轮（Q-P21）：音量步进（`delta` 正=增、负=减；**夹 0~100**）。
+    ///
+    /// 步长取 **5%**（Q-P34：实现细节，可调）。返回**生效后的音量**。
+    pub async fn adjust_volume(&mut self, delta: i32) -> Result<u8, String> {
+        let target = volume_after_delta(self.volume as i32, delta);
+        self.set_volume(target).await?;
+        Ok(target)
+    }
+
+    /// ⑳轮（Q-P21）：设置静音态（mpv `set mute yes/no`）；**成功才置自持态**。
+    pub async fn set_muted(&mut self, muted: bool) -> Result<(), String> {
+        let flag = if muted { "yes" } else { "no" };
+        self.send_command(&mpv_command_json("set", &["mute", flag]))
+            .await
+            .map_err(|error| error.to_string())?;
+        self.muted = muted;
+        Ok(())
+    }
+
+    /// ⑳轮（Q-P21）：翻转静音态（mpv `set mute` 是**设值**语义 → 需当前态才能翻转）。
+    ///
+    /// 返回**生效后的静音态**。
+    pub async fn toggle_muted(&mut self) -> Result<bool, String> {
+        let next = !self.muted;
+        self.set_muted(next).await?;
+        Ok(next)
+    }
+
+    /// ⑳轮（Q-P21）：切换全屏（mpv `cycle fullscreen`——**自带切换语义**）。
+    ///
+    /// **不自持全屏态**（cycle 即事实；禁造多余状态）。
+    pub async fn toggle_fullscreen(&mut self) -> Result<(), String> {
+        self.send_command(&mpv_command_json("cycle", &["fullscreen"]))
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    /// ⑳轮（Q-P21）：当前音量（0~100；回显用）。
+    pub fn volume(&self) -> u8 {
+        self.volume
+    }
+
+    /// ⑳轮（Q-P21）：当前静音态（回显用）。
+    pub fn is_muted(&self) -> bool {
+        self.muted
+    }
+
     /// 会话内暂停态（供 app 层判心跳跳过与事件回写）。
     ///
     /// 注：mpv 未回读确认，置位以**本端最后一次命令**为准（与音乐域同口径：命令即事实）。
@@ -536,6 +603,17 @@ pub(crate) fn validate_speed(speed: f64) -> Result<(), String> {
     } else {
         Err(format!("倍速出界（0.5~2.0）：{speed}"))
     }
+}
+
+/// ⑳轮（Q-P21）：音量步进后的目标值（**纯函数**，夹 0~100）。
+///
+/// 步长取 5（Q-P34：实现细节，可调）。`current` 越界 → 先夹到 0~100 再步进
+/// （禁把非法当前值带进结果）。
+pub fn volume_after_delta(current: i32, delta: i32) -> u8 {
+    /// 音量步长（百分比）。
+    const VOLUME_STEP: i32 = 5;
+    let base = current.clamp(0, 100);
+    (base + delta * VOLUME_STEP).clamp(0, 100) as u8
 }
 
 /// FM-MED-14 校验：轨索引非负（None=默认自动）。

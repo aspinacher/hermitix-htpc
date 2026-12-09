@@ -330,6 +330,12 @@ async fn handle_request(
         MediaRequest::SetDownloadLimit { .. } => {
             vec![failed(&label, "限速设置路径不可达（应在执行器前置处理）")]
         }
+        // ㉒轮（Q-P21）：音量步进（↑↓；步长 5%，夹 0~100）。
+        MediaRequest::VolumeUp => playback::adjust_volume(shared, &label, 1).await,
+        MediaRequest::VolumeDown => playback::adjust_volume(shared, &label, -1).await,
+        // ㉒轮（Q-P21）：静音翻转（M）/ 全屏切换（F）。
+        MediaRequest::ToggleMute => playback::toggle_mute(shared, &label).await,
+        MediaRequest::ToggleFullscreen => playback::toggle_fullscreen(shared, &label).await,
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
         MediaRequest::DeleteItems { media_ids } => {
