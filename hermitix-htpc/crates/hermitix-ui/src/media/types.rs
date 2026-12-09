@@ -194,6 +194,11 @@ pub enum MediaEvent {
         /// ⑫轮（Q-P16）：已缓冲秒数（`cache-duration` property；None=未知/未读到，
         /// **禁 0 冒充未知**）。
         cache_secs: Option<i64>,
+        /// ㉛轮（Q-P45）：**正在缓冲**态（mpv `paused-for-cache`；None=未知/未读到）。
+        ///
+        /// 与 `cache_secs`（**已缓冲秒数**）**语义不同**，两者并存：前者=「因等缓存而暂停」，
+        /// 后者=「已缓冲多少秒」（用于进度条缓冲段比例）。
+        buffering: Option<bool>,
     },
     /// 播放控制反馈（③步：倍速/音轨/跳过片头的执行结果出口）。
     PlaybackControl { label: String, message: String },

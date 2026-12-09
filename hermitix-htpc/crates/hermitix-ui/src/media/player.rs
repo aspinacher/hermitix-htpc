@@ -45,9 +45,14 @@ pub struct PlayerPage {
     pub(crate) topbar: super::player_topbar::PlayerTopbar,
     /// ⑯轮（Q-P43）：**错误态**标志（顶部栏在错误时**强制常显**；卷F4:36）。
     ///
-    /// 「缓冲」态**本轮不实现**（无可靠数据源——`cache_secs` 只是缓冲秒数，≠「正在缓冲」）
-    /// → 登记 **Q-P45**（缓冲态判定需服务端/播放器事件）。
+    /// ㉛轮（Q-P45）：「缓冲」态**已实现**（数据源 = mpv `paused-for-cache`，与 `cache_secs`
+    /// 「已缓冲秒数」**语义不同**，两者并存）；缓冲时顶部栏**强制常显**（卷F4:36）。
     pub(crate) error_flag: Rc<Cell<bool>>,
+    /// ㉛轮（Q-P45）：**正在缓冲**态（mpv `paused-for-cache`；None=未知）。
+    ///
+    /// 与 `cache_secs`（**已缓冲秒数**）**语义不同**，两者并存；缓冲时顶部栏**强制常显**
+    /// （卷F4:36「暂停/缓冲/错误时强制常显」）。
+    pub(crate) buffering: Rc<Cell<Option<bool>>>,
     /// 进度条（播放层；位置未知时**不渲染**）。
     pub(crate) progress_bar: ProgressBar,
     /// 缓冲段进度条（⑫轮：叠在播放层**下方**，宽度=已缓冲比例；
@@ -197,6 +202,8 @@ impl PlayerPage {
             stage_label,
             topbar,
             error_flag: Rc::new(Cell::new(false)),
+            // ㉛轮（Q-P45）：缓冲态初值未知（禁猜）。
+            buffering: Rc::new(Cell::new(None)),
             progress_bar,
             buffer_bar,
             progress_row,
@@ -240,7 +247,12 @@ impl PlayerPage {
             // ⑯轮（Q-P43）：顶部栏**自动隐藏**（判据落 core；暂停/错误 → 强制常显）。
             ticker
                 .topbar
-                .refresh_visibility(ticker.paused.get(), false, ticker.error_flag.get());
+                // ㉛轮（Q-P45）：缓冲态**真值**（None=未知 -> 不触发强制常显，禁猜）。
+                .refresh_visibility(
+                    ticker.paused.get(),
+                    ticker.buffering.get().unwrap_or(false),
+                    ticker.error_flag.get(),
+                );
             gtk4::glib::ControlFlow::Continue
         });
     }
@@ -448,8 +460,11 @@ impl PlayerPage {
                 position_secs,
                 duration_secs,
                 cache_secs,
+                buffering,
             } => {
                 self.playing.set(playing);
+                // ㉛轮（Q-P45）：记缓冲态 → 顶部栏缓冲时**强制常显**。
+                self.buffering.set(buffering);
                 if !playing {
                     self.paused.set(false);
                 }
@@ -531,7 +546,12 @@ impl PlayerPage {
                 // ⑯轮（Q-P43）：错误态 → 顶部栏**强制常显**（卷F4:36）。
                 self.error_flag.set(true);
                 self.topbar
-                    .refresh_visibility(self.paused.get(), false, true);
+                    // ㉛轮（Q-P45）：错误态常显（缓冲态一并传真值）。
+                    .refresh_visibility(
+                        self.paused.get(),
+                        self.buffering.get().unwrap_or(false),
+                        true,
+                    );
             }
             MediaEvent::Loaded { .. }
             | MediaEvent::TreeChanged { .. }

@@ -82,6 +82,10 @@ struct BridgeShared {
     last_cache_read: Mutex<Option<std::time::Instant>>,
     /// ⑫轮：上次读到的缓冲秒数（降频窗口内沿用；None=未知）。
     last_cache_secs: Mutex<Option<i64>>,
+    /// ㉛轮（Q-P45）：上次读到的**正在缓冲**态（mpv `paused-for-cache`；None=未知）。
+    ///
+    /// 与 `last_cache_secs`（**已缓冲秒数**）**语义不同**，两者并存；与缓冲读取同**降频窗口**（5s）。
+    last_buffering: Mutex<Option<bool>>,
     /// presign 到期看门狗任务句柄（②步；停止/替换播放时 abort，禁双看门狗并存）。
     renew_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
@@ -113,6 +117,8 @@ pub fn context(
         paused: Mutex::new(false),
         last_cache_read: Mutex::new(None),
         last_cache_secs: Mutex::new(None),
+        // ㉛轮（Q-P45）：缓冲态初值未知（禁猜）。
+        last_buffering: Mutex::new(None),
         renew_task: Mutex::new(None),
     });
     // ⑭轮：共享事件通道（同域多页广播；详情页需收到别的页发起的请求的回包）。

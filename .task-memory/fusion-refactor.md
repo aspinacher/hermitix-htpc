@@ -3755,3 +3755,46 @@ NaN
  ④ **既有口径优先对齐**（同类功能在别的域怎么做——vision/lobby 都是文案引导 → 本域不该擅自代开）；
   ⑤ **登记以单一事实源为准**（禁复制旧清单 → 漂移累积）；⑥ **治理轮也是实质产出**（把「不明」变成
   「已穷尽核查 + 有据可裁」）。
+
+## Q-P45 缓冲态判据落地（2026-12-09 21:40，goal-21b39e1c 第 32 轮）
+
+- **Q-P45 销项**：「**缓冲**时顶部栏强制常显」（卷F4:36）——上轮登记「需服务端/播放器事件支持，可能阻塞」
+  → **本轮核出 mpv 官方 property → 能力已具备** → 落地。
+  - **核出数据源（mpv 手册原文，经 IINA issue #5580 逐字引用）**：「**paused-for-cache** — Whether playback
+    is paused because of waiting for the cache.」；「**cache-buffering-state** — The percentage (0-100) of
+    the cache fill status until the player will unpause (related to paused-for-cache).」
+  - **域层** 新文件 `crates/hermitix-media/src/player/buffering.rs`：`MpvSession::paused_for_cache() -> Option<bool>`
+    （回读 `paused-for-cache`；失败 → None=**未知**，禁猜；**不自持**）；解析判据落
+    `player/property.rs::parse_paused_for_cache`（与 `parse_sub_visibility` **同构**）+1 单测。
+  - **app 层**：`BridgeShared` 增 `last_buffering`（沿用上次值）；`query_position` 中**并入既有 5s 降频窗口**
+    **同批次**读（property 读取含 IPC 往返 + 3s 超时风险 → 禁每 1s 读）；回 `PlaybackState{buffering}`。
+  - **UI 层**：`MediaEvent::PlaybackState` 增 `buffering: Option<bool>`（结构化字段，禁解析文本）；播放器页
+    记缓冲态 → 1s tick 的 `refresh_visibility(paused, buffering, error)` 传**真值**（㉙轮该处恒传 `false`）。
+  - **语义分离（关键）**：`cache_secs`（**已缓冲秒数**，进度条缓冲段比例）与 `buffering`（**正在缓冲**）
+    **两者并存、语义不同** → 禁混用。
+- **实施期修正四处**：
+  ① **禁用判据的坑（核出并规避）**：mpv 手册明确 `cache-buffering-state` **在 seek 期间不反映真实缓存状态**，
+     且 100% **≠**「已完整缓存」→ 用它当「缓冲中」判据会**在 seek 期间误报/漏报** → **判据只用
+     `paused-for-cache`**。**教训**：上游 property 的**适用边界**要读原文，禁只看名字；
+  ② **误判 edit 失败 → 重复插入（自查拦下）**：一次 edit 报「old_string 未匹配」后我重做，**实际前一次已成功**
+     → 字段/初始化**重复声明** → 编译报错 `field buffering is already declared` → grep 确认实际状态后删重复。
+     **教训**：**edit 报错后先 grep/read 核实实际状态**，禁盲目重做（重做 = 重复插入）；
+  ③ **上轮文档引用漂移（check_docs 拦下）**：㉛轮阶段总结续30 蓝图引用写成 `../测试验收/...`（层级错）
+     → R-ref FAIL → 本轮修正为 `../方案文档/测试验收/...`。**教训**：**跨文档相对引用要按所在目录算层级**；
+  ④ **run_code 纪律（连续多轮反复，本轮 6 次 `old_string>` 笔误 + 重复插入）** → 每次只做**一个** edit 调用；
+     报错后先核实再动。
+- **终态快照**：workspace **1165 passed / 0 failed**（基线 1164 → +1）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs **PASS 372 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **待办有主**：**Q-P45（销项）** 缓冲态判据落地（**真机效果待验**：mpv `paused-for-cache` 实际取值时序未实测）/
+  **Q-P46（待你定·实现细节）截图是否含字幕**（mpv flags；本轮取默认 video → 需则改 flags 一处即可）/
+  **Q-P31/Q-P42/Q-P21-JKL/Q-P30（待你裁决）**/**Q-P44**「更多」菜单 3 置灰项待能力到位后启用（**画质可核可落**：
+  mpv 画质命令面待核；章节 = 服务端端点；影院 = MED-18 → 章节/影院受服务端阻塞）/
+  Q-P1 真机 / Q-P7 章节=跳过点跳转 / Q-P17 P7 四 Tab 端点（转服务端）/ Q-P24 转码取消端点 / Q-P25 域内页入口 IA /
+  Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装入口；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **上游 property 的适用边界要读原文**（禁只看名字——`cache-buffering-state` 在 seek 期间不反映真实状态）；
+  ② **相似语义要并存而非合并**（「已缓冲秒数」vs「正在缓冲」）；
+  ③ **property 读取并入既有降频窗口**（同批次同窗口 → 零额外往返频率）；
+  ④ **edit 报错后先 grep/read 核实实际状态**（重做 = 重复插入）；
+  ⑤ **跨文档相对引用按所在目录算层级**（check_docs R-ref 是有效拦门）。

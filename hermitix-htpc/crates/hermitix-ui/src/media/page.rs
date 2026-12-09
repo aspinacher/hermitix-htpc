@@ -339,6 +339,8 @@ impl MediaPage {
                 position_secs: _,
                 duration_secs: _,
                 cache_secs: _,
+                // ㉛轮（Q-P45）：缓冲态（媒体库页不消费，仅需模式完整）。
+                buffering: _,
             } => {
                 let title = media_id.as_ref().and_then(|id| {
                     self.item_rows

@@ -32,6 +32,14 @@ pub fn watch_slot_value(slots: &PropertyWatchSlots, name: &str) -> Option<Value>
     guard.get(name).cloned()
 }
 
+/// ㉛轮（Q-P45）：解析 mpv `paused-for-cache` → **正在缓冲**态（纯函数）。
+///
+/// mpv 手册原文：「Whether playback is paused because of waiting for the cache.」
+/// 非 bool → None（**未知**，禁猜）。
+pub fn parse_paused_for_cache(data: &Value) -> Option<bool> {
+    data.as_bool()
+}
+
 /// property 读取等待槽（一次一槽；回包按 request_id 归位）。
 #[derive(Debug, Clone)]
 pub struct PropertySlot {

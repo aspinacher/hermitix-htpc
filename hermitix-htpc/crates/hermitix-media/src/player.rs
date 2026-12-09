@@ -27,6 +27,7 @@ use tokio::task::JoinHandle;
 #[allow(unused_imports)]
 use crate::client::{MediaClient, MediaError};
 
+pub mod buffering;
 pub mod discover;
 pub mod play;
 pub mod property;

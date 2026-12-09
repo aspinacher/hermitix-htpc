@@ -82,6 +82,7 @@ pub(super) async fn play_media_item(
                     position_secs: None,
                     duration_secs: None,
                     cache_secs: None,
+                    buffering: None,
                 },
                 // ⑯轮（Q-P43）：顶部栏标题（结构化事件；从基线查，禁 UI 猜标题）。
                 MediaEvent::PlaybackTitle {
@@ -138,6 +139,7 @@ pub(super) async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<Med
                         position_secs: None,
                         duration_secs: None,
                         cache_secs: None,
+                        buffering: None,
                     },
                     // ⑯轮（Q-P43）：停止 → 标题栏回「未在播放」。
                     MediaEvent::PlaybackTitle { title: None },
@@ -154,6 +156,7 @@ pub(super) async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<Med
                     position_secs: None,
                     duration_secs: None,
                     cache_secs: None,
+                    buffering: None,
                 },
                 // ⑯轮（Q-P43）：停止 → 标题栏回「未在播放」。
                 MediaEvent::PlaybackTitle { title: None },
@@ -503,6 +506,7 @@ pub(super) async fn query_position(shared: &BridgeShared) -> Vec<MediaEvent> {
             position_secs: None,
             duration_secs: None,
             cache_secs: None,
+            buffering: None,
         }];
     };
     let position = session.position();
@@ -524,6 +528,15 @@ pub(super) async fn query_position(shared: &BridgeShared) -> Vec<MediaEvent> {
         *shared.last_cache_secs.lock().unwrap()
     };
     *shared.last_cache_secs.lock().unwrap() = cache_secs;
+    // ㉛轮（Q-P45）：**正在缓冲**态（mpv `paused-for-cache`）——与缓冲秒数**同批次同窗口**读
+    // （property 读取含 IPC 往返 + 3s 超时风险 → 禁每 1s 读）；读失败 → None（**禁猜**）。
+    let buffering = if due {
+        let value = session.paused_for_cache().await;
+        value
+    } else {
+        *shared.last_buffering.lock().unwrap()
+    };
+    *shared.last_buffering.lock().unwrap() = buffering;
     *shared.mpv_session.lock().unwrap() = Some(session);
     let (position_secs, duration_secs) = match position {
         Some((position, duration)) => (
@@ -542,6 +555,8 @@ pub(super) async fn query_position(shared: &BridgeShared) -> Vec<MediaEvent> {
         position_secs,
         duration_secs,
         cache_secs,
+        // ㉛轮（Q-P45）：缓冲态（None=未知）→ UI 顶部栏缓冲时**强制常显**。
+        buffering,
     }]
 }
 
