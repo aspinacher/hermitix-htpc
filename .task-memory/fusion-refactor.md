@@ -3639,3 +3639,44 @@ NaN
   （不硬造规格）；② **「开关/循环」这类复合措辞要拆成两个动作**（mpv 原生各有命令 → 禁塞进同一键）；
   ③ **设值语义 → 域层自持当前态**；**自带切换 → 禁自持态**（`cycle`）；④ **回读优先于自持**（外部 OSD 也可能改）；
   ⑤ **「无此项」与「未知」要分开**（禁「0/0」误导）；⑥ **批量 edit 逐个调用**；⑦ **grep 正则转义括号**。
+
+## Q-P43 OSD 顶部控制栏（2026-12-09 19:50，goal-21b39e1c 第 29 轮）
+
+- **Q-P43 销项**：OSD **顶部控制栏**落地（卷F4:36 规格：返回/标题/章节/音轨/字幕/画质/影院/更多，
+  3s 自动隐藏，暂停/缓冲/错误时强制常显）。
+  - **core**：`OSD_TOPBAR_HIDE_DELAY = 3s` + `osd_topbar_visible(since_last_input,paused,buffering,error)`
+    （纯函数：暂停/缓冲/错误 → **恒可见**；无输入记录 → 可见；≥3s 无输入 → 隐藏）+1 单测。
+  - **ui** 新文件 `crates/hermitix-ui/src/media/player_topbar.rs`（player.rs 526 行 → 按主题拆）：
+    **有能力元素 5 个**（返回 → `navigate("media.library")` 与 Esc 同义 / 标题 / 音轨 / 字幕 / 更多 `Popover`）；
+    **无能力 3 项**（章节/画质/影院）→ 菜单内**置灰 + tooltip**（F4:39 投屏置灰范式）；纯函数 `title_text` +1 单测。
+  - **自动隐藏**：**复用播放器页既有 1s tick**（零新增定时器）；键输入 → `note_input()`；隐藏**只切可见性、
+    不卸载控件**（禁丢状态）。
+  - **标题走结构化事件**：新增 `MediaEvent::PlaybackTitle{title: Option<String>}`；app 侧从**媒体基线**查
+    （复用既有 `display_title()` 口径，**禁**另写一份 / 禁用 media_id 拼标题）；播放开始回标题，
+    停止回 `None`（→ 「未在播放」）。
+  - **错误态强制常显**：`MediaEvent::Failed` → 置 `error_flag` → 立即刷新可见性（恒可见）。
+- **实施期修正四处**：
+  ① **上下文 API 假设错误（自查拦下）**：`context.request_sender` → 实为 `on_request: MediaRequestFn`
+     （`Rc<dyn Fn(MediaRequest, Sender<MediaEvent>)>`）→ **还需 sender 参数**（取 `context.events_sender.clone()`）。
+     **教训**：**先读结构体定义再写调用**（字段名/签名/可空性都要核）；
+  ② **`MediaItemDto.title` 是 `Option<String>`** → 直取类型不匹配 → 改用既有 `item.display_title()`
+     （与下载页/OSD 片名同源口径，**禁**另写一份拼接）；
+  ③ **`PlayerTopbar` 需 `Clone`**（播放器页是 Clone 结构，含 topbar 字段）→ 加 `#[derive(Clone)]`；
+  ④ **run_code 纪律（连续多轮反复，本轮 4 次 `old_string>` 笔误 + 批量 edit 失败）** → 每次只做**一个** edit 调用。
+- **另发现（T7b 补记顺序倒置）**：历轮用中段锚点前插 → 新补记逐轮前移（廿八@582 → 廿七@609 → 廿六@637
+  → …）→ **内容完整，仅顺序非时间序**。本轮已按倒序惯例插入。**教训**：**追加型文档的锚点必须写明插入位置**。
+- **终态快照**：workspace **1162 passed / 0 failed**（基线 1160 → +2）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs **PASS 363 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限（player_topbar.rs 新增；player.rs 542，均 ≤800）。
+- **待办有主**：**Q-P43（销项）** 顶部控制栏落地（**真机观感待验**：自动隐藏/常显实际观感未实测）/
+  **Q-P44（新）「更多」菜单 3 置灰项待能力到位后启用**（章节=服务端端点；画质=mpv 画质命令面；影院=MED-18）/
+  **Q-P45（新）「缓冲」强制常显未实现**（`cache_secs` ≠「正在缓冲」→ 需可靠判据，本轮不触发该条件）/
+  **Q-P31（待用户裁决）同条目重复发起 → 同落盘路径冲突**：A 带任务 id 后缀 / B 拒绝重下 —— **倾向 A**/
+  **Q-P42（待用户裁决）播放器页音量滑杆**（规格缺失）/**Q-P21 余下两组** S 截图、J/K/L 兼容键/
+  Q-P32 两枚 chip 语义分名 / Q-P30 完成行「打开」动作无能力 / Q-P1 真机 / Q-P24 转码取消端点 /
+  Q-P25 域内页入口 IA / Q-P17 P7 四 Tab 端点（转服务端）/ Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决 /
+  Q-P14 mpv 一键安装入口 / Q-P7 章节=跳过点跳转；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **只落有能力元素**；无能力的进「更多」菜单**置灰 + tooltip**（禁造可点假按钮）；
+  ② **自动隐藏判据落 core 纯函数** + **复用既有 tick**（零新增定时器）；③ **隐藏只切可见性**（禁卸载控件）；
+  ④ **标题走结构化事件** + 复用既有 display_title 口径；⑤ **先读结构体定义再写调用**；
+  ⑥ **嵌入 UI 结构的部件需 `Clone`**；⑦ **追加型文档的锚点必须写明插入位置**。

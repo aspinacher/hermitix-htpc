@@ -338,6 +338,31 @@ pub fn download_limit_kbps(mb_per_sec: f64) -> u32 {
     kbps as u32
 }
 
+/// ⑯轮（Q-P43）：OSD 顶部栏**自动隐藏延时**（卷F4:36「3s 自动隐藏」）。
+pub const OSD_TOPBAR_HIDE_DELAY: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// ⑯轮（Q-P43）：OSD 顶部栏**可见性**判据（纯函数，唯一真相；卷F4:36）。
+///
+/// - `error` / `buffering` / `paused` → **恒可见**（F4:36「暂停/缓冲/错误时强制常显」）；
+/// - `last_input_at=None` → **可见**（刚进入页面，尚未有输入 → 不立即隐藏）；
+/// - 否则：距最近输入 ≥ `OSD_TOPBAR_HIDE_DELAY` → **隐藏**；< 延时 → 可见。
+///
+/// 判据落 core（禁在 UI 线程里各写一份阈值）。
+pub fn osd_topbar_visible(
+    since_last_input: Option<std::time::Duration>,
+    paused: bool,
+    buffering: bool,
+    error: bool,
+) -> bool {
+    if paused || buffering || error {
+        return true;
+    }
+    match since_last_input {
+        None => true,
+        Some(elapsed) => elapsed < OSD_TOPBAR_HIDE_DELAY,
+    }
+}
+
 /// 播放器页字幕态文案（⑯轮 · Q-P21-C；纯函数，唯一真相）。
 ///
 /// - `visible=None`（未知）→ 「字幕 --」（**禁猜**）；
@@ -635,6 +660,47 @@ mod tests {
         assert_eq!(download_limit_kbps(f64::INFINITY), 0);
         // 小数向上取整（实际限速不小于设定值）。
         assert_eq!(download_limit_kbps(1.5), 12);
+    }
+
+    /// ⑯轮（Q-P43）：OSD 顶部栏可见性（正例 + 反例：3s 无输入 → 隐藏；暂停/缓冲/错误 → 恒可见）。
+    #[test]
+    fn osd_topbar_hides_after_delay_but_stays_on_pause_buffer_error() {
+        use std::time::Duration;
+        // 正例①：刚有输入 → 可见。
+        assert!(osd_topbar_visible(
+            Some(Duration::from_millis(500)),
+            false,
+            false,
+            false
+        ));
+        // 正例②：无输入记录（刚进页面）→ 可见。
+        assert!(osd_topbar_visible(None, false, false, false));
+        // 反例①：3s 无输入 → 隐藏。
+        assert!(!osd_topbar_visible(
+            Some(Duration::from_secs(3)),
+            false,
+            false,
+            false
+        ));
+        // 反例②：暂停 / 缓冲 / 错误 → **恒可见**（F4:36 强制常显）。
+        assert!(osd_topbar_visible(
+            Some(Duration::from_secs(60)),
+            true,
+            false,
+            false
+        ));
+        assert!(osd_topbar_visible(
+            Some(Duration::from_secs(60)),
+            false,
+            true,
+            false
+        ));
+        assert!(osd_topbar_visible(
+            Some(Duration::from_secs(60)),
+            false,
+            false,
+            true
+        ));
     }
 
     /// ⑯轮（Q-P21-C）：字幕态文案（正例 + 反例：未知 → 「字幕 --」，禁猜轨数/可见性）。

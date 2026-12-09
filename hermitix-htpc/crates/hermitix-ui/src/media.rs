@@ -13,6 +13,7 @@ pub mod downloads_page;
 pub mod history_page;
 mod page;
 pub mod player;
+pub mod player_topbar;
 mod render;
 pub mod smoke;
 pub mod transcode_page;

@@ -75,16 +75,34 @@ pub(super) async fn play_media_item(
             spawn_progress_reporter(shared, server_url.to_string());
             // 终报用的服务端地址快照（停止播放时终报用；同一 Profile 内地址不变）。
             *shared.progress_server_url.lock().unwrap() = Some(server_url.to_string());
-            vec![MediaEvent::PlaybackState {
-                playing: true,
-                media_id: Some(media_id.to_string()),
-                position_secs: None,
-                duration_secs: None,
-                cache_secs: None,
-            }]
+            vec![
+                MediaEvent::PlaybackState {
+                    playing: true,
+                    media_id: Some(media_id.to_string()),
+                    position_secs: None,
+                    duration_secs: None,
+                    cache_secs: None,
+                },
+                // ⑯轮（Q-P43）：顶部栏标题（结构化事件；从基线查，禁 UI 猜标题）。
+                MediaEvent::PlaybackTitle {
+                    title: playback_title(shared, Some(media_id)),
+                },
+            ]
         }
         Err(error) => vec![failed(label, &error.user_message())],
     }
+}
+
+/// ⑯轮（Q-P43）：按 media_id 从**媒体基线**查标题（顶部栏用）。
+///
+/// 查不到 → None（UI 显示「未在播放」，**禁**用 media_id 拼标题——那是编造）。
+fn playback_title(shared: &BridgeShared, media_id: Option<&str>) -> Option<String> {
+    let media_id = media_id?;
+    let baseline = shared.baseline.lock().unwrap();
+    baseline
+        .iter()
+        .find(|item| item.id == media_id)
+        .map(|item| item.display_title())
 }
 
 /// 停止播放（显式清会话；域层 stop() 走 stdin quit 优雅退出，禁爆音，
@@ -113,25 +131,33 @@ pub(super) async fn stop_playback(shared: &BridgeShared, label: &str) -> Vec<Med
             let Some(mut session) = taken else {
                 *shared.playing_media_id.lock().unwrap() = None;
                 *shared.progress_server_url.lock().unwrap() = None;
-                return vec![MediaEvent::PlaybackState {
-                    playing: false,
-                    media_id: previous,
-                    position_secs: None,
-                    duration_secs: None,
-                    cache_secs: None,
-                }];
+                return vec![
+                    MediaEvent::PlaybackState {
+                        playing: false,
+                        media_id: previous,
+                        position_secs: None,
+                        duration_secs: None,
+                        cache_secs: None,
+                    },
+                    // ⑯轮（Q-P43）：停止 → 标题栏回「未在播放」。
+                    MediaEvent::PlaybackTitle { title: None },
+                ];
             };
             session.stop().await;
             *shared.playing_media_id.lock().unwrap() = None;
             *shared.progress_server_url.lock().unwrap() = None;
             *shared.paused.lock().unwrap() = false;
-            vec![MediaEvent::PlaybackState {
-                playing: false,
-                media_id: previous,
-                position_secs: None,
-                duration_secs: None,
-                cache_secs: None,
-            }]
+            vec![
+                MediaEvent::PlaybackState {
+                    playing: false,
+                    media_id: previous,
+                    position_secs: None,
+                    duration_secs: None,
+                    cache_secs: None,
+                },
+                // ⑯轮（Q-P43）：停止 → 标题栏回「未在播放」。
+                MediaEvent::PlaybackTitle { title: None },
+            ]
         }
         None => vec![failed(label, "无播放会话（请先播放）")],
     }

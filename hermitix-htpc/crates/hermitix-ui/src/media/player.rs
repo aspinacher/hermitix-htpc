@@ -41,6 +41,13 @@ pub struct PlayerPage {
     pub(crate) page: gtk4::Box,
     /// 画面区状态占位（**非画面**——mpv 自带窗口输出）。
     pub(crate) stage_label: Label,
+    /// ⑯轮（Q-P43）：OSD **顶部控制栏**（返回/标题/音轨/字幕/更多；3s 自动隐藏）。
+    pub(crate) topbar: super::player_topbar::PlayerTopbar,
+    /// ⑯轮（Q-P43）：**错误态**标志（顶部栏在错误时**强制常显**；卷F4:36）。
+    ///
+    /// 「缓冲」态**本轮不实现**（无可靠数据源——`cache_secs` 只是缓冲秒数，≠「正在缓冲」）
+    /// → 登记 **Q-P45**（缓冲态判定需服务端/播放器事件）。
+    pub(crate) error_flag: Rc<Cell<bool>>,
     /// 进度条（播放层；位置未知时**不渲染**）。
     pub(crate) progress_bar: ProgressBar,
     /// 缓冲段进度条（⑫轮：叠在播放层**下方**，宽度=已缓冲比例；
@@ -97,6 +104,11 @@ impl PlayerPage {
             "media.player · mpv 播放 + OSD（倍速 / 跳片头 / 音轨 / 暂停 / 快退快进）",
             &[],
         );
+
+        // —— OSD 顶部控制栏（⑯轮 · Q-P43；卷F4:36：返回/标题/章节/音轨/字幕/画质/影院/更多
+        // —— 无能力项进「更多」菜单置灰；3s 自动隐藏，暂停/缓冲/错误时强制常显）——
+        let topbar = super::player_topbar::build(context);
+        page.append(&topbar.container);
 
         // —— 画面区（状态占位；**禁假画面**）——
         let stage = gtk4::Box::new(Orientation::Vertical, 8);
@@ -183,6 +195,8 @@ impl PlayerPage {
         let page = Self {
             page,
             stage_label,
+            topbar,
+            error_flag: Rc::new(Cell::new(false)),
             progress_bar,
             buffer_bar,
             progress_row,
@@ -223,6 +237,10 @@ impl PlayerPage {
             if ticker.playing.get() {
                 ticker.request(MediaRequest::QueryPosition);
             }
+            // ⑯轮（Q-P43）：顶部栏**自动隐藏**（判据落 core；暂停/错误 → 强制常显）。
+            ticker
+                .topbar
+                .refresh_visibility(ticker.paused.get(), false, ticker.error_flag.get());
             gtk4::glib::ControlFlow::Continue
         });
     }
@@ -252,6 +270,8 @@ impl PlayerPage {
         key.set_propagation_phase(gtk4::PropagationPhase::Capture);
         let page_for_key = self.clone();
         key.connect_key_pressed(move |_, key, _, _| {
+            // ⑯轮（Q-P43）：键输入 → 记时刻（顶部栏自动隐藏窗口重置）。
+            page_for_key.topbar.note_input();
             let Some(keyval) = keyval_name(key) else {
                 return gtk4::glib::Propagation::Proceed;
             };
@@ -476,6 +496,10 @@ impl PlayerPage {
                         visible, current, total,
                     ));
             }
+            // ⑯轮（Q-P43）：播放标题（结构化事件）→ 顶部栏标题回填。
+            MediaEvent::PlaybackTitle { title } => {
+                self.topbar.set_title(title.as_deref());
+            }
             MediaEvent::FullscreenState { fullscreen } => {
                 self.fullscreen_label
                     .set_text(&hermitix_core::router::fullscreen_display_text(fullscreen));
@@ -498,6 +522,10 @@ impl PlayerPage {
             }
             MediaEvent::Failed { request, message } => {
                 self.hint.set_text(&format!("{request}失败：{message}"));
+                // ⑯轮（Q-P43）：错误态 → 顶部栏**强制常显**（卷F4:36）。
+                self.error_flag.set(true);
+                self.topbar
+                    .refresh_visibility(self.paused.get(), false, true);
             }
             MediaEvent::Loaded { .. }
             | MediaEvent::TreeChanged { .. }

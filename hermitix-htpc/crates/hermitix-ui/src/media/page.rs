@@ -364,7 +364,8 @@ impl MediaPage {
                     }
                 }
             }
-            MediaEvent::SubtitleState { .. }
+            MediaEvent::PlaybackTitle { .. }
+            | MediaEvent::SubtitleState { .. }
             | MediaEvent::FullscreenState { .. }
             | MediaEvent::AudioState { .. }
             | MediaEvent::DownloadRows { .. }

@@ -224,6 +224,10 @@ pub enum MediaEvent {
     ///
     /// 值来自域层**回读** mpv `fullscreen` property（回读是真相源 → 不自持）。
     FullscreenState { fullscreen: Option<bool> },
+    /// ⑯轮（Q-P43）：**播放标题**（顶部栏标题；None=未在播/查不到 → 显示「未在播放」）。
+    ///
+    /// 值来自 app 侧从媒体基线查得（**禁** UI 从 media_id 猜标题——那是编造）。
+    PlaybackTitle { title: Option<String> },
     /// ⑯轮（Q-P21-C）：**字幕态**（可见性 + 轨统计；None=**未知**，禁猜）。
     ///
     /// 值来自域层**回读**（`sub-visibility` + `track-list`）→ UI 不猜、不解析文本。
