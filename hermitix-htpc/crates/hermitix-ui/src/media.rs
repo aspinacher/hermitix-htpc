@@ -9,15 +9,19 @@ pub mod types;
 pub use types::*;
 mod build;
 pub mod detail;
+pub mod history_page;
 mod page;
 pub mod player;
 mod render;
 pub mod smoke;
+pub mod transcode_page;
 mod widgets;
 mod wire;
 pub use detail::DetailPage;
+pub use history_page::HistoryPage;
 pub use player::PlayerPage;
 pub use smoke::*;
+pub use transcode_page::TranscodePage;
 
 #[cfg(test)]
 mod tests {

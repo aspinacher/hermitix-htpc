@@ -157,6 +157,21 @@ impl MediaPage {
             detail_button.connect_clicked(move |_| {
                 page_for_detail.load_detail(&id_for_detail);
             });
+            // ⑮轮：域内页入口 chip（转码任务 / 观看历史）——点击=发加载请求 + 切页。
+            // 入口形态沿用行级 chip 范式（禁另起一套）。
+            let transcode_button = Button::with_label("转码");
+            transcode_button.add_css_class("hermitix-chip");
+            let page_for_transcode = self.clone();
+            transcode_button.connect_clicked(move |_| {
+                page_for_transcode
+                    .open_domain_page(MediaRequest::LoadTranscodeTasks, "media.transcode");
+            });
+            let history_button = Button::with_label("历史");
+            history_button.add_css_class("hermitix-chip");
+            let page_for_history = self.clone();
+            history_button.connect_clicked(move |_| {
+                page_for_history.open_domain_page(MediaRequest::LoadHistory, "media.history");
+            });
             let cell = GtkBox::new(Orientation::Horizontal, 8);
             cell.set_margin_start(8);
             cell.set_margin_end(8);
@@ -165,6 +180,8 @@ impl MediaPage {
             cell.append(&check);
             cell.append(&play_button);
             cell.append(&detail_button);
+            cell.append(&transcode_button);
+            cell.append(&history_button);
             let row = gtk4::ListBoxRow::new();
             row.set_selectable(false);
             row.set_child(Some(&cell));

@@ -40,8 +40,8 @@ use hermitix_media::manage::{
     filter_by_keyword, join_stat_titles,
 };
 use hermitix_ui::media::{
-    request_label, AssignReport, CategoryRow, MediaCardItem, MediaDetailData, MediaEvent,
-    MediaPageContext, MediaRequest, StatRow,
+    request_label, AssignReport, CategoryRow, HistoryRowData, MediaCardItem, MediaDetailData,
+    MediaEvent, MediaPageContext, MediaRequest, StatRow, TranscodeProfileData, TranscodeTaskData,
 };
 
 /// 跨线程共享态（tokio 任务写入/读取；std Mutex 临界区极短且无 await 持锁）。
@@ -290,6 +290,13 @@ async fn handle_request(
         MediaRequest::LoadDetail { media_id } => {
             playback::load_detail(&client, &label, &media_id).await
         }
+        MediaRequest::LoadTranscodeTasks => playback::load_transcode_tasks(shared, &client).await,
+        MediaRequest::LoadTranscodeProfiles => playback::load_transcode_profiles(&client).await,
+        MediaRequest::SubmitTranscode {
+            item_id,
+            profile_id,
+        } => playback::submit_transcode(shared, &client, &label, &item_id, &profile_id).await,
+        MediaRequest::LoadHistory => playback::load_history(&client).await,
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
         MediaRequest::DeleteItems { media_ids } => {

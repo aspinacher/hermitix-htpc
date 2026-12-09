@@ -54,7 +54,9 @@
 | 25 | mpv property 读取通道（缓冲段 + 点进度条跳转） | 功能接线 | **已完成 2026-12-09**（域层 property.rs + get_property 3s 超时 + app 降频 5s 读 + UI 叠放缓冲段/GestureClick 跳转；判据落 core；1122/0；Q-P16 机制侧销项，章节标记待 Q-P7） |
 | 26 | 键盘合同接入播放器页（Q-P15，与 Q-P18 返回语义一并定） | 功能接线 | **已完成 2026-12-09**（Q-P15/Q-P18 订正为方案已定：F4:41+F5 §7.7+F3:69+用户文档02:33 四处一致；接空格/←→/1-9/Esc 四组有能力键位；其余 6 组登记 Q-P21；1124/0） |
 | 27 | P7 元数据页（media.detail：实体+元数据部分） | 功能接线 | **已完成 2026-12-09**（ui/media/detail.rs 新增；共享事件通道补同域多页广播；四 Tab/收藏/标记不渲染；1126/0；Q-P22 入口 IA 新登记） |
-| 28 | media 域剩余三页（media.transcode / media.history / media.downloads） | 功能接线 | 待做（页面地图已列；域层 API 就绪度待核） |
+| 28 | media 域剩余三页（media.transcode / media.history / media.downloads） | 功能接线 | **部分完成 2026-12-09**：transcode + history **已做**（Q-P25 域内页入口 IA 新登记）；**downloads 未做** → **Q-P23 跨域架构专项**（engine 列表 API + app 层全局共享 engine） |
+| 29 | Q-P23 下载页专项（net engine 列表 API + app 全局共享 engine → 统一队列 → 再落下载页） | 架构 + 功能接线 | 待做 |
+| 30 | Q-P21 键位缺口能力补齐（域层 set_volume + mpv fullscreen 命令） | 功能接线 | 待做 |
 | 28 | Q-P21 键位缺口能力补齐（域层 set_volume + mpv fullscreen 命令） | 功能接线 | 待做 |
 | 24 | 域内返回语义裁决（Q-P18：落回默认页 vs 真栈 push/pop） | 决策 | 待裁决（方案 §1.3 未定义；本步按单页栈等价实现） |
 | 23 | 播放器页 UI（media.player 页，数据面⑧步已备） | 功能接线 | 待做 |

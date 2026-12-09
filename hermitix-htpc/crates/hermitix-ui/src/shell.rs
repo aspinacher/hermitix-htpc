@@ -353,6 +353,9 @@ impl UiShell {
         let player_page = media.as_ref().map(crate::media::PlayerPage::build);
         // ⑭轮：媒体详情页（`media.detail`，原型 P7 元数据部分）。
         let detail_page = media.as_ref().map(crate::media::DetailPage::build);
+        // ⑮轮：转码任务页（`media.transcode`，原型 P13）与观看历史页（`media.history`，原型 P14）。
+        let transcode_page = media.as_ref().map(crate::media::TranscodePage::build);
+        let history_page = media.as_ref().map(crate::media::HistoryPage::build);
         let vision_page = vision.as_ref().map(VisionPage::build);
         let music_page = music.as_ref().map(MusicPage::build);
 
@@ -497,6 +500,13 @@ impl UiShell {
                 // ⑭轮：详情页（域内路由 id = `media.detail`，与注册表一致）。
                 if let Some(detail) = detail_page.as_ref() {
                     domain_stack.add_titled(&detail.page, Some("media.detail"), "媒体详情");
+                }
+                // ⑮轮：转码任务页 + 观看历史页（域内路由 id 与注册表一致）。
+                if let Some(transcode) = transcode_page.as_ref() {
+                    domain_stack.add_titled(&transcode.page, Some("media.transcode"), "转码任务");
+                }
+                if let Some(history) = history_page.as_ref() {
+                    domain_stack.add_titled(&history.page, Some("media.history"), "观看历史");
                 }
             }
             host.content_slot.append(&domain_stack);

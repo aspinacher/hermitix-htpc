@@ -73,6 +73,22 @@ where
     Ok(rows)
 }
 
+/// ⑮轮：列**全部**本地任务（转码页任务队列；ORDER BY created_at DESC，新任务在前）。
+///
+/// 原型 P13 的「任务队列」形态需要全量视图——域层原只有 `list_by_media`（按条目列）。
+pub async fn list_all_tasks<'e, E>(executor: E) -> Result<Vec<TranscodeTaskRow>, sqlx::Error>
+where
+    E: 'e + sqlx::Executor<'e, Database = sqlx::Sqlite>,
+{
+    let rows: Vec<TranscodeTaskRow> = sqlx::query_as(
+        "SELECT task_id, media_id, profile, status, hls_ready \
+                        FROM media_transcode_tasks ORDER BY created_at DESC",
+    )
+    .fetch_all(executor)
+    .await?;
+    Ok(rows)
+}
+
 /// 状态迁移（MED-21）：UPDATE status/hls_ready/updated_at；
 /// 非法状态（如 'done'）由 DB CHECK 拒绝，返回 sqlx::Error。
 pub async fn transition<'e, E>(

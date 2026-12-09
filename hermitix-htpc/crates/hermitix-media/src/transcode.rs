@@ -286,6 +286,13 @@ pub async fn local_tasks_by_media(
         .map_err(|e| MediaError::Internal(format!("读转码缓存失败: {e}")))
 }
 
+/// ⑮轮：读**全部**本地任务（转码页任务队列；新任务在前）。
+pub async fn local_all_tasks(pool: &sqlx::SqlitePool) -> Result<Vec<TranscodeTaskRow>, MediaError> {
+    transcode::list_all_tasks(pool)
+        .await
+        .map_err(|e| MediaError::Internal(format!("读转码缓存失败: {e}")))
+}
+
 /// 取消本地任务态（MED-21 用户取消；服务端无 cancel 端点，本地置 canceled 停轮询）。
 pub async fn mark_canceled(pool: &sqlx::SqlitePool, task_id: &str) -> Result<bool, MediaError> {
     let n = transcode::transition(pool, task_id, STATUS_CANCELED, false)

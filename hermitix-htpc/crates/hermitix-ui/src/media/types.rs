@@ -117,6 +117,14 @@ pub enum MediaRequest {
     SeekTo { secs: i64 },
     /// 加载媒体详情（⑭轮：`media.detail` 页；实体 + 元数据双源）。
     LoadDetail { media_id: String },
+    /// ⑮轮：加载转码任务列表（`media.transcode` 页）。
+    LoadTranscodeTasks,
+    /// ⑮轮：加载转码档位（**只读**列表；口径=客户端只读，服务端下发）。
+    LoadTranscodeProfiles,
+    /// ⑮轮：提交转码任务（body=item_id+profile，契约盘点 MEDIA-38 订正口径）。
+    SubmitTranscode { item_id: String, profile_id: String },
+    /// ⑮轮：加载观看历史（`media.history` 页；全量记录，limit 默认 50，禁 page/size）。
+    LoadHistory,
     /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
     PausePlayback,
     /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
@@ -170,6 +178,55 @@ pub enum MediaEvent {
     /// 数据用 **UI 自持结构**（`MediaDetailData`）——hermitix-ui **零依赖 hermitix-media**，
     /// 由 **app 层**从域 DTO 转换（禁 UI 直接引用域类型）。
     DetailLoaded { data: MediaDetailData },
+    /// ⑮轮：转码任务列表（UI 自持结构；app 层从域 DTO 转换）。
+    TranscodeTasks { tasks: Vec<TranscodeTaskData> },
+    /// ⑮轮：转码档位（**只读**列表）。
+    TranscodeProfiles { profiles: Vec<TranscodeProfileData> },
+    /// ⑮轮：观看历史行（UI 自持结构）。
+    HistoryRows { rows: Vec<HistoryRowData> },
+}
+
+/// 转码任务行（⑮轮 · UI 自持结构；字段全 Option，未知即 None）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TranscodeTaskData {
+    /// 任务 id。
+    pub task_id: String,
+    /// 源条目 id。
+    pub item_id: Option<String>,
+    /// 档位 id。
+    pub profile: Option<String>,
+    /// 状态原文（服务端给出，如 queued/running/done/failed）。
+    pub status: String,
+    /// 进度百分比（None=未知，**禁 0 冒充**）。
+    pub progress: Option<i64>,
+    /// 失败原因（None=无失败）。
+    pub error_msg: Option<String>,
+}
+
+/// 转码档位（⑮轮 · UI 自持结构；**只读**展示）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TranscodeProfileData {
+    /// 档位 id。
+    pub id: String,
+    /// 档位名。
+    pub name: Option<String>,
+    /// 档位类型。
+    pub kind: Option<String>,
+    /// 是否内置档位。
+    pub builtin: bool,
+}
+
+/// 观看历史行（⑮轮 · UI 自持结构）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HistoryRowData {
+    /// 条目 id。
+    pub item_id: String,
+    /// 播放位置（秒；None=未知）。
+    pub position_secs: Option<i64>,
+    /// 总时长（秒；None=未知）。
+    pub duration_secs: Option<i64>,
+    /// 最后播放时间（ISO-8601 原样）。
+    pub last_played_at: Option<String>,
 }
 
 /// 媒体详情数据（⑭轮 · UI 自持结构；app 层从域 DTO 转换）。
@@ -280,6 +337,10 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::QueryPosition => "查询播放位置".to_string(),
         MediaRequest::SeekTo { .. } => "跳转".to_string(),
         MediaRequest::LoadDetail { .. } => "加载详情".to_string(),
+        MediaRequest::LoadTranscodeTasks => "加载转码任务".to_string(),
+        MediaRequest::LoadTranscodeProfiles => "加载转码档位".to_string(),
+        MediaRequest::SubmitTranscode { .. } => "提交转码".to_string(),
+        MediaRequest::LoadHistory => "加载观看历史".to_string(),
         MediaRequest::PausePlayback => "暂停".to_string(),
         MediaRequest::ResumePlayback => "继续".to_string(),
     }

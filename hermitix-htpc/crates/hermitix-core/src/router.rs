@@ -239,6 +239,22 @@ pub fn media_duration_text(seconds: Option<i64>) -> Option<String> {
     }
 }
 
+/// 媒体详情页：时钟文案（纯函数，唯一真相）：`01:05` / `02:36`（**保留秒**）。
+///
+/// ⑮轮：与 `media_duration_text`（`2h36m`，用于简介/档位）**分属两种形态**——
+/// 进度条与历史行用时钟形态（秒级可见），简介用时长形态。未知 → None。
+pub fn media_clock_text(seconds: Option<i64>) -> Option<String> {
+    let total = seconds.filter(|s| *s >= 0)?;
+    let hours = total / 3600;
+    let minutes = (total % 3600) / 60;
+    let secs = total % 60;
+    if hours > 0 {
+        Some(format!("{hours:02}:{minutes:02}:{secs:02}"))
+    } else {
+        Some(format!("{minutes:02}:{secs:02}"))
+    }
+}
+
 /// 媒体详情页：画质 tag（纯函数，唯一真相）：4K / 1080P / 720P / 480P；未知 → None。
 ///
 /// ⑭轮：原型 P7 的「4K HDR」tag **无独立字段** → 由 width/height 推（**禁猜画质**：
@@ -370,6 +386,11 @@ mod tests {
         assert_eq!(media_duration_text(Some(9360)), Some("2h36m".to_string()));
         assert_eq!(media_duration_text(Some(2160)), Some("36m".to_string()));
         assert_eq!(media_duration_text(None), None);
+        // 时钟形态（保留秒）：65s → 01:05；9360s → 02:36:00；未知 → None。
+        assert_eq!(media_clock_text(Some(65)), Some("01:05".to_string()));
+        assert_eq!(media_clock_text(Some(156)), Some("02:36".to_string()));
+        assert_eq!(media_clock_text(Some(9360)), Some("02:36:00".to_string()));
+        assert_eq!(media_clock_text(None), None);
         // 画质：3840×2160 → 4K；1920×1080 → 1080P；未知 → None（禁猜画质）。
         assert_eq!(
             media_quality_tag(Some(3840), Some(2160)),

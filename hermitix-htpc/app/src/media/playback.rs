@@ -563,6 +563,105 @@ pub(super) async fn load_detail(
     vec![MediaEvent::DetailLoaded { data }]
 }
 
+/// 加载转码任务列表（⑮轮 · `media.transcode` 页）。
+///
+/// 数据源：**本地任务表全量**（`transcode::local_all_tasks`）+ **逐任务查服务端状态**
+/// （`GET /api/transcode/{taskId}`；非终态任务才查，3s 轮询由 UI 侧触发）。
+/// 服务端单查失败 → 保留本地状态（**禁因单任务失败丢整页**）。
+pub(super) async fn load_transcode_tasks(
+    shared: &BridgeShared,
+    client: &MediaClient,
+) -> Vec<MediaEvent> {
+    let Ok(pool) = ensure_pool(shared).await else {
+        return vec![failed("加载转码任务", "media.db 初始化失败")];
+    };
+    let rows = match hermitix_media::transcode::local_all_tasks(&pool).await {
+        Ok(rows) => rows,
+        Err(error) => return vec![failed("加载转码任务", &error.to_string())],
+    };
+    let mut tasks = Vec::with_capacity(rows.len());
+    for row in rows {
+        let mut status = row.status.clone();
+        let mut progress = None;
+        let mut error_msg = None;
+        // 非终态任务 → 查服务端（终态任务免网络）。
+        if !hermitix_media::transcode::is_terminal(&row.status) {
+            if let Ok(remote) = hermitix_media::transcode::status(client, &row.task_id).await {
+                status = remote.status.clone();
+                progress = remote.progress;
+                error_msg = remote.error_msg.clone();
+            }
+        }
+        tasks.push(TranscodeTaskData {
+            task_id: row.task_id.clone(),
+            item_id: Some(row.media_id.clone()),
+            profile: row.profile.clone(),
+            status,
+            progress,
+            error_msg,
+        });
+    }
+    vec![MediaEvent::TranscodeTasks { tasks }]
+}
+
+/// 加载转码档位（⑮轮 · **只读**列表；口径=客户端只读，服务端下发）。
+pub(super) async fn load_transcode_profiles(client: &MediaClient) -> Vec<MediaEvent> {
+    match hermitix_media::transcode::list_profiles(client).await {
+        Ok(profiles) => {
+            let profiles = profiles
+                .into_iter()
+                .map(|profile| TranscodeProfileData {
+                    id: profile.id.clone(),
+                    name: profile.name.clone(),
+                    kind: profile.kind.clone(),
+                    builtin: profile.builtin,
+                })
+                .collect();
+            vec![MediaEvent::TranscodeProfiles { profiles }]
+        }
+        Err(error) => vec![failed("加载转码档位", &error.user_message())],
+    }
+}
+
+/// 提交转码任务（⑮轮）：body = `item_id + profile`（契约盘点 MEDIA-38 订正口径）。
+pub(super) async fn submit_transcode(
+    shared: &BridgeShared,
+    client: &MediaClient,
+    label: &str,
+    item_id: &str,
+    profile_id: &str,
+) -> Vec<MediaEvent> {
+    let Ok(pool) = ensure_pool(shared).await else {
+        return vec![failed(label, "media.db 初始化失败")];
+    };
+    match hermitix_media::transcode::submit(client, &pool, item_id, Some(profile_id)).await {
+        Ok(task_id) => vec![MediaEvent::PlaybackControl {
+            label: "提交转码".to_string(),
+            message: task_id,
+        }],
+        Err(error) => vec![failed(label, &error.user_message())],
+    }
+}
+
+/// 加载观看历史（⑮轮 · `media.history` 页）：全量记录（limit 默认 50，禁 page/size）。
+pub(super) async fn load_history(client: &MediaClient) -> Vec<MediaEvent> {
+    match hermitix_media::history::fetch_history(client, None).await {
+        Ok(records) => {
+            let rows = records
+                .into_iter()
+                .map(|record| HistoryRowData {
+                    item_id: record.item_id.clone(),
+                    position_secs: record.position_seconds,
+                    duration_secs: record.duration_seconds,
+                    last_played_at: record.last_played_at.clone(),
+                })
+                .collect();
+            vec![MediaEvent::HistoryRows { rows }]
+        }
+        Err(error) => vec![failed("加载观看历史", &error.user_message())],
+    }
+}
+
 /// auto_skip 轮询间隔（秒）：FM-MED-25 要求「有标记 seek ≤1s」→ 1s tick，
 /// 保证进入片头区间后最迟 1s 内触发跳过（60s 看门狗粒度不满足该判据）。
 pub(super) const SKIP_POLL_INTERVAL_SECS: u64 = 1;

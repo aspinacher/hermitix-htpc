@@ -210,6 +210,18 @@ impl MediaPage {
 
     /// 播放入口（M7-播放入口批①）：**行级**播放（原型 P7 剧集行「播放」同构），
     /// 作用于本行条目；空白 id 客户端拦截，**不发必失败请求**。
+    /// 打开域内路由页（⑮轮 · 转码任务 / 观看历史）：
+    ///
+    /// 动作：先发对应加载请求（回包经**共享事件通道**广播 → 目标页渲染）
+    /// + 导航到目标域内路由页（经⑪轮导航共享槽）。
+    pub(crate) fn open_domain_page(&self, request: MediaRequest, route: &str) {
+        self.request(request);
+        let navigate = self.navigate_slot.borrow().clone();
+        if let Some(navigate) = navigate {
+            navigate(route);
+        }
+    }
+
     /// 加载详情（⑭轮）：发 `LoadDetail` 请求 + 导航到域内路由页 `media.detail`。
     ///
     /// 回包经**共享事件通道**广播（⑭轮）→ 详情页渲染；本页不消费该事件。
@@ -351,6 +363,11 @@ impl MediaPage {
                         navigate("media.player");
                     }
                 }
+            }
+            MediaEvent::TranscodeTasks { .. }
+            | MediaEvent::TranscodeProfiles { .. }
+            | MediaEvent::HistoryRows { .. } => {
+                // ⑮轮：转码/历史事件由各自页面承载。
             }
             MediaEvent::DetailLoaded { .. } => {
                 // ⑭轮：详情数据由详情页承载（媒体库页不渲染）。
