@@ -364,10 +364,11 @@ impl MediaPage {
                     }
                 }
             }
-            MediaEvent::TranscodeTasks { .. }
+            MediaEvent::DownloadRows { .. }
+            | MediaEvent::TranscodeTasks { .. }
             | MediaEvent::TranscodeProfiles { .. }
             | MediaEvent::HistoryRows { .. } => {
-                // ⑮轮：转码/历史事件由各自页面承载。
+                // ⑮/⑰轮：转码/历史/下载事件由各自页面承载。
             }
             MediaEvent::DetailLoaded { .. } => {
                 // ⑭轮：详情数据由详情页承载（媒体库页不渲染）。

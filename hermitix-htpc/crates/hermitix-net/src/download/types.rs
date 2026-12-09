@@ -31,6 +31,13 @@ impl DownloadId {
     pub fn new() -> Self {
         DownloadId(uuid::Uuid::new_v4())
     }
+
+    /// ⑰轮：解析字符串 id（UI 回传动作目标用）。
+    ///
+    /// 供上层按 id 反查任务，**禁让上层直接依赖 uuid crate**（net 层封装 id 语义）。
+    pub fn parse(text: &str) -> Option<Self> {
+        uuid::Uuid::parse_str(text).ok().map(DownloadId)
+    }
 }
 
 impl Default for DownloadId {

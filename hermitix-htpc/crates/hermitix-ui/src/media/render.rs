@@ -172,6 +172,13 @@ impl MediaPage {
             history_button.connect_clicked(move |_| {
                 page_for_history.open_domain_page(MediaRequest::LoadHistory, "media.history");
             });
+            // ⑰轮：下载队列入口 chip → 发 `LoadDownloads` + 切 `media.downloads`。
+            let downloads_button = Button::with_label("下载");
+            downloads_button.add_css_class("hermitix-chip");
+            let page_for_downloads = self.clone();
+            downloads_button.connect_clicked(move |_| {
+                page_for_downloads.open_domain_page(MediaRequest::LoadDownloads, "media.downloads");
+            });
             let cell = GtkBox::new(Orientation::Horizontal, 8);
             cell.set_margin_start(8);
             cell.set_margin_end(8);
@@ -182,6 +189,7 @@ impl MediaPage {
             cell.append(&detail_button);
             cell.append(&transcode_button);
             cell.append(&history_button);
+            cell.append(&downloads_button);
             let row = gtk4::ListBoxRow::new();
             row.set_selectable(false);
             row.set_child(Some(&cell));

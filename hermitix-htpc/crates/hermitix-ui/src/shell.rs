@@ -356,6 +356,8 @@ impl UiShell {
         // ⑮轮：转码任务页（`media.transcode`，原型 P13）与观看历史页（`media.history`，原型 P14）。
         let transcode_page = media.as_ref().map(crate::media::TranscodePage::build);
         let history_page = media.as_ref().map(crate::media::HistoryPage::build);
+        // ⑰轮：下载队列页（`media.downloads`，原型 P15；队列**全域唯一**）。
+        let downloads_page = media.as_ref().map(crate::media::DownloadsPage::build);
         let vision_page = vision.as_ref().map(VisionPage::build);
         let music_page = music.as_ref().map(MusicPage::build);
 
@@ -507,6 +509,10 @@ impl UiShell {
                 }
                 if let Some(history) = history_page.as_ref() {
                     domain_stack.add_titled(&history.page, Some("media.history"), "观看历史");
+                }
+                // ⑰轮：下载队列页（域内路由 id = `media.downloads`，与注册表一致）。
+                if let Some(downloads) = downloads_page.as_ref() {
+                    domain_stack.add_titled(&downloads.page, Some("media.downloads"), "离线下载");
                 }
             }
             host.content_slot.append(&domain_stack);

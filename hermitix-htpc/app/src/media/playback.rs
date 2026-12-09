@@ -662,6 +662,86 @@ pub(super) async fn load_history(client: &MediaClient) -> Vec<MediaEvent> {
     }
 }
 
+/// 加载下载队列（⑰轮 · `media.downloads` 页）。
+///
+/// 数据源：**全域唯一 engine**（app/src/download.rs）的快照（⑯轮 net `snapshot()`）；
+/// 快照**不含 url**（presign 签名禁入 UI）→ 转 UI 自持结构 `DownloadRowData`。
+///
+/// 队列为空 → 仍回**空列表**（不是错误：当前没有下载任务是正常态）。
+pub(super) async fn load_downloads() -> Vec<MediaEvent> {
+    let engine = match crate::download::engine() {
+        Ok(engine) => engine,
+        Err(message) => return vec![failed("加载下载队列", &message)],
+    };
+    let rows = engine
+        .snapshot()
+        .await
+        .into_iter()
+        .map(|progress| DownloadRowData {
+            id: progress.id.to_string(),
+            state: download_state_name(&progress.state).to_string(),
+            received: progress.received,
+            total: progress.total,
+            error: match &progress.state {
+                hermitix_net::download::DownloadState::Failed(message) => Some(message.clone()),
+                _ => None,
+            },
+        })
+        .collect();
+    vec![MediaEvent::DownloadRows { rows }]
+}
+
+/// 下载状态 → 状态名（纯函数，app 层内联；UI 侧再经 core 判据出中文文案）。
+fn download_state_name(state: &hermitix_net::download::DownloadState) -> &'static str {
+    use hermitix_net::download::DownloadState;
+    match state {
+        DownloadState::Queued => "queued",
+        DownloadState::Running => "running",
+        DownloadState::Paused => "paused",
+        DownloadState::Done => "done",
+        DownloadState::Failed(_) => "failed",
+    }
+}
+
+/// 下载任务动作（⑰轮）：暂停 / 恢复 / 取消（engine 能力已具备，⑯轮）。
+pub(super) async fn download_action(
+    label: &str,
+    action: DownloadActionKind,
+    id: &str,
+) -> Vec<MediaEvent> {
+    let engine = match crate::download::engine() {
+        Ok(engine) => engine,
+        Err(message) => return vec![failed(label, &message)],
+    };
+    let Some(parsed) = hermitix_net::download::DownloadId::parse(id) else {
+        return vec![failed(label, "任务 id 非法")];
+    };
+    let ok = match action {
+        DownloadActionKind::Pause => engine.pause(parsed).await,
+        DownloadActionKind::Resume => engine.resume(parsed).await,
+        DownloadActionKind::Cancel => engine.cancel(parsed).await,
+    };
+    if ok {
+        vec![MediaEvent::PlaybackControl {
+            label: label.to_string(),
+            message: "已执行".to_string(),
+        }]
+    } else {
+        vec![failed(label, "操作未生效（任务可能已结束）")]
+    }
+}
+
+/// 下载动作种类（app 层内部枚举；请求族在 UI 层）。
+#[derive(Debug, Clone, Copy)]
+pub(super) enum DownloadActionKind {
+    /// 暂停。
+    Pause,
+    /// 恢复。
+    Resume,
+    /// 取消。
+    Cancel,
+}
+
 /// auto_skip 轮询间隔（秒）：FM-MED-25 要求「有标记 seek ≤1s」→ 1s tick，
 /// 保证进入片头区间后最迟 1s 内触发跳过（60s 看门狗粒度不满足该判据）。
 pub(super) const SKIP_POLL_INTERVAL_SECS: u64 = 1;

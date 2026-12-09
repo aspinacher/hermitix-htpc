@@ -239,6 +239,37 @@ pub fn media_duration_text(seconds: Option<i64>) -> Option<String> {
     }
 }
 
+/// 下载任务可执行动作（⑰轮 · 纯函数，唯一真相）：按状态给出可用动作集。
+///
+/// 终态（done/failed）→ **无可用动作**（禁显示点了没反应的假控件）；
+/// paused → 恢复 + 取消；其余活动态（queued/running）→ 暂停 + 取消。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DownloadActions {
+    /// 仅展示（终态）。
+    None,
+    /// 暂停 + 取消。
+    PauseCancel,
+    /// 恢复 + 取消。
+    ResumeCancel,
+}
+
+/// 下载任务动作集判定（纯函数）：状态 → 可用动作。
+pub fn download_actions(state: &str) -> DownloadActions {
+    match state {
+        "paused" => DownloadActions::ResumeCancel,
+        "queued" | "running" => DownloadActions::PauseCancel,
+        // 终态与未知态 → 无动作（**禁假控件**）。
+        _ => DownloadActions::None,
+    }
+}
+
+/// 下载进度百分比（⑰轮 · 纯函数）：received/total → 0..=100；
+/// total 未知 → None（**禁 0 冒充未知**）。
+pub fn download_progress_percent(received: u64, total: Option<u64>) -> Option<f64> {
+    let total = total.filter(|t| *t > 0)?;
+    Some(((received as f64 / total as f64) * 100.0).clamp(0.0, 100.0))
+}
+
 /// 下载状态文案（⑯轮 · Q-P23；纯函数，唯一真相）。
 ///
 /// 状态值为服务端/引擎给出的原文（`queued`/`running`/`paused`/`done`/`failed`）。
@@ -438,6 +469,23 @@ mod tests {
             "科幻",
             "缺项跳过，禁出现「· ·」空片段"
         );
+    }
+
+    /// ⑰轮：下载动作集与进度百分比（正例 + 反例：终态无动作/total 未知 → None）。
+    #[test]
+    fn download_actions_and_progress_reject_fake_controls() {
+        // 正例：活动态 → 暂停+取消；暂停态 → 恢复+取消。
+        assert_eq!(download_actions("running"), DownloadActions::PauseCancel);
+        assert_eq!(download_actions("queued"), DownloadActions::PauseCancel);
+        assert_eq!(download_actions("paused"), DownloadActions::ResumeCancel);
+        // 反例：终态 → 无动作（禁假控件）；未知态 → 无动作。
+        assert_eq!(download_actions("done"), DownloadActions::None);
+        assert_eq!(download_actions("failed"), DownloadActions::None);
+        assert_eq!(download_actions("weird"), DownloadActions::None);
+        // 进度：已知总量 → 百分比；总量未知/为零 → None（禁 0 冒充）。
+        assert_eq!(download_progress_percent(50, Some(200)), Some(25.0));
+        assert_eq!(download_progress_percent(0, None), None);
+        assert_eq!(download_progress_percent(0, Some(0)), None);
     }
 
     /// ⑯轮：下载状态文案（已知五态 + 未知原样透出，禁编造）。

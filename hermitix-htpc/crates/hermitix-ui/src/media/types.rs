@@ -125,6 +125,14 @@ pub enum MediaRequest {
     SubmitTranscode { item_id: String, profile_id: String },
     /// ⑮轮：加载观看历史（`media.history` 页；全量记录，limit 默认 50，禁 page/size）。
     LoadHistory,
+    /// ⑰轮：加载下载队列（`media.downloads` 页；**全域唯一** engine 的快照）。
+    LoadDownloads,
+    /// ⑰轮：暂停下载任务。
+    PauseDownload { id: String },
+    /// ⑰轮：恢复下载任务。
+    ResumeDownload { id: String },
+    /// ⑰轮：取消下载任务。
+    CancelDownload { id: String },
     /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
     PausePlayback,
     /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
@@ -184,6 +192,25 @@ pub enum MediaEvent {
     TranscodeProfiles { profiles: Vec<TranscodeProfileData> },
     /// ⑮轮：观看历史行（UI 自持结构）。
     HistoryRows { rows: Vec<HistoryRowData> },
+    /// ⑰轮：下载队列行（UI 自持结构；app 层从 net 快照转换）。
+    DownloadRows { rows: Vec<DownloadRowData> },
+}
+
+/// 下载队列行（⑰轮 · UI 自持结构）。
+///
+/// 字段全 Option（未知即 None，禁 0 冒充）；**不含 url**（presign 签名禁入 UI）。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DownloadRowData {
+    /// 任务 id（动作回传用）。
+    pub id: String,
+    /// 状态原文（queued/running/paused/done/failed）。
+    pub state: String,
+    /// 已收字节。
+    pub received: u64,
+    /// 总字节（None=未知 → **不显示百分比**）。
+    pub total: Option<u64>,
+    /// 失败原因（None=无失败）。
+    pub error: Option<String>,
 }
 
 /// 转码任务行（⑮轮 · UI 自持结构；字段全 Option，未知即 None）。
@@ -341,6 +368,10 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::LoadTranscodeProfiles => "加载转码档位".to_string(),
         MediaRequest::SubmitTranscode { .. } => "提交转码".to_string(),
         MediaRequest::LoadHistory => "加载观看历史".to_string(),
+        MediaRequest::LoadDownloads => "加载下载队列".to_string(),
+        MediaRequest::PauseDownload { .. } => "暂停下载".to_string(),
+        MediaRequest::ResumeDownload { .. } => "恢复下载".to_string(),
+        MediaRequest::CancelDownload { .. } => "取消下载".to_string(),
         MediaRequest::PausePlayback => "暂停".to_string(),
         MediaRequest::ResumePlayback => "继续".to_string(),
     }

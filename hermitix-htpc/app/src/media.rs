@@ -40,8 +40,9 @@ use hermitix_media::manage::{
     filter_by_keyword, join_stat_titles,
 };
 use hermitix_ui::media::{
-    request_label, AssignReport, CategoryRow, HistoryRowData, MediaCardItem, MediaDetailData,
-    MediaEvent, MediaPageContext, MediaRequest, StatRow, TranscodeProfileData, TranscodeTaskData,
+    request_label, AssignReport, CategoryRow, DownloadRowData, HistoryRowData, MediaCardItem,
+    MediaDetailData, MediaEvent, MediaPageContext, MediaRequest, StatRow, TranscodeProfileData,
+    TranscodeTaskData,
 };
 
 /// 跨线程共享态（tokio 任务写入/读取；std Mutex 临界区极短且无 await 持锁）。
@@ -297,6 +298,16 @@ async fn handle_request(
             profile_id,
         } => playback::submit_transcode(shared, &client, &label, &item_id, &profile_id).await,
         MediaRequest::LoadHistory => playback::load_history(&client).await,
+        MediaRequest::LoadDownloads => playback::load_downloads().await,
+        MediaRequest::PauseDownload { id } => {
+            playback::download_action(&label, playback::DownloadActionKind::Pause, &id).await
+        }
+        MediaRequest::ResumeDownload { id } => {
+            playback::download_action(&label, playback::DownloadActionKind::Resume, &id).await
+        }
+        MediaRequest::CancelDownload { id } => {
+            playback::download_action(&label, playback::DownloadActionKind::Cancel, &id).await
+        }
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
         MediaRequest::DeleteItems { media_ids } => {
