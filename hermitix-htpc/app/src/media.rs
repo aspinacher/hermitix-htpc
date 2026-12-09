@@ -117,6 +117,10 @@ pub fn context(
     });
     // ⑭轮：共享事件通道（同域多页广播；详情页需收到别的页发起的请求的回包）。
     let (events_sender, events_receiver) = async_channel::unbounded();
+    // ㉗轮（Q-P40）：**启动即补报**一次（覆盖「上次离线攒下」的常见场景）。
+    // 地址取**登录快照**（禁取 `progress_server_url`——停止播放即清空 → 停止后仍需补报）；
+    // 失败**静默**（不打断启动，禁弹框）。
+    replay::spawn_startup_replay(Arc::clone(&shared), login_bridge.server_url_snapshot());
     MediaPageContext {
         server_url: login_bridge.server_url_snapshot(),
         on_request: executor(Arc::clone(&shared), store, events_sender.clone()),
@@ -374,6 +378,7 @@ async fn handle_request(
 mod audio;
 mod downloads;
 mod playback;
+mod replay;
 use playback::{next_speed, play_media_item, set_audio_track, skip_intro, stop_playback};
 
 /// Refresh：分类树 + 全量条目 + 播放统计 → 缓存 → 内存基线

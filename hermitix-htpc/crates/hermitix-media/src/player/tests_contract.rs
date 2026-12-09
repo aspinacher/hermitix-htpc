@@ -238,6 +238,109 @@ async fn record_success_does_not_queue_outbox() {
     m.assert_async().await;
 }
 
+/// ⑯轮（Q-P40）：补报重放**成功** → 待补报行**被删**（进度已到服务端）。
+#[tokio::test]
+async fn replay_success_deletes_pending_row() {
+    let mut server = mockito::Server::new_async().await;
+    let m = server
+        .mock("POST", "/api/playback/record")
+        .with_status(200)
+        .with_header("content-type", "application/json")
+        .with_body(r#"{"status":"ok","media_id":"m1"}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    let client = MediaClient::connect(server.url().as_str())
+        .await
+        .expect("client");
+    let pool = db::connect("sqlite::memory:").await.expect("pool");
+    db::run_migrations(&pool).await.expect("migrations");
+    db::playback_outbox::enqueue_playback(&pool, "m1", 90, Some(600), "offline")
+        .await
+        .expect("enqueue");
+    let stats = crate::history::replay_pending_playback(&client, &pool, 20)
+        .await
+        .expect("replay");
+    assert_eq!(stats.scanned, 1);
+    assert_eq!(stats.succeeded, 1);
+    assert_eq!(stats.failed, 0);
+    assert!(
+        db::playback_outbox::list_pending_playback(&pool, 10)
+            .await
+            .expect("list")
+            .is_empty(),
+        "补报成功后本地待补报行应被删除"
+    );
+    m.assert_async().await;
+}
+
+/// ⑯轮（Q-P40）：补报重放**失败** → 行**保留** + attempts+1；且**失败即止**（只试首条）。
+#[tokio::test]
+async fn replay_failure_keeps_row_and_stops_batch() {
+    let mut server = mockito::Server::new_async().await;
+    let m = server
+        .mock("POST", "/api/playback/record")
+        .with_status(500)
+        .with_header("content-type", "application/json")
+        .with_body(r#"{"error":"server unavailable"}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    let client = MediaClient::connect(server.url().as_str())
+        .await
+        .expect("client");
+    let pool = db::connect("sqlite::memory:").await.expect("pool");
+    db::run_migrations(&pool).await.expect("migrations");
+    db::playback_outbox::enqueue_playback(&pool, "m1", 90, Some(600), "offline")
+        .await
+        .expect("enqueue");
+    db::playback_outbox::enqueue_playback(&pool, "m2", 120, Some(600), "offline")
+        .await
+        .expect("enqueue");
+    let stats = crate::history::replay_pending_playback(&client, &pool, 20)
+        .await
+        .expect("replay");
+    assert_eq!(stats.failed, 1, "首条失败即止（禁连续超时）");
+    assert_eq!(stats.succeeded, 0);
+    let pending = db::playback_outbox::list_pending_playback(&pool, 10)
+        .await
+        .expect("list");
+    assert_eq!(pending.len(), 2, "失败后行保留（待下次重试）");
+    // 注：两行 updated_at 可能同毫秒 → 排序位置**不稳定** → 按 media_id 定位（禁依赖下标）。
+    let m1 = pending
+        .iter()
+        .find(|row| row.media_id == "m1")
+        .expect("m1 行");
+    assert_eq!(m1.attempts, 2, "失败 attempts+1");
+    m.assert_async().await;
+}
+
+/// ⑯轮（Q-P40）：limit ≤ 0 → **不动表**（禁无限取全表）。
+#[tokio::test]
+async fn replay_non_positive_limit_does_not_touch_table() {
+    let server = mockito::Server::new_async().await;
+    let client = MediaClient::connect(server.url().as_str())
+        .await
+        .expect("client");
+    let pool = db::connect("sqlite::memory:").await.expect("pool");
+    db::run_migrations(&pool).await.expect("migrations");
+    db::playback_outbox::enqueue_playback(&pool, "m1", 90, Some(600), "offline")
+        .await
+        .expect("enqueue");
+    let stats = crate::history::replay_pending_playback(&client, &pool, 0)
+        .await
+        .expect("replay");
+    assert_eq!(stats.scanned, 0);
+    assert_eq!(
+        db::playback_outbox::list_pending_playback(&pool, 10)
+            .await
+            .expect("list")
+            .len(),
+        1,
+        "limit<=0 不应改动待补报表"
+    );
+}
+
 /// 反例：record 端点 400 → `MediaError::Validation`（**显式失败，禁静默**）。
 #[tokio::test]
 async fn record_endpoint_bad_request_is_explicit_error() {

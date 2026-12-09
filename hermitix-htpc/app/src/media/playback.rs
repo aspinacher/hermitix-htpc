@@ -296,6 +296,8 @@ fn spawn_progress_reporter(shared: &Arc<BridgeShared>, server_url: String) {
             let Some(tokens) = tokens else {
                 return;
             };
+            // ㉗轮（Q-P40）：补报复用**同一令牌库**（克隆 Arc；禁另建无令牌 client → 401）。
+            let replay_tokens = tokens.clone();
             let client = match MediaClient::connect_with_tokens(&server_url, tokens).await {
                 Ok(client) => client,
                 Err(_) => continue,
@@ -320,6 +322,14 @@ fn spawn_progress_reporter(shared: &Arc<BridgeShared>, server_url: String) {
             {
                 Ok(hermitix_media::history::PlaybackOutcome::Reported { .. }) => {
                     last_reported = Some(now);
+                    // ㉗轮（Q-P40）：**顺带补报**一批（仅在服务端**可达**时——网络不通时
+                    // 补报必失败，徒增 attempts）。复用本 tick 的 client（零新增网络构造）。
+                    let _ = crate::media::replay::replay_once(
+                        &pool,
+                        &server_url,
+                        Some(replay_tokens.clone()),
+                    )
+                    .await;
                 }
                 Ok(hermitix_media::history::PlaybackOutcome::QueuedLocally { error }) => {
                     last_reported = Some(now);

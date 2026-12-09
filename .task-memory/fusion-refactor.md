@@ -3557,3 +3557,40 @@ NaN
   ③ **同主键覆盖（upsert）**（补报=服务端 LWW → 只留最新，禁累积历史行）；
   ④ **失败不抛 Err**（已本地留存 → 再抛会被静默丢；用结果枚举表达两种结局）；
   ⑤ **加迁移必查版本号断言**；⑥ **跨 crate 抄测试代码要核依赖面**。
+
+## Q-P40 播放进度补报重放器（2026-12-09 18:40，goal-21b39e1c 第 27 轮）
+
+- **Q-P40 销项**：补报**重放**可用 → 「离线不丢进度 → 联网后补报」成**完整闭环**。
+  - **域层** `history::replay_pending_playback(client,pool,limit)`：扫 `list_pending_playback`
+    （**updated_at 升序稳定序**，⑯轮仓储已备）→ 逐条重打 `/api/playback/record`（调 `record_playback`，
+    **服务端为准**）→ 成功 → `delete_playback`（本地副本无意义）；失败 → `mark_playback_attempt`
+    （attempts+1，**行保留**）+ **失败即止**（网络大概率仍不通，禁连续超时拖慢心跳）；
+    返回 `PendingPlaybackStats{scanned,succeeded,failed}`；`limit ≤ 0` → **不动表**（禁无限取全表）。
+  - **app 层** 新文件 `app/src/media/replay.rs`（禁放 media.rs 699 行 / playback.rs 723 行）：
+    - **启动即补报**：`media::context()` 组装时 spawn 一次（地址 = `login_bridge.server_url_snapshot()`）；
+    - **tick 顺带补报**：进度上报 tick 内（client 已就绪时）调用，**复用同一令牌库**（克隆 Arc）。
+  - +3 mockito 契约测试（成功 → 行被删；失败 → 行保留 + attempts+1 + **失败即止**；limit≤0 → 不动表）。
+- **实施期修正四处**：
+  ① **排序位置不稳定的断言（真实测试失败）**：断言 `pending[0].attempts == 2` → 但两行 `updated_at`
+     **同毫秒** → 升序**同值时位置不稳定** → `pending[0]` 可能是未尝试过的那行 → 改**按 media_id 定位**。
+     **教训**：**稳定序在等值时仍不稳定**，断言禁按下标；
+  ② **误用无令牌 client（自查拦下）**：接线一度传 `None` → 会走 `MediaClient::connect`（**无令牌**）→ 401 →
+     改**克隆本 tick 的 `Arc<TokenStore>`** 复用。**教训**：复用既有 client 语义时**禁另建无凭据实例**；
+  ③ **clippy `unused_mut`**：测试里 `let mut server` 但不建 mock → 去 `mut`；
+  ④ **run_code 纪律（连续多轮反复，本轮 3 次）** → 每次只做**一个** edit 调用；Rust 源码只进工具参数。
+- **终态快照**：workspace **1156 passed / 0 failed**（基线 1153 → +3）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs **PASS 357 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限（replay.rs 新增；media.rs 712 / playback.rs 738，均 ≤800）。
+- **待办有主**：**Q-P40（销项）** 补报重放可用（**真机行为待验**：「离线攒进度 → 重开 app 自动补报」链路
+  未实测）/**Q-P41（新）补报顺序与最新度**（重放按 updated_at 升序；同 media_id 只留最新一行 → 对服务端
+  LWW 无影响，**待真机确认**服务端 upsert 语义）/**Q-P31（待用户裁决）同条目重复发起 → 同落盘路径冲突**：
+  A 带任务 id 后缀 / B 拒绝重下 —— **倾向 A**/**Q-P37 音量滑杆未做**（mpv `volume` property 已在⑫轮通道内可回读，
+  具备同步前提）/**Q-P21 余下三组** C 字幕（MED-13）/ S 截图（无 mpv 命令通道）/ J-K-L（无对应能力）/
+  Q-P32 两枚 chip 语义分名 / Q-P30 完成行「打开」动作无能力 / Q-P1 真机 / Q-P24 转码取消端点 /
+  Q-P25 域内页入口 IA / Q-P17 P7 四 Tab 端点（转服务端）/ Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决 /
+  Q-P14 mpv 一键安装入口 / Q-P7 章节=跳过点跳转 / Q-P8 音轨递增简式+字幕轨留后续；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **触发点选「已有路径」而非新任务**（`ConfigStore` 非 `Send` + 地址需跟随配置 → 禁新增独立
+  常驻任务；复用已有上报路径的 client/地址/tokens）；② **别依赖「会话期快照」**（播放期地址快照停止即清空
+  → 用登录/配置源）；③ **失败即止 + 单批上限**；④ **稳定序在等值时仍不稳定**（断言禁按下标）；
+  ⑤ **复用既有 client 语义时禁另建无凭据实例**（401）；⑥ **别为功能引入新的线程生命周期与 Send 约束**。

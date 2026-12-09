@@ -200,6 +200,72 @@ pub async fn record_playback_or_queue(
     }
 }
 
+/// ⑯轮（Q-P40）：补报重放统计（纯数据）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PendingPlaybackStats {
+    /// 本批扫描到的待补报条数。
+    pub scanned: usize,
+    /// 补报成功并已删除本地行的条数。
+    pub succeeded: usize,
+    /// 补报失败（行保留、attempts+1）的条数。
+    pub failed: usize,
+}
+
+/// ⑯轮（Q-P40）：**补报重放**——把本地待补报的进度重新打到服务端。
+///
+/// 逐条：
+/// - 成功 → `delete_playback`（进度已到服务端 → 本地待补报副本无意义）；
+/// - 失败 → `mark_playback_attempt`（attempts+1，**行保留**待下次重试）+ **失败即止**
+///   （本批停：网络大概率仍不通，禁连续超时拖慢心跳）；
+/// - DB 故障 → `Err`（显式失败）。
+///
+/// 约束：`limit ≤ 0` → **不动表**（禁无限取全表）；单批上限由调用方给（禁无界重放）。
+pub async fn replay_pending_playback(
+    client: &MediaClient,
+    pool: &SqlitePool,
+    limit: i64,
+) -> Result<PendingPlaybackStats, MediaError> {
+    let mut stats = PendingPlaybackStats::default();
+    if limit <= 0 {
+        return Ok(stats);
+    }
+    let rows = db::playback_outbox::list_pending_playback(pool, limit)
+        .await
+        .map_err(db_err)?;
+    stats.scanned = rows.len();
+    for row in rows {
+        match record_playback(
+            client,
+            pool,
+            &row.media_id,
+            row.position_seconds,
+            row.duration_seconds,
+        )
+        .await
+        {
+            Ok(_) => {
+                db::playback_outbox::delete_playback(pool, &row.media_id)
+                    .await
+                    .map_err(db_err)?;
+                stats.succeeded += 1;
+            }
+            Err(error) => {
+                db::playback_outbox::mark_playback_attempt(
+                    pool,
+                    &row.media_id,
+                    &error.user_message(),
+                )
+                .await
+                .map_err(db_err)?;
+                stats.failed += 1;
+                // 失败即止（网络大概率仍不通；禁连续超时拖慢心跳）。
+                break;
+            }
+        }
+    }
+    Ok(stats)
+}
+
 /// MEDIA-42：观看历史（limit 默认 50；数组直出——禁按 page/size 解析，D-MEDIA-04 双轨）。
 pub async fn fetch_history(
     client: &MediaClient,
