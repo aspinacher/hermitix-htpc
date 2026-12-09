@@ -11,6 +11,7 @@ pub mod client;
 pub mod db;
 pub mod detail;
 pub mod downloads;
+pub mod feedback;
 pub mod guard;
 pub mod history;
 pub mod library;
