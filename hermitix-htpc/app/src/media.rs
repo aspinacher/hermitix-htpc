@@ -342,6 +342,8 @@ async fn handle_request(
         MediaRequest::ToggleFullscreen => audio::toggle_fullscreen(shared, &label).await,
         // ⑯轮（Q-P21-C）：字幕可见性开关。
         MediaRequest::ToggleSubtitle => audio::toggle_subtitle(shared, &label).await,
+        // ⑰轮（Q-P21-S）：截图（文件真出现才报成功 → 回路径）。
+        MediaRequest::Screenshot => screenshot::take_screenshot(shared, &label).await,
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
         MediaRequest::DeleteItems { media_ids } => {
@@ -381,6 +383,7 @@ mod audio;
 mod downloads;
 mod playback;
 mod replay;
+mod screenshot;
 use playback::{next_speed, play_media_item, set_audio_track, skip_intro, stop_playback};
 
 /// Refresh：分类树 + 全量条目 + 播放统计 → 缓存 → 内存基线

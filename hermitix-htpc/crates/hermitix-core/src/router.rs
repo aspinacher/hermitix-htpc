@@ -204,6 +204,8 @@ pub enum PlayerKeyAction {
     ToggleFullscreen,
     /// ⑯轮（Q-P21-C）：C：字幕**可见性**开关（F4:41「字幕开关/循环」；轨循环另用 `cycle sub`）。
     ToggleSubtitle,
+    /// ⑰轮（Q-P21-S）：S：截图（F4:41「S 截图」；mpv `screenshot-to-file`）。
+    Screenshot,
 }
 
 /// 数字键 → 进度比例（纯函数）：键位 1~9 → 0.1~0.9。
@@ -233,6 +235,7 @@ pub fn player_key_action(key: &str) -> Option<PlayerKeyAction> {
         "m" | "M" => Some(PlayerKeyAction::ToggleMute),
         "f" | "F" => Some(PlayerKeyAction::ToggleFullscreen),
         "c" | "C" => Some(PlayerKeyAction::ToggleSubtitle),
+        "s" | "S" => Some(PlayerKeyAction::Screenshot),
         other => {
             let digit = other.parse::<u32>().ok()?;
             progress_key_percent(digit).map(PlayerKeyAction::JumpPercent)
@@ -336,6 +339,37 @@ pub fn download_limit_kbps(mb_per_sec: f64) -> u32 {
         return u32::MAX;
     }
     kbps as u32
+}
+
+/// ⑰轮（Q-P21-S）：截图文件名（纯函数，唯一真相；**禁路径穿越 / 禁覆盖**）。
+///
+/// - `media_id` 中的路径分隔符与非法字符（`/` `\\` `:` 等）→ 替换为 `_`；
+/// - 空 / 全非法 → `media`（禁空名）；
+/// - 拼 `screenshot-<safe_id>-<timestamp>.png`（**时间戳防同名覆盖**）。
+pub fn screenshot_file_name(media_id: &str, timestamp: &str) -> String {
+    let safe: String = media_id
+        .chars()
+        .map(|ch| match ch {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            other => other,
+        })
+        .collect();
+    let safe = safe.trim().trim_matches('.').to_string();
+    let safe = if safe.is_empty() {
+        "media"
+    } else {
+        safe.as_str()
+    };
+    let stamp: String = timestamp
+        .chars()
+        .map(|ch| if ch.is_ascii_digit() { ch } else { '_' })
+        .collect();
+    let stamp = if stamp.is_empty() {
+        "0"
+    } else {
+        stamp.as_str()
+    };
+    format!("screenshot-{safe}-{stamp}.png")
 }
 
 /// ⑯轮（Q-P43）：OSD 顶部栏**自动隐藏延时**（卷F4:36「3s 自动隐藏」）。
@@ -662,6 +696,28 @@ mod tests {
         assert_eq!(download_limit_kbps(1.5), 12);
     }
 
+    /// ⑰轮（Q-P21-S）：截图文件名（正例 + 反例：路径穿越 → 安全名；空 id → media）。
+    #[test]
+    fn screenshot_file_name_is_path_safe() {
+        assert_eq!(
+            screenshot_file_name("m1", "1700000000123"),
+            "screenshot-m1-1700000000123.png"
+        );
+        // 反例①：路径穿越串 → 路径分隔符被替换且**前导点被去掉**（禁隐藏目录/相对路径）。
+        let evil = screenshot_file_name("../evil", "123");
+        assert_eq!(evil, "screenshot-_evil-123.png");
+        assert!(!evil.contains('/'), "禁路径穿越");
+        assert!(!evil.contains('\\'), "禁路径穿越");
+        assert!(!evil.contains(".."), "禁相对路径片段");
+        // 反例②：空 id → `media`（禁空名）。
+        assert_eq!(screenshot_file_name("", "123"), "screenshot-media-123.png");
+        // 反例③：时间戳非数字 → 替换（禁文件名注入分隔符）。
+        assert_eq!(
+            screenshot_file_name("m1", "12/34"),
+            "screenshot-m1-12_34.png"
+        );
+    }
+
     /// ⑯轮（Q-P43）：OSD 顶部栏可见性（正例 + 反例：3s 无输入 → 隐藏；暂停/缓冲/错误 → 恒可见）。
     #[test]
     fn osd_topbar_hides_after_delay_but_stays_on_pause_buffer_error() {
@@ -798,8 +854,10 @@ mod tests {
             player_key_action("C"),
             Some(PlayerKeyAction::ToggleSubtitle)
         );
-        // 反例：**仍无能力**的键位（截图/JKL）→ 不做假键位。
-        assert_eq!(player_key_action("s"), None);
+        // ⑰轮（Q-P21-S）：截图**已有能力**（㉚轮能力侧）→ 键位已接。
+        assert_eq!(player_key_action("s"), Some(PlayerKeyAction::Screenshot));
+        assert_eq!(player_key_action("S"), Some(PlayerKeyAction::Screenshot));
+        // 反例：**仍无能力**的键位（JKL）→ 不做假键位。
         assert_eq!(player_key_action("j"), None);
         // 反例：越界数字键 → None（禁猜比例）。
         assert_eq!(player_key_action("0"), None);

@@ -149,6 +149,8 @@ pub enum MediaRequest {
     ToggleFullscreen,
     /// ⑯轮（Q-P21-C）：切换字幕**可见性**（F4 键位 C「字幕开关/循环」）。
     ToggleSubtitle,
+    /// ⑰轮（Q-P21-S）：**截图**（F4 键位 S；落本地缓存并回路径）。
+    Screenshot,
     /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
     PausePlayback,
     /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
@@ -424,6 +426,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::ToggleMute => "切换静音".to_string(),
         MediaRequest::ToggleFullscreen => "切换全屏".to_string(),
         MediaRequest::ToggleSubtitle => "切换字幕".to_string(),
+        MediaRequest::Screenshot => "截图".to_string(),
         MediaRequest::PausePlayback => "暂停".to_string(),
         MediaRequest::ResumePlayback => "继续".to_string(),
     }

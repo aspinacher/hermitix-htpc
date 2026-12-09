@@ -297,7 +297,8 @@ impl PlayerPage {
                 | hermitix_core::router::PlayerKeyAction::VolumeDown
                 | hermitix_core::router::PlayerKeyAction::ToggleMute
                 | hermitix_core::router::PlayerKeyAction::ToggleFullscreen
-                | hermitix_core::router::PlayerKeyAction::ToggleSubtitle => {
+                | hermitix_core::router::PlayerKeyAction::ToggleSubtitle
+                | hermitix_core::router::PlayerKeyAction::Screenshot => {
                     if !page_for_key.playing.get() {
                         return gtk4::glib::Propagation::Proceed;
                     }
@@ -314,10 +315,15 @@ impl PlayerPage {
                         hermitix_core::router::PlayerKeyAction::ToggleFullscreen => {
                             page_for_key.request(MediaRequest::ToggleFullscreen);
                         }
-                        _ => {
+                        hermitix_core::router::PlayerKeyAction::ToggleSubtitle => {
                             // ⑯轮（Q-P21-C）：字幕可见性开关。
                             page_for_key.request(MediaRequest::ToggleSubtitle);
                         }
+                        hermitix_core::router::PlayerKeyAction::Screenshot => {
+                            // ⑰轮（Q-P21-S）：截图。
+                            page_for_key.request(MediaRequest::Screenshot);
+                        }
+                        _ => {}
                     }
                     gtk4::glib::Propagation::Stop
                 }
@@ -565,6 +571,9 @@ pub fn keyval_name(key: gtk4::gdk::Key) -> Option<String> {
         // ⑯轮（Q-P21-C）：字幕可见性开关（F4:41「C 字幕开关/循环」）。
         Key::c => Some("c".to_string()),
         Key::C => Some("C".to_string()),
+        // ⑰轮（Q-P21-S）：截图键位。
+        Key::s => Some("s".to_string()),
+        Key::S => Some("S".to_string()),
         Key::_1 => Some("1".to_string()),
         Key::_2 => Some("2".to_string()),
         Key::_3 => Some("3".to_string()),
@@ -627,9 +636,11 @@ mod tests {
         // ⑯轮（Q-P21-C）：字幕可见性开关键位。
         assert_eq!(keyval_name(Key::c), Some("c".to_string()));
         assert_eq!(keyval_name(Key::C), Some("C".to_string()));
+        // ⑰轮（Q-P21-S）：截图键位。
+        assert_eq!(keyval_name(Key::s), Some("s".to_string()));
+        assert_eq!(keyval_name(Key::S), Some("S".to_string()));
         assert_eq!(keyval_name(Key::_9), Some("9".to_string()));
-        // 反例：**仍无能力**的键位（截图/JKL）→ 不映射（禁假键位）。
-        assert_eq!(keyval_name(Key::s), None);
+        // 反例：**仍无能力**的键位（JKL）→ 不映射（禁假键位）。
         assert_eq!(keyval_name(Key::j), None);
         assert_eq!(keyval_name(Key::_0), None);
     }

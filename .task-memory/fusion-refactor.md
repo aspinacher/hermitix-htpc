@@ -3680,3 +3680,45 @@ NaN
   ② **自动隐藏判据落 core 纯函数** + **复用既有 tick**（零新增定时器）；③ **隐藏只切可见性**（禁卸载控件）；
   ④ **标题走结构化事件** + 复用既有 display_title 口径；⑤ **先读结构体定义再写调用**；
   ⑥ **嵌入 UI 结构的部件需 `Clone`**；⑦ **追加型文档的锚点必须写明插入位置**。
+
+## Q-P21-S「S 截图」（2026-12-09 20:30，goal-21b39e1c 第 30 轮）
+
+- **Q-P21-S 销项**：播放器页 **S 键截图**落地（卷F4:41「S 截图」——**方案已定**，非待裁决）。
+  - **core**：`screenshot_file_name(media_id,timestamp)`（非法字符 → `_`；**去前导点**（禁隐藏目录/
+    相对路径）；空 → `media`；拼 `screenshot-<safe>-<stamp>.png`（**时间戳防同名覆盖**））+1 单测
+    （正例 + 三条反例：路径穿越 / 空 id / 时间戳注入）；`PlayerKeyAction::Screenshot` +
+    `player_key_action` 扩 `s`/`S`（+1 单测更新：⑬轮反例断言 `s→None` 改 Some）。
+  - **域层** 新文件 `crates/hermitix-media/src/player/screenshot.rs`（session.rs 746 行 → 按主题拆）：
+    `MpvSession::screenshot_to_file(path)` → mpv `screenshot-to-file <path>`（**不传 flags** → 默认只含
+    视频画面，不含字幕 → 登记 Q-P46）；写 stdin 失败 → `Err`；**不自持**「已截图」态 +1 单测（命令形态）。
+  - **app 层** 新文件 `app/src/media/screenshot.rs`（playback.rs 752 行 → 按主题拆）：`take_screenshot`：
+    ① 无会话 → 显式失败；② 建目录 `cache/media/screenshots/`（失败 → 显式失败）；③ 文件名走 **core 判据**；
+    ④ 取会话 → 发命令（失败 → 显式失败）；⑤ **轮询等文件真出现**（100ms × ≤30 = 3s）→ 出现 →
+    `PlaybackControl{label:"截图", message:路径}`；超时 → **显式失败**「截图未生成（mpv 未写出文件）」。
+  - **UI**：新请求 `MediaRequest::Screenshot`；`keyval_name` 扩 s/S；键位 match **显式分支**（S → 请求）。
+- **实施期修正四处**：
+  ① **断言与实现不一致（真实测试失败）**：core 单测断言 `../evil` → `.._evil`，而实现去前导点产出
+     `_evil` → **实现更安全** → **改断言**并加「禁 `..`」断言。**教训**：**断言要匹配「更安全的实现」**，
+     不要把自己的初版断言当权威；
+  ② **键位 match 的 `_` 兜底会吞掉新键位（自查拦下）**：内层 `_` 分支原本处理 `ToggleSubtitle` →
+     新增 `Screenshot` 后会**误发字幕切换** → 改**显式分支**（`ToggleSubtitle` + `Screenshot` 各一支，
+     `_ => {}`）。**教训**：**新增枚举变体后必查所有 `_` 兜底分支**（兜底会静默吞掉新变体 → 行为错乱）；
+  ③ **过时断言（真实测试失败，第二次复现）**：UI 单测断言 `keyval_name(Key::s) == None` → 改 `Some("s")`。
+     （㉓/㉘轮已沉淀同一教训，本轮**再次复现** → 应**流程化**：新增键位能力时同步 grep 全部「反例断言」）；
+  ④ **run_code 纪律（连续多轮反复，本轮 3 次 `old_string>` 笔误 + 批量 edit 失败）** → 每次只做**一个** edit 调用。
+- **终态快照**：workspace **1164 passed / 0 failed**（基线 1162 → +2）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs **PASS 366 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限（player/screenshot.rs + app/media/screenshot.rs 新增；app/playback.rs 752 未增）。
+- **待办有主**：**Q-P21-S（销项）** S 键截图落地（**真机效果待验**：mpv 截图写入时序与默认 flags 语义未实测）/
+  **Q-P46（新）截图是否含字幕**（mpv flags；本轮取默认 video → 需则改 flags 一处即可）/
+  **Q-P21 最后一组 J/K/L 兼容键**（F4:41 只写「J/K/L 兼容键」未写语义 → 需核 mpv 默认绑定或方案母册；
+  **若语义不明则升级为裁决项**，不硬造）/**Q-P31（待用户裁决）同条目重复发起 → 同落盘路径冲突**：A 带任务 id 后缀 /
+  B 拒绝重下 —— **倾向 A**/**Q-P42（待用户裁决）播放器页音量滑杆**（规格缺失）/**Q-P44**「更多」菜单 3 置灰项待能力到位后启用/
+  **Q-P45**「缓冲」强制常显判据未实现（`cache_secs` ≠「正在缓冲」）/ Q-P32 两枚 chip 语义分名 /
+  Q-P30 完成行「打开」动作无能力 / Q-P1 真机 / Q-P24 转码取消端点 / Q-P25 域内页入口 IA /
+  Q-P17 P7 四 Tab 端点（转服务端）/ Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装入口 /
+  Q-P7 章节=跳过点跳转；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **命令成功 ≠ 文件已写**（异步写文件的外部进程 → 轮询等真实现再报成功，禁假成功）；
+  ② **文件名判据落 core**（禁 app 层各拼一份；去前导点 + 时间戳防覆盖）；
+  ③ **只落规格内的最小面**（方案未要求预览 → 只回路径，禁假预览窗）；
+  ④ **新增枚举变体后必查所有 `_` 兜底分支**；⑤ **断言要匹配「更安全的实现」**。

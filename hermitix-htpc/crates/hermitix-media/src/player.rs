@@ -30,6 +30,7 @@ use crate::client::{MediaClient, MediaError};
 pub mod discover;
 pub mod play;
 pub mod property;
+pub mod screenshot;
 pub mod session;
 pub mod subtitle;
 
