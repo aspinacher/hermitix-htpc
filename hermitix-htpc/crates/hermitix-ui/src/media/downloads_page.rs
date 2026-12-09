@@ -156,6 +156,14 @@ impl DownloadsPage {
                         MediaRequest::CancelDownload { id }
                     }));
                 }
+                hermitix_core::router::DownloadActions::RetryCancel => {
+                    cell.append(&self.action_button("续传", row.id.clone(), |id| {
+                        MediaRequest::RetryDownload { id }
+                    }));
+                    cell.append(&self.action_button("取消", row.id.clone(), |id| {
+                        MediaRequest::CancelDownload { id }
+                    }));
+                }
                 hermitix_core::router::DownloadActions::None => {}
             }
             let list_row = gtk4::ListBoxRow::new();
@@ -194,7 +202,11 @@ impl DownloadsPage {
 /// 总量未知 → **不显示进度段**（禁 0% 冒充未知）；失败原因 → 追加。
 pub fn download_row_text(index: usize, row: &DownloadRowData) -> String {
     let mut parts: Vec<String> = Vec::new();
-    parts.push(format!("下载任务 {}", index + 1));
+    // ⑱轮（Q-P29）：标题有 → 显示标题；无 → 回落「下载任务 N」序号（**禁编造文件名**）。
+    match row.title.as_deref().filter(|t| !t.trim().is_empty()) {
+        Some(title) => parts.push(title.to_string()),
+        None => parts.push(format!("下载任务 {}", index + 1)),
+    }
     parts.push(hermitix_core::router::download_state_text(&row.state));
     if let Some(percent) = hermitix_core::router::download_progress_percent(row.received, row.total)
     {
@@ -232,6 +244,7 @@ mod tests {
             received: 128,
             total: Some(256),
             error: None,
+            title: None,
         };
         let text = download_row_text(0, &known);
         assert!(text.contains("下载任务 1"), "{}", text);
@@ -244,11 +257,44 @@ mod tests {
             received: 0,
             total: None,
             error: None,
+            title: None,
         };
         let text = download_row_text(1, &unknown);
         assert!(text.contains("下载任务 2"), "{}", text);
         assert!(text.contains("排队中"), "{}", text);
         assert!(!text.contains("%"), "未知总量不得显示百分比：{}", text);
+    }
+
+    /// ⑱轮（Q-P29）：标题有 → 显示标题；无 → 回落「下载任务 N」（**禁编造文件名**）。
+    #[test]
+    fn download_row_text_prefers_title_and_falls_back_to_index() {
+        let titled = DownloadRowData {
+            id: "a".to_string(),
+            state: "running".to_string(),
+            received: 128,
+            total: Some(256),
+            error: None,
+            title: Some("沙丘 3 · 720p".to_string()),
+        };
+        let text = download_row_text(0, &titled);
+        assert!(text.contains("沙丘 3 · 720p"), "{}", text);
+        assert!(
+            !text.contains("下载任务"),
+            "有标题时不得再显示序号：{}",
+            text
+        );
+        // 反例：无标题 → 回落序号（**不是**文件名——禁编造）。
+        let untitled = DownloadRowData {
+            id: "b".to_string(),
+            state: "queued".to_string(),
+            received: 0,
+            total: None,
+            error: None,
+            title: None,
+        };
+        let text = download_row_text(1, &untitled);
+        assert!(text.contains("下载任务 2"), "{}", text);
+        assert!(!text.contains(".part"), "禁编造文件名：{}", text);
     }
 
     /// ⑰轮：进行中计数（活动态计入，终态不计）。
@@ -261,6 +307,7 @@ mod tests {
                 received: 0,
                 total: None,
                 error: None,
+                title: None,
             },
             DownloadRowData {
                 id: "b".to_string(),
@@ -268,6 +315,7 @@ mod tests {
                 received: 0,
                 total: None,
                 error: None,
+                title: None,
             },
             DownloadRowData {
                 id: "c".to_string(),
@@ -275,6 +323,7 @@ mod tests {
                 received: 0,
                 total: None,
                 error: None,
+                title: None,
             },
             DownloadRowData {
                 id: "d".to_string(),
@@ -282,6 +331,7 @@ mod tests {
                 received: 0,
                 total: None,
                 error: None,
+                title: None,
             },
         ];
         assert_eq!(active_download_count(&rows), 2, "终态不得计入进行中");

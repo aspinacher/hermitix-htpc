@@ -142,27 +142,50 @@ impl DownloadEngine {
 
     /// ⑯轮（Q-P23）：**队列快照**（列出全部任务 + 进度）。
     ///
-    /// - **只克隆 `DownloadProgress`**（id/状态/字节/重试/优先级/sha256_ok）——
+    /// - **只克隆 `DownloadProgress` + `title`**（id/状态/字节/重试/优先级/sha256_ok/标题）——
     ///   **不含 `url` / `dest_path`**（url 是 presign 直链，**含签名参数**，
-    ///   进快照 = 进 UI = 可能入日志 → 禁带）。
+    ///   进快照 = 进 UI = 可能入日志 → 禁带）。**标题非敏感**，故可带（⑱轮 Q-P29）。
     /// - 排序：**活动任务在前、终态在后**；同组内按 id 稳定序（**禁随机序**）。
-    pub async fn snapshot(&self) -> Vec<DownloadProgress> {
+    pub async fn snapshot(&self) -> Vec<DownloadSnapshot> {
         let table = self.tasks.lock().await;
-        let mut rows: Vec<DownloadProgress> = table
+        let mut rows: Vec<DownloadSnapshot> = table
             .map
             .values()
-            .map(|entry| entry.progress.clone())
+            .map(|entry| DownloadSnapshot {
+                progress: entry.progress.clone(),
+                title: entry.task.title.clone(),
+            })
             .collect();
         drop(table);
         rows.sort_by(|left, right| {
-            let left_active = !is_terminal_state(&left.state);
-            let right_active = !is_terminal_state(&right.state);
+            let left_active = !is_terminal_state(&left.progress.state);
+            let right_active = !is_terminal_state(&right.progress.state);
             right_active
                 .cmp(&left_active)
                 // DownloadId 未 derive Ord → 按内部 Uuid 排序（Uuid: Ord）。
-                .then_with(|| left.id.0.cmp(&right.id.0))
+                .then_with(|| left.progress.id.0.cmp(&right.progress.id.0))
         });
         rows
+    }
+
+    /// ⑱轮（Q-P28）：**重试/续传**——用**内存中的任务参数**重新提交同 id 任务。
+    ///
+    /// - **上层零参数**：只传 id；url/dest 只在 engine 内存（`TaskEntry.task`）→
+    ///   **url 不出 engine**（禁持久化天然满足）；
+    /// - **续传语义**：`.part.meta` 在 → 引擎既有 Range 续传路径；不在 → 从头下载
+    ///   （引擎既有语义：「同 id 重复提交视为重新下载」）；
+    /// - 任务不存在（已被终态墓碑淘汰）→ false（**禁假成功**）。
+    pub async fn retry(self: &Arc<Self>, id: DownloadId) -> bool {
+        let task = {
+            let table = self.tasks.lock().await;
+            table.map.get(&id).map(|entry| entry.task.clone_for_retry())
+        };
+        let Some(task) = task else {
+            return false;
+        };
+        // 同 id 重提交（引擎按既有语义重新入队；`.part.meta` 在则续传）。
+        self.submit(task).await;
+        true
     }
 
     /// 挂 DomainLimiter（下载请求按 `Queue::Background` 取许可）。

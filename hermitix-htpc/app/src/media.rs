@@ -298,15 +298,19 @@ async fn handle_request(
             profile_id,
         } => playback::submit_transcode(shared, &client, &label, &item_id, &profile_id).await,
         MediaRequest::LoadHistory => playback::load_history(&client).await,
-        MediaRequest::LoadDownloads => playback::load_downloads().await,
+        MediaRequest::LoadDownloads => downloads::load_downloads().await,
         MediaRequest::PauseDownload { id } => {
-            playback::download_action(&label, playback::DownloadActionKind::Pause, &id).await
+            downloads::download_action(&label, downloads::DownloadActionKind::Pause, &id).await
         }
         MediaRequest::ResumeDownload { id } => {
-            playback::download_action(&label, playback::DownloadActionKind::Resume, &id).await
+            downloads::download_action(&label, downloads::DownloadActionKind::Resume, &id).await
         }
         MediaRequest::CancelDownload { id } => {
-            playback::download_action(&label, playback::DownloadActionKind::Cancel, &id).await
+            downloads::download_action(&label, downloads::DownloadActionKind::Cancel, &id).await
+        }
+        // ⑱轮（Q-P28）：续传（**上层只传 id**；url/dest 只在 engine 内存）。
+        MediaRequest::RetryDownload { id } => {
+            downloads::download_action(&label, downloads::DownloadActionKind::Retry, &id).await
         }
         MediaRequest::PausePlayback => playback::set_paused(shared, &label, true).await,
         MediaRequest::ResumePlayback => playback::set_paused(shared, &label, false).await,
@@ -343,6 +347,7 @@ async fn handle_request(
 
 // 播放会话与控制（起播/停止/倍速/音轨/跳过片头/看门狗/auto_skip 轮询）拆至 media/playback.rs。
 // 拆分原因：rule-22 单文件 ≤800 行（母册追加③步后 823 行越线）。
+mod downloads;
 mod playback;
 use playback::{next_speed, play_media_item, set_audio_track, skip_intro, stop_playback};
 

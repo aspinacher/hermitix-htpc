@@ -3213,3 +3213,40 @@ NaN
   ③ **id 语义由定义层封装**（net 提供 `DownloadId::parse`，上层禁直接依赖 uuid crate）；
   ④ **重构要核取值来源等价性**（共享列表 ≠ 当前行，否则动作打错对象）；
   ⑤ **结构性改写禁正则批量替换**（match arm 会被吞 `=> {`）。
+
+## 下载任务标题 + 失败续传（2026-12-09 13:00，goal-21b39e1c 第 18 轮）
+
+- **Q-P28 + Q-P29 合并销项**（同一处改动同时解决两个缺口）：
+  - **Q-P29（标题）**：`DownloadTask.title: Option<String>`（**非敏感**）+ `with_title`；快照改返回
+    `DownloadSnapshot { progress, title }`（**仍不含 url**——presign 签名禁入快照）；media 域
+    `MediaDownloadRequest.title` 透传；UI 层标题优先、无则回落「下载任务 N」（**禁编造文件名**）。
+  - **Q-P28（续传）**：**关键发现** —— `TaskEntry.task` **本就在 engine 内存里存着完整任务参数**
+    （含 url/dest）→ **续传不需要上层存参数** → 新增 `DownloadEngine::retry(id)`：从内存复制任务
+    （`clone_for_retry`）**重提交同 id**（`.part.meta` 在 → 引擎既有 Range 续传路径；不在 → 从头，
+    引擎既有语义）。**上层只传 id** → **url 不出 engine**（禁持久化天然满足）。
+  - **续传钮只挂失败态**（core `download_actions` 扩 `RetryCancel`；**done 态不给续传**）。
+  - +2 单测（net 快照带标题 + retry 复用内存任务参数 1；UI 标题回落 1）。
+- **app/src/media/playback.rs 拆分**（上轮 786 行逼近 800 上限）：下载 4 函数迁
+  **app/src/media/downloads.rs**（按主题拆，母文件留指针）→ playback.rs 回到安全线内。
+- **实施期修正三处**：
+  ① **`AtomicBool` 不实现 `Clone`**（我记错了）→ 给 `DownloadTask` 派生 Clone → E0277 →
+     改**手写 `clone_for_retry()`**（逐字段复制可克隆部分，**标志位重建**：暂停/取消清零、重试预算清零
+     ——重试是新一次尝试）；
+  ② **加字段与删字段都要全量扫构造点**（前轮教训「删字段必查构造点」的反面）：`title` 加进两个结构
+     → **8 处构造点缺字段**（E0063，测试编译失败）→ grep 全量找齐逐一补齐；
+  ③ **run_code 纪律（连续多轮反复）** → run_code 只放工具调用；Rust 源码只进工具参数。
+- **终态快照**：workspace **1137 passed / 0 failed**（基线 1135 → +2）✅ / fmt ✅ / clippy ✅ /
+  xtask conflicts **11/11 PASS** ✅ / check_docs PASS ✅ / check_t3_coverage PASS ✅ /
+  源码树 rs>800 无新增超限。
+- **待办有主**：**下载任务「发起」路径未落**（下轮第一动作：media 域有 `MediaDownloads.submit` 能力但
+  **无 app/UI 发起入口** → 队列无新任务来源；需媒体库行级「下载」按钮 → 取 presign → 提交任务，
+  **标题随任务带**，承接 Q-P29 闭环）/**Q-P30（新）完成行「打开」动作无能力**（需路径 + 桌面集成）
+  → 不渲染/**Q-P27 限速运行时不可改**（需 engine API；限速持久化归 core 配置层）/
+  Q-P1 真机（**下载页真机需真实下载源**）/ Q-P24 转码取消端点 / Q-P25 域内页入口 IA /
+  Q-P17 P7 四 Tab 端点（转服务端）/ Q-P21 其余 6 组键位无能力 / Q-P22 详情页入口 IA /
+  Q-P19 画面内嵌需另立架构裁决 / Q-P14 mpv 一键安装入口 / Q-P7 章节=跳过点跳转 /
+  Q-P8 音轨递增简式+字幕轨留后续 / Q-P11 本地补报队列；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **先查「数据其实已在那儿」**（续传要参数 → 发现 engine 内存里已有 → 上层零参数，
+  比「上层另存参数」更安全且更省）；② **敏感级别要分级**（url 禁入快照，但标题非敏感可带，
+  不能一刀切）；③ **含原子标志的类型不能派生 Clone**（显式写复制语义）；
+  ④ **加字段与删字段都要全量扫构造点**；⑤ **文件逼近行数上限先拆**（不撞线再加码）。

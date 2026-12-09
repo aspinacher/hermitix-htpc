@@ -133,6 +133,8 @@ pub enum MediaRequest {
     ResumeDownload { id: String },
     /// ⑰轮：取消下载任务。
     CancelDownload { id: String },
+    /// ⑱轮（Q-P28）：续传（失败态专属；重试同 id 任务，**上层只传 id**）。
+    RetryDownload { id: String },
     /// 暂停播放（F4 底部控制栏「播放暂停」；会话不断流、进度保留）。
     PausePlayback,
     /// 继续播放（从暂停恢复；不触发终报——位置未变，禁双写）。
@@ -211,6 +213,8 @@ pub struct DownloadRowData {
     pub total: Option<u64>,
     /// 失败原因（None=无失败）。
     pub error: Option<String>,
+    /// ⑱轮（Q-P29）：任务标题（None=未提供 → 回落「下载任务 N」序号，禁编造文件名）。
+    pub title: Option<String>,
 }
 
 /// 转码任务行（⑮轮 · UI 自持结构；字段全 Option，未知即 None）。
@@ -372,6 +376,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::PauseDownload { .. } => "暂停下载".to_string(),
         MediaRequest::ResumeDownload { .. } => "恢复下载".to_string(),
         MediaRequest::CancelDownload { .. } => "取消下载".to_string(),
+        MediaRequest::RetryDownload { .. } => "续传下载".to_string(),
         MediaRequest::PausePlayback => "暂停".to_string(),
         MediaRequest::ResumePlayback => "继续".to_string(),
     }

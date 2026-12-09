@@ -251,6 +251,8 @@ pub enum DownloadActions {
     PauseCancel,
     /// 恢复 + 取消。
     ResumeCancel,
+    /// ⑱轮（Q-P28）：续传 + 取消（**失败态专属**；done 态不显示——无需续传）。
+    RetryCancel,
 }
 
 /// 下载任务动作集判定（纯函数）：状态 → 可用动作。
@@ -258,7 +260,9 @@ pub fn download_actions(state: &str) -> DownloadActions {
     match state {
         "paused" => DownloadActions::ResumeCancel,
         "queued" | "running" => DownloadActions::PauseCancel,
-        // 终态与未知态 → 无动作（**禁假控件**）。
+        // ⑱轮：失败态 → 续传 + 取消（done 态不显示续传——已完成无需续传）。
+        "failed" => DownloadActions::RetryCancel,
+        // 其余终态与未知态 → 无动作（**禁假控件**）。
         _ => DownloadActions::None,
     }
 }
@@ -480,7 +484,9 @@ mod tests {
         assert_eq!(download_actions("paused"), DownloadActions::ResumeCancel);
         // 反例：终态 → 无动作（禁假控件）；未知态 → 无动作。
         assert_eq!(download_actions("done"), DownloadActions::None);
-        assert_eq!(download_actions("failed"), DownloadActions::None);
+        // ⑱轮：失败态 → 续传 + 取消（done 不给续传——已完成无需续传）。
+        assert_eq!(download_actions("failed"), DownloadActions::RetryCancel);
+        assert_eq!(download_actions("failed"), DownloadActions::RetryCancel);
         assert_eq!(download_actions("weird"), DownloadActions::None);
         // 进度：已知总量 → 百分比；总量未知/为零 → None（禁 0 冒充）。
         assert_eq!(download_progress_percent(50, Some(200)), Some(25.0));

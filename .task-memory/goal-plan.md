@@ -56,7 +56,8 @@
 | 27 | P7 元数据页（media.detail：实体+元数据部分） | 功能接线 | **已完成 2026-12-09**（ui/media/detail.rs 新增；共享事件通道补同域多页广播；四 Tab/收藏/标记不渲染；1126/0；Q-P22 入口 IA 新登记） |
 | 28 | media 域剩余三页（media.transcode / media.history / media.downloads） | 功能接线 | **部分完成 2026-12-09**：transcode + history **已做**（Q-P25 域内页入口 IA 新登记）；**downloads 未做** → **Q-P23 跨域架构专项**（engine 列表 API + app 层全局共享 engine） |
 | 29 | Q-P23 下载页专项（net engine 列表 API + app 全局共享 engine → 统一队列 → 再落下载页） | 架构 + 功能接线 | **已完成 2026-12-09**（能力侧：net snapshot API + app 进程级单例 engine，vision/reader 归一；UI 侧⑰轮落下载队列页：队列列表/暂停恢复取消/进行中计数/2s 轮询；1135/0；Q-P26 订正销项→落 media 域内页） |
-| 31 | Q-P28 + Q-P29 合并：engine 另存任务标题与参数（供真实标题 + 失败续传，禁持久化 url） | 架构 + 功能接线 | 待做 |
+| 31 | Q-P28 + Q-P29 合并：engine 另存任务标题与参数（供真实标题 + 失败续传，禁持久化 url） | 架构 + 功能接线 | **已完成 2026-12-09**（标题进 DownloadTask 随快照展示；续传=engine 侧重提交同 id，上层零参数；Q-P30「打开」动作新登记） |
+| 33 | 下载任务「发起」路径（媒体库行级「下载」→ 取 presign → 提交任务，标题随任务带） | 功能接线 | 待做（media 域有 submit 能力但无 app/UI 入口 → 队列无新任务来源） |
 | 32 | Q-P27 限速运行时可改（engine 增 API + 限速值归 core 配置层持久化） | 架构 + 功能接线 | 待做 |
 | 30 | Q-P21 键位缺口能力补齐（域层 set_volume + mpv fullscreen 命令） | 功能接线 | 待做 |
 | 28 | Q-P21 键位缺口能力补齐（域层 set_volume + mpv fullscreen 命令） | 功能接线 | 待做 |

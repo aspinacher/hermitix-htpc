@@ -87,6 +87,10 @@ pub struct MediaDownloadRequest {
     pub total_bytes: Option<u64>,
     /// 期望全量 sha256 十六进制（可选；引擎完成后流式核验，不符作废重下 ≤2 次）。
     pub sha256_expect: Option<String>,
+    /// ⑱轮（Q-P29）：任务标题（展示用；**非敏感**——与 url 的签名参数级别不同）。
+    ///
+    /// None=未提供 → 下载页回落「下载任务 N」序号（**禁编造文件名**）。
+    pub title: Option<String>,
 }
 
 /// 请求 → `DownloadTask`（纯装配；引擎保留断点/重试/限速全部语义，零网络副作用）。
@@ -97,6 +101,9 @@ pub fn build_download_task(req: &MediaDownloadRequest) -> DownloadTask {
     }
     if let Some(s) = &req.sha256_expect {
         task = task.with_sha256(s.clone());
+    }
+    if let Some(title) = &req.title {
+        task = task.with_title(title.clone());
     }
     task
 }
@@ -255,6 +262,8 @@ mod tests {
             priority: DownloadPriority::Background,
             total_bytes: Some(1024),
             sha256_expect: Some("abc123".into()),
+            // ⑱轮（Q-P29）：标题随任务携带（**非敏感**；展示用）。
+            title: Some("沙丘 3".into()),
         };
         let t = build_download_task(&req);
         assert_eq!(t.url, req.url);
@@ -262,6 +271,7 @@ mod tests {
         assert_eq!(t.priority, DownloadPriority::Background);
         assert_eq!(t.total_bytes, Some(1024));
         assert_eq!(t.sha256_expect.as_deref(), Some("abc123"));
+        assert_eq!(t.title.as_deref(), Some("沙丘 3"));
         assert_eq!(t.retry_count, 0);
 
         // 无可选字段时零携带（缺省由引擎从响应头推断）。
@@ -271,9 +281,11 @@ mod tests {
             priority: DownloadPriority::Transcode,
             total_bytes: None,
             sha256_expect: None,
+            title: None,
         });
         assert!(bare.total_bytes.is_none());
         assert!(bare.sha256_expect.is_none());
+        assert!(bare.title.is_none());
         assert_eq!(bare.priority, DownloadPriority::Transcode);
     }
 

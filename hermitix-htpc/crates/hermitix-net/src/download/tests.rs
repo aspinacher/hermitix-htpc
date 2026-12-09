@@ -147,10 +147,45 @@ async fn snapshot_lists_all_tasks_active_first() {
     }
     let rows = engine.snapshot().await;
     assert_eq!(rows.len(), 2, "快照应列出全部任务");
-    assert_eq!(rows[0].id, active_id, "活动任务应排在终态之前（稳定序）");
-    assert_eq!(rows[1].id, terminal_id);
+    assert_eq!(
+        rows[0].progress.id, active_id,
+        "活动任务应排在终态之前（稳定序）"
+    );
+    assert_eq!(rows[1].progress.id, terminal_id);
     // 反例锚：快照项类型**不含 url 字段**（类型层面即禁签名泄漏）。
-    let _ = rows[0].state;
+    let _ = rows[0].progress.state;
+}
+
+/// ⑱轮（Q-P29 + Q-P28）：快照带**标题**（非敏感）；`retry` 用**内存任务参数**重提交同 id。
+#[tokio::test]
+async fn snapshot_carries_title_and_retry_reuses_in_memory_task() {
+    let engine = Arc::new(DownloadEngine::new(0).expect("engine"));
+    let id = tid(9101);
+    {
+        let mut g = engine.tasks.lock().await;
+        let mut entry = terminal_entry(id, DownloadState::Failed("网络中断".to_string()));
+        entry.task.url = "http://127.0.0.1/secret?sig=abc".to_string();
+        entry.task.title = Some("沙丘 3 · 720p".to_string());
+        g.map.insert(id, entry);
+    }
+    // 正例①：快照带标题（标题非敏感 → 可展示）。
+    let rows = engine.snapshot().await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].title.as_deref(), Some("沙丘 3 · 720p"));
+    // 正例②：retry 用内存里的任务参数重提交（同 id → `.part.meta` 在则续传）。
+    assert!(engine.retry(id).await, "存在的任务应可重试");
+    let table = engine.tasks.lock().await;
+    let entry = table.map.get(&id).expect("任务仍在表内");
+    assert_eq!(entry.task.url, "http://127.0.0.1/secret?sig=abc");
+    assert_eq!(entry.task.title.as_deref(), Some("沙丘 3 · 720p"));
+    assert_eq!(
+        entry.progress.state,
+        DownloadState::Queued,
+        "重试应重新入队"
+    );
+    drop(table);
+    // 反例：任务不存在 → false（禁假成功）。
+    assert!(!engine.retry(tid(9999)).await, "不存在的任务不得假成功");
 }
 
 /// 终态条目超 cap 时 FIFO 淘汰最旧（P1-5 前任务表只增不减）。

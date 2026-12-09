@@ -78,6 +78,10 @@ impl DownloadPriority {
 }
 
 /// 下载任务（提交给 `DownloadEngine` 的唯一定义）。
+///
+/// ⑱轮（Q-P28）：**不派生 `Clone`**（`AtomicBool` 未实现 Clone）→ 提供
+/// `clone_for_retry()`：逐字段复制**可克隆部分**，**新建** `AtomicBool` 标志
+/// （重试是**新一次尝试**，标志须重置）。
 #[derive(Debug)]
 pub struct DownloadTask {
     pub id: DownloadId,
@@ -96,6 +100,11 @@ pub struct DownloadTask {
     pub cancelled: AtomicBool,
     /// 已消耗的重下次数（≤ `MAX_RETRIES`）。
     pub retry_count: u32,
+    /// ⑱轮（Q-P29）：任务标题（**非敏感**；展示用，如条目名/书名/曲目名）。
+    ///
+    /// **与 url 区别**：url 是 presign 直链（**含签名**，禁入快照/日志）；标题是展示必需的
+    /// 语义事实 → **可随快照展示**（url 仍禁入快照）。None=未提供（禁编造）。
+    pub title: Option<String>,
 }
 
 impl DownloadTask {
@@ -114,6 +123,33 @@ impl DownloadTask {
             paused: AtomicBool::new(false),
             cancelled: AtomicBool::new(false),
             retry_count: 0,
+            title: None,
+        }
+    }
+
+    /// ⑱轮（Q-P29）：附标题（展示用；**非敏感**）。
+    pub fn with_title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// ⑱轮（Q-P28）：**为重试复制任务**（保留 id/url/dest/优先级/总量/sha256 期望/标题）。
+    ///
+    /// - **标志位重建**：`paused`/`cancelled`/`retry_count` **不复用**（重试是新一次尝试：
+    ///   暂停标志清零、取消标志清零、重试预算清零）；
+    /// - `AtomicBool` 未实现 Clone → **不能派生 Clone**，故逐字段复制。
+    pub fn clone_for_retry(&self) -> DownloadTask {
+        DownloadTask {
+            id: self.id,
+            url: self.url.clone(),
+            dest_path: self.dest_path.clone(),
+            priority: self.priority,
+            total_bytes: self.total_bytes,
+            sha256_expect: self.sha256_expect.clone(),
+            paused: AtomicBool::new(false),
+            cancelled: AtomicBool::new(false),
+            retry_count: 0,
+            title: self.title.clone(),
         }
     }
 
@@ -142,6 +178,15 @@ pub enum DownloadState {
     Paused,
     Done,
     Failed(String),
+}
+
+/// 下载队列快照项（⑱轮）：进度 + 标题（**不含 url** —— presign 签名禁入快照）。
+#[derive(Debug, Clone)]
+pub struct DownloadSnapshot {
+    /// 进度（状态/字节/重试/优先级/sha256_ok）。
+    pub progress: DownloadProgress,
+    /// 任务标题（None=未提供；**禁编造**）。
+    pub title: Option<String>,
 }
 
 /// 下载进度快照（`status` 返回）。
