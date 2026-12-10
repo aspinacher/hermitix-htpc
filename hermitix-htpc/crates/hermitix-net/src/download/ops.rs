@@ -377,8 +377,13 @@ impl DownloadEngine {
             };
         }
         drop(file);
+        // ㊽轮（Q-P31b 安全底线）：**目标文件已存在 → 不覆盖**，显式失败。
+        // 旧行为：先删已存在 dest（为绕开 Windows rename 不覆盖）→ **静默覆盖用户已有文件**（数据丢失级）。
+        // 续传场景不受影响：续传时 dest **不存在**（只有 `.part` + `.part.meta`）。
         if tokio::fs::try_exists(&dest).await.unwrap_or(false) {
-            let _ = tokio::fs::remove_file(&dest).await; // Windows：rename 不覆盖已存在目标
+            return AttemptOutcome::Failed {
+                err: NetError::Internal(format!("目标文件已存在（不覆盖）：{}", dest.display())),
+            };
         }
         if let Err(e) = tokio::fs::rename(&part, &dest).await {
             return AttemptOutcome::Failed {

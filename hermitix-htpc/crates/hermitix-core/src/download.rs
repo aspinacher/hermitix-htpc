@@ -98,6 +98,16 @@ pub fn download_done_hint(dest_path: Option<&str>) -> String {
     }
 }
 
+/// 目标文件**已存在**时的提示文案（纯函数；显式回显，禁静默失败）。
+///
+/// 口径（㊽轮 · Q-P31b 安全底线）：
+/// - **不覆盖**既有已完成文件（引擎层兜底：目标存在 → 显式失败）；
+/// - app 层**发起前**先探测 → 提前告知（避免白下载一遍才失败）；
+/// - 「是否允许并存重下（另存新文件名）」= **产品语义** → 待裁决（禁自定）。
+pub fn download_target_exists_message(dest_path: &str) -> String {
+    format!("目标文件已存在（不覆盖）：{dest_path} · 请先重命名或删除后再发起")
+}
+
 #[cfg(test)]
 mod tests {
     /// 判重判据（正例：排队/运行/暂停命中；反例：终态不命中 + media_id 不同不命中 + 无 media_id 跳过）。
@@ -140,6 +150,15 @@ mod tests {
         );
         assert_eq!(super::download_done_hint(None), "已完成");
         assert_eq!(super::download_done_hint(Some("  ")), "已完成");
+    }
+
+    /// 目标已存在提示（正例：含路径与处置指引；反例：**禁**自动改名/并存——那是产品语义）。
+    #[test]
+    fn target_exists_message_states_no_overwrite() {
+        let message = super::download_target_exists_message("/cache/media/m1.mkv");
+        assert!(message.contains("不覆盖"));
+        assert!(message.contains("/cache/media/m1.mkv"));
+        assert!(message.contains("重命名") || message.contains("删除"));
     }
 
     /// 状态文案（正例三态 + 反例：终态文案）。

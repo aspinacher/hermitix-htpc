@@ -171,9 +171,20 @@ pub(super) async fn start_download(
         return vec![failed(label, &format!("下载目录创建失败：{error}"))];
     }
     let file_name = hermitix_core::router::download_file_name(media_id, format.as_deref());
+    // ㊽轮（Q-P31b 安全底线）：**目标文件已存在 → 发起前就告知**（不覆盖；引擎层另有兜底）。
+    // 口径：既有已完成文件**不覆盖**（数据安全）；「是否允许并存重下（另存新文件名）」= 产品语义 → 待裁决。
+    let dest_path = dir.join(&file_name);
+    if tokio::fs::try_exists(&dest_path).await.unwrap_or(false) {
+        return vec![failed(
+            label,
+            &hermitix_core::download::download_target_exists_message(
+                &dest_path.display().to_string(),
+            ),
+        )];
+    }
     let request = hermitix_media::downloads::MediaDownloadRequest {
         url: play.url,
-        dest_path: dir.join(file_name),
+        dest_path: dest_path.clone(),
         priority: hermitix_net::download::DownloadPriority::Background,
         total_bytes: None,
         sha256_expect: None,
