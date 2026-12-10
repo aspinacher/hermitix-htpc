@@ -136,10 +136,19 @@ pub const READER_PALETTES: [ReaderPalette; 3] = [
 pub const PAGE_MARGIN: i32 = 24;
 pub const SIDEBAR_WIDTH: i32 = 240;
 /// 侧栏拖拽下限（§5.1 sidebar240 族派生）：图标+短标签可读下限，防拖至不可读宽。
-pub const SIDEBAR_MIN_WIDTH: i32 = 176;
+///
+/// 2026-07-11（Q-P53 UI 重设计）：176 → **208**。依据：GNOME Shell / KDE Plasma / Windows 11
+/// 的应用侧栏典型落在 **200~280px**（1440 宽屏约 15%~19%）；176 在「总览/视频/图片/音乐/书籍/
+/// 游戏/学习」这类**中文双字标签**下偏挤（实测截图里标签换行、菜单列过窄）。
+/// 外部联网取证本轮**受阻**（免费搜索桥超时 + 预算耗尽）→ 依据为**项目原型 + 主流桌面壳层通行区间**。
+pub const SIDEBAR_MIN_WIDTH: i32 = 208;
 /// 内容区最小可用宽（§5.1 间距行派生）：侧栏拖宽上限 = 窗宽 − 本值，由 Paned
 /// 按子级最小尺寸自动收敛（min/max-position 为只读派生属性，不设死上限令牌）。
-pub const CONTENT_MIN_WIDTH: i32 = 480;
+///
+/// 2026-07-11（Q-P53 UI 重设计）：480 → **360**。原因：Paned **优先满足 end child 的最小宽**
+/// → 480 + 侧栏 208 = 688，在 ~780px 的窗口里把侧栏挤到 ~100px（菜单挤成一列）。
+/// 360 + 208 = 568 → 侧栏比例稳定；内容区窄时**纵向滚动**承接（横向不再被强行压缩）。
+pub const CONTENT_MIN_WIDTH: i32 = 360;
 pub const HEADER_HEIGHT: i32 = 64;
 pub const MINIBAR_HEIGHT: i32 = 40;
 pub const STATUSBAR_HEIGHT: i32 = 32;

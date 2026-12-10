@@ -4777,6 +4777,39 @@ NaN
   ② **清理必须全局**（禁只清当前 key → 其余积累）；③ **housekeeping 是 best effort**（失败不阻断主路径）；
   ④ **Java 数字字面量禁下划线**；**编译报语法错而内容看着对 → 整文件 write 重写**（edit 可能留不可见残留）；
   ⑤ **Maven 输出乱码 → 用 javac 直接编译拿英文错误** + 字节级非 ASCII 扫描。
+
+## ㊿+9轮 · Q-P53 UI 重设计（一）导航栏比例 + 客户端启动崩溃修复 + dev01 部署受阻（2026-07-11 01:30）
+
+- **用户诉求**（截图 + 三条指令）：部署/启动并登录、左侧导航栏比例按优秀设计重做、界面风格统一重设计。
+- **客户端启动崩溃修复（真缺陷）**：`availability.rs:16` 用 `Handle::current()` → GTK 主线程**无 Tokio runtime** →
+  panic「there is no reactor running」→ release 退出码 `0xC0000409` → 改**同步探测**（`probe_player_availability`）
+  → **现可正常启动**（进程存活 + `exe mtime = 进程启动时间`）。
+- **导航栏比例三处修复（已落）**：`SIDEBAR_MIN_WIDTH` 176→**208**；`body`/`log_paned` 双层 `set_shrink_start_child(false)`；
+  `CONTENT_MIN_WIDTH` 480→**360**（Paned **优先满足 end child 最小宽** → 挤掉侧栏）→ **效果未达成**（截图仍 ~100px，
+  **根因未定位**）→ 三处改动保留，**下轮实证定位**（给 rail 设 `size_request` / 打印实际分配宽 / 固定宽方案）。
+- **联网取证受阻**：`advanced_search`（bing）超时、`multi_search`（ddg+bing）预算耗尽 → **换路径**：**项目原型 + 主流桌面壳层
+  通行区间**（200–280px），**明确登记非联网取证**（规则 8/29）。
+- **dev01 部署受阻（诚实登记）**：镜像白名单仅 mysql/redis/temurin；**S3 类镜像全不可拉**（rustfs/minio/mc/localstack/
+  garage/seaweedfs）→ **服务端实例未起** → 登录/数据面待验；本机已装 Docker Desktop（4.102.0，引擎待启）作替代路径。
+- **实施期修正七条**：
+  ① **PS 把 stderr 的 JDK WARNING 当致命错误** → build.ps1 构建被误判失败（实际 dist 已产出）→ 改为**只看退出码**；
+  ② **含中文 `.ps1` 被写成无 BOM UTF-8** → PS 5.1 按 GBK 读 → 中文注释破坏语法 → 改为 **UTF-8 with BOM** 写回 +
+     `Parser::ParseFile` 自检；
+  ③ **客户端进程占用 exe** → `cargo build` 报 os error 5 → **先停进程再编译**；
+  ④ **ssh 内嵌循环被 PS 引号破坏** → 「bash: 行 1: library/mysql:8.4: 没有那个文件或目录」→ 改为**正式脚本入库**
+     （`scripts/deploy-dev01.sh`）；
+  ⑤ **`.env` 的 `\n` 被当字面量** → 前缀变成 `.../n` → 镜像地址错 → 改用脚本生成 `.env`（逐服务探测）；
+  ⑥ **run_code 笔误（本轮 6 次 `old_string>` + 1 次参数格式错 + 1 次路径打错）** → 短锚点 + 先 read；
+  ⑦ **布局被压排查顺序**：先查 **Paned shrink 语义** → 再查 **end child 最小宽** → 再查 CSS 覆盖（均排除后仍未定位 → 转下轮实证）。
+- **终态快照**：客户端**可启动**（用户可见界面）✅；Rust 1193 passed / 0 failed（改动前门禁绿，改动为纯常量/CSS/Paned）✅；
+  服务端 57 tests 全绿 ✅；**侧栏比例未达成**、**风格统一待落**、**服务端实例未起**（三项均诚实登记）。
+- **待办有主**：**Q-P53（一）**（根因定位 + 截图复验，基线 manifest `2026-07-11-ui-redesign-01`）· **Q-P53（二）**
+  （token 统一 + 去重复 + 双层标题栏 + 折叠图标条）· **Q-P1**（服务端实例 → 本机 Docker Desktop 路线 + 登录/数据面真机）·
+  裁决队列：Q-P31b-2 · Q-P30b/c · Q-P50c-2 · Q-P17a-2 · Q-P17d-2 · Q-P50d-2 · Q-P50b-2。
+- **沉淀**：① **外部取证受阻时换路径并登记**（原型 + 通行区间；禁假称联网取证）② **GTK 窗口启动崩先看 panic 首行**
+  （runtime/IO/线程）→ GTK 主线程**无 Tokio runtime** → 同步探测；③ **布局被压先查 Paned shrink 语义与 end child 最小宽**；
+  ④ **含中文 `.ps1` 必须 UTF-8 with BOM**；**构建成败只看退出码**；⑤ **远程多步操作写成入库脚本**（禁临时脚本）；
+  ⑥ **客户端进程占用 exe → 先停再编译**。
   落在**用户已请求**的单条路径。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与

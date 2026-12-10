@@ -128,7 +128,7 @@ pub fn context(
     // 失败**静默**（不打断启动，禁弹框）。
     replay::spawn_startup_replay(Arc::clone(&shared), login_bridge.server_url_snapshot());
     // ㉝轮（Q-P14 前半段）：**启动探测 mpv 可用性** → 广播结构化事件（缺失则播放器页常显提示）。
-    availability::spawn_availability_probe(events_sender.clone());
+    availability::probe_player_availability(events_sender.clone());
     MediaPageContext {
         server_url: login_bridge.server_url_snapshot(),
         on_request: executor(Arc::clone(&shared), store, events_sender.clone()),

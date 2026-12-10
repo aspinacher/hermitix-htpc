@@ -1,0 +1,13 @@
+[
+  {
+    "id": "2026-07-11-ui-redesign-01"
+    "file": "assets/inputs/2026-07-11-界面重设计-01.png"
+    "sha256": "d051a6ddf0fb5b72e378f1368b09269ecbc674031f2e749e3dee9a23198d1513"
+    "width": 1440
+    "height": 900
+    "bytes": 134142
+    "source": "user-provided screenshot of the running client (Hermitix window on a dark host app)"
+    "captured_at": "2026-07-11T00:41+08:00"
+    "purpose": "Q-P53 UI redesign baseline: nav rail proportion (rendered ~100px vs 176/240 design) and style inconsistency (duplicate login/server indicators, mismatched surfaces)"
+  }
+]

@@ -12,10 +12,12 @@
 use super::*;
 
 /// ⑳七轮（Q-P14 前半段）：启动探测 mpv 可用性 → 广播结构化事件。
-pub(super) fn spawn_availability_probe(events_sender: async_channel::Sender<MediaEvent>) {
-    let handle = tokio::runtime::Handle::current();
-    handle.spawn(async move {
-        let mpv_available = hermitix_media::player::discover::resolve_mpv_path().is_some();
-        let _ = events_sender.send_blocking(MediaEvent::PlayerAvailability { mpv_available });
-    });
+///
+/// 2026-07-10（㊿+9轮 真机启动修复）：**去 runtime 依赖**。
+/// 旧实现用 `tokio::runtime::Handle::current()` → 在 **GTK 主线程（无 Tokio runtime）** 调用
+/// → panic「there is no reactor running」→ **release 启动即崩**。
+/// 探测本就是**同步**文件系统查询（`resolve_mpv_path`），**无需异步** → 直接同步探测 + 同步广播。
+pub(super) fn probe_player_availability(events_sender: async_channel::Sender<MediaEvent>) {
+    let mpv_available = hermitix_media::player::discover::resolve_mpv_path().is_some();
+    let _ = events_sender.send_blocking(MediaEvent::PlayerAvailability { mpv_available });
 }

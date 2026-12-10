@@ -171,6 +171,10 @@ pub(super) fn build_nav_rail_and_content(
     let body = Paned::new(Orientation::Horizontal);
     body.add_css_class("hermitix-body-paned");
     body.set_position(crate::theme::SIDEBAR_WIDTH);
+    // 2026-07-11（Q-P53）：**禁 start child 被压缩**（Paned 默认 shrink=true → 窗口变窄时
+    // 侧栏被压到 width-request 之下 → 实测 ~100px，菜单挤成一列）。固定为 false 后侧栏宽度
+    // 只受「拖拽」与「SIDEBAR_MIN_WIDTH」约束，比例稳定。
+    body.set_shrink_start_child(false);
     // 窗口缩放由内容区吸收：侧栏保持用户拖出的宽度，不随窗口伸缩。
     body.set_resize_start_child(false);
     body.set_resize_end_child(true);
@@ -386,6 +390,9 @@ pub(super) fn build_tail_panels(
     let log_paned = Paned::new(Orientation::Vertical);
     log_paned.add_css_class("hermitix-log-paned");
     log_paned.set_start_child(Some(body.upcast_ref::<gtk4::Widget>()));
+    // 2026-07-11（Q-P53）：外层竖直 Paned 默认 shrink=true -> **侧栏被二次压缩**
+    // （body 已禁 shrink 仍被外层压到 ~125px）-> 同禁。
+    log_paned.set_shrink_start_child(false);
     log_paned.set_end_child(Some(shell.log.widget()));
     log_paned.set_vexpand(true);
     log_paned.set_hexpand(true);
