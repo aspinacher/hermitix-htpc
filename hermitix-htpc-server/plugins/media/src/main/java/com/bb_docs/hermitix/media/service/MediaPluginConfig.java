@@ -110,6 +110,9 @@ public final class MediaPluginConfig {
 
     /** Q-P17c：ffprobe 路径（媒体探测用；与 ffmpeg 同口径：配置项 + PATH 查找，**不安装任何东西**）。 */
     public String ffprobePath() { return str("probe.ffprobe", "ffprobe"); }
+
+    /** Q-P17c-C: probe cache TTL in seconds (0 disables caching; default 300). */
+    public long probeCacheTtlSeconds() { return l("probe.cache-ttl-seconds", 300L); }
     // 转码工作目录（2026-11-29 硬规则：禁写 C 盘临时目录——旧默认 /tmp/hermitix-transcode
     // 作废；默认落服务端工作目录下 data/transcode（部署于 D 盘），部署方亦可显式指定非 C 盘路径）
     public String transcodeWorkdir() { return str("transcode.workdir", "data/transcode"); }

@@ -39,6 +39,37 @@ public final class MediaProbeService {
     private final MediaPluginConfig cfg;
     private final MediaStorage storage;
 
+    /**
+     * Q-P17c-C: process-local probe cache (shared across service instances).
+     *
+     * <p>Why process-local: chapters are derived from immutable media files -> a TTL cache is enough;
+     * no new table and no migration (avoid a half-wired data layer). Key = S3 object key.
+     */
+    private static final java.util.concurrent.ConcurrentHashMap<String, CacheEntry> CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Cache entry (probe result + expiry timestamp in epoch millis). */
+    public record CacheEntry(ProbeResult result, long expiresAtMillis) {
+    }
+
+    /** Freshness rule (pure function, unit-testable): not expired and caching enabled. */
+    public static boolean isFresh(long expiresAtMillis, long nowMillis, long ttlMillis) {
+        if (ttlMillis <= 0L) {
+            return false;
+        }
+        return nowMillis < expiresAtMillis;
+    }
+
+    /** Drop the cached probe result for one object key (called when the media is deleted). */
+    public static void invalidate(String objectKey) {
+        CACHE.remove(objectKey);
+    }
+
+    /** Drop all cached probe results (test helper / manual refresh). */
+    public static void invalidateAll() {
+        CACHE.clear();
+    }
+
     public MediaProbeService(MediaPluginConfig cfg, MediaStorage storage) {
         this.cfg = cfg;
         this.storage = storage;
@@ -65,6 +96,16 @@ public final class MediaProbeService {
      * @throws IllegalStateException 二进制缺失 / 超时 / 输出不可解析（**显式失败**）
      */
     public ProbeResult probe(String objectKey) {
+        // Q-P17c-C: cache first (process-local, TTL); failures are NOT cached (retry stays possible).
+        long ttlMillis = cfg.probeCacheTtlSeconds() * 1000L;
+        long now = System.currentTimeMillis();
+        CacheEntry cached = CACHE.get(objectKey);
+        if (cached != null) {
+            if (isFresh(cached.expiresAtMillis(), now, ttlMillis)) {
+                return cached.result();
+            }
+            CACHE.remove(objectKey, cached);
+        }
         String url = storage.presignGetInternal(objectKey, cfg.s3PresignTtl());
         List<String> cmd = List.of(
                 cfg.ffprobePath(),
@@ -99,7 +140,12 @@ public final class MediaProbeService {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("ffprobe 探测被中断", error);
         }
-        return parseProbeJson(output);
+        ProbeResult result = parseProbeJson(output);
+        // Cache only successful probes (an empty chapter list is a valid success).
+        if (ttlMillis > 0L) {
+            CACHE.put(objectKey, new CacheEntry(result, System.currentTimeMillis() + ttlMillis));
+        }
+        return result;
     }
 
     /**

@@ -4642,6 +4642,37 @@ NaN
   ② **时间文案口径分离**（书签 hh:mm:ss vs 章节 mm:ss）→ **各自 core 判据 + 单测**，禁混用；
   ③ **新增事件 → 其他页显式忽略**（禁跨页误渲染）；④ **数组只剩一个元素时改直建**（避 clippy 单元素循环）；
   ⑤ **run_code 里禁写长 old_string** → **短单行锚点 + 先 read 取实际文本**（rustfmt 后文本优先）。
+
+## ㊿+4轮 · Q-P17c-C① 章节探测缓存（进程内 + TTL + 删除失效）（2026-07-10 17:30）
+
+- **核验事实**：服务端**无**业务结果缓存范式（`ConcurrentHashMap` 仅用于**进程句柄**管理）；端点**每次 new** 一个
+  `MediaProbeService` → **实例级缓存会立即失效** → 必须**进程内静态共享**；章节源自**不可变媒体文件** → **TTL 足够**。
+- **三个裁决**：**进程内共享缓存**（静态 `ConcurrentHashMap`；**零迁移、零新增表**）· **只缓存成功**（失败不缓存 →
+  可重试；**空章节列表算成功** → 缓存）· **TTL 可配 + 删除即失效**（`probe.cache-ttl-seconds` 默认 300；**0 = 禁用**）。
+- **实现（服务端，Rust 本轮零改动）**：静态 `CACHE` + `public record CacheEntry` + **纯函数**
+  `isFresh(expiresAtMillis, nowMillis, ttlMillis)` + `invalidate(objectKey)` / `invalidateAll()`；`probe()` =
+  **查缓存 → 未命中则探测 → 写缓存**；删除媒体条目时**先清缓存**再删对象；`MediaProbeCacheTest`（**2 tests，纯 ASCII**）。
+- **实施期修正三条**：
+  ① **跨包访问失败（两次真实编译失败）**：`CacheEntry` 无修饰符 → **包级可见** → 测试在 `...media`、类在 `...media.service`
+     → **不可访问**；改 `public record` 后仍失败（record 内方法访问受限）→ **判据抽成 `public static boolean isFresh(...)`**
+     （record 回归纯数据）→ 通过。**教训**：**跨包测试要么公开类型，要么把判据抽成静态函数**（record 内自定义方法易踩访问限制）；
+  ② **run_code 笔误（本轮 1 次 `old_string:` 首行格式错）** → 单步执行 + 正确键名（沿用短锚点纪律）；
+  ③ **口径差异再现（规则28）** / **链式跑多条 cargo 会互相干扰**（沿用）→ 门禁逐条串行；**服务端 maven 与 Rust cargo
+     不同 target 目录 → 可并行** ✅。
+- **终态快照**：服务端 **BUILD SUCCESS**（media **46 tests 全绿**（+2））；Rust **1193 passed / 0 failed / 40 suites** ✅ /
+  fmt ✅ / clippy ✅ / conflicts **11/11 PASS**（含 **R5 PASS** 与 **R8 PASS**）✅ / check_docs PASS ✅ /
+  check_t3_coverage PASS ✅ / rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P17c-A/Q-P17c-B/Q-P17c-C①（已落·真机待验）**/**Q-P17c-C②（登记待补）** 客户端 mpv `chapter-list`
+  （路径 B，需 property 名权威核实）· Q-P17b-meta 六列**落库**（探测回包已带容器元数据，未落库）· 跨进程/重启缓存（当前进程内）/
+  **Q-P31b-2** 是否允许并存重下（倾向 A）/**Q-P30b/A2** 是否提供「打开所在目录」按钮/**Q-P30c/B** 是否代开文件/
+  **Q-P50c-2** 是否代开日志文件/**Q-P17a-2**（需 TMDB 权威来源）/**Q-P17d-2** 收藏/标记存储与同步/**Q-P50d-2** ZIP 打包 +
+  代开/**Q-P50b-2** 检查更新按钮 + 更新历史 + 更新包安装/**Q-P21-JKL/Q-P46/Q-P49/Q-P48**（待裁决，评分队列见阶段总结 §⑤）/
+  **Q-P50b-1/Q-P50d/Q-P50c-1/Q-P31b-1/Q-P42/Q-P30a/Q-P31a/Q-P17a-1（已落·真机待验）**/**Q-P17b/Q-P17d/Q-P51/Q-P24/
+  Q-P50a（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA / Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **端点每次 new 服务类** → 缓存必须**进程内静态共享**（实例级缓存形同虚设）；② **只缓存成功**（失败不缓存 →
+  可重试）；**空结果算成功**；③ **删除即失效**（对象没了不再返回旧数据）；④ **跨包测试**：公开类型 或
+  **判据抽成 static 纯函数**（record 内自定义方法有访问限制）；⑤ **TTL=0 = 禁用**（便于排障）。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；

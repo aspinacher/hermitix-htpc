@@ -463,6 +463,8 @@ final class MediaEndpoints {
         // SE-9 打磨：级联取消该条目进行中的转码任务（防 ffmpeg 竞态回写）
         c.transcode().cancelForItem(id);
         if ("true".equalsIgnoreCase(e.request().queryParams().getOrDefault("purge_object", "false"))) {
+            // Q-P17c-C: drop the cached probe result (the object is gone -> stale chapters must not be served).
+            com.bb_docs.hermitix.media.service.MediaProbeService.invalidate(item.getObjectKey());
             c.storage().delete(item.getObjectKey());
             c.storage().deletePrefix("transcode/" + item.getId() + "/");
         }
