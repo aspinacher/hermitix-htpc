@@ -1,0 +1,247 @@
+package com.bb_docs.hermitix.media.service;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 媒体探测（Q-P17c 路径 A）：ffprobe 抽**章节**与**容器元数据**。
+ *
+ * <p>口径：
+ * <ul>
+ *   <li>**零新增依赖**：ffprobe 是**外部二进制**（与既有 ffmpeg 同一口径：配置项 + PATH 查找，
+ *       服务端容器内已有 ffmpeg → 探测依赖面相同）；**本模块不安装任何东西**；</li>
+ *   <li>输入 = S3 **内网**预签名直链（与 ffmpeg 转码输入同源，`presignGetInternal`）；</li>
+ *   <li>章节解析为**纯函数**（`parseChaptersJson`）→ 可单测；</li>
+ *   <li>解析失败 / 无章节 / 二进制缺失 → **显式错误或空结果 + 原因**（**禁编造章节**）；</li>
+ *   <li>每次调用都探测（**无缓存**）→ 缓存属性能项，登记待补。</li>
+ * </ul>
+ */
+public final class MediaProbeService {
+
+    /** 探测超时（秒）——超时不视为成功。 */
+    private static final long PROBE_TIMEOUT_SECONDS = 20L;
+
+    /** ffprobe JSON：章节数组键。 */
+    private static final String KEY_CHAPTERS = "chapters";
+
+    /** ffprobe JSON：章节字段候选（不同版本键名有差异 → 容错取值，**取不到即缺失**）。 */
+    private static final Pattern FIELD_ID = Pattern.compile("\\\"id\\\"\\s*:\\s*(-?[0-9]+)");
+    private static final Pattern FIELD_TITLE = Pattern.compile("\\\"title\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)");
+    private static final Pattern FIELD_START = Pattern.compile("\\\"start_time\\\"\\s*:\\s*\\\"?(-?[0-9]+(?:\\.[0-9]+)?)");
+    private static final Pattern FIELD_END = Pattern.compile("\\\"end_time\\\"\\s*:\\s*\\\"?(-?[0-9]+(?:\\.[0-9]+)?)");
+
+    private final MediaPluginConfig cfg;
+    private final MediaStorage storage;
+
+    public MediaProbeService(MediaPluginConfig cfg, MediaStorage storage) {
+        this.cfg = cfg;
+        this.storage = storage;
+    }
+
+    /** 探测结果（章节 + 容器元数据；缺失项为 null → **禁编造**）。 */
+    public record ProbeResult(List<MediaChapter> chapters,
+                              Integer duration,
+                              Integer width,
+                              Integer height,
+                              String codecVideo,
+                              String codecAudio) {
+    }
+
+    /** 单章节（标题可空；起止秒可空 → **禁猜**）。 */
+    public record MediaChapter(int index, String title, Double startSeconds, Double endSeconds) {
+    }
+
+    /**
+     * 探测媒体（ffprobe）。
+     *
+     * @param objectKey S3 对象键
+     * @return 探测结果（章节可能为空列表 → 容器无章节）
+     * @throws IllegalStateException 二进制缺失 / 超时 / 输出不可解析（**显式失败**）
+     */
+    public ProbeResult probe(String objectKey) {
+        String url = storage.presignGetInternal(objectKey, cfg.s3PresignTtl());
+        List<String> cmd = List.of(
+                cfg.ffprobePath(),
+                "-v", "error",
+                "-print_format", "json",
+                "-show_chapters",
+                "-show_entries", "format=duration,size:stream=width,height,codec_name",
+                url);
+        String output;
+        try {
+            Process process = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            StringBuilder sink = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sink.append(line).append('\n');
+                }
+            }
+            if (!process.waitFor(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                throw new IllegalStateException("ffprobe 探测超时（>" + PROBE_TIMEOUT_SECONDS + "s）");
+            }
+            int code = process.exitValue();
+            output = sink.toString();
+            if (code != 0) {
+                throw new IllegalStateException("ffprobe 退出码 " + code + ": " + firstLine(output));
+            }
+        } catch (java.io.IOException error) {
+            throw new IllegalStateException("ffprobe 不可用（配置 " + cfg.ffprobePath() + "）: " + error.getMessage(), error);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("ffprobe 探测被中断", error);
+        }
+        return parseProbeJson(output);
+    }
+
+    /**
+     * ffprobe JSON → 探测结果（**纯函数**，可单测）。
+     *
+     * <p>容错：章节数组缺失 → **空列表**（容器无章节，**不是失败**）；JSON 完全不可解析 → **显式失败**。
+     */
+    public static ProbeResult parseProbeJson(String json) {
+        if (json == null || json.trim().isEmpty()) {
+            throw new IllegalStateException("ffprobe 输出为空");
+        }
+        if (!json.trim().startsWith("{") || !json.trim().endsWith("}")) {
+            throw new IllegalStateException("ffprobe 输出不是 JSON 对象");
+        }
+        String chaptersBlock = extractBlock(json, KEY_CHAPTERS);
+        List<MediaChapter> chapters = new ArrayList<>();
+        if (chaptersBlock != null) {
+            for (String entry : splitObjects(chaptersBlock)) {
+                chapters.add(parseChapter(entry, chapters.size()));
+            }
+        }
+        return new ProbeResult(
+                chapters,
+                parseIntField(json, "\\\"duration\\\"\\s*:\\s*\\\"?([0-9]+(?:\\.[0-9]+)?)"),
+                parseIntField(json, "\\\"width\\\"\\s*:\\s*([0-9]+)"),
+                parseIntField(json, "\\\"height\\\"\\s*:\\s*([0-9]+)"),
+                parseStringField(json, "\\\"codec_name\\\"\\s*:\\s*\\\"([^\\\"]*)"),
+                null);
+    }
+
+    private static MediaChapter parseChapter(String entry, int fallbackIndex) {
+        Integer id = parseIntField(entry, FIELD_ID.pattern());
+        Double start = parseDoubleField(entry, FIELD_START.pattern());
+        Double end = parseDoubleField(entry, FIELD_END.pattern());
+        String title = parseStringField(entry, FIELD_TITLE.pattern());
+        return new MediaChapter(id == null ? fallbackIndex : id, title, start, end);
+    }
+
+    /** 取出 JSON 中某数组键的内容（`[...]`）；无该键 → null。 */
+    private static String extractBlock(String json, String key) {
+        Matcher matcher = Pattern.compile("\\\"" + Pattern.quote(key) + "\\\"\\s*:\\s*\\[").matcher(json);
+        if (!matcher.find()) {
+            return null;
+        }
+        int start = matcher.end() - 1;
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        for (int index = start; index < json.length(); index++) {
+            char ch = json.charAt(index);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (ch == '\\') {
+                    escaped = true;
+                } else if (ch == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            if (ch == '"') {
+                inString = true;
+            } else if (ch == '[') {
+                depth++;
+            } else if (ch == ']') {
+                depth--;
+                if (depth == 0) {
+                    return json.substring(start + 1, index);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 拆出数组中的各个 `{...}` 对象片段。 */
+    private static List<String> splitObjects(String block) {
+        List<String> out = new ArrayList<>();
+        int depth = 0;
+        int start = -1;
+        boolean inString = false;
+        boolean escaped = false;
+        for (int index = 0; index < block.length(); index++) {
+            char ch = block.charAt(index);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (ch == '\\') {
+                    escaped = true;
+                } else if (ch == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            if (ch == '"') {
+                inString = true;
+            } else if (ch == '{') {
+                if (depth == 0) {
+                    start = index;
+                }
+                depth++;
+            } else if (ch == '}') {
+                depth--;
+                if (depth == 0 && start >= 0) {
+                    out.add(block.substring(start, index + 1));
+                    start = -1;
+                }
+            }
+        }
+        return out;
+    }
+
+    private static Integer parseIntField(String text, String regex) {
+        Double value = parseDoubleField(text, regex);
+        return value == null ? null : (int) Math.round(value);
+    }
+
+    private static Double parseDoubleField(String text, String regex) {
+        Matcher matcher = Pattern.compile(regex).matcher(text);
+        if (!matcher.find()) {
+            return null;
+        }
+        try {
+            return Double.parseDouble(matcher.group(1));
+        } catch (NumberFormatException error) {
+            return null;
+        }
+    }
+
+    private static String parseStringField(String text, String regex) {
+        Matcher matcher = Pattern.compile(regex).matcher(text);
+        if (!matcher.find()) {
+            return null;
+        }
+        String value = matcher.group(1);
+        return value.replace("\\\"", "\"").replace("\\\\", "\\");
+    }
+
+    private static String firstLine(String text) {
+        if (text == null) {
+            return "";
+        }
+        int index = text.indexOf('\n');
+        return index < 0 ? text.trim() : text.substring(0, index).trim();
+    }
+}

@@ -92,6 +92,8 @@ final class MediaEndpoints {
         router.get("/api/media/{id}", guard, e -> getMedia(e, c));
         // Q-P17b：同影片的**版本列表**（原型 media.detail「版本」Tab：4K 原盘 / 1080p / 720p）。
         router.get("/api/media/{id}/versions", guard, e -> listVersions(e, c));
+        // Q-P17c：章节（服务端 ffprobe **实时探测**；无缓存 → 性能项登记待补）。
+        router.get("/api/media/{id}/chapters", guard, e -> listChapters(e, c));
         router.put("/api/media/{id}", guard, e -> updateMedia(e, c));
         router.delete("/api/media/{id}", guard, e -> deleteMedia(e, c));
         router.post("/api/media/{id}/play", guard, e -> play(e, c));
@@ -379,6 +381,52 @@ final class MediaEndpoints {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("media_id", id);
         out.put("versions", versions);
+        MediaReply.json(e.response(), out);
+    }
+
+    /**
+     * Q-P17c：章节列表（服务端 ffprobe **实时探测**；**无缓存** → 性能项登记待补）。
+     *
+     * <ul>
+     *   <li>探测失败（二进制缺失 / 超时 / 输出不可解析）→ **503 显式失败**（禁假空列表）；</li>
+     *   <li>容器确无章节 → **空列表**（正常态，**非失败**）；</li>
+     *   <li>回包同时带**容器元数据**（duration/width/height/codec）→ 顺带补 Q-P17b-meta 的空列</li>
+     *       （客户端仍以服务端回包为真相，**禁**本地臆造）。</li>
+     * </ul>
+     */
+    private static void listChapters(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        MediaItem item = c.data().mapper(MediaItemMapper.class).findById(id);
+        if (item == null) {
+            MediaReply.notFound(e.response(), "媒体不存在");
+            return;
+        }
+        com.bb_docs.hermitix.media.service.MediaProbeService probe =
+                new com.bb_docs.hermitix.media.service.MediaProbeService(c.cfg(), c.storage());
+        com.bb_docs.hermitix.media.service.MediaProbeService.ProbeResult result;
+        try {
+            result = probe.probe(item.getObjectKey());
+        } catch (RuntimeException error) {
+            MediaReply.serviceUnavailable(e.response(), "probe_failed", error.getMessage());
+            return;
+        }
+        java.util.List<Map<String, Object>> chapters = new java.util.ArrayList<>();
+        for (com.bb_docs.hermitix.media.service.MediaProbeService.MediaChapter chapter : result.chapters()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("index", chapter.index());
+            row.put("title", chapter.title());
+            row.put("start_seconds", chapter.startSeconds());
+            row.put("end_seconds", chapter.endSeconds());
+            chapters.add(row);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("media_id", id);
+        out.put("chapters", chapters);
+        out.put("duration", result.duration());
+        out.put("width", result.width());
+        out.put("height", result.height());
+        out.put("codec_video", result.codecVideo());
+        out.put("codec_audio", result.codecAudio());
         MediaReply.json(e.response(), out);
     }
 

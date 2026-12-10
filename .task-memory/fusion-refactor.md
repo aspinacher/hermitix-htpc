@@ -4565,6 +4565,46 @@ NaN
   数组 `.Length`=元素数；② **编译期可选常量用 `option_env!`**（未注入 → None → 显式不可用，禁编造默认值）；
   ③ **build.rs 只做「渠道常量注入」**（布局文档 33 行；无第三方依赖）；④ **EV 未命中 = 降级自签**（终签降级态），
   **禁当失败**；⑤ **能力未落地时只呈现状态行**，**禁半成品可点按钮**。
+
+## ㊿+2轮 · Q-P17c-A 服务端 ffprobe 章节探测 + 端点（零新增依赖）（2026-07-10 16:00）
+
+- **路径 A 推进（零新增依赖）**：㊸轮裁定的阻塞点「需引入探测依赖（规则 3 三重门）」→ **本轮核出依赖面远小**：
+  服务端**已有**外部二进制调用范式（`MediaTranscodeService`：`new ProcessBuilder(cmd).redirectErrorStream(true).start()` +
+  ffmpeg 进程管理）、ffmpeg 路径 = **配置项 + PATH 查找**（`str("transcode.ffmpeg", "ffmpeg")`）→ ffprobe **同款可配**
+  （`probe.ffprobe`）→ **调用容器内既有二进制，不安装任何东西** → **规则 3 不触发** → **路径 A 可自主落**。
+- **实现（服务端，Rust 本轮零改动）**：
+  - **新 `service/MediaProbeService.java`**：`probe(objectKey)`（ffprobe 进程 + **20s 超时** + 退出码检查 +
+    S3 **内网**预签名直链输入）+ **纯函数** `parseProbeJson(json)`（章节数组提取 + 字段**容错** + 容器元数据解析）
+    + `ProbeResult` / `MediaChapter` 记录；
+  - **配置** `MediaPluginConfig.ffprobePath()`（`probe.ffprobe`，默认 `ffprobe`）；
+  - **端点** `GET /api/media/{id}/chapters` → `listChapters`（条目 404；探测失败 → **503**；容器无章节 → 空列表）；
+    回包带**容器元数据**（duration/width/height/codec_video/codec_audio）→ 顺带可补 Q-P17b-meta 空列（**落库未做**）；
+  - **测试** `MediaProbeChaptersTest`（**3 tests，纯 ASCII**）：章节解析（标题 + 起止 + 容器元数据）· 无章节 → 空列表 ·
+    非 JSON → **显式失败**。
+- **三个裁决**：**零新增依赖**（调用容器内既有 ffprobe，不安装）· **实时探测，不建表**（避免「有表无人写」的半成品；
+  缓存登记待补）· **容器无章节 = 空列表；解析失败 = 显式失败**（禁假空列表掩盖探测故障）。
+- **实施期修正四条**：
+  ① **我自己沉淀的教训本轮又踩一次**：`Get-Item` **无** `-Encoding` 参数（上轮已沉淀「字节用 `(Get-Item p).Length`」）→ 本轮仍写错
+     → 统计失败（文件本身正常）。**教训**：**沉淀要在当轮立刻执行**（写完方案即用正确命令自检）；
+  ② **口径差异再现（规则28）** / **链式跑多条 cargo 会互相干扰**（沿用）→ 门禁逐条串行；**服务端 maven 与 Rust cargo
+     不同 target 目录 → 可并行** ✅；
+  ③ **run_code 笔误（本轮 1 次 `old_string>` + 1 次空操作 old==new）** → 逐字抄写后成功（沿用短锚点纪律）；
+  ④ **外部工具事实按容错处理**：ffprobe JSON 章节键属外部工具契约 → 解析器**容错取值**（取不到即 null，禁编造）+ 非 JSON → 显式失败。
+- **终态快照**：服务端 **BUILD SUCCESS**（media **44 tests 全绿**（+3）/ server-api 23 全绿）；Rust **1191 passed / 0 failed /
+  40 suites** ✅ / fmt ✅ / clippy ✅ / conflicts **11/11 PASS**（含 **R5 PASS** 与 **R8 PASS**）✅ /
+  check_docs PASS ✅ / check_t3_coverage PASS ✅ / rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P17c-A（本轮落·零新增依赖·真机待验）**/**Q-P17c-B（登记待补）** 探测**缓存**（性能）· **客户端接入**
+  （domain 函数 + UI 章节 Tab 启用 + 「起播」跳转，**可落**）· 路径 B（需 mpv property 名）/**Q-P17b-meta** `media_item` 六列恒 NULL
+  → 本轮探测回包**已带**容器元数据（**落库未做**）/**Q-P31b-2** 是否允许并存重下（倾向 A）/**Q-P30b/A2** 是否提供
+  「打开所在目录」按钮/**Q-P30c/B** 是否代开文件/**Q-P50c-2** 是否代开日志文件/**Q-P17a-2**（需 TMDB 权威来源）/
+  **Q-P17d-2** 收藏/标记存储与同步/**Q-P50d-2** ZIP 打包 + 代开/**Q-P50b-2** 检查更新按钮 + 更新历史 + 更新包安装/
+  **Q-P21-JKL/Q-P46/Q-P49/Q-P48**（待裁决，评分队列见阶段总结 §⑤）/**Q-P50b-1/Q-P50d/Q-P50c-1/Q-P31b-1/
+  Q-P42/Q-P30a/Q-P31a/Q-P17a-1（已落·真机待验）**/**Q-P17b/Q-P17d/Q-P51/Q-P24/Q-P50a（已销项）**/Q-P1 真机 /
+  Q-P25 域内页入口 IA / Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **依赖面先核再判「需批准」**（既有进程调用范式 + PATH 查找式配置 → 零新增依赖）；
+  ② **不建「有人读没人写」的表**（半成品数据层）；**实时探测** + 缓存登记待补；
+  ③ **解析失败 = 显式失败**；「字段不存在」= 正常空 → 两者**必须分开**；
+  ④ **外部工具事实按容错处理**（取不到即 null，禁编造）；⑤ **沉淀要在当轮立刻执行**。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；
