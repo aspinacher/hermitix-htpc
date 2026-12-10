@@ -3,6 +3,7 @@
 //! 本模块只做服务端投影的本地读模型 + outbox 写前日志（§5.1 同库同事务红线）。
 //! 全部仓储函数泛型 Executor：调用方可在 pool.begin() 后传 &mut tx，兑现 P1 同库同事务。
 
+pub mod bookmarks;
 pub mod categories;
 pub mod items;
 pub mod marks;
@@ -49,7 +50,12 @@ pub async fn run_migrations(pool: &SqlitePool) -> Result<(), sqlx::migrate::Migr
     sqlx::query(&format!("PRAGMA user_version = {version}"))
         .execute(pool)
         .await?;
-    set_schema_mirror(pool, version, "media 0001_init + 0002_sync_state").await?;
+    set_schema_mirror(
+        pool,
+        version,
+        "media 0001_init + 0002_sync_state + 0003_playback_outbox + 0004_bookmarks",
+    )
+    .await?;
     Ok(())
 }
 
@@ -114,19 +120,19 @@ mod tests {
         assert_eq!(quick_check(&pool).await.unwrap(), "ok");
     }
 
-    /// schema_version 镜像 roundtrip：迁移自动写入（0001~0003 → version 3），set 可覆写。
+    /// schema_version 镜像 roundtrip：迁移自动写入（0001~0004 → version 4），set 可覆写。
     #[tokio::test]
     async fn schema_mirror_roundtrip() {
         let pool = pool().await;
         run_migrations(&pool).await.unwrap();
         let (db, version) = get_schema_mirror(&pool).await.unwrap().unwrap();
         assert_eq!(db, "media");
-        assert_eq!(version, 3);
-        set_schema_mirror(&pool, 4, "media 0004_later")
+        assert_eq!(version, 4);
+        set_schema_mirror(&pool, 5, "media 0005_later")
             .await
             .unwrap();
         let (_, version2) = get_schema_mirror(&pool).await.unwrap().unwrap();
-        assert_eq!(version2, 4);
+        assert_eq!(version2, 5);
         assert_eq!(quick_check(&pool).await.unwrap(), "ok");
     }
 }

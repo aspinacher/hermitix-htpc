@@ -194,12 +194,15 @@ async fn media_sync_pull_once_writes_cursor_on_full_mode() {
 #[tokio::test]
 async fn migration_0002_sync_state_smoke() {
     let p = pool().await;
-    // user_version 由 run_migrations 置为迁移清单最大值（0001~0003 → 3）
+    // user_version 由 run_migrations 置为迁移清单最大值（0001~0004 → 4）
     let version: i64 = sqlx::query_scalar("PRAGMA user_version")
         .fetch_one(&p)
         .await
         .expect("user_version");
-    assert_eq!(version, 3, "0002_sync_state 应已入列（且 0003 补报表在列）");
+    assert_eq!(
+        version, 4,
+        "0002_sync_state 应已入列（且 0003 补报表 / 0004 书签表在列）"
+    );
     // sync_state 可 INSERT/SELECT
     sqlx::query("INSERT INTO sync_state(entity_type, cursor) VALUES('media_mark', 5)")
         .execute(&p)
