@@ -4742,6 +4742,41 @@ NaN
   （否则**整仓 mapper 注册失败** → 看起来「全仓崩」→ 先看 surefire 根因，禁被红数量误导）；③ **新增迁移 → 同步改版本断言**
   （Java 侧）· **新增 mapper → 注册进 `MediaMappers.ALL`**；④ **加仓库既有依赖**（父 pom 已托管版本 → 规则 3 不触发）；
   ⑤ **产品语义未裁决 + 返工成本高 → 不自主落，诚实登记**。
+
+## ㊿+7轮 · Q-P17c-C②② 探测缓存过期 housekeeping（惰性清理 + 节流）（2026-07-10 19:50）
+
+- **核验事实**：进程内 `CACHE.remove(objectKey, cached)` **仅当前项** → 其余过期项**永不清理**（内存积累）；
+  DB `deleteExpired` **无调用点**；本仓**避免新增常驻定时器/线程**（播放器侧同纪律）→ 清理**必须惰性**；
+  每次探测都全表 DELETE **浪费** → 需**节流**。
+- **三个裁决**：**惰性清理**（借探测路径，**零新增常驻资源**）· **进程内全局剔除 + DB 节流**（`max(ttl, 60s)`）·
+  **housekeeping 是 best effort**（失败绝不影响探测/回包）。
+- **实现（服务端，Rust 本轮零改动）**：`probe()` 入口调 `cleanupExpiredEntries(now, ttl)`（进程内 `removeIf` **全局剔除**
+  + DB `deleteExpired` **节流**，`AtomicLong LAST_DB_CLEANUP`；异常吞掉）+ **纯函数** `cleanupDue(last, now, ttl)`；
+  **端点零改动**；`MediaProbeHousekeepingTest`（**2 tests，纯 ASCII**）：到期判据（首次到期 / 刚清过抑制 / 间隔后再到期）·
+  **最小间隔保护数据库**（小 TTL 也不每次 DELETE）。
+- **实施期修正四条**：
+  ① **Java 不支持数字分隔符**：`300_000L` / `1_000L` → javac「非法表达式开始」→ 去掉下划线。**教训**：
+     **Java 数字字面量禁下划线**（Rust 才有）；
+  ② **edit 改过的文件编译报「语法错但内容看着对」**：read 显示完全合法、字节纯 ASCII、`clean` 后仍报同一行 →
+     **整文件 write 重写后正常** → **edit 留下了不可见残留**。**教训**：**编译报语法错而内容看着对 → 整文件 write 重写**
+     （别继续微调 edit）；
+  ③ **Maven 输出乱码**（平台 GBK）→ 用 `javac` 直接编译该文件拿**英文**错误（排除 Maven 噪声）+ 字节级非 ASCII 扫描定位；
+  ④ **口径差异再现（规则28）** / **链式跑多条 cargo 会互相干扰**（沿用）→ 门禁逐条串行；**服务端 maven 与 Rust cargo
+     不同 target 目录 → 可并行** ✅。
+- **终态快照**：服务端 **BUILD SUCCESS**（media **54 tests 全绿**（+2）/ server-api 23 全绿）；Rust **1193 passed / 0 failed /
+  40 suites** ✅ / fmt ✅ / clippy ✅ / conflicts **11/11 PASS**（含 **R5 PASS** 与 **R8 PASS**）✅ / check_docs PASS ✅ /
+  check_t3_coverage PASS ✅ / rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P17c-C②①/Q-P17c-C②②/Q-P17b-meta/Q-P17c-A/Q-P17c-B/Q-P17c-C①（已落·真机待验）**/**Q-P17d-2（待你裁决·
+  倾向 B·未自主落）**/**Q-P17c-C②（其余）** 客户端 mpv `chapter-list`（路径 B，需 property 名权威核实）/**Q-P31b-2** 是否允许
+  并存重下（倾向 A）/**Q-P30b/A2** 是否提供「打开所在目录」按钮/**Q-P30c/B** 是否代开文件/**Q-P50c-2** 是否代开日志文件/
+  **Q-P17a-2**（需 TMDB 权威来源）/**Q-P50d-2** ZIP 打包 + 代开/**Q-P50b-2** 检查更新按钮 + 更新历史 + 更新包安装/
+  **Q-P21-JKL/Q-P46/Q-P49/Q-P48**（待裁决，评分队列见阶段总结 §⑤）/**Q-P50b-1/Q-P50d/Q-P50c-1/Q-P31b-1/Q-P42/
+  Q-P30a/Q-P31a/Q-P17a-1（已落·真机待验）**/**Q-P17b/Q-P17d/Q-P51/Q-P24/Q-P50a（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA /
+  Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **惰性 housekeeping**（借业务路径，**零新增常驻资源**）；**节流**（最小间隔，禁每次都全表 DELETE）；
+  ② **清理必须全局**（禁只清当前 key → 其余积累）；③ **housekeeping 是 best effort**（失败不阻断主路径）；
+  ④ **Java 数字字面量禁下划线**；**编译报语法错而内容看着对 → 整文件 write 重写**（edit 可能留不可见残留）；
+  ⑤ **Maven 输出乱码 → 用 javac 直接编译拿英文错误** + 字节级非 ASCII 扫描。
   落在**用户已请求**的单条路径。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与

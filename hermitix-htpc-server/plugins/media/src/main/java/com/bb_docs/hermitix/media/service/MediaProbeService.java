@@ -107,6 +107,8 @@ public final class MediaProbeService {
         // Q-P17c-C: cache first (process-local, TTL); failures are NOT cached (retry stays possible).
         long ttlMillis = cfg.probeCacheTtlSeconds() * 1000L;
         long now = System.currentTimeMillis();
+        // Q-P17c-C2: lazy housekeeping (no new resident timer/thread) -> expired rows never accumulate.
+        cleanupExpiredEntries(now, ttlMillis);
         CacheEntry cached = CACHE.get(objectKey);
         if (cached != null) {
             if (isFresh(cached.expiresAtMillis(), now, ttlMillis)) {
@@ -162,6 +164,39 @@ public final class MediaProbeService {
             writeDatabaseCache(objectKey, result, expiresAt);
         }
         return result;
+    }
+
+    /** Last DB cleanup timestamp (epoch millis); used to throttle the DELETE. */
+    private static final java.util.concurrent.atomic.AtomicLong LAST_DB_CLEANUP =
+            new java.util.concurrent.atomic.AtomicLong(0L);
+
+    /** Minimum interval between two DB cleanups (millis) when the TTL is smaller. */
+    private static final long MIN_DB_CLEANUP_INTERVAL_MILLIS = 60_000L;
+
+    /**
+     * Lazy housekeeping: drop every expired process-local entry and (throttled) the expired DB rows.
+     *
+     * <p>Why lazy: no new resident timer or thread (the client already avoids those); the probe path is
+     * the only place that grows the cache, so cleaning there is enough.
+     */
+    private void cleanupExpiredEntries(long nowMillis, long ttlMillis) {
+        CACHE.entrySet().removeIf(entry -> !isFresh(entry.getValue().expiresAtMillis(), nowMillis, ttlMillis));
+        if (data == null || !cleanupDue(LAST_DB_CLEANUP.get(), nowMillis, ttlMillis)) {
+            return;
+        }
+        try {
+            data.mapper(com.bb_docs.hermitix.media.mapper.MediaProbeCacheMapper.class)
+                    .deleteExpired(nowMillis);
+            LAST_DB_CLEANUP.set(nowMillis);
+        } catch (RuntimeException ignored) {
+            // Housekeeping is best effort; a failed cleanup must never break probing.
+        }
+    }
+
+    /** Whether a DB cleanup is due (pure function, unit-testable). */
+    public static boolean cleanupDue(long lastCleanupMillis, long nowMillis, long ttlMillis) {
+        long interval = Math.max(ttlMillis, MIN_DB_CLEANUP_INTERVAL_MILLIS);
+        return nowMillis - lastCleanupMillis >= interval;
     }
 
     /** Read the cross-process cache row (null when absent / expired / unreadable). */
