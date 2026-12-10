@@ -105,6 +105,13 @@ pub struct DownloadTask {
     /// **与 url 区别**：url 是 presign 直链（**含签名**，禁入快照/日志）；标题是展示必需的
     /// 语义事实 → **可随快照展示**（url 仍禁入快照）。None=未提供（禁编造）。
     pub title: Option<String>,
+    /// ㊸轮（Q-P31）：**条目 id**（非敏感；判重用）。
+    ///
+    /// 落盘路径由 `download_file_name(media_id, format)` 派生 → **同一 media_id 的重复发起会得到
+    /// 同一 dest_path** → 两个任务竞写同一 `.part`/`.part.meta`（域层 `downloads.rs` 注释已明写）。
+    /// 故引擎任务需携带 media_id，供上层**按条目判重**（**禁**用标题等弱键兜底）。
+    /// None=未提供（禁编造 → 此类任务**不参与**判重）。
+    pub media_id: Option<String>,
 }
 
 impl DownloadTask {
@@ -124,7 +131,14 @@ impl DownloadTask {
             cancelled: AtomicBool::new(false),
             retry_count: 0,
             title: None,
+            media_id: None,
         }
+    }
+
+    /// ㊸轮（Q-P31）：附**条目 id**（非敏感；上层按条目判重用）。
+    pub fn with_media_id(mut self, media_id: impl Into<String>) -> Self {
+        self.media_id = Some(media_id.into());
+        self
     }
 
     /// ⑱轮（Q-P29）：附标题（展示用；**非敏感**）。
@@ -150,6 +164,7 @@ impl DownloadTask {
             cancelled: AtomicBool::new(false),
             retry_count: 0,
             title: self.title.clone(),
+            media_id: self.media_id.clone(),
         }
     }
 
@@ -187,6 +202,10 @@ pub struct DownloadSnapshot {
     pub progress: DownloadProgress,
     /// 任务标题（None=未提供；**禁编造**）。
     pub title: Option<String>,
+    /// ㊸轮（Q-P31）：**条目 id**（非敏感；上层按条目判重用）。
+    ///
+    /// None=该任务未携带（禁编造 → **不参与**判重）。
+    pub media_id: Option<String>,
 }
 
 /// 下载进度快照（`status` 返回）。

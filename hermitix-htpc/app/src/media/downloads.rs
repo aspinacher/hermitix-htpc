@@ -117,6 +117,52 @@ pub(super) async fn start_download(
         Ok(play) => play,
         Err(error) => return vec![failed(label, &error.user_message())],
     };
+    // ㊸轮（Q-P31）：**按条目判重**（同一 media_id 的进行中任务 → 拒绝重复入队）。
+    // 理由：落盘路径由 `download_file_name(media_id, format)` 派生 → 同条目重复发起会得到**同一
+    // dest_path** → 两个任务竞写同一 `.part`/`.part.meta`（域层 `downloads.rs` 注释已明写该竞态）。
+    // 判据落 core（唯一真相）；**禁**用标题等弱键兜底（不同条目可能同名 → 误判）。
+    let engine = match crate::download::engine() {
+        Ok(engine) => engine,
+        Err(message) => return vec![failed(label, &message)],
+    };
+    let snapshots = engine.snapshot().await;
+    let existing: Vec<(
+        String,
+        Option<String>,
+        hermitix_core::download::DownloadTaskState,
+    )> = snapshots
+        .iter()
+        .map(|snapshot| {
+            let state = match &snapshot.progress.state {
+                hermitix_net::download::DownloadState::Queued => {
+                    hermitix_core::download::DownloadTaskState::Queued
+                }
+                hermitix_net::download::DownloadState::Running => {
+                    hermitix_core::download::DownloadTaskState::Running
+                }
+                hermitix_net::download::DownloadState::Paused => {
+                    hermitix_core::download::DownloadTaskState::Paused
+                }
+                hermitix_net::download::DownloadState::Done => {
+                    hermitix_core::download::DownloadTaskState::Done
+                }
+                hermitix_net::download::DownloadState::Failed(_) => {
+                    hermitix_core::download::DownloadTaskState::Failed
+                }
+            };
+            (
+                snapshot.progress.id.to_string(),
+                snapshot.media_id.clone(),
+                state,
+            )
+        })
+        .collect();
+    if let Some(duplicate) = hermitix_core::download::download_dedup_hit(media_id, &existing) {
+        return vec![failed(
+            label,
+            &hermitix_core::download::download_dedup_message(&duplicate),
+        )];
+    }
     // 下载目录（cache/media/；与各域 cache/<域>/ 约定同构）。
     let dir = shared.cache_dir.join("media");
     if let Err(error) = tokio::fs::create_dir_all(&dir).await {
@@ -130,10 +176,8 @@ pub(super) async fn start_download(
         total_bytes: None,
         sha256_expect: None,
         title,
-    };
-    let engine = match crate::download::engine() {
-        Ok(engine) => engine,
-        Err(message) => return vec![failed(label, &message)],
+        // ㊸轮（Q-P31）：携带条目 id → 引擎快照可按条目判重（禁标题等弱键兜底）。
+        media_id: Some(media_id.to_string()),
     };
     let task_id = hermitix_media::downloads::MediaDownloads::new(engine)
         .submit(&request)

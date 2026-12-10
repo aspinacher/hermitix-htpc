@@ -91,6 +91,12 @@ pub struct MediaDownloadRequest {
     ///
     /// None=未提供 → 下载页回落「下载任务 N」序号（**禁编造文件名**）。
     pub title: Option<String>,
+    /// ㊸轮（Q-P31）：**条目 id**（非敏感；上层按条目判重用）。
+    ///
+    /// 落盘路径由 `download_file_name(media_id, format)` 派生 → **同一 media_id 的重复发起会得到
+    /// 同一 dest_path** → 两个任务竞写同一 `.part`/`.part.meta`（本模块头注释已明写该竞态）。
+    /// 故请求需携带 media_id，供 app 层**按条目判重**（**禁**用标题等弱键兜底）。
+    pub media_id: Option<String>,
 }
 
 /// 请求 → `DownloadTask`（纯装配；引擎保留断点/重试/限速全部语义，零网络副作用）。
@@ -104,6 +110,9 @@ pub fn build_download_task(req: &MediaDownloadRequest) -> DownloadTask {
     }
     if let Some(title) = &req.title {
         task = task.with_title(title.clone());
+    }
+    if let Some(media_id) = &req.media_id {
+        task = task.with_media_id(media_id.clone());
     }
     task
 }
@@ -264,6 +273,8 @@ mod tests {
             sha256_expect: Some("abc123".into()),
             // ⑱轮（Q-P29）：标题随任务携带（**非敏感**；展示用）。
             title: Some("沙丘 3".into()),
+            // ㊸轮（Q-P31）：条目 id 随任务携带（判重用；**非敏感**）。
+            media_id: Some("m1".into()),
         };
         let t = build_download_task(&req);
         assert_eq!(t.url, req.url);
@@ -272,6 +283,8 @@ mod tests {
         assert_eq!(t.total_bytes, Some(1024));
         assert_eq!(t.sha256_expect.as_deref(), Some("abc123"));
         assert_eq!(t.title.as_deref(), Some("沙丘 3"));
+        // ㊸轮（Q-P31）：条目 id 随任务携带（上层按条目判重的依据）。
+        assert_eq!(t.media_id.as_deref(), Some("m1"));
         assert_eq!(t.retry_count, 0);
 
         // 无可选字段时零携带（缺省由引擎从响应头推断）。
@@ -282,10 +295,13 @@ mod tests {
             total_bytes: None,
             sha256_expect: None,
             title: None,
+            media_id: None,
         });
         assert!(bare.total_bytes.is_none());
         assert!(bare.sha256_expect.is_none());
         assert!(bare.title.is_none());
+        // 反例：未提供条目 id → **不携带**（禁编造 → 此类任务不参与判重）。
+        assert!(bare.media_id.is_none());
         assert_eq!(bare.priority, DownloadPriority::Transcode);
     }
 

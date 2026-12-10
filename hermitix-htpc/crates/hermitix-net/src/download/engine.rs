@@ -154,6 +154,7 @@ impl DownloadEngine {
             .map(|entry| DownloadSnapshot {
                 progress: entry.progress.clone(),
                 title: entry.task.title.clone(),
+                media_id: entry.task.media_id.clone(),
             })
             .collect();
         drop(table);

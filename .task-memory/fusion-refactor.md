@@ -4238,6 +4238,42 @@ NaN
 - **沉淀**：① **能力缺口先穷举路径与阻塞点，再决定落不落**；② **端点契约要显式声明可空性事实**（防客户端误以为有数据）；
   ③ **不同 target 目录的构建可并行**（服务端 maven × Rust cargo 安全；同 workspace cargo 仍禁并发）；
   ④ **禁把 null 当 0 / 禁编造分辨率与编码**（判据按可得项拼接）。
+
+## ㊹轮 · Q-P31a 下载判重（同条目进行中 → 拒绝重复入队，消除 `.part` 竞写）（2026-07-10 11:40）
+
+- **Q-P31 拆分裁定**（按**是否属产品语义**切）：
+  - **Q-P31a（并发安全缺陷·无条件落）**：同条目**进行中**重复发起 → 双 worker **竞写同一 `.part`/`.part.meta`**
+    （域层 `downloads.rs` 头注释**已明写**该竞态）→ **本轮落**：按条目判重 → 拒绝重复入队 + 显式提示；
+  - **Q-P31b（产品语义·待裁决）**：已完成文件是否允许**重下** → A 文件名带任务 id 后缀（并存）· B 拒绝 → **倾向 A**。
+- **实现（跨四层）**：
+  - **core**（新 `download.rs`）：`DownloadTaskState`（`is_active` 含 **Paused** / `label`）+ `DownloadDuplicate` +
+    `download_dedup_hit(media_id, existing)` + `download_dedup_message(duplicate)` + **2 单测**；
+  - **net**（全域唯一引擎）：`DownloadTask.media_id` + `DownloadSnapshot.media_id` + `with_media_id()` +
+    `clone_for_retry` 复制 + 快照组装带上 media_id（**非敏感**，与 title 同级；None=未提供 → 不参与判重）；
+  - **media**：`MediaDownloadRequest.media_id` + `build_download_task` 传递（+ 2 测试构造补字段与断言）；
+  - **app**：`start_download` **入队前**查引擎快照 → 组装判重输入 → 命中则**显式失败回显**（含任务 id + 状态）；
+    请求携带 media_id；**复用同一 engine 句柄**（去掉重复获取）。
+- **三个裁决**：**判重键 = `media_id`**（**禁**用标题等可重复弱键）· **进行中 = 排队/运行/暂停**
+  （暂停仍占 `.part`；终态不判重）· **拒绝时显式回显**（任务 id + 状态，禁静默拒绝）。
+- **实施期修正四条**：
+  ① **新增结构字段 → 编译期漏改既有构造点（真实编译失败）**：`MediaDownloadRequest` 加 `media_id` → media crate
+     **2 处测试构造**漏字段 → E0063 → 补字段 + 顺带加**正向断言**（media_id 随任务携带）与**反例断言**
+     （未提供 → 不携带，禁编造）。**教训**：**加字段后必须全量 grep 该结构的所有构造点**（含测试）；
+  ② **edit 锚点多处匹配**（`pub title: Option<String>,` 在 task 与 snapshot 各一处）→ 换**含上文注释的唯一锚点**；
+  ③ **口径差异再现（规则28）** / **链式跑多条 cargo 会互相干扰**（沿用）→ 门禁逐条串行；
+  ④ **run_code 笔误（本轮 1 次 `old_string>` + 1 次 `<$text>` 标签）** → 逐字抄写后成功（沿用短锚点纪律）。
+- **终态快照**：Rust workspace **1181 passed / 0 failed / 40 suites**（独立通道 `--no-fail-fast` 串行）✅ / fmt ✅ /
+  clippy ✅ / conflicts **11/11 PASS** ✅ / check_docs **PASS 407 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P31a（本轮落·并发安全）** 同条目进行中 → 拒绝重复入队（**真机待验**）/**Q-P31b（待你裁决）** 已完成文件
+  是否允许重下（倾向 A）/**Q-P30** 完成行「打开」/**Q-P42** 音量滑杆/**Q-P17a** 剧集列表数据源形态/**Q-P17c** 章节
+  （需 mpv property 名）/**Q-P17b-meta** `media_item` 六列恒 NULL/**Q-P17d-2** 收藏/标记存储与同步/**Q-P50b/c/d**
+  更新/日志/诊断/**Q-P49** mpv 画质运行时命令名/**Q-P48** mpv「一键安装」入口/**Q-P21-JKL/Q-P46**（待裁决，
+  评分队列见阶段总结 §⑤）/**Q-P17b/Q-P17d/Q-P51/Q-P24/Q-P50a（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA /
+  Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **加字段后必须全量 grep 该结构的所有构造点**（含测试）；② **判重键用唯一键**（禁用可重复弱键兜底）；
+  ③ **暂停态必须参与判重**（仍占目标路径）；④ **拒绝时显式回显**（禁静默拒绝）；
+  ⑤ **拆分 Q 项时按「是否属产品语义」切**（并发安全缺陷无条件落；产品语义待裁决）。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；
