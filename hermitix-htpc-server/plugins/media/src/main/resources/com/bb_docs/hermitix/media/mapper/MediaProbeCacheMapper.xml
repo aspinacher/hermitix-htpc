@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.MediaProbeCacheMapper">
+
+    <select id="findByKey" resultType="com.bb_docs.hermitix.media.model.MediaProbeCache">
+        SELECT object_key AS objectKey, payload, expires_at AS expiresAt
+        FROM media_probe_cache
+        WHERE object_key = #{objectKey}
+    </select>
+
+    <insert id="upsert">
+        MERGE INTO media_probe_cache (object_key, payload, expires_at, updated_at)
+        KEY (object_key)
+        VALUES (#{objectKey}, #{payload}, #{expiresAt}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <delete id="deleteExpired">
+        <![CDATA[
+        DELETE FROM media_probe_cache WHERE expires_at IS NOT NULL AND expires_at < #{nowMillis}
+        ]]>
+    </delete>
+
+    <delete id="deleteByKey">
+        DELETE FROM media_probe_cache WHERE object_key = #{objectKey}
+    </delete>
+
+</mapper>

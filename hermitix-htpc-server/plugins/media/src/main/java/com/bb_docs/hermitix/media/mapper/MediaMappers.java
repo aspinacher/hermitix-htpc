@@ -13,6 +13,7 @@ public final class MediaMappers {
             CategoryMapper.class,
             MediaLibraryMapper.class,
             MediaItemMapper.class,
+            MediaProbeCacheMapper.class,
             MediaMetadataMapper.class,
             PlaybackMapper.class,
             TranscodeMapper.class,

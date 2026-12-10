@@ -402,7 +402,7 @@ final class MediaEndpoints {
             return;
         }
         com.bb_docs.hermitix.media.service.MediaProbeService probe =
-                new com.bb_docs.hermitix.media.service.MediaProbeService(c.cfg(), c.storage());
+                new com.bb_docs.hermitix.media.service.MediaProbeService(c.data(), c.cfg(), c.storage());
         com.bb_docs.hermitix.media.service.MediaProbeService.ProbeResult result;
         try {
             result = probe.probe(item.getObjectKey());

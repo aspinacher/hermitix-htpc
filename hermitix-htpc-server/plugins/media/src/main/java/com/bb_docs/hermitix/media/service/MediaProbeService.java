@@ -1,5 +1,7 @@
 package com.bb_docs.hermitix.media.service;
 
+import com.bb_docs.hermitix.server.api.spi.DataAccess;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -36,8 +38,12 @@ public final class MediaProbeService {
     private static final Pattern FIELD_START = Pattern.compile("\\\"start_time\\\"\\s*:\\s*\\\"?(-?[0-9]+(?:\\.[0-9]+)?)");
     private static final Pattern FIELD_END = Pattern.compile("\\\"end_time\\\"\\s*:\\s*\\\"?(-?[0-9]+(?:\\.[0-9]+)?)");
 
+    private final DataAccess data;
     private final MediaPluginConfig cfg;
     private final MediaStorage storage;
+    /** Jackson mapper for the cross-process cache payload (repo-existing dependency). */
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
+            new com.fasterxml.jackson.databind.ObjectMapper();
 
     /**
      * Q-P17c-C: process-local probe cache (shared across service instances).
@@ -70,7 +76,8 @@ public final class MediaProbeService {
         CACHE.clear();
     }
 
-    public MediaProbeService(MediaPluginConfig cfg, MediaStorage storage) {
+    public MediaProbeService(DataAccess data, MediaPluginConfig cfg, MediaStorage storage) {
+        this.data = data;
         this.cfg = cfg;
         this.storage = storage;
     }
@@ -106,6 +113,12 @@ public final class MediaProbeService {
                 return cached.result();
             }
             CACHE.remove(objectKey, cached);
+        }
+        // Q-P17c-C1: second level = cross-process cache (DB); a restart can still reuse the probe.
+        ProbeResult fromDb = readDatabaseCache(objectKey, now, ttlMillis);
+        if (fromDb != null) {
+            CACHE.put(objectKey, new CacheEntry(fromDb, now + ttlMillis));
+            return fromDb;
         }
         String url = storage.presignGetInternal(objectKey, cfg.s3PresignTtl());
         List<String> cmd = List.of(
@@ -144,9 +157,47 @@ public final class MediaProbeService {
         ProbeResult result = parseProbeJson(output);
         // Cache only successful probes (an empty chapter list is a valid success).
         if (ttlMillis > 0L) {
-            CACHE.put(objectKey, new CacheEntry(result, System.currentTimeMillis() + ttlMillis));
+            long expiresAt = System.currentTimeMillis() + ttlMillis;
+            CACHE.put(objectKey, new CacheEntry(result, expiresAt));
+            writeDatabaseCache(objectKey, result, expiresAt);
         }
         return result;
+    }
+
+    /** Read the cross-process cache row (null when absent / expired / unreadable). */
+    private ProbeResult readDatabaseCache(String objectKey, long nowMillis, long ttlMillis) {
+        if (data == null || ttlMillis <= 0L) {
+            return null;
+        }
+        try {
+            com.bb_docs.hermitix.media.model.MediaProbeCache row =
+                    data.mapper(com.bb_docs.hermitix.media.mapper.MediaProbeCacheMapper.class)
+                            .findByKey(objectKey);
+            if (row == null || row.getPayload() == null || row.getExpiresAt() == null) {
+                return null;
+            }
+            if (!isFresh(row.getExpiresAt(), nowMillis, ttlMillis)) {
+                return null;
+            }
+            return JSON.readValue(row.getPayload(), ProbeResult.class);
+        } catch (RuntimeException | java.io.IOException ignored) {
+            // A broken cache row must never break probing (fall through to a fresh probe).
+            return null;
+        }
+    }
+
+    /** Write the cross-process cache row (best effort; failures do not break the response). */
+    private void writeDatabaseCache(String objectKey, ProbeResult result, long expiresAt) {
+        if (data == null) {
+            return;
+        }
+        try {
+            String payload = JSON.writeValueAsString(result);
+            data.mapper(com.bb_docs.hermitix.media.mapper.MediaProbeCacheMapper.class)
+                    .upsert(objectKey, payload, expiresAt);
+        } catch (RuntimeException | java.io.IOException ignored) {
+            // Cache write is an optimisation, never a precondition for serving the result.
+        }
     }
 
     /**

@@ -28,6 +28,11 @@
       <artifactId>slf4j-api</artifactId>
       <scope>provided</scope>
     </dependency>
+    <!-- Q-P17c-C①：跨进程探测缓存 payload 序列化（仓库既有依赖，版本由父 pom dependencyManagement 托管） -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
     <!-- MyBatis：mapper 接口在 main 代码中需要，运行时由 data-plugin/宿主父加载器提供（provided） -->
     <dependency>
       <groupId>org.mybatis</groupId>

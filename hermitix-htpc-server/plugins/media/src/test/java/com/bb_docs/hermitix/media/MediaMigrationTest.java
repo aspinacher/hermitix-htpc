@@ -49,7 +49,7 @@ class MediaMigrationTest {
     }
 
     @Test
-    void allSixMigrationsAppliedIncludingMySqlDialectV6() throws Exception {
+    void allMigrationsAppliedIncludingMySqlDialectV6AndProbeCacheV7() throws Exception {
         List<String> versions = new ArrayList<>();
         String sql = "SELECT \"version\", \"success\" FROM \"" + MediaH2DataAccess.HISTORY_TABLE
                 + "\" ORDER BY \"installed_rank\"";
@@ -66,8 +66,8 @@ class MediaMigrationTest {
                 }
             }
         }
-        assertEquals(List.of("1", "2", "3", "4", "5", "6"), versions,
-                "V1~V6 必须全部在 H2 上执行（含 MySQL 方言的 V6）");
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7"), versions,
+                "V1~V7 must all run on H2 (including the MySQL-dialect V6 and the probe-cache V7)");
     }
 
     @Test

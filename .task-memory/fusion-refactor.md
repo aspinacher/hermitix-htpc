@@ -4703,6 +4703,45 @@ NaN
 - **沉淀**：① **缺的不是列，是写路径**（列已存在 + setter 已有 + 无调用点 → 补写路径，**禁改表结构**）；
   ② **局部更新照抄 `COALESCE` 范式**（既有范式，不自造）；③ **副作用范围判据**：写自己条目的自身元数据且用户已请求 →
   可接受（**禁**跨实体写）；④ **落库是增益不是前置**（失败不阻断回包）；⑤ **禁**在批量路径（扫描）逐条跑外部进程（拖慢）→
+
+## ㊿+6轮 · Q-P17c-C②① 探测缓存跨进程化（两级缓存 + V7 表）（2026-07-10 19:00）
+
+- **Q-P17d-2 核验后诚实登记（不自主落）**：服务端 media 插件 **无任何** mark/favorite/collect/bookmark 代码
+  （grep 零命中）+ **无 marks 表** → 服务端**无**收藏/标记能力；落 B 需**新表 + 新端点 + 客户端同步** →
+  **属产品语义（未裁决）且返工成本高** → 登记待裁决（**倾向 B**）。**教训**：**产品语义未裁决 + 返工成本高 → 不自主落**（规则 6/14）。
+- **核验事实**：缓存此前**仅进程内**（重启即失效）；迁移目录**只有 MySQL 单形**（V6 注释提到的 H2 变体**实际不存在**
+  → 用**标准 SQL** 兼容 H2）；media pom **无 Jackson**（**父 pom 已有** dependencyManagement → 加**仓库既有依赖**，
+  规则 3 不触发）；新 mapper **必须注册**进 `MediaMappers.ALL`；新增迁移会破**版本断言**。
+- **三个裁决**：**两级缓存**（进程内 → DB → 探测 → 双写；DB 命中回填进程内）· **缓存是优化不是前置**（DB 读写异常一律吞掉
+  → 回退重新探测）· **缓存表只存探测产物**（object_key + payload JSON + expires_at；表职责单一）。
+- **实现（服务端，Rust 本轮零改动）**：**迁移 V7** `media_probe_cache` + model + mapper（findByKey/upsert/deleteExpired/
+  deleteByKey，**注册进 `MediaMappers.ALL`**）+ XML（SQL 段 **CDATA**）+ `MediaProbeService` 注入 `DataAccess`/Jackson
+  实现两级缓存 + media pom 加 `jackson-databind` + 端点补 `c.data()` + `MediaProbeCacheMapperTest`（**3 tests，纯 ASCII**）
+  + `MediaMigrationTest` 版本断言更新为 **V1~V7**（含方法名同步）。
+- **实施期修正四条**：
+  ① **XML 裸 `<` → SAX 解析失败 → **连带 8 个测试类全红**（mybatis 注册期解析 mapper XML 失败 →
+     `registerMappers` 抛 `BuilderException`）→ SQL 段用 **CDATA** 包裹。**教训**：**mapper XML 里的 `<` 必须转义或包 CDATA**；
+     **一个 XML 语法错会伪装成「整仓测试崩」**（先看 surefire 报告根因，禁被红数量误导）；
+  ② **新增迁移漏改版本断言**（`MediaMigrationTest` 断言 V1~V6）→ 更新为 V1~V7 + 方法名同步（迁移纪律的 Java 版）；
+  ③ **run_code 笔误（本轮 1 次 `old_string>` + 2 次空操作 old==new）** → **先 read 取实际文本 + 短锚点**；
+     `<` 与 `<` 的差异在逐字复制中丢失 → 改用 **CDATA** 规避转义纠缠；
+  ④ **口径差异再现（规则28）** / **链式跑多条 cargo 会互相干扰**（沿用）→ 门禁逐条串行；**服务端 maven 与 Rust cargo
+     不同 target 目录 → 可并行** ✅。
+- **终态快照**：服务端 **BUILD SUCCESS**（media **52 tests 全绿**（+3）/ server-api 23 全绿）；Rust **1193 passed / 0 failed /
+  40 suites** ✅ / fmt ✅ / clippy ✅ / conflicts **11/11 PASS**（含 **R5 PASS** 与 **R8 PASS**）✅ / check_docs PASS ✅ /
+  check_t3_coverage PASS ✅ / rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P17c-C②①/Q-P17b-meta/Q-P17c-A/Q-P17c-B/Q-P17c-C①（已落·真机待验）**/**Q-P17d-2（待你裁决·倾向 B·
+  本轮不自主落）**/**Q-P17c-C②（其余）** 客户端 mpv `chapter-list`（路径 B，需 property 名权威核实）· 缓存过期 housekeeping
+  （`deleteExpired` 有 mapper 方法但**尚无调用点** → 可自主落）/**Q-P31b-2** 是否允许并存重下（倾向 A）/**Q-P30b/A2**
+  是否提供「打开所在目录」按钮/**Q-P30c/B** 是否代开文件/**Q-P50c-2** 是否代开日志文件/**Q-P17a-2**（需 TMDB 权威来源）/
+  **Q-P50d-2** ZIP 打包 + 代开/**Q-P50b-2** 检查更新按钮 + 更新历史 + 更新包安装/**Q-P21-JKL/Q-P46/Q-P49/Q-P48**
+  （待裁决，评分队列见阶段总结 §⑤）/**Q-P50b-1/Q-P50d/Q-P50c-1/Q-P31b-1/Q-P42/Q-P30a/Q-P31a/Q-P17a-1（已落·真机待验）**/
+  **Q-P17b/Q-P17d/Q-P51/Q-P24/Q-P50a（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA / Q-P22 详情页入口 IA /
+  Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **两级缓存**（命中 DB 后回填进程内；**缓存是优化不是前置**）；② **mapper XML 里 `<` 必须转义或 CDATA**
+  （否则**整仓 mapper 注册失败** → 看起来「全仓崩」→ 先看 surefire 根因，禁被红数量误导）；③ **新增迁移 → 同步改版本断言**
+  （Java 侧）· **新增 mapper → 注册进 `MediaMappers.ALL`**；④ **加仓库既有依赖**（父 pom 已托管版本 → 规则 3 不触发）；
+  ⑤ **产品语义未裁决 + 返工成本高 → 不自主落，诚实登记**。
   落在**用户已请求**的单条路径。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
