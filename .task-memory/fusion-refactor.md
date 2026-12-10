@@ -4355,6 +4355,48 @@ NaN
   ④ **连续变更控件必须去抖**（记录时刻 → 既有 tick 冲刷，**不新增常驻定时器**）；
   ⑤ **浮点 → 整数换算落 core**（四舍五入 / 钳制 / 非有限兜底）；
   ⑥ **落「增强项」前先核登记里是否已写「规格缺失 → 需裁决」**（本轮才发现：原 Q-P37 已如此登记 → 须诚实标注 + 给撤回路径）。
+
+## ㊼轮 · Q-P17a-1 媒体库 type 取值口径（movie|tv）（2026-07-10 12:40）
+
+- **Q-P17a 再拆分**（核验后）：**Q-P17a-1**（库 type 取值口径，**零外部依赖** → 本轮落）·
+  **Q-P17a-2**（按 type **分流刮削** + **season/episode** 抽取 → **需 TMDB `/search/tv` 结果字段 +
+  TV 详情端点形态权威核实**，外部核验受阻 → **不落**）。
+- **核验事实**：`media_library.type` 列**早已存在**（V1：`VARCHAR(50) NULL`）→ 「区分电影/剧集」**不是新决策**，
+  是**落实既有字段**；但取值**完全未约束**（建库时任意字符串直写，全仓 `getType()` 仅模型 getter，**无消费点**）；
+  刮削一律走 **`/search/movie`**（电影端点）→ 分流需 TMDB **tv** 端点结果字段形态 → **禁猜**
+  （否则产出**空元数据** = 假功能）；season/episode 属 **TV 详情端点** → 同受阻。
+- **实现（服务端，Rust 零改动）**：
+  - **新 `service/MediaLibraryTypes.java`**：`Type` 枚举（`MOVIE`/`TV`）+ `parse(String)`（严格：trim+lowercase+
+    命中；空→默认 movie；非法→抛 `IllegalArgumentException` 带可用值提示）+ `parseOrNull(String)`（宽容：未命中→null）+
+    `DEFAULT_TYPE`；
+  - **`MediaEndpoints.createLibrary`**：用 `parse` → 非法 → `MediaReply.badRequest`（**400**）→ 显式失败；
+  - **测试 `MediaLibraryTypesTest`（3 tests，纯 ASCII）**：已知类型 + 大小写/空白容忍 + 空默认 movie；非法值抛出且消息含
+    `movie|tv`；既有行宽容解析**不抛**（null 容忍）。
+- **三个裁决**：**取值 = `movie`|`tv`**（与 TMDB 媒体类型同名 → 零歧义）· **新建**：空→默认 movie、非法→**400 显式失败** ·
+  **既有行 null 容忍**（不崩、不迁移、不改既有行）。
+- **实施期修正五条**：
+  ① **文件路径靠猜 → grep 失败**（`MediaReply.java` 不在 `media/` 根而在 `media/net/`；测试文件清单也不在预期位置）→
+     **先 glob 再 grep**（**禁凭路径印象**）；
+  ② **端点层无 HTTP 测试 harness**（media 模块测试只覆盖 mapper/service 与 `MediaEndpoints` 的静态纯函数）→
+     **契约测试落纯函数层**（同 `TranscodeTypes` 范式）；端点 400 分支靠源码审查；
+  ③ **测试文件必须纯 ASCII**（沿用㉞轮教训：media 模块 pom 未固定 compiler encoding → 中文注释会被平台默认编码破坏 →
+     编译失败）→ 本轮新测试**纯英文** ✅；
+  ④ **口径差异再现（规则28）** / **链式跑多条 cargo 会互相干扰**（沿用）→ 门禁逐条串行；**服务端 maven 与 Rust cargo
+     不同 target 目录 → 可并行** ✅；
+  ⑤ **run_code 笔误（本轮 1 次 `old_string>`）** → 逐字抄写后成功（沿用短锚点纪律）。
+- **终态快照**：服务端 **BUILD SUCCESS**（media **41 tests 全绿**（+3）/ server-api 23 全绿）；Rust **1183 passed / 0 failed /
+  40 suites** ✅ / fmt ✅ / clippy ✅ / conflicts **11/11 PASS** ✅ / check_docs PASS ✅ / check_t3_coverage PASS ✅ /
+  rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P17a-1（本轮落·零外部依赖·真机待验）**/**Q-P17a-2（受阻·需 TMDB 权威来源）**/**Q-P31b** 已完成文件是否允许重下
+  （倾向 A）/**Q-P30b/A2** 是否提供「打开所在目录」按钮/**Q-P30c/B** 是否代开文件/**Q-P17c** 章节（需 mpv property 名）/
+  **Q-P17b-meta** `media_item` 六列恒 NULL/**Q-P17d-2** 收藏/标记存储与同步/**Q-P50b/c/d** 更新/日志/诊断/**Q-P49** mpv 画质运行时
+  命令名/**Q-P48** mpv「一键安装」入口/**Q-P21-JKL/Q-P46**（待裁决，评分队列见阶段总结 §⑤）/**Q-P42**（已落·形态增强·真机待验·
+  可撤回）/**Q-P30a/Q-P31a**（已落·真机待验）/**Q-P17b/Q-P17d/Q-P51/Q-P24/Q-P50a（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA /
+  Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **「区分内容类型」若字段已存在** → 不是新决策，而是**落实既有字段** → **可自主落**（核字段 + 核取值是否受约束）；
+  ② **契约测试落纯函数层**（端点无 HTTP harness 时；端点分支靠源码审查）；③ **历史任意取值 → 宽容解析 + 零迁移**；
+  ④ **新建时非法输入 → 400 显式失败**（禁静默接受未知枚举）；⑤ **枚举名与上游 API 同名**（零映射歧义）；
+  ⑥ **测试文件纯 ASCII**（media 模块未固定 encoding）；⑦ **先 glob 再 grep**（禁凭路径印象）。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；

@@ -166,7 +166,16 @@ final class MediaEndpoints {
         lib.setId(UUID.randomUUID().toString());
         lib.setUserId(userId(e, c));
         lib.setName(text(body.get("name")));
-        lib.setType(text(body.get("type")));
+        // ㊼轮（Q-P17a-1）：库 type **取值口径**（movie|tv；空 → 默认 movie；非法 → 400 显式失败）。
+        String libraryType;
+        try {
+            libraryType = com.bb_docs.hermitix.media.service.MediaLibraryTypes
+                    .parse(text(body.get("type"))).key();
+        } catch (IllegalArgumentException error) {
+            MediaReply.badRequest(e.response(), error.getMessage());
+            return;
+        }
+        lib.setType(libraryType);
         lib.setStoragePath(text(body.get("storage_path")));
         c.data().mapper(MediaLibraryMapper.class).insert(lib);
         MediaReply.json(e.response(), 201, lib);
