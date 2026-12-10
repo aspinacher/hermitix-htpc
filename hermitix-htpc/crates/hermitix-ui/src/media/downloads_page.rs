@@ -238,6 +238,15 @@ impl DownloadsPage {
             }
             cell.append(&text);
             cell.append(&bar);
+            // ㊺轮（Q-P30 A1）：完成态**诚实展示落盘路径**（客户端**不代开**——不新增进程外逃逸口）。
+            if row.state == "done" {
+                let path_hint = Label::new(Some(&hermitix_core::download::download_done_hint(
+                    row.dest_path.as_deref(),
+                )));
+                path_hint.set_halign(Align::Start);
+                path_hint.add_css_class("hermitix-caption");
+                cell.append(&path_hint);
+            }
             // 动作钮：按状态给（终态 → 无钮，禁假控件）。
             match hermitix_core::router::download_actions(&row.state) {
                 hermitix_core::router::DownloadActions::PauseCancel => {
@@ -355,6 +364,8 @@ mod tests {
             total: Some(256),
             error: None,
             title: None,
+            // ㊺轮（Q-P30 A1）：落盘路径（测试不涉及 → None）。
+            dest_path: None,
         };
         let text = download_row_text(0, &known);
         assert!(text.contains("下载任务 1"), "{}", text);
@@ -368,6 +379,8 @@ mod tests {
             total: None,
             error: None,
             title: None,
+            // ㊺轮（Q-P30 A1）：落盘路径（测试不涉及 → None）。
+            dest_path: None,
         };
         let text = download_row_text(1, &unknown);
         assert!(text.contains("下载任务 2"), "{}", text);
@@ -385,6 +398,8 @@ mod tests {
             total: Some(256),
             error: None,
             title: Some("沙丘 3 · 720p".to_string()),
+            // ㊺轮（Q-P30 A1）：落盘路径（测试不涉及 → None）。
+            dest_path: None,
         };
         let text = download_row_text(0, &titled);
         assert!(text.contains("沙丘 3 · 720p"), "{}", text);
@@ -401,6 +416,8 @@ mod tests {
             total: None,
             error: None,
             title: None,
+            // ㊺轮（Q-P30 A1）：落盘路径（测试不涉及 → None）。
+            dest_path: None,
         };
         let text = download_row_text(1, &untitled);
         assert!(text.contains("下载任务 2"), "{}", text);
@@ -418,6 +435,8 @@ mod tests {
                 total: None,
                 error: None,
                 title: None,
+                // ㊺轮（Q-P30 A1）：落盘路径（测试不涉及 → None）。
+                dest_path: None,
             },
             DownloadRowData {
                 id: "b".to_string(),
@@ -426,6 +445,8 @@ mod tests {
                 total: None,
                 error: None,
                 title: None,
+                // ㊺轮（Q-P30 A1）：落盘路径（测试不涉及 → None）。
+                dest_path: None,
             },
             DownloadRowData {
                 id: "c".to_string(),
@@ -434,6 +455,8 @@ mod tests {
                 total: None,
                 error: None,
                 title: None,
+                // ㊺轮（Q-P30 A1）：落盘路径（测试不涉及 → None）。
+                dest_path: None,
             },
             DownloadRowData {
                 id: "d".to_string(),
@@ -442,6 +465,8 @@ mod tests {
                 total: None,
                 error: None,
                 title: None,
+                // ㊺轮（Q-P30 A1）：落盘路径（测试不涉及 → None）。
+                dest_path: None,
             },
         ];
         assert_eq!(active_download_count(&rows), 2, "终态不得计入进行中");

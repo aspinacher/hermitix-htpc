@@ -84,6 +84,20 @@ pub fn download_dedup_message(duplicate: &DownloadDuplicate) -> String {
     )
 }
 
+/// 完成行**落盘提示**（纯函数，唯一真相）：有路径 → 展示路径 + 「请在文件管理器中查看」；
+/// 无路径 → 仅「已完成」（**禁编造路径**）。
+///
+/// 口径（㊺轮 · Q-P30 A1）：
+/// - **客户端不代开**（不把用户文件交给外部程序 → 不新增进程外逃逸口）；
+/// - 只**诚实展示**落盘路径，让用户自行在文件管理器中查看；
+/// - 路径来自引擎快照（真实落盘路径），**非编造**。
+pub fn download_done_hint(dest_path: Option<&str>) -> String {
+    match dest_path.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(path) => format!("已完成 · {path}（请在文件管理器中查看）"),
+        None => "已完成".to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// 判重判据（正例：排队/运行/暂停命中；反例：终态不命中 + media_id 不同不命中 + 无 media_id 跳过）。
@@ -115,6 +129,17 @@ mod tests {
         assert_eq!(super::download_dedup_hit("m9", &existing), None);
         // 反例：空队列 → 不命中。
         assert_eq!(super::download_dedup_hit("m1", &[]), None);
+    }
+
+    /// 完成行落盘提示（正例：有路径 → 路径 + 提示；反例：无路径 → 禁编造路径）。
+    #[test]
+    fn done_hint_shows_real_path_only() {
+        assert_eq!(
+            super::download_done_hint(Some("/cache/media/m1.mkv")),
+            "已完成 · /cache/media/m1.mkv（请在文件管理器中查看）"
+        );
+        assert_eq!(super::download_done_hint(None), "已完成");
+        assert_eq!(super::download_done_hint(Some("  ")), "已完成");
     }
 
     /// 状态文案（正例三态 + 反例：终态文案）。

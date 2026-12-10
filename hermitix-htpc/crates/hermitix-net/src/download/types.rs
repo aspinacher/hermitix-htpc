@@ -206,6 +206,10 @@ pub struct DownloadSnapshot {
     ///
     /// None=该任务未携带（禁编造 → **不参与**判重）。
     pub media_id: Option<String>,
+    /// ㊺轮（Q-P30 A1）：**落盘路径**（本地路径；用于完成行**诚实展示**，客户端**不代开**）。
+    ///
+    /// None=未提供 → 完成行只显示「已完成」（**禁编造路径**）。
+    pub dest_path: Option<String>,
 }
 
 /// 下载进度快照（`status` 返回）。

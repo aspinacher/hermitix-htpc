@@ -32,6 +32,8 @@ pub(super) async fn load_downloads() -> Vec<MediaEvent> {
             received: snapshot.progress.received,
             total: snapshot.progress.total,
             title: snapshot.title,
+            // ㊺轮（Q-P30 A1）：落盘路径（完成行**诚实展示**；客户端**不代开**）。
+            dest_path: snapshot.dest_path.clone(),
             error: match &snapshot.progress.state {
                 hermitix_net::download::DownloadState::Failed(message) => Some(message.clone()),
                 _ => None,

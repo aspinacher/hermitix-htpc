@@ -155,6 +155,7 @@ impl DownloadEngine {
                 progress: entry.progress.clone(),
                 title: entry.task.title.clone(),
                 media_id: entry.task.media_id.clone(),
+                dest_path: Some(entry.task.dest_path.display().to_string()),
             })
             .collect();
         drop(table);

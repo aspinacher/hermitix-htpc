@@ -293,6 +293,8 @@ pub struct DownloadRowData {
     pub error: Option<String>,
     /// ⑱轮（Q-P29）：任务标题（None=未提供 → 回落「下载任务 N」序号，禁编造文件名）。
     pub title: Option<String>,
+    /// ㊺轮（Q-P30 A1）：**落盘路径**（None=未提供 → 完成行只显示「已完成」，禁编造路径）。
+    pub dest_path: Option<String>,
 }
 
 /// 转码任务行（⑮轮 · UI 自持结构；字段全 Option，未知即 None）。
