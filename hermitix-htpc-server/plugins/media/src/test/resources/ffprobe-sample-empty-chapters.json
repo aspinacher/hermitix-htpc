@@ -1,0 +1,17 @@
+{
+    "streams": [
+        {
+            "codec_name": "h264",
+            "width": 320,
+            "height": 240
+        }
+    ],
+    "chapters": [
+
+    ],
+    "format": {
+        "duration": "2.000000",
+        "size": "10890",
+        "bit_rate": "43560"
+    }
+}

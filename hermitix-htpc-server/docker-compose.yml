@@ -1,0 +1,101 @@
+# 服务端一键部署栈（dev01 真机验收用；2026-07-10 新增）。
+#
+# 用法（dev01）：
+#   docker compose up -d --build
+#   curl -fsS http://127.0.0.1:8080/api/health   # 或插件健康端点
+#
+# 组件与端口（宿主侧）：
+#   app     -> 8080   （服务端主进程；discovery 对外公告 18080）
+#   mysql   -> 13306  （容器内 3306；库 hermitix_server；账号 hermitix/hermitix）
+#   redis   -> 16379  （容器内 6379）
+#   rustfs  -> 19000  （容器内 9000；S3 兼容；凭据 minioadmin/minioadmin；桶 hermitix-media）
+#
+# 口径：
+# - 凭据与 application.yml 对齐（**开发栈**；生产另走 env 注入，见 auth-plugin jwt-secret 说明）；
+# - rustfs 桶在 app 起来前由 init 容器创建（media-plugin 需要 buckets/videos/ 前缀）；
+# - 数据卷保留在 dev01（重启不丢库）。
+services:
+  mysql:
+    image: "${MYSQL_IMAGE:-library/mysql:8.4}"
+    environment:
+      MYSQL_ROOT_PASSWORD: hermitix-root
+      MYSQL_DATABASE: hermitix_server
+      MYSQL_USER: hermitix
+      MYSQL_PASSWORD: hermitix
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports:
+      - "13306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uhermitix", "-phermitix"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: "${REDIS_IMAGE:-library/redis:7-alpine}"
+    ports:
+      - "16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rustfs:
+    image: "${RUSTFS_IMAGE:-rustfs/rustfs:latest}"
+    environment:
+      RUSTFS_ACCESS_KEY: minioadmin
+      RUSTFS_SECRET_KEY: minioadmin
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: :9000
+      RUSTFS_CONSOLE_ADDRESS: :9001
+    command: ["/data/rustfs", "server", "/data"]
+    ports:
+      - "19000:9000"
+      - "19001:9001"
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # 桶初始化（一次性）：用 mc 在 rustfs 上建桶并允许匿名读（媒体直链需公网可达）。
+  rustfs-init:
+    image: "${MC_IMAGE:-minio/mc:latest}"
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        mc alias set local http://rustfs:9000 minioadmin minioadmin || exit 1
+        mc mb --ignore-existing local/hermitix-media || exit 1
+        mc anonymous set download local/hermitix-media || exit 1
+        echo RUSTFS_BUCKET_READY
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs-init:
+        condition: service_completed_successfully
+    environment:
+      PLUGINS_DATA_PLUGIN_JDBC_URL: "jdbc:mysql://mysql:3306/hermitix_server?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&sslMode=PREFERRED&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true"
+      PLUGINS_MEDIA_PLUGIN_S3_PUBLIC_ENDPOINT: "http://127.0.0.1:19000"
+      PLUGINS_DISCOVERY_PLUGIN_ADVERTISED_PORT: "8080"
+    ports:
+      - "8080:8080"
+
+volumes:
+  mysql-data:
+  rustfs-data:

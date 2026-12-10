@@ -1,4 +1,6 @@
-FROM eclipse-temurin:25-jre-noble
+# 2026-07-10: 基础镜像地址**可整体指定**（受限网络用镜像代理；默认 Docker Hub）。
+ARG BASE_IMAGE=library/eclipse-temurin:25-jre-noble
+FROM ${BASE_IMAGE}
 # SE-9：容器内置 ffmpeg（自动转码定时任务的执行依赖；noble=Ubuntu 24.04）
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/*

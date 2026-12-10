@@ -35,8 +35,8 @@ public final class MediaProbeService {
     /** ffprobe JSON：章节字段候选（不同版本键名有差异 → 容错取值，**取不到即缺失**）。 */
     private static final Pattern FIELD_ID = Pattern.compile("\\\"id\\\"\\s*:\\s*(-?[0-9]+)");
     private static final Pattern FIELD_TITLE = Pattern.compile("\\\"title\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)");
-    private static final Pattern FIELD_START = Pattern.compile("\\\"start_time\\\"\\s*:\\s*\\\"?(-?[0-9]+(?:\\.[0-9]+)?)");
-    private static final Pattern FIELD_END = Pattern.compile("\\\"end_time\\\"\\s*:\\s*\\\"?(-?[0-9]+(?:\\.[0-9]+)?)");
+    private static final Pattern FIELD_START = Pattern.compile("\\\"start_time\\\"\\s*:\\s*\\\"([^\\\"]*)\\\"");
+    private static final Pattern FIELD_END = Pattern.compile("\\\"end_time\\\"\\s*:\\s*\\\"([^\\\"]*)\\\"");
 
     private final DataAccess data;
     private final MediaPluginConfig cfg;
@@ -266,8 +266,8 @@ public final class MediaProbeService {
 
     private static MediaChapter parseChapter(String entry, int fallbackIndex) {
         Integer id = parseIntField(entry, FIELD_ID.pattern());
-        Double start = parseDoubleField(entry, FIELD_START.pattern());
-        Double end = parseDoubleField(entry, FIELD_END.pattern());
+        Double start = parseTimeField(entry, FIELD_START.pattern());
+        Double end = parseTimeField(entry, FIELD_END.pattern());
         String title = parseStringField(entry, FIELD_TITLE.pattern());
         return new MediaChapter(id == null ? fallbackIndex : id, title, start, end);
     }
@@ -343,6 +343,58 @@ public final class MediaProbeService {
             }
         }
         return out;
+    }
+
+    /**
+     * Parse an ffprobe time value into seconds (pure function).
+     *
+     * <p>Accepted forms (real ffprobe output):
+     * <ul>
+     *   <li>{@code "2.000000"} - plain seconds;</li>
+     *   <li>{@code "00:00:18.500000"} - HH:MM:SS.frac (the chapter form);</li>
+     *   <li>{@code "00:01:04.000000"} - hours above one are kept.</li>
+     * </ul>
+     *
+     * <p>Why not a plain number regex: {@code "00:00:18.500000"} would match the leading
+     * {@code 00} and silently become 0.0 (wrong value, not a missing value).
+     */
+    public static Double parseTimeSeconds(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String value = raw.trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        if (!value.contains(":")) {
+            try {
+                return Double.parseDouble(value);
+            } catch (NumberFormatException error) {
+                return null;
+            }
+        }
+        String[] parts = value.split(":");
+        if (parts.length < 2 || parts.length > 3) {
+            return null;
+        }
+        double total = 0.0;
+        for (String part : parts) {
+            try {
+                total = total * 60.0 + Double.parseDouble(part);
+            } catch (NumberFormatException error) {
+                return null;
+            }
+        }
+        return total;
+    }
+
+    /** Parse a quoted ffprobe time field (null when the field is missing or malformed). */
+    private static Double parseTimeField(String text, String regex) {
+        Matcher matcher = Pattern.compile(regex).matcher(text);
+        if (!matcher.find()) {
+            return null;
+        }
+        return parseTimeSeconds(matcher.group(1));
     }
 
     private static Integer parseIntField(String text, String regex) {
