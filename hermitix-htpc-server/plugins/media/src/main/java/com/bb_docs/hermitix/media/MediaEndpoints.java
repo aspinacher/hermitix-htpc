@@ -410,6 +410,20 @@ final class MediaEndpoints {
             MediaReply.serviceUnavailable(e.response(), "probe_failed", error.getMessage());
             return;
         }
+        // Q-P17b-meta: 探测结果落库（**幂等局部更新**：null = 不改，不覆盖已有值）。
+        // 副作用范围 = 该条目的自身元数据（用户已请求该条目探测 → 可接受）。
+        try {
+            c.data().mapper(MediaItemMapper.class).updateProbeMeta(
+                    id,
+                    result.duration(),
+                    result.width(),
+                    result.height(),
+                    result.codecVideo(),
+                    result.codecAudio(),
+                    result.bitrate());
+        } catch (RuntimeException ignored) {
+            // 落库失败**不阻断**回包（探测结果仍可用；下一轮缓存刷新时重试）。
+        }
         java.util.List<Map<String, Object>> chapters = new java.util.ArrayList<>();
         for (com.bb_docs.hermitix.media.service.MediaProbeService.MediaChapter chapter : result.chapters()) {
             Map<String, Object> row = new LinkedHashMap<>();

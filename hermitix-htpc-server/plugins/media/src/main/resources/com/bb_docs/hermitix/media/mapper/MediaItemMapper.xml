@@ -114,6 +114,16 @@
             category_id = #{categoryId} WHERE id = #{id}
     </update>
 
+    <!-- Q-P17b-meta：探测元数据落库（局部更新；null = 不改，不覆盖已有值） -->
+    <update id="updateProbeMeta" parameterType="map">
+        UPDATE media_item SET duration = COALESCE(#{duration}, duration),
+            width = COALESCE(#{width}, width), height = COALESCE(#{height}, height),
+            codec_video = COALESCE(#{codecVideo}, codec_video),
+            codec_audio = COALESCE(#{codecAudio}, codec_audio),
+            bitrate = COALESCE(#{bitrate}, bitrate)
+        WHERE id = #{id}
+    </update>
+
     <!-- 分类被删除时解除媒体归属 -->
     <update id="clearCategory" parameterType="map">
         UPDATE media_item SET category_id = NULL WHERE category_id = #{categoryId}

@@ -81,7 +81,8 @@ public final class MediaProbeService {
                               Integer width,
                               Integer height,
                               String codecVideo,
-                              String codecAudio) {
+                              String codecAudio,
+                              Integer bitrate) {
     }
 
     /** 单章节（标题可空；起止秒可空 → **禁猜**）。 */
@@ -112,7 +113,7 @@ public final class MediaProbeService {
                 "-v", "error",
                 "-print_format", "json",
                 "-show_chapters",
-                "-show_entries", "format=duration,size:stream=width,height,codec_name",
+                "-show_entries", "format=duration,size,bit_rate:stream=width,height,codec_name",
                 url);
         String output;
         try {
@@ -173,7 +174,8 @@ public final class MediaProbeService {
                 parseIntField(json, "\\\"width\\\"\\s*:\\s*([0-9]+)"),
                 parseIntField(json, "\\\"height\\\"\\s*:\\s*([0-9]+)"),
                 parseStringField(json, "\\\"codec_name\\\"\\s*:\\s*\\\"([^\\\"]*)"),
-                null);
+                null,
+                parseIntField(json, "\\\"bit_rate\\\"\\s*:\\s*\\\"?([0-9]+)"));
     }
 
     private static MediaChapter parseChapter(String entry, int fallbackIndex) {

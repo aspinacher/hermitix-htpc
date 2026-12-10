@@ -61,6 +61,15 @@ public interface MediaItemMapper {
                    @Param("titleRaw") String titleRaw,
                    @Param("categoryId") String categoryId);
 
+    /** Q-P17b-meta: 探测元数据落库（局部更新；null 表示不改，不覆盖已有值）。 */
+    int updateProbeMeta(@Param("id") String id,
+                       @Param("duration") Integer duration,
+                       @Param("width") Integer width,
+                       @Param("height") Integer height,
+                       @Param("codecVideo") String codecVideo,
+                       @Param("codecAudio") String codecAudio,
+                       @Param("bitrate") Integer bitrate);
+
     /** 分类被删除时解除媒体归属 */
     int clearCategory(@Param("categoryId") String categoryId);
 
