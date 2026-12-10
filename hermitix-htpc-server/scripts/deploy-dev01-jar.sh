@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Deploy the freshly built htpc server jar on dev01, reusing the running
+# hermitix-run infrastructure (mysql / redis / rustfs) and the locally cached
+# eclipse-temurin image -> **no image pull** (the dev01 proxy allowlist is narrow).
+#
+# Usage:
+#   scp -r dist scripts/deploy-dev01-jar.sh root@10.110.120.10:/opt/hermitix-server/
+#   ssh root@10.110.120.10 'bash /opt/hermitix-server/scripts/deploy-dev01-jar.sh'
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+CONTAINER=hermitix-htpc-latest
+HOST_PORT="${HOST_PORT:-18082}"
+NETWORK="${NETWORK:-hermitix-run_default}"
+MYSQL_HOST="${MYSQL_HOST:-mysql}"
+REDIS_HOST="${REDIS_HOST:-redis}"
+RUSTFS_HOST="${RUSTFS_HOST:-rustfs}"
+RUSTFS_PUBLIC="${RUSTFS_PUBLIC:-http://10.110.120.10:19000}"
+
+if [ ! -f dist/app.jar ]; then
+  echo "dist/app.jar missing -> run scripts/build.ps1 first" >&2
+  exit 1
+fi
+
+# application.yml must live inside the read-only dist mount (a second bind mount cannot
+# create a mountpoint under a read-only root) -> copy it into the build context first.
+cp application.yml dist/application.yml
+
+echo "== replacing container $CONTAINER (host port $HOST_PORT) =="
+docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+
+JDBC="jdbc:mysql://${MYSQL_HOST}:3306/hermitix_server?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&sslMode=PREFERRED&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true"
+S3_ENDPOINT="http://${RUSTFS_HOST}:9000"
+
+docker run -d --name "${CONTAINER}" --network "${NETWORK}" -p "${HOST_PORT}:8080" -e HERMIT_PORT=8080 -e HERMIT_PLUGINS_DIR=/app/plugins -e HERMITIX_TMP_DIR=/tmpdata -e PLUGINS_DATA_PLUGIN_JDBC_USERNAME=hermitix -e PLUGINS_DATA_PLUGIN_JDBC_PASSWORD=hermitix -e "PLUGINS_DATA_PLUGIN_JDBC_URL=${JDBC}" -e "PLUGINS_MEDIA_PLUGIN_S3_ENDPOINT=${S3_ENDPOINT}" -e "PLUGINS_MEDIA_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_CACHE_PLUGIN_REDIS_HOST=${REDIS_HOST}" -e PLUGINS_DISCOVERY_PLUGIN_ENABLED=false -v "$(pwd)/dist:/app:ro" eclipse-temurin:25-jre-alpine java -XX:MaxRAMPercentage=75 -Dhermitix.config=/app/application.yml -jar /app/app.jar
+
+echo "== waiting for health =="
+for _ in $(seq 1 40); do
+  code=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${HOST_PORT}/health" || true)
+  if [ "$code" = "200" ]; then
+    echo "HEALTH_OK http://127.0.0.1:${HOST_PORT}/health"
+    exit 0
+  fi
+  sleep 3
+done
+
+echo "health not ready; last 30 log lines:" >&2
+docker logs --tail 30 "${CONTAINER}" >&2 || true
+exit 1
