@@ -5,6 +5,7 @@
 //! - media/build.rs/wire.rs/page.rs/render.rs/smoke.rs：impl 分族；
 //! - 本文件：模块装配 + 单测。
 
+pub mod log_line;
 pub mod types;
 pub use types::*;
 mod build;

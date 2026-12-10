@@ -4832,6 +4832,38 @@ NaN
   **网络内主机名用 compose 服务名** · **ssh 复杂命令一律入库脚本**；**PS 里 curl 用 `curl.exe`** · **规则 30：图片必须走子智能体**
   （本轮曾直接 `read_image` → **流程违规已记录**，后续图片派子智能体）· **规则 31/32（新增）**：任务开始评估派子智能体；
   需求先联网调研（受阻时如实登记）。
+
+## ㊿+11轮 · Q-P53（四）日志覆盖面（媒体域关键事件进壳层面板）（2026-07-11 04:30）
+
+- **用户实测「日志窗口不显示日志」→ 根因定位并修复**：
+  - **取证**：net 层日志走 **`tracing`**（debug/info/warn）→ **不进 UI 面板**；壳层面板只收**壳层动作**日志
+    （导航/检索/保存/探测）→ **媒体域事件全部缺席** → 根因 = **覆盖面**（两套日志体系分离）；
+  - **已有资产复用**：`MediaEvent::Failed { request, message }` / `PlaybackControl { label, message }` **已存在** →
+    **不需要新增事件类型**；
+  - **实现（UI 层，app 侧零改动）**：新 `ui/media/log_line.rs`（`media_event_log_line` 纯函数 + **2 单测**：失败成 Warn 行 /
+    高频 `PlaybackState` **不记**）→ `ui/media.rs` 挂模块 → **`ui/shell.rs` 壳层另订阅一份 media 事件**
+    （`events_receiver.clone()`，async_channel 的 Receiver clone 后**各收一份** → **广播语义**）→ 命中即
+    `shell.log.append(level, text)`；
+  - **记的事件**：`Failed` / `PlaybackControl` / `Loaded` / `DetailLoaded` / `BookmarksLoaded` / `VersionsLoaded` /
+    `ChaptersLoaded` / `TranscodeTasks` / `DownloadRows`；**不记** `PlaybackState`（禁刷屏）。
+- **并行派子智能体**（规则 31）：① 侧栏宽度根因**只读**实证（gtk4-rs 0.11.5 源码 + CSS + 全仓检索）；
+  ② 日志面板**截图核验**（规则 30：主会话禁直接处理图片）。
+- **实施期修正四条**：
+  ① **单测字段类型猜错**：`MediaEvent::PlaybackState.buffering` 是 **`Option<bool>`**（我写 `bool`）→ E0308 → 改 `Some(false)`。
+     **教训**：**构造事件前先核字段类型**（grep 定义行）；
+  ② **`mut` 冗余**：`async_channel::Receiver::recv` 只需 `&self` → clippy 报「does not need to be mutable」→ 去掉 `mut`；
+  ③ **文件路径假设错**：`ui/media/mod.rs` 不存在（media 模块根是 **`ui/media.rs`**）→ glob 定位后改 `ui/media.rs`；
+  ④ **run_code 对象字面量**：子智能体 prompt 里含 `>`/花括号会导致参数解析错 → **prompt 避免特殊字符**。
+- **终态快照**：Rust **1195 passed / 0 failed / 40 suites**（1193 → +2）✅ / fmt ✅ / clippy ✅ /
+  conflicts **11/11 PASS**（含 **R5 PASS** 与 **R8 PASS**）✅ / 客户端 release **单实例**运行（PID 14696）✅ /
+  dev01 服务端 health 200 ✅。
+- **待办有主**：**请用户在界面点一次登录**（Rust net 层与 curl 可能不同）· **侧栏宽度**（三处修复已落但效果未验证 → 子智能体实证中 → 下轮落最小补丁 + 截图复验，基线 manifest `2026-07-11-ui-redesign-01`）·
+  **风格统一**（token 统一 + 登录/地址三处去重 + 双层标题栏 + 折叠图标条）· 裁决队列：Q-P31b-2 · Q-P30b/c · Q-P50c-2 ·
+  Q-P17a-2 · Q-P17d-2 · Q-P50d-2 · Q-P50b-2。
+- **沉淀**：① **日志覆盖面**：先分清**两套日志体系**（`tracing` vs UI 面板），再谈「补日志」；
+  ② **已有事件优先**（能复用 `Failed`/`PlaybackControl` 就**禁新增事件类型**）；
+  ③ **`async_channel::Receiver` 可 clone → 广播**：跨页/跨层另订阅一份，**零改 app、零改 context**；
+  ④ **高频事件禁逐条入日志**（`PlaybackState`）；⑤ **构造事件前先核字段类型**。
 - **待办有主**：**请用户在界面点一次登录**（Rust net 层与 curl 可能不同）· **日志覆盖面**（登录/媒体加载/服务端请求接入 `shell.log`）·
   **侧栏宽度根因实证定位 + 截图复验**（基线 manifest `2026-07-11-ui-redesign-01`）· **风格统一**（token/去重复/双层标题栏/折叠图标条）·
   裁决队列：Q-P31b-2 · Q-P30b/c · Q-P50c-2 · Q-P17a-2 · Q-P17d-2 · Q-P50d-2 · Q-P50b-2。

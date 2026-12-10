@@ -365,6 +365,22 @@ impl UiShell {
 
         // 批次 C-1：视频域页（分类管理 UI 闭环）——壳层即时构建入栈，冒烟经此回归。
         let media_page = media.as_ref().map(MediaPage::build);
+        // ㊿+11轮（Q-P53 日志覆盖面）：媒体域关键事件 → 壳层日志面板。
+        // async_channel 的 Receiver **可 clone（广播语义）** → 壳层另订阅一份，页面照旧消费自己的那份；
+        // 零 app 改动、零 MediaPageContext 改动。net 层 tracing 日志仍**不进**面板（两套体系分离，登记在册）。
+        if let Some(media_context) = media.as_ref() {
+            let media_events = media_context.events_receiver.clone();
+            let media_log = shell.log.clone();
+            gtk4::glib::spawn_future_local(async move {
+                while let Ok(event) = media_events.recv().await {
+                    if let Some((level, text)) =
+                        crate::media::log_line::media_event_log_line(&event)
+                    {
+                        media_log.append(level, &text);
+                    }
+                }
+            });
+        }
         // ⑪轮：播放器页（`media.player`）——media 域的**域内路由页**（原型 P8）。
         // 与媒体库页**共用** MediaPageContext 的请求通道（同一请求/事件族，禁另立一套）。
         let player_page = media.as_ref().map(crate::media::PlayerPage::build);
