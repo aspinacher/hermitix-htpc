@@ -60,6 +60,8 @@ pub fn launch(
     on_save_domain: impl Fn(&str) -> Result<(), String> + 'static,
     // ⑩轮：域内路由落盘回调（app 组装层 → save_last_route；与域落盘两个事实）。
     on_save_route: impl Fn(&str) -> Result<(), String> + 'static,
+    // ㊾轮（Q-P50c）：**日志导出执行器**（app 注入写文件能力；入参=日志行，返回=落盘路径）。
+    on_export_logs: impl Fn(Vec<String>) -> Result<String, String> + 'static,
 ) -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
 
@@ -70,6 +72,8 @@ pub fn launch(
     let on_save_domain: crate::shell::SaveDomainFn = Rc::new(on_save_domain);
     // ⑩轮：域内路由落盘回调（别名见 shell::SaveRouteFn）。
     let on_save_route: crate::shell::SaveRouteFn = Rc::new(on_save_route);
+    // ㊾轮（Q-P50c）：导出执行器转共享句柄 → 传给壳层（写文件能力在 app 层，UI 只递日志行）。
+    let on_export_logs: Rc<crate::log_panel::LogExportFn> = Rc::new(on_export_logs);
     app.connect_activate(move |app| {
         themes.apply(initial_appearance);
         let shell = crate::shell::UiShell::build(
@@ -81,6 +85,8 @@ pub fn launch(
             parental.clone(),
             about.clone(),
             feedback.clone(),
+            // ㊾轮（Q-P50c）：日志导出执行器（壳层 → 日志面板按钮）。
+            on_export_logs.clone(),
             crate::shell::PageContexts {
                 login: login.clone(),
                 media: media.clone(),

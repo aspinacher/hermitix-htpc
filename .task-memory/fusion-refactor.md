@@ -4430,6 +4430,52 @@ NaN
 - **沉淀**：① **数据安全底线无条件落**（不覆盖用户文件）；**产品语义项待裁决**（同一 Q 项按性质拆分）；
   ② **两层防线**（引擎层兜底含竞态 + app 层前置告知）；③ **续传路径要先核**（dest 不存在 → 规则不冲突）；
   ④ **插入代码前先核同名变量**（禁重复声明 → warning → clippy 失败）；⑤ **提示给处置指引**（禁自动改名）。
+
+## ㊾轮 · Q-P50c-1 日志导出（写文件 + 回显路径，客户端不代开）（2026-07-10 13:40）
+
+- **Q-P50 拆分裁定**（按**是否需要桌面集成**切）：**Q-P50c-1**（导出到文件 + 回显路径，**零新增逃逸口** → 本轮落）·
+  **Q-P50c-2**（代开文件 → **新增逃逸口** → 待裁决，倾向不代开）。
+- **核验事实**：日志在 **UI 层内存**（`LogPanel.buffer`，FIFO 500 行）→ app **无**日志文件设施 → 需
+  **UI 取文本 → app 写文件**（UI 零文件 IO）；日志面板在**壳层**（`shell.log`）→ **按钮放面板自身**；
+  落盘目录约定 = 各域 `profile.dir()/cache/<域>/` → 日志用 **`profile.dir()/logs/`**；客户端**无**本地日期时间
+  转换 API → 文件名戳用 **epoch 秒**（免换算、单调、零非法值）；「日志导出」是**卷 F4:80 已列条目** → 落实方案。
+- **实现（跨四层）**：
+  - **core**（新 `export.rs`）：`export_stamp` + `log_export_dir` + `log_export_path` + **1 单测**；
+  - **app**（新 `log_export.rs`）：`write_log_export`（建目录 + 写文件 + **显式错误**）+ `log_export_callback`
+    （闭包工厂 → R5 薄入口）+ **1 单测**（走 `core::tmp::unique`，禁 OS 临时目录）；
+  - **ui**：`LogPanel` 加「导出日志」按钮（**未注入时禁用**）+ `set_export_handler` + 类型别名 `LogExportFn`；
+    `buffer` → `Rc<RefCell<..>>`、`export_handler` → `Rc<RefCell<Option<Rc<LogExportFn>>>>`（**共享句柄**，因
+    `LogPanel` 未派生 `Clone`）；抽出自由函数 `append_log`（`append` 与导出回调共用）；
+  - **注入链**：`run` / `launch` / `UiShell::build` 各 +1 参数。
+- **三个裁决**：**只写文件 + 回显路径**（不代开）· **落盘路径判据落 core**（epoch 戳 → 并存不覆盖）·
+  **执行器注入**（UI 只递日志行；未注入按钮禁用；写失败显式错误）。
+- **实施期修正八条**：
+  ① **能力层无入口 → dead_code → clippy 红（2 违规）**：先落 core + app 桥接但不接入口 → `write_log_export`
+     未被调用 → **dead_code**。**教训**：**能力层也必须有入口**（「先落能力层」的前提是**有调用点**）；
+  ② **`LogPanel` 未派生 `Clone`** → 回调无法 `self.clone()` → 改**共享句柄** + 抽出 `append_log` 自由函数；
+     `self.buffer.borrow()` 用法**零改动**（Deref）；
+  ③ **参数插入位置错（E0560/E0061）**：我按上下文把参数插进 `PageContexts { ... }`（结构体字面量）→ 实参应在
+     `UiShell::build` **顶层参数位**。**教训**：**加参数先看签名**（逐个列出 vs 结构体字面量）；
+  ④ **R8 违规**：测试用 `std::env::temp_dir()` → 改 `hermitix_core::tmp::unique("log-export")`；
+  ⑤ **clippy `type_complexity`**：复杂类型多处重复 → **类型别名** `LogExportFn`；
+  ⑥ **R5 余量见底**：`main.rs` 301 行 → 合并 mod 声明 + 合并一行注释 → **300 PASS**；
+  ⑦ **run_code 笔误（本轮 5 次 `old_string>` + 1 次 `<$text>` 标签）** → 逐字抄写后成功；**长文写入改用 `write`
+     工具直写**（不经 run_code → 无对象字面量笔误风险）；
+  ⑧ **口径差异再现（规则28）** / **链式跑多条 cargo 会互相干扰**（沿用）→ 门禁逐条串行。
+- **终态快照**：Rust workspace **1186 passed / 0 failed / 40 suites**（独立通道 `--no-fail-fast` 串行）✅ / fmt ✅ /
+  clippy ✅ / conflicts **11/11 PASS**（含 **R5 PASS** 与 **R8 PASS**）✅ / check_docs **PASS 422 篇 0 违规** ✅ /
+  check_t3_coverage PASS ✅ / rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P50c-1（本轮落·零新增逃逸口·真机待验）**/**Q-P50c-2（待你裁决·倾向不代开）**/
+  **Q-P31b-2** 是否允许并存重下（倾向 A）/**Q-P30b/A2** 是否提供「打开所在目录」按钮/**Q-P30c/B** 是否代开文件/
+  **Q-P17a-2**（需 TMDB 权威来源）/**Q-P17c**（需 mpv property 名）/**Q-P17b-meta** `media_item` 六列恒 NULL/
+  **Q-P17d-2** 收藏/标记存储与同步/**Q-P50b**（需更新源）/**Q-P50d**（需字段清单）/**Q-P49** mpv 画质运行时命令名/
+  **Q-P48** mpv「一键安装」入口/**Q-P21-JKL/Q-P46**（待裁决，评分队列见阶段总结 §⑤）/**Q-P31b-1/Q-P42/Q-P30a/Q-P31a/
+  Q-P17a-1（已落·真机待验）**/**Q-P17b/Q-P17d/Q-P51/Q-P24/Q-P50a（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA /
+  Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **能力层也必须有入口**（禁 dead_code）；② **不可 Clone 的 UI 组件**：共享句柄（`Rc<RefCell<..>>`）+
+  抽出自由函数共用逻辑；③ **加参数先看签名**（逐个列出 vs 结构体字面量）；④ **文件名戳用 epoch 秒**（免 civil-date
+  换算、单调、零非法值）；⑤ **测试临时目录走 `core::tmp::unique`**（R8）；⑥ **复杂类型用别名**（防 clippy
+  `type_complexity`）；⑦ **长文写入用 `write` 工具直写**（不经 run_code → 无笔误风险）。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；

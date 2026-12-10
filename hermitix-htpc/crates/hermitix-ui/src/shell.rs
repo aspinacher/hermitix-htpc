@@ -173,6 +173,8 @@ impl UiShell {
         about: crate::about::AboutContext,
         // ㊱轮（Q-P51）：意见反馈区块上下文（app 注入执行器）。
         feedback: crate::feedback_settings::FeedbackSettingsContext,
+        // ㊾轮（Q-P50c）：**日志导出执行器**（app 注入写文件能力；入参=日志行，返回=落盘路径）。
+        on_export_logs: Rc<crate::log_panel::LogExportFn>,
         pages: PageContexts,
     ) -> UiShell {
         let PageContexts {
@@ -199,6 +201,8 @@ impl UiShell {
 
         // —— 日志面板（任务 A）：默认折叠，壳层装配时注入宿主 Paned ——
         let log = Rc::new(LogPanel::new());
+        // ㊾轮（Q-P50c）：注入**日志导出执行器**（app 侧写文件；面板「导出日志」按钮据此启用）。
+        log.set_export_handler(on_export_logs);
 
         let (rail, nav_buttons, stack, body) = assemblers::build_nav_rail_and_content();
         // —— 登录/设置页（B-2b 弹窗页内化）：壳层即时构建入栈，不再有模态窗 ——

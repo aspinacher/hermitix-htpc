@@ -95,6 +95,8 @@ pub fn run(
     on_save_domain: impl Fn(&str) -> Result<(), String> + 'static,
     // ⑩轮：域内路由落盘回调（app 组装层 → save_last_route；与域落盘两个事实）。
     on_save_route: impl Fn(&str) -> Result<(), String> + 'static,
+    // ㊾轮（Q-P50c）：**日志导出执行器**（app 注入写文件能力；入参=日志行，返回=落盘路径）。
+    on_export_logs: impl Fn(Vec<String>) -> Result<String, String> + 'static,
 ) -> glib::ExitCode {
     match app::launch(
         initial_appearance,
@@ -116,6 +118,7 @@ pub fn run(
         initial_route,
         on_save_domain,
         on_save_route,
+        on_export_logs,
     ) {
         Ok(code) => code,
         Err(err) => {

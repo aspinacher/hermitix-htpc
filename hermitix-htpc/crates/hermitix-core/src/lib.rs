@@ -5,6 +5,7 @@ pub mod bookmark;
 pub mod channel;
 pub mod config;
 pub mod download;
+pub mod export;
 pub mod guard;
 pub mod leak;
 pub mod profile;

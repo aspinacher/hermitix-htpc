@@ -170,14 +170,27 @@ pub fn format_line(level: LogLevel, stamp: &str, message: &str) -> String {
 ///
 /// 状态：展开开关、记忆的日志高度、宿主 Paned（attach 注入）。按钮/快捷键只经
 /// shell.rs 的 `win.toggle-log` action 改状态，单一收口避免重复触发互相抵消。
+/// 日志导出**执行器**类型（㊾轮 · Q-P50c）：入参 = 日志行；返回 = 落盘路径（成功）或错误原因（失败）。
+///
+/// 类型别名（禁在多处重复写复杂类型 → clippy `type_complexity`）。
+pub type LogExportFn = dyn Fn(Vec<String>) -> Result<String, String>;
+
 pub struct LogPanel {
     revealer: Revealer,
     view: TextView,
     toggle: Button,
-    buffer: RefCell<LogBuffer>,
+    /// ㊾轮（Q-P50c）：日志缓冲（**Rc 共享** → 导出按钮回调可捕获克隆句柄；
+    /// `self.buffer.borrow()` 用法不变（Deref 到 `RefCell`））。
+    buffer: Rc<RefCell<LogBuffer>>,
     expanded: Rc<Cell<bool>>,
     last_log_height: Rc<Cell<i32>>,
     paned: RefCell<Option<Paned>>,
+    /// ㊾轮（Q-P50c）：**导出**执行器（app 注入写文件能力；None=未注入 → 按钮禁用）。
+    ///
+    /// 签名：入参 = 当前日志行；返回 = 落盘路径（成功）或错误原因（失败）。
+    export_handler: Rc<RefCell<Option<Rc<LogExportFn>>>>,
+    /// ㊾轮（Q-P50c）：导出按钮（**未注入执行器时禁用**；禁造点了没反应的假控件）。
+    export_button: Button,
 }
 
 impl Default for LogPanel {
@@ -224,15 +237,64 @@ impl LogPanel {
         toggle.add_css_class("hermitix-log-toggle");
         toggle.set_tooltip_text(Some("显示 / 隐藏日志面板（F12；拖拽分隔条调整高度）"));
 
+        // ㊾轮（Q-P50c）：导出日志按钮（**纯写文件 + 回显路径**；客户端**不代开**）。
+        let export_button = Button::with_label("导出日志");
+        export_button.add_css_class("hermitix-btn-ghost");
+        export_button.set_tooltip_text(Some(
+            "把当前日志导出到 Profile 数据目录的 logs/（不代开文件）",
+        ));
+        export_button.set_sensitive(false);
+
         Self {
             revealer,
             view,
             toggle,
-            buffer: RefCell::new(LogBuffer::new()),
+            buffer: Rc::new(RefCell::new(LogBuffer::new())),
             expanded: Rc::new(Cell::new(false)),
             last_log_height: Rc::new(Cell::new(LOG_DEFAULT_HEIGHT)),
             paned: RefCell::new(None),
+            export_handler: Rc::new(RefCell::new(None)),
+            export_button,
         }
+    }
+
+    /// ㊾轮（Q-P50c）：注入**导出执行器**（app 实现写文件）；并启用导出按钮。
+    ///
+    /// 口径：注入前按钮**禁用**（禁假控件）；点击 → 取当前日志行 → 调执行器 →
+    /// 结果**写回日志面板自身**（成功=路径；失败=原因）→ **不代开文件**（桌面集成见 Q-P30b 待裁决）。
+    pub fn set_export_handler(&self, handler: Rc<LogExportFn>) {
+        // 回调**不持有 `LogPanel`**（未派生 Clone）→ 共享 `view` + `buffer` + 执行器句柄。
+        let for_view = self.view.clone();
+        let for_buffer = self.buffer.clone();
+        let for_slot = self.export_handler.clone();
+        self.export_button.connect_clicked(move |_| {
+            let Some(handler) = for_slot.borrow().clone() else {
+                append_log(
+                    &for_view,
+                    &for_buffer,
+                    LogLevel::Warn,
+                    "日志导出未启用（执行器未注入）",
+                );
+                return;
+            };
+            let lines: Vec<String> = for_buffer.borrow().lines().map(str::to_string).collect();
+            match handler(lines) {
+                Ok(path) => append_log(
+                    &for_view,
+                    &for_buffer,
+                    LogLevel::Info,
+                    &format!("日志已导出：{path}（请在文件管理器中查看）"),
+                ),
+                Err(error) => append_log(
+                    &for_view,
+                    &for_buffer,
+                    LogLevel::Warn,
+                    &format!("日志导出失败：{error}"),
+                ),
+            }
+        });
+        *self.export_handler.borrow_mut() = Some(handler);
+        self.export_button.set_sensitive(true);
     }
 
     /// 壳层装配入口（Revealer 本体，挂 Paned end 子位）。
@@ -301,20 +363,28 @@ impl LogPanel {
 
     /// 追加一行日志（中文消息原样入缓冲；按级别着色并自动滚到底）。
     pub fn append(&self, level: LogLevel, message: &str) {
-        let line = format_line(level, &timestamp(), message);
-        let was_empty = self.buffer.borrow().is_empty();
-        self.buffer.borrow_mut().push(line.clone());
-
-        let buffer = self.view.buffer();
-        let mut end = buffer.end_iter();
-        let payload = if was_empty { line } else { format!("\n{line}") };
-        match level.tag() {
-            Some(tag) => buffer.insert_with_tags_by_name(&mut end, &payload, &[tag]),
-            None => buffer.insert(&mut end, &payload),
-        }
-        // 自动滚到底：end_iter 已被 insert 推进到行尾。
-        self.view.scroll_to_iter(&mut end, 0.0, false, 0.0, 1.0);
+        append_log(&self.view, &self.buffer, level, message);
     }
+}
+
+/// 追加一行日志（**自由函数**：供 `LogPanel::append` 与导出回调共用）。
+///
+/// ㊾轮（Q-P50c）：导出按钮的回调**不持有 `LogPanel` 本身**（该类型未派生 `Clone`）→
+/// 共享 `view`（gtk 对象可克隆）+ `buffer`（`Rc<RefCell<..>>`）即可完成「取行 + 回显」。
+fn append_log(view: &TextView, buffer: &RefCell<LogBuffer>, level: LogLevel, message: &str) {
+    let line = format_line(level, &timestamp(), message);
+    let was_empty = buffer.borrow().is_empty();
+    buffer.borrow_mut().push(line.clone());
+
+    let text_buffer = view.buffer();
+    let mut end = text_buffer.end_iter();
+    let payload = if was_empty { line } else { format!("\n{line}") };
+    match level.tag() {
+        Some(tag) => text_buffer.insert_with_tags_by_name(&mut end, &payload, &[tag]),
+        None => text_buffer.insert(&mut end, &payload),
+    }
+    // 自动滚到底：end_iter 已被 insert 推进到行尾。
+    view.scroll_to_iter(&mut end, 0.0, false, 0.0, 1.0);
 }
 
 #[cfg(test)]
