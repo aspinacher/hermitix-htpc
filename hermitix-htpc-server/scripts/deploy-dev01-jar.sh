@@ -16,7 +16,8 @@ NETWORK="${NETWORK:-hermitix-run_default}"
 MYSQL_HOST="${MYSQL_HOST:-mysql}"
 REDIS_HOST="${REDIS_HOST:-redis}"
 RUSTFS_HOST="${RUSTFS_HOST:-rustfs}"
-RUSTFS_PUBLIC="${RUSTFS_PUBLIC:-http://10.110.120.10:19000}"
+# S3 **客户端可达**公网端点（公开仓不硬编码内网地址 -> 显式传入）。
+RUSTFS_PUBLIC="${RUSTFS_PUBLIC:?set RUSTFS_PUBLIC to the client-reachable S3 endpoint, e.g. http://<host>:19000}"
 
 if [ ! -f dist/app.jar ]; then
   echo "dist/app.jar missing -> run scripts/build.ps1 first" >&2
