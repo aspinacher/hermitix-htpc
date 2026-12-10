@@ -40,9 +40,9 @@ use hermitix_media::manage::{
     filter_by_keyword, join_stat_titles,
 };
 use hermitix_ui::media::{
-    request_label, AssignReport, CategoryRow, DownloadRowData, HistoryRowData, MediaCardItem,
-    MediaDetailData, MediaEvent, MediaPageContext, MediaRequest, StatRow, TranscodeProfileData,
-    TranscodeTaskData,
+    request_label, AssignReport, BookmarkData, CategoryRow, DownloadRowData, HistoryRowData,
+    MediaCardItem, MediaDetailData, MediaEvent, MediaPageContext, MediaRequest, StatRow,
+    TranscodeProfileData, TranscodeTaskData,
 };
 
 /// 跨线程共享态（tokio 任务写入/读取；std Mutex 临界区极短且无 await 持锁）。
@@ -313,6 +313,14 @@ async fn handle_request(
         MediaRequest::LoadDetail { media_id } => {
             playback::load_detail(&client, &label, &media_id).await
         }
+        // ㊲轮（Q-P17d）：位置型书签（**纯本地**；不经网络）。
+        MediaRequest::LoadBookmarks { media_id } => {
+            bookmarks::load_bookmarks(shared, &label, &media_id).await
+        }
+        MediaRequest::DeleteBookmark { media_id, id } => {
+            // 删除后回该条目的列表刷新（条目 id 由 UI 传，禁在 app 侧猜「当前条目」）。
+            bookmarks::delete_bookmark(shared, &label, &media_id, id).await
+        }
         MediaRequest::LoadTranscodeTasks => playback::load_transcode_tasks(shared, &client).await,
         MediaRequest::LoadTranscodeProfiles => playback::load_transcode_profiles(&client).await,
         MediaRequest::SubmitTranscode {
@@ -393,6 +401,7 @@ async fn handle_request(
 // 拆分原因：rule-22 单文件 ≤800 行（母册追加③步后 823 行越线）。
 mod audio;
 mod availability;
+mod bookmarks;
 mod downloads;
 mod playback;
 mod replay;

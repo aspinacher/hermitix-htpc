@@ -725,6 +725,8 @@ pub(super) async fn cancel_transcode(
     }
 }
 
+// ㊲轮（Q-P17d）：位置型书签桥接已拆至 `media/bookmarks.rs`（rule-22 按主题拆分）。
+
 /// 加载观看历史（⑮轮 · `media.history` 页）：全量记录（limit 默认 50，禁 page/size）。
 pub(super) async fn load_history(client: &MediaClient) -> Vec<MediaEvent> {
     match hermitix_media::history::fetch_history(client, None).await {

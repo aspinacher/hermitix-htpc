@@ -201,6 +201,40 @@ pub async fn get_mark_local(
     db::marks::get_mark(pool, media_id).await.map_err(db_err)
 }
 
+/// ㊲轮（Q-P17d）：**位置型书签**本地 API（**纯本地**——服务端无对应端点/专表）。
+///
+/// 口径：与 `media_marks`（**片头片尾跳过点**）**不是同一实体** → 两表并存，禁混用。
+/// **不入 sync_outbox**（服务端未注册书签实体桶；入队会被同步器判「unknown entity」拒绝
+/// → 禁造伪同步意图）；纯本地单表写，同库同事务红线不适用。
+/// 新增位置型书签（返回自增 id；标题 None=未命名）。
+pub async fn add_bookmark_local(
+    pool: &SqlitePool,
+    media_id: &str,
+    position_secs: i64,
+    title: Option<&str>,
+) -> Result<i64, MediaError> {
+    db::bookmarks::add_bookmark(pool, media_id, position_secs, title)
+        .await
+        .map_err(db_err)
+}
+
+/// 读某媒体的全部位置型书签（按位置升序）。
+pub async fn list_bookmarks_local(
+    pool: &SqlitePool,
+    media_id: &str,
+) -> Result<Vec<db::bookmarks::BookmarkRow>, MediaError> {
+    db::bookmarks::list_bookmarks(pool, media_id)
+        .await
+        .map_err(db_err)
+}
+
+/// 删位置型书签（按 id；0 行=不存在，幂等）。
+pub async fn delete_bookmark_local(pool: &SqlitePool, id: i64) -> Result<u64, MediaError> {
+    db::bookmarks::delete_bookmark(pool, id)
+        .await
+        .map_err(db_err)
+}
+
 /// 元数据 DTO（L2 MediaMetadata 平铺实体；命名同 MediaItemDto 双收口径）。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]

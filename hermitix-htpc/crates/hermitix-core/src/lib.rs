@@ -1,5 +1,6 @@
 //! hermitix-core：跨层纯 Rust 契约（无 GTK、无网络、无 SQL）。
 
+pub mod bookmark;
 pub mod config;
 pub mod guard;
 pub mod leak;

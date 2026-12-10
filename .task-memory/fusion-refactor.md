@@ -4012,6 +4012,46 @@ NaN
   （`media_marks` 跳过点 vs `media_bookmarks` 位置书签）；③ **展示占位不进存储层**（未命名 `title=NULL`）；
   ④ **新增迁移要全量 grep 版本号断言**；⑤ **同 workspace 的 cargo 命令禁并发**（并发产假失败）；
   ⑥ **两通道不一致先查并发**（规则 28）。
+
+## ㊳轮 · Q-P17d UI 入口（详情页「书签」Tab + 位置型书签全链路）（2026-07-10 09:30）
+
+- **Q-P17d UI 入口落地（详情页 Tab 条 + 书签列表 + 删除；纯本地链路）**：
+  - **core**（新 `bookmark.rs`）：`bookmark_time_text`（`mm:ss`/`h:mm:ss`；负秒 → `--:--`）+
+    `bookmark_title_text`（None/空白 → 「用户书签」）+ 1 单测；`router.rs` **re-export** → 调用方路径零改动。
+  - **media crate**（`detail.rs`）：`add_bookmark_local` / `list_bookmarks_local` / `delete_bookmark_local`
+    （**纯本地**，**不入 sync_outbox**——服务端未注册书签实体桶，入队会被同步器判「unknown entity」拒绝）。
+  - **app**（新 `media/bookmarks.rs`）：`load_bookmarks` / `delete_bookmark`（读本地 → 发 `BookmarksLoaded`）。
+  - **ui**：请求 `LoadBookmarks{media_id}` / `DeleteBookmark{media_id,id}`；事件 `BookmarksLoaded`；自持结构 `BookmarkData`；
+    详情页 **Tab 条**（「书签」可点；「剧集/版本/章节」**置灰 + tooltip「待服务端端点」**）+ **书签列表**
+    （时间 + 标题 + 删除按钮；空列表 → **不渲染**空卡）+ 事件处理（仅当前条目）+ 详情就绪自动取书签。
+- **超限治理（本轮触发，规则22）**：新增代码使 `app/src/media/playback.rs` **827**、`core/src/router.rs` **810** 超 800 →
+  **按主题拆分**：`app/src/media/bookmarks.rs`（49 行）+ `core/src/bookmark.rs`（39 行）→ 回到 **784 / 779** ✅
+  （router 用 **re-export** 保持调用方零改动）。
+- **实施期修正五条**：
+  ① **app 侧猜「当前条目」（自查改正）**：`DeleteBookmark` 分支一度用 `baseline.first()` 取 media_id → 会**删错列表**
+     → 改为**请求带 `media_id`**（UI 已知当前条目）。**教训**：**禁在 app 侧猜「当前上下文」**；
+  ② **clippy `empty_line_after_doc_comments`（两次）**：doc 注释块与后续代码之间**不能有空行**；第一版还有
+     「doc list item without indentation」（列表项续行缩进不足）→ 改为**无列表散文注释**。**教训**：
+     doc 注释块末尾**不留空行**、列表项续行**要缩进**；
+  ③ **新增代码触发 2 处 rs>800**（上轮教训同款）→ **按主题拆分**（非按行数硬切）→ router 用 **re-export** 保持
+     调用方零改动。**教训**：**拆分优先按主题 + 保留兼容出口**；
+  ④ **测试计数口径差异（866 vs 1176）** → 同一条命令链内先跑门禁后跑测试时统计偏少；**独立通道重跑**
+     （`--no-fail-fast`）= **1176 / 40 suites** → **一致** → 非真实缺陷。**教训**（规则28）：**两通道不一致先查口径**
+     （并发/输出截断/统计脚本），**禁**直接判失败；
+  ⑤ **run_code 笔误（本轮 1 次 `old_string>` + 1 次误调 `tools.pwsh` 缺参）** → 逐字抄写后成功。
+- **终态快照**：Rust workspace **1176 passed / 0 failed / 40 suites**（独立通道串行复跑一致）✅ / fmt ✅ / clippy ✅ /
+  conflicts **11/11 PASS** ✅ / check_docs **PASS 389 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  rs>800 **仅 3 件既有**（无新增）✅。
+- **待办有主**：**Q-P17d（接近销项）** 详情页书签 Tab + 列表 + 删除已落；**「播放器内添加书签」未落**（详情页无位置来源 →
+  需播放器页回传当前播放位置）→ 下轮收尾/**Q-P17d-2（待裁决）** 收藏/标记存储位置 + 跨端同步语义/
+  **Q-P17c** 章节列表/**Q-P17a** 剧集列表/**Q-P17b** 版本列表/
+  **Q-P31/Q-P30/Q-P42/Q-P21-JKL/Q-P46/Q-P50（待裁决，评分队列见阶段总结 §⑤）**/**Q-P49** mpv 画质运行时命令名/
+  **Q-P48** mpv「一键安装」入口/**Q-P51/Q-P24（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA / Q-P22 详情页入口 IA /
+  Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **Tab 条只渲染有能力项**（无数据源的 Tab 置灰 + tooltip；禁造可点假按钮、禁隐藏缺口）；
+  ② **纯本地能力链路不入 outbox**（服务端无桶 → 入队会被拒；禁伪同步意图）；③ **删除类请求带上下文 id**
+  （禁猜当前条目）；④ **拆分优先按主题 + 保留兼容出口**（re-export）；⑤ **doc 注释块末尾不留空行**（clippy）；
+  ⑥ **两通道不一致先查口径**（并发/输出截断/统计脚本）。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；

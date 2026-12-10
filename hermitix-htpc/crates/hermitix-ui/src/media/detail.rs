@@ -20,7 +20,7 @@ use async_channel::Sender;
 use gtk4::prelude::*;
 use gtk4::{Align, Button, Label, Orientation};
 
-use super::types::{MediaDetailData, MediaEvent, MediaPageContext, MediaRequest};
+use super::types::{BookmarkData, MediaDetailData, MediaEvent, MediaPageContext, MediaRequest};
 
 /// 媒体详情页（`media.detail`）。
 #[derive(Clone)]
@@ -41,6 +41,8 @@ pub struct DetailPage {
     pub(crate) overview_label: Label,
     /// 播放钮。
     pub(crate) play_button: Button,
+    /// ㊲轮（Q-P17d）：书签列表容器（位置型书签行）。
+    pub(crate) bookmarks_box: gtk4::Box,
     /// 当前条目 id（播放钮用）。
     pub(crate) media_id: Rc<RefCell<Option<String>>>,
     /// 事件通道（app 侧回包）。
@@ -107,6 +109,31 @@ impl DetailPage {
         columns.append(&right);
         page.append(&columns);
 
+        // —— ㊲轮（Q-P17d）：Tab 条 + 书签区 ——
+        // 只渲染**有能力**的那项（书签 = 本地表已就绪）；剧集/版本/章节**置灰 + tooltip**
+        // 「待服务端端点」（⑲轮范式：禁造可点假按钮）。
+        let tabs_row = gtk4::Box::new(Orientation::Horizontal, 8);
+        let bookmark_tab = Button::with_label("书签");
+        bookmark_tab.add_css_class("hermitix-chip");
+        bookmark_tab.set_sensitive(true);
+        tabs_row.append(&bookmark_tab);
+        for (label, tip) in [
+            ("剧集", "待服务端端点（剧集列表契约与数据源未落）"),
+            ("版本", "待服务端端点（版本列契约基线未定）"),
+            ("章节", "待服务端端点（服务端章节数据源未落）"),
+        ] {
+            let tab = Button::with_label(label);
+            tab.add_css_class("hermitix-chip");
+            tab.set_sensitive(false);
+            tab.set_tooltip_text(Some(tip));
+            tabs_row.append(&tab);
+        }
+        page.append(&tabs_row);
+
+        let bookmarks_box = gtk4::Box::new(Orientation::Vertical, 6);
+        bookmarks_box.add_css_class("hermitix-card");
+        page.append(&bookmarks_box);
+
         // ⑭轮：事件走 **context 共享通道**（同域多页广播）——详情页需收到
         // **别的页**（媒体库页）发起的 LoadDetail 的回包。
         let events_sender = context.events_sender.clone();
@@ -119,6 +146,7 @@ impl DetailPage {
             overview_card,
             overview_label,
             play_button,
+            bookmarks_box,
             media_id: Rc::new(RefCell::new(None)),
             events_sender,
             on_request: context.on_request.clone(),
@@ -168,6 +196,16 @@ impl DetailPage {
     pub(crate) fn apply_event(&self, event: MediaEvent) {
         match event {
             MediaEvent::DetailLoaded { data } => self.render_detail(&data),
+            // ㊲轮（Q-P17d）：书签列表（**仅渲染当前详情条目**的；其他条目的事件忽略）。
+            MediaEvent::BookmarksLoaded {
+                media_id,
+                bookmarks,
+            } => {
+                let current = self.media_id.borrow().clone();
+                if current.as_deref() == Some(media_id.as_str()) {
+                    self.render_bookmarks(&media_id, &bookmarks);
+                }
+            }
             MediaEvent::Failed { request, message } => {
                 self.hint.set_text(&format!("{request}失败：{message}"));
             }
@@ -213,6 +251,48 @@ impl DetailPage {
             None => self.overview_card.set_visible(false),
         }
         self.play_button.set_sensitive(true);
+        // ㊲轮（Q-P17d）：详情就绪 → 取该条目的位置型书签（**纯本地**；不经网络）。
+        self.request(MediaRequest::LoadBookmarks {
+            media_id: data.media_id.clone(),
+        });
+    }
+
+    /// ㊲轮（Q-P17d）：渲染位置型书签列表（时间 + 标题 + 删除）。
+    ///
+    /// 空列表 → **不渲染**空卡（禁「暂无书签」占位块）；删除按钮带**条目 id + 书签 id**
+    /// （禁在 app 侧猜「当前条目」）。
+    fn render_bookmarks(&self, media_id: &str, bookmarks: &[BookmarkData]) {
+        while let Some(child) = self.bookmarks_box.first_child() {
+            self.bookmarks_box.remove(&child);
+        }
+        if bookmarks.is_empty() {
+            return;
+        }
+        for item in bookmarks {
+            let row = gtk4::Box::new(Orientation::Horizontal, 8);
+            let text = Label::new(Some(&format!(
+                "{} · {}",
+                hermitix_core::router::bookmark_time_text(item.position_secs),
+                hermitix_core::router::bookmark_title_text(item.title.as_deref())
+            )));
+            text.set_halign(Align::Start);
+            text.set_hexpand(true);
+            text.add_css_class("hermitix-body");
+            let delete_button = Button::with_label("删除");
+            delete_button.add_css_class("hermitix-btn-ghost");
+            let for_delete = self.clone();
+            let delete_media_id = media_id.to_string();
+            let delete_id = item.id;
+            delete_button.connect_clicked(move |_| {
+                for_delete.request(MediaRequest::DeleteBookmark {
+                    media_id: delete_media_id.clone(),
+                    id: delete_id,
+                });
+            });
+            row.append(&text);
+            row.append(&delete_button);
+            self.bookmarks_box.append(&row);
+        }
     }
 }
 

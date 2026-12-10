@@ -380,6 +380,9 @@ impl MediaPage {
             MediaEvent::DetailLoaded { .. } => {
                 // ⑭轮：详情数据由详情页承载（媒体库页不渲染）。
             }
+            MediaEvent::BookmarksLoaded { .. } => {
+                // ㊲轮（Q-P17d）：书签列表由详情页承载（媒体库页不渲染）。
+            }
             MediaEvent::PlaybackControl { .. } => {
                 // ⑪轮：控制回显由播放器页承载（媒体库页无控制行）。
             }

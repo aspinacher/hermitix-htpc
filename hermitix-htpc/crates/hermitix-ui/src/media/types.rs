@@ -117,6 +117,10 @@ pub enum MediaRequest {
     SeekTo { secs: i64 },
     /// 加载媒体详情（⑭轮：`media.detail` 页；实体 + 元数据双源）。
     LoadDetail { media_id: String },
+    /// ㊲轮（Q-P17d）：加载某媒体的**位置型书签**（本地表；详情页「书签」Tab）。
+    LoadBookmarks { media_id: String },
+    /// ㊲轮（Q-P17d）：删除位置型书签（按书签 id；**带条目 id** → 删后回该条目列表）。
+    DeleteBookmark { media_id: String, id: i64 },
     /// ⑮轮：加载转码任务列表（`media.transcode` 页）。
     LoadTranscodeTasks,
     /// ⑮轮：加载转码档位（**只读**列表；口径=客户端只读，服务端下发）。
@@ -211,6 +215,13 @@ pub enum MediaEvent {
     /// 数据用 **UI 自持结构**（`MediaDetailData`）——hermitix-ui **零依赖 hermitix-media**，
     /// 由 **app 层**从域 DTO 转换（禁 UI 直接引用域类型）。
     DetailLoaded { data: MediaDetailData },
+    /// ㊲轮（Q-P17d）：**位置型书签**列表（UI 自持结构；app 层从域行转换）。
+    ///
+    /// 纯本地数据（服务端无书签端点）→ 事件带 `media_id` 供详情页对齐当前条目。
+    BookmarksLoaded {
+        media_id: String,
+        bookmarks: Vec<BookmarkData>,
+    },
     /// ⑮轮：转码任务列表（UI 自持结构；app 层从域 DTO 转换）。
     TranscodeTasks { tasks: Vec<TranscodeTaskData> },
     /// ⑮轮：转码档位（**只读**列表）。
@@ -313,6 +324,21 @@ pub struct HistoryRowData {
     pub last_played_at: Option<String>,
 }
 
+/// 位置型书签行（㊲轮 · UI 自持结构；app 层从域行转换）。
+///
+/// 字段全部 `Option`（**未知即 None**，禁空串冒充）；`title=None` → 展示「用户书签」。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct BookmarkData {
+    /// 书签 id（删除用）。
+    pub id: i64,
+    /// 所属条目 id。
+    pub media_id: String,
+    /// 播放位置（秒）。
+    pub position_secs: i64,
+    /// 标题（None=未命名）。
+    pub title: Option<String>,
+}
+
 /// 媒体详情数据（⑭轮 · UI 自持结构；app 层从域 DTO 转换）。
 ///
 /// 字段全部 `Option`（**未知即 None**，禁空串冒充）；渲染判据落 core 纯函数。
@@ -405,6 +431,8 @@ pub fn validate_category_name(name: &str) -> Option<String> {
 pub fn request_label(request: &MediaRequest) -> String {
     match request {
         MediaRequest::Refresh => "刷新".to_string(),
+        MediaRequest::LoadBookmarks { .. } => "加载书签".to_string(),
+        MediaRequest::DeleteBookmark { .. } => "删除书签".to_string(),
         MediaRequest::CreateCategory { .. } => "新建分类".to_string(),
         MediaRequest::RenameCategory { .. } => "重命名分类".to_string(),
         MediaRequest::DeleteCategory { .. } => "删除分类".to_string(),

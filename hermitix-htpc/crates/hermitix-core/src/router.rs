@@ -387,6 +387,10 @@ pub fn screenshot_file_name(media_id: &str, timestamp: &str) -> String {
     format!("screenshot-{safe}-{stamp}.png")
 }
 
+// ㊲轮（Q-P17d）：书签展示判据已拆至 `core/src/bookmark.rs`（rule-22 按主题拆分）；
+// 此处 re-export → 调用方路径 `hermitix_core::router::*` 零改动。
+pub use crate::bookmark::{bookmark_time_text, bookmark_title_text};
+
 /// ⑯轮（Q-P24）：转码任务**是否可取消**（纯函数，唯一真相）。
 ///
 /// 终态（done/failed/canceled/cancelled）→ **不可取消**（禁对已结束任务发取消）；

@@ -81,7 +81,7 @@
 | 54 | Q-P17 P7 四 Tab 端点（服务端在本仓库 → 可端到端实现并构建验证） | 架构 + 功能接线 | **㉟轮已拆分裁定**（原整包=无人可推进）→ 四子项：**Q-P17a** 剧集列表（缺口=数据模型+契约，服务端 metadata 无 season/episode）· **Q-P17b** 版本列表（**纯契约**，无数据源 → **必须裁决**）· **Q-P17c** 章节列表（**数据源**，服务端 grep chapter 零命中；与 mpv 跳过点语义不同 → 两条路径**需裁决**）· **Q-P17d** 书签/收藏/标记（**存储**，03 §4.1 无专表） |
 | 55 | Q-P51 意见反馈 UI 入口（设置页「关于·诊断」区整区未实现） | 功能接线 | **已完成 2026-12-09**（ui 新 `feedback_settings.rs`：adw EntryRow+ActionRow+suffix 按钮 + 空内容禁用 + 提交中禁用 + 1 单测；接线 run→launch→shell→preferences；app `feedback_context` 前置检查 + `runtime.spawn` 异步提交（**受理语义**，不冻结 UI）+ media+lobby 双门诚实回退；设置类上下文改参数位直接构造（R5 ≤300 PASS）；1171/0） |
 | 56 | Q-P50「关于·诊断」其余六项（版本/渠道/检查更新/更新历史/日志导出/诊断报告） | 功能接线 | 待做（卷F4:80 分区表；本轮只落「意见反馈」一项 → 其余六项登记） |
-| 57 | Q-P17d 位置型书签（用户手动位置；纯本地） | 功能接线 | **㊲轮 db 层已落**（迁移 `0004_bookmarks.sql`：`media_bookmarks(id, media_id, position_secs, title?, created_at)` + 索引；仓储 `db/bookmarks.rs`：add/list/delete + 4 单测；版本断言 3 处同步；1175/0）；**UI 入口待接**（详情页「书签」Tab + 播放器内「添加书签」；详情页**当前无 Tab 容器** → 需引入结构） |
+| 57 | Q-P17d 位置型书签（用户手动位置；纯本地） | 功能接线 | **㊲轮 db 层 + ㊳轮 UI 入口已落**（db：迁移 `0004_bookmarks.sql` + `db/bookmarks.rs` add/list/delete + 4 单测 + 版本断言 3 处同步；UI：core 判据 `bookmark.rs`（router re-export）+ 域 `detail::add/list/delete_bookmark_local`（纯本地不入 outbox）+ app `media/bookmarks.rs` + 详情页 Tab 条（书签可点 / 剧集版本章节置灰+tooltip）+ 书签列表 + 删除；1176/0）；**余「播放器内添加书签」未落**（详情页无位置来源 → 需播放器页回传当前播放位置） |
 | 58 | Q-P17d-2 收藏 / 标记 的存储位置 + 跨端同步语义（媒体级标记） | 产品裁决 | **待裁决**（原型 1318 行明写「收藏/标记…无服务端点…**本地存储形态待补**」→ 存储位置与同步语义**属产品决策，禁自定**；㉟轮「倾向服务端建表」的判断**㊲轮已订正**；参照：music 域「收藏为持久标记，随 music 库跨端同步」/ lobby 域 favorites 本地表+同步） |
 | 30 | Q-P21 键位缺口能力补齐（域层 set_volume + mpv fullscreen 命令） | 功能接线 | 待做 |
 | 28 | Q-P21 键位缺口能力补齐（域层 set_volume + mpv fullscreen 命令） | 功能接线 | 待做 |
