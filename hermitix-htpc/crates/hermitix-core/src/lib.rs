@@ -4,6 +4,7 @@ pub mod audio;
 pub mod bookmark;
 pub mod channel;
 pub mod config;
+pub mod diagnostic;
 pub mod download;
 pub mod export;
 pub mod guard;

@@ -48,6 +48,8 @@ impl SettingsPage {
         feedback: &FeedbackSettingsContext,
         // ㊴轮（Q-P50a）：「关于」区上下文（app 版本 + 渠道；由 app 注入）。
         about: &crate::about::AboutContext,
+        // ㊺轮（Q-P50d）：诊断报告区上下文（app 注入导出执行器）。
+        diagnostic: &crate::diagnostic::DiagnosticContext,
         storage: &StorageStatusContext,
     ) -> Self {
         let (page, _hint) = page_header("设置", "外观与服务端 · 即时生效并保存到当前 Profile", &[]);
@@ -141,6 +143,11 @@ impl SettingsPage {
             about_group.add(&row);
         }
         page.append(&about_group);
+
+        // —— 诊断报告区（㊺轮 / Q-P50d：05 §6.8 诊断报告；导出前过脱敏过滤器）——
+        // adw 分组不可嵌套 → 独立 PreferencesGroup（与「关于」「意见反馈」并列）。
+        let diagnostic = crate::diagnostic::DiagnosticSection::build(diagnostic);
+        page.append(&diagnostic.page);
 
         // —— 意见反馈区（㊱轮 / Q-P51：卷F4:80「关于·诊断」区 → 04 §4.1 `POST /api/feedback`）——
         // adw 分组不可嵌套 → 独立 PreferencesGroup，紧随关于区（同一「关于·诊断」分区）。

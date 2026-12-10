@@ -125,8 +125,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     download::set_initial_limit_kbps(store.config().download_bandwidth_limit_kbps.unwrap_or(0));
     // Q1 余项：壳层启动落位（上次记录的域页；None=总览）。
     let initial_domain = store.config().last_active_domain;
-    // ⑪轮：域内路由恢复记录（[shell] last_route；与域记录**两个事实**——
-    // 域记录决定「进哪个域」，路由记录决定「在该域哪页」）。
+    // ⑪轮：域内路由恢复记录（[shell] last_route；与域记录**两个事实**：域记录决定「进哪个域」，路由记录决定「在该域哪页」）。
     let initial_route = store.config().last_route;
     // 服务端地址随 Profile 配置；未配置时启动状态显式提示（禁默认地址兜底）。
     let server_url = store.config().server_url;
@@ -167,7 +166,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
     // 外观保存闭包独占一份 store 克隆（Rc 零成本）→ 参数位后续仍可用原 store。
     let store_for_appearance = store.clone();
-    // 设置类上下文构造**下沉 settings fn**（R5 薄入口：壳层只在参数位直接构造，不留 let 绑定）。
+    // 设置类上下文构造**下沉 settings fn**（R5 薄入口：参数位直接构造，不留 let 绑定）。
     hermitix_ui::run(
         appearance,
         Some(startup_status),
@@ -180,7 +179,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
                 .save_appearance(appearance)
                 .map_err(|error| error.to_string())
         },
-        server_context(server_url, &store),
+        server_context(server_url.clone(), &store),
         parental_context(&store),
         about_context(),
         feedback_context(&store, &login_bridge),
@@ -197,6 +196,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         routes::save_domain_callback(store_for_domain.clone()),
         routes::save_route_callback(store_for_domain.clone()),
         log_export::log_export_callback(&profile.dir()),
+        settings::diagnostic_context(&profile, server_url),
     )
 }
 

@@ -114,6 +114,57 @@ pub fn about_context() -> hermitix_ui::about::AboutContext {
     }
 }
 
+/// ㊺轮（Q-P50d）：诊断报告区上下文（**导出执行器** + 采集事实）。
+///
+/// 口径：
+/// - 字段依 05 §6.8：**可得**（版本/渠道/Profile 名/服务端地址/能力集摘要）→ 采集；
+///   **暂不可得**（DB 完整性/同步游标/错误码直方图/栈顶三帧）→ core 判据显式标注「未采集」（禁编造）；
+/// - 导出落 `{profile_dir}/logs/hermitix-diagnostic-{epoch}.txt`（**纯文本**：ZIP 需新增 zip 依赖 →
+///   规则 3 三重门待批，登记待补）；内容**已过脱敏过滤器**（路径/token/URL query/手机号抹除）；
+/// - **客户端不代开**文件（打开 = 桌面集成，见 Q-P30b 待裁决）。
+pub fn diagnostic_context(
+    profile: &hermitix_core::profile::Profile,
+    server_url: Option<String>,
+) -> hermitix_ui::diagnostic::DiagnosticContext {
+    let capabilities = [
+        ("media", cfg!(feature = "media")),
+        ("vision", cfg!(feature = "vision")),
+        ("music", cfg!(feature = "music")),
+        ("book", cfg!(feature = "book")),
+        ("office", cfg!(feature = "office")),
+        ("learn", cfg!(feature = "learn")),
+        ("lobby", cfg!(feature = "lobby")),
+    ]
+    .into_iter()
+    .filter(|(_, enabled)| *enabled)
+    .map(|(name, _)| name.to_string())
+    .collect();
+    let facts = hermitix_core::diagnostic::DiagnosticFacts {
+        version: Some(env!("CARGO_PKG_VERSION").to_string()),
+        channel: Some(
+            hermitix_core::channel::channel_label(
+                cfg!(feature = "media"),
+                cfg!(feature = "vision"),
+                cfg!(feature = "music"),
+                cfg!(feature = "book"),
+                cfg!(feature = "office"),
+                cfg!(feature = "learn"),
+                cfg!(feature = "lobby"),
+            )
+            .to_string(),
+        ),
+        profile_name: Some(profile.name().to_string()),
+        server_url,
+        capabilities,
+    };
+    let handler: std::rc::Rc<hermitix_ui::diagnostic::DiagnosticExportFn> = std::rc::Rc::new(
+        crate::log_export::diagnostic_export_callback(&profile.dir(), facts),
+    );
+    hermitix_ui::diagnostic::DiagnosticContext {
+        on_export: Some(handler),
+    }
+}
+
 /// 意见反馈区块上下文（Q-P51 / 卷F4:80「关于·诊断」区 → 04 §4.1 `POST /api/feedback`）。
 ///
 /// 受理语义（**不承诺送达**）：服务端**仅 tracing 不落库** → 回调 Ok 只表示**已受理发送请求**；

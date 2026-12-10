@@ -62,6 +62,8 @@ pub fn launch(
     on_save_route: impl Fn(&str) -> Result<(), String> + 'static,
     // ㊾轮（Q-P50c）：**日志导出执行器**（app 注入写文件能力；入参=日志行，返回=落盘路径）。
     on_export_logs: impl Fn(Vec<String>) -> Result<String, String> + 'static,
+    // ㊺轮（Q-P50d）：诊断报告区上下文（app 注入导出执行器）。
+    diagnostic: crate::diagnostic::DiagnosticContext,
 ) -> Result<gtk4::glib::ExitCode, UiError> {
     libadwaita::init().map_err(|err| UiError::InitFailed(err.to_string()))?;
 
@@ -87,6 +89,8 @@ pub fn launch(
             feedback.clone(),
             // ㊾轮（Q-P50c）：日志导出执行器（壳层 → 日志面板按钮）。
             on_export_logs.clone(),
+            // ㊺轮（Q-P50d）：诊断报告区上下文。
+            diagnostic.clone(),
             crate::shell::PageContexts {
                 login: login.clone(),
                 media: media.clone(),

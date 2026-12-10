@@ -16,6 +16,7 @@
 
 pub mod about;
 pub mod app;
+pub mod diagnostic;
 pub mod error;
 pub mod feedback_settings;
 pub mod learn;
@@ -97,6 +98,8 @@ pub fn run(
     on_save_route: impl Fn(&str) -> Result<(), String> + 'static,
     // ㊾轮（Q-P50c）：**日志导出执行器**（app 注入写文件能力；入参=日志行，返回=落盘路径）。
     on_export_logs: impl Fn(Vec<String>) -> Result<String, String> + 'static,
+    // ㊺轮（Q-P50d）：诊断报告区上下文（app 注入导出执行器）。
+    diagnostic: diagnostic::DiagnosticContext,
 ) -> glib::ExitCode {
     match app::launch(
         initial_appearance,
@@ -119,6 +122,7 @@ pub fn run(
         on_save_domain,
         on_save_route,
         on_export_logs,
+        diagnostic,
     ) {
         Ok(code) => code,
         Err(err) => {

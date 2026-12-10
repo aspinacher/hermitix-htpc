@@ -175,6 +175,8 @@ impl UiShell {
         feedback: crate::feedback_settings::FeedbackSettingsContext,
         // ㊾轮（Q-P50c）：**日志导出执行器**（app 注入写文件能力；入参=日志行，返回=落盘路径）。
         on_export_logs: Rc<crate::log_panel::LogExportFn>,
+        // ㊺轮（Q-P50d）：诊断报告区上下文（app 注入导出执行器）。
+        diagnostic: crate::diagnostic::DiagnosticContext,
         pages: PageContexts,
     ) -> UiShell {
         let PageContexts {
@@ -351,6 +353,8 @@ impl UiShell {
             &feedback,
             // ㊴轮（Q-P50a）：「关于」区上下文（版本 + 渠道）。
             &about,
+            // ㊺轮（Q-P50d）：诊断报告区上下文（导出执行器）。
+            &diagnostic,
             &storage_context,
         );
 

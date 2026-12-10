@@ -42,6 +42,28 @@ pub(super) fn log_export_callback(
     }
 }
 
+/// 诊断报告**回调工厂**（㊺轮 · Q-P50d；与日志导出同主题 → 共用本模块）。
+///
+/// 落盘：`{profile_dir}/logs/hermitix-diagnostic-{epoch}.txt`（**纯文本**：ZIP 打包需新增 zip 依赖 →
+/// 规则 3 三重门待批，登记待补）；内容 = `core::diagnostic::diagnostic_summary`（**已过脱敏过滤器**）。
+pub(super) fn diagnostic_export_callback(
+    profile_dir: &Path,
+    facts: hermitix_core::diagnostic::DiagnosticFacts,
+) -> impl Fn() -> Result<String, String> + 'static {
+    let dir = profile_dir.to_path_buf();
+    move || {
+        let stamp = hermitix_core::export::export_stamp(now_epoch_secs());
+        let target = hermitix_core::export::log_export_dir(&dir)
+            .join(format!("hermitix-diagnostic-{stamp}.txt"));
+        std::fs::create_dir_all(target.parent().unwrap_or(Path::new(".")))
+            .map_err(|error| format!("诊断报告目录创建失败：{error}"))?;
+        let summary = hermitix_core::diagnostic::diagnostic_summary(&facts);
+        std::fs::write(&target, summary.as_bytes())
+            .map_err(|error| format!("诊断报告写入失败：{error}"))?;
+        Ok(target.display().to_string())
+    }
+}
+
 /// 当前 epoch 秒（写失败时返回 0 → 文件名 `hermitix-0.log`；**禁 panic**）。
 fn now_epoch_secs() -> u64 {
     std::time::SystemTime::now()

@@ -4476,6 +4476,53 @@ NaN
   抽出自由函数共用逻辑；③ **加参数先看签名**（逐个列出 vs 结构体字面量）；④ **文件名戳用 epoch 秒**（免 civil-date
   换算、单调、零非法值）；⑤ **测试临时目录走 `core::tmp::unique`**（R8）；⑥ **复杂类型用别名**（防 clippy
   `type_complexity`）；⑦ **长文写入用 `write` 工具直写**（不经 run_code → 无笔误风险）。
+
+## ㊿轮 · Q-P50d 诊断报告（字段依 05 §6.8，导出前脱敏，不代开）（2026-07-10 15:00）
+
+- **登记订正（上轮我错了）**：㊾轮登记「Q-P50d 字段清单缺失」→ **错**：**05 §6.8 已给完整字段清单**
+  （我**未读该节**就下判断）→ 本轮按 §6.8 **落实**，并把「字段清单」从阻塞项移除。**教训**：
+  **判「规格缺失」前必须先读该节全文**（禁凭印象登记）。
+- **规范取证**：05 §6.8:89-91（字段/操作/脱敏落差保护）· 02 §A5:13（脱敏三抹 + 保留项）· 04 排障:10（报告不含
+  token/路径/链接敏感参数）· 06 O5:22（反馈包内容 = app.log + panic.log + 脱敏 config + 系统信息 + 最近 50 条 ERROR，**ZIP**）。
+- **事实核验**：`hermitix-cache` **无** `quick_check`（grep 零命中）→ DB 完整性**不可得**；客户端**无** `panic.log`/`app.log`
+  → 栈顶三帧/最近错误**不可得**；**无** zip 依赖 → ZIP = **新增依赖**（规则 3 **待批**）；「姓名模式」脱敏无权威来源 → **禁猜**。
+- **实现（跨四层）**：
+  - **core**（新 `diagnostic.rs`）：`DiagnosticFacts`（字段全 `Option`）+ `redact_text`（路径/URL query/token 值/手机号抹除）+
+    `diagnostic_summary`（按 §6.8 字段顺序 + **不可得字段显式「未采集（依赖 …）」** + 全文过脱敏）+ **2 单测**；
+  - **app**：`settings.rs::diagnostic_context` 工厂（采集版本/渠道/Profile/服务端地址/能力集）+ `log_export.rs::diagnostic_export_callback`
+    （写 `{profile}/logs/hermitix-diagnostic-{epoch}.txt` + **显式错误**）→ **下沉 settings**（R5 薄入口）；
+  - **ui**（新 `diagnostic.rs`）：`DiagnosticContext { on_export }` + `DiagnosticSection`（独立 `PreferencesGroup`「诊断」+
+    信息行 + 状态行 + 「导出诊断报告」按钮；**未注入则禁用**并明示）；preferences.rs 加独立组；
+  - **参数链**：`run` / `launch` / `UiShell::build` / `SettingsPage::build` 各 +1。
+- **三个裁决**：**可得字段采集 + 不可得字段显式标注「未采集」**（禁编造）· **导出前必过脱敏过滤器**（判据落 core）·
+  **纯文本导出 + 不代开**（ZIP 需新依赖待批；代开 = 新增逃逸口待裁决）。
+- **实施期修正八条**：
+  ① **判「规格缺失」前没读该节全文** → 登记错误。**教训**：**先读全文再判缺失**；
+  ② **adw API 三连坑**：`ActionRow` 无 `add_prefix`/`add_suffix` → 需 **`use libadwaita::prelude::*`**（Ext trait）；
+     `PreferencesGroup::add` 同理；crate 名是 `libadwaita`（既有文件用 `use libadwaita as adw;`）；suffix 按钮放**独立 ActionRow**；
+  ③ **参数重复绑定（E0415）/ 顺序错（E0308）**：两个 edit 命中同一锚点 → 参数加两份；且我按「上下文邻近」插入
+     → 与调用顺序不符。**教训**：**加参数先看签名，再按调用顺序插入**；
+  ④ **use-after-move**：`server_url` 先被 `server_context(server_url, …)` 移动 → 改为**先 clone 后 move**；
+  ⑤ **R5 余量 0**：main.rs 300 行 → 加 1 行必须**同时减 1 行**（合并注释）→ 两次都超 1 → 合并第二处；
+  ⑥ **PS 参数错**：`Get-Item` **无** `-Encoding`（仅 `Get-Content` 有）→ 改用 `Get-Content -Encoding UTF8`（规则 12 新增口径）；
+  ⑦ **run_code 笔误（本轮 3 次 `old_string>` + 1 次空操作 old==new）** → 逐字抄写后成功（沿用短锚点纪律）；
+  ⑧ **口径差异再现（规则28）** / **链式跑多条 cargo 会互相干扰**（沿用）→ 门禁逐条串行。
+- **终态快照**：Rust workspace **1188 passed / 0 failed / 40 suites**（独立通道 `--no-fail-fast` 串行）✅ / fmt ✅ /
+  clippy ✅ / conflicts **11/11 PASS**（含 **R5 PASS** 与 **R8 PASS**）✅ / check_docs **PASS 425 篇 0 违规** ✅ /
+  check_t3_coverage PASS ✅ / rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P50d（本轮落·零新增逃逸口·纯文本·真机待验）**/**Q-P50d-2（待你裁决）** ZIP 打包（需新依赖 →
+  规则 3）+ 代开文件（新增逃逸口）/**Q-P50d-3（登记待补）** 姓名模式脱敏（需词典来源）· DB 完整性（需 `cache::quick_check`）·
+  栈顶三帧/最近错误（需 panic hook + app.log）/**Q-P31b-2** 是否允许并存重下（倾向 A）/**Q-P30b/A2** 是否提供
+  「打开所在目录」按钮/**Q-P30c/B** 是否代开文件/**Q-P50c-2** 是否代开日志文件/**Q-P17a-2**（需 TMDB 权威来源）/
+  **Q-P17c**（需 mpv property 名）/**Q-P17b-meta** `media_item` 六列恒 NULL/**Q-P17d-2** 收藏/标记存储与同步/
+  **Q-P50b** 检查更新+更新历史（原型指明 **core::updater 渠道常量，ADR-008，非服务端端点** → 需新建 core 模块 + FEED 形态）/
+  **Q-P21-JKL/Q-P46/Q-P49/Q-P48**（待裁决，评分队列见阶段总结 §⑤）/**Q-P50c-1/Q-P31b-1/Q-P42/Q-P30a/Q-P31a/
+  Q-P17a-1（已落·真机待验）**/**Q-P17b/Q-P17d/Q-P51/Q-P24/Q-P50a（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA /
+  Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **判「规格缺失」前先读该节全文**（禁凭印象登记）；② **adw 需 `libadwaita::prelude::*` + `use libadwaita as adw;`**；
+  suffix 按钮放**独立 ActionRow**；③ **加参数先看签名，再按调用顺序插入**；④ **不可得字段显式标注「未采集（依赖 …）」**；
+  ⑤ **脱敏判据落 core**（姓名无来源 → 禁启发式）；⑥ **新依赖先过规则 3**；**R5 余量为 0 时加减同行**；
+  ⑦ **PS 读文件用 `Get-Content -Encoding UTF8`**（`Get-Item` 无该参数）。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；
