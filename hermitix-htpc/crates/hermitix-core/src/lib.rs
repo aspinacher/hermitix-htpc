@@ -3,6 +3,7 @@
 pub mod audio;
 pub mod bookmark;
 pub mod channel;
+pub mod chapter;
 pub mod config;
 pub mod diagnostic;
 pub mod download;

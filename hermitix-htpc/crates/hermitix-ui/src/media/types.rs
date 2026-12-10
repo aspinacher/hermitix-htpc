@@ -128,6 +128,10 @@ pub enum MediaRequest {
     },
     /// ㊷轮（Q-P17b）：加载某媒体的**版本列表**（服务端 `GET /api/media/{id}/versions`）。
     LoadVersions { media_id: String },
+    /// ㊿+3轮（Q-P17c-B）：加载某媒体的**章节列表**（服务端 `GET /api/media/{id}/chapters`）。
+    LoadChapters { media_id: String },
+    /// ㊿+3轮（Q-P17c-B）：**从章节起播**（原型章节行「起播」动作；起播位置=章节起点）。
+    PlayChapter { media_id: String, start_secs: i64 },
     /// ⑮轮：加载转码任务列表（`media.transcode` 页）。
     LoadTranscodeTasks,
     /// ⑮轮：加载转码档位（**只读**列表；口径=客户端只读，服务端下发）。
@@ -237,6 +241,11 @@ pub enum MediaEvent {
     VersionsLoaded {
         media_id: String,
         versions: Vec<MediaVersionData>,
+    },
+    /// ㊿+3轮（Q-P17c-B）：**章节列表**（UI 自持结构；app 层从域 DTO 转换）。
+    ChaptersLoaded {
+        media_id: String,
+        chapters: Vec<ChapterData>,
     },
     /// ⑮轮：转码任务列表（UI 自持结构；app 层从域 DTO 转换）。
     TranscodeTasks { tasks: Vec<TranscodeTaskData> },
@@ -355,6 +364,21 @@ pub struct BookmarkData {
     pub position_secs: i64,
     /// 标题（None=未命名）。
     pub title: Option<String>,
+}
+
+/// 章节行（㊿+3轮 · UI 自持结构；app 层从域 DTO 转换）。
+///
+/// 字段全部 `Option`（**未知即 None**，禁空串冒充）；`index` 对应原型「章节 N」。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ChapterData {
+    /// 章节序号（服务端 ffprobe 的 id；缺失 → 回落顺序号）。
+    pub index: i64,
+    /// 章节标题（None=未命名）。
+    pub title: Option<String>,
+    /// 起点（秒）。
+    pub start_seconds: Option<f64>,
+    /// 终点（秒）。
+    pub end_seconds: Option<f64>,
 }
 
 /// 版本行（㊷轮 · UI 自持结构；app 层从域 DTO 转换）。
@@ -478,6 +502,8 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::DeleteBookmark { .. } => "删除书签".to_string(),
         MediaRequest::AddBookmark { .. } => "添加书签".to_string(),
         MediaRequest::LoadVersions { .. } => "加载版本".to_string(),
+        MediaRequest::LoadChapters { .. } => "加载章节".to_string(),
+        MediaRequest::PlayChapter { .. } => "章节起播".to_string(),
         MediaRequest::CreateCategory { .. } => "新建分类".to_string(),
         MediaRequest::RenameCategory { .. } => "重命名分类".to_string(),
         MediaRequest::DeleteCategory { .. } => "删除分类".to_string(),

@@ -40,9 +40,9 @@ use hermitix_media::manage::{
     filter_by_keyword, join_stat_titles,
 };
 use hermitix_ui::media::{
-    request_label, AssignReport, BookmarkData, CategoryRow, DownloadRowData, HistoryRowData,
-    MediaCardItem, MediaDetailData, MediaEvent, MediaPageContext, MediaRequest, MediaVersionData,
-    StatRow, TranscodeProfileData, TranscodeTaskData,
+    request_label, AssignReport, BookmarkData, CategoryRow, ChapterData, DownloadRowData,
+    HistoryRowData, MediaCardItem, MediaDetailData, MediaEvent, MediaPageContext, MediaRequest,
+    MediaVersionData, StatRow, TranscodeProfileData, TranscodeTaskData,
 };
 
 /// 跨线程共享态（tokio 任务写入/读取；std Mutex 临界区极短且无 await 持锁）。
@@ -299,7 +299,27 @@ async fn handle_request(
             }
         }
         MediaRequest::Play { media_id } => {
-            play_media_item(shared, &client, &media_id, &label, server_url).await
+            // ㊿+3轮（Q-P17c-B）：起播位置**无覆盖** → 走续播口径。
+            play_media_item(shared, &client, &media_id, &label, server_url, None).await
+        }
+        // ㊿+3轮（Q-P17c-B）：章节起播（**显式起点优先于**续播起点）。
+        MediaRequest::PlayChapter {
+            media_id,
+            start_secs,
+        } => {
+            play_media_item(
+                shared,
+                &client,
+                &media_id,
+                &label,
+                server_url,
+                Some(start_secs),
+            )
+            .await
+        }
+        // ㊿+3轮（Q-P17c-B）：加载章节列表（服务端 ffprobe 探测）。
+        MediaRequest::LoadChapters { media_id } => {
+            chapters::load_chapters(&client, &label, &media_id).await
         }
         MediaRequest::StopPlayback => stop_playback(shared, &label).await,
         MediaRequest::NextSpeed => next_speed(shared, &label).await,
@@ -413,6 +433,7 @@ async fn handle_request(
 mod audio;
 mod availability;
 mod bookmarks;
+mod chapters;
 mod downloads;
 mod playback;
 mod replay;

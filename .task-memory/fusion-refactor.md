@@ -4605,6 +4605,43 @@ NaN
   ② **不建「有人读没人写」的表**（半成品数据层）；**实时探测** + 缓存登记待补；
   ③ **解析失败 = 显式失败**；「字段不存在」= 正常空 → 两者**必须分开**；
   ④ **外部工具事实按容错处理**（取不到即 null，禁编造）；⑤ **沉淀要在当轮立刻执行**。
+
+## ㊿+3轮 · Q-P17c-B 章节客户端接入（Tab 可点 + 起播跳转）（2026-07-10 17:00）
+
+- **四层闭合（零外部依赖）**：㊿+2轮已落服务端端点 → 本轮补客户端：
+  - **media domain**（`detail.rs`）：`MediaChaptersDto` / `MediaChapterDto` + `list_chapters(client, id)`；
+  - **core**（新 `chapter.rs`）：`chapter_time_text`（**mm:ss**）+ `chapter_range_text`（缺失端只显示已知端）+ **2 单测**；
+  - **ui types**：`LoadChapters` / `PlayChapter{media_id,start_secs}` + `ChaptersLoaded` + `ChapterData`（字段全 Option）+
+    `request_label` 两项；
+  - **ui detail**：`chapters_box` + 章节 Tab **置灰→可点**（点击 = 重新加载）+ `render_chapters`
+    （`章节 N · 标题 · 00:00 - 00:18` + 「起播」钮）+ `ChaptersLoaded` 分支（当前条目校验）+ 详情就绪**自动**加载；
+  - **app**：新 `media/chapters.rs`（`load_chapters` → `ChapterData` 转换）+ 派发分支 +
+    `play_media_item(..., start_secs_override: Option<i64>)`。
+- **三个裁决**：**章节起播 = 显式起点优先于续播起点**（覆盖分支**不读** `ensure_pool`）· **章节事件仅详情页消费**
+  （媒体库/播放器页**显式忽略**分支）· **起点缺失 → 不渲染「起播」钮**；空列表 → **不渲染**空卡。
+- **实施期修正四条**：
+  ① **clippy `for loop over a single element`**：「剧集」单独留在 Tab 置灰数组里 → 改为**直接建 Tab**（不用循环）。
+     **教训**：**数组只剩一个元素时改直建**；
+  ② **自动加载插入点插错作用域**：`LoadChapters` 插到 `render_detail` 外（`media_id` 不存在）→ 改 `data.media_id`；
+     `ChapterData` 未导入 → 补 import。**教训**：**插入点先核作用域变量**；
+  ③ **run_code 笔误（本轮 4 次 `old_string>` + 1 次参数格式错）** → 改为**短单行锚点 + 先 read 取实际文本**；
+     rustfmt 会把单元素数组压成一行 → **锚点须按格式化后文本写**；
+  ④ **口径差异再现（规则28）** / **链式跑多条 cargo 会互相干扰**（沿用）→ 门禁逐条串行。
+- **终态快照**：Rust workspace **1193 passed / 0 failed / 40 suites**（独立通道 `--no-fail-fast` 串行）✅ / fmt ✅ /
+  clippy ✅ / conflicts **11/11 PASS**（含 **R5 PASS** 与 **R8 PASS**）✅ / check_docs **PASS 434 篇 0 违规** ✅ /
+  check_t3_coverage PASS ✅ / rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P17c-A/Q-P17c-B（已落·真机待验）**/**Q-P17c-C（登记待补）** 章节**缓存**（性能）· 客户端 mpv
+  `chapter-list`（路径 B，需 property 名权威核实）· Q-P17b-meta 六列**落库**/**Q-P31b-2** 是否允许并存重下（倾向 A）/
+  **Q-P30b/A2** 是否提供「打开所在目录」按钮/**Q-P30c/B** 是否代开文件/**Q-P50c-2** 是否代开日志文件/**Q-P17a-2**
+  （需 TMDB 权威来源）/**Q-P17d-2** 收藏/标记存储与同步/**Q-P50d-2** ZIP 打包 + 代开/**Q-P50b-2** 检查更新按钮 +
+  更新历史 + 更新包安装/**Q-P21-JKL/Q-P46/Q-P49/Q-P48**（待裁决，评分队列见阶段总结 §⑤）/**Q-P50b-1/Q-P50d/
+  Q-P50c-1/Q-P31b-1/Q-P42/Q-P30a/Q-P31a/Q-P17a-1（已落·真机待验）**/**Q-P17b/Q-P17d/Q-P51/Q-P24/Q-P50a（已销项）**/
+  Q-P1 真机 / Q-P25 域内页入口 IA / Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **章节起播 = 显式起点覆盖**（加 `Option<i64>` 参数 → 零侵入既有播放路径）；
+  ② **时间文案口径分离**（书签 hh:mm:ss vs 章节 mm:ss）→ **各自 core 判据 + 单测**，禁混用；
+  ③ **新增事件 → 其他页显式忽略**（禁跨页误渲染）；④ **数组只剩一个元素时改直建**（避 clippy 单元素循环）；
+  ⑤ **run_code 里禁写长 old_string** → **短单行锚点 + 先 read 取实际文本**（rustfmt 后文本优先）。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；

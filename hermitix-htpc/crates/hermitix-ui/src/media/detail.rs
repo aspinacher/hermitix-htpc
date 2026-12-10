@@ -21,7 +21,8 @@ use gtk4::prelude::*;
 use gtk4::{Align, Button, Label, Orientation};
 
 use super::types::{
-    BookmarkData, MediaDetailData, MediaEvent, MediaPageContext, MediaRequest, MediaVersionData,
+    BookmarkData, ChapterData, MediaDetailData, MediaEvent, MediaPageContext, MediaRequest,
+    MediaVersionData,
 };
 
 /// 媒体详情页（`media.detail`）。
@@ -47,6 +48,8 @@ pub struct DetailPage {
     pub(crate) bookmarks_box: gtk4::Box,
     /// ㊷轮（Q-P17b）：版本列表容器（同影片多文件版本行）。
     pub(crate) versions_box: gtk4::Box,
+    /// ㊿+3轮（Q-P17c-B）：章节列表容器（章节行 + 起播钮）。
+    pub(crate) chapters_box: gtk4::Box,
     /// 当前条目 id（播放钮用）。
     pub(crate) media_id: Rc<RefCell<Option<String>>>,
     /// 事件通道（app 侧回包）。
@@ -126,16 +129,17 @@ impl DetailPage {
         version_tab.add_css_class("hermitix-chip");
         version_tab.set_sensitive(true);
         tabs_row.append(&version_tab);
-        for (label, tip) in [
-            ("剧集", "待服务端端点（剧集列表契约与数据源未落）"),
-            ("章节", "待服务端端点（服务端章节数据源未落）"),
-        ] {
-            let tab = Button::with_label(label);
-            tab.add_css_class("hermitix-chip");
-            tab.set_sensitive(false);
-            tab.set_tooltip_text(Some(tip));
-            tabs_row.append(&tab);
-        }
+        // ㊿+3轮（Q-P17c-B）：章节 Tab **可点**（服务端 `GET /api/media/{id}/chapters` 已就绪）。
+        let chapter_tab = Button::with_label("章节");
+        chapter_tab.add_css_class("hermitix-chip");
+        chapter_tab.set_sensitive(true);
+        tabs_row.append(&chapter_tab);
+        // 剧集 Tab **置灰**（剧集列表契约与数据源未落 → 禁造可点假按钮）。
+        let episode_tab = Button::with_label("剧集");
+        episode_tab.add_css_class("hermitix-chip");
+        episode_tab.set_sensitive(false);
+        episode_tab.set_tooltip_text(Some("待服务端端点（剧集列表契约与数据源未落）"));
+        tabs_row.append(&episode_tab);
         page.append(&tabs_row);
 
         let bookmarks_box = gtk4::Box::new(Orientation::Vertical, 6);
@@ -146,6 +150,11 @@ impl DetailPage {
         let versions_box = gtk4::Box::new(Orientation::Vertical, 6);
         versions_box.add_css_class("hermitix-card");
         page.append(&versions_box);
+
+        // ㊿+3轮（Q-P17c-B）：章节列表容器（章节 N · 标题 + 起止区间 + 起播钮）。
+        let chapters_box = gtk4::Box::new(Orientation::Vertical, 6);
+        chapters_box.add_css_class("hermitix-card");
+        page.append(&chapters_box);
 
         // ⑭轮：事件走 **context 共享通道**（同域多页广播）——详情页需收到
         // **别的页**（媒体库页）发起的 LoadDetail 的回包。
@@ -161,6 +170,7 @@ impl DetailPage {
             play_button,
             bookmarks_box,
             versions_box,
+            chapters_box,
             media_id: Rc::new(RefCell::new(None)),
             events_sender,
             on_request: context.on_request.clone(),
@@ -176,6 +186,17 @@ impl DetailPage {
                 return;
             };
             for_version.request(MediaRequest::LoadVersions { media_id });
+        });
+        // ㊿+3轮（Q-P17c-B）：章节 Tab 点击 = **重新加载**章节列表（详情就绪时已自动加载过一次）。
+        let for_chapter = detail.clone();
+        chapter_tab.connect_clicked(move |_| {
+            let Some(media_id) = for_chapter.media_id.borrow().clone() else {
+                for_chapter
+                    .hint
+                    .set_text("未加载条目详情（无法加载章节列表）");
+                return;
+            };
+            for_chapter.request(MediaRequest::LoadChapters { media_id });
         });
         // ⑭轮：订阅**共享事件通道**（同域多页广播；详情页收到媒体库页发起的
         // LoadDetail 回包 → 渲染）。
@@ -232,6 +253,13 @@ impl DetailPage {
                 }
             }
             // ㊷轮（Q-P17b）：版本列表（**仅渲染当前详情条目**的；其他条目的事件忽略）。
+            // ㊿+3轮（Q-P17c-B）：章节列表（**仅渲染当前详情条目**的；其他条目的事件忽略）。
+            MediaEvent::ChaptersLoaded { media_id, chapters } => {
+                let current = self.media_id.borrow().clone();
+                if current.as_deref() == Some(media_id.as_str()) {
+                    self.render_chapters(&media_id, &chapters);
+                }
+            }
             MediaEvent::VersionsLoaded { media_id, versions } => {
                 let current = self.media_id.borrow().clone();
                 if current.as_deref() == Some(media_id.as_str()) {
@@ -288,6 +316,9 @@ impl DetailPage {
             media_id: data.media_id.clone(),
         });
         // ㊷轮（Q-P17b）：详情就绪 → 取该条目的**版本列表**（服务端；无 tmdb_id → 空列表）。
+        self.request(MediaRequest::LoadChapters {
+            media_id: data.media_id.clone(),
+        });
         self.request(MediaRequest::LoadVersions {
             media_id: data.media_id.clone(),
         });
@@ -330,6 +361,52 @@ impl DetailPage {
                 row.append(&current);
             }
             self.versions_box.append(&row);
+        }
+    }
+
+    /// ㊿+3轮（Q-P17c-B）：渲染**章节列表**（`章节 N · 标题` + `00:00 - 00:18` + 「起播」钮）。
+    ///
+    /// 空列表 → **不渲染**空卡（禁「暂无章节」占位块）；文案判据落 core（唯一真相）；
+    /// 「起播」→ 发 `PlayChapter`（起播位置 = 章节起点；**禁**猜测终点）。
+    fn render_chapters(&self, media_id: &str, chapters: &[ChapterData]) {
+        while let Some(child) = self.chapters_box.first_child() {
+            self.chapters_box.remove(&child);
+        }
+        if chapters.is_empty() {
+            return;
+        }
+        for chapter in chapters {
+            let row = gtk4::Box::new(Orientation::Horizontal, 8);
+            let text = Label::new(Some(&format!(
+                "章节 {} · {} · {}",
+                chapter.index + 1,
+                chapter.title.as_deref().unwrap_or("未命名章节"),
+                hermitix_core::chapter::chapter_range_text(
+                    chapter.start_seconds,
+                    chapter.end_seconds,
+                )
+            )));
+            text.set_halign(Align::Start);
+            text.set_hexpand(true);
+            text.add_css_class("hermitix-body");
+            row.append(&text);
+
+            // 「起播」钮：起点缺失 → **不渲染钮**（禁点了没反应的假控件）。
+            if let Some(start) = chapter.start_seconds {
+                let button = gtk4::Button::with_label("起播");
+                button.add_css_class("hermitix-btn-ghost");
+                let for_play = self.clone();
+                let target_id = media_id.to_string();
+                let start_secs = start as i64;
+                button.connect_clicked(move |_| {
+                    for_play.request(MediaRequest::PlayChapter {
+                        media_id: target_id.clone(),
+                        start_secs,
+                    });
+                });
+                row.append(&button);
+            }
+            self.chapters_box.append(&row);
         }
     }
 

@@ -24,6 +24,8 @@ pub(super) async fn play_media_item(
     media_id: &str,
     label: &str,
     server_url: &str,
+    // ㊿+3轮（Q-P17c-B）：**起播位置覆盖**（章节起播 = 显式起点，**优先于**续播起点；None=走续播口径）。
+    start_secs_override: Option<i64>,
 ) -> Vec<MediaEvent> {
     // 标题源=本地基线条目标题（OSD 显示片名，player/session.rs:31）；查不到则 None。
     let title = {
@@ -36,18 +38,23 @@ pub(super) async fn play_media_item(
     // 续播起点（FM-MED-04）：本地 media_items.last_position + duration → 起播秒。
     // 判据在域层纯函数 resume_start_secs（无进度/已看透→从头播）；
     // 服务端真相不可得（无单条目续播查询端点）→ 本地冗余列，登记 Q-P5。
-    let start_secs = match ensure_pool(shared).await {
-        Ok(pool) => match db::items::get_item(&pool, media_id).await {
-            Ok(Some(row)) => {
-                hermitix_media::player::resume_start_secs(row.last_position, row.duration)
-            }
-            Ok(None) => None,
-            Err(error) => {
-                let _ = error;
-                None
-            }
-        },
-        Err(_) => None,
+    let start_secs = if let Some(override_secs) = start_secs_override {
+        // 章节起播：显式起点优先（**不读**续播起点，避免与用户意图分裂）。
+        Some(override_secs as f64)
+    } else {
+        match ensure_pool(shared).await {
+            Ok(pool) => match db::items::get_item(&pool, media_id).await {
+                Ok(Some(row)) => {
+                    hermitix_media::player::resume_start_secs(row.last_position, row.duration)
+                }
+                Ok(None) => None,
+                Err(error) => {
+                    let _ = error;
+                    None
+                }
+            },
+            Err(_) => None,
+        }
     };
     let launch = hermitix_media::player::MpvLaunch {
         title,

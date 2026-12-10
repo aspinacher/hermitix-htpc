@@ -281,6 +281,8 @@ impl MediaPage {
     pub(crate) fn apply_event(&self, event: MediaEvent) {
         self.reset_delete_confirm();
         match event {
+            // ㊿+3轮（Q-P17c-B）：章节事件由**详情页**消费（媒体库页忽略，禁跨页误渲染）。
+            MediaEvent::ChaptersLoaded { .. } => {}
             MediaEvent::Loaded {
                 categories,
                 items,

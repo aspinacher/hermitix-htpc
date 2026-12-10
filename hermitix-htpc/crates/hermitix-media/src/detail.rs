@@ -97,6 +97,44 @@ pub async fn list_versions(client: &MediaClient, id: &str) -> Result<MediaVersio
         .await
 }
 
+/// Q-P17c：章节回包（`GET /api/media/{id}/chapters`；服务端 ffprobe **实时探测**）。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct MediaChaptersDto {
+    pub media_id: String,
+    #[serde(default)]
+    pub chapters: Vec<MediaChapterDto>,
+    /// 容器时长（秒；探测缺失 → None，**禁把 null 当 0**）。
+    #[serde(default)]
+    pub duration: Option<i64>,
+    #[serde(default)]
+    pub width: Option<i64>,
+    #[serde(default)]
+    pub height: Option<i64>,
+    #[serde(default)]
+    pub codec_video: Option<String>,
+    #[serde(default)]
+    pub codec_audio: Option<String>,
+}
+
+/// Q-P17c：单章节（原型 media.detail「章节」Tab：`章节 N · 标题` + `00:00 - 00:18`）。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct MediaChapterDto {
+    pub index: i64,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub start_seconds: Option<f64>,
+    #[serde(default)]
+    pub end_seconds: Option<f64>,
+}
+
+/// Q-P17c：章节列表（服务端 ffprobe 探测；**探测失败 → 显式错误**，禁假空列表）。
+pub async fn list_chapters(client: &MediaClient, id: &str) -> Result<MediaChaptersDto, MediaError> {
+    client
+        .get(&format!("/api/media/{id}/chapters"), Queue::Interactive)
+        .await
+}
+
 /// MEDIA-23：媒体详情（404「媒体不存在」→ MediaError::NotFound 由 client 层映射）。
 pub async fn get_media(client: &MediaClient, id: &str) -> Result<MediaItemDto, MediaError> {
     client

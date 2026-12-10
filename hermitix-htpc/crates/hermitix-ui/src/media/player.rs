@@ -544,6 +544,8 @@ impl PlayerPage {
     /// 渲染事件（页面只渲染，不做业务判断）。
     pub(crate) fn apply_event(&self, event: MediaEvent) {
         match event {
+            // ㊿+3轮（Q-P17c-B）：章节事件由**详情页**消费（播放器页忽略，禁跨页误渲染）。
+            MediaEvent::ChaptersLoaded { .. } => {}
             MediaEvent::PlaybackState {
                 playing,
                 media_id,
