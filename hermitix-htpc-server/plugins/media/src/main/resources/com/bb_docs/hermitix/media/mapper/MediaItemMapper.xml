@@ -29,6 +29,14 @@
         SELECT * FROM media_item WHERE object_key = #{objectKey} LIMIT 1
     </select>
 
+    <!-- Q-P17b：同影片（tmdb_id 相同）的全部版本条目（跨表 join；无 tmdb_id 的条目不入列表） -->
+    <select id="listByTmdbId" resultMap="MediaItemResult">
+        SELECT i.* FROM media_item i
+        JOIN media_metadata m ON m.item_id = i.id
+        WHERE m.tmdb_id = #{tmdbId}
+        ORDER BY i.file_size DESC, i.id ASC
+    </select>
+
     <!-- 库扫描批量判重：按 object_key 集合取回已存在行（分块 IN 查询用） -->
     <select id="findByKeys" resultMap="MediaItemResult">
         SELECT id, user_id, object_key, file_size, title_raw FROM media_item WHERE object_key IN

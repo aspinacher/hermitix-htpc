@@ -4128,6 +4128,41 @@ NaN
 - **沉淀**：① **判据的负向边界要显式写全**（禁只判正向条件）；② **运行期信息由 app 注入 UI**（UI crate 无 app feature →
   不可自判；禁运行期反射）；③ **规格缺失即升级裁决**（更新源/日志格式/诊断字段）；④ **门禁逐条串行跑**（禁一条链里交错
   多条 cargo 命令）；⑤ **行数以门禁口径为准**（工具口径不同）；⑥ **加参数后核签名顺序**。
+
+## ㊶轮 · Q-P17b 版本列表（服务端端点 + 契约测试 + 客户端函数）（2026-07-10 10:30）
+
+- **Q-P17b 版本列表（服务端端点 + 契约测试 + 客户端函数）**：
+  - **服务端**：`MediaItemMapper.listByTmdbId(tmdbId)`（XML 跨表 join `media_item` × `media_metadata`，
+    按 `file_size DESC, id ASC`）+ `MediaEndpoints.listVersions`（路由 `GET /api/media/{id}/versions`；
+    回 `{media_id, versions[]}`，每版本 = item_id/title/file_size/width/height/codec_video/codec_audio/duration/is_current）。
+  - **服务端测试** `MediaVersionsMapperTest`（H2 + 真实 XML，**3 tests**）：同 tmdb_id 两条**全入列** /
+    不同 tmdb_id **隔离** / 无 metadata **不入列**。
+  - **客户端（media crate）**：`MediaVersionsDto` / `MediaVersionDto` + `list_versions(client, id)`。
+- **Q-P17a 剧集列表：精确裁定（不落代码）**：服务端刮削走 **TMDB `/search/movie`（电影端点）** →
+  **无 season/episode**；剧集需 `/search/tv` → 需**按内容类型分流** = **数据源形态决策** → 升级为裁决项。
+- **订正㊵轮判断**：Q-P17b 的「版本」= 原型明确的**同影片多个文件版本**（`4K 原盘 · REMUX` / `1080p · x265` /
+  `720p · 移动流量档` + 副行「62.4GB · HDR10 · TrueHD 7.1」+「当前」tag），**不是**转码档位 →
+  **数据源现成**（同 `tmdb_id` 的多个 `media_items` 条目）→ **零迁移**。
+- **三个裁决**：**分组键 = `tmdb_id`**（无 tmdb_id → **空列表**，禁按标题猜同片）· **版本行字段 = 既有列派生**
+  （缺字段省略，禁假 HDR10/声道数）· **端点形态** = `GET /api/media/{id}/versions` → `{media_id, versions[]}`。
+- **实施期修正四条**：
+  ① **服务端缺 import（真实编译失败）**：`MediaMetadataMapper` 已导入，但 **`MediaMetadata` 模型未导入** →
+     「找不到符号: 类 MediaMetadata」→ 补 import → BUILD SUCCESS。**教训**：新增模型引用要**同时核 mapper 与
+     model 两个 import**；
+  ② **口径差异再现（规则28）**：PowerShell `Get-Content.Count` vs xtask R5 不一致 → **以门禁为权威**（沿用上轮沉淀）；
+  ③ **链式跑多条 cargo 命令会互相干扰**（沿用上轮沉淀）→ 本轮**门禁逐条串行**（服务端 maven 与 Rust cargo **不并行**）；
+  ④ **run_code 笔误（本轮 1 次 `old_string>` + 1 次 `<$text>` 标签）** → 逐字抄写后成功。
+- **终态快照**：服务端 **BUILD SUCCESS**（media **38 tests 全绿**（+3）/ server-api 23 全绿）；Rust `cargo build
+  -p hermitix-media` 零警告；全量测试 + fmt / clippy / conflicts 全绿；check_docs PASS；rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P17b（服务端 + 客户端函数已落）** **UI「版本」Tab 入口下轮**（详情页 Tab 条「版本」项**置灰 → 可点** +
+  请求/事件/渲染）/**Q-P17a（精确裁定·待裁决）** 剧集列表需内容类型标记 + 刮削端点分流 + season/episode 列/
+  **Q-P17c** 章节列表/**Q-P17d-2** 收藏/标记存储与同步/**Q-P50b/c/d** 更新/日志/诊断/**Q-P49** mpv 画质运行时命令名/
+  **Q-P48** mpv「一键安装」入口/**Q-P31/Q-P30/Q-P42/Q-P21-JKL/Q-P46（待裁决，评分队列见阶段总结 §⑤）**/
+  **Q-P17d/Q-P51/Q-P24/Q-P50a（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA / Q-P22 详情页入口 IA /
+  Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **先查原型形态再定数据源**（形态 ≠ 数据源时，先定形态再找源；本轮据此**订正**㊵轮判断）；
+  ② **新增模型引用要同时核 mapper 与 model import**；③ **服务端跨表分组用 join + 既有分组键**（禁按标题猜同片）；
+  ④ **缺字段的信息不编造**（禁假 HDR10/声道数）；⑤ **门禁逐条串行**（禁一条链里交错多条 cargo/maven 命令）。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；

@@ -61,6 +61,42 @@ pub struct MediaDeleteResultDto {
     pub purged: bool,
 }
 
+/// Q-P17b：版本列表回包（`GET /api/media/{id}/versions`）。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct MediaVersionsDto {
+    pub media_id: String,
+    pub versions: Vec<MediaVersionDto>,
+}
+
+/// Q-P17b：单个版本行（原型 media.detail「版本」Tab：标题 + 体积/分辨率/编码 + 是否当前）。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct MediaVersionDto {
+    pub item_id: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub file_size: Option<i64>,
+    #[serde(default)]
+    pub width: Option<i64>,
+    #[serde(default)]
+    pub height: Option<i64>,
+    #[serde(default)]
+    pub codec_video: Option<String>,
+    #[serde(default)]
+    pub codec_audio: Option<String>,
+    #[serde(default)]
+    pub duration: Option<i64>,
+    #[serde(default)]
+    pub is_current: bool,
+}
+
+/// Q-P17b：同影片的**版本列表**（服务端按 tmdb_id 分组；无 tmdb_id → 空列表）。
+pub async fn list_versions(client: &MediaClient, id: &str) -> Result<MediaVersionsDto, MediaError> {
+    client
+        .get(&format!("/api/media/{id}/versions"), Queue::Interactive)
+        .await
+}
+
 /// MEDIA-23：媒体详情（404「媒体不存在」→ MediaError::NotFound 由 client 层映射）。
 pub async fn get_media(client: &MediaClient, id: &str) -> Result<MediaItemDto, MediaError> {
     client

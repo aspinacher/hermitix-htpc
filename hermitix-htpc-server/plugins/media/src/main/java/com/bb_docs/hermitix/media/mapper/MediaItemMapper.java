@@ -12,6 +12,13 @@ public interface MediaItemMapper {
 
     MediaItem findByObjectKey(@Param("objectKey") String objectKey);
 
+    /**
+     * Q-P17b：同影片（tmdb_id 相同）的**全部版本条目**（跨 media_metadata join；
+     * 原型 media.detail「版本」Tab = 同一影片的多个文件版本，如 4K 原盘 / 1080p / 720p）。
+     * 无 tmdb_id 的条目**不入版本列表**（无分组依据 → 诚实留空）。
+     */
+    List<MediaItem> listByTmdbId(@Param("tmdbId") long tmdbId);
+
     /** 库扫描批量判重：按 object_key 集合取回已存在行（分块 IN 查询用） */
     List<MediaItem> findByKeys(@Param("keys") List<String> keys);
 

@@ -10,6 +10,7 @@ import com.bb_docs.hermitix.media.mapper.TranscodeProfileMapper;
 import com.bb_docs.hermitix.media.model.Category;
 import com.bb_docs.hermitix.media.model.MediaItem;
 import com.bb_docs.hermitix.media.model.MediaLibrary;
+import com.bb_docs.hermitix.media.model.MediaMetadata;
 import com.bb_docs.hermitix.media.model.PlaybackRecord;
 import com.bb_docs.hermitix.media.model.TranscodeProfile;
 import com.bb_docs.hermitix.media.model.TranscodeTask;
@@ -89,6 +90,8 @@ final class MediaEndpoints {
         // EN/SE-7 兜底：raw body 中转上传（rustfs 预签名 PUT 受限时）
         router.post("/api/media/upload", guard, e -> upload(e, c));
         router.get("/api/media/{id}", guard, e -> getMedia(e, c));
+        // Q-P17b：同影片的**版本列表**（原型 media.detail「版本」Tab：4K 原盘 / 1080p / 720p）。
+        router.get("/api/media/{id}/versions", guard, e -> listVersions(e, c));
         router.put("/api/media/{id}", guard, e -> updateMedia(e, c));
         router.delete("/api/media/{id}", guard, e -> deleteMedia(e, c));
         router.post("/api/media/{id}/play", guard, e -> play(e, c));
@@ -322,6 +325,47 @@ final class MediaEndpoints {
             return;
         }
         MediaReply.json(e.response(), item);
+    }
+
+    /**
+     * Q-P17b：同影片的**版本列表**（同 tmdb_id 的全部条目）。
+     *
+     * <ul>
+     *   <li>分组依据 = metadata.tmdb_id；条目**无 metadata / 无 tmdb_id** → 回**空列表**
+     *       （无分组依据 → 诚实留空，禁臆造版本）；</li>
+     *   <li>回包字段：item_id / title / file_size / width / height / codec_video / codec_audio /
+     *       duration / is_current（当前条目标记，对应原型「当前」tag）；</li>
+     *   <li>编码/声道等**服务端无字段**的信息不编造（禁假 HDR10 / 声道数）。</li>
+     * </ul>
+     */
+    private static void listVersions(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        MediaItem item = c.data().mapper(MediaItemMapper.class).findById(id);
+        if (item == null) {
+            MediaReply.notFound(e.response(), "媒体不存在");
+            return;
+        }
+        MediaMetadata meta = c.data().mapper(MediaMetadataMapper.class).findByItemId(id);
+        java.util.List<Map<String, Object>> versions = new java.util.ArrayList<>();
+        if (meta != null && meta.getTmdbId() != null) {
+            for (MediaItem version : c.data().mapper(MediaItemMapper.class).listByTmdbId(meta.getTmdbId())) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("item_id", version.getId());
+                row.put("title", version.getTitleRaw());
+                row.put("file_size", version.getFileSize());
+                row.put("width", version.getWidth());
+                row.put("height", version.getHeight());
+                row.put("codec_video", version.getCodecVideo());
+                row.put("codec_audio", version.getCodecAudio());
+                row.put("duration", version.getDuration());
+                row.put("is_current", version.getId().equals(id));
+                versions.add(row);
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("media_id", id);
+        out.put("versions", versions);
+        MediaReply.json(e.response(), out);
     }
 
     private static void updateMedia(HttpExchange e, Ctx c) {
