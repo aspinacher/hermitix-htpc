@@ -19,6 +19,9 @@ use async_channel::Sender;
 use gtk4::prelude::*;
 use gtk4::{Align, Button, Label, Orientation, ProgressBar};
 
+/// ㊻轮（Q-P42）：音量滑杆**去抖**阈值（滑杆静默 ≥300ms → 发一次绝对音量）。
+const VOLUME_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(300);
+
 use super::types::{
     playback_control_text, playback_time_text, MediaEvent, MediaPageContext, MediaRequest,
 };
@@ -68,6 +71,12 @@ pub struct PlayerPage {
     pub(crate) time_label: Label,
     /// 控制行状态（倍速/音轨/跳过/跳转回显）。
     pub(crate) control_hint: Label,
+    /// ㊻轮（Q-P42）：音量**滑杆**（0~100 百分比；拖动 → 去抖后发 `SetVolume`）。
+    pub(crate) volume_scale: gtk4::Scale,
+    /// ㊻轮（Q-P42）：滑杆最近变更时刻（None=无待发变更；去抖冲刷用）。
+    pub(crate) volume_changed_at: Rc<RefCell<Option<std::time::Instant>>>,
+    /// ㊻轮（Q-P42）：**回填护栏**（回填滑杆会触发 `value-changed` → 防请求回环）。
+    pub(crate) volume_sync: Rc<Cell<bool>>,
     /// ㉓轮（Q-P35）：音量标签（**只读**回显：`80%` / `静音` / 未知 `音量 --`）。
     ///
     /// 值来自 **结构化事件** `AudioState`（域层自持真值）→ **禁解析 message 文本**取态。
@@ -194,6 +203,12 @@ impl PlayerPage {
         volume_label.set_halign(Align::Start);
         volume_label.add_css_class("hermitix-caption");
         control_row.append(&volume_label);
+        // ㊻轮（Q-P42）：音量**滑杆**（0~100；拖动 → 去抖后发 `SetVolume`；初值 0=未知前的占位）。
+        // gtk4 0.11 签名：`with_range(orientation, min, max, step)`（方向在首位）。
+        let volume_scale = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, 0.0, 100.0, 1.0);
+        volume_scale.set_size_request(120, -1);
+        volume_scale.set_value(0.0);
+        control_row.append(&volume_scale);
         // ㉔轮（Q-P36）：mpv 全屏态标签（初值未知 → 「mpv 全屏 --」，禁猜）。
         let fullscreen_label = Label::new(Some("mpv 全屏 --"));
         fullscreen_label.set_halign(Align::Start);
@@ -231,6 +246,9 @@ impl PlayerPage {
             time_label,
             control_hint,
             volume_label,
+            volume_scale,
+            volume_changed_at: Rc::new(RefCell::new(None)),
+            volume_sync: Rc::new(Cell::new(false)),
             fullscreen_label,
             subtitle_label,
             availability_label,
@@ -269,6 +287,8 @@ impl PlayerPage {
             if ticker.playing.get() {
                 ticker.request(MediaRequest::QueryPosition);
             }
+            // ㊻轮（Q-P42）：冲刷**去抖**中的音量变更（拖动停止 ≥300ms 后发一次）。
+            ticker.flush_debounced_volume();
             // ⑯轮（Q-P43）：顶部栏**自动隐藏**（判据落 core；暂停/错误 → 强制常显）。
             ticker
                 .topbar
@@ -280,6 +300,23 @@ impl PlayerPage {
                 );
             gtk4::glib::ControlFlow::Continue
         });
+    }
+
+    /// ㊻轮（Q-P42）：冲刷**去抖**中的音量变更（滑杆静默 ≥300ms → 发一次绝对音量）。
+    ///
+    /// 口径：浮点 → 整数由 **core 判据**转换（`volume_from_slider`：四舍五入 + 钳制 + 非有限兜底）；
+    /// 禁 UI 自行换算（禁截断、禁越界）。
+    fn flush_debounced_volume(&self) {
+        let pending = self.volume_changed_at.borrow().map(|at| at.elapsed());
+        let Some(elapsed) = pending else {
+            return;
+        };
+        if elapsed < VOLUME_DEBOUNCE {
+            return;
+        }
+        *self.volume_changed_at.borrow_mut() = None;
+        let volume = hermitix_core::audio::volume_from_slider(self.volume_scale.value());
+        self.request(MediaRequest::SetVolume { volume });
     }
 
     /// 派发请求（经 context 共享通道；与媒体库页**同一请求族**）。
@@ -463,6 +500,15 @@ impl PlayerPage {
         self.seek_forward_button.connect_clicked(move |_| {
             for_forward.request(MediaRequest::SeekRelative { delta_secs: 10 });
         });
+        // ㊻轮（Q-P42）：音量滑杆 → **去抖**（拖动连续变更 → 记录时刻；由位置 tick 冲刷）。
+        // 回填护栏：`volume_sync` 为真时**忽略**信号（回填触发的信号 → 防请求回环）。
+        let for_volume = self.clone();
+        self.volume_scale.connect_value_changed(move |_| {
+            if for_volume.volume_sync.get() {
+                return;
+            }
+            *for_volume.volume_changed_at.borrow_mut() = Some(std::time::Instant::now());
+        });
         // ㊳轮（Q-P17d）：**添加书签**（位置 = UI 侧当前播放位置；缺媒体/位置 → 显式提示，禁静默）。
         let for_bookmark = self.clone();
         self.add_bookmark_button.connect_clicked(move |_| {
@@ -588,6 +634,11 @@ impl PlayerPage {
                         Some(volume),
                         muted,
                     ));
+                // ㊻轮（Q-P42）：回填滑杆（**护栏内** → 防 `value-changed` 触发请求回环）。
+                self.volume_sync.set(true);
+                self.volume_scale
+                    .set_value(hermitix_core::audio::slider_from_volume(volume));
+                self.volume_sync.set(false);
             }
             MediaEvent::DownloadRows { .. }
             | MediaEvent::TranscodeTasks { .. }

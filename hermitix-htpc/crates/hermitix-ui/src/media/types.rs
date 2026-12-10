@@ -152,6 +152,8 @@ pub enum MediaRequest {
     StartDownload { media_id: String },
     /// ⑳轮（Q-P27）：**设置下载限速**（kbps；0=不限速）——运行时生效 + 配置持久化。
     SetDownloadLimit { kbps: u32 },
+    /// ㊻轮（Q-P42）：**设置音量**（滑杆绝对值；0~100 百分比）。
+    SetVolume { volume: u8 },
     /// ㉒轮（Q-P21）：音量**增**（F4 键位 ↑；步长 5%）。
     VolumeUp,
     /// ㉒轮（Q-P21）：音量**减**（F4 键位 ↓；步长 5%）。
@@ -504,6 +506,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::RetryDownload { .. } => "续传下载".to_string(),
         MediaRequest::StartDownload { .. } => "发起下载".to_string(),
         MediaRequest::SetDownloadLimit { .. } => "设置下载限速".to_string(),
+        MediaRequest::SetVolume { .. } => "设置音量".to_string(),
         MediaRequest::VolumeUp => "增大音量".to_string(),
         MediaRequest::VolumeDown => "减小音量".to_string(),
         MediaRequest::ToggleMute => "切换静音".to_string(),

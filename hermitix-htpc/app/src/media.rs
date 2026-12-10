@@ -364,6 +364,8 @@ async fn handle_request(
             vec![failed(&label, "限速设置路径不可达（应在执行器前置处理）")]
         }
         // ㉒轮（Q-P21）：音量步进（↑↓；步长 5%，夹 0~100）。
+        // ㊻轮（Q-P42）：音量滑杆 → **绝对音量**（判据落 core；禁 UI 自行换算）。
+        MediaRequest::SetVolume { volume } => audio::set_volume(shared, &label, volume).await,
         MediaRequest::VolumeUp => audio::adjust_volume(shared, &label, 1).await,
         MediaRequest::VolumeDown => audio::adjust_volume(shared, &label, -1).await,
         // ㉒轮（Q-P21）：静音翻转（M）/ 全屏切换（F）。

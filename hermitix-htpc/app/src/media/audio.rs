@@ -44,6 +44,36 @@ pub(super) async fn adjust_volume(
     }
 }
 
+/// 音量**绝对设置**（㊻轮 · Q-P42；播放器页音量滑杆；0~100 百分比）。
+///
+/// 口径：命令即事实（mpv `set volume N`）→ 成功才回**真值**（`AudioState`）；
+/// 无会话 → 显式失败（禁静默）。滑杆浮点 → 整数由 core 判据转换（**禁 UI 自行换算**）。
+pub(super) async fn set_volume(shared: &BridgeShared, label: &str, volume: u8) -> Vec<MediaEvent> {
+    let taken = shared.mpv_session.lock().unwrap().take();
+    let Some(mut session) = taken else {
+        return vec![failed(label, "无播放会话（请先播放）")];
+    };
+    let outcome = session.set_volume(volume.min(100)).await;
+    let audio_state = outcome
+        .as_ref()
+        .ok()
+        .map(|_| (session.volume(), session.is_muted()));
+    *shared.mpv_session.lock().unwrap() = Some(session);
+    match outcome {
+        Ok(()) => vec![
+            MediaEvent::PlaybackControl {
+                label: label.to_string(),
+                message: format!("{volume}%"),
+            },
+            MediaEvent::AudioState {
+                volume: audio_state.map(|(volume, _)| volume).unwrap_or(volume),
+                muted: audio_state.map(|(_, muted)| muted).unwrap_or(false),
+            },
+        ],
+        Err(message) => vec![failed(label, &message)],
+    }
+}
+
 /// 翻转静音（㉒轮 · Q-P21；F4 键位 M）。
 ///
 /// mpv `set mute` 是**设值**语义 → 域层自持当前态并翻转（命令即事实，同 `paused` 范式）。
