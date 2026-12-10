@@ -335,6 +335,11 @@ final class MediaEndpoints {
      *       （无分组依据 → 诚实留空，禁臆造版本）；</li>
      *   <li>回包字段：item_id / title / file_size / width / height / codec_video / codec_audio /
      *       duration / is_current（当前条目标记，对应原型「当前」tag）；</li>
+     *   <li>**可空性事实**：库扫描流程（S3 对象列举）**只写** file_size / title_raw ——
+     *       width / height / codec_video / codec_audio / duration **当前恒为 null**（扫描不做容器探测）。
+     *       客户端据此**按可得项拼接**副行（禁把 null 当 0 / 禁编造分辨率与编码）；</li>
+     *   <li>补齐这三项需**媒体探测**（服务端 ffprobe 或客户端上报）—— 属架构新增，尚未裁定，
+     *       详见 Q-P17c / Q-P17b-meta 登记；</li>
      *   <li>编码/声道等**服务端无字段**的信息不编造（禁假 HDR10 / 声道数）。</li>
      * </ul>
      */

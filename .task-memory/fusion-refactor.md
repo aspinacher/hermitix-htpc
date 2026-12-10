@@ -4198,6 +4198,46 @@ NaN
 - **沉淀**：① **单位口径要在断言里写明进制**（1024 vs 1000 差 7%）；② **edit 锚点要短且唯一**（禁长段落锚点 +
   禁在 run_code 里批量 edit）；③ **rustfmt 重排后先 read/grep 取实际文本再替换**；④ **复用已构造的 client**
   （禁在 app 侧重复连接）；⑤ **空列表不渲染占位卡**。
+
+## ㊸轮 · Q-P17c 精确裁定 + Q-P17b-meta 缺口登记 + 服务端契约诚实化（2026-07-10 11:20）
+
+- **核验事实（逐条取证）**：
+  - 服务端**无**容器解析能力：`MediaScanService` 只做 S3 对象列举（`lister.list(prefix, max)` + `MediaKey.isVideo` 过滤）；
+    全仓 grep `ffprobe\|mediainfo\|mkv` 仅命中转码 ffmpeg 与 MIME 判定；
+  - 服务端扫描**只写** `file_size`（S3 size）/ `title_raw` 等 → `duration/width/height/codec_video/codec_audio/bitrate`
+    **恒 NULL**（setter 仅 model 定义处，**无调用点**）；
+  - 客户端 property 通道**已有证据**的名：`cache-duration`/`fullscreen`/`sub-visibility`/`track-list`/`paused-for-cache`/
+    `time-pos`/`duration`；**无** `chapter-list`/`video-params`/`video-codec`/`audio-codec` 证据 → **禁猜 property 名**；
+  - 外部核验通道仍不可用（`read_page` 工具移除；`web_search` → HTTP 402 余额不足）。
+- **Q-P17c 精确裁定（不落代码，两条路径阻塞点不同）**：
+  - **路径 A 服务端解析**：需引入媒体探测（外部二进制依赖 → 规则 3 三重门）+ 新增 `media_chapter` 表 + 迁移 +
+    探测失败面口径 → **需你同意**；可服务端构建验证；
+  - **路径 B 客户端 mpv**：**property 名需权威核实** → 外部受阻 → **禁猜**；我方**已具备** property 通道
+    （⑫/㉕轮）→ **拿到权威名即可落**（零服务端改动、零新依赖）→ **倾向 B**。
+- **Q-P17b-meta（新登记）**：`media_item` 元数据六列恒 NULL → ① Q-P17b 版本列表副行实际**只有「体积」**
+  （core 判据按可得项拼接 → **诚实降级**，无假信息）② 媒体库卡片/详情的画质与时长**服务端侧无源**。
+  补齐选项：服务端探测 / 客户端上报（**新能力**；duration 有证据，width/height/codec 待核）/ 保持现状（**倾向**）。
+- **本轮代码改动（真实）**：服务端版本列表端点 **契约诚实化**（javadoc 显式声明六列当前恒 null + 客户端按可得项拼接
+  + 禁把 null 当 0）→ 防客户端误以为有数据。
+- **实施期修正四条**：
+  ① **核验优先的价值**：若直接写「服务端解析章节」，会**凭空引入** ffprobe 依赖 + 新表 + 新流程（架构 + 环境新增，
+     未过规则 3 三重门）。本轮**先穷举阻塞点** → 结论是「两条路径各缺一样关键输入」→ **不落代码**。
+     **教训**：**能力缺口先穷举路径与阻塞点，再决定落不落**（禁「先写再说」）；
+  ② **口径差异再现（规则28）**：PowerShell `Get-Content.Count` vs xtask R5 不一致 → **以门禁为权威**（沿用）；
+  ③ **链式跑多条 cargo 命令会互相干扰**（沿用）→ 本轮**门禁逐条串行**（服务端 maven 与 Rust cargo 在**不同 target 目录** → 可并行）；
+  ④ **run_code 笔误（本轮 1 次 `old_string>` + 1 次 `<$text>` 标签）** → 逐字抄写后成功（沿用短锚点纪律）。
+- **终态快照**：服务端 **BUILD SUCCESS**（media **38 tests 全绿** / server-api 23 全绿）；Rust **1179 passed / 0 failed /
+  40 suites** ✅ / fmt ✅ / clippy ✅ / conflicts **11/11 PASS** ✅ / check_docs PASS ✅ / check_t3_coverage PASS ✅ /
+  rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P17c（精确裁定·待你给一个输入）** ① mpv 章节 property 名（→ 路径 B）② 同意引入服务端探测依赖
+  （→ 路径 A）/**Q-P17b-meta（新登记）** `media_item` 六列恒 NULL（倾向保持现状）/**Q-P17a（精确裁定·待裁决）** 剧集列表需
+  内容类型标记 + 刮削端点分流 + season/episode 列/**Q-P17d-2** 收藏/标记存储与同步/**Q-P50b/c/d** 更新/日志/诊断/
+  **Q-P49** mpv 画质运行时命令名/**Q-P48** mpv「一键安装」入口/**Q-P31/Q-P30/Q-P42/Q-P21-JKL/Q-P46（待裁决，
+  评分队列见阶段总结 §⑤）**/**Q-P17b/Q-P17d/Q-P51/Q-P24/Q-P50a（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA /
+  Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **能力缺口先穷举路径与阻塞点，再决定落不落**；② **端点契约要显式声明可空性事实**（防客户端误以为有数据）；
+  ③ **不同 target 目录的构建可并行**（服务端 maven × Rust cargo 安全；同 workspace cargo 仍禁并发）；
+  ④ **禁把 null 当 0 / 禁编造分辨率与编码**（判据按可得项拼接）。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；
