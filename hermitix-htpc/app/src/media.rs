@@ -321,6 +321,11 @@ async fn handle_request(
             // 删除后回该条目的列表刷新（条目 id 由 UI 传，禁在 app 侧猜「当前条目」）。
             bookmarks::delete_bookmark(shared, &label, &media_id, id).await
         }
+        // ㊳轮（Q-P17d）：播放器内添加书签（位置由 UI 侧当前播放位置给出）。
+        MediaRequest::AddBookmark {
+            media_id,
+            position_secs,
+        } => bookmarks::add_bookmark(shared, &label, &media_id, position_secs).await,
         MediaRequest::LoadTranscodeTasks => playback::load_transcode_tasks(shared, &client).await,
         MediaRequest::LoadTranscodeProfiles => playback::load_transcode_profiles(&client).await,
         MediaRequest::SubmitTranscode {

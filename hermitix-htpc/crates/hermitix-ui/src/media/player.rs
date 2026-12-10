@@ -97,6 +97,12 @@ pub struct PlayerPage {
     pub(crate) paused: Rc<Cell<bool>>,
     /// 当前总时长（秒；点进度条跳转换算用；None=未知 → 禁跳转）。
     pub(crate) duration_secs: Rc<Cell<Option<i64>>>,
+    /// ㊳轮（Q-P17d）：**添加书签**按钮（未播放 / 位置未知 → 禁用，禁造无效动作）。
+    pub(crate) add_bookmark_button: Button,
+    /// ㊳轮（Q-P17d）：当前播放位置（秒；添加书签的位置来源；None=未知 → 禁添加）。
+    pub(crate) position_secs: Rc<RefCell<Option<i64>>>,
+    /// ㊳轮（Q-P17d）：当前播放条目 id（添加书签的条目；None=未播放 → 禁添加）。
+    pub(crate) current_media_id: Rc<RefCell<Option<String>>>,
     /// 导航触发共享槽（⑪轮；壳层回填；槽空 → Esc 不动作，禁假 pop）。
     pub(crate) navigate_slot: super::types::NavigateSlot,
     /// 事件通道（app 侧回包）。
@@ -204,6 +210,11 @@ impl PlayerPage {
         availability_label.add_css_class("hermitix-caption");
         availability_label.set_visible(false);
         control_row.append(&availability_label);
+        // ㊳轮（Q-P17d）：**添加书签**按钮（未播放 / 位置未知 → 禁用，禁造无效动作）。
+        let add_bookmark_button = Button::with_label("添加书签");
+        add_bookmark_button.add_css_class("hermitix-btn-ghost");
+        add_bookmark_button.set_sensitive(false);
+        control_row.append(&add_bookmark_button);
         page.append(&control_row);
 
         let (events_sender, events_receiver) = async_channel::unbounded();
@@ -234,6 +245,9 @@ impl PlayerPage {
             playing: Rc::new(Cell::new(false)),
             paused: Rc::new(Cell::new(false)),
             duration_secs: Rc::new(Cell::new(None)),
+            add_bookmark_button,
+            position_secs: Rc::new(RefCell::new(None)),
+            current_media_id: Rc::new(RefCell::new(None)),
             navigate_slot: context.navigate_slot.clone(),
             events_sender,
             on_request: context.on_request.clone(),
@@ -449,6 +463,25 @@ impl PlayerPage {
         self.seek_forward_button.connect_clicked(move |_| {
             for_forward.request(MediaRequest::SeekRelative { delta_secs: 10 });
         });
+        // ㊳轮（Q-P17d）：**添加书签**（位置 = UI 侧当前播放位置；缺媒体/位置 → 显式提示，禁静默）。
+        let for_bookmark = self.clone();
+        self.add_bookmark_button.connect_clicked(move |_| {
+            let media_id = for_bookmark.current_media_id.borrow().clone();
+            let position = *for_bookmark.position_secs.borrow();
+            match (media_id, position) {
+                (Some(media_id), Some(position_secs)) => {
+                    for_bookmark.request(MediaRequest::AddBookmark {
+                        media_id,
+                        position_secs,
+                    });
+                }
+                _ => {
+                    for_bookmark
+                        .hint
+                        .set_text("未在播放（无当前位置）· 无法添加书签");
+                }
+            }
+        });
         let _ = context;
     }
 
@@ -476,6 +509,12 @@ impl PlayerPage {
                 self.playing.set(playing);
                 // ㉛轮（Q-P45）：记缓冲态 → 顶部栏缓冲时**强制常显**。
                 self.buffering.set(buffering);
+                // ㊳轮（Q-P17d）：缓存当前播放条目 + 位置（添加书签的位置来源）。
+                *self.current_media_id.borrow_mut() = media_id.clone();
+                *self.position_secs.borrow_mut() = position_secs;
+                // 未播放 / 位置未知 → 添加书签**禁用**（禁造无效动作）。
+                self.add_bookmark_button
+                    .set_sensitive(playing && media_id.is_some() && position_secs.is_some());
                 if !playing {
                     self.paused.set(false);
                 }

@@ -4052,6 +4052,39 @@ NaN
   ② **纯本地能力链路不入 outbox**（服务端无桶 → 入队会被拒；禁伪同步意图）；③ **删除类请求带上下文 id**
   （禁猜当前条目）；④ **拆分优先按主题 + 保留兼容出口**（re-export）；⑤ **doc 注释块末尾不留空行**（clippy）；
   ⑥ **两通道不一致先查口径**（并发/输出截断/统计脚本）。
+
+## ㊴轮 · Q-P17d 销项（播放器内「添加书签」→ 位置型书签全链路闭环）（2026-07-10 09:30）
+
+- **Q-P17d（位置型书签）销项**：详情页「书签」Tab（读 + 删）+ **播放器内「添加书签」**（原型 1361 行）→ **全链路闭环**。
+  - **ui**：请求 `AddBookmark{media_id, position_secs}`；播放器页新增「添加书签」按钮（控制行）+
+    `position_secs` / `current_media_id` 缓存（**`RefCell`**）；`PlaybackState` 分支缓存二者并更新按钮可用性
+    （`playing && media_id.is_some() && position_secs.is_some()`）；点击 → 有媒体+位置则发请求，否则**显式提示**
+    「未在播放（无当前位置）· 无法添加书签」。
+  - **app**（`media/bookmarks.rs`）：`add_bookmark`（写本地表 → 回 `load_bookmarks` → 详情页列表刷新）。
+- **三个裁决**：**位置由 UI 侧给出**（`PlaybackState` 已带 `position_secs` → **少一次 mpv property IPC**，
+  且位置与用户所见**同一份事实**）· **按钮可用性由数据驱动**（禁造无效动作；点击兜显式提示，禁静默无反应）·
+  **纯本地写 + 回列表**（原型未要求命名弹窗 → `title=NULL`，展示层兜「用户书签」，禁在存储层塞占位串）。
+- **实施期修正四条**：
+  ① **`Cell<Option<String>>` 不可 `get()`**：`Cell::get` 要求 `T: Copy`，而 `Option<String>` 不满足 → 误用 `.borrow()`
+     （`Cell` 无此方法）→ 误用 `.get()`（trait bound 不满足）→ **最终改用 `RefCell`**（可克隆任意类型）。
+     **教训**：**`Option<String>` 类字段用 `RefCell`**；`Option<i64>` 虽 Copy 也统一 `RefCell`（读写语义一致）；
+  ② **clippy `clone_on_copy`**：`Option<i64>` 是 Copy → `.clone()` 多余 → 改 `*borrow()`。
+     **教训**：`RefCell` 取值后按类型决定 `*borrow()` 还是 `borrow().clone()`；
+  ③ **edit old_string 多处匹配**（`let _ = context;` 3 处）→ 换更精确锚点（seek_forward 段）。
+     **教训**：old_string **必须含唯一上下文**；
+  ④ **run_code 笔误（本轮 1 次 `old_string>`）** → 逐字抄写后成功。
+- **终态快照**：Rust workspace **1176 passed / 0 failed / 40 suites**（独立通道 `--no-fail-fast` 串行）✅ / fmt ✅ /
+  clippy ✅ / conflicts **11/11 PASS** ✅ / check_docs **PASS 392 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  rs>800 **仅 3 件既有**（无新增）✅。
+- **待办有主**：**Q-P17d（位置型书签 · 已销项）** 详情页 Tab（读+删）+ 播放器内添加 → 全链路（**真机待验**）/
+  **Q-P17d-2（待裁决）** 收藏/标记存储位置 + 跨端同步语义/**Q-P17c** 章节列表/**Q-P17a** 剧集列表/
+  **Q-P17b** 版本列表/**Q-P31/Q-P30/Q-P42/Q-P21-JKL/Q-P46/Q-P50（待裁决，评分队列见阶段总结 §⑤）**/
+  **Q-P49** mpv 画质运行时命令名/**Q-P48** mpv「一键安装」入口/**Q-P51/Q-P24（已销项）**/Q-P1 真机 /
+  Q-P25 域内页入口 IA / Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **位置由 UI 侧给出**（少一次 IPC + 同源事实）；② **按钮可用性由数据驱动** + 点击兜显式提示；
+  ③ **`Option<String>` 类字段用 `RefCell`**（`Cell::get` 需 Copy）；④ **`Option<i64>` 取值用 `*borrow()`**（clippy）；
+  ⑤ **edit old_string 必须含唯一上下文**。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；

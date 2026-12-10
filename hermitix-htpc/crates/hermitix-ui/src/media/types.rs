@@ -121,6 +121,11 @@ pub enum MediaRequest {
     LoadBookmarks { media_id: String },
     /// ㊲轮（Q-P17d）：删除位置型书签（按书签 id；**带条目 id** → 删后回该条目列表）。
     DeleteBookmark { media_id: String, id: i64 },
+    /// ㊳轮（Q-P17d）：**播放器内添加书签**（位置 = UI 侧当前播放位置；**纯本地**写）。
+    AddBookmark {
+        media_id: String,
+        position_secs: i64,
+    },
     /// ⑮轮：加载转码任务列表（`media.transcode` 页）。
     LoadTranscodeTasks,
     /// ⑮轮：加载转码档位（**只读**列表；口径=客户端只读，服务端下发）。
@@ -433,6 +438,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::Refresh => "刷新".to_string(),
         MediaRequest::LoadBookmarks { .. } => "加载书签".to_string(),
         MediaRequest::DeleteBookmark { .. } => "删除书签".to_string(),
+        MediaRequest::AddBookmark { .. } => "添加书签".to_string(),
         MediaRequest::CreateCategory { .. } => "新建分类".to_string(),
         MediaRequest::RenameCategory { .. } => "重命名分类".to_string(),
         MediaRequest::DeleteCategory { .. } => "删除分类".to_string(),
