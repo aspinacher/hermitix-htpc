@@ -601,6 +601,9 @@ impl PlayerPage {
             MediaEvent::BookmarksLoaded { .. } => {
                 // ㊲轮（Q-P17d）：书签列表由详情页承载（播放器页不渲染）。
             }
+            MediaEvent::VersionsLoaded { .. } => {
+                // ㊷轮（Q-P17b）：版本列表由详情页承载（播放器页不渲染）。
+            }
             MediaEvent::Failed { request, message } => {
                 self.hint.set_text(&format!("{request}失败：{message}"));
                 // ⑯轮（Q-P43）：错误态 → 顶部栏**强制常显**（卷F4:36）。

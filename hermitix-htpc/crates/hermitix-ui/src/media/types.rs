@@ -126,6 +126,8 @@ pub enum MediaRequest {
         media_id: String,
         position_secs: i64,
     },
+    /// ㊷轮（Q-P17b）：加载某媒体的**版本列表**（服务端 `GET /api/media/{id}/versions`）。
+    LoadVersions { media_id: String },
     /// ⑮轮：加载转码任务列表（`media.transcode` 页）。
     LoadTranscodeTasks,
     /// ⑮轮：加载转码档位（**只读**列表；口径=客户端只读，服务端下发）。
@@ -226,6 +228,13 @@ pub enum MediaEvent {
     BookmarksLoaded {
         media_id: String,
         bookmarks: Vec<BookmarkData>,
+    },
+    /// ㊷轮（Q-P17b）：**版本列表**（UI 自持结构；app 层从域 DTO 转换）。
+    ///
+    /// 纯服务端数据（同 tmdb_id 的多文件版本；无 tmdb_id → 空列表）。
+    VersionsLoaded {
+        media_id: String,
+        versions: Vec<MediaVersionData>,
     },
     /// ⑮轮：转码任务列表（UI 自持结构；app 层从域 DTO 转换）。
     TranscodeTasks { tasks: Vec<TranscodeTaskData> },
@@ -344,6 +353,31 @@ pub struct BookmarkData {
     pub title: Option<String>,
 }
 
+/// 版本行（㊷轮 · UI 自持结构；app 层从域 DTO 转换）。
+///
+/// 字段全部 `Option`（**未知即 None**，禁空串冒充）；`is_current` 对应原型「当前」tag。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MediaVersionData {
+    /// 版本对应的条目 id（点击切换 = 播放该条目）。
+    pub item_id: String,
+    /// 版本标题（None=未命名）。
+    pub title: Option<String>,
+    /// 文件体积（字节）。
+    pub file_size: Option<i64>,
+    /// 分辨率宽。
+    pub width: Option<i64>,
+    /// 分辨率高。
+    pub height: Option<i64>,
+    /// 视频编码。
+    pub codec_video: Option<String>,
+    /// 音频编码。
+    pub codec_audio: Option<String>,
+    /// 时长（秒）。
+    pub duration: Option<i64>,
+    /// 是否为当前条目。
+    pub is_current: bool,
+}
+
 /// 媒体详情数据（⑭轮 · UI 自持结构；app 层从域 DTO 转换）。
 ///
 /// 字段全部 `Option`（**未知即 None**，禁空串冒充）；渲染判据落 core 纯函数。
@@ -439,6 +473,7 @@ pub fn request_label(request: &MediaRequest) -> String {
         MediaRequest::LoadBookmarks { .. } => "加载书签".to_string(),
         MediaRequest::DeleteBookmark { .. } => "删除书签".to_string(),
         MediaRequest::AddBookmark { .. } => "添加书签".to_string(),
+        MediaRequest::LoadVersions { .. } => "加载版本".to_string(),
         MediaRequest::CreateCategory { .. } => "新建分类".to_string(),
         MediaRequest::RenameCategory { .. } => "重命名分类".to_string(),
         MediaRequest::DeleteCategory { .. } => "删除分类".to_string(),

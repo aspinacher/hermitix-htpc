@@ -41,8 +41,8 @@ use hermitix_media::manage::{
 };
 use hermitix_ui::media::{
     request_label, AssignReport, BookmarkData, CategoryRow, DownloadRowData, HistoryRowData,
-    MediaCardItem, MediaDetailData, MediaEvent, MediaPageContext, MediaRequest, StatRow,
-    TranscodeProfileData, TranscodeTaskData,
+    MediaCardItem, MediaDetailData, MediaEvent, MediaPageContext, MediaRequest, MediaVersionData,
+    StatRow, TranscodeProfileData, TranscodeTaskData,
 };
 
 /// 跨线程共享态（tokio 任务写入/读取；std Mutex 临界区极短且无 await 持锁）。
@@ -317,6 +317,10 @@ async fn handle_request(
         MediaRequest::LoadBookmarks { media_id } => {
             bookmarks::load_bookmarks(shared, &label, &media_id).await
         }
+        // ㊷轮（Q-P17b）：版本列表（服务端；复用已构造 client）。
+        MediaRequest::LoadVersions { media_id } => {
+            versions::load_versions(&client, &label, &media_id).await
+        }
         MediaRequest::DeleteBookmark { media_id, id } => {
             // 删除后回该条目的列表刷新（条目 id 由 UI 传，禁在 app 侧猜「当前条目」）。
             bookmarks::delete_bookmark(shared, &label, &media_id, id).await
@@ -411,6 +415,7 @@ mod downloads;
 mod playback;
 mod replay;
 mod screenshot;
+mod versions;
 use playback::{next_speed, play_media_item, set_audio_track, skip_intro, stop_playback};
 
 /// Refresh：分类树 + 全量条目 + 播放统计 → 缓存 → 内存基线

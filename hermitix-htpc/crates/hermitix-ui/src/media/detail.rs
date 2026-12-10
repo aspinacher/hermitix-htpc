@@ -20,7 +20,9 @@ use async_channel::Sender;
 use gtk4::prelude::*;
 use gtk4::{Align, Button, Label, Orientation};
 
-use super::types::{BookmarkData, MediaDetailData, MediaEvent, MediaPageContext, MediaRequest};
+use super::types::{
+    BookmarkData, MediaDetailData, MediaEvent, MediaPageContext, MediaRequest, MediaVersionData,
+};
 
 /// 媒体详情页（`media.detail`）。
 #[derive(Clone)]
@@ -43,6 +45,8 @@ pub struct DetailPage {
     pub(crate) play_button: Button,
     /// ㊲轮（Q-P17d）：书签列表容器（位置型书签行）。
     pub(crate) bookmarks_box: gtk4::Box,
+    /// ㊷轮（Q-P17b）：版本列表容器（同影片多文件版本行）。
+    pub(crate) versions_box: gtk4::Box,
     /// 当前条目 id（播放钮用）。
     pub(crate) media_id: Rc<RefCell<Option<String>>>,
     /// 事件通道（app 侧回包）。
@@ -110,16 +114,20 @@ impl DetailPage {
         page.append(&columns);
 
         // —— ㊲轮（Q-P17d）：Tab 条 + 书签区 ——
-        // 只渲染**有能力**的那项（书签 = 本地表已就绪）；剧集/版本/章节**置灰 + tooltip**
-        // 「待服务端端点」（⑲轮范式：禁造可点假按钮）。
+        // 只渲染**有能力**的那项（书签 = 本地表已就绪；㊷轮：版本 = 服务端端点已就绪）；
+        // 剧集/章节**置灰 + tooltip**「待服务端端点」（⑲轮范式：禁造可点假按钮）。
         let tabs_row = gtk4::Box::new(Orientation::Horizontal, 8);
         let bookmark_tab = Button::with_label("书签");
         bookmark_tab.add_css_class("hermitix-chip");
         bookmark_tab.set_sensitive(true);
         tabs_row.append(&bookmark_tab);
+        // ㊷轮（Q-P17b）：版本 Tab **可点**（服务端 `GET /api/media/{id}/versions` 已就绪）。
+        let version_tab = Button::with_label("版本");
+        version_tab.add_css_class("hermitix-chip");
+        version_tab.set_sensitive(true);
+        tabs_row.append(&version_tab);
         for (label, tip) in [
             ("剧集", "待服务端端点（剧集列表契约与数据源未落）"),
-            ("版本", "待服务端端点（版本列契约基线未定）"),
             ("章节", "待服务端端点（服务端章节数据源未落）"),
         ] {
             let tab = Button::with_label(label);
@@ -134,6 +142,11 @@ impl DetailPage {
         bookmarks_box.add_css_class("hermitix-card");
         page.append(&bookmarks_box);
 
+        // ㊷轮（Q-P17b）：版本列表容器（标题 + 体积/分辨率/编码 + 「当前」tag）。
+        let versions_box = gtk4::Box::new(Orientation::Vertical, 6);
+        versions_box.add_css_class("hermitix-card");
+        page.append(&versions_box);
+
         // ⑭轮：事件走 **context 共享通道**（同域多页广播）——详情页需收到
         // **别的页**（媒体库页）发起的 LoadDetail 的回包。
         let events_sender = context.events_sender.clone();
@@ -147,11 +160,23 @@ impl DetailPage {
             overview_label,
             play_button,
             bookmarks_box,
+            versions_box,
             media_id: Rc::new(RefCell::new(None)),
             events_sender,
             on_request: context.on_request.clone(),
         };
         detail.wire_play(context);
+        // ㊷轮（Q-P17b）：版本 Tab 点击 = **重新加载**版本列表（详情就绪时已自动加载过一次）。
+        let for_version = detail.clone();
+        version_tab.connect_clicked(move |_| {
+            let Some(media_id) = for_version.media_id.borrow().clone() else {
+                for_version
+                    .hint
+                    .set_text("未加载条目详情（无法加载版本列表）");
+                return;
+            };
+            for_version.request(MediaRequest::LoadVersions { media_id });
+        });
         // ⑭轮：订阅**共享事件通道**（同域多页广播；详情页收到媒体库页发起的
         // LoadDetail 回包 → 渲染）。
         detail.spawn_event_loop(context.events_receiver.clone());
@@ -206,6 +231,13 @@ impl DetailPage {
                     self.render_bookmarks(&media_id, &bookmarks);
                 }
             }
+            // ㊷轮（Q-P17b）：版本列表（**仅渲染当前详情条目**的；其他条目的事件忽略）。
+            MediaEvent::VersionsLoaded { media_id, versions } => {
+                let current = self.media_id.borrow().clone();
+                if current.as_deref() == Some(media_id.as_str()) {
+                    self.render_versions(&versions);
+                }
+            }
             MediaEvent::Failed { request, message } => {
                 self.hint.set_text(&format!("{request}失败：{message}"));
             }
@@ -255,12 +287,52 @@ impl DetailPage {
         self.request(MediaRequest::LoadBookmarks {
             media_id: data.media_id.clone(),
         });
+        // ㊷轮（Q-P17b）：详情就绪 → 取该条目的**版本列表**（服务端；无 tmdb_id → 空列表）。
+        self.request(MediaRequest::LoadVersions {
+            media_id: data.media_id.clone(),
+        });
     }
 
     /// ㊲轮（Q-P17d）：渲染位置型书签列表（时间 + 标题 + 删除）。
     ///
     /// 空列表 → **不渲染**空卡（禁「暂无书签」占位块）；删除按钮带**条目 id + 书签 id**
     /// （禁在 app 侧猜「当前条目」）。
+    /// ㊷轮（Q-P17b）：渲染**版本列表**（标题 + 副行「体积 · 分辨率 · 编码」+「当前」tag）。
+    ///
+    /// 空列表 → **不渲染**空卡（禁「暂无版本」占位块）；文案判据落 core（唯一真相）。
+    fn render_versions(&self, versions: &[MediaVersionData]) {
+        while let Some(child) = self.versions_box.first_child() {
+            self.versions_box.remove(&child);
+        }
+        if versions.is_empty() {
+            return;
+        }
+        for version in versions {
+            let row = gtk4::Box::new(Orientation::Horizontal, 8);
+            let text = Label::new(Some(&format!(
+                "{} · {}",
+                version.title.as_deref().unwrap_or("未命名版本"),
+                hermitix_core::bookmark::media_version_subtitle(
+                    version.file_size,
+                    version.width,
+                    version.height,
+                    version.codec_video.as_deref(),
+                    version.codec_audio.as_deref(),
+                )
+            )));
+            text.set_halign(Align::Start);
+            text.set_hexpand(true);
+            text.add_css_class("hermitix-body");
+            row.append(&text);
+            if version.is_current {
+                let current = Label::new(Some("当前"));
+                current.add_css_class("hermitix-chip");
+                row.append(&current);
+            }
+            self.versions_box.append(&row);
+        }
+    }
+
     fn render_bookmarks(&self, media_id: &str, bookmarks: &[BookmarkData]) {
         while let Some(child) = self.bookmarks_box.first_child() {
             self.bookmarks_box.remove(&child);
