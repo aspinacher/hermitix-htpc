@@ -4523,6 +4523,48 @@ NaN
   suffix 按钮放**独立 ActionRow**；③ **加参数先看签名，再按调用顺序插入**；④ **不可得字段显式标注「未采集（依赖 …）」**；
   ⑤ **脱敏判据落 core**（姓名无来源 → 禁启发式）；⑥ **新依赖先过规则 3**；**R5 余量为 0 时加减同行**；
   ⑦ **PS 读文件用 `Get-Content -Encoding UTF8`**（`Get-Item` 无该参数）。
+
+## ㊿+1轮 · Q-P50b 更新机制（编译期 CHANNEL/FEED + EV 词表映射）（2026-07-10 15:20）
+
+- **登记订正**：Q-P50b 原登记「需更新源 → 规格缺失 → 待裁决」→ **本轮核出更新机制已由方案定**
+  （原型 P22：**core::updater 渠道常量，CHANNEL/FEED 编译期注入，ADR-008，非服务端端点**；EV 校验
+  **B-14 终签降级态（无证书走自签通道）**）→ **可自主落机制层**。
+- **布局文档落实**：app **无** `build.rs`、core **无** `updater.rs` → 与《代码目录与文件布局》33/80 行不符
+  → **本轮新建两处**。
+- **事实核验**：项目内**无** `option_env!` 用法；`meta.db update_state` 表**未落地** → **更新历史不可得**；
+  更新包**拉取/安装链未落地** → 本轮**不发起网络请求**。
+- **实现（跨三层）**：
+  - **core**（新 `updater.rs`）：`Channel`（四档 + `custom` 兜底 + `parse` + `current`）+ `feed_url()`（`option_env!`）+
+    `EvVerdict` + `ev_verdict(certificate_id, wordlist)`（命中→允许；未命中/空证书/空词表→**降级自签**）+
+    `update_check_available_text(feed)`（无 FEED → **明确不可用**）+ **3 单测**；
+  - **app**（新 `build.rs`）：**仅渠道常量注入**（CHANNEL：环境变量优先，否则按 feature 组合 `headless`>`full`>
+    `standard`>`minimal`，兜底 `custom`；FEED：构建机 `HERMITIX_FEED_URL`，**未设置则不注入**；仅 std，**无第三方依赖**）；
+  - **ui**：`AboutContext` 加 `update_feed: Option<String>`；「关于」区加**更新源**行（状态文案走 core 判据）；
+    app `about_context()` 注入 `feed_url()`。
+- **三个裁决**：**渠道与 FEED 均为编译期常量**（未注入 FEED → **显式不可用**，禁编造 URL）· **EV 词表映射按 B-14 终签降级态**
+  （未命中≠失败）· **本轮不发起网络请求、不安装更新包**（只落机制层 + 状态呈现；**禁半成品按钮**）。
+- **注入双通道核验（规则 28）**：二进制字符串 `CHANNEL_STRING_PRESENT=True`（default=standard 注入生效）；
+  `FEED_STRING_PRESENT=False`（构建机未设 FEED → **按口径不注入** → `feed_url()`=None → 「检查更新不可用」）→ **符合设计**。
+- **实施期修正三条**：
+  ① **PS 统计口径再错**：`Get-Content` 返回**数组** → `.Length` = **行数**（我当成字节 → 误判「文件被截断」）→
+     **教训**：**字节用 `(Get-Item p).Length`**（无 `-Encoding` 参数）；**行数用 `(Get-Content p -Encoding UTF8).Count`**；
+  ② **run_code 笔误（本轮 1 次 `old_string>` + 1 次空操作 old==new）** → 逐字抄写后成功（沿用短锚点纪律）；
+  ③ **口径差异再现（规则28）** / **链式跑多条 cargo 会互相干扰**（沿用）→ 门禁逐条串行。
+- **终态快照**：Rust workspace **1191 passed / 0 failed / 40 suites**（独立通道 `--no-fail-fast` 串行）✅ / fmt ✅ /
+  clippy ✅ / conflicts **11/11 PASS**（含 **R5 PASS** 与 **R8 PASS**）✅ / check_docs **PASS 428 篇 0 违规** ✅ /
+  check_t3_coverage PASS ✅ / rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P50b-1（本轮落·零网络·零逃逸口·真机待验）**/**Q-P50b-2（登记待补）** 检查更新按钮（需 FEED
+  请求/响应形态 + 灰度/更新历史落库 `meta.db update_state`）· 更新包下载与安装（EV 校验执行侧）· 更新历史区/
+  **Q-P31b-2** 是否允许并存重下（倾向 A）/**Q-P30b/A2** 是否提供「打开所在目录」按钮/**Q-P30c/B** 是否代开文件/
+  **Q-P50c-2** 是否代开日志文件/**Q-P17a-2**（需 TMDB 权威来源）/**Q-P17c**（需 mpv property 名）/**Q-P17b-meta**
+  `media_item` 六列恒 NULL/**Q-P17d-2** 收藏/标记存储与同步/**Q-P50d-2** ZIP 打包 + 代开/**Q-P21-JKL/Q-P46/Q-P49/
+  Q-P48**（待裁决，评分队列见阶段总结 §⑤）/**Q-P50d/Q-P50c-1/Q-P31b-1/Q-P42/Q-P30a/Q-P31a/Q-P17a-1（已落·真机待验）**/
+  **Q-P17b/Q-P17d/Q-P51/Q-P24/Q-P50a（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA / Q-P22 详情页入口 IA /
+  Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **字节 vs 行数 vs 字符数**：`(Get-Item p).Length`=字节；`(Get-Content p -Encoding UTF8).Count`=行数；
+  数组 `.Length`=元素数；② **编译期可选常量用 `option_env!`**（未注入 → None → 显式不可用，禁编造默认值）；
+  ③ **build.rs 只做「渠道常量注入」**（布局文档 33 行；无第三方依赖）；④ **EV 未命中 = 降级自签**（终签降级态），
+  **禁当失败**；⑤ **能力未落地时只呈现状态行**，**禁半成品可点按钮**。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；

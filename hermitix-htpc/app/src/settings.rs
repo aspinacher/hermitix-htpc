@@ -101,6 +101,8 @@ pub fn storage_context(
 pub fn about_context() -> hermitix_ui::about::AboutContext {
     hermitix_ui::about::AboutContext {
         version: env!("CARGO_PKG_VERSION").to_string(),
+        // ㊿+1轮（Q-P50b）：更新源（编译期 FEED；未注入 → None → 明确不可用）。
+        update_feed: hermitix_core::updater::feed_url().map(str::to_string),
         channel: hermitix_core::channel::channel_label(
             cfg!(feature = "media"),
             cfg!(feature = "vision"),

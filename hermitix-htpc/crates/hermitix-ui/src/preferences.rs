@@ -135,6 +135,11 @@ impl SettingsPage {
                 format!("渠道 {}", about.channel),
                 "编译期功能集合（minimal / standard / full）".to_string(),
             ),
+            // ㊿+1轮（Q-P50b）：**更新源**行（编译期 FEED；未注入 → 明确不可用，禁编造 URL）。
+            (
+                "更新源".to_string(),
+                hermitix_core::updater::update_check_available_text(about.update_feed.as_deref()),
+            ),
         ] {
             let row = libadwaita::ActionRow::builder()
                 .title(title)

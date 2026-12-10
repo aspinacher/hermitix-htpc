@@ -13,6 +13,8 @@ pub struct AboutContext {
     pub version: String,
     /// 客户端渠道（`minimal` / `standard` / `full` / `custom`）。
     pub channel: String,
+    /// ㊿+1轮（Q-P50b）：**更新源**（编译期 FEED；`None` = 未配置 → 检查更新不可用）。
+    pub update_feed: Option<String>,
 }
 
 #[cfg(test)]
@@ -23,8 +25,13 @@ mod tests {
         let context = super::AboutContext {
             version: "0.1.0".to_string(),
             channel: "standard".to_string(),
+            update_feed: None,
         };
         assert_eq!(context.version, "0.1.0");
         assert_eq!(context.channel, "standard");
+        assert_eq!(
+            context.update_feed, None,
+            "更新源缺失时须为 None（禁编造 URL）"
+        );
     }
 }
