@@ -4085,6 +4085,49 @@ NaN
 - **沉淀**：① **位置由 UI 侧给出**（少一次 IPC + 同源事实）；② **按钮可用性由数据驱动** + 点击兜显式提示；
   ③ **`Option<String>` 类字段用 `RefCell`**（`Cell::get` 需 Copy）；④ **`Option<i64>` 取值用 `*borrow()`**（clippy）；
   ⑤ **edit old_string 必须含唯一上下文**。
+
+## ㊵轮 · Q-P50 拆分裁定 + 渠道显示落地 + 版本口径修正（2026-07-10 09:30）
+
+- **Q-P50 拆分裁定（六项逐项定性，同 Q-P17 治理手法）**：版本 = **口径不一致**（UI 侧 `env!("CARGO_PKG_VERSION")`
+  是 **hermitix-ui** 版本 ≠ app）→ **本轮修正**；**渠道** = app 唯一 feature hub 但运行期无渠道名 → **本轮落地**；
+  检查更新/更新历史 = 需**更新源**（规格缺失）→ 待裁决；日志导出 = **内存 FIFO** 日志 + app 无文件设施 +
+  打开文件需**桌面集成**（同 Q-P30）→ 待裁决；诊断报告 = **字段清单缺失** → 待裁决；意见反馈 = **㊱轮已落**。
+- **渠道显示落地**：
+  - **core**（新 `channel.rs`）：`channel_label(media, vision, music, book, office, learn, lobby) -> &'static str`
+    （`full` 七域全开 → `standard` media+vision+lobby → `minimal` **仅** media → `custom` 其余组合，**诚实不猜**）+ 1 单测。
+  - **ui**（新 `about.rs`）：`AboutContext{ version, channel }`（app 注入；**UI 零自判**）+ 1 单测；
+    `preferences.rs` 关于区加「渠道」行，版本行改用**注入值**。
+  - **app**（`settings.rs::about_context`）：`env!("CARGO_PKG_VERSION")`（**app 包**版本）+ `cfg!(feature=...)` 传域开关 → core 判据。
+  - **参数链**：`run` → `app::launch` → `UiShell::build` → `SettingsPage::build` 各 +1 参数（与 feedback 同款范式）。
+- **三个裁决**：**渠道由 app 按 `cfg` 判定并注入**（判据落 core；**禁运行期反射**：反射会与 feature 门不一致；
+  UI crate 无 app feature → 不可自判）· **版本改由 app 注入**（修正 UI 侧口径不一致）· **其余四项待裁决**
+  （规格缺失即升级裁决，禁自造更新源/日志格式/诊断字段）。
+- **Q-P49 达止损边界（不落代码）**：`read_page` **工具已移除**；`web_search` → **HTTP 402 Insufficient Balance** →
+  **不猜命令名**（能力面已证存在：默认键 1/2 调对比度、3/4 调亮度、7/8 调饱和度；参数 -100~100 默认 0；
+  **仅当视频输出支持该调整时有效**）→ 登记保持待核实。
+- **实施期修正五条**：
+  ① **我自己写的渠道判据有缺陷（真实测试失败）**：首版 `minimal` 分支只判 `media` → `media+vision+music` 被误归
+     minimal（断言期望 custom → 红）。**修正**：minimal 必须**仅** media（其余域全关）。**教训**：
+     **判据的「负向边界」要显式写全**（禁只判正向条件）；
+  ② **口径差异再现（规则28）**：PowerShell `Get-Content.Count` = **250** vs xtask R5 = **301** → **以门禁为权威** →
+     减 1 行（删解释性注释）→ R5 PASS。**教训**：行数判据**以门禁自身口径为准**；
+  ③ **链式跑多条 cargo 命令会互相干扰**：一条链里 fmt + clippy + conflicts + test 交错 → clippy 曾瞬时 FAIL，
+     单跑即过。**教训**：**门禁逐条串行跑**（禁在一条链里交错多条 cargo 命令）；
+  ④ **参数顺序错（E0308）**：`about` 参数插在 `feedback` 之后，但 `run` 签名里 `about` 在 `feedback` **之前** →
+     类型/位置不匹配。**教训**：加参数后**核签名顺序**（禁凭印象插入）；
+  ⑤ **run_code 笔误（本轮 6 次 `old_string>` + 1 次 `<$text>` 标签 + 1 次误调 `tools.pwsh` 缺参）** → 逐字抄写后成功。
+     **教训**：写 edit 前先把 `old_string` 逐字抄一遍（**键名别写错**）。
+- **终态快照**：Rust workspace **1178 passed / 0 failed / 40 suites**（独立通道 `--no-fail-fast` 串行）✅ / fmt ✅ /
+  clippy ✅ / conflicts **11/11 PASS**（含 **R5 PASS**）✅ / check_docs **PASS 395 篇 0 违规** ✅ /
+  check_t3_coverage PASS ✅ / rs>800 **仅 3 件既有** ✅。
+- **待办有主**：**Q-P50a（已销项）** 渠道显示 + 版本口径修正/**Q-P50 其余四项**（更新源/日志格式+打开方式/诊断字段 → 规格缺失，
+  待裁决）/**Q-P49** mpv 画质运行时命令名（外部核验受阻：工具移除 + API 余额不足）/**Q-P48** mpv「一键安装」入口/
+  **Q-P31/Q-P30/Q-P42/Q-P21-JKL/Q-P46/Q-P17a~d-2（待裁决，评分队列见阶段总结 §⑤）**/
+  **Q-P17d/Q-P51/Q-P24（已销项）**/Q-P1 真机 / Q-P25 域内页入口 IA / Q-P22 详情页入口 IA /
+  Q-P19 画面内嵌需另立架构裁决；待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **判据的负向边界要显式写全**（禁只判正向条件）；② **运行期信息由 app 注入 UI**（UI crate 无 app feature →
+  不可自判；禁运行期反射）；③ **规格缺失即升级裁决**（更新源/日志格式/诊断字段）；④ **门禁逐条串行跑**（禁一条链里交错
+  多条 cargo 命令）；⑤ **行数以门禁口径为准**（工具口径不同）；⑥ **加参数后核签名顺序**。
   ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；

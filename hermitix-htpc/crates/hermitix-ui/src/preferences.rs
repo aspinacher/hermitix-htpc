@@ -46,6 +46,8 @@ impl SettingsPage {
         parental: &ParentalSettingsContext,
         // ㊱轮（Q-P51）：意见反馈区块（关于·诊断区；卷F4:80）。
         feedback: &FeedbackSettingsContext,
+        // ㊴轮（Q-P50a）：「关于」区上下文（app 版本 + 渠道；由 app 注入）。
+        about: &crate::about::AboutContext,
         storage: &StorageStatusContext,
     ) -> Self {
         let (page, _hint) = page_header("设置", "外观与服务端 · 即时生效并保存到当前 Profile", &[]);
@@ -118,10 +120,18 @@ impl SettingsPage {
             .title("关于")
             .build();
         for (title, subtitle) in [
-            ("Hermitix", "融合五域媒体中心 · 桌面客户端"),
             (
-                concat!("版本 ", env!("CARGO_PKG_VERSION")),
-                "GTK4 壳层 · 本地 SQLite 缓存 · 服务端MySQL/S3 事实源",
+                "Hermitix".to_string(),
+                "融合五域媒体中心 · 桌面客户端".to_string(),
+            ),
+            (
+                format!("版本 {}", about.version),
+                "GTK4 壳层 · 本地 SQLite 缓存 · 服务端MySQL/S3 事实源".to_string(),
+            ),
+            // ㊴轮（Q-P50a）：**渠道**行（app feature 组合判定；注入值原样呈现）。
+            (
+                format!("渠道 {}", about.channel),
+                "编译期功能集合（minimal / standard / full）".to_string(),
             ),
         ] {
             let row = libadwaita::ActionRow::builder()

@@ -91,6 +91,29 @@ pub fn storage_context(
     hermitix_ui::storage_status::StorageStatusContext { on_probe: None }
 }
 
+/// ㊴轮（Q-P50a）：「关于」区上下文（**app 版本 + 渠道**）。
+///
+/// 口径：
+/// - **版本**取 **app 包**版本（`CARGO_PKG_VERSION` of hermitix-app）——此前 UI 侧用
+///   `env!("CARGO_PKG_VERSION")` 显示的是 **hermitix-ui** 版本，**口径不一致** → 本轮修正；
+/// - **渠道**由 app 的 feature 组合判定（`cfg` 传入各域是否编译进来；**禁运行期反射**：
+///   反射会与 feature 门不一致）；判据落 core `channel_label`（唯一真相）。
+pub fn about_context() -> hermitix_ui::about::AboutContext {
+    hermitix_ui::about::AboutContext {
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        channel: hermitix_core::channel::channel_label(
+            cfg!(feature = "media"),
+            cfg!(feature = "vision"),
+            cfg!(feature = "music"),
+            cfg!(feature = "book"),
+            cfg!(feature = "office"),
+            cfg!(feature = "learn"),
+            cfg!(feature = "lobby"),
+        )
+        .to_string(),
+    }
+}
+
 /// 意见反馈区块上下文（Q-P51 / 卷F4:80「关于·诊断」区 → 04 §4.1 `POST /api/feedback`）。
 ///
 /// 受理语义（**不承诺送达**）：服务端**仅 tracing 不落库** → 回调 Ok 只表示**已受理发送请求**；

@@ -169,6 +169,8 @@ impl UiShell {
         on_save: Rc<dyn Fn(Appearance) -> Result<(), String>>,
         server: ServerSettingsContext,
         parental: ParentalSettingsContext,
+        // ㊴轮（Q-P50a）：「关于」区上下文（app 版本 + 渠道；由 app 注入）。
+        about: crate::about::AboutContext,
         // ㊱轮（Q-P51）：意见反馈区块上下文（app 注入执行器）。
         feedback: crate::feedback_settings::FeedbackSettingsContext,
         pages: PageContexts,
@@ -343,6 +345,8 @@ impl UiShell {
             &server_context,
             &parental,
             &feedback,
+            // ㊴轮（Q-P50a）：「关于」区上下文（版本 + 渠道）。
+            &about,
             &storage_context,
         );
 

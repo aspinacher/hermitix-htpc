@@ -14,6 +14,7 @@
 //! - 域消息通道：`glib::spawn_future_local` 消费 `async_channel::unbounded<UiMsg>`
 //!   （§9.3，依赖已在 INFRA_REGISTRY_OK 白名单，按批次激活）。
 
+pub mod about;
 pub mod app;
 pub mod error;
 pub mod feedback_settings;
@@ -75,6 +76,8 @@ pub fn run(
     on_save: impl Fn(theme::Appearance) -> Result<(), String> + 'static,
     server: server_settings::ServerSettingsContext,
     parental: parental::ParentalSettingsContext,
+    // ㊴轮（Q-P50a）：「关于」区上下文（app 版本 + 渠道；由 app 注入）。
+    about: about::AboutContext,
     // ㊱轮（Q-P51）：意见反馈区块（关于·诊断区；app 注入执行器，UI 零网络）。
     feedback: feedback_settings::FeedbackSettingsContext,
     login: login::LoginContext,
@@ -99,6 +102,7 @@ pub fn run(
         on_save,
         server,
         parental,
+        about,
         // ㊱轮（Q-P51）：意见反馈区块上下文（app 注入执行器）。
         feedback,
         login,
