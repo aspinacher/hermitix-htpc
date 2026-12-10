@@ -16,6 +16,7 @@
 
 pub mod app;
 pub mod error;
+pub mod feedback_settings;
 pub mod learn;
 pub mod log_panel;
 pub mod login;
@@ -74,6 +75,8 @@ pub fn run(
     on_save: impl Fn(theme::Appearance) -> Result<(), String> + 'static,
     server: server_settings::ServerSettingsContext,
     parental: parental::ParentalSettingsContext,
+    // ㊱轮（Q-P51）：意见反馈区块（关于·诊断区；app 注入执行器，UI 零网络）。
+    feedback: feedback_settings::FeedbackSettingsContext,
     login: login::LoginContext,
     media: Option<media::MediaPageContext>,
     reader: Option<reader::ReaderPageContext>,
@@ -96,6 +99,8 @@ pub fn run(
         on_save,
         server,
         parental,
+        // ㊱轮（Q-P51）：意见反馈区块上下文（app 注入执行器）。
+        feedback,
         login,
         media,
         reader,

@@ -160,6 +160,8 @@ pub struct UiShell {
 
 impl UiShell {
     /// 构建壳层并装配全部占位域页面；外观保存由 app 注入，UI 不持有配置文件。
+    /// 壳层装配（参数成束传入：域页上下文走 `PageContexts`）。
+    #[allow(clippy::too_many_arguments)]
     pub fn build(
         app: &gtk4::Application,
         theme: ThemeController,
@@ -167,6 +169,8 @@ impl UiShell {
         on_save: Rc<dyn Fn(Appearance) -> Result<(), String>>,
         server: ServerSettingsContext,
         parental: ParentalSettingsContext,
+        // ㊱轮（Q-P51）：意见反馈区块上下文（app 注入执行器）。
+        feedback: crate::feedback_settings::FeedbackSettingsContext,
         pages: PageContexts,
     ) -> UiShell {
         let PageContexts {
@@ -338,6 +342,7 @@ impl UiShell {
             },
             &server_context,
             &parental,
+            &feedback,
             &storage_context,
         );
 

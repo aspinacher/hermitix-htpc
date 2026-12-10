@@ -90,3 +90,78 @@ pub fn storage_context(
 ) -> hermitix_ui::storage_status::StorageStatusContext {
     hermitix_ui::storage_status::StorageStatusContext { on_probe: None }
 }
+
+/// 意见反馈区块上下文（Q-P51 / 卷F4:80「关于·诊断」区 → 04 §4.1 `POST /api/feedback`）。
+///
+/// 受理语义（**不承诺送达**）：服务端**仅 tracing 不落库** → 回调 Ok 只表示**已受理发送请求**；
+/// 本地前置失败（未配置服务端地址 / 未登录 / 渠道未启用）→ 回 Err → 状态行**明确回显**。
+/// 实际发送在 tokio worker 上完成（**不冻结 GTK 主线程**：net HTTP total timeout 最长 40s）。
+#[cfg(all(feature = "media", feature = "lobby"))]
+pub fn feedback_context(
+    store: &StoreRef,
+    login_bridge: &crate::session::LoginBridge,
+) -> hermitix_ui::feedback_settings::FeedbackSettingsContext {
+    hermitix_ui::feedback_settings::FeedbackSettingsContext {
+        on_submit: {
+            let store = store.clone();
+            let runtime = login_bridge.runtime_handle();
+            let session = login_bridge.session_handle();
+            std::rc::Rc::new(move |message: &str| {
+                let Some(base_url) = store.borrow().config().server_url.clone() else {
+                    return Err("未配置服务端地址（请先在设置页配置）".to_string());
+                };
+                // 登录态同步快照（tokio Mutex 的 try_lock 非阻塞；`AuthAdapter` 在槽内=已登录）。
+                // 注：`LoginBridge::user_id_handle` 是 `book+lobby` 双门，standard 渠道无 book → 不用它。
+                let logged_in = session
+                    .try_lock()
+                    .map(|guard| guard.is_some())
+                    .unwrap_or(false);
+                if !logged_in {
+                    return Err("未登录（请先登录后提交反馈）".to_string());
+                }
+                let message = message.to_string();
+                let session = session.clone();
+                runtime.spawn(async move {
+                    let tokens = {
+                        let guard = session.lock().await;
+                        guard.as_ref().map(|adapter| adapter.tokens())
+                    };
+                    let Some(tokens) = tokens else {
+                        eprintln!("[feedback] 提交失败：未登录（会话已失效）");
+                        return;
+                    };
+                    let client = match hermitix_media::client::MediaClient::connect_with_tokens(
+                        &base_url, tokens,
+                    )
+                    .await
+                    {
+                        Ok(client) => client,
+                        Err(error) => {
+                            eprintln!("[feedback] 客户端连接失败：{}", error.user_message());
+                            return;
+                        }
+                    };
+                    if let Err(error) =
+                        hermitix_media::feedback::post_feedback(&client, None, &message).await
+                    {
+                        eprintln!("[feedback] 提交失败：{}", error.user_message());
+                    }
+                });
+                Ok(())
+            })
+        },
+    }
+}
+
+/// 渠道未启用（minimal 无 lobby / 无 media）→ **诚实回退**：不假能力（显式提示未启用）。
+#[cfg(not(all(feature = "media", feature = "lobby")))]
+pub fn feedback_context(
+    _store: &StoreRef,
+    _login_bridge: &crate::session::LoginBridge,
+) -> hermitix_ui::feedback_settings::FeedbackSettingsContext {
+    hermitix_ui::feedback_settings::FeedbackSettingsContext {
+        on_submit: std::rc::Rc::new(|_message: &str| {
+            Err("当前渠道未启用反馈（需媒体 + 登录渠道）".to_string())
+        }),
+    }
+}

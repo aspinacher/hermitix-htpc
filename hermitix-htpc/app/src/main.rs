@@ -100,7 +100,7 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
 
     use hermitix_core::config::ConfigStore;
     use hermitix_core::profile::Profile;
-    use settings::{parental_context, server_context, storage_context};
+    use settings::{feedback_context, parental_context, server_context, storage_context};
 
     let profile = match Profile::resolve() {
         Ok(profile) => profile,
@@ -163,12 +163,9 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     // 2026-12-05 音乐域首批：曲库上下文（双渠道才构造；缺一回落 None）。
     let music_context = music_context(&login_bridge, &profile, store.clone());
     let inject_save_failure = std::env::var_os("HERMITIX_UI_SMOKE_FAIL_SAVE").is_some();
-    // 批次 Q9-b 家长控制区块（构造下沉 parental_context fn，R5 薄入口）。
-    let parental_context = parental_context(&store);
-    // 批次 B-1/B-2 服务端设置区（构造下沉 server_context fn，R5 薄入口）。
-    let server_context = server_context(server_url, &store);
-    // 2026-12-04 存储与媒体源区探测（构造下沉 storage_context fn，R5 薄入口）。
-    let storage_context = storage_context(&store, &login_bridge);
+    // 外观保存闭包独占一份 store 克隆（Rc 零成本）→ 参数位后续仍可用原 store。
+    let store_for_appearance = store.clone();
+    // 设置类上下文构造**下沉 settings fn**（R5 薄入口：壳层只在参数位直接构造，不留 let 绑定）。
     hermitix_ui::run(
         appearance,
         Some(startup_status),
@@ -176,20 +173,23 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
             if inject_save_failure {
                 return Err("冒烟注入：配置不可写".to_string());
             }
-            store
+            // 闭包捕获 store 的**克隆**（Rc 零成本）→ 参数位后续仍可用原 store。
+            store_for_appearance
                 .borrow_mut()
                 .save_appearance(appearance)
                 .map_err(|error| error.to_string())
         },
-        server_context,
-        parental_context,
+        server_context(server_url, &store),
+        parental_context(&store),
+        // ㊱轮（Q-P51）：意见反馈区块上下文（卷F4:80「关于·诊断」区）。
+        feedback_context(&store, &login_bridge),
         login_bridge.login_context(),
         media_context,
         reader_context,
         learn_context,
         vision_context,
         music_context,
-        storage_context,
+        storage_context(&store, &login_bridge),
         initial_domain,
         initial_route,
         // ⑩轮：域/路由落盘回调下沉到 app/src/routes.rs（main.rs 只调用——

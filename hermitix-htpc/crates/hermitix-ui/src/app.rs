@@ -39,6 +39,8 @@ pub fn launch(
     on_save: impl Fn(Appearance) -> Result<(), String> + 'static,
     server: ServerSettingsContext,
     parental: crate::parental::ParentalSettingsContext,
+    // ㊱轮（Q-P51）：意见反馈区块上下文（app 注入执行器）。
+    feedback: crate::feedback_settings::FeedbackSettingsContext,
     login: LoginContext,
     media: Option<MediaPageContext>,
     reader: Option<ReaderPageContext>,
@@ -75,6 +77,7 @@ pub fn launch(
             on_save.clone(),
             server.clone(),
             parental.clone(),
+            feedback.clone(),
             crate::shell::PageContexts {
                 login: login.clone(),
                 media: media.clone(),

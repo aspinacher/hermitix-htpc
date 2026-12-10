@@ -14,6 +14,7 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use libadwaita::prelude::*;
 
+use crate::feedback_settings::{FeedbackSettingsContext, FeedbackSettingsPage};
 use crate::pages::page_header;
 use crate::parental::{ParentalSettingsContext, ParentalSettingsPage};
 use crate::server_settings::{ServerSettingsContext, ServerSettingsPage};
@@ -36,11 +37,15 @@ pub struct SettingsPage {
 }
 
 impl SettingsPage {
+    /// 设置页装配（分区随设置项增长；参数成束传入壳层）。
+    #[allow(clippy::too_many_arguments)]
     pub fn build(
         themes: &ThemeController,
         on_changed: impl Fn(Appearance) + 'static,
         server: &ServerSettingsContext,
         parental: &ParentalSettingsContext,
+        // ㊱轮（Q-P51）：意见反馈区块（关于·诊断区；卷F4:80）。
+        feedback: &FeedbackSettingsContext,
         storage: &StorageStatusContext,
     ) -> Self {
         let (page, _hint) = page_header("设置", "外观与服务端 · 即时生效并保存到当前 Profile", &[]);
@@ -126,6 +131,11 @@ impl SettingsPage {
             about_group.add(&row);
         }
         page.append(&about_group);
+
+        // —— 意见反馈区（㊱轮 / Q-P51：卷F4:80「关于·诊断」区 → 04 §4.1 `POST /api/feedback`）——
+        // adw 分组不可嵌套 → 独立 PreferencesGroup，紧随关于区（同一「关于·诊断」分区）。
+        let feedback = FeedbackSettingsPage::build(feedback);
+        page.append(&feedback.page);
 
         Self {
             page,

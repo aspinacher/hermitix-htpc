@@ -3932,3 +3932,48 @@ NaN
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；
   ⑧ **文档引用要与文件同时落盘**。
+
+## ㊱轮 · Q-P51 意见反馈 UI 入口落地（关于·诊断区）（2026-12-09 23:30）
+
+- **Q-P51 销项（入口落地，全链路可编译可门禁）**：
+  - **ui**（新 `feedback_settings.rs`）：`FeedbackSettingsContext{ on_submit: FeedbackFn }`（同步）；
+    `FeedbackSettingsPage` = `adw::EntryRow`（标题「意见反馈」+ apply）+ `adw::ActionRow`（状态行）+ suffix「发送反馈」按钮；
+    空内容 → 禁用提交；提交中 → 禁用按钮（防重复提交）；+1 纯函数单测（正文裁剪）。
+    **照抄 `server_settings.rs` 既有 adw 范式**（EntryRow + ActionRow + suffix）→ 零 GTK API 猜测风险。
+  - **ui 接线**：`lib.rs::run` → `app.rs::launch` → `shell.rs::UiShell::build` → `preferences.rs::SettingsPage::build` 各 +1 参数；
+    反馈区块落在**设置页「关于」组之后**（adw 分组**不可嵌套** → 独立 `PreferencesGroup("意见反馈")`）。
+  - **app**（`settings.rs::feedback_context`）：前置检查（`store` 取地址 / `session.try_lock()` 判登录）→ **Err 明确回显**；
+    通过 → `runtime.spawn` 异步提交（**不冻结 GTK 主线程**）→ 立即 Ok（**受理语义**）；
+    渠道未启用（`not(all(media, lobby))`）→ 诚实回退「当前渠道未启用反馈」。
+  - **壳层瘦身（R5）**：4 个设置类上下文改为在 `hermitix_ui::run(...)` **参数位直接构造**（构造逻辑仍在 settings fn）→
+    `app/src/main.rs` 保持 **≤300 行**（R5 红线）。
+- **实施期修正八条**：
+  ① **R5 红线被顶破（303 行）** → 设置类上下文改**参数位直接构造** → PASS。**教训**：加壳层参数前先看 R5 余量；
+  ② **`move` 闭包移动 `store` → 参数位无法再用（E0382 Rc does not implement Copy）** → 闭包**独占一份 store 克隆**
+     （Rc 零成本）+ 参数位改回 `&store` 借用。**教训**：参数位构造上下文时，闭包捕获的所有权要单独算；
+  ③ **同一处 edit 重复插入（第四次复现）**：`let store_for_appearance = store.clone();` 加两遍 → 301 行 + unused 警告
+     → grep/read 确认后删重复。**教训**（已沉淀三轮仍未根除）：**每次 edit 报错后第一动作是 grep/read 核实**；
+  ④ **`run_code` 笔误（本轮 7 次 `old_string>` + 1 次 `<$text>` 标签）** → 每次都要重读文本，极耗时。**教训**：
+     **写 edit 前先把 old_string 逐字抄一遍**（禁凭印象敲键名）；
+  ⑤ **clippy `too_many_arguments`（8/7）** → `SettingsPage::build` 与 `UiShell::build` 各加 `#[allow]`（同 `app.rs::launch` 范式）；
+  ⑥ **`items after a test module`** → 纯函数必须放在 `#[cfg(test)] mod tests` **之前**；
+  ⑦ **两通道行数不一致（read 302 vs PowerShell 247）** → 按规则 28 以 **git diff（权威数据层）** 判真伪：
+     diff = 9 插入/10 删除（净 -1）→ **无误删**；R5 门禁自身判据为准（301 → PASS）；
+  ⑧ **上轮交接记录表格内路径被判 R-ref 悬空** → 表格内**同目录文件名**不带目录前缀。
+- **终态快照**：Rust workspace **1171 passed / 0 failed**（基线 1170 → +1）✅ / fmt ✅ / clippy ✅ /
+  conflicts **11/11 PASS**（含 **R5 PASS**）✅ / check_docs **PASS 383 篇 0 违规** ✅ / check_t3_coverage PASS ✅ /
+  rs>800 无新增超限 ✅。
+- **待办有主**：**Q-P51（已销项）** 意见反馈入口落地（**真机往返待验**：本机未部署服务端实例）/
+  **Q-P31/Q-P30/Q-P42/Q-P21-JKL/Q-P46/Q-P17a~d（待裁决，评分队列见阶段总结 §⑤）**/**Q-P50**「关于·诊断」其余六项/
+  **Q-P49** mpv 画质运行时命令名/**Q-P48** mpv「一键安装」入口/**Q-P24（已销项）**/Q-P1 真机 /
+  Q-P25 域内页入口 IA / Q-P22 详情页入口 IA / Q-P19 画面内嵌需另立架构裁决；
+  待用户决策三件不变（Q2/18081/smoke_hook）。
+- **沉淀**：① **受理语义**（服务端仅 tracing + 长超时 IO → 回调 Ok = 已受理，**禁**承诺送达；本地前置失败**明确回显**；
+  实际发送 `runtime.spawn` → **UI 不冻结**）；② **照抄同款既有范式**（零 API 猜测风险）；
+  ③ **加壳层参数前先看 R5 余量**（超了用参数位直接构造）；④ **`move` 闭包捕获的所有权要单独算**；
+  ⑤ **纯函数放测试模块之前**（clippy `items after a test module`）；⑥ **两通道不一致时用 git diff 判真伪**（规则 28）；
+  ⑦ **表格内同目录文件路径不带目录前缀**（check_docs R-ref 会当真路径查）。
+  ② **服务端存量能力优先于新建能力**（先查已有端点是否被客户端消费）；③ **禁提交无入口的半成品 UI**；
+  ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
+  上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；
+  ⑧ **文档引用要与文件同时落盘**。
