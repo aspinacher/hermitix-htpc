@@ -1,23 +1,19 @@
 //! hermitix 应用外壳。
 //!
 //! 纪律（02 §5 / R5）：app 不写业务逻辑——main.rs >300 行即重构信号，CI 行数门禁值守；
-//! app 是唯一 feature hub（渠道特性 minimal/standard/full/headless 在本包汇总触发）。
+//! app 是唯一 feature hub（渠道特性 minimal/standard/full/headless 在本包汇总触发）；
 //! GTK 全部收敛于 hermitix-ui（主文档裁决：core 不得出现 use gtk；app 不直接依赖 gtk 族）。
 
-// 阅读/语音批 RT-2：朗读后端（BOO-14 SAPI；本模块仅 Win32 出声三动作）。
-// cfg=feature"book"：book+lobby 由 RT-4 reader 桥消费；book 无 lobby 由 main
-// 末尾 _speech_backend 保活。无 book 渠道整模块不进依赖图。
+// 阅读/语音批 RT-2：朗读后端（BOO-14 SAPI）；cfg=feature"book"（book+lobby 由 RT-4 reader 桥消费）。
 #[cfg(feature = "book")]
 mod speech;
 // 批次 C-1：媒体桥（分类管理/检索/批量组装；双渠道门缺一回落占位页）。
 #[cfg(all(feature = "media", feature = "lobby"))]
 mod media;
-// 阅读/语音批 RT-4：阅读桥（presign→download→BookLocalStore→跟读/朗读 +
-// [book]/[tts] 段；双渠道门缺一回落 None，standard 无 book 恒 None）。
+// 阅读/语音批 RT-4：阅读桥（presign→download→BookLocalStore→跟读/朗读 + [book]/[tts] 段）。
 #[cfg(all(feature = "book", feature = "lobby"))]
 mod reader;
-// 批次 RT-11：学习桥（缓存优先读 + 令牌库共享 D-C-01；双渠道门缺一回落
-// None，无 learn 渠道恒 None，页内显式未启用反馈）。
+// 批次 RT-11：学习桥（缓存优先读 + 令牌库共享 D-C-01；双渠道门缺一回落 None）。
 #[cfg(all(feature = "learn", feature = "lobby"))]
 mod learn;
 // 图片域首批（2026-12-05）：时间线只读桥（缓存优先读 + 缩略图/原图走 B1
@@ -45,10 +41,11 @@ mod download;
 mod leak;
 mod log_export;
 mod routes;
+#[cfg(not(feature = "headless"))]
+mod single_instance; // ㊿+13轮：单实例保护（headless 不启用，CI 并发 smoke 互不阻塞）
 
 fn main() -> hermitix_ui::glib::ExitCode {
-    // 共享层常驻（非可选依赖）+ 域层按渠道特性编译进（feature hub 唯一接线端）
-    // ——渠道自证输出（M0 契约：五共享 + 域层清单，禁运行期反射）。
+    // 共享层常驻 + 域层按渠道编译（feature hub 唯一接线端）；渠道自证输出（M0 契约）。
     println!(
         "shared: {} {} {} {} {}",
         hermitix_core::CRATE_NAME,
@@ -112,6 +109,9 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
             return hermitix_ui::glib::ExitCode::FAILURE;
         }
     };
+    // ㊿+13轮：单实例保护（用户实测「双窗口」根因）——已有实例不新开窗口（headless 不启用）。
+    #[cfg(not(feature = "headless"))]
+    let _instance_lock = single_instance::guard(&profile);
     let store = match ConfigStore::load(&profile) {
         Ok(store) => store,
         Err(error) => {

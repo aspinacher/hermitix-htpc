@@ -10,6 +10,7 @@ use gtk4::{Button, Stack};
 /// 导航目标判定（纯函数，可单测）：
 /// - `InDomain(domain_id, route_id)`：命中域路由表 → 切该域的域内栈页；
 /// - `Domain(domain_id)`：域页 id → 切域级栈；
+/// - `System(system_id)`：系统页 id（登录/设置，`nav_system_entries`）→ 切该系统栈页；
 /// - `Unknown`：未知名（**禁回落猜路由**，不切页）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum NavTarget {
@@ -17,6 +18,8 @@ pub(super) enum NavTarget {
     InDomain(&'static str, &'static str),
     /// 域级页（域 id）。
     Domain(&'static str),
+    /// 系统页（登录/设置等；㊿+13轮：此前系统页 id 落到 Unknown → **登录页打不开**）。
+    System(&'static str),
     /// 未知名（不切页）。
     Unknown,
 }
@@ -44,6 +47,15 @@ pub(super) fn resolve_nav_target(
             return NavTarget::Domain(domain);
         }
     }
+
+    // 系统页 id（登录/设置）：系统页**不在域页集合**内 → 此前落 Unknown → **登录页打不开**
+    // （㊿+13轮）。系统页 id 同样取注册表 'static 元素（禁复制 id）。
+    for (system_id, _) in crate::pages::nav_system_entries() {
+        if *system_id == id {
+            return NavTarget::System(system_id);
+        }
+    }
+
     NavTarget::Unknown
 }
 
@@ -62,6 +74,28 @@ pub(super) fn select_view(stack: &Stack, buttons: &[(String, Button)], id: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ㊿+13轮：系统页 id（登录/设置）必须命中 `System`（正例）。
+    ///
+    /// 背景（用户实测「登录页打不开」）：系统页**不在域页集合** → 此前落 `Unknown` →
+    /// navigate 只记 Warn「导航目标未知名（login）：已忽略」→ **不切页**。
+    #[test]
+    fn system_page_ids_resolve_to_system_target() {
+        let routes = vec![("media", hermitix_core::router::MEDIA_ROUTES)];
+        let domains = crate::pages::domain_ids();
+        for (system_id, _) in crate::pages::nav_system_entries() {
+            assert_eq!(
+                resolve_nav_target(system_id, &routes, &domains),
+                NavTarget::System(system_id),
+                "系统页 {system_id} 必须解析为 System"
+            );
+        }
+        assert_eq!(
+            resolve_nav_target(crate::pages::LOGIN_ID, &routes, &domains),
+            NavTarget::System(crate::pages::LOGIN_ID),
+            "登录页必须可导航"
+        );
+    }
 
     /// ⑩轮：导航二分判据（正例=域内路由/域页；反例=未知名禁回落）。
     #[test]

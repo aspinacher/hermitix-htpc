@@ -83,6 +83,17 @@ pub(super) fn build_navigate_action(
                     }
                 }
             }
+            NavTarget::System(system_id) => {
+                // ㊿+13轮：系统页（登录/设置）切栈页；**不落盘**（Q1 口径：系统页不记录域名）。
+                select_view(&stack_for_action, &buttons_for_action, system_id);
+                *current_route_for_nav.borrow_mut() = None;
+                if let Some((_, label)) =
+                    page_labels.iter().find(|(page_id, _)| page_id == system_id)
+                {
+                    log_for_nav.append(LogLevel::Info, &format!("导航：{label}（{system_id}）"));
+                    status_for_nav.set_text(&format!("当前：{label}"));
+                }
+            }
             NavTarget::Unknown => {
                 log_for_nav.append(LogLevel::Warn, &format!("导航目标未知名（{id}）：已忽略"));
             }
