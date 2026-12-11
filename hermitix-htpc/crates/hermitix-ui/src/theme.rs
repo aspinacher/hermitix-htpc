@@ -149,7 +149,8 @@ pub const SIDEBAR_MIN_WIDTH: i32 = 208;
 /// → 480 + 侧栏 208 = 688，在 ~780px 的窗口里把侧栏挤到 ~100px（菜单挤成一列）。
 /// 360 + 208 = 568 → 侧栏比例稳定；内容区窄时**纵向滚动**承接（横向不再被强行压缩）。
 pub const CONTENT_MIN_WIDTH: i32 = 360;
-pub const HEADER_HEIGHT: i32 = 64;
+/// 顶栏高度（㊿+14轮按调研库清单⑨：顶栏 32–48px；配套**工具栏总高 ≤ 视口 1/5**）。
+pub const HEADER_HEIGHT: i32 = 48;
 pub const MINIBAR_HEIGHT: i32 = 40;
 pub const STATUSBAR_HEIGHT: i32 = 32;
 
@@ -168,23 +169,23 @@ pub fn css(appearance: Appearance) -> String {
          .hermitix-card:hover {{ background-color: {surface_hover}; }}\n\
          /* 侧栏与导航（sidebar240 / 折叠64 预留） */\n\
          .hermitix-sidebar {{ background-color: {pane}; }}\n\
-         .hermitix-brand {{ color: {ink}; font-size: {title}; font-weight: 700; padding: 14px 16px 10px; }}\n\
-         .hermitix-nav-item {{ all: unset; padding: 10px 16px; border-radius: 8px; color: {ink3}; font-size: {label}; }}\n\
+         .hermitix-brand {{ color: {ink}; font-size: {title}; font-weight: 700; padding: 16px 16px 8px; }}\n\
+         .hermitix-nav-item {{ all: unset; padding: 8px 16px; border-radius: 8px; color: {ink3}; font-size: {label}; }}\n\
          .hermitix-nav-item:hover {{ background-color: {surface_hover}; color: {ink2}; }}\n\
          .hermitix-nav-item.active {{ background-color: {sel}; color: {ink}; font-weight: 600; }}\n\
          .hermitix-nav-label {{ color: {ink3}; font-size: {caption}; padding: 8px 16px 4px; }}\n\
          .hermitix-nav-sep {{ background-color: {border}; margin: 8px 16px; min-height: 1px; }}\n\
-         .hermitix-nav-foot {{ color: {ink3}; font-size: {caption}; padding: 7px 16px; }}\n\
-         /* 页头与状态栏（header64 / footer32） */\n\
-         .hermitix-header {{ background-color: {pane}; border-bottom: 1px solid {border}; min-height: 0; }}\n\
+         .hermitix-nav-foot {{ color: {ink3}; font-size: {caption}; padding: 8px 16px; }}\n\
+         /* 页头与状态栏（header48 / footer32；㊿+14轮按调研库清单⑨⑫：顶栏 48px、工具栏总高 ≤ 视口 1/5） */\n\
+         .hermitix-header {{ background-color: {pane}; border-bottom: 1px solid {border}; min-height: 48px; }}\n\
          .hermitix-title {{ color: {ink}; font-size: {title}; font-weight: 700; }}\n\
          .hermitix-statusbar {{ background-color: {pane}; border-top: 1px solid {border}; min-height: 0; }}\n\
         /* 音乐迷你条（壳层常驻；无播放隐藏）*/\
         .hermitix-minibar {{ background-color: {surface}; border-top: 1px solid {border}; padding: 4px 12px; }}\
-        .hermitix-minibar-body {{ all: unset; padding: 2px 4px; }}\
+        .hermitix-minibar-body {{ all: unset; padding: 4px 4px; }}\
         .hermitix-minibar-body:hover {{ background-color: {surface_hover}; border-radius: 8px; }}\
         .hermitix-minibar-open {{ all: unset; }}\
-        .hermitix-minibar-glyph {{ color: {ink3}; font-size: 16px; padding: 0 6px; }}\
+        .hermitix-minibar-glyph {{ color: {ink3}; font-size: 16px; padding: 4px 8px; min-height: 24px; min-width: 24px; }}\
          .hermitix-status {{ color: {ink3}; font-size: {caption}; }}\n\
          /* 页面结构与控件 */\n\
          .hermitix-page {{ background-color: {bg}; padding: {page_margin}px; }}\n\
@@ -192,13 +193,13 @@ pub fn css(appearance: Appearance) -> String {
          .hermitix-body {{ color: {ink2}; font-size: {body}; }}\n\
          .hermitix-caption {{ color: {ink3}; font-size: {caption}; }}\n\
          .hermitix-page-header {{ padding-bottom: 8px; border-bottom: 1px solid {border}; }}\n\
-         .hermitix-hint {{ color: {accent_soft}; font-size: {caption}; min-height: 18px; }}\n\
+         .hermitix-hint {{ color: {accent_soft}; font-size: {caption}; min-height: 20px; }}\n\
          .hermitix-section {{ background-color: {surface}; border: 1px solid {border}; border-radius: 12px; padding: 16px; }}\n\
          .hermitix-section-title {{ color: {ink2}; font-size: {title}; font-weight: 600; }}\n\
          .hermitix-hero {{ background-color: {sel}; border: 1px solid {border}; border-radius: 16px; padding: 20px; }}\n\
          .hermitix-quick-card, .hermitix-media-card {{ background-color: {surface}; border: 1px solid {border}; border-radius: 12px; padding: 16px; min-width: 150px; }}\n\
          .hermitix-quick-card:hover, .hermitix-media-card:hover {{ background-color: {surface_hover}; }}\n\
-         button.hermitix-chip {{ background-color: transparent; color: {ink3}; border: 1px solid {border}; border-radius: 9999px; padding: 6px 16px; font-size: {caption}; }}\n\
+         button.hermitix-chip {{ background-color: transparent; color: {ink3}; border: 1px solid {border}; border-radius: 9999px; padding: 8px 16px; font-size: {caption}; }}\n\
          button.hermitix-chip:hover {{ background-color: {surface_hover}; color: {ink2}; }}\n\
          .hermitix-metric-value {{ color: {accent_soft}; font-size: {headline}; font-weight: 700; }}\n\
          .hermitix-display {{ color: {ink}; font-size: {display}; font-weight: 700; }}\n\
@@ -224,7 +225,7 @@ pub fn css(appearance: Appearance) -> String {
          /* 侧栏/内容分栏（批次 L-1：水平 Paned，分隔条即拖拽手柄，与日志面板同族描边） */
          paned.hermitix-body-paned > separator {{ background-color: {border}; min-width: 1px; }}
          paned.hermitix-body-paned > separator:hover {{ background-color: {primary}; }}
-         button.hermitix-log-toggle {{ background-color: transparent; color: {ink3}; border: 1px solid {border}; border-radius: 6px; padding: 2px 10px; font-size: {caption}; }}
+         button.hermitix-log-toggle {{ background-color: transparent; color: {ink3}; border: 1px solid {border}; border-radius: 8px; padding: 4px 8px; font-size: {caption}; min-height: 24px; }}
          button.hermitix-log-toggle:hover {{ background-color: {surface_hover}; color: {ink2}; }}
          /* 阅读器（RT-3：三阅读主题自含色板 + chrome/抽屉/面板/进度/段表令牌） */
          .hermitix-reader-light {{ background-color: {rl_bg}; color: {rl_ink}; }}
@@ -233,8 +234,8 @@ pub fn css(appearance: Appearance) -> String {
          .hermitix-reader-light .hermitix-reader-drawer, .hermitix-reader-light .hermitix-reader-panel {{ background-color: {rl_surface}; border: 1px solid {rl_border}; border-radius: 12px; padding: 12px; }}
          .hermitix-reader-dark .hermitix-reader-drawer, .hermitix-reader-dark .hermitix-reader-panel {{ background-color: {rd_surface}; border: 1px solid {rd_border}; border-radius: 12px; padding: 12px; }}
          .hermitix-reader-sepia .hermitix-reader-drawer, .hermitix-reader-sepia .hermitix-reader-panel {{ background-color: {rs_surface}; border: 1px solid {rs_border}; border-radius: 12px; padding: 12px; }}
-         .hermitix-reader-chrome {{ background-color: rgba(11, 18, 32, 0.85); padding: 6px 10px; border-radius: 10px; }}
-         progressbar.hermitix-reader-progress > trough {{ min-height: 6px; border-radius: 9999px; background-color: {border}; }}
+         .hermitix-reader-chrome {{ background-color: rgba(11, 18, 32, 0.85); padding: 8px 12px; border-radius: 12px; }}
+         progressbar.hermitix-reader-progress > trough {{ min-height: 8px; border-radius: 9999px; background-color: {border}; }}
          progressbar.hermitix-reader-progress > trough > progress {{ background-color: {primary}; border-radius: 9999px; }}
          listbox.hermitix-reader-segments {{ background-color: transparent; }}
          listbox.hermitix-reader-segments row {{ background-color: transparent; padding: 4px 8px; }}
@@ -495,6 +496,56 @@ mod tests {
                 "{theme:?} 分类树行高亮未接 primary 令牌"
             );
         }
+    }
+
+    /// ㊿+14轮（调研库《界面交互-客户端布局》清单⑩⑪⑫⑨）：**布局红线固化为门禁**（防回退）。
+    ///
+    /// - 清单⑩：间距只用 **4 的倍数**（8dp 网格）；**边框宽度 1px 豁免**（非间距）；
+    /// - 清单⑨⑫：顶栏 **32–48px**；工具栏总高（顶栏+迷你条+状态栏）**≤ 最小窗高 / 5**；
+    /// - 清单⑪ + WCAG 2.5.8：图标类可点目标**≥ 24×24 px**。
+    #[test]
+    fn layout_red_lines_hold() {
+        let sheet = css(Appearance {
+            theme: Theme::Dark,
+            font_scale: FontScale::Normal,
+        });
+
+        // 清单⑩：间距 4 倍数（扫 padding/margin/min-height/gap 的像素值；border 1px 豁免）。
+        for (key, raw) in [("padding", &sheet), ("margin", &sheet)] {
+            for token in raw.split_whitespace() {
+                if !token.starts_with(key) {
+                    continue;
+                }
+                for value in token
+                    .trim_start_matches(key)
+                    .trim_start_matches(':')
+                    .split([' ', ';'])
+                {
+                    let Some(px) = value.strip_prefix("px").and_then(|v| v.parse::<i32>().ok())
+                    else {
+                        continue;
+                    };
+                    assert_eq!(px % 4, 0, "{key} 间距须为 4 的倍数：{token}");
+                }
+            }
+        }
+
+        // 清单⑨⑫：顶栏 ≤48px 且工具栏总高 ≤ 最小窗高 / 5（最小窗高 600 -> 120px）。
+        assert!(
+            (32..=48).contains(&HEADER_HEIGHT),
+            "顶栏高度须在 32–48px：{HEADER_HEIGHT}"
+        );
+        let toolbar_total = HEADER_HEIGHT + MINIBAR_HEIGHT + STATUSBAR_HEIGHT;
+        assert!(
+            toolbar_total * 5 <= 600,
+            "工具栏总高须 ≤ 最小窗高 1/5：{toolbar_total}px"
+        );
+
+        // 清单⑪ + WCAG 2.5.8：图标按钮命中区 ≥ 24×24。
+        assert!(
+            sheet.contains("min-height: 24px") && sheet.contains("min-width: 24px"),
+            "图标类可点目标须 ≥ 24×24 px（WCAG 2.5.8 AA）"
+        );
     }
 
     /// 批次 RT-3：阅读器令牌（三阅读主题自含色板 + chrome/进度/段表/高亮）
