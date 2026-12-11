@@ -45,6 +45,9 @@ pub fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     let mut sh_domain: Option<String> = None;
     // 09 轮：域内路由记录（与域记录并存，两个粒度两个事实；词汇校验在壳层）。
     let mut sh_route: Option<String> = None;
+    // ㊿+16轮：窗口尺寸（[shell] width/height）；两键同时合法才生效。
+    let mut sh_width: Option<i32> = None;
+    let mut sh_height: Option<i32> = None;
     // [parental] 段累积（Q9：段头在场即显式配置；缺键取终签默认值并 warning）。
     let mut pa_enabled: Option<bool> = None;
     let mut pa_limit: Option<u32> = None;
@@ -133,7 +136,17 @@ pub fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
             continue;
         }
         if in_shell {
-            if key.eq_ignore_ascii_case("last_active_domain") {
+            if key.eq_ignore_ascii_case("width") || key.eq_ignore_ascii_case("height") {
+                // ㊿+16轮（清单⑭「窗口 bounds 持久化」）：窗口尺寸**只持久化尺寸**，位置不持久化
+                // （多屏/拔屏后位置可能越界 -> 位置持久化待屏幕范围校验落地）。
+                // 两键**必须同时**合法才生效（单键缺失 -> 不记录），禁半截尺寸撑破布局。
+                let parsed = value.trim().parse::<i32>().ok();
+                if key.eq_ignore_ascii_case("width") {
+                    sh_width = parsed;
+                } else {
+                    sh_height = parsed;
+                }
+            } else if key.eq_ignore_ascii_case("last_active_domain") {
                 let unquoted = value.trim_matches(['"', '\'']).trim();
                 if unquoted.is_empty() {
                     warnings.push(format!(
@@ -220,6 +233,11 @@ pub fn parse_config(source: &str, mut config: Config) -> (Config, Vec<String>) {
     let _ = seen_shell;
     config.last_active_domain = sh_domain;
     config.last_route = sh_route;
+    // 窗口尺寸：两键**同时**存在且经 `normalized` 夹到合法区间才记录（半截/越界 -> 不记录）。
+    config.window_size = match (sh_width, sh_height) {
+        (Some(width), Some(height)) => crate::config::prefs::WindowSize::normalized(width, height),
+        _ => None,
+    };
     (config, warnings)
 }
 

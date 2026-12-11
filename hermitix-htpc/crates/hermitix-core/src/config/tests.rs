@@ -712,3 +712,66 @@ fn save_tts_prefs_rewrites_only_its_own_keys() {
         "save_tts 不动内存 reader 快照"
     );
 }
+
+/// ㊿+16轮（清单⑭「窗口 bounds 持久化」）：窗口尺寸**归一化 + 解析 + 写回**。
+///
+/// 口径：尺寸**只持久化尺寸**，位置不持久化；两键**同时**合法才生效（半截尺寸禁落盘）。
+#[test]
+fn window_size_normalizes_keeps_legal_and_drops_out_of_range() {
+    // 正例：合法区间内原样保留。
+    assert_eq!(
+        WindowSize::normalized(1280, 800),
+        Some(WindowSize {
+            width: 1280,
+            height: 800
+        })
+    );
+    // 反例①：低于最小尺寸（900×600，与 UI set_size_request 同口径）-> 不记录。
+    assert_eq!(WindowSize::normalized(899, 800), None);
+    assert_eq!(WindowSize::normalized(1280, 599), None);
+    // 反例②：超过 4K 上限 -> 不记录（禁越界尺寸撑破布局）。
+    assert_eq!(WindowSize::normalized(3841, 800), None);
+    assert_eq!(WindowSize::normalized(1280, 2161), None);
+}
+
+#[test]
+fn window_size_parses_and_round_trips_through_config() {
+    let root = crate::tmp::unique("config-window-size");
+    let profile = profile(&root, "dad");
+    fs::create_dir_all(profile.dir()).unwrap();
+    fs::write(
+        profile.config_path(),
+        "version = 5\n[shell]\nwidth = 1400\nheight = 900\nlast_active_domain = \"video\"\n",
+    )
+    .unwrap();
+    let mut store = ConfigStore::load(&profile).unwrap();
+    assert_eq!(
+        store.config().window_size,
+        Some(WindowSize {
+            width: 1400,
+            height: 900
+        }),
+        "[shell] width/height 应解析为窗口尺寸"
+    );
+    // 写回：尺寸落盘且**不动**同段其他键（last_active_domain 保留）。
+    store
+        .save_window_size(Some(WindowSize {
+            width: 1600,
+            height: 1000,
+        }))
+        .unwrap();
+    let source = fs::read_to_string(profile.config_path()).unwrap();
+    assert!(source.contains("width = 1600"), "{source}");
+    assert!(source.contains("height = 1000"), "{source}");
+    assert!(
+        source.contains("last_active_domain = \"video\""),
+        "同段其他键必须保留：{source}"
+    );
+    // None -> 本次**不落盘**（update_section 只替换/追加、不删键 -> 删除语义登记下一轮）；
+    // 内存快照同步清空（禁内存与磁盘口径分裂）。
+    store.save_window_size(None).unwrap();
+    assert_eq!(store.config().window_size, None);
+    let after_none = fs::read_to_string(profile.config_path()).unwrap();
+    assert!(after_none.contains("width = 1600"), "{after_none}");
+    let _ = fs::remove_dir_all(&root);
+}

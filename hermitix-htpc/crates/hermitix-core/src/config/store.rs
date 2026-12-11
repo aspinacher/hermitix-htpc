@@ -43,6 +43,9 @@ pub struct Config {
     /// 两个粒度是**两个事实**，合并会丢信息且破坏既有契约（不改动既有键语义）。
     /// 词汇合法性由壳层恢复时判定（域声明表），core 不预校验（禁复制词汇表）。
     pub last_route: Option<String>,
+    /// 窗口尺寸（`[window]` 段 width/height；㊿+16轮 · 清单⑭「窗口 bounds 持久化」）。
+    /// None=未记录 → 壳层用默认尺寸。**位置不在本键范围**（多屏范围校验待另一轮）。
+    pub window_size: Option<WindowSize>,
 }
 
 impl Config {
@@ -64,6 +67,7 @@ impl Config {
             parental: None,
             last_active_domain: None,
             last_route: None,
+            window_size: None,
         }
     }
 
@@ -205,6 +209,33 @@ impl ConfigStore {
         write_recoverable(&self.path, updated.as_bytes())?;
         self.source = updated;
         self.config.last_active_domain = (!trimmed.is_empty()).then(|| trimmed.to_string());
+        self.warnings.clear();
+        Ok(())
+    }
+
+    /// 保存窗口尺寸（`[shell] width/height` 两键整节重写；㊿+16轮 · 清单⑭）。
+    ///
+    /// 口径：
+    /// - **Some(size)** = 经 `WindowSize::normalized` 夹到合法区间后写入（**禁**越界尺寸落盘）；
+    /// - **None** = **本次不落盘**（`update_section` 只做「替换/追加」，**不删键** → 删除语义
+    ///   需专门的键删除函数，**登记下一轮**）；内存快照同步清空；
+    /// - **位置不在本键范围**（多屏范围校验待落地）。
+    pub fn save_window_size(&mut self, size: Option<WindowSize>) -> Result<(), ConfigError> {
+        let normalized = size.and_then(|value| WindowSize::normalized(value.width, value.height));
+        let Some(value) = normalized else {
+            // 无合法尺寸 -> 不落盘（禁把越界/空尺寸写进配置）；内存清空。
+            self.config.window_size = None;
+            return Ok(());
+        };
+        // `update_section` 的值必须是**完整值行**（键名 + 整行，格式由调用方定）。
+        let pairs: Vec<(&str, String)> = vec![
+            ("width", format!("width = {}", value.width)),
+            ("height", format!("height = {}", value.height)),
+        ];
+        let updated = update_section(&self.source, "shell", &pairs);
+        write_recoverable(&self.path, updated.as_bytes())?;
+        self.source = updated;
+        self.config.window_size = Some(value);
         self.warnings.clear();
         Ok(())
     }

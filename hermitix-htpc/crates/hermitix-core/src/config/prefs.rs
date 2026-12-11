@@ -119,6 +119,37 @@ impl Appearance {
     }
 }
 
+/// 窗口尺寸（`[window]` 段持久化形态；㊿+16轮 · 调研库清单⑭「窗口 bounds 持久化」）。
+///
+/// 口径（本轮只持久化**尺寸**，**不持久化位置**）：
+/// - **位置**持久化需 gdk4 显示器范围校验（多屏/拔屏后位置可能越界）→ 需额外依赖与屏幕 API，**留下一轮**；
+/// - **尺寸**持久化零新增依赖，且恢复时用 `normalized` 夹到合法区间（禁越界尺寸撑破布局）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowSize {
+    pub width: i32,
+    pub height: i32,
+}
+
+impl WindowSize {
+    /// 窗口最小尺寸（与 UI 层 `set_size_request(900, 600)` 同口径；**禁**小于此值）。
+    pub const MIN_WIDTH: i32 = 900;
+    pub const MIN_HEIGHT: i32 = 600;
+    /// 窗口最大尺寸（超过 4K 的值视为非法配置 → 回落 None）。
+    pub const MAX_WIDTH: i32 = 3840;
+    pub const MAX_HEIGHT: i32 = 2160;
+
+    /// 归一化（纯函数）：非法或越界 → `None`（**禁**把越界尺寸写进配置/应用）。
+    pub fn normalized(width: i32, height: i32) -> Option<Self> {
+        if width < Self::MIN_WIDTH || height < Self::MIN_HEIGHT {
+            return None;
+        }
+        if width > Self::MAX_WIDTH || height > Self::MAX_HEIGHT {
+            return None;
+        }
+        Some(Self { width, height })
+    }
+}
+
 /// 阅读排版四旋钮（`[book]` 段持久化形态；键名与 `config.example.toml` 同源：
 /// `font_size`/`line_height`/`margin_ratio`/`theme`）。
 ///
