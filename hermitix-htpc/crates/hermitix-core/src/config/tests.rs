@@ -767,11 +767,16 @@ fn window_size_parses_and_round_trips_through_config() {
         source.contains("last_active_domain = \"video\""),
         "同段其他键必须保留：{source}"
     );
-    // None -> 本次**不落盘**（update_section 只替换/追加、不删键 -> 删除语义登记下一轮）；
-    // 内存快照同步清空（禁内存与磁盘口径分裂）。
+    // None -> **删除**尺寸记录（㊿+17轮：remove_section_keys 补上清除语义缺口）；
+    // 同段其他键必须保留，内存快照同步清空（禁内存与磁盘口径分裂）。
     store.save_window_size(None).unwrap();
     assert_eq!(store.config().window_size, None);
     let after_none = fs::read_to_string(profile.config_path()).unwrap();
-    assert!(after_none.contains("width = 1600"), "{after_none}");
+    assert!(!after_none.contains("width ="), "{after_none}");
+    assert!(!after_none.contains("height ="), "{after_none}");
+    assert!(
+        after_none.contains("last_active_domain = \"video\""),
+        "删除尺寸键不得影响同段其他键：{after_none}"
+    );
     let _ = fs::remove_dir_all(&root);
 }

@@ -130,10 +130,8 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
     // 服务端地址随 Profile 配置；未配置时启动状态显式提示（禁默认地址兜底）。
     let server_url = store.config().server_url;
     let startup_status = if store.warnings().is_empty() {
-        match &server_url {
-            Some(url) => format!("Profile {} · 服务端 {url}", profile.name()),
-            None => format!("Profile {} · 未配置服务端地址", profile.name()),
-        }
+        // ㊿+17轮（去重）：服务端地址只留 header 一处（会话标签）；状态栏只报 Profile 名。
+        format!("Profile {}", profile.name())
     } else {
         format!("配置警告：{}", store.warnings().join("；"))
     };

@@ -670,6 +670,40 @@ pub fn is_section_header(line: &str) -> bool {
 /// - 段内缺键：追加到段尾（节切换/EOF 处），不插到段首——与既有 save 语义一致；
 /// - 整节缺失：文末追加空行分隔 + 段头 + 全部键行；
 /// - 其余行/节（含注释、未知键）原文保留；重复目标节（非法但宽容）键仍收敛为一次。
+///
+/// 删除目标 Section 的指定键（㊿+17轮 · 补上轮登记的**清除语义**缺口）。
+///
+/// 不变量与 `update_section` 同源：段内命中键 → **整行删除**（含该行注释一并丢弃，禁留孤儿注释）；
+/// 段内缺键 / 整节缺失 → **不动文件**（禁凭空造节）；其余行/节（含注释、未知键）**原文保留**。
+pub fn remove_section_keys(source: &str, section: &str, keys: &[&str]) -> String {
+    let header = format!("[{section}]");
+    let mut output = Vec::new();
+    let mut in_section = false;
+    for raw_line in source.lines() {
+        let trimmed = raw_line.trim();
+        if is_section_header(trimmed) {
+            in_section = trimmed.eq_ignore_ascii_case(&header);
+            output.push(raw_line.to_string());
+            continue;
+        }
+        if in_section {
+            let content = trimmed.split('#').next().unwrap_or_default().trim();
+            if let Some((key, _)) = content.split_once('=') {
+                if keys
+                    .iter()
+                    .any(|name| name.eq_ignore_ascii_case(key.trim()))
+                {
+                    continue;
+                }
+            }
+        }
+        output.push(raw_line.to_string());
+    }
+    let mut result = output.join("\n");
+    result.push('\n');
+    result
+}
+
 pub fn update_section(source: &str, section: &str, keys: &[(&str, String)]) -> String {
     let header = format!("[{section}]");
     let mut output = Vec::new();

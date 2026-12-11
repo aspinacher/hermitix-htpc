@@ -1,6 +1,6 @@
 // core config store + error (rule-22 split)
 use super::parser::{
-    default_source, parse_config, recover_interrupted_swap, update_appearance,
+    default_source, parse_config, recover_interrupted_swap, remove_section_keys, update_appearance,
     update_bandwidth_limit, update_network, update_section, write_recoverable,
 };
 use super::prefs::*;
@@ -223,8 +223,13 @@ impl ConfigStore {
     pub fn save_window_size(&mut self, size: Option<WindowSize>) -> Result<(), ConfigError> {
         let normalized = size.and_then(|value| WindowSize::normalized(value.width, value.height));
         let Some(value) = normalized else {
-            // 无合法尺寸 -> 不落盘（禁把越界/空尺寸写进配置）；内存清空。
+            // 无合法尺寸 -> **删除**尺寸记录（㊿+17轮：补上轮登记的清除语义缺口；
+            // 此前 update_section 只替换/追加、不删键 -> 删除需 remove_section_keys）。
+            let updated = remove_section_keys(&self.source, "shell", &["width", "height"]);
+            write_recoverable(&self.path, updated.as_bytes())?;
+            self.source = updated;
             self.config.window_size = None;
+            self.warnings.clear();
             return Ok(());
         };
         // `update_section` 的值必须是**完整值行**（键名 + 整行，格式由调用方定）。
