@@ -6,6 +6,8 @@ use crate::log_panel::LogLevel;
 use crate::mini_bar::{MiniBar, MiniBarState};
 use crate::music::MusicPage;
 use crate::pages::{LOGIN_ID, SETTINGS_ID};
+// ㊿+15轮：图标栏折叠态需要 id → 显示名（首字字形与 tooltip 全名）。
+use crate::pages::nav_label_for;
 
 use crate::server_settings::{ProbeServerFn, SaveServerFn, ServerSettingsContext};
 use gtk4::prelude::*;
@@ -202,6 +204,7 @@ pub(super) fn build_headerbar(
     shell: &UiShell,
     rail: gtk4::Box,
     body: gtk4::Paned,
+    nav_buttons: Vec<(&'static str, Button)>,
     server: &ServerSettingsContext,
 ) -> gtk4::HeaderBar {
     // —— HeaderBar（窗口 layer，三段式工具条）——
@@ -215,22 +218,36 @@ pub(super) fn build_headerbar(
     let rail_for_toggle = rail.clone();
     let paned_for_toggle = body.clone();
     let rail_log = shell.log.clone();
+    let nav_for_toggle = nav_buttons;
     toggle.connect_clicked(move |_| {
-        let shown = !rail_for_toggle.is_visible();
-        rail_for_toggle.set_visible(shown);
-        if shown {
-            // 收起→展开：子级隐藏会把 Paned 位置压到 0，低于拖拽下限时
-            // 回默认档位（§5.1 sidebar240），避免展开即贴边。
-            if paned_for_toggle.position() < crate::theme::SIDEBAR_MIN_WIDTH {
-                paned_for_toggle.set_position(crate::theme::SIDEBAR_WIDTH);
+        // ㊿+15轮（调研库清单⑧）：侧栏**折叠为图标栏**（64px + 首字 + tooltip 全名），
+        // 而非此前「完全隐藏」——隐藏会丢掉导航位置感，且展开后 Paned 位置需回档。
+        let collapsed = paned_for_toggle.position() > crate::theme::SIDEBAR_COLLAPSED_WIDTH;
+        let target = if collapsed {
+            crate::theme::SIDEBAR_COLLAPSED_WIDTH
+        } else {
+            crate::theme::SIDEBAR_WIDTH
+        };
+        paned_for_toggle.set_position(target);
+        // 侧栏本体最小宽同步（否则 child min 会把 Paned 位置顶回）。
+        rail_for_toggle.set_width_request(target);
+        // 条目文案：折叠=首字字形 + tooltip 全名；展开=恢复全名。
+        for (id, button) in nav_for_toggle.iter() {
+            let label = nav_label_for(id);
+            if collapsed {
+                button.set_label(&crate::pages::nav_item_glyph(label));
+                button.set_tooltip_text(Some(label));
+            } else {
+                button.set_label(label);
+                button.set_tooltip_text(None);
             }
         }
         rail_log.append(
             LogLevel::Info,
-            if shown {
-                "侧栏展开"
+            if collapsed {
+                "侧栏折叠为图标栏"
             } else {
-                "侧栏收起"
+                "侧栏展开"
             },
         );
     });

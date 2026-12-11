@@ -3933,6 +3933,29 @@ NaN
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；
   ⑧ **文档引用要与文件同时落盘**。
 
+## ㊿+15轮 · Q-P53（七）侧栏折叠为图标栏（清单⑧落地 + 零依赖字形方案）（2026-07-11 09:20）
+
+- **落调研库清单⑧「侧栏折叠为图标栏」**（上轮已落最小窗 900×600）：现有 `☰` 折叠是「**完全隐藏**侧栏」
+  （`rail.set_visible(false)`）→ 与清单⑧不符（隐藏丢导航位置感）→ 改为 **64px 图标栏**（CSS 早已预留折叠 64）。
+- **零依赖字形方案**：项目**零图标资产**（引入图标字体/图片 = 新依赖 + 资源管线）→ 新纯函数 `pages::nav_item_glyph`
+  （中文**首字** / ASCII 首字母大写 / 空 → `?`，**禁空字形**）+ `nav_label_for(id)`（未命中回退 id，**禁空文案**）→ **2 单测**；
+  折叠态 label = 字形 + **tooltip 全名**，展开态复原。
+- **实现**：`theme.rs` 新增 `SIDEBAR_COLLAPSED_WIDTH=64`；`build_headerbar` 增 `nav_buttons` 参数；toggle =
+  **Paned position 240↔64 + `rail.set_width_request` 同步 + 条目文案切换 + 日志**；调用点传 `shell.nav_buttons.clone()`。
+- **诚实边界**：**GTK4 0.11 无窗口尺寸变化信号**（本地 crate 源码检索：无 `connect_size_allocate`）→「<960px **自动**折叠」
+  需**轮询**替代 → **登记下轮，不硬凑**。
+- **实施期修正四条**：① **同一锚点插入前先 grep**（`nav_item_glyph` 曾写两遍 → 编译红）；② **move 后用 `shell.<field>.clone()`**
+  （`nav_buttons` 早已 move 进 `UiShell` → 再取局部变量编译红）；③ **跨文件用函数需显式 `use`**（E0425）；
+  ④ **run_code 笔误（本轮 1 次 `old_string>` + 1 次参数格式错）** → 短锚点 + 先 read。
+- **终态快照**：Rust **1201 passed / 0 failed / 40 suites**（+2）✅ / fmt ✅ / clippy ✅ / conflicts **11/11 PASS**（R5+R8）✅ /
+  check_docs **PASS 464 篇** ✅ / 客户端 release **单实例**运行（PID 44476）✅ / 折叠后主内容横向 **≥93%** ✅。
+- **待办有主**：**GitHub 补推**（链路连续 8 次失败 → gitee 已同步）· **窗口 bounds 持久化 + 屏幕范围校验**（清单⑭）·
+  **风格统一**（深灰非纯黑 / 登录与地址三处去重 / 双层标题栏）· **「<960px 自动折叠」**（需轮询替代）·
+  **请用户点登录闭环**· 裁决队列：Q-P31b-2 · Q-P30b/c · Q-P50c-2 · Q-P17a-2 · Q-P17d-2 · Q-P50d-2 · Q-P50b-2。
+- **沉淀**：① **零图标资产项目的图标栏 = 首字字形 + tooltip 全名**（空标签必兜底）② **折叠要同步 child `width_request`**
+  （否则 Paned position 被顶回）③ **平台 API 能力先查本地 crate 源码**（GTK4 无尺寸信号 → 响应式方案另设计，别硬凑）
+  ④ **同一锚点插入前先 grep**（防重复定义）⑤ **move 后用 `shell.<field>.clone()`**。
+
 ## ㊱轮 · Q-P51 意见反馈 UI 入口落地（关于·诊断区）（2026-12-09 23:30）
 
 - **Q-P51 销项（入口落地，全链路可编译可门禁）**：

@@ -585,7 +585,13 @@ impl UiShell {
             }));
         }
         // —— HeaderBar（装配器拆分，BuilderCtx 后闭包从 shell 参数捕获）——
-        let header = assemblers::build_headerbar(&shell, rail.clone(), body.clone(), &server);
+        let header = assemblers::build_headerbar(
+            &shell,
+            rail.clone(),
+            body.clone(),
+            shell.nav_buttons.clone(),
+            &server,
+        );
         shell.window.set_titlebar(Some(&header));
 
         // —— 日志折叠 action（装配器）——

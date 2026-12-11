@@ -45,9 +45,50 @@ fn domain_entries() -> &'static [(&'static str, &'static str)] {
     &PAGES[..7]
 }
 
+/// 侧栏**图标栏折叠态**的条目字形（㊿+15轮 · 调研库清单⑧「<960px 侧栏折叠为图标栏」）。
+///
+/// 口径：
+/// - 中文标签取**首字**（总览→总、视频→视）；
+/// - ASCII 标签取**首字母并大写**（Videos→V）；
+/// - 空标签 → `?`（**禁空字形**，避免图标栏出现不可点空白）。
+///
+/// 为何用首字而非图标资源：项目**零图标资产**，引入图标字体/图片等于新增依赖与资源管线 →
+/// **首字 + tooltip 全名** 是零依赖且可读的最简形态（tooltip 保留完整名）。
+pub fn nav_item_glyph(label: &str) -> String {
+    let trimmed = label.trim();
+    let Some(first) = trimmed.chars().next() else {
+        return "?".to_string();
+    };
+    if first.is_ascii_alphabetic() {
+        return first.to_ascii_uppercase().to_string();
+    }
+    first.to_string()
+}
+
 /// 侧栏导航分区（2026-12-04 改版）：一级入口平铺无标签（总览/学习），
 /// 二级分组带标签（媒体库五域）；系统页（登录/设置）不再混排导航区，
 /// 由侧栏底部系统区呈现（`nav_system_entries`）。
+/// 导航条目 id → 显示名（㊿+15轮 · 图标栏折叠态恢复/切换文案用）。
+///
+/// 口径：取 `nav_sections()` 与 `nav_system_entries()` 两张表的**显示名**；
+/// 未命中 → 返回 id 本身（**禁空文案**，避免按钮无字）。
+pub fn nav_label_for(id: &'static str) -> &'static str {
+    for section in nav_sections() {
+        for (item_id, label) in section.items {
+            if *item_id == id {
+                return label;
+            }
+        }
+    }
+    for (system_id, label) in nav_system_entries() {
+        if *system_id == id {
+            return label;
+        }
+    }
+    // 未命中：返回 id 本身（**禁空文案**，按钮不留白）。
+    id
+}
+
 pub struct NavSection {
     /// 分区标签（None=一级平铺区，不渲染组标签）。
     pub label: Option<&'static str>,
@@ -506,6 +547,25 @@ fn games_page() -> Widget {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ㊿+15轮：导航 id → 显示名（未命中回退 id 本身，**禁空文案**）。
+    #[test]
+    fn nav_label_for_resolves_known_ids_and_falls_back_to_id() {
+        assert_eq!(nav_label_for(HOME_ID), "总览");
+        assert_eq!(nav_label_for(LOGIN_ID), "登录");
+        assert_eq!(nav_label_for("nope"), "nope");
+    }
+
+    /// ㊿+15轮：图标栏折叠态字形（中文首字 / ASCII 首字母大写 / 空→?）。
+    #[test]
+    fn nav_item_glyph_takes_first_char_and_never_empty() {
+        assert_eq!(nav_item_glyph("总览"), "总");
+        assert_eq!(nav_item_glyph("视频"), "视");
+        assert_eq!(nav_item_glyph("Videos"), "V");
+        assert_eq!(nav_item_glyph("  学习  "), "学");
+        assert_eq!(nav_item_glyph(""), "?");
+        assert_eq!(nav_item_glyph("   "), "?");
+    }
 
     #[test]
     fn nav_sections_cover_home_five_domains_and_learn() {

@@ -135,6 +135,8 @@ pub const READER_PALETTES: [ReaderPalette; 3] = [
 /// 布局常量（§5.1 间距行：pageMargin24 / toolbar48 / sidebar240 / header64 / footer32）。
 pub const PAGE_MARGIN: i32 = 24;
 pub const SIDEBAR_WIDTH: i32 = 240;
+/// 侧栏**图标栏折叠态**宽度（㊿+15轮 · 调研库清单⑧：窄窗折叠为图标栏；VS Code 活动栏 48px 量级 → 取 64 容纳首字 + 命中区）。
+pub const SIDEBAR_COLLAPSED_WIDTH: i32 = 64;
 /// 侧栏拖拽下限（§5.1 sidebar240 族派生）：图标+短标签可读下限，防拖至不可读宽。
 ///
 /// 2026-07-11（Q-P53 UI 重设计）：176 → **208**。依据：GNOME Shell / KDE Plasma / Windows 11
