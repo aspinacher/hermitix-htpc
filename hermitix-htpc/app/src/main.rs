@@ -1,8 +1,7 @@
 //! hermitix 应用外壳。
 //!
 //! 纪律（02 §5 / R5）：app 不写业务逻辑——main.rs >300 行即重构信号，CI 行数门禁值守；
-//! app 是唯一 feature hub（渠道特性 minimal/standard/full/headless 在本包汇总触发）；
-//! GTK 全部收敛于 hermitix-ui（主文档裁决：core 不得出现 use gtk；app 不直接依赖 gtk 族）。
+//! app 是唯一 feature hub；GTK 全部收敛于 hermitix-ui（core 不得出现 use gtk；app 不直接依赖 gtk 族）。
 
 // 阅读/语音批 RT-2：朗读后端（BOO-14 SAPI）；cfg=feature"book"（book+lobby 由 RT-4 reader 桥消费）。
 #[cfg(feature = "book")]
@@ -193,8 +192,9 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         // ⑩轮：域/路由落盘回调下沉到 app/src/routes.rs（main.rs 只调用——R5 门禁「app 入口 ≤300 行」）。
         routes::save_domain_callback(store_for_domain.clone()),
         routes::save_route_callback(store_for_domain.clone()),
-        // ㊿+18轮：窗口初始尺寸（[shell] width/height；取值下沉 settings，main 只调）。
+        // ㊿+18/20轮：窗口尺寸读取与落盘（均下沉 settings）。
         settings::window_size(&store),
+        settings::save_window_size_callback(&store),
         log_export::log_export_callback(&profile.dir()),
         settings::diagnostic_context(&profile, server_url),
     )

@@ -103,6 +103,10 @@ pub struct PageContexts {
     /// Some=(width,height) → 壳层按此设窗口默认尺寸；None → 用默认 1280×800。
     /// **只读**（app 组装层从 ConfigStore 读出注入；UI 零持有配置存储）。
     pub window_size: Option<(i32, i32)>,
+    /// 窗口尺寸**保存回调**（㊿+20轮 · 清单⑭「窗口 bounds 持久化」写回侧）：
+    /// 壳层在窗口关闭时以**当前实际尺寸**（gdk Surface 宽高）调用 → app 组装层落盘。
+    /// UI 零持有配置存储（只递尺寸，不碰存储）。
+    pub on_save_window_size: SaveWindowSizeFn,
 }
 
 /// 域切换落盘回调签名（app 组装层注入；Err=人读失败原因，入日志面板）。
@@ -111,6 +115,10 @@ pub type SaveDomainFn = Rc<dyn Fn(&str) -> Result<(), String>>;
 /// 域内路由落盘回调签名（⑩轮 · app 组装层注入 → `save_last_route`；
 /// Err=人读失败原因，入日志面板，**不打断导航**）。
 pub type SaveRouteFn = Rc<dyn Fn(&str) -> Result<(), String>>;
+
+/// 窗口尺寸保存回调签名（㊿+20轮 · app 组装层注入 → `save_window_size`；
+/// Err=人读失败原因，入日志面板，**不打断关闭流程**）。
+pub type SaveWindowSizeFn = Rc<dyn Fn(i32, i32) -> Result<(), String>>;
 
 /// 壳层：HeaderBar + NavRail(可收起,Paned 拖拽调宽) + Content(滚动 Stack) + StatusBar(折叠日志)。
 pub struct UiShell {
@@ -192,6 +200,7 @@ impl UiShell {
             music,
             storage: storage_context,
             window_size,
+            on_save_window_size,
             on_save_domain,
             on_save_route,
         } = pages;
@@ -598,6 +607,29 @@ impl UiShell {
             &server,
         );
         shell.window.set_titlebar(Some(&header));
+
+        // ㊿+20轮（清单⑭「窗口 bounds 持久化」写回侧）：窗口关闭时以**当前实际尺寸**落盘。
+        // 尺寸来源 = `gdk::Surface` 的 width/height（gtk4 re-export gdk → 零新增依赖）；
+        // **default_width/height 是默认尺寸不是当前尺寸**，不可用于本处。
+        {
+            let window_for_save = shell.window.clone();
+            let save_size_for_close = on_save_window_size.clone();
+            let log_for_size = shell.log.clone();
+            shell.window.connect_close_request(move |_| {
+                // `surface()` 返回 Option（窗口尚未 realized 时为 None）-> 跳过落盘，不猜尺寸。
+                if let Some(surface) = window_for_save.surface() {
+                    let width = surface.width();
+                    let height = surface.height();
+                    if let Err(error) = save_size_for_close(width, height) {
+                        log_for_size.append(
+                            crate::log_panel::LogLevel::Warn,
+                            &format!("窗口尺寸落盘失败（{width}x{height}）：{error}"),
+                        );
+                    }
+                }
+                gtk4::glib::Propagation::Proceed
+            });
+        }
 
         // —— 日志折叠 action（装配器）——
         let log_action = assemblers::build_log_action(&shell);

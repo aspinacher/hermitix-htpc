@@ -62,6 +62,8 @@ pub fn launch(
     on_save_route: impl Fn(&str) -> Result<(), String> + 'static,
     // ㊿+18轮：窗口初始尺寸（[shell] width/height；app 组装层从 ConfigStore 读出注入）。
     window_size: Option<(i32, i32)>,
+    // ㊿+20轮：窗口尺寸保存回调（app 组装层落盘；UI 只递当前实际尺寸）。
+    on_save_window_size: impl Fn(i32, i32) -> Result<(), String> + 'static,
     // ㊾轮（Q-P50c）：**日志导出执行器**（app 注入写文件能力；入参=日志行，返回=落盘路径）。
     on_export_logs: impl Fn(Vec<String>) -> Result<String, String> + 'static,
     // ㊺轮（Q-P50d）：诊断报告区上下文（app 注入导出执行器）。
@@ -78,6 +80,8 @@ pub fn launch(
     let on_save_route: crate::shell::SaveRouteFn = Rc::new(on_save_route);
     // ㊾轮（Q-P50c）：导出执行器转共享句柄 → 传给壳层（写文件能力在 app 层，UI 只递日志行）。
     let on_export_logs: Rc<crate::log_panel::LogExportFn> = Rc::new(on_export_logs);
+    // ㊿+20轮：窗口尺寸保存回调转共享句柄 → 传入壳层（UI 只递尺寸，落盘在 app 层）。
+    let on_save_window_size: crate::shell::SaveWindowSizeFn = Rc::new(on_save_window_size);
     app.connect_activate(move |app| {
         themes.apply(initial_appearance);
         let shell = crate::shell::UiShell::build(
@@ -105,6 +109,7 @@ pub fn launch(
                 on_save_route: on_save_route.clone(),
                 // ㊿+18轮：窗口初始尺寸（app 组装层从 ConfigStore 读出注入；UI 零持有配置存储）。
                 window_size,
+                on_save_window_size: on_save_window_size.clone(),
             },
         );
         // Q1 余项：启动落位=上次记录的域页（未记录/未知名回落总览）。

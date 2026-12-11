@@ -3933,6 +3933,31 @@ NaN
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；
   ⑧ **文档引用要与文件同时落盘**。
 
+## ㊿+20轮 · Q-P53（十二）退出保存当前尺寸（清单⑭ 读写双侧闭环）（2026-07-11 11:15）
+
+- **机制核准**（本地 crate 源码）：`Window::default_width/height()` 取**默认**非当前 → **禁用于写回侧**；`gtk4 auto/widget.rs`
+  **无** `width()/height()`/`connect_allocate`；**`gdk4::Surface::width()/height()` 有**（`gdk4-0.11.5/src/auto/surface.rs`）→
+  **当前实际尺寸**可取；且 **gtk4 re-export `gdk`**（`pub use gdk;`）→ **零新增依赖** ✅
+- **装配**：`PageContexts` 加 `on_save_window_size: SaveWindowSizeFn`；壳层 `connect_close_request` 取 `window.surface()`
+  （**Option**：未 realized → None → **跳过落盘，不猜尺寸**）→ 调回调（失败只记 Warn，**不打断关闭流程**）；
+  `ui/app.rs::launch` + `ui/lib.rs::run` 各 +1 参；**`app/src/settings.rs` 新 `save_window_size_callback`**（落盘下沉 settings，main 只调一行）；
+  `app/main.rs` 调用位只调一行。
+- **端到端验证（客观证据）**：Win32 `MoveWindow` 改窗口 → **1320×860** → 关闭窗口 → 配置 `[shell]` 落盘
+  **`width = 1320` / `height = 860`** ✅ → **清单⑭「窗口 bounds 持久化」读写双侧闭环**（core 写 ㊿+16 + UI 读 ㊿+18 + UI 写 本节）。
+- **R5 守门**：加接线后 main.rs **307 行**（顶破）→ 保存闭包**下沉 settings** + 合并注释 → **299 行 PASS**。
+- **实施期修正四条**：① `surface()` 返回 **Option**（首次误当非 Option → E0599）→ `if let Some(surface)`；② 回调被 move 进 `Fn` 闭包
+  （E0507）→ 先 `Rc::new` 再 clone；③ `lib.rs::run` 参数**重复声明**（我两次加同一参数 → E0415）→ 删一处；
+  ④ **减行注释必须写短句**（超行宽被 rustfmt 折回 → 行数回弹）→ 合并头部 `//!` 说明。
+- **终态快照**：Rust 全仓 **1203 passed / 0 failed** ✅ / fmt ✅ / clippy `-D warnings` **0 warning** ✅ / conflicts **11/11 PASS**（R5+R8）✅ /
+  check_docs **PASS 470 篇** ✅ / 客户端 release **单实例**运行 ✅ / dev01 服务端 health 200 ✅。
+- **待办有主**：**位置持久化 + 屏幕范围校验**（gdk4 已可用 → **下轮可落**：`gdk4::Display::monitors()` 取各屏矩形 → 与任一屏有交集才恢复）·
+  **双层标题栏自绘**（单列一轮，成套补齐三键/双击/拖拽/resize/焦点环）· **「<960px 自动折叠」**（轮询替代）·
+  **GitHub 补推**（链路不稳；gitee 已闭环，GitHub 落后 3 commit）· **请用户点登录闭环**·
+  裁决队列：Q-P31b-2 · Q-P30b/c · Q-P50c-2 · Q-P17a-2 · Q-P17d-2 · Q-P50d-2 · Q-P50b-2。
+- **沉淀**：① **当前尺寸 ≠ 默认尺寸**（`default_*` 禁用于写回）② **gtk4 re-export gdk → 零新增依赖取实际尺寸**
+  ③ **`surface()` 是 Option → None 时跳过落盘，不猜尺寸** ④ **落盘闭包下沉 settings**（守 R5）⑤ **失败只记 Warn 不打断关闭**
+  ⑥ **减行注释写短句**（rustfmt 会折回长注释）⑦ **参数重复声明**自查（两次加同一参数 → E0415）。
+
 ## ㊿+19轮 · Q-P53（十一）风格统一落地二（两项澄清 + 双层标题栏定界 + 桌面核验恢复）（2026-07-11 11:00）
 
 - **本轮无代码改动**（两项澄清/定界 + 一项核验恢复）→ **避免无谓改动**（规则 7 不镀金）。

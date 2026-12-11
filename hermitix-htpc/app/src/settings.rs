@@ -18,6 +18,25 @@ pub fn window_size(store: &StoreRef) -> Option<(i32, i32)> {
         .map(|size| (size.width, size.height))
 }
 
+/// 窗口尺寸保存回调（㊿+20轮 · 清单⑭「窗口 bounds 持久化」写回侧）：
+///
+/// 口径：壳层在窗口关闭时以**当前实际尺寸**调用 → 本处写 `[shell] width/height`；
+/// 尺寸非法/越界由 core `WindowSize::normalized` 拒绝（禁越界尺寸落盘）。
+pub fn save_window_size_callback(
+    store: &StoreRef,
+) -> impl Fn(i32, i32) -> Result<(), String> + 'static {
+    let store = store.clone();
+    move |width, height| {
+        store
+            .borrow_mut()
+            .save_window_size(Some(hermitix_core::config::prefs::WindowSize {
+                width,
+                height,
+            }))
+            .map_err(|error| error.to_string())
+    }
+}
+
 /// 服务端设置区上下文（任务 B-1/B-2）：手动地址 + 局域网候选 + 保存/探测执行器。
 pub fn server_context(
     server_url: Option<String>,
