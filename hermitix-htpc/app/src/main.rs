@@ -193,6 +193,8 @@ fn run_gui() -> hermitix_ui::glib::ExitCode {
         // ⑩轮：域/路由落盘回调下沉到 app/src/routes.rs（main.rs 只调用——R5 门禁「app 入口 ≤300 行」）。
         routes::save_domain_callback(store_for_domain.clone()),
         routes::save_route_callback(store_for_domain.clone()),
+        // ㊿+18轮：窗口初始尺寸（[shell] width/height；取值下沉 settings，main 只调）。
+        settings::window_size(&store),
         log_export::log_export_callback(&profile.dir()),
         settings::diagnostic_context(&profile, server_url),
     )

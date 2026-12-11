@@ -60,6 +60,8 @@ pub fn launch(
     on_save_domain: impl Fn(&str) -> Result<(), String> + 'static,
     // ⑩轮：域内路由落盘回调（app 组装层 → save_last_route；与域落盘两个事实）。
     on_save_route: impl Fn(&str) -> Result<(), String> + 'static,
+    // ㊿+18轮：窗口初始尺寸（[shell] width/height；app 组装层从 ConfigStore 读出注入）。
+    window_size: Option<(i32, i32)>,
     // ㊾轮（Q-P50c）：**日志导出执行器**（app 注入写文件能力；入参=日志行，返回=落盘路径）。
     on_export_logs: impl Fn(Vec<String>) -> Result<String, String> + 'static,
     // ㊺轮（Q-P50d）：诊断报告区上下文（app 注入导出执行器）。
@@ -101,6 +103,8 @@ pub fn launch(
                 storage: storage.clone(),
                 on_save_domain: on_save_domain.clone(),
                 on_save_route: on_save_route.clone(),
+                // ㊿+18轮：窗口初始尺寸（app 组装层从 ConfigStore 读出注入；UI 零持有配置存储）。
+                window_size,
             },
         );
         // Q1 余项：启动落位=上次记录的域页（未记录/未知名回落总览）。

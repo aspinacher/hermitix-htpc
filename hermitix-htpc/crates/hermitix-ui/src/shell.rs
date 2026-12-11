@@ -99,6 +99,10 @@ pub struct PageContexts {
     pub on_save_domain: SaveDomainFn,
     /// ⑩轮：域内路由落盘回调（app 组装层 → `save_last_route`；与域落盘**两个事实**）。
     pub on_save_route: SaveRouteFn,
+    /// 窗口初始尺寸（㊿+18轮 · 清单⑭「窗口 bounds 持久化」恢复侧）：
+    /// Some=(width,height) → 壳层按此设窗口默认尺寸；None → 用默认 1280×800。
+    /// **只读**（app 组装层从 ConfigStore 读出注入；UI 零持有配置存储）。
+    pub window_size: Option<(i32, i32)>,
 }
 
 /// 域切换落盘回调签名（app 组装层注入；Err=人读失败原因，入日志面板）。
@@ -187,14 +191,15 @@ impl UiShell {
             vision,
             music,
             storage: storage_context,
+            window_size,
             on_save_domain,
             on_save_route,
         } = pages;
         let window = ApplicationWindow::builder()
             .application(app)
             .title("Hermitix")
-            .default_width(1280)
-            .default_height(800)
+            .default_width(window_size.map(|value| value.0).unwrap_or(1280))
+            .default_height(window_size.map(|value| value.1).unwrap_or(800))
             .build();
         // 最小可用尺寸：低于此宽高时内容滚动，不压缩导航与页头。
         window.set_size_request(900, 600);

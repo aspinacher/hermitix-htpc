@@ -6,6 +6,18 @@
 
 type StoreRef = std::rc::Rc<std::cell::RefCell<hermitix_core::config::ConfigStore>>;
 
+/// 窗口初始尺寸（㊿+18轮 · 清单⑭「窗口 bounds 持久化」恢复侧）：
+///
+/// 口径：从 `[shell] width/height` 读出（core 已做区间归一化）→ 注入 UI 壳层设默认尺寸；
+/// None=未记录 → 壳层用默认 1280×800。**UI 零持有配置存储**（取值在本模块，取值只读）。
+pub fn window_size(store: &StoreRef) -> Option<(i32, i32)> {
+    store
+        .borrow()
+        .config()
+        .window_size
+        .map(|size| (size.width, size.height))
+}
+
 /// 服务端设置区上下文（任务 B-1/B-2）：手动地址 + 局域网候选 + 保存/探测执行器。
 pub fn server_context(
     server_url: Option<String>,
