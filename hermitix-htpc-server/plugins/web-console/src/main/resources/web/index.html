@@ -335,6 +335,11 @@
           </div>
           <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>标题</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="videoItemEmpty" class="empty hide">无条目，请先创建库并扫描</div>
+          <div class="form-row" style="margin-top:10px; align-items:center">
+            <button class="btn ghost btn-sm" id="videoPrev" onclick="videoPage = Math.max(1, videoPage - 1); loadVideoItems()">上一页</button>
+            <span class="msg" id="videoPageInfo"></span>
+            <button class="btn ghost btn-sm" id="videoNext" onclick="videoPage = videoPage + 1; loadVideoItems()">下一页</button>
+          </div>
         </div>
       </section>
 
@@ -795,9 +800,11 @@ function videoLibs() {
     return libs;
   });
 }
+let videoPage = 1;
+const VIDEO_PAGE_SIZE = 20;
 function loadVideoItems() {
   const libId = $("videoLibFilter").value;
-  const url = "/api/media?size=100" + (libId ? "&library_id=" + encodeURIComponent(libId) : "");
+  const url = "/api/media?size=" + VIDEO_PAGE_SIZE + "&page=" + videoPage + (libId ? "&library_id=" + encodeURIComponent(libId) : "");
   return api(url).then(({ resp, body }) => {
     const t = $("videoItemTable");
     t.querySelector("tbody").innerHTML = "";
@@ -827,6 +834,12 @@ function loadVideoItems() {
       t.querySelector("tbody").appendChild(tr);
     });
     $("videoItemEmpty").classList.toggle("hide", items.length > 0);
+    // ㊿+34轮：分页信息与边界（total 来自服务端；上一页在第 1 页禁用、下一页在末页禁用）。
+    const total = body && body.total || 0;
+    const pages = Math.max(1, Math.ceil(total / VIDEO_PAGE_SIZE));
+    $("videoPageInfo").textContent = "第 " + videoPage + " / " + pages + " 页 · 共 " + total + " 条";
+    $("videoPrev").disabled = videoPage <= 1;
+    $("videoNext").disabled = videoPage >= pages;
   });
 }
 async function assignMediaItem(id, libraryId) {
