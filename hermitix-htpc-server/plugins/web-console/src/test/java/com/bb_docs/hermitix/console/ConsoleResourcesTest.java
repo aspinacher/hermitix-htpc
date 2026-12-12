@@ -103,6 +103,9 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("tcLastState"), "转码终态跃迁跟踪存在（完成 toast）");
         assertTrue(s.contains("class=\"rv-card\""), "学习复习卡放大化存在（Anki 式大卡面）");
         assertTrue(s.contains("rv-front") && s.contains("rv-back"), "复习卡正背面分区存在");
+        assertTrue(s.contains("id=\"settingsPluginTable\""), "设置页插件清单表存在（真实 /health 数据，避开首页同名表）");
+        assertTrue(appJs.contains("localeCompare"), "插件清单排序渲染存在");
+        assertTrue(appJs.contains("className = \"prof\""), "转码档位徽章存在");
         assertTrue(appJs.contains("SUCCEEDED"), "转码终态判定存在（成功/失败/取消）");
         assertTrue(appJs.contains("addEventListener"), "连播 ended 监听挂载存在");
         assertTrue(appJs.contains("cell.appendChild(progressBar(pc))"), "书架进度单元格接入进度条");

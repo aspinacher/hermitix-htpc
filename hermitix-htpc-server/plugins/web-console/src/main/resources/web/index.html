@@ -305,6 +305,11 @@
   .rv-sep { border-top: 1px dashed var(--color-border); margin: 14px 0; }
   .rv-back { font-size: 16px; color: var(--color-ink2); line-height: 1.7; white-space: pre-wrap; }
   #gradeRow { margin-top: 14px; }
+  /* ===== 第 183 轮：插件状态徽章 + 转码档位徽章 ===== */
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--color-border); }
+  .badge.ok { color: var(--color-accent-soft); border-color: var(--color-primary); background: rgba(56, 189, 248, .08); }
+  .badge.bad { color: var(--color-anno); border-color: var(--color-border); background: var(--color-surface); }
+  .prof { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--color-ink2); background: var(--color-surface); border: 1px solid var(--color-border); }
 </style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
@@ -844,6 +849,10 @@
           <h2>服务端</h2>
           <dl class="kv" id="settingsServer"></dl>
           <div class="msg" style="margin-top:10px">对象存储（S3）连接参数属于服务端部署配置，控制台只读展示；修改需服务端配置项（管理端配置 API 为后续批次）。</div>
+        </div>
+        <div class="card">
+          <h2>已安装插件</h2>
+          <div class="table-wrap" style="margin-top:10px"><table id="settingsPluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table></div>
         </div>
       </section>
       <!-- 帮助与关于 -->

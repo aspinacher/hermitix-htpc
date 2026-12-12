@@ -95,6 +95,33 @@ async function renderSettings() {
     const plugins = body.plugins || [];
     kvRow(srv, "插件数", String(plugins.length));
     kvRow(srv, "已启动", String(plugins.filter(p => p.state === "STARTED").length));
+    // 第 183 轮：插件清单（id+版本+状态徽章；真实 /health 数据）。
+    const pt = $("settingsPluginTable");
+    if (pt) {
+      const tb = pt.querySelector("tbody");
+      tb.innerHTML = "";
+      plugins.slice().sort((a, b) => String(a.id).localeCompare(String(b.id))).forEach(p => {
+        const tr = document.createElement("tr");
+        const t1 = document.createElement("td"); t1.textContent = p.id || "-";
+        const t2 = document.createElement("td"); t2.textContent = p.version || "-";
+        const t3 = document.createElement("td");
+        const b = document.createElement("span");
+        const started = p.state === "STARTED";
+        b.className = "badge " + (started ? "ok" : "bad");
+        b.textContent = p.state || "-";
+        t3.appendChild(b);
+        tr.appendChild(t1); tr.appendChild(t2); tr.appendChild(t3);
+        tb.appendChild(tr);
+      });
+      if (!plugins.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 3;
+        td.textContent = "无插件数据";
+        tr.appendChild(td);
+        tb.appendChild(tr);
+      }
+    }
   } catch (e) {
     srv.innerHTML = "";
     kvRow(srv, "状态", "加载失败");
@@ -1194,7 +1221,9 @@ async function loadMyTranscodeTasks() {
     const idFull = tk.id || "-";
     td1.textContent = idFull.length > 13 ? idFull.slice(0, 13) + "…" : idFull;
     if (idFull.length > 13) td1.title = idFull;
-    const td2 = document.createElement("td"); td2.textContent = tk.profile || "-";
+    const td2 = document.createElement("td");
+    const prof = document.createElement("span"); prof.className = "prof"; prof.textContent = tk.profile || "-";
+    td2.appendChild(prof);
     const td3 = document.createElement("td"); td3.textContent = tk.status || "-";
     // usability-audit T5：进度改细进度条（原纯文本百分比无可视化）。
     const td4 = document.createElement("td");
