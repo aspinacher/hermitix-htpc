@@ -327,7 +327,12 @@
   /* ===== 第 198 轮：复习快捷键图例 ===== */
   .kb-legend { margin-top: 10px; font-size: 12px; color: var(--color-ink3); }
   .kb-legend kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--color-border); border-bottom-width: 2px; border-radius: 4px; background: var(--color-surface); color: var(--color-ink2); font-family: inherit; font-size: 11px; margin: 0 2px; }
-</style>
+
+  /* ===== 第 199 轮：播放历史迷你进度条 ===== */
+  .hbar { display: inline-flex; align-items: center; min-width: 90px; }
+  .hbar .track { position: relative; width: 64px; height: 6px; border-radius: 3px; background: var(--color-pane); border: 1px solid var(--color-border); overflow: hidden; }
+  .hbar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, var(--color-primary), var(--color-accent-soft)); }
+  .hbar .txt { margin-left: 8px; font-size: 12px; color: var(--color-ink3); font-variant-numeric: tabular-nums; }</style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
 </head>

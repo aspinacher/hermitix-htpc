@@ -1451,7 +1451,7 @@ const historyPager = makePager({
       const pos = r.positionSeconds != null
         ? Math.floor(r.positionSeconds / 60) + " 分 " + (r.positionSeconds % 60) + " 秒" : "-";
       const dur = r.durationSeconds != null ? Math.floor(r.durationSeconds / 60) + " 分" : "-";
-      const td2 = document.createElement("td"); td2.textContent = pos;
+      const td2 = document.createElement("td"); td2.appendChild(historyProgress(r.positionSeconds, r.durationSeconds));
       const td3 = document.createElement("td"); td3.textContent = dur;
       // usability-audit P5：相对时间 + title 原始串（悬停看精确时间）。
       const td4 = document.createElement("td");
@@ -1463,6 +1463,23 @@ const historyPager = makePager({
     $("historyEmpty").classList.toggle("hide", historyPager.st.loaded > 0);
   }
 });
+// 第 199 轮：播放历史迷你进度条（position/duration 真实百分比；不可算时纯文本）。
+function historyProgress(posSec, durSec) {
+  const box = document.createElement("span");
+  box.className = "hbar";
+  const track = document.createElement("span"); track.className = "track";
+  const fill = document.createElement("span"); fill.className = "fill";
+  const ok = typeof posSec === "number" && typeof durSec === "number" && durSec > 0;
+  if (ok) {
+    const pct = Math.max(0, Math.min(100, Math.round(posSec / durSec * 100)));
+    fill.style.width = pct + "%";
+    const txt = document.createElement("span"); txt.className = "txt"; txt.textContent = pct + "%";
+    track.appendChild(fill); box.appendChild(track); box.appendChild(txt);
+  } else {
+    box.textContent = posSec != null ? Math.floor(posSec / 60) + " 分 " + (posSec % 60) + " 秒" : "-";
+  }
+  return box;
+}
 async function loadPlaybackHistory() {
   historyPager.reset();
   historyPager.loadMore();

@@ -126,6 +126,10 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("kb-legend"), "复习快捷键图例存在（空格/1-4 可见提示）");
         assertTrue(appJs.contains("空格=显示答案") || appJs.contains("e.key === \" \""), "空格快捷键分支存在");
         assertTrue(appJs.contains("空格显示背面"), "提示文案含快捷键引导存在");
+        // 第 199 轮：播放历史迷你进度条（position/duration 真实百分比）。
+        assertTrue(appJs.contains("function historyProgress"), "历史进度条函数存在");
+        assertTrue(appJs.contains("td2.appendChild(historyProgress(r.positionSeconds, r.durationSeconds))"), "历史已播位置列接进度条存在");
+        assertTrue(s.contains("hbar .fill"), "历史进度条 CSS 存在");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");
