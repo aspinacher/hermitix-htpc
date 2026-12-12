@@ -448,8 +448,10 @@
         <div class="subnav" id="videoSubnav" role="tablist" aria-label="视频域子导航">
           <button type="button" data-act="vsub" data-view="items" class="active">媒体库</button>
           <button type="button" data-act="vsub" data-view="transcode">转码</button>
+          <button type="button" data-act="vsub" data-view="manage">管理</button>
           <button type="button" data-act="vsub" data-view="history">播放历史</button>
         </div>
+        <div id="videoManage" class="hide">
         <div class="card">
           <h2>新建媒体库</h2>
           <div class="form-row">
@@ -474,6 +476,8 @@
           </div>
           <div class="msg">说明：上传后条目先归入「全部库」；库归属分配为服务端待补能力。</div>
         </div>
+        </div>
+        <div id="videoItems">
         <div class="card">
           <h2>条目</h2>
           <div class="form-row" style="margin-bottom:10px">
@@ -492,6 +496,7 @@
             <span class="msg" id="videoPageInfo"></span>
             <button class="btn ghost btn-sm" id="videoNext" data-act="video-page-next">下一页</button>
           </div>
+        </div>
         </div>
       </section>
 

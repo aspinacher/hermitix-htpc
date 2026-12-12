@@ -73,6 +73,9 @@ class ConsoleResourcesTest {
         // 第 166 轮 IA 四批推广：书籍域拆浏览/管理（上传沉降，书架留首页）。
         assertTrue(s.contains("id=\"booksSubnav\""), "书籍域浏览/管理子导航存在");
         assertTrue(appJs.contains("markBooksSub"), "书籍子导航函数存在");
+        // 第 167 轮 IA 四批推广：视频域加「管理」tab（新建库/媒体库表/上传沉降），条目留浏览。
+        assertTrue(s.contains("id=\"videoManage\""), "视频管理面板存在（新建库/上传沉降）");
+        assertTrue(s.contains("id=\"videoItems\""), "视频条目浏览面板存在");
         assertTrue(appJs.contains("renderSettings"), "设置渲染函数存在（真实信息，禁假控件）");
         assertTrue(s.contains("data-act=\"home\""), "左上 logo 点击回首页");
         assertTrue(s.contains("id=\"userBadge\""), "右上角用户头像位");

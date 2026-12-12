@@ -37,6 +37,9 @@ const VIDEO_SUBS = { items: "媒体库", transcode: "转码", history: "播放�
 function markVideoSub(sub) {
   document.querySelectorAll("#videoSubnav button").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
+  const items = $("videoItems"), manage = $("videoManage");
+  if (items) items.classList.toggle("hide", sub !== "items");
+  if (manage) manage.classList.toggle("hide", sub !== "manage");
 }
 function renderDomainMenu() {
   const box = $("domainMenu");
@@ -148,7 +151,11 @@ function route() {
     "create-cat": () => createCategory(),
     "reload-cats": () => loadCategoryManage(),
     // 第 163 轮：视频域子导航 + 用户菜单导航（设置/关于/审计）。
-    vsub: (el) => { const v = el.getAttribute("data-view"); location.hash = v === "items" ? "#video" : "#" + v; },
+    vsub: (el) => {
+    const v = el.getAttribute("data-view");
+    if (v === "transcode" || v === "history") { location.hash = "#" + v; }
+    else { markVideoSub(v || "items"); }
+  },
     "user-nav": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
     // V8 多级库树（第 161 轮）：点库节点=筛选+回第 1 页。
     // 第 162 轮：单按钮域选择器 + 用户头像菜单（用户反馈：一排按钮改一个按钮；头像按钮点开菜单）。
@@ -897,6 +904,7 @@ async function assignMediaItem(id, libraryId) {
   else { toast("移入库失败：" + (body.message || "HTTP " + resp.status), false); loadVideoItems(); }
 }
 function loadVideo() {
+  markVideoSub("items");
   videoLibs().then(() => loadVideoItems());
 }
 async function createVideoLibrary() {
