@@ -109,6 +109,10 @@ class ConsoleResourcesTest {
         // BK3: PDF 禁猜页 + 明示（第 122 轮）
         assertTrue(s.contains("PDF 页码跟踪待支持"), "PDF 拿不到真实页码须明示（BK3）");
         assertTrue(s.contains("reportProgress(String(pct), pct)"), "修复 percent 参数错位（BK3 旁支 bug）");
+        // P3/P5: 播放历史渲染完整性（第 135 轮修：多行 edit 曾吞掉 pos 定义致 ReferenceError，
+        // node --check 只查语法、冒烟不执行渲染，两道验证都抓不到 → 针对性断言防复发）。
+        assertTrue(s.contains("const pos = r.positionSeconds"), "播放历史位置列变量必须在（曾因多行 edit 丢失）");
+        assertTrue(s.contains("const dur = r.durationSeconds"), "播放历史时长列变量必须在");
         // P5: 相对时间助手（第 119 轮）
         assertTrue(s.contains("function relTime"), "相对时间助手存在（P5）");
         // G5: 模态焦点管理（第 119 轮）

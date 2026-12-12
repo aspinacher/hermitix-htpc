@@ -1367,6 +1367,10 @@ const historyPager = makePager({
       const idText = r.itemId || "-";
       td1.textContent = idText.length > 13 ? idText.slice(0, 13) + "…" : idText;
       if (idText.length > 13) td1.title = idText;
+      // 修复第 114 轮多行 edit 丢失的 pos 定义（曾致 td2 引用未定义变量 → 浏览器渲染即
+      // ReferenceError，而 node --check 只查语法、冒烟不执行渲染，两道验证都抓不到）。
+      const pos = r.positionSeconds != null
+        ? Math.floor(r.positionSeconds / 60) + " 分 " + (r.positionSeconds % 60) + " 秒" : "-";
       const dur = r.durationSeconds != null ? Math.floor(r.durationSeconds / 60) + " 分" : "-";
       const td2 = document.createElement("td"); td2.textContent = pos;
       const td3 = document.createElement("td"); td3.textContent = dur;
@@ -1514,6 +1518,13 @@ async function uploadPhotos(input) {
         headers: { "Content-Type": "application/octet-stream", "Authorization": "Bearer " + token },
         body: bytes
       });
+      // usability-audit L2 族补口（第 135 轮）：上传走裸 fetch 不经 api() 助手（无 401 自动刷新）→
+      // token 过期时显式引导重登并中止循环（原会以失败计数悄悄跑完剩余文件）。
+      if (resp.status === 401) {
+        expireSession();
+        $("uploadMsg").textContent = "登录已过期，请重新登录后重试";
+        return;
+      }
       resp.ok ? ok++ : fail++;
     } catch (e) { fail++; }
   }
