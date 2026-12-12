@@ -200,17 +200,19 @@
       <section id="view-login" class="hide">
         <div class="brand-mark"><b>Hermitix 控制台</b><span>登录以管理媒体库与平台服务</span></div>
         <div class="card">
+          <!-- usability-audit L3：错误提示移到输入框与提交按钮之间（原在按钮下方，
+               提交后用户视线丢失、看不出该改哪里）；失败时清空密码并聚焦用户名 -->
           <div class="form-col" id="loginForm">
             <input id="username" placeholder="用户名" aria-label="用户名" autocomplete="username">
             <input id="password" type="password" placeholder="密码" aria-label="密码" autocomplete="current-password">
-            <button class="btn" onclick="login()">登录</button>
             <span class="msg" id="loginMsg"></span>
+            <button class="btn" onclick="login()">登录</button>
           </div>
           <div class="form-col hide" id="regForm">
             <input id="regUsername" placeholder="用户名" aria-label="注册用户名" autocomplete="username">
             <input id="regPassword" type="password" placeholder="密码（至少 8 位）" aria-label="注册密码（至少 8 位）" autocomplete="new-password">
-            <button class="btn" onclick="register()">注册</button>
             <span class="msg" id="regMsg"></span>
+            <button class="btn" onclick="register()">注册</button>
           </div>
           <div class="alt"><a id="regToggle" onclick="toggleReg()">没有账号？注册新账号</a></div>
         </div>
@@ -481,7 +483,10 @@
             <div id="reviewArea" class="hide" style="margin-top:10px">
               <div style="font-size:17px;font-weight:600;color:var(--color-ink)" id="cardFront"></div>
               <div style="margin:8px 0;color:var(--color-ink3)" id="cardBack"></div>
-              <div class="form-row">
+              <!-- usability-audit LE3：评分按钮双态可见（首次=显示答案，二次=提交评分；
+                   原文案与状态完全不变，用户不知道点下去会发生什么） -->
+              <div id="reviewHint" style="font-size:12px;color:var(--color-anno);margin-bottom:6px">先回想答案，点任一级评显示背面</div>
+              <div class="form-row" id="gradeRow">
                 <button class="btn ghost" onclick="gradeCard(0)">忘记</button>
                 <button class="btn ghost" onclick="gradeCard(1)">困难</button>
                 <button class="btn" onclick="gradeCard(2)">正确</button>
@@ -1073,25 +1078,42 @@ async function uploadVideos(input) {
   const files = input && input.files ? Array.from(input.files) : [];
   if (!files.length) { $("videoUpMsg").textContent = "请先选择视频文件"; return; }
   const title = $("videoTitle").value.trim();
-  $("videoUpMsg").textContent = "上传中…";
-  let okCount = 0, failCount = 0;
-  for (const f of files) {
+  // usability-audit V2：上传进度可见——单文件百分比（XMLHttpRequest.upload.onprogress）+
+  // 「第 N/M 个」进度 + 失败信息**累加**不覆盖（原一个「上传中…」跑完全部，失败互相覆盖）。
+  const msg = $("videoUpMsg");
+  const errs = [];
+  let okCount = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
     const ext = f.name.includes(".") ? f.name.slice(f.name.lastIndexOf(".") + 1).toLowerCase() : "";
     const mime = ext === "mp4" ? "video/mp4" : ext === "webm" ? "video/webm" : ext === "mkv" ? "video/x-matroska" : "video/mp4";
     const objectKey = "media/" + Date.now() + "-" + (f.name || "unnamed.mp4").replace(/[^\w.\-\u4e00-\u9fa5]/g, "_");
     const qTitle = title || f.name.replace(/\.[^.]+$/, "");
-    try {
-      const resp = await fetch("/api/media/upload?object_key=" + encodeURIComponent(objectKey) +
-        "&content_type=" + encodeURIComponent(mime) + "&title=" + encodeURIComponent(qTitle), {
-        method: "POST",
-        headers: { "Content-Type": "application/octet-stream", "Authorization": "Bearer " + token },
-        body: f
-      });
-      if (resp.ok) { okCount++; } else { failCount++; $("videoUpMsg").textContent = "上传失败 (HTTP " + resp.status + ")：" + f.name; }
-    } catch (e) { failCount++; $("videoUpMsg").textContent = "上传异常：" + f.name; }
+    const url = "/api/media/upload?object_key=" + encodeURIComponent(objectKey) +
+      "&content_type=" + encodeURIComponent(mime) + "&title=" + encodeURIComponent(qTitle);
+    const ok = await new Promise(resolve => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", url);
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.setRequestHeader("Authorization", "Bearer " + token);
+      xhr.upload.onprogress = ev => {
+        if (ev.lengthComputable) {
+          const pct = Math.round(ev.loaded / ev.total * 100);
+          msg.textContent = "上传中 " + (i + 1) + "/" + files.length + "：" + f.name + " " + pct + "%";
+        }
+      };
+      xhr.onload = () => resolve(xhr.status);
+      xhr.onerror = () => resolve(0);
+      xhr.send(f);
+    });
+    if (ok >= 200 && ok < 300) { okCount++; }
+    else { errs.push(f.name + " (HTTP " + ok + ")"); msg.textContent = "上传中 " + (i + 1) + "/" + files.length + "：" + f.name + " 失败"; }
   }
+  const failCount = errs.length;
   if (okCount) toast("视频上传完成：" + okCount + " 个成功" + (failCount ? "，" + failCount + " 个失败" : ""), failCount === 0);
-  $("videoUpMsg").textContent = okCount ? "上传完成：" + okCount + " 成功" + (failCount ? " / " + failCount + " 失败" : "") : $("videoUpMsg").textContent;
+  msg.textContent = okCount
+    ? "上传完成：" + okCount + " 成功" + (failCount ? " / " + failCount + " 失败：" + errs.join("；") : "")
+    : (errs.length ? "上传失败：" + errs.join("；") : msg.textContent);
   input.value = "";
   loadVideoItems();
 }
@@ -1112,7 +1134,19 @@ async function loadMyTranscodeTasks() {
     const td1 = document.createElement("td"); td1.textContent = (tk.id || "-").slice(0, 13) + "…";
     const td2 = document.createElement("td"); td2.textContent = tk.profile || "-";
     const td3 = document.createElement("td"); td3.textContent = tk.status || "-";
-    const td4 = document.createElement("td"); td4.textContent = tk.progress != null ? tk.progress + "%" : "-";
+    // usability-audit T5：进度改细进度条（原纯文本百分比无可视化）。
+    const td4 = document.createElement("td");
+    const pct = tk.progress != null ? tk.progress : null;
+    const bar = document.createElement("div");
+    bar.style.cssText = "position:relative;width:80px;height:8px;background:var(--color-pane);border:1px solid var(--color-border);border-radius:4px;overflow:hidden" + (pct == null ? ";opacity:.4" : "");
+    const fill = document.createElement("div");
+    fill.style.cssText = "position:absolute;inset:0 auto 0 0;width:" + (pct == null ? 0 : pct) + "%;background:var(--color-primary)";
+    bar.appendChild(fill);
+    td4.appendChild(bar);
+    const label = document.createElement("span");
+    label.style.cssText = "margin-left:8px;font-size:12px;color:var(--color-ink3)";
+    label.textContent = pct != null ? pct + "%" : "-";
+    td4.appendChild(label);
     tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
     t.querySelector("tbody").appendChild(tr);
   });
@@ -1558,6 +1592,9 @@ function nextDueCard() {
   $("reviewArea").classList.remove("hide");
   $("cardFront").textContent = card.front;
   $("cardBack").textContent = revealBack ? card.back : "（点评级后显示背面）";
+  // LE3：按 revealBack 状态给按钮区可见提示（首次=将显示答案，已显示=将提交评分）。
+  const hint = $("reviewHint");
+  if (hint) hint.textContent = revealBack ? "答案已显示，再点一级评提交" : "先回想答案，点任一级评显示背面";
 }
 async function gradeCard(grade) {
   if (dueIndex >= dueCards.length) return;
