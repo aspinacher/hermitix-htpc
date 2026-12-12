@@ -317,6 +317,16 @@
           <div id="videoLibEmpty" class="empty hide">尚无媒体库，请先创建</div>
         </div>
         <div class="card">
+          <h2>上传视频</h2>
+          <div class="form-row">
+            <input id="videoTitle" placeholder="标题（可选，默认文件名）" style="width:240px">
+            <input type="file" id="videoFile" accept="video/*,.mp4,.mkv,.webm" multiple>
+            <button class="btn" onclick="uploadVideos(document.getElementById('videoFile'))">上传</button>
+            <span class="msg" id="videoUpMsg"></span>
+          </div>
+          <div class="msg">说明：上传后条目先归入「全部库」；库归属分配为服务端待补能力。</div>
+        </div>
+        <div class="card">
           <h2>条目</h2>
           <div class="form-row" style="margin-bottom:10px">
             <select id="videoLibFilter" onchange="loadVideoItems()"><option value="">全部库</option></select>
@@ -752,6 +762,33 @@ async function scanVideoLibrary(id, name) {
     $("videoMsg").textContent = "扫描失败 (HTTP " + resp.status + ")";
     toast("扫描失败", false);
   }
+}
+
+async function uploadVideos(input) {
+  const files = input && input.files ? Array.from(input.files) : [];
+  if (!files.length) { $("videoUpMsg").textContent = "请先选择视频文件"; return; }
+  const title = $("videoTitle").value.trim();
+  $("videoUpMsg").textContent = "上传中…";
+  let okCount = 0, failCount = 0;
+  for (const f of files) {
+    const ext = f.name.includes(".") ? f.name.slice(f.name.lastIndexOf(".") + 1).toLowerCase() : "";
+    const mime = ext === "mp4" ? "video/mp4" : ext === "webm" ? "video/webm" : ext === "mkv" ? "video/x-matroska" : "video/mp4";
+    const objectKey = "media/" + Date.now() + "-" + f.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, "_");
+    const qTitle = title || f.name.replace(/\.[^.]+$/, "");
+    try {
+      const resp = await fetch("/api/media/upload?object_key=" + encodeURIComponent(objectKey) +
+        "&content_type=" + encodeURIComponent(mime) + "&title=" + encodeURIComponent(qTitle), {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream", "Authorization": "Bearer " + token },
+        body: f
+      });
+      if (resp.ok) { okCount++; } else { failCount++; $("videoUpMsg").textContent = "上传失败 (HTTP " + resp.status + ")：" + f.name; }
+    } catch (e) { failCount++; $("videoUpMsg").textContent = "上传异常：" + f.name; }
+  }
+  if (okCount) toast("视频上传完成：" + okCount + " 个成功" + (failCount ? "，" + failCount + " 个失败" : ""), failCount === 0);
+  $("videoUpMsg").textContent = okCount ? "上传完成：" + okCount + " 成功" + (failCount ? " / " + failCount + " 失败" : "") : $("videoUpMsg").textContent;
+  input.value = "";
+  loadVideoItems();
 }
 
 /* ===== 图片（VI）===== */
