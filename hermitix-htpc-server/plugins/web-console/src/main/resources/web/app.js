@@ -139,6 +139,10 @@ function route() {
     // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    // 第 164 轮：图片域「浏览/管理」子导航 + 分类 CRUD。
+    psub: (el) => markPhotoSub(el.getAttribute("data-view") || "browse"),
+    "create-cat": () => createCategory(),
+    "reload-cats": () => loadCategoryManage(),
     // 第 163 轮：视频域子导航 + 用户菜单导航（设置/关于/审计）。
     vsub: (el) => { const v = el.getAttribute("data-view"); location.hash = v === "items" ? "#video" : "#" + v; },
     "user-nav": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
@@ -1188,6 +1192,7 @@ const photoPager = makePager({
   }
 });
 async function loadPhotos() {
+  markPhotoSub("browse");
   if (!(await refreshPhotoFilters())) return;
   photoPager.reset();
   photoPager.loadMore();
@@ -1226,6 +1231,70 @@ function renderCategoryTree(box, nodes, depth) {
 function markCategoryActive() {
   document.querySelectorAll("#catTree .cat-node").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-id") === photoCategoryId));
+}
+// 第 164 轮：图片域「管理」页——多级分类 CRUD（服务端 /api/vision/categories 契约）。
+async function loadCategoryManage() {
+  const { resp, body } = await api("/api/vision/categories");
+  const tbody = $("catTable").querySelector("tbody");
+  tbody.innerHTML = "";
+  if (!resp.ok) { $("catMsg").textContent = "分类加载失败 (HTTP " + resp.status + ")"; return; }
+  const cats = body.data || [];
+  const byId = {}; cats.forEach(c => { if (c && c.id != null) byId[c.id] = c; });
+  const depthOf = (c) => { let d = 0, cur = c; while (cur && cur.parentId && d < 10) { cur = byId[cur.parentId]; d++; } return d; };
+  cats.forEach(c => {
+    const tr = document.createElement("tr");
+    const tdName = document.createElement("td");
+    tdName.textContent = (c.parentId ? "(子) " : "") + (c.name || "-");
+    const tdDepth = document.createElement("td"); tdDepth.textContent = String(depthOf(c) + 1);
+    const tdCount = document.createElement("td"); tdCount.textContent = String(c.photoCount || 0);
+    const tdOp = document.createElement("td");
+    const ren = document.createElement("button");
+    ren.className = "btn btn-sm ghost"; ren.textContent = "重命名";
+    ren.onclick = () => renameCategory(c.id, c.name);
+    const del = document.createElement("button");
+    del.className = "btn btn-sm ghost"; del.style.marginLeft = "6px"; del.textContent = "删除";
+    del.onclick = () => deleteCategory(c.id, c.name);
+    tdOp.appendChild(ren); tdOp.appendChild(del);
+    tr.appendChild(tdName); tr.appendChild(tdDepth); tr.appendChild(tdCount); tr.appendChild(tdOp);
+    tbody.appendChild(tr);
+  });
+  const ps = $("catParent");
+  ps.innerHTML = '<option value="">顶级分类</option>';
+  cats.forEach(c => {
+    const o = document.createElement("option");
+    o.value = c.id; o.textContent = (c.parentId ? "(子) " : "") + (c.name || c.id);
+    ps.appendChild(o);
+  });
+}
+async function createCategory() {
+  const name = $("catName").value.trim();
+  if (!name) { $("catMsg").textContent = "请填写分类名"; return; }
+  const parentId = $("catParent").value;
+  const { resp, body } = await api("/api/vision/categories", { method: "POST", body: JSON.stringify({ name: name, parentId: parentId || null }) });
+  if (resp.ok) { $("catName").value = ""; toast("分类已创建：" + name); loadCategoryManage(); refreshPhotoFilters(); }
+  else { $("catMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")"; }
+}
+async function renameCategory(id, oldName) {
+  const name = prompt("重命名分类：", oldName || "");
+  if (name == null) return;
+  const trimmed = name.trim();
+  if (!trimmed) { toast("分类名不能为空"); return; }
+  const { resp, body } = await api("/api/vision/categories/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ name: trimmed }) });
+  if (resp.ok) { toast("已重命名：" + trimmed); loadCategoryManage(); refreshPhotoFilters(); }
+  else { $("catMsg").textContent = (body.message || "重命名失败") + " (HTTP " + resp.status + ")"; }
+}
+async function deleteCategory(id, name) {
+  if (!confirm("删除分类「" + (name || id) + "」？该分类下的照片将失去该分类标记。")) return;
+  const { resp, body } = await api("/api/vision/categories/" + encodeURIComponent(id), { method: "DELETE" });
+  if (resp.ok || resp.status === 204) { toast("分类已删除：" + (name || id)); loadCategoryManage(); refreshPhotoFilters(); }
+  else { $("catMsg").textContent = (body.message || "删除失败") + " (HTTP " + resp.status + ")"; }
+}
+async function markPhotoSub(sub) {
+  document.querySelectorAll("#photoSubnav button").forEach(b =>
+    b.classList.toggle("active", b.getAttribute("data-view") === sub));
+  $("photoBrowse").classList.toggle("hide", sub !== "browse");
+  $("photoManage").classList.toggle("hide", sub !== "manage");
+  if (sub === "manage") loadCategoryManage();
 }
 async function refreshPhotoFilters() {
   const d = $("dateSel");

@@ -299,24 +299,26 @@
 
       <!-- 图片（M2 VI） -->
       <section id="view-photos" class="hide">
+        <!-- 第 164 轮 IA 四批（用户：上传/扫描等管理功能不放域首页，域首页以使用资源为主）——
+             图片域拆「浏览/管理」：浏览=纯消费（筛选+时间线），管理=扫描/上传/相册/分类 CRUD。 -->
+        <div class="subnav" id="photoSubnav" role="tablist" aria-label="图片域子导航">
+          <button type="button" data-act="psub" data-view="browse" class="active">浏览</button>
+          <button type="button" data-act="psub" data-view="manage">管理</button>
+        </div>
+        <div id="photoBrowse">
         <div class="page-head">
           <h1>图片</h1>
-          <div class="desc">照片时间线、相册与浏览器上传</div>
+          <div class="desc">按日期与分类浏览照片</div>
           <div class="page-actions">
-            <button class="btn ghost" data-act="scanPhotos">扫描照片库</button>
             <select id="dateSel" aria-label="按日期筛选照片" data-act="loadPhotos"><option value="">全部日期</option></select>
             <div id="catTree" class="cat-tree" role="group" aria-label="按分类筛选照片（多级）">
-        <button type="button" class="cat-node cat-root active" data-act="cat-pick" data-id="">全部分类</button>
-        <div id="catTreeBody"></div>
-      </div>
-            <button class="btn" data-act="photo-upload-pick">上传图片</button>
-            <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" data-act="photo-upload self">
+              <button type="button" class="cat-node cat-root active" data-act="cat-pick" data-id="">全部分类</button>
+              <div id="catTreeBody"></div>
+            </div>
           </div>
         </div>
-        <span class="msg" id="uploadMsg"></span>
         <span class="msg" id="photoMsg"></span>
-        <!-- usability-audit PH4：相册选择器挪到时间线卡工具栏（原「加相册」要求先在页面下方
-             另一卡片选相册，主操作与前置控件分离） -->
+        <!-- usability-audit PH4：相册选择器在时间线卡工具栏（主操作与前置控件同卡） -->
         <div class="card">
           <h2>时间线</h2>
           <div class="form-row" style="margin-bottom:10px; align-items:center">
@@ -331,6 +333,22 @@
             <span class="msg" id="photoPageInfo"></span>
           </div>
         </div>
+        </div>
+
+        <div id="photoManage" class="hide">
+        <div class="page-head">
+          <h1>图片 · 管理</h1>
+          <div class="desc">扫描、上传、相册与多级分类管理</div>
+        </div>
+        <span class="msg" id="uploadMsg"></span>
+        <div class="card">
+          <h2>入库</h2>
+          <div class="form-row">
+            <button class="btn ghost" data-act="scanPhotos">扫描照片库</button>
+            <button class="btn" data-act="photo-upload-pick">上传图片</button>
+            <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" data-act="photo-upload self">
+          </div>
+        </div>
         <div class="card">
           <h2>相册</h2>
           <div class="form-row">
@@ -340,6 +358,19 @@
           <!-- usability-audit PH3：删除「操作」列（原每行恒为 "-" —— 承诺了不存在的操作） -->
           <div class="table-wrap" style="margin-top:10px"><table id="albumTable"><thead><tr><th>相册</th></tr></thead><tbody></tbody></table></div>
         </div>
+        <div class="card">
+          <h2>分类（多级）</h2>
+          <div class="form-row" style="margin-bottom:10px">
+            <input id="catName" placeholder="新分类名" aria-label="新分类名" style="width:180px">
+            <select id="catParent" aria-label="父级分类（可空）"><option value="">顶级分类</option></select>
+            <button class="btn ghost" data-act="create-cat">创建分类</button>
+            <button class="btn ghost btn-sm" data-act="reload-cats">刷新</button>
+          </div>
+          <div class="table-wrap"><table id="catTable"><thead><tr><th>分类</th><th>层级</th><th>照片数</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <span class="msg" id="catMsg"></span>
+        </div>
+        </div>
+
       </section>
 
       <!-- 音乐（M1 MU-5） -->

@@ -61,6 +61,11 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("VIDEO_SUBS"), "视频子页表存在");
         assertTrue(appJs.contains("vsub"), "视频子导航委托存在");
         assertTrue(appJs.contains("user-nav"), "用户菜单导航委托存在（设置/关于/审计）");
+        // 第 164 轮 IA 四批（用户：管理功能不放域首页）：图片域拆浏览/管理 + 分类 CRUD。
+        assertTrue(s.contains("id=\"photoSubnav\""), "图片域浏览/管理子导航存在");
+        assertTrue(s.contains("id=\"photoManage\""), "图片管理面板存在（管理功能沉降处）");
+        assertTrue(appJs.contains("loadCategoryManage"), "分类管理函数存在（CRUD）");
+        assertTrue(appJs.contains("psub"), "图片子导航委托存在");
         assertTrue(appJs.contains("renderSettings"), "设置渲染函数存在（真实信息，禁假控件）");
         assertTrue(s.contains("data-act=\"home\""), "左上 logo 点击回首页");
         assertTrue(s.contains("id=\"userBadge\""), "右上角用户头像位");
