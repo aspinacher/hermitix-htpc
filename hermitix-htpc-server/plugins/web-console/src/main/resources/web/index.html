@@ -292,6 +292,10 @@
   .vpost .badge { position: absolute; right: 3px; bottom: 2px; font-size: 9px; line-height: 1; padding: 2px 3px; border-radius: 3px; background: rgba(2,6,23,.7); color: var(--color-ink3); }
   .link-card .ico { display: inline-flex; width: 26px; height: 26px; margin-right: 8px; border-radius: 6px; background: var(--color-surface); align-items: center; justify-content: center; font-size: 14px; vertical-align: middle; }
   .link-card b { display: inline !important; vertical-align: middle; }
+  /* ===== 第 177 轮 图片灯箱：模态内导航排布 ===== */
+  .lb-nav { display: inline-flex; align-items: center; gap: 8px; }
+  .lb-nav .msg { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .modal-body img { max-height: 56vh; }
 </style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
@@ -868,7 +872,7 @@
 <div id="modal" class="modal hide" role="dialog" aria-modal="true">
   <div class="modal-mask" data-act="close-modal"></div>
   <div class="modal-panel">
-    <div class="modal-head"><h2 id="modalTitle">照片详情</h2><button class="btn ghost btn-sm" data-act="close-modal">关闭</button></div>
+    <div class="modal-head"><h2 id="modalTitle">照片详情</h2><span class="lb-nav hide" id="lbNav"><button class="btn ghost btn-sm" data-act="lb-prev" title="上一张（←）">←</button><span class="msg" id="lbPos"></span><button class="btn ghost btn-sm" data-act="lb-next" title="下一张（→）">→</button></span><button class="btn ghost btn-sm" data-act="close-modal">关闭</button></div>
     <div id="modalBody" class="modal-body"></div>
   </div>
 </div>

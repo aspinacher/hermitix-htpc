@@ -142,6 +142,9 @@ function route() {
     // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    // 第 177 轮：图片灯箱导航。
+    "lb-prev": () => lbGo(-1),
+    "lb-next": () => lbGo(1),
     // 第 169 轮：学习域复习/管理子导航。
     lsub: (el) => markLearnSub(el.getAttribute("data-view") || "browse"),
     // 第 168 轮：文档域浏览/管理子导航。
@@ -163,7 +166,14 @@ function route() {
     "user-nav": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
     // V8 多级库树（第 161 轮）：点库节点=筛选+回第 1 页。
     // 第 162 轮：单按钮域选择器 + 用户头像菜单（用户反馈：一排按钮改一个按钮；头像按钮点开菜单）。
-    "domain-menu": () => { const m = $("domainMenu"); const open = m.classList.contains("hide"); closePickers(open ? "domainMenu" : null); m.classList.toggle("hide", !open); $("domainBtn").setAttribute("aria-expanded", open ? "true" : "false"); if (open && !m.hasChildNodes()) renderDomainMenu(); },
+    "domain-menu": () => { const m = $("domainMenu"); const open = m.classList.contains("hide"); closePickers(open ? "domainMenu" : null); m.classList.toggle("hide", !open); $("domainBtn").setAttribute("aria-expanded", open ? "true" : "false"); if (open && !m.hasChildNodes()) // 第 177 轮：灯箱键盘导航（模态打开时左右键翻页；Esc 既有路径关闭）。
+document.addEventListener("keydown", ev => {
+  const modal = $("modal");
+  if (!modal || modal.classList.contains("hide")) return;
+  if (ev.key === "ArrowLeft") { lbGo(-1); }
+  else if (ev.key === "ArrowRight") { lbGo(1); }
+});
+renderDomainMenu(); },
     "domain-pick": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
     "user-menu": () => { const m = $("userMenu"); const open = m.classList.contains("hide"); closePickers(open ? "userMenu" : null); syncUserMenu(); m.classList.toggle("hide", !open); $("userBtn").setAttribute("aria-expanded", open ? "true" : "false"); },
     "goto-login": () => show("login"),
@@ -466,7 +476,14 @@ async function login() {
     localStorage.setItem("hermitix.token", token);
     // ㊿+30轮：存 refresh（token 30 分钟过期；api() 401 时自动刷新重试一次）。
     if (body.data.refresh) localStorage.setItem("hermitix_refresh", body.data.refresh);
-    renderDomainMenu();
+    // 第 177 轮：灯箱键盘导航（模态打开时左右键翻页；Esc 既有路径关闭）。
+document.addEventListener("keydown", ev => {
+  const modal = $("modal");
+  if (!modal || modal.classList.contains("hide")) return;
+  if (ev.key === "ArrowLeft") { lbGo(-1); }
+  else if (ev.key === "ArrowRight") { lbGo(1); }
+});
+renderDomainMenu();
 document.addEventListener("click", ev => { const p = ev.target && ev.target.closest ? ev.target.closest(".picker") : null; if (!p) closePickers(null); });
 syncUserMenu();
 route();
@@ -1276,6 +1293,7 @@ const photoPager = makePager({
   render: (items, reset) => {
     const grid = $("photoGrid");
     if (reset) grid.innerHTML = "";
+    photoViewIds = items.map(it => it.id);
     const seenDay = reset ? {} : (grid._seenDay || {});
     items.forEach(p => {
       // 第 174 轮：日期分组头（Photos 式时间线；同日只出一个头，seen 兜底非连续同日）
@@ -1293,7 +1311,9 @@ const photoPager = makePager({
       img.alt = p.objectKey;
       // usability-audit PH5：缩略图占位底色（弱网/慢盘不再长时间空白格）+ 失败明示。
       img.style.cssText = "background:var(--color-pane)";
-      img.onclick = () => showDetail(p.id);
+      // 第 177 轮：灯箱模式（传当前列表与索引，支持左右翻页）。
+      const idx = photoViewIds.indexOf(p.id);
+      img.onclick = () => { lbOpen(photoViewIds, idx); showDetail(p.id); };
       img.onerror = () => { img.alt = "缩略图加载失败"; };
       api("/api/vision/photo/" + p.id + "/thumb").then(({ resp: r2, body: b2 }) => {
         if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
@@ -1446,6 +1466,28 @@ async function refreshPhotoFilters() {
   $("photoMsg").textContent = "";
   return true;
 }
+// 第 177 轮：图片灯箱——原图端点优先（/original），thumb 兜底；灯箱态跟踪当前列表与位置。
+let LB_LIST = [];
+let LB_INDEX = -1;
+let photoViewIds = [];
+function lbOpen(ids, index) {
+  LB_LIST = ids || [];
+  LB_INDEX = index;
+  const nav = $("lbNav");
+  if (nav) nav.classList.toggle("hide", LB_LIST.length < 2);
+  lbUpdatePos();
+}
+function lbUpdatePos() {
+  const p = $("lbPos");
+  if (p) p.textContent = LB_LIST.length ? (LB_INDEX + 1) + " / " + LB_LIST.length : "";
+}
+function lbGo(delta) {
+  if (LB_LIST.length < 2 || LB_INDEX < 0) return;
+  const next = (LB_INDEX + delta + LB_LIST.length) % LB_LIST.length;
+  LB_INDEX = next;
+  lbUpdatePos();
+  showDetail(LB_LIST[next]);
+}
 async function showDetail(id) {
   const { resp, body } = await api("/api/vision/photo/" + id);
   const el = $("modalBody");
@@ -1454,8 +1496,12 @@ async function showDetail(id) {
   const d = body.data || {};
   const img = document.createElement("img");
   img.alt = d.photo ? d.photo.objectKey : "";
-  api("/api/vision/photo/" + id + "/thumb").then(({ resp: r2, body: b2 }) => {
-    if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
+  // 第 177 轮：原图优先（大图查看质量），失败降级 thumb。
+  api("/api/vision/photo/" + id + "/original").then(({ resp: r2, body: b2 }) => {
+    if (r2.ok && b2.data && b2.data.url) { img.src = b2.data.url; return; }
+    api("/api/vision/photo/" + id + "/thumb").then(({ resp: r3, body: b3 }) => {
+      if (r3.ok && b3.data && b3.data.url) img.src = b3.data.url;
+    });
   });
   el.appendChild(img);
   const cats = (d.categories || []).map(c => c.name).join("、") || "无";
@@ -1877,6 +1923,13 @@ async function previewDoc(d) {
   }
 }
 
+// 第 177 轮：灯箱键盘导航（模态打开时左右键翻页；Esc 既有路径关闭）。
+document.addEventListener("keydown", ev => {
+  const modal = $("modal");
+  if (!modal || modal.classList.contains("hide")) return;
+  if (ev.key === "ArrowLeft") { lbGo(-1); }
+  else if (ev.key === "ArrowRight") { lbGo(1); }
+});
 renderDomainMenu();
 document.addEventListener("click", ev => { const p = ev.target && ev.target.closest ? ev.target.closest(".picker") : null; if (!p) closePickers(null); });
 syncUserMenu();

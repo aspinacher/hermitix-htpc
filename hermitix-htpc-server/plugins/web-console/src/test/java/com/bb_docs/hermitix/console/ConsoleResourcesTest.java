@@ -87,6 +87,11 @@ class ConsoleResourcesTest {
         // 第 173 轮 视觉打磨：音乐三栏布局 + 书架进度条（替代纯文本）。
         assertTrue(s.contains("class=\"music-cols\""), "音乐三栏布局存在");
         assertTrue(appJs.contains("progressBar"), "进度条函数存在（书籍进度可视化）");
+        // 第 177 轮 体验细化：图片灯箱（原图优先+左右翻页+键盘导航+位置提示）。
+        assertTrue(s.contains("id=\"lbNav\""), "灯箱导航条存在");
+        assertTrue(appJs.contains("lbGo"), "灯箱翻页函数存在（循环取模）");
+        assertTrue(appJs.contains("ArrowLeft"), "灯箱键盘导航存在（左右键）");
+        assertTrue(appJs.contains("/original"), "原图端点优先存在（thumb 兜底）");
         assertTrue(appJs.contains("cell.appendChild(progressBar(pc))"), "书架进度单元格接入进度条");
         // 第 174 轮 视觉打磨：照片日期分组头 + 学习统计迷你条。
         assertTrue(appJs.contains("day-head"), "照片日期分组头逻辑存在（Photos 式时间线）");
