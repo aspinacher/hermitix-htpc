@@ -552,19 +552,15 @@
 
       <!-- 书籍（M3 BK） -->
       <section id="view-books" class="hide">
+        <!-- 第 166 轮 IA 四批推广（管理功能不放域首页）——书籍域拆浏览/管理。 -->
+        <div class="subnav" id="booksSubnav" role="tablist" aria-label="书籍域子导航">
+          <button type="button" data-act="bsub" data-view="browse" class="active">浏览</button>
+          <button type="button" data-act="bsub" data-view="manage">管理</button>
+        </div>
+        <div id="booksBrowse">
         <div class="page-head">
           <h1>书籍</h1>
-          <div class="desc">书架检索、上传与在线阅读</div>
-        </div>
-        <div class="card">
-          <h2>上传书籍（PDF/EPUB）</h2>
-          <div class="form-row">
-            <input id="bookTitle" placeholder="书名" aria-label="书名" style="width:200px">
-            <input id="bookAuthor" placeholder="作者（可选）" aria-label="作者（可选）" style="width:160px">
-            <input type="file" id="bookFile" accept=".pdf,.epub">
-            <button class="btn" data-act="book-upload">上传</button>
-            <span class="msg" id="bookMsg"></span>
-          </div>
+          <div class="desc">书架检索与在线阅读</div>
         </div>
         <div class="card">
           <h2>书架</h2>
@@ -581,7 +577,26 @@
             <span class="msg" id="shelfPageInfo"></span>
           </div>
         </div>
+        </div>
+
+        <div id="booksManage" class="hide">
+        <div class="page-head">
+          <h1>书籍 · 管理</h1>
+          <div class="desc">上传书籍到书架</div>
+        </div>
+        <div class="card">
+          <h2>上传书籍（PDF/EPUB）</h2>
+          <div class="form-row">
+            <input id="bookTitle" placeholder="书名" aria-label="书名" style="width:200px">
+            <input id="bookAuthor" placeholder="作者（可选）" aria-label="作者（可选）" style="width:160px">
+            <input type="file" id="bookFile" accept=".pdf,.epub">
+            <button class="btn" data-act="book-upload">上传</button>
+            <span class="msg" id="bookMsg"></span>
+          </div>
+        </div>
+        </div>
       </section>
+
 
       <!-- 阅读器（BK-3/BK-4） -->
       <section id="view-reader" class="hide">
