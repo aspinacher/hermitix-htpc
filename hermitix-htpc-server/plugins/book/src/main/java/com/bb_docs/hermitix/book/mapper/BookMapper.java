@@ -19,7 +19,9 @@ public interface BookMapper {
     List<Book> search(@Param("q") String q, @Param("limit") int limit, @Param("offset") int offset);
 
     /** SEC-04/06：端点书架与上传 dedup 按请求者作用域（count/内部统计仍用全局 search） */
-    List<Book> searchVisible(@Param("userId") String userId, @Param("q") String q, @Param("limit") int limit, @Param("offset") int offset);
+    List<Book> searchVisible(@Param("userId") String userId, @Param("q") String q,
+            @Param("categoryIds") java.util.List<String> categoryIds,
+            @Param("limit") int limit, @Param("offset") int offset);
 
     long count();
 

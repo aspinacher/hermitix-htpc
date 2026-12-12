@@ -65,6 +65,34 @@ final class BookEndpoints {
 
     // ---------- V2 书籍多级分类（第 187 轮·IA 各域多级分类 book 域）----------
 
+    /** V2：聚合分类及其全部子孙 id（环保护 64 步）；categoryId 空/不存在 → null（不筛）。 */
+    private static List<String> collectCategorySubtree(Ctx c, String categoryId) {
+        if (categoryId == null || categoryId.isEmpty()) {
+            return null;
+        }
+        BookCategoryMapper cm = c.data().mapper(BookCategoryMapper.class);
+        if (cm.findById(categoryId) == null) {
+            return null;
+        }
+        List<BookCategory> all = cm.findAll();
+        java.util.Map<String, List<String>> childMap = new java.util.HashMap<>();
+        for (BookCategory cat : all) {
+            if (cat.getParentId() != null) {
+                childMap.computeIfAbsent(cat.getParentId(), k -> new java.util.ArrayList<>()).add(cat.getId());
+            }
+        }
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        java.util.Deque<String> queue = new java.util.ArrayDeque<>();
+        queue.add(categoryId);
+        int guard = 0;
+        while (!queue.isEmpty() && guard++ < 4096) {
+            String cur = queue.poll();
+            if (ids.add(cur)) {
+                queue.addAll(childMap.getOrDefault(cur, List.of()));
+            }
+        }
+        return new java.util.ArrayList<>(ids);
+    }
     private static void categoryTree(HttpExchange e, Ctx c) {
         e.response().json(200, BookCategoryTree.buildTree(
                 c.data().mapper(BookCategoryMapper.class).findAll()));
@@ -212,7 +240,7 @@ final class BookEndpoints {
         String key = c.cfg().bookPrefix() + userId + "/" + UUID.randomUUID() + "." + format;
         // 幂等校验：同内容对象键为随机 UUID，重复校验按 title+author+size 现查（SEC-06：只比本人书架）
         BookMapper mapper = c.data().mapper(BookMapper.class);
-        List<Book> dup = mapper.searchVisible(userId, title, 50, 0);
+        List<Book> dup = mapper.searchVisible(userId, title, null, 50, 0);
         for (Book b : dup) {
             if (b.getTitle().equalsIgnoreCase(title)
                     && (author == null || author.isBlank() || author.equalsIgnoreCase(b.getAuthor() == null ? "" : b.getAuthor()))
@@ -243,8 +271,10 @@ final class BookEndpoints {
         int limit = clamp(intOf(q.get("limit"), 50), 1, 500);
         int offset = Math.max(0, intOf(q.get("offset"), 0));
         String query = q.get("q");
+        // V2（第 188 轮）：分类筛选——按 category_id 聚合该分类及其子孙 id 集合（空=不筛）。
+        List<String> catIds = collectCategorySubtree(c, q.get("category_id"));
         List<Book> items = c.data().mapper(BookMapper.class).searchVisible(
-                userId, query == null || query.isBlank() ? null : query.trim(), limit, offset);
+                userId, query == null || query.isBlank() ? null : query.trim(), catIds, limit, offset);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
         out.put("limit", limit);

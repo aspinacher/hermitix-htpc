@@ -34,6 +34,11 @@
             <if test="q != null and q != ''">
                 AND (title LIKE CONCAT('%', #{q}, '%') OR author LIKE CONCAT('%', #{q}, '%'))
             </if>
+            <!-- V2（第 188 轮）：分类筛选（端点层聚合子树 id；空集合不筛） -->
+            <if test="categoryIds != null and categoryIds.size() > 0">
+                AND id IN (SELECT book_id FROM book_book_category WHERE category_id IN
+                    <foreach item="cid" collection="categoryIds" open="(" separator="," close=")">#{cid}</foreach>)
+            </if>
         </where>
         ORDER BY created_at DESC
         LIMIT #{limit} OFFSET #{offset}

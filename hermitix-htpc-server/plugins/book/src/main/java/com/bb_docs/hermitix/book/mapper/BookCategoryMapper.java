@@ -26,5 +26,5 @@ public interface BookCategoryMapper {
 
     int insertLink(BookCategoryLink link);
 
-    int deleteLink(String bookId, String categoryId);
+    int deleteLink(@org.apache.ibatis.annotations.Param("bookId") String bookId, @org.apache.ibatis.annotations.Param("categoryId") String categoryId);
 }
