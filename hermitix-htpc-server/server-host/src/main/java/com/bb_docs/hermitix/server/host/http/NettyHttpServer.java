@@ -137,6 +137,9 @@ public final class NettyHttpServer {
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                         + "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
                         + "object-src 'none'; base-uri 'self'; form-action 'self'");
+        // ㊿+43轮：sec-baseline-audit #9——Referrer-Policy 缺失（预签名 URL 含签名 query，
+        // 外跳时经 Referer 头泄露）→ no-referrer 全站默认（LAN 自用无跨站统计需求）。
+        out.headers().set("Referrer-Policy", "no-referrer");
     }
 
     private void writeResponse(ChannelHandlerContext ctx, HttpExchangeImpl exchange, FullHttpRequest request) {
