@@ -468,7 +468,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let token = localStorage.getItem("hermitix_token") || "";
+let token = localStorage.getItem("hermitix_token") || localStorage.getItem("hermitix.token") || "";
 
 /* ===== 框架：视图路由（FP-C104 hash 路由，路由表与既有契约一致）===== */
 const VIEWS = ["login", "home", "video", "audit", "music", "photos", "books", "reader", "learn", "docs"];
@@ -533,7 +533,9 @@ async function login() {
   });
   if (resp.ok && body.data && body.data.access) {
     token = body.data.access;
+    // ㊿+26轮：双页共享会话——写两键（播放器页读 hermitix.token，本页读 hermitix_token）。
     localStorage.setItem("hermitix_token", token);
+    localStorage.setItem("hermitix.token", token);
     route();
   } else {
     $("loginMsg").textContent = (body.message || "登录失败") + " (HTTP " + resp.status + ")";
@@ -555,7 +557,9 @@ async function register() {
 }
 function logout() {
   token = "";
+  // ㊿+26轮：双键同清（两页共享会话，禁留下单侧会话）。
   localStorage.removeItem("hermitix_token");
+  localStorage.removeItem("hermitix.token");
   show("login");
 }
 

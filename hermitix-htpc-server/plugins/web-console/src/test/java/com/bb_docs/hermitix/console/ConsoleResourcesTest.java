@@ -26,6 +26,10 @@ class ConsoleResourcesTest {
             "VIEWS 路由表必须含 video（缺 dereg 会导致视图永不显示）"
         );
         assertTrue(s.contains("localStorage"), "会话保持（FP-C101）");
+        assertTrue(
+            s.contains("hermitix_token") && s.contains("hermitix.token"),
+            "双页共享会话：两键读写并存（Q-P53 网页版方向）"
+        );
     }
 
     @Test

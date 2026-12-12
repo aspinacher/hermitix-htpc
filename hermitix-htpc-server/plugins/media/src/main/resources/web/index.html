@@ -100,7 +100,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const base = window.location.origin;
-const state = { token: localStorage.getItem("hermitix.token") || "", pairId: null, items: [], selected: -1, timer: null };
+const state = { token: localStorage.getItem("hermitix.token") || localStorage.getItem("hermitix_token") || "", pairId: null, items: [], selected: -1, timer: null };
 
 function setStatus(text, isError) {
   const el = $("status");
@@ -151,7 +151,11 @@ async function checkHealth() {
 
 function applyToken(token, remember) {
   state.token = token || "";
-  if (remember) localStorage.setItem("hermitix.token", state.token);
+  if (remember) {
+  // ㊿+26轮：双页共享会话——写两键（控制台读 hermitix_token，本页读 hermitix.token）。
+  localStorage.setItem("hermitix.token", state.token);
+  localStorage.setItem("hermitix_token", state.token);
+}
   $("who").textContent = state.token ? "已登录" : "";
   const logged = !!state.token;
   $("btnRefresh").disabled = !logged;
