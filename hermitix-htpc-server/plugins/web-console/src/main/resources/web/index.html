@@ -404,7 +404,8 @@
         </div>
         <div class="card">
           <h2>记录</h2>
-          <div class="table-wrap"><table id="historyTable"><thead><tr><th>条目</th><th>已播位置</th><th>总时长</th><th>最后播放</th></tr></thead><tbody></tbody></table></div>
+          <!-- usability-audit P3：列头「条目」+ 悬停看全量 ID（契约无 title，禁假造） -->
+          <div class="table-wrap"><table id="historyTable"><thead><tr><th>条目（悬停看全量 ID）</th><th>已播位置</th><th>总时长</th><th>最后播放</th></tr></thead><tbody></tbody></table></div>
           <div id="historyEmpty" class="empty hide">暂无播放记录，去视频域播放一条即可续播</div>
           <span class="msg" id="historyMsg"></span>
           <!-- usability-audit P2：播放历史接统一分页助手（limit 累加形态：mapper 仅 LIMIT，
@@ -826,8 +827,13 @@ async function refresh() {
     const d = body.data || {};
     const up = d.status === "UP";
     // usability-audit H1：readiness 补 pill 类（原缺类 → 无色无边框，状态语义丢失）。
+    // usability-audit H3：补「更新于 HH:MM:SS」数据新鲜度（原无任何时间戳，用户无法判断看的是几秒前的状态）。
+    const now = new Date();
+    const stamp = "更新于 " + String(now.getHours()).padStart(2, "0") + ":" +
+      String(now.getMinutes()).padStart(2, "0") + ":" + String(now.getSeconds()).padStart(2, "0");
     $("healthBox").innerHTML = "整体 <span class='pill big " + (up ? "ok" : "down") + "'>" + esc(d.status) +
-      "</span> &nbsp; readiness <span class='pill " + (d.readiness === "UP" ? "ok" : "down") + "'>" + esc(d.readiness) + "</span>";
+      "</span> &nbsp; readiness <span class='pill " + (d.readiness === "UP" ? "ok" : "down") + "'>" + esc(d.readiness) +
+      "</span> &nbsp; <span style='color:var(--color-ink3);font-size:12px'>" + stamp + "</span>";
     const pill = $("svcStatus");
     pill.textContent = up ? "服务正常" : "服务异常";
     pill.className = "pill " + (up ? "ok" : "down");
@@ -1131,7 +1137,11 @@ async function loadMyTranscodeTasks() {
     tr.setAttribute("aria-label", "填入任务 " + (tk.id || "") + " 并查询");
     tr.onclick = () => { $("tcTaskId").value = tk.id || ""; queryTranscode(); };
     tr.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); tr.onclick(); } };
-    const td1 = document.createElement("td"); td1.textContent = (tk.id || "-").slice(0, 13) + "…";
+    // usability-audit T4：截断显示但 title 放全量 ID（表格里可悬停复制完整 32 位 UUID）。
+    const td1 = document.createElement("td");
+    const idFull = tk.id || "-";
+    td1.textContent = idFull.length > 13 ? idFull.slice(0, 13) + "…" : idFull;
+    if (idFull.length > 13) td1.title = idFull;
     const td2 = document.createElement("td"); td2.textContent = tk.profile || "-";
     const td3 = document.createElement("td"); td3.textContent = tk.status || "-";
     // usability-audit T5：进度改细进度条（原纯文本百分比无可视化）。
@@ -1243,8 +1253,12 @@ const historyPager = makePager({
     if (reset) t.querySelector("tbody").innerHTML = "";
     rows.forEach(r => {
       const tr = document.createElement("tr");
-      const td1 = document.createElement("td"); td1.textContent = r.itemId || "-";
-      const pos = r.positionSeconds != null ? Math.floor(r.positionSeconds / 60) + " 分 " + (r.positionSeconds % 60) + " 秒" : "-";
+      // usability-audit P3：接口只给 itemId（无 title）→ 列头已改「条目」；
+      // 显示截断 ID + title 属性放全量（可悬停复制），不假造标题。
+      const td1 = document.createElement("td");
+      const idText = r.itemId || "-";
+      td1.textContent = idText.length > 13 ? idText.slice(0, 13) + "…" : idText;
+      if (idText.length > 13) td1.title = idText;
       const dur = r.durationSeconds != null ? Math.floor(r.durationSeconds / 60) + " 分" : "-";
       const td2 = document.createElement("td"); td2.textContent = pos;
       const td3 = document.createElement("td"); td3.textContent = dur;
