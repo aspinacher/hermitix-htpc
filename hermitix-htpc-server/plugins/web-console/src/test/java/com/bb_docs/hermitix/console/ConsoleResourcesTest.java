@@ -30,6 +30,9 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("shelfZero"), "Carbon 空态两分：书籍有「过滤零结果」态（区分初始空）");
         assertTrue(s.contains("videoItemZero"), "Carbon 空态两分：视频条目有「过滤零结果」态（区分初始空）");
         assertTrue(s.contains("function failMsg"), "错误态统一呈现存在（Cloudscape 三态规范的错误态）");
+        assertTrue(s.contains("function esc(s)"), "XSS 防护 esc() 助手存在（用户可控字段进 innerHTML 前转义）");
+        assertTrue(s.contains("esc(b.title || b.id"), "books 用户可控字段（书名/作者）esc 转义");
+        assertTrue(s.contains("esc(ev.detailJson"), "审计用户可控字段（detailJson）esc 转义");
         assertTrue(s.split("\\QfailMsg(\\E").length - 1 >= 6, "≥6 视图失败分支接入重试按钮（Cloudscape 错误态规范）");
         assertTrue(s.contains("api/playback/history"), "播放历史存在（网页版方向）");
         assertTrue(s.contains("videoPageInfo"), "视频条目分页信息存在（库大时不丢条目）");

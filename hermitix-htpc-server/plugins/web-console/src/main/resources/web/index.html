@@ -599,6 +599,16 @@ function toast(msg, ok = true) {
   setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 3200);
 }
 function openModal() { $("modal").classList.remove("hide"); }
+// XSS 防护：用户可控字段进 innerHTML 前必须转义（标题/作者/tags/批注正文/审计 detail 全部是
+// 用户可控数据：文件名、书名、批注内容均可达）。textContent 赋值不受影响，仅 innerHTML 拼接需要。
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&" + "amp;")
+    .replace(/</g, "&" + "lt;")
+    .replace(/>/g, "&" + "gt;")
+    .replace(/"/g, "&" + "quot;")
+    .replace(/'/g, "&" + "#39;");
+}
 // ㊿+38轮：错误态统一呈现（Cloudscape 三态规范的错误态）——失败文案 + 行内重试按钮（autoClick 自动触发重试）。
 function failMsg(el, text, retryFn) {
   el.textContent = text + " ";
@@ -682,8 +692,9 @@ async function refresh() {
     tbody.innerHTML = "";
     (d.plugins || []).forEach(p => {
       const tr = document.createElement("tr");
-      tr.innerHTML = "<td>" + p.id + "</td><td>" + p.version + "</td><td class='" +
-        (p.state === "STARTED" ? "ok" : "down") + "'>" + p.state + "</td>";
+      // 插件元数据虽由服务端产出，仍按同一 esc 纪律走（纵深防御：禁按「来源可信」分类豁免）。
+      tr.innerHTML = "<td>" + esc(p.id) + "</td><td>" + esc(p.version) + "</td><td class='" +
+        (p.state === "STARTED" ? "ok" : "down") + "'>" + esc(p.state) + "</td>";
       tbody.appendChild(tr);
     });
     const chips = $("metricChips");
@@ -724,8 +735,8 @@ async function loadAudit() {
   const events = body.data && body.data.events || [];
   events.forEach(ev => {
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + ev.occurredAt + "</td><td>" + ev.eventType + "</td><td>" +
-      (ev.actorUserId || "-") + "</td><td><pre class='pre-in'>" + (ev.detailJson || "{}") + "</pre></td>";
+    tr.innerHTML = "<td>" + esc(ev.occurredAt) + "</td><td>" + esc(ev.eventType) + "</td><td>" +
+      esc(ev.actorUserId || "-") + "</td><td><pre class='pre-in'>" + esc(ev.detailJson || "{}") + "</pre></td>";
     tbody.appendChild(tr);
   });
   if (!events.length) tbody.innerHTML = "<tr><td colspan='4' class='empty'>暂无审计事件</td></tr>";
@@ -1185,7 +1196,7 @@ async function loadAlbums() {
   albums.forEach(a => {
     const o = document.createElement("option"); o.value = a.id; o.textContent = a.name; sel.appendChild(o);
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + a.name + "</td><td>-</td>";
+    tr.innerHTML = "<td>" + esc(a.name) + "</td><td>-</td>";
     tbody.appendChild(tr);
   });
   if (!albums.length) tbody.innerHTML = "<tr><td colspan='2' class='empty'>暂无相册</td></tr>";
@@ -1217,7 +1228,7 @@ async function loadShelf() {
   items.forEach(b => {
     const tr = document.createElement("tr");
     // ㊿+36轮：books 与 docs 同标准防崩（title/format 均可为 null——models 不保证非空）。
-    tr.innerHTML = "<td>" + (b.title || b.id || "-") + "</td><td>" + (b.author || "-") + "</td><td>" + (b.format || "-").toUpperCase() + "</td><td class='prog' data-id='" + (b.id || "") + "'>…</td>";
+    tr.innerHTML = "<td>" + esc(b.title || b.id || "-") + "</td><td>" + esc(b.author || "-") + "</td><td>" + esc((b.format || "-").toUpperCase()) + "</td><td class='prog' data-id='" + esc(b.id || "") + "'>…</td>";
     const td = document.createElement("td");
     const btn = document.createElement("button");
     btn.className = "btn btn-sm";
@@ -1310,7 +1321,7 @@ async function loadLearn() {
   learnDecks = resp.ok ? (body.data || []) : [];
   learnDecks.forEach(d => {
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + d.name + "</td>";
+    tr.innerHTML = "<td>" + esc(d.name) + "</td>";
     const td = document.createElement("td");
     const del = document.createElement("button");
     del.className = "btn danger btn-sm";
@@ -1387,7 +1398,7 @@ async function loadDocs() {
   const items = body.data && body.data.items || [];
   items.forEach(d => {
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + (d.title || d.id || "-") + "</td><td>" + (d.format || "-").toUpperCase() + "</td><td>" + (d.tags || []).join(" / ") + "</td>";
+    tr.innerHTML = "<td>" + esc(d.title || d.id || "-") + "</td><td>" + esc((d.format || "-").toUpperCase()) + "</td><td>" + esc((d.tags || []).join(" / ")) + "</td>";
     const td = document.createElement("td");
     const btn = document.createElement("button");
     btn.className = "btn btn-sm";
