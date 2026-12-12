@@ -2,7 +2,9 @@ package com.bb_docs.hermitix.docs;
 
 import com.bb_docs.hermitix.docs.mapper.BlockDocMapper;
 import com.bb_docs.hermitix.docs.mapper.DocMapper;
+import com.bb_docs.hermitix.docs.mapper.DocTagMapper;
 import com.bb_docs.hermitix.docs.mapper.TagMapper;
+import com.bb_docs.hermitix.docs.model.DocTag;
 import com.bb_docs.hermitix.docs.model.BlockDoc;
 import com.bb_docs.hermitix.docs.model.DocItem;
 import com.bb_docs.hermitix.docs.service.DocsConfig;
@@ -42,6 +44,11 @@ final class DocsEndpoints {
         router.post("/api/docs/upload", guard, e -> upload(e, c));
         router.get("/api/docs", guard, e -> search(e, c));
         router.get("/api/docs/tags", guard, e -> tags(e, c));
+        // V3（第 184 轮）：多级标签树 CRUD——静态段必须先于 /api/docs/{id} 注册。
+        router.get("/api/docs/tags/tree", guard, e -> tagTree(e, c));
+        router.post("/api/docs/tags/tree", guard, e -> createTag(e, c));
+        router.put("/api/docs/tags/tree/{id}", guard, e -> updateTag(e, c));
+        router.delete("/api/docs/tags/tree/{id}", guard, e -> deleteTag(e, c));
         // 块式文档（docs/10 V-D1，BD-1）：静态段路由必须先于 /api/docs/{id} 注册（RouterImpl 按注册顺序首个命中）
         router.post("/api/docs/block", guard, e -> createBlockDoc(e, c));
         router.get("/api/docs/block", guard, e -> listBlockDocs(e, c));
@@ -149,6 +156,95 @@ final class DocsEndpoints {
     private static void tags(HttpExchange e, Ctx c) {
         e.response().json(200, c.data().mapper(TagMapper.class).allTags());
     }
+
+    // ---------- V3 多级标签树（第 184 轮·IA 各域多级分类 docs 域）----------
+
+    private static void tagTree(HttpExchange e, Ctx c) {
+        e.response().json(200, DocsTagTree.buildTree(c.data().mapper(DocTagMapper.class).findAll()));
+    }
+
+    private static void createTag(HttpExchange e, Ctx c) {
+        Map<String, Object> body = readJsonBody(e);
+        String name = stringOf(body.get("name"));
+        if (name == null || name.isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION, "标签名不能为空");
+        }
+        if (name.length() > 64) {
+            throw new ApiException(ErrorCode.VALIDATION, "标签名过长（最大 64 字符，数据库列宽）");
+        }
+        String parentId = stringOf(body.get("parentId"));
+        DocTagMapper tm = c.data().mapper(DocTagMapper.class);
+        if (parentId != null && !parentId.isEmpty()) {
+            DocTag parent = tm.findById(parentId);
+            if (parent == null) {
+                throw new ApiException(ErrorCode.VALIDATION, "父标签不存在: " + parentId);
+            }
+        }
+        DocTag t = new DocTag();
+        t.setId(UUID.randomUUID().toString());
+        t.setUserId(DocsGuard.userIdOf(e, c.auth()));
+        t.setName(name);
+        t.setParentId(parentId == null || parentId.isEmpty() ? null : parentId);
+        t.setCreatedAt(LocalDateTime.now());
+        tm.insert(t);
+        e.response().json(201, t);
+    }
+
+    private static void updateTag(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "tag id");
+        DocTagMapper tm = c.data().mapper(DocTagMapper.class);
+        DocTag cur = tm.findById(id);
+        if (cur == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "标签不存在: " + id);
+        }
+        Map<String, Object> body = readJsonBody(e);
+        String name = stringOf(body.get("name"));
+        if (name != null && !name.isEmpty()) {
+            if (name.length() > 64) {
+                throw new ApiException(ErrorCode.VALIDATION, "标签名过长（最大 64 字符，数据库列宽）");
+            }
+            cur.setName(name);
+        }
+        String parentId = stringOf(body.get("parentId"));
+        if (parentId != null) {
+            // 防环：目标节点不得是自身或自身后代（上溯自身链判重，64 步上限）
+            String probe = parentId.isEmpty() ? null : parentId;
+            String cursor = probe;
+            int steps = 0;
+            while (cursor != null && steps < 64) {
+                if (cursor.equals(id)) {
+                    throw new ApiException(ErrorCode.VALIDATION, "父标签不能是自身或其子孙（防环）");
+                }
+                DocTag up = tm.findById(cursor);
+                cursor = up == null ? null : up.getParentId();
+                steps++;
+            }
+            cur.setParentId(probe);
+        }
+        tm.update(cur);
+        e.response().json(200, cur);
+    }
+
+    private static void deleteTag(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "tag id");
+        DocTagMapper tm = c.data().mapper(DocTagMapper.class);
+        DocTag cur = tm.findById(id);
+        if (cur == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "标签不存在: " + id);
+        }
+        if (tm.countChildren(id) > 0) {
+            throw new ApiException(ErrorCode.VALIDATION, "该标签下有子标签，请先删除或移动子标签");
+        }
+        int rows = tm.deleteById(id);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("deleted", id);
+        out.put("rows", rows);
+        e.response().json(200, out);
+    }
+
+
 
     private static void getDoc(HttpExchange e, Ctx c) {
         String id = e.request().pathVar("id");
