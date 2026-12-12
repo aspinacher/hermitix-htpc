@@ -260,6 +260,13 @@
   /* --- 输入控件聚焦一致性 --- */
   input, select { transition: border-color .15s var(--ease), box-shadow .15s var(--ease); }
   input:focus, select:focus { border-color: var(--color-primary); box-shadow: var(--focus-ring); }
+
+  /* ===== 第 172 轮 视觉打磨：域首页 hero 统计条（数据源 /health metrics，单次调用真实数据）===== */
+  .stat-strip { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin: 0 0 var(--sp-4); }
+  .stat { display: flex; flex-direction: column; gap: 2px; min-width: 96px; padding: 10px 14px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--r-ctl); box-shadow: var(--sh-1); }
+  .stat b { font-size: 20px; font-weight: 700; color: var(--color-ink); font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .stat span { font-size: 12px; color: var(--color-ink3); }
+  .stat.accent b { color: var(--color-accent-soft); }
 </style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
@@ -366,6 +373,7 @@
         <div class="page-head">
           <h1>图片</h1>
           <div class="desc">按日期与分类浏览照片</div>
+          <div class="stat-strip" id="photoStats"></div>
           <div class="page-actions">
             <select id="dateSel" aria-label="按日期筛选照片" data-act="loadPhotos"><option value="">全部日期</option></select>
             <div id="catTree" class="cat-tree" role="group" aria-label="按分类筛选照片（多级）">
@@ -441,6 +449,7 @@
         <div class="page-head">
           <h1>音乐</h1>
           <div class="desc">按艺术家与专辑浏览曲库，点击即播</div>
+          <div class="stat-strip" id="musicStats"></div>
           <div class="page-actions">
             <!-- usability-audit M2：检索（NN/g 四任务之 Find；契约 searchVisible 支持 q） -->
             <input id="musicQuery" placeholder="检索曲目/艺术家" aria-label="检索曲目或艺术家" style="width:200px">
@@ -496,6 +505,7 @@
         <div class="page-head">
           <h1>视频</h1>
           <div class="desc">媒体库管理、扫描与条目浏览；播放跳转内置播放器</div>
+          <div class="stat-strip" id="videoStats"></div>
           <div class="page-actions">
             <a class="btn ghost" href="/" target="_blank" rel="noopener">打开播放器</a>
             <span class="msg" id="videoMsg"></span>
@@ -623,6 +633,7 @@
         <div class="page-head">
           <h1>书籍</h1>
           <div class="desc">书架检索与在线阅读</div>
+          <div class="stat-strip" id="booksStats"></div>
         </div>
         <div class="card">
           <h2>书架</h2>
@@ -682,6 +693,7 @@
         <div class="page-head">
           <h1>学习</h1>
           <div class="desc">SM-2 间隔重复复习</div>
+          <div class="stat-strip" id="learnStats"></div>
         </div>
         <div class="card">
           <h2>今日复习</h2>
@@ -737,6 +749,7 @@
         <div class="page-head">
           <h1>文档</h1>
           <div class="desc">文档检索、预览与阅读</div>
+          <div class="stat-strip" id="docsStats"></div>
         </div>
         <div class="card">
           <h2>文档库</h2>

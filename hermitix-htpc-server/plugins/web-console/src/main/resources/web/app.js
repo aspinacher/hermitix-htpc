@@ -512,6 +512,85 @@ const METRIC_CHIPS = [
   { check: "docs", key: "documents", label: "文档" },
   { check: "media", key: "mediaItems", label: "视频" }
 ];
+// 第 172 轮：域首页 hero 统计条——数据源 /health checks.*.metrics（单次调用，真实数据）。
+let HEALTH_CACHE = null;
+async function healthMetrics() {
+  if (HEALTH_CACHE) return HEALTH_CACHE;
+  try {
+    const { body } = await api("/health");
+    HEALTH_CACHE = body || {};
+  } catch (e) { HEALTH_CACHE = {}; }
+  return HEALTH_CACHE;
+}
+function metricValue(check, key) {
+  const h = HEALTH_CACHE || {};
+  const m = h.checks && h.checks[check] && h.checks[check].metrics || {};
+  const v = m[key];
+  return typeof v === "number" ? v : null;
+}
+function statChip(box, label, value, accent) {
+  if (!box || value == null) return;
+  const d = document.createElement("div");
+  d.className = "stat" + (accent ? " accent" : "");
+  const b = document.createElement("b"); b.textContent = String(value);
+  const s = document.createElement("span"); s.textContent = label;
+  d.appendChild(b); d.appendChild(s); box.appendChild(d);
+}
+async function renderDomainStats(boxId, specs, extras) {
+  const box = $("" + boxId);
+  if (!box) return;
+  await healthMetrics();
+  box.innerHTML = "";
+  specs.forEach(sp => statChip(box, sp.label, metricValue(sp.check, sp.key), !!sp.accent));
+  for (const ex of (extras || [])) {
+    try { statChip(box, ex.label, await ex.load(), !!ex.accent); } catch (e) { /* 单项失败不阻断其他统计 */ }
+  }
+  if (!box.children.length) {
+    const d = document.createElement("div");
+    d.className = "stat";
+    const b = document.createElement("b"); b.textContent = "-";
+    const s = document.createElement("span"); s.textContent = "统计暂不可用";
+    d.appendChild(b); d.appendChild(s); box.appendChild(d);
+  }
+}
+// 第 172 轮：键名全部来自 live /health 核验（vision=photos、music=tracks、book=books、
+// media=mediaItems、docs=documents；music/learn 无 artists/decks 指标，走各域真实端点副计数）。
+const DOMAIN_STATS = {
+  photos: {
+    specs: [{ check: "vision", key: "photos", label: "照片", accent: true }],
+    extras: [
+      { label: "相册", load: async () => { const { body } = await api("/api/vision/albums"); return (body.data || []).length; } },
+      { label: "分类", load: async () => { const { body } = await api("/api/vision/categories"); return (body.data || []).length; } }
+    ]
+  },
+  music: {
+    specs: [{ check: "music", key: "tracks", label: "曲目", accent: true }],
+    extras: [
+      { label: "艺术家", load: async () => { const { body } = await api("/api/music/artists"); return (body.data || []).length; } }
+    ]
+  },
+  books: {
+    specs: [{ check: "book", key: "books", label: "书籍", accent: true }],
+    extras: []
+  },
+  video: {
+    specs: [{ check: "media", key: "mediaItems", label: "视频条目", accent: true }],
+    extras: [
+      { label: "媒体库", load: async () => { const { body } = await api("/api/libraries"); return Array.isArray(body) ? body.length : (body.data || []).length; } }
+    ]
+  },
+  docs: {
+    specs: [{ check: "docs", key: "documents", label: "文档", accent: true }],
+    extras: []
+  },
+  learn: {
+    specs: [],
+    extras: [
+      { label: "卡组", accent: true, load: async () => { const { body } = await api("/api/learn/decks"); return (body.data || []).length; } },
+      { label: "今日待复习", load: async () => { const { body } = await api("/api/learn/review"); return (body.data || body.items || []).length; } }
+    ]
+  }
+};
 async function refresh() {
   try {
     const { body } = await api("/health");
@@ -755,6 +834,7 @@ function markMusicSub(sub) {
 }
 async function loadMusic() {
   markMusicSub("browse");
+  renderDomainStats("musicStats", DOMAIN_STATS.music.specs, DOMAIN_STATS.music.extras);
   musicPager.reset();
   musicPager.loadMore();
   if (!musicScope) loadArtists(); // scoped（专辑精确）模式不重拉树，保留用户展开态
@@ -909,6 +989,7 @@ async function assignMediaItem(id, libraryId) {
 }
 function loadVideo() {
   markVideoSub("items");
+  renderDomainStats("videoStats", DOMAIN_STATS.video.specs, DOMAIN_STATS.video.extras);
   videoLibs().then(() => loadVideoItems());
 }
 async function createVideoLibrary() {
@@ -1217,6 +1298,7 @@ const photoPager = makePager({
 });
 async function loadPhotos() {
   markPhotoSub("browse");
+  renderDomainStats("photoStats", DOMAIN_STATS.photos.specs, DOMAIN_STATS.photos.extras);
   if (!(await refreshPhotoFilters())) return;
   photoPager.reset();
   photoPager.loadMore();
@@ -1507,6 +1589,7 @@ function markBooksSub(sub) {
 }
 async function loadShelf() {
   markBooksSub("browse");
+  renderDomainStats("booksStats", DOMAIN_STATS.books.specs, DOMAIN_STATS.books.extras);
   shelfPager.reset();
   shelfPager.loadMore();
 }
@@ -1595,6 +1678,7 @@ function markLearnSub(sub) {
 }
 async function loadLearn() {
   markLearnSub("browse");
+  renderDomainStats("learnStats", DOMAIN_STATS.learn.specs, DOMAIN_STATS.learn.extras);
   const { resp, body } = await api("/api/learn/decks");
   const tbody = $("deckTable").querySelector("tbody");
   tbody.innerHTML = "";
@@ -1695,6 +1779,7 @@ function markDocsSub(sub) {
 }
 async function loadDocs() {
   markDocsSub("browse");
+  renderDomainStats("docsStats", DOMAIN_STATS.docs.specs, DOMAIN_STATS.docs.extras);
   const q = $("docQuery").value;
   const { resp, body } = await api("/api/docs?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
   const tbody = $("docsTable").querySelector("tbody");

@@ -79,6 +79,11 @@ class ConsoleResourcesTest {
         // 第 169 轮 IA 四批收尾：学习域拆复习/管理（复习流留首页，卡组管理沉降）——六域全部落地。
         assertTrue(s.contains("id=\"learnSubnav\""), "学习域复习/管理子导航存在");
         assertTrue(appJs.contains("markLearnSub"), "学习子导航函数存在");
+        // 第 172 轮 视觉打磨：六域 hero 统计条（health 主计数 + 各域真实端点副计数）。
+        assertTrue(s.contains("id=\"photoStats\""), "图片域统计条存在");
+        assertTrue(s.contains("id=\"learnStats\""), "学习域统计条存在");
+        assertTrue(appJs.contains("DOMAIN_STATS"), "域统计规格表存在（键名 live 核验）");
+        assertTrue(appJs.contains("renderDomainStats"), "域统计渲染函数存在");
         // 第 167 轮 IA 四批推广：视频域加「管理」tab（新建库/媒体库表/上传沉降），条目留浏览。
         assertTrue(s.contains("id=\"videoManage\""), "视频管理面板存在（新建库/上传沉降）");
         assertTrue(s.contains("id=\"videoItems\""), "视频条目浏览面板存在");
