@@ -708,6 +708,8 @@ async function loadAudit() {
     $("auditRaw").textContent = "加载失败 (HTTP " + resp.status + "): " + JSON.stringify(body);
     return;
   }
+  // 响应形状以真实 HTTP 实测为准：/api/audit/events 是 {code:"ok",data:{page,size,total,events}}
+  // （response().json(200,out) 自动包 envelope；media 的 MediaReply.json 才是裸直出——两种 helper 行为不同）。
   const events = body.data && body.data.events || [];
   events.forEach(ev => {
     const tr = document.createElement("tr");
@@ -1364,10 +1366,11 @@ async function loadDocs() {
   tbody.innerHTML = "";
   if (!resp.ok) return;
   $("mdView").classList.add("hide");
+  // 响应形状以真实 HTTP 实测为准：/api/docs 是 {code:"ok",data:{items,limit,offset}}（自动包装）。
   const items = body.data && body.data.items || [];
   items.forEach(d => {
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + d.title + "</td><td>" + d.format.toUpperCase() + "</td><td>" + (d.tags || []).join(" / ") + "</td>";
+    tr.innerHTML = "<td>" + (d.title || d.id || "-") + "</td><td>" + (d.format || "-").toUpperCase() + "</td><td>" + (d.tags || []).join(" / ") + "</td>";
     const td = document.createElement("td");
     const btn = document.createElement("button");
     btn.className = "btn btn-sm";

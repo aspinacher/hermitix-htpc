@@ -23,6 +23,9 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("api/transcode"), "转码管理存在（网页版方向）");
         assertTrue(s.contains("loadMyTranscodeTasks"), "转码任务列表存在（不再只按 ID 手动查）");
         assertTrue(s.contains("m.titleRaw"), "条目标题须用模型字段 titleRaw（MediaItem 无 title，禁猜字段名）");
+        assertTrue(s.contains("body.data && body.data.events"), "审计列表按实测形状 {code,data:{events}} 解析");
+        assertTrue(s.contains("body.data && body.data.items"), "docs 列表按实测形状 {code,data:{items}} 解析");
+        assertTrue(s.contains("(d.format || \"-\")"), "docs format 可为 null（实测 tags/format 可空）——渲染须防崩");
         assertTrue(s.contains("api/playback/history"), "播放历史存在（网页版方向）");
         assertTrue(s.contains("videoPageInfo"), "视频条目分页信息存在（库大时不丢条目）");
         assertTrue(s.contains("videoPage = 1"), "切库/扫描/建库/上传后应重置到第 1 页");
