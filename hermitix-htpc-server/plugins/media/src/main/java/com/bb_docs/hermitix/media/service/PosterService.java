@@ -38,22 +38,28 @@ public final class PosterService {
         this.storage = storage;
     }
 
+    /** 海报获取结果：found(url)/missing(条目不存在)/failed(抽取或素材失败)。 */
+    public record Result(String url, boolean missing) {
+        public static Result found(String url) { return new Result(url, false); }
+        public static Result notFound() { return new Result(null, true); }
+        public static Result failure() { return new Result(null, false); }
+    }
     /** 取海报预签名 URL；无缓存则抽帧（失败返回 null）。 */
-    public String posterUrl(String itemId) {
+    public Result poster(String itemId) {
         if (itemId == null || itemId.isEmpty()) {
-            return null;
+            return Result.notFound();
         }
         MediaMetadata cached = data.mapper(MediaMetadataMapper.class).findByItemId(itemId);
         if (cached != null && cached.getPosterKey() != null && !cached.getPosterKey().isEmpty()) {
-            return storage.presignGet(cached.getPosterKey(), cfg.s3PresignTtl());
+            return Result.found(storage.presignGet(cached.getPosterKey(), cfg.s3PresignTtl()));
         }
         MediaItem item = data.mapper(MediaItemMapper.class).findById(itemId);
         if (item == null || item.getObjectKey() == null) {
-            return null;
+            return Result.notFound();
         }
         String key = extract(item);
         if (key == null) {
-            return null;
+            return Result.failure();
         }
         try {
             if (cached == null) {
@@ -68,7 +74,7 @@ public final class PosterService {
         } catch (Exception cacheFailure) {
             LOG.warn("海报键缓存失败 item={} err={}", itemId, cacheFailure.toString());
         }
-        return storage.presignGet(key, cfg.s3PresignTtl());
+        return Result.found(storage.presignGet(key, cfg.s3PresignTtl()));
     }
 
     /** ffmpeg 抽帧→上传；失败返回 null（含降级路径）。 */

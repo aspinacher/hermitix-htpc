@@ -356,12 +356,16 @@ final class MediaEndpoints {
         if (id == null || id.isEmpty()) {
             throw new ApiException(com.bb_docs.hermitix.server.api.http.ErrorCode.BAD_REQUEST, "media id 不能为空");
         }
-        String url = c.poster().posterUrl(id);
-        if (url == null) {
-            MediaReply.json(e.response(), 503, Map.of("message", "海报不可用（抽取失败或素材缺失）"));
+        PosterService.Result r = c.poster().poster(id);
+        if (r.missing()) {
+            MediaReply.json(e.response(), 404, Map.of("message", "媒体条目不存在"));
             return;
         }
-        MediaReply.json(e.response(), 200, Map.of("url", url, "expires_in", c.cfg().s3PresignTtl()));
+        if (r.url() == null) {
+            MediaReply.json(e.response(), 503, Map.of("message", "海报不可用（抽取失败）"));
+            return;
+        }
+        MediaReply.json(e.response(), 200, Map.of("url", r.url(), "expires_in", c.cfg().s3PresignTtl()));
     }
     private static void getMedia(HttpExchange e, Ctx c) {
         MediaItem item = c.data().mapper(MediaItemMapper.class).findById(e.request().pathVar("id"));
