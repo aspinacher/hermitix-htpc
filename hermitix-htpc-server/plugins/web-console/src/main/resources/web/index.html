@@ -286,6 +286,12 @@
   .day-head:first-child { margin-top: 0; }
   .mini-bar { display: inline-block; vertical-align: middle; width: 72px; height: 6px; margin-left: 8px; border-radius: 3px; background: var(--color-pane); border: 1px solid var(--color-border); overflow: hidden; }
   .mini-bar .fill { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--color-primary), var(--color-accent-soft)); }
+  /* ===== 第 175 轮 视觉打磨：视频条目海报列 + 首页业务卡图标 ===== */
+  .vpost { position: relative; width: 72px; height: 44px; border-radius: 6px; background: linear-gradient(135deg, var(--color-pane), var(--color-surface)); border: 1px solid var(--color-border); display: flex; align-items: center; justify-content: center; color: var(--color-ink3); font-size: 15px; }
+  .vpost:hover { border-color: var(--color-primary); color: var(--color-accent-soft); }
+  .vpost .badge { position: absolute; right: 3px; bottom: 2px; font-size: 9px; line-height: 1; padding: 2px 3px; border-radius: 3px; background: rgba(2,6,23,.7); color: var(--color-ink3); }
+  .link-card .ico { display: inline-flex; width: 26px; height: 26px; margin-right: 8px; border-radius: 6px; background: var(--color-surface); align-items: center; justify-content: center; font-size: 14px; vertical-align: middle; }
+  .link-card b { display: inline !important; vertical-align: middle; }
 </style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
@@ -372,9 +378,9 @@
           <div class="card">
             <h2>业务入口（FP-C103）</h2>
             <div class="link-cards">
-              <a class="link-card" href="/" target="_blank" rel="noopener"><b>视频播放页</b><span>media 域内置播放器</span></a>
-              <a class="link-card" href="/api/emulators/templates" target="_blank" rel="noopener"><b>游戏目录模板</b><span>lobby 模拟器模板 API</span></a>
-              <a class="link-card" href="/metrics" target="_blank" rel="noopener"><b>Prometheus 指标</b><span>/metrics 端点</span></a>
+              <a class="link-card" href="/" target="_blank" rel="noopener"><span class="ico">▶</span><b>视频播放页</b><span>media 域内置播放器</span></a>
+              <a class="link-card" href="/api/emulators/templates" target="_blank" rel="noopener"><span class="ico">🕹</span><b>游戏目录模板</b><span>lobby 模拟器模板 API</span></a>
+              <a class="link-card" href="/metrics" target="_blank" rel="noopener"><span class="ico">📈</span><b>Prometheus 指标</b><span>/metrics 端点</span></a>
             </div>
           </div>
         </div>
@@ -576,7 +582,7 @@
             </div>
           </div>
           <!-- usability-audit V1：补「所属库」列（NN/g 四任务之 Compare；选「全部库」时可判断归属） -->
-          <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>标题</th><th>所属库</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>海报</th><th>标题</th><th>所属库</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="videoItemEmpty" class="empty hide">无条目，请先创建库并扫描</div>
           <div id="videoItemZero" class="empty hide">没有匹配该库的条目，请调整筛选或先扫描</div>
           <div class="form-row" style="margin-top:10px; align-items:center">

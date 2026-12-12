@@ -947,6 +947,18 @@ function loadVideoItems() {
     items.forEach(m => {
       const tr = document.createElement("tr");
       const tdTitle = document.createElement("td"); tdTitle.textContent = m.titleRaw || m.objectKey || m.id;
+      // 第 175 轮：海报列（媒体海报端点服务端待补——用占位+扩展名角标，禁假图）。
+      const tdPoster = document.createElement("td");
+      const poster = document.createElement("div"); poster.className = "vpost";
+      poster.textContent = "▶";
+      poster.title = m.objectKey || "";
+      const extU = (m.objectKey || "").split(".").pop().toUpperCase();
+      if (extU && extU !== (m.objectKey || "")) {
+        const badge = document.createElement("span"); badge.className = "badge";
+        badge.textContent = extU.length <= 4 ? extU : extU.slice(0, 4);
+        poster.appendChild(badge);
+      }
+      tdPoster.appendChild(poster);
       const libName = (videoLibCache || []).find(l => l.id === m.libraryId);
       const tdLib = document.createElement("td");
       tdLib.textContent = m.libraryId ? (libName ? (libName.name || libName.id) : "（库已删除）") : "未分配";
@@ -968,7 +980,7 @@ function loadVideoItems() {
       });
       sel.onchange = () => { if (sel.value) assignMediaItem(m.id, sel.value); };
       tdOp.appendChild(a); tdOp.appendChild(sel);
-      tr.appendChild(tdTitle); tr.appendChild(tdLib); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
+      tr.appendChild(tdPoster); tr.appendChild(tdTitle); tr.appendChild(tdLib); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
     });
     const zero = items.length === 0 && !!libId;

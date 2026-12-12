@@ -92,6 +92,10 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("day-head"), "照片日期分组头逻辑存在（Photos 式时间线）");
         assertTrue(appJs.contains("mini-bar"), "学习统计迷你条存在");
         assertTrue(appJs.contains("grid._seenDay"), "日期分组 seen 兜底存在（分页追加重见过期不重复出头）");
+        // 第 175 轮 视觉打磨：视频条目海报列 + 首页业务卡图标。
+        assertTrue(s.contains("class=\"vpost\"") || appJs.contains("vpost"), "视频海报列存在（占位禁假图）");
+        assertTrue(s.contains("class=\"ico\""), "首页业务卡图标存在");
+        assertTrue(s.contains("<th>海报</th>"), "视频条目表头含海报列");
         // 第 167 轮 IA 四批推广：视频域加「管理」tab（新建库/媒体库表/上传沉降），条目留浏览。
         assertTrue(s.contains("id=\"videoManage\""), "视频管理面板存在（新建库/上传沉降）");
         assertTrue(s.contains("id=\"videoItems\""), "视频条目浏览面板存在");
