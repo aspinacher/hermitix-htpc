@@ -12,6 +12,12 @@ public class MediaLibrary {
     private String scanCron;
     private LocalDateTime createdAt;
 
+    /** V8（第 160 轮）：多级树父库；null = 根库（旧行全部视为根）。 */
+    private String parentId;
+
+    /** V8：树形响应用子库列表（不落库；仅 buildTree 填充后序列化）。 */
+    private final java.util.List<MediaLibrary> children = new java.util.ArrayList<>();
+
     public MediaLibrary() {
     }
 
@@ -29,4 +35,8 @@ public class MediaLibrary {
     public void setScanCron(String scanCron) { this.scanCron = scanCron; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public String getParentId() { return parentId; }
+    public void setParentId(String parentId) { this.parentId = parentId; }
+    public java.util.List<MediaLibrary> getChildren() { return children; }
 }

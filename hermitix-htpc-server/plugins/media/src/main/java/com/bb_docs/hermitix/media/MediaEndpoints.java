@@ -183,6 +183,20 @@ final class MediaEndpoints {
         }
         lib.setType(libraryType);
         lib.setStoragePath(text(body.get("storage_path")));
+        // V8（第 160 轮）多级树：parent_id 可选——传了必须存在且同属主（禁跨用户挂靠）。
+        String parentId = text(body.get("parent_id"));
+        if (parentId != null && !parentId.isEmpty()) {
+            MediaLibrary parent = c.data().mapper(MediaLibraryMapper.class).findById(parentId);
+            if (parent == null) {
+                MediaReply.badRequest(e.response(), "父库不存在: " + parentId);
+                return;
+            }
+            if (!lib.getUserId().equals(parent.getUserId())) {
+                MediaReply.badRequest(e.response(), "父库须属于同一用户");
+                return;
+            }
+        }
+        lib.setParentId(parentId);
         c.data().mapper(MediaLibraryMapper.class).insert(lib);
         MediaReply.json(e.response(), 201, lib);
     }

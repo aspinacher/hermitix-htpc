@@ -10,6 +10,7 @@
         <result property="storagePath" column="storage_path"/>
         <result property="scanCron" column="scan_cron"/>
         <result property="createdAt" column="created_at"/>
+        <result property="parentId" column="parent_id"/>
     </resultMap>
 
     <select id="findAll" resultMap="MediaLibraryResult">
@@ -25,7 +26,7 @@
     </select>
 
     <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.MediaLibrary">
-        INSERT INTO media_library (id, user_id, name, type, storage_path, scan_cron, created_at)
-        VALUES (#{id}, #{userId}, #{name}, #{type}, #{storagePath}, #{scanCron}, #{createdAt})
+        INSERT INTO media_library (id, user_id, name, type, storage_path, scan_cron, created_at, parent_id)
+        VALUES (#{id}, #{userId}, #{name}, #{type}, #{storagePath}, #{scanCron}, #{createdAt}, #{parentId})
     </insert>
 </mapper>
