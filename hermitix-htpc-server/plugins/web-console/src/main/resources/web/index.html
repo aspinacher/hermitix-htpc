@@ -332,7 +332,14 @@
   .hbar { display: inline-flex; align-items: center; min-width: 90px; }
   .hbar .track { position: relative; width: 64px; height: 6px; border-radius: 3px; background: var(--color-pane); border: 1px solid var(--color-border); overflow: hidden; }
   .hbar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, var(--color-primary), var(--color-accent-soft)); }
-  .hbar .txt { margin-left: 8px; font-size: 12px; color: var(--color-ink3); font-variant-numeric: tabular-nums; }</style>
+  .hbar .txt { margin-left: 8px; font-size: 12px; color: var(--color-ink3); font-variant-numeric: tabular-nums; }  /* ===== 第 200 轮：登录页品牌化（徽标圆+输入间距+卡片聚焦）===== */
+  .brand-glyph { display: inline-flex; width: 52px; height: 52px; margin-bottom: 12px; border-radius: 14px; background: linear-gradient(135deg, var(--color-primary), #1d4ed8); color: #fff; font-size: 26px; font-weight: 700; align-items: center; justify-content: center; box-shadow: var(--sh-2); letter-spacing: 0; }
+  #view-login .card { max-width: 380px; margin: 0 auto; padding: 22px 24px; }
+  #view-login .form-col input { padding: 10px 12px; }
+  #view-login .form-col input + input { margin-top: 10px; }
+  #view-login .form-col .msg { margin: 10px 2px 0; min-height: 18px; }
+  #view-login .form-col .btn { margin-top: 14px; padding: 10px; }
+</style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
 </head>
@@ -377,7 +384,10 @@
     <div class="page">
       <!-- 登录（FP-C101：localStorage 会话 + Bearer；注册走既有开放注册端点） -->
       <section id="view-login" class="hide">
-        <div class="brand-mark"><b>Hermitix 控制台</b><span>登录以管理媒体库与平台服务</span></div>
+        <div class="brand-mark">
+          <span class="brand-glyph" aria-hidden="true">H</span>
+          <b>Hermitix 控制台</b><span>登录以管理媒体库与平台服务</span>
+        </div>
         <div class="card">
           <!-- usability-audit L3：错误提示移到输入框与提交按钮之间（原在按钮下方，
                提交后用户视线丢失、看不出该改哪里）；失败时清空密码并聚焦用户名 -->

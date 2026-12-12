@@ -130,6 +130,9 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("function historyProgress"), "历史进度条函数存在");
         assertTrue(appJs.contains("td2.appendChild(historyProgress(r.positionSeconds, r.durationSeconds))"), "历史已播位置列接进度条存在");
         assertTrue(s.contains("hbar .fill"), "历史进度条 CSS 存在");
+        // 第 200 轮：登录页品牌化（徽标圆+居中卡片+输入间距）。
+        assertTrue(s.contains("brand-glyph"), "登录页品牌徽标存在");
+        assertTrue(s.contains("#view-login .card"), "登录页卡片居中收宽存在");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");
