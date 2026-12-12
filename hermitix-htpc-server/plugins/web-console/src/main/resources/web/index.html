@@ -817,8 +817,9 @@ function loadVideoItems() {
     const items = body && body.items || [];
     items.forEach(m => {
       const tr = document.createElement("tr");
-      const tdTitle = document.createElement("td"); tdTitle.textContent = m.title || "(untitled)";
-      const tdType = document.createElement("td"); tdType.textContent = m.type || "-";
+      const tdTitle = document.createElement("td"); tdTitle.textContent = m.titleRaw || m.objectKey || m.id;
+      const ext = (m.objectKey || "").split(".").pop().toUpperCase();
+      const tdType = document.createElement("td"); tdType.textContent = ext && ext !== (m.objectKey || "") ? ext : "-";
       const tdSize = document.createElement("td"); tdSize.textContent = m.fileSize ? (Math.round(m.fileSize / 1048576 * 10) / 10 + " MB") : "-";
       const tdOp = document.createElement("td");
       const a = document.createElement("a"); a.href = "/?item=" + encodeURIComponent(m.id); a.target = "_blank"; a.rel = "noopener";
