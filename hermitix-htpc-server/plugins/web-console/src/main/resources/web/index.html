@@ -375,12 +375,17 @@
 
       <!-- 音乐（M1 MU-5） -->
       <section id="view-music" class="hide">
+        <!-- 第 165 轮 IA 四批推广（用户：管理功能不放域首页）——音乐域拆浏览/管理。 -->
+        <div class="subnav" id="musicSubnav" role="tablist" aria-label="音乐域子导航">
+          <button type="button" data-act="msub" data-view="browse" class="active">浏览</button>
+          <button type="button" data-act="msub" data-view="manage">管理</button>
+        </div>
+        <div id="musicBrowse">
         <div class="page-head">
           <h1>音乐</h1>
-          <div class="desc">曲库浏览与在线播放</div>
+          <div class="desc">按艺术家与专辑浏览曲库，点击即播</div>
           <div class="page-actions">
-            <button class="btn ghost" data-act="scanMusic">扫描音乐库</button>
-            <!-- usability-audit M2：补检索（NN/g 四任务之 Find 在音乐域原本完全缺失；契约 searchVisible 支持 q） -->
+            <!-- usability-audit M2：检索（NN/g 四任务之 Find；契约 searchVisible 支持 q） -->
             <input id="musicQuery" placeholder="检索曲目/艺术家" aria-label="检索曲目或艺术家" style="width:200px">
             <button class="btn ghost" data-act="music-search">检索</button>
             <span class="msg" id="musicMsg"></span>
@@ -411,7 +416,23 @@
             <span class="msg" id="musicPageInfo"></span>
           </div>
         </div>
+        </div>
+
+        <div id="musicManage" class="hide">
+        <div class="page-head">
+          <h1>音乐 · 管理</h1>
+          <div class="desc">曲库扫描与索引维护</div>
+        </div>
+        <div class="card">
+          <h2>曲库</h2>
+          <div class="form-row">
+            <button class="btn ghost" data-act="scanMusic">扫描音乐库</button>
+          </div>
+          <div class="msg" style="margin-top:8px">扫描会索引已配置音乐目录；扫描进度与结果在按钮点击后的提示中反馈。</div>
+        </div>
+        </div>
       </section>
+
 
       <!-- 视频库（M1 ME：库管理 + 条目浏览；播放走 media 内置播放器页 /） -->
       <section id="view-video" class="hide">

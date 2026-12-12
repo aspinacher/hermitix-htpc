@@ -66,6 +66,10 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"photoManage\""), "图片管理面板存在（管理功能沉降处）");
         assertTrue(appJs.contains("loadCategoryManage"), "分类管理函数存在（CRUD）");
         assertTrue(appJs.contains("psub"), "图片子导航委托存在");
+        // 第 165 轮 IA 四批推广：音乐域拆浏览/管理（扫描沉降，播放器与浏览留首页）。
+        assertTrue(s.contains("id=\"musicSubnav\""), "音乐域浏览/管理子导航存在");
+        assertTrue(s.contains("id=\"musicBrowse\""), "音乐浏览面板存在");
+        assertTrue(appJs.contains("markMusicSub"), "音乐子导航函数存在");
         assertTrue(appJs.contains("renderSettings"), "设置渲染函数存在（真实信息，禁假控件）");
         assertTrue(s.contains("data-act=\"home\""), "左上 logo 点击回首页");
         assertTrue(s.contains("id=\"userBadge\""), "右上角用户头像位");

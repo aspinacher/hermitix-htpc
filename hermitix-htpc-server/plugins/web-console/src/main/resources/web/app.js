@@ -139,6 +139,8 @@ function route() {
     // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    // 第 165 轮：音乐域浏览/管理子导航。
+    msub: (el) => markMusicSub(el.getAttribute("data-view") || "browse"),
     // 第 164 轮：图片域「浏览/管理」子导航 + 分类 CRUD。
     psub: (el) => markPhotoSub(el.getAttribute("data-view") || "browse"),
     "create-cat": () => createCategory(),
@@ -731,7 +733,15 @@ const musicPager = makePager({
     $("musicZero").classList.toggle("hide", !empty || !q);
   }
 });
+// 第 165 轮：音乐域「浏览/管理」子导航（管理功能不放域首页，IA 四批推广）。
+function markMusicSub(sub) {
+  document.querySelectorAll("#musicSubnav button").forEach(b =>
+    b.classList.toggle("active", b.getAttribute("data-view") === sub));
+  $("musicBrowse").classList.toggle("hide", sub !== "browse");
+  $("musicManage").classList.toggle("hide", sub !== "manage");
+}
 async function loadMusic() {
+  markMusicSub("browse");
   musicPager.reset();
   musicPager.loadMore();
   if (!musicScope) loadArtists(); // scoped（专辑精确）模式不重拉树，保留用户展开态
