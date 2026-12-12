@@ -87,6 +87,26 @@ $close = [regex]::Matches($html, "</section>").Count
 if ($open -eq $close -and $open -gt 0) { $script:pass++; Write-Host ("PASS section-balance (" + $open + "/" + $close + ")") }
 else { $script:fail++; Write-Host ("FAIL section-balance (" + $open + "/" + $close + ")") }
 
+# --- 6. DOM id integrity (P1 defect family: dangling $() refs + duplicate ids) ---
+$declaredIds = @{}
+foreach ($mm in [regex]::Matches($html, 'id="([^"]+)"')) { $declaredIds[$mm.Groups[1].Value] = $true }
+$refIds = @{}
+foreach ($mm in [regex]::Matches($html, '\$\("([^"]+)"\)')) { $refIds[$mm.Groups[1].Value] = $true }
+foreach ($mm in [regex]::Matches($html, 'getElementById\("([^"]+)"\)')) { $refIds[$mm.Groups[1].Value] = $true }
+$dangling = 0
+foreach ($k in $refIds.Keys) {
+    if (-not $declaredIds.ContainsKey($k)) { $script:fail++; Write-Host ("FAIL id-ref " + $k); $dangling++ }
+}
+if ($dangling -eq 0) { $script:pass++; Write-Host ("PASS id-refs (" + $refIds.Count + " refs, 0 dangling)") }
+$idCounts = @{}
+foreach ($mm in [regex]::Matches($html, 'id="([^"]+)"')) {
+    $k = $mm.Groups[1].Value
+    if ($idCounts.ContainsKey($k)) { $idCounts[$k]++ } else { $idCounts[$k] = 1 }
+}
+$dups = @($idCounts.Keys | Where-Object { $idCounts[$_] -gt 1 })
+if ($dups.Count -eq 0) { $script:pass++; Write-Host ("PASS id-unique (" + $idCounts.Count + " unique)") }
+else { $script:fail++; Write-Host ("FAIL id-duplicates: " + ($dups -join ',')) }
+
 Write-Host ("SUMMARY pass=" + $pass + " fail=" + $fail)
 if ($fail -gt 0) { exit 1 }
 exit 0
