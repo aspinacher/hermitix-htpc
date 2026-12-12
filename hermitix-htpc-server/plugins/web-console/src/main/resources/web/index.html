@@ -331,7 +331,7 @@
         <div class="card">
           <h2>条目</h2>
           <div class="form-row" style="margin-bottom:10px">
-            <select id="videoLibFilter" onchange="loadVideoItems()"><option value="">全部库</option></select>
+            <select id="videoLibFilter" onchange="videoPage = 1; loadVideoItems()"><option value="">全部库</option></select>
           </div>
           <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>标题</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="videoItemEmpty" class="empty hide">无条目，请先创建库并扫描</div>
@@ -873,6 +873,7 @@ async function scanVideoLibrary(id, name) {
     const added = body && body.added != null ? body.added : (body.data && body.data.added);
     $("videoMsg").textContent = "";
     toast("「" + (name || id) + "」扫描完成" + (added != null ? "：新增 " + added : ""));
+    videoPage = 1;
     loadVideoItems();
   } else {
     $("videoMsg").textContent = "扫描失败 (HTTP " + resp.status + ")";
