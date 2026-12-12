@@ -1570,7 +1570,8 @@ const shelfPager = makePager({
     api("/api/books/" + b.id + "/progress").then(({ body: pb }) => {
       const cell = tr.querySelector(".prog");
       const pc = pb.data && pb.data.percent || 0;
-      cell.textContent = pc > 0 ? pc + "%" : "未读";
+      cell.innerHTML = "";
+      cell.appendChild(progressBar(pc));
     });
   });
     // ㊿+37轮：Carbon 空态两分（初始空 vs 过滤零结果；有检索词时给调整提示）。
@@ -1581,6 +1582,19 @@ const shelfPager = makePager({
   }
 });
 // 第 166 轮：书籍域「浏览/管理」子导航（管理功能不放域首页，IA 四批推广）。
+// 第 173 轮：书籍进度改可视化进度条（原纯文本百分比）。
+function progressBar(pct) {
+  const box = document.createElement("span");
+  box.className = "pbar";
+  const track = document.createElement("span"); track.className = "track";
+  const fill = document.createElement("span"); fill.className = "fill";
+  fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+  track.appendChild(fill);
+  const txt = document.createElement("span"); txt.className = "txt";
+  txt.textContent = pct > 0 ? pct + "%" : "未读";
+  box.appendChild(track); box.appendChild(txt);
+  return box;
+}
 function markBooksSub(sub) {
   document.querySelectorAll("#booksSubnav button").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-view") === sub));

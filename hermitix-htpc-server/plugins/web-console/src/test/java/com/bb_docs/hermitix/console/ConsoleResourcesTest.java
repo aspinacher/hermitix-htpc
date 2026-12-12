@@ -84,6 +84,10 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"learnStats\""), "学习域统计条存在");
         assertTrue(appJs.contains("DOMAIN_STATS"), "域统计规格表存在（键名 live 核验）");
         assertTrue(appJs.contains("renderDomainStats"), "域统计渲染函数存在");
+        // 第 173 轮 视觉打磨：音乐三栏布局 + 书架进度条（替代纯文本）。
+        assertTrue(s.contains("class=\"music-cols\""), "音乐三栏布局存在");
+        assertTrue(appJs.contains("progressBar"), "进度条函数存在（书籍进度可视化）");
+        assertTrue(appJs.contains("cell.appendChild(progressBar(pc))"), "书架进度单元格接入进度条");
         // 第 167 轮 IA 四批推广：视频域加「管理」tab（新建库/媒体库表/上传沉降），条目留浏览。
         assertTrue(s.contains("id=\"videoManage\""), "视频管理面板存在（新建库/上传沉降）");
         assertTrue(s.contains("id=\"videoItems\""), "视频条目浏览面板存在");

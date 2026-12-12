@@ -267,6 +267,19 @@
   .stat b { font-size: 20px; font-weight: 700; color: var(--color-ink); font-variant-numeric: tabular-nums; line-height: 1.1; }
   .stat span { font-size: 12px; color: var(--color-ink3); }
   .stat.accent b { color: var(--color-accent-soft); }
+
+  /* ===== 第 173 轮 视觉打磨：音乐三栏（Spotify 式）+ 书籍进度条（进度环/条替代纯文本）===== */
+  .music-cols { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+  .music-cols > .card { margin-bottom: 0; }
+  .music-cols .cat-tree { max-height: 480px; }
+  @media (max-width: 900px) { .music-cols { grid-template-columns: 1fr; } }
+  /* 进度条（书架/通用）：替代纯文本百分比 */
+  .pbar { position: relative; min-width: 90px; height: 18px; display: inline-flex; align-items: center; }
+  .pbar .track { position: absolute; left: 0; right: 0; height: 6px; border-radius: 3px; background: var(--color-pane); border: 1px solid var(--color-border); overflow: hidden; }
+  .pbar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, var(--color-primary), var(--color-accent-soft)); transition: width .3s var(--ease); }
+  .pbar .txt { position: relative; margin-left: 8px; font-size: 12px; color: var(--color-ink3); white-space: nowrap; }
+  /* 音乐三栏里的曲目表贴边精简 */
+  .music-cols .table-wrap { max-height: 520px; }
 </style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
@@ -461,7 +474,8 @@
           <h2>播放器</h2>
           <audio id="player" controls style="width:100%"></audio>
         </div>
-        <div class="card">
+                <div class="music-cols">
+<div class="card">
           <h2>艺术家 / 专辑</h2>
           <!-- 第 159 轮 IA「各域多级分类」：music 既有 artist-album-track 天然三级，
                前端补树形浏览（懒展开专辑；点专辑精确加载该专辑曲目）。 -->
@@ -481,7 +495,8 @@
             <button class="btn ghost btn-sm" id="musicMore" data-act="music-more">加载更多</button>
             <span class="msg" id="musicPageInfo"></span>
           </div>
-        </div>
+        </div>        </div>
+
         </div>
 
         <div id="musicManage" class="hide">
