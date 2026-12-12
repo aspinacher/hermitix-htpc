@@ -299,6 +299,12 @@
   /* ===== 第 179 轮：播放器队列控件排布 ===== */
   .qctl { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; }
   .qctl .msg { font-size: 12px; font-variant-numeric: tabular-nums; }
+  /* ===== 第 182 轮 视觉打磨：学习复习卡放大化（Anki 式）===== */
+  .rv-card { border: 1px solid var(--color-border); border-radius: var(--r-card); background: linear-gradient(180deg, var(--color-pane), var(--color-surface)); box-shadow: var(--sh-1); padding: 22px 24px; min-height: 160px; display: flex; flex-direction: column; justify-content: center; }
+  .rv-front { font-size: 22px; font-weight: 700; color: var(--color-ink); line-height: 1.5; }
+  .rv-sep { border-top: 1px dashed var(--color-border); margin: 14px 0; }
+  .rv-back { font-size: 16px; color: var(--color-ink2); line-height: 1.7; white-space: pre-wrap; }
+  #gradeRow { margin-top: 14px; }
 </style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
@@ -734,8 +740,12 @@
           <div id="dueBox">加载中…</div>
           <div id="reviewArea" class="hide" style="margin-top:10px">
             <!-- usability-audit LE5：翻卡 aria-live 播报（读屏可听到当前卡片） -->
-            <div style="font-size:17px;font-weight:600;color:var(--color-ink)" id="cardFront" aria-live="polite"></div>
-            <div style="margin:8px 0;color:var(--color-ink3)" id="cardBack"></div>
+            <!-- 第 182 轮 视觉打磨：复习卡放大化（Anki 式大卡面正背面分区） -->
+            <div class="rv-card">
+              <div class="rv-front" id="cardFront" aria-live="polite"></div>
+              <div class="rv-sep"></div>
+              <div class="rv-back" id="cardBack"></div>
+            </div>
             <!-- usability-audit LE3：评分按钮双态可见（首次=显示答案，二次=提交评分） -->
             <div id="reviewHint" style="font-size:12px;color:var(--color-anno);margin-bottom:6px">先回想答案，点任一级评显示背面</div>
             <div class="form-row" id="gradeRow">
