@@ -659,19 +659,15 @@
 
       <!-- 文档（M5 DC） -->
       <section id="view-docs" class="hide">
+        <!-- 第 168 轮 IA 四批推广（管理功能不放域首页）——文档域拆浏览/管理。 -->
+        <div class="subnav" id="docsSubnav" role="tablist" aria-label="文档域子导航">
+          <button type="button" data-act="dsub" data-view="browse" class="active">浏览</button>
+          <button type="button" data-act="dsub" data-view="manage">管理</button>
+        </div>
+        <div id="docsBrowse">
         <div class="page-head">
           <h1>文档</h1>
-          <div class="desc">PDF/MD 入库、检索与预览</div>
-        </div>
-        <div class="card">
-          <h2>上传文档（PDF/MD）</h2>
-          <div class="form-row">
-            <input id="docTitle" placeholder="标题" aria-label="文档标题" style="width:200px">
-            <input id="docTags" placeholder="标签（逗号分隔）" aria-label="文档标签（逗号分隔）" style="width:200px">
-            <input type="file" id="docFile" accept=".pdf,.md">
-            <button class="btn" data-act="doc-upload">上传</button>
-            <span class="msg" id="docMsg"></span>
-          </div>
+          <div class="desc">文档检索、预览与阅读</div>
         </div>
         <div class="card">
           <h2>文档库</h2>
@@ -685,7 +681,26 @@
           <div id="docsZero" class="empty hide">没有匹配的文档，请调整检索词</div>
           <div id="mdView" class="hide" style="margin-top:10px"><pre id="mdRender" class="code" style="white-space:pre-wrap"></pre></div>
         </div>
+        </div>
+
+        <div id="docsManage" class="hide">
+        <div class="page-head">
+          <h1>文档 · 管理</h1>
+          <div class="desc">上传文档到文档库</div>
+        </div>
+        <div class="card">
+          <h2>上传文档（PDF/MD）</h2>
+          <div class="form-row">
+            <input id="docTitle" placeholder="标题" aria-label="文档标题" style="width:200px">
+            <input id="docTags" placeholder="标签（逗号分隔）" aria-label="文档标签（逗号分隔）" style="width:200px">
+            <input type="file" id="docFile" accept=".pdf,.md">
+            <button class="btn" data-act="doc-upload">上传</button>
+            <span class="msg" id="docMsg"></span>
+          </div>
+        </div>
+        </div>
       </section>
+
 
       <!-- 审计 -->
       <!-- 设置（第 163 轮：头像菜单「设置」入口；真实信息展示，禁假控件） -->

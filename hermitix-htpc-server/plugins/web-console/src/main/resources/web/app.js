@@ -142,6 +142,8 @@ function route() {
     // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    // 第 168 轮：文档域浏览/管理子导航。
+    dsub: (el) => markDocsSub(el.getAttribute("data-view") || "browse"),
     // 第 166 轮：书籍域浏览/管理子导航。
     bsub: (el) => markBooksSub(el.getAttribute("data-view") || "browse"),
     // 第 165 轮：音乐域浏览/管理子导航。
@@ -1674,7 +1676,15 @@ async function createDeck() {
 }
 
 /* ===== 文档（DC）===== */
+// 第 168 轮：文档域「浏览/管理」子导航（管理功能不放域首页，IA 四批推广）。
+function markDocsSub(sub) {
+  document.querySelectorAll("#docsSubnav button").forEach(b =>
+    b.classList.toggle("active", b.getAttribute("data-view") === sub));
+  $("docsBrowse").classList.toggle("hide", sub !== "browse");
+  $("docsManage").classList.toggle("hide", sub !== "manage");
+}
 async function loadDocs() {
+  markDocsSub("browse");
   const q = $("docQuery").value;
   const { resp, body } = await api("/api/docs?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
   const tbody = $("docsTable").querySelector("tbody");
