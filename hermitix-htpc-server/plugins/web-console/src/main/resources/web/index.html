@@ -385,7 +385,8 @@
         <div class="card">
           <h2>记录</h2>
           <div class="table-wrap"><table id="historyTable"><thead><tr><th>条目</th><th>已播位置</th><th>总时长</th><th>最后播放</th></tr></thead><tbody></tbody></table></div>
-          <div id="historyEmpty" class="empty hide">暂无播放记录</div>
+          <div id="historyEmpty" class="empty hide">暂无播放记录，去视频域播放一条即可续播</div>
+          <span class="msg" id="historyMsg"></span>
         </div>
       </section>
 
@@ -498,7 +499,7 @@
         <div class="page-head">
           <h1>审计</h1>
           <div class="desc">平台审计事件查询（近 20 条）</div>
-          <div class="page-actions"><button class="btn ghost" onclick="loadAudit()">刷新</button></div>
+          <div class="page-actions"><button class="btn ghost" onclick="loadAudit()">刷新</button><span class="msg" id="auditMsg"></span></div>
         </div>
         <div class="card">
           <div class="table-wrap"><table id="auditTable"><thead><tr><th>时间</th><th>类型</th><th>用户</th><th>详情</th></tr></thead><tbody></tbody></table></div>
@@ -591,14 +592,14 @@ async function api(path, opts) {
 }
 async function tryRefresh() {
   const refresh = localStorage.getItem("hermitix_refresh") || "";
-  if (!refresh) return false;
+  if (!refresh) { expireSession(); return false; }
   try {
     const resp = await fetch("/api/auth/refresh", {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({ refresh })
     });
-    if (!resp.ok) return false;
+    if (!resp.ok) { expireSession(); return false; }
     const body = await resp.json();
     if (body.data && body.data.access) {
       token = body.data.access;
@@ -608,8 +609,19 @@ async function tryRefresh() {
       if (body.data.refresh) localStorage.setItem("hermitix_refresh", body.data.refresh);
       return true;
     }
+    expireSession();
     return false;
-  } catch (e) { return false; }
+  } catch (e) { expireSession(); return false; }
+}
+// ㊿+43轮：refresh 失败 = 会话真正过期（非瞬时错误）→ 清三键 + 回登录页 + 明确提示（usability-audit L2 高）：
+// 否则各视图只显示「加载失败 (HTTP 401)」，用户不知道该重新登录。
+function expireSession() {
+  token = "";
+  localStorage.removeItem("hermitix_token");
+  localStorage.removeItem("hermitix.token");
+  localStorage.removeItem("hermitix_refresh");
+  show("login");
+  $("loginMsg").textContent = "登录已过期，请重新登录";
 }
 function toast(msg, ok = true) {
   const t = document.createElement("div");
@@ -619,6 +631,18 @@ function toast(msg, ok = true) {
   setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 3200);
 }
 function openModal() { $("modal").classList.remove("hide"); }
+// usability-audit L1：全站 Enter 提交（单点监听，禁逐视图复制）。Enter 在输入框/下拉内触发对应主操作。
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const t = e.target;
+  if (!t || (t.tagName !== "INPUT" && t.tagName !== "SELECT")) return;
+  const id = t.id;
+  const map = { username: login, password: login, regUsername: register, regPassword: register,
+    bookQuery: loadShelf, docQuery: loadDocs, tcTaskId: queryTranscode, videoLibName: createVideoLibrary };
+  const fn = map[id];
+  if (fn) { e.preventDefault(); fn(); }
+  else if (id === "videoTitle") { e.preventDefault(); document.getElementById("videoFile").click(); }
+});
 // XSS 防护：用户可控字段进 innerHTML 前必须转义（标题/作者/tags/批注正文/审计 detail 全部是
 // 用户可控数据：文件名、书名、批注内容均可达）。textContent 赋值不受影响，仅 innerHTML 拼接需要。
 function esc(s) {
@@ -631,6 +655,8 @@ function esc(s) {
 }
 // ㊿+38轮：错误态统一呈现（Cloudscape 三态规范的错误态）——失败文案 + 行内重试按钮（autoClick 自动触发重试）。
 function failMsg(el, text, retryFn) {
+  // ㊿+43轮：usability-audit 教训（P1 同款类）——元素缺失时禁抛（否则整视图渲染中断）。
+  if (!el) return;
   el.textContent = text + " ";
   if (typeof retryFn !== "function") return;
   const b = document.createElement("button");
@@ -701,10 +727,13 @@ const METRIC_CHIPS = [
 async function refresh() {
   try {
     const { body } = await api("/health");
+    // usability-audit H6：先判信封 code，非 ok 走错误态（禁 body.data 空 → 裸 undefined）。
+    if (body.code !== "ok") { failMsg($("healthBox"), "健康数据加载失败", refresh); return; }
     const d = body.data || {};
     const up = d.status === "UP";
-    $("healthBox").innerHTML = "整体 <span class='pill big " + (up ? "ok" : "down") + "'>" + d.status +
-      "</span> &nbsp; readiness <span class='" + (d.readiness === "UP" ? "ok" : "down") + "'>" + d.readiness + "</span>";
+    // usability-audit H1：readiness 补 pill 类（原缺类 → 无色无边框，状态语义丢失）。
+    $("healthBox").innerHTML = "整体 <span class='pill big " + (up ? "ok" : "down") + "'>" + esc(d.status) +
+      "</span> &nbsp; readiness <span class='pill " + (d.readiness === "UP" ? "ok" : "down") + "'>" + esc(d.readiness) + "</span>";
     const pill = $("svcStatus");
     pill.textContent = up ? "服务正常" : "服务异常";
     pill.className = "pill " + (up ? "ok" : "down");
@@ -729,7 +758,8 @@ async function refresh() {
       }
     });
   } catch (e) {
-    $("healthBox").textContent = "加载失败: " + e;
+    // usability-audit H2：首页错误态纳入统一 failMsg（带重试），禁裸 Error 对象直出（L4）。
+    failMsg($("healthBox"), "健康数据加载失败", refresh);
     $("svcStatus").textContent = "离线";
     $("svcStatus").className = "pill down";
   }
@@ -746,8 +776,11 @@ async function loadAudit() {
     return;
   }
   if (!resp.ok) {
+    // usability-audit A1/A2：非 403 失败禁裸 JSON 直出（原 JSON.stringify(body) 甩用户脸）——
+    // 只显示 body.message，原始响应继续收在折叠 details 里供排查。
     $("auditRaw").classList.remove("hide");
-    failMsg($("auditRaw"), "加载失败 (HTTP " + resp.status + "): " + JSON.stringify(body), loadAudit);
+    $("auditRaw").textContent = JSON.stringify(body);
+    failMsg($("auditMsg"), "加载失败 (HTTP " + resp.status + ")" + (body.message ? "：" + body.message : ""), loadAudit);
     return;
   }
   // 响应形状以真实 HTTP 实测为准：/api/audit/events 是 {code:"ok",data:{page,size,total,events}}
@@ -1055,6 +1088,8 @@ async function queryTranscode() {
 async function cancelTranscodeTask() {
   const id = $("tcTaskId").value.trim();
   if (!id) { $("tcMsg").textContent = "请填写任务 ID"; return; }
+  // usability-audit T1：破坏性操作与删除卡组同策略——二次确认。
+  if (!confirm("确认取消转码任务 " + id + "？进行中的转码将中止。")) return;
   const { resp } = await api("/api/transcode/" + encodeURIComponent(id), { method: "DELETE" });
   if (resp.ok) { toast("已请求取消任务"); queryTranscode(); }
   else { $("tcMsg").textContent = "取消失败 (HTTP " + resp.status + ")"; }
@@ -1243,7 +1278,8 @@ async function loadShelf() {
   const { resp, body } = await api("/api/books?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
   const tbody = $("shelfTable").querySelector("tbody");
   tbody.innerHTML = "";
-  if (!resp.ok) return;
+  // ㊿+43轮：usability-audit BK1（高）——书架加载失败必须可见可重试，禁静默空表。
+  if (!resp.ok) { failMsg($("bookMsg"), "书架加载失败 (HTTP " + resp.status + ")", loadShelf); return; }
   const items = body.data && body.data.items || [];
   items.forEach(b => {
     const tr = document.createElement("tr");
@@ -1348,9 +1384,10 @@ async function loadLearn() {
     del.textContent = "删除";
     del.onclick = async () => {
       if (!confirm("确认删除卡组「" + d.name + "」？其下卡片将一并删除。")) return;
-      await api("/api/learn/decks/" + d.id, { method: "DELETE" });
-      toast("卡组已删除：" + d.name);
-      loadLearn();
+      // ㊿+43轮：usability-audit LE1（高）——删除必须校验 resp.ok 才报成功，禁假成功反馈。
+      const { resp } = await api("/api/learn/decks/" + d.id, { method: "DELETE" });
+      if (resp.ok) { toast("卡组已删除：" + d.name); loadLearn(); }
+      else { toast("删除卡组失败 (HTTP " + resp.status + ")", false); }
     };
     td.appendChild(del);
     tr.appendChild(td);
@@ -1412,7 +1449,8 @@ async function loadDocs() {
   const { resp, body } = await api("/api/docs?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
   const tbody = $("docsTable").querySelector("tbody");
   tbody.innerHTML = "";
-  if (!resp.ok) return;
+  // ㊿+43轮：usability-audit DC1（高）——文档库加载失败必须可见可重试，禁静默空表。
+  if (!resp.ok) { failMsg($("docMsg"), "文档库加载失败 (HTTP " + resp.status + ")", loadDocs); return; }
   $("mdView").classList.add("hide");
   // 响应形状以真实 HTTP 实测为准：/api/docs 是 {code:"ok",data:{items,limit,offset}}（自动包装）。
   const items = body.data && body.data.items || [];
