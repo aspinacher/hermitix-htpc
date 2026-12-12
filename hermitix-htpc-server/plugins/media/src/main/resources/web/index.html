@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hermit Media</title>
 <style>
-  :root { --bg:#14161a; --panel:#1d2129; --line:#2c313c; --fg:#e8eaf0; --muted:#9aa3b2; --accent:#4f8cff; }
+    /* ===== 设计令牌：对齐项目色板（theme.rs DARK_PALETTE / 控制台 --color-* 系；
+  变量名保持本页原名以收敛改动面，仅值对齐）===== */
+  :root { --bg:#0b1220; --panel:#131d33; --line:#1e293b; --fg:#e2e8f0; --muted:#c3cedd; --accent:#0ea5e9; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 "Segoe UI",system-ui,sans-serif; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui,"Segoe UI","Microsoft YaHei",sans-serif; }
   header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   header h1 { font-size:16px; margin:0 12px 0 0; }
   main { display:flex; gap:16px; padding:16px; align-items:flex-start; }
