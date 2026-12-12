@@ -599,6 +599,15 @@ function toast(msg, ok = true) {
   setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 3200);
 }
 function openModal() { $("modal").classList.remove("hide"); }
+// ㊿+38轮：错误态统一呈现（Cloudscape 三态规范的错误态）——失败文案 + 行内重试按钮（autoClick 自动触发重试）。
+function failMsg(el, text, retryFn) {
+  el.textContent = text + " ";
+  if (typeof retryFn !== "function") return;
+  const b = document.createElement("button");
+  b.className = "btn ghost btn-sm"; b.textContent = "重试";
+  b.onclick = retryFn;
+  el.appendChild(b);
+}
 function closeModal() { $("modal").classList.add("hide"); }
 
 /* ===== 认证（FP-C101）===== */
@@ -707,7 +716,7 @@ async function loadAudit() {
   }
   if (!resp.ok) {
     $("auditRaw").classList.remove("hide");
-    $("auditRaw").textContent = "加载失败 (HTTP " + resp.status + "): " + JSON.stringify(body);
+    failMsg($("auditRaw"), "加载失败 (HTTP " + resp.status + "): " + JSON.stringify(body), loadAudit);
     return;
   }
   // 响应形状以真实 HTTP 实测为准：/api/audit/events 是 {code:"ok",data:{page,size,total,events}}
@@ -728,7 +737,7 @@ async function loadMusic() {
   const tbody = $("musicTable").querySelector("tbody");
   tbody.innerHTML = "";
   if (!resp.ok) {
-    $("musicMsg").textContent = "加载失败 (HTTP " + resp.status + ")";
+    failMsg($("musicMsg"), "加载失败 (HTTP " + resp.status + ")", loadMusic);
     return;
   }
   $("musicMsg").textContent = "";
@@ -785,7 +794,7 @@ function videoLibs() {
   t.querySelector("tbody").innerHTML = "";
   f.innerHTML = '<option value="">全部库</option>';
   return api("/api/libraries").then(({ resp, body }) => {
-    if (!resp.ok) { $("videoMsg").textContent = "库加载失败 (HTTP " + resp.status + ")"; return []; }
+    if (!resp.ok) { failMsg($("videoMsg"), "库加载失败 (HTTP " + resp.status + ")", videoLibs); return []; }
     $("videoMsg").textContent = "";
     const libs = Array.isArray(body) ? body : (body.data || []);
     libs.forEach(lib => {
@@ -817,7 +826,7 @@ function loadVideoItems() {
   return api(url).then(({ resp, body }) => {
     const t = $("videoItemTable");
     t.querySelector("tbody").innerHTML = "";
-    if (!resp.ok) { $("videoMsg").textContent = "条目加载失败 (HTTP " + resp.status + ")"; return; }
+    if (!resp.ok) { failMsg($("videoMsg"), "条目加载失败 (HTTP " + resp.status + ")", loadVideoItems); return; }
     const items = body && body.items || [];
     items.forEach(m => {
       const tr = document.createElement("tr");
@@ -924,7 +933,7 @@ async function uploadVideos(input) {
 async function loadMyTranscodeTasks() {
   const { resp, body } = await api("/api/transcode?limit=20");
   const t = $("tcTaskTable"); t.querySelector("tbody").innerHTML = "";
-  if (!resp.ok) { $("tcMsg").textContent = "任务列表加载失败 (HTTP " + resp.status + ")"; return; }
+  if (!resp.ok) { failMsg($("tcMsg"), "任务列表加载失败 (HTTP " + resp.status + ")", loadMyTranscodeTasks); return; }
   const rows = Array.isArray(body) ? body : body.data || [];
   rows.forEach(tk => {
     const tr = document.createElement("tr"); tr.className = "item"; tr.style.cursor = "pointer";
@@ -1022,7 +1031,7 @@ async function cancelTranscodeTask() {
 async function loadPlaybackHistory() {
   const { resp, body } = await api("/api/playback/history?limit=50");
   const t = $("historyTable"); t.querySelector("tbody").innerHTML = "";
-  if (!resp.ok) { $("historyMsg").textContent = "加载失败 (HTTP " + resp.status + ")"; return; }
+  if (!resp.ok) { failMsg($("historyMsg"), "加载失败 (HTTP " + resp.status + ")", loadPlaybackHistory); return; }
   $("historyMsg").textContent = "";
   const rows = Array.isArray(body) ? body : body.data || [];
   rows.forEach(r => {
@@ -1069,7 +1078,7 @@ async function loadPhotos() {
   const { resp, body } = await api("/api/vision/photos?limit=24" + (d ? "&date=" + d : "") + (c ? "&categoryId=" + c : ""));
   const grid = $("photoGrid");
   grid.innerHTML = "";
-  if (!resp.ok) { $("photoMsg").textContent = "加载失败 (HTTP " + resp.status + ")"; return; }
+  if (!resp.ok) { failMsg($("photoMsg"), "加载失败 (HTTP " + resp.status + ")", loadPhotos); return; }
   $("photoMsg").textContent = "";
   const items = body.data && body.data.items || [];
   items.forEach(p => {
