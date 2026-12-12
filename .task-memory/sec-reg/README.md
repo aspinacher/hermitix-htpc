@@ -18,6 +18,12 @@
   块 PUT 需带 version（乐观锁）；docs 块 DELETE=200（music/learn=204、vision=200）。
 - 至此 dev01 冒烟域：门 1+lobby、media、music、vision、learn、book(读口)、docs——八域全绿/读口全通；
   office 端点多为 planned 未注册（契约清单实证），无冒烟可写（待服务端端点落地）。
+## 补登记（2026-12-12 第 148 轮登记覆盖核查）
+
+- contract-check.ps1：契约 diff 脚本（基线文件 vs 运行中宿主 /routes 双向 diff，`-Baseline contracts/lobby-contract-baseline.txt -Base <url>`）——此前在仓在跑未入册，本轮补齐。
+- lobby-contract-baseline.txt：contract-check.ps1 的**基线数据文件**（/routes 清单期望快照）——随脚本一并登记。
+- 核查方法（第 148 轮）：README 文本逐文件名 Contains 覆盖（**勿用 -Escape 与 -SimpleMatch 并用**——两参数互相破坏致假阴性，本轮首查误报 9 个未登记，复核后实缺 2 个）。
+
 ## 第四批（2026-12-07 M7-h 标签管理面）
 
 - tag-verify.ps1（真机正反案例，dev01:18081，regprobe 账号）：
