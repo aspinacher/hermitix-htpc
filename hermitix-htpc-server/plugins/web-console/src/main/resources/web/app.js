@@ -169,6 +169,10 @@ function route() {
     // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    // 第 185 轮：docs 多级标签 CRUD 与筛选。
+    "doc-tag-create": () => createDocTag(),
+    "doc-tag-reload": () => loadDocTagManage(),
+    "doc-tag-pick": (el) => { docTagFilterId = el.getAttribute("data-id") || ""; renderDocTagFilter(); loadDocs(); },
     // 第 179 轮：播放器队列手动切歌。
     "music-prev": () => musicQueuePrev(),
     "music-next": () => musicQueueNext(),
@@ -1992,9 +1996,97 @@ function markDocsSub(sub) {
   $("docsBrowse").classList.toggle("hide", sub !== "browse");
   $("docsManage").classList.toggle("hide", sub !== "manage");
 }
+// 第 185 轮：docs 多级标签管理（V3 树端点）+ 浏览页标签树筛选。
+let docTagFilterId = "";
+function renderDocTagTree(box, nodes, depth) {
+  (nodes || []).forEach(t => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "cat-node";
+    b.style.paddingLeft = (8 + depth * 16) + "px";
+    b.setAttribute("data-act", "doc-tag-pick");
+    b.setAttribute("data-id", t.id);
+    b.textContent = t.name || "";
+    box.appendChild(b);
+    if (t.children && t.children.length) renderDocTagTree(box, t.children, depth + 1);
+  });
+}
+async function loadDocTagManage() {
+  const { resp, body } = await api("/api/docs/tags/tree");
+  const tbody = $("docTagTable").querySelector("tbody");
+  tbody.innerHTML = "";
+  if (!resp.ok) { $("docTagMsg").textContent = "标签加载失败 (HTTP " + resp.status + ")"; return; }
+  const roots = body.data || [];
+  const flat = [];
+  const walk = (nodes, depth) => {
+    (nodes || []).forEach(t => {
+      flat.push({ t: t, d: depth });
+      walk(t.children, depth + 1);
+    });
+  };
+  walk(roots, 0);
+  flat.forEach(({ t, d }) => {
+    const tr = document.createElement("tr");
+    const tdName = document.createElement("td");
+    tdName.textContent = (d > 0 ? "(子) " : "") + (t.name || "-");
+    const tdDepth = document.createElement("td"); tdDepth.textContent = String(d + 1);
+    const tdOp = document.createElement("td");
+    const ren = document.createElement("button");
+    ren.className = "btn btn-sm ghost"; ren.textContent = "重命名";
+    ren.onclick = () => renameDocTag(t.id, t.name);
+    const del = document.createElement("button");
+    del.className = "btn btn-sm ghost"; del.style.marginLeft = "6px"; del.textContent = "删除";
+    del.onclick = () => deleteDocTag(t.id, t.name);
+    tdOp.appendChild(ren); tdOp.appendChild(del);
+    tr.appendChild(tdName); tr.appendChild(tdDepth); tr.appendChild(tdOp);
+    tbody.appendChild(tr);
+  });
+  if (!flat.length) tbody.innerHTML = '<tr><td colspan="3" class="empty">暂无标签，请先创建</td></tr>';
+  const ps = $("docTagParent");
+  ps.innerHTML = '<option value="">顶级标签</option>';
+  flat.forEach(({ t, d }) => {
+    const o = document.createElement("option");
+    o.value = t.id; o.textContent = (d > 0 ? "(子) " : "") + (t.name || t.id);
+    ps.appendChild(o);
+  });
+}
+async function createDocTag() {
+  const name = $("docTagName").value.trim();
+  if (!name) { $("docTagMsg").textContent = "请填写标签名"; return; }
+  const parentId = $("docTagParent").value;
+  const { resp, body } = await api("/api/docs/tags/tree", { method: "POST", body: JSON.stringify({ name: name, parentId: parentId || null }) });
+  if (resp.ok) { $("docTagName").value = ""; toast("标签已创建：" + name); loadDocTagManage(); renderDocTagFilter(); }
+  else { $("docTagMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")"; }
+}
+async function renameDocTag(id, oldName) {
+  const name = prompt("重命名标签：", oldName || "");
+  if (name == null) return;
+  const trimmed = name.trim();
+  if (!trimmed) { toast("标签名不能为空"); return; }
+  const { resp, body } = await api("/api/docs/tags/tree/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ name: trimmed }) });
+  if (resp.ok) { toast("已重命名：" + trimmed); loadDocTagManage(); renderDocTagFilter(); }
+  else { $("docTagMsg").textContent = (body.message || "重命名失败") + " (HTTP " + resp.status + ")"; }
+}
+async function deleteDocTag(id, name) {
+  if (!confirm("删除标签「" + (name || id) + "」？")) return;
+  const { resp, body } = await api("/api/docs/tags/tree/" + encodeURIComponent(id), { method: "DELETE" });
+  if (resp.ok) { toast("标签已删除：" + (name || id)); loadDocTagManage(); renderDocTagFilter(); }
+  else { $("docTagMsg").textContent = (body.message || "删除失败") + " (HTTP " + resp.status + ")"; }
+}
+async function renderDocTagFilter() {
+  const box = $("docTagTreeBody");
+  if (!box) return;
+  const { resp, body } = await api("/api/docs/tags/tree");
+  if (!resp.ok) return;
+  box.innerHTML = "";
+  renderDocTagTree(box, body.data || [], 0);
+  document.querySelectorAll("#docTagTree .cat-node").forEach(b =>
+    b.classList.toggle("active", b.getAttribute("data-id") === docTagFilterId));
+}
 async function loadDocs() {
   markDocsSub("browse");
   renderDomainStats("docsStats", DOMAIN_STATS.docs.specs, DOMAIN_STATS.docs.extras);
+  renderDocTagFilter();
   const q = $("docQuery").value;
   const { resp, body } = await api("/api/docs?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
   const tbody = $("docsTable").querySelector("tbody");

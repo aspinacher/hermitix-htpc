@@ -104,6 +104,11 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("class=\"rv-card\""), "学习复习卡放大化存在（Anki 式大卡面）");
         assertTrue(s.contains("rv-front") && s.contains("rv-back"), "复习卡正背面分区存在");
         assertTrue(s.contains("id=\"settingsPluginTable\""), "设置页插件清单表存在（真实 /health 数据，避开首页同名表）");
+        // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
+        assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
+        assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");
+        assertTrue(appJs.contains("loadDocTagManage"), "docs 标签管理渲染函数存在");
+        assertTrue(appJs.contains("doc-tag-pick"), "标签树筛选委托存在");
         assertTrue(appJs.contains("localeCompare"), "插件清单排序渲染存在");
         assertTrue(appJs.contains("className = \"prof\""), "转码档位徽章存在");
         assertTrue(appJs.contains("SUCCEEDED"), "转码终态判定存在（成功/失败/取消）");

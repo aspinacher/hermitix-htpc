@@ -805,6 +805,10 @@
           <div class="form-row" style="margin-bottom:10px">
             <input id="docQuery" placeholder="检索标题/内容/标签" aria-label="检索文档标题内容或标签" style="width:260px">
             <button class="btn ghost" data-act="docs-load">检索</button>
+            <div id="docTagTree" class="cat-tree" role="group" aria-label="按标签筛选文档（多级）" style="margin-top:8px">
+              <button type="button" class="cat-node cat-root active" data-act="doc-tag-pick" data-id="">全部标签</button>
+              <div id="docTagTreeBody"></div>
+            </div>
           </div>
           <div class="table-wrap"><table id="docsTable"><thead><tr><th>标题</th><th>格式</th><th>标签</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <!-- usability-audit DC2：文档检索零结果两分（原只有一种空态） -->
@@ -828,6 +832,18 @@
             <button class="btn" data-act="doc-upload">上传</button>
             <span class="msg" id="docMsg"></span>
           </div>
+        </div>
+        <div class="card">
+          <h2>标签管理（多级）</h2>
+          <!-- 第 185 轮：docs 多级标签 CRUD（V3 树端点） -->
+          <div class="form-row" style="margin-bottom:10px">
+            <input id="docTagName" placeholder="新标签名" aria-label="新标签名" style="width:180px">
+            <select id="docTagParent" aria-label="父级标签（可空）"><option value="">顶级标签</option></select>
+            <button class="btn ghost" data-act="doc-tag-create">创建标签</button>
+            <button class="btn ghost btn-sm" data-act="doc-tag-reload">刷新</button>
+            <span class="msg" id="docTagMsg"></span>
+          </div>
+          <div class="table-wrap"><table id="docTagTable"><thead><tr><th>标签</th><th>层级</th><th>操作</th></tr></thead><tbody></tbody></table></div>
         </div>
         </div>
       </section>
