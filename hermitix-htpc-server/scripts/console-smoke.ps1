@@ -54,6 +54,19 @@ foreach ($e in $eps) {
     Check $e[0] $e[2] $r
 }
 
+# --- 2b. learn domain (LE6 deck stats path: decks -> cards of first deck -> review queue) ---
+$decksBody = (& curl.exe -s -m 8 -H $h ($Base + "/api/learn/decks") 2>$null) -join ' '
+Check "learn decks" "`"code`"" $decksBody
+$deckId = [regex]::Match($decksBody, '"id":"([^"]+)"').Groups[1].Value
+if ($deckId) {
+    $cardsBody = (& curl.exe -s -m 8 -H $h ($Base + "/api/learn/decks/" + $deckId + "/cards") 2>$null) -join ' '
+    Check ("learn cards(" + $deckId.Substring(0, [Math]::Min(8, $deckId.Length)) + ")") "`"front`"" $cardsBody
+} else {
+    Write-Host "SKIP learn cards (no deck exists yet - LE6 stats path untested this run)"
+}
+$reviewBody = (& curl.exe -s -m 8 -H $h ($Base + "/api/learn/review") 2>$null) -join ' '
+Check "learn review" "`"count`"" $reviewBody
+
 # --- 3. pagination parameter probes (offset mode second page must still 200/ok) ---
 foreach ($p in @("/api/vision/photos?limit=24&offset=24", "/api/music/tracks?limit=50&offset=50", "/api/books?limit=50&offset=50")) {
     $r = (& curl.exe -s -m 10 -H $h ($Base + $p) 2>$null) -join ' '
