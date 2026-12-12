@@ -772,7 +772,7 @@ function loadVideoItems() {
       const tdType = document.createElement("td"); tdType.textContent = m.type || "-";
       const tdSize = document.createElement("td"); tdSize.textContent = m.fileSize ? (Math.round(m.fileSize / 1048576 * 10) / 10 + " MB") : "-";
       const tdOp = document.createElement("td");
-      const a = document.createElement("a"); a.href = "/"; a.target = "_blank"; a.rel = "noopener";
+      const a = document.createElement("a"); a.href = "/?item=" + encodeURIComponent(m.id); a.target = "_blank"; a.rel = "noopener";
       a.textContent = "播放";
       const sel = document.createElement("select");
       sel.className = "btn-sm"; sel.style.marginLeft = "6px";

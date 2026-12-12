@@ -19,6 +19,7 @@ class WebResourcesTest {
         assertTrue(html.length > 0, "index() 不得为空");
         String text = new String(html, StandardCharsets.UTF_8);
         assertTrue(text.toLowerCase(Locale.ROOT).contains("<html"), "首页应为 HTML 文档");
+        assertTrue(text.contains("URLSearchParams"), "播放器页应支持 ?item= 深链定位（网页版闭环）");
     }
 
     @Test

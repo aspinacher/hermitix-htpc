@@ -242,6 +242,21 @@ async function loadItems() {
     state.selected = -1;
     renderItems();
     setStatus("共 " + data.total + " 个条目");
+    // ㊿+28轮：深链定位（控制台条目行「播放」-> /?item=<id>）；只选中不自动起播
+    //（起播涉及网络与全屏副作用，交给用户确认）；列表前 50 条未含时如实提示。
+    const want = new URLSearchParams(location.search).get("item");
+    if (want) {
+      const idx = state.items.findIndex(it => it.id === want);
+      if (idx >= 0) {
+        state.selected = idx;
+        renderItems();
+        const rows = $("items").querySelectorAll("tr");
+        if (rows[idx]) rows[idx].scrollIntoView({ block: "center" });
+        setStatus("已定位深链条目，点「播放」开始");
+      } else {
+        setStatus("深链条目不在当前列表（前 50 条）内，请用分类筛选后查找");
+      }
+    }
   } catch (e) { setStatus("列表加载失败：" + e.message, true); }
 }
 
