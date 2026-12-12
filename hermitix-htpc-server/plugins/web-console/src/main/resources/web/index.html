@@ -31,6 +31,9 @@
   html, body { height: 100%; }
   body { margin: 0; font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif; background: var(--color-bg); color: var(--color-ink2); font-size: 14px; line-height: 1.55; }
   a { color: var(--color-accent-soft); }
+  .link-like { background: none; border: 0; padding: 0; font: inherit; color: var(--color-accent-soft); cursor: pointer; text-decoration: underline; }
+  /* usability-audit M3：播放中的行高亮 */
+  #musicTable tr.playing { background: var(--color-sel); }
   :focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .hide { display: none !important; }
 
@@ -214,7 +217,8 @@
             <span class="msg" id="regMsg"></span>
             <button class="btn" onclick="register()">注册</button>
           </div>
-          <div class="alt"><a id="regToggle" onclick="toggleReg()">没有账号？注册新账号</a></div>
+          <!-- usability-audit L7：注册切换改 button（原无 href 的 a 不可 Tab 聚焦、不被读屏播报为控件） -->
+          <div class="alt"><button type="button" class="link-like" id="regToggle" onclick="toggleReg()">没有账号？注册新账号</button></div>
         </div>
       </section>
 
@@ -388,8 +392,10 @@
           <h2>任务查询 / 取消</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="tcTaskId" placeholder="任务 ID" aria-label="转码任务 ID" style="width:300px">
+            <span class="msg" id="tcFormMsg"></span>
             <button class="btn ghost" onclick="queryTranscode()">查询</button>
             <button class="btn danger" onclick="cancelTranscodeTask()">取消任务</button>
+            <span class="msg" id="tcPollIndicator" style="margin-left:8px"></span>
           </div>
           <table id="tcStatusTable"><thead><tr><th>字段</th><th>值</th></tr></thead><tbody></tbody></table>
         </div>
@@ -525,6 +531,9 @@
             <button class="btn ghost" onclick="loadDocs()">检索</button>
           </div>
           <div class="table-wrap"><table id="docsTable"><thead><tr><th>标题</th><th>格式</th><th>标签</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <!-- usability-audit DC2：文档检索零结果两分（原只有一种空态） -->
+          <div id="docsEmpty" class="empty hide">暂无文档，请先上传</div>
+          <div id="docsZero" class="empty hide">没有匹配的文档，请调整检索词</div>
           <div id="mdView" class="hide" style="margin-top:10px"><pre id="mdRender" class="code" style="white-space:pre-wrap"></pre></div>
         </div>
       </section>
@@ -772,10 +781,15 @@ function toggleReg() {
 }
 async function login() {
   $("loginMsg").textContent = "";
+  // usability-audit L5：提交期间禁用按钮 + 「登录中…」（防网络慢时重复提交多次登录请求）。
+  const btn = document.querySelector("#loginForm button");
+  if (btn && btn.disabled) return;
+  if (btn) { btn.disabled = true; btn.textContent = "登录中…"; }
   const { resp, body } = await api("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ username: $("username").value, password: $("password").value })
   });
+  if (btn) { btn.disabled = false; btn.textContent = "登录"; }
   if (resp.ok && body.data && body.data.access) {
     token = body.data.access;
     // ㊿+26轮：双页共享会话——写两键（播放器页读 hermitix.token，本页读 hermitix_token）。
@@ -790,6 +804,11 @@ async function login() {
 }
 async function register() {
   $("regMsg").textContent = "";
+  // usability-audit L5（注册同款）：提交期间禁用 + 「注册中…」。
+  const btn = document.querySelector("#regForm button");
+  if (btn && btn.disabled) return;
+  if (btn) { btn.disabled = true; btn.textContent = "注册中…"; }
+  const restore = () => { if (btn) { btn.disabled = false; btn.textContent = "注册"; } };
   const { resp, body } = await api("/api/auth/register", {
     method: "POST",
     body: JSON.stringify({ username: $("regUsername").value, password: $("regPassword").value })
@@ -801,6 +820,7 @@ async function register() {
   } else {
     $("regMsg").textContent = (body.message || "注册失败") + " (HTTP " + resp.status + ")";
   }
+  restore();
 }
 function logout() {
   token = "";
@@ -887,7 +907,9 @@ const auditPager = makePager({
     if (reset) tbody.innerHTML = "";
     events.forEach(ev => {
       const tr = document.createElement("tr");
-      tr.innerHTML = "<td>" + esc(ev.occurredAt) + "</td><td>" + esc(ev.eventType) + "</td><td>" +
+      // usability-audit A3：时间统一格式化到分钟（与原 ISO 串不一致、与播放历史格式不统一）。
+      const when = (ev.occurredAt || "").replace("T", " ").slice(0, 16);
+      tr.innerHTML = "<td>" + esc(when || "-") + "</td><td>" + esc(ev.eventType) + "</td><td>" +
         esc(ev.actorUserId || "-") + "</td><td><pre class='pre-in'>" + esc(ev.detailJson || "{}") + "</pre></td>";
       tbody.appendChild(tr);
     });
@@ -924,7 +946,13 @@ const musicPager = makePager({
       btn.className = "btn btn-sm";
       btn.textContent = "播放";
       // 契约核准：GET /api/music/track/{id}/stream（单数 track；曾在分页化时误写 tracks/id/play —— 禁猜路由）。
-      btn.onclick = () => playTrack(t.id);
+      // usability-audit M3：播放中的行高亮 + aria-current（原播放中行无任何标识，切歌后旧行状态残留）。
+      btn.onclick = () => {
+        document.querySelectorAll("#musicTable tr.playing").forEach(r => r.classList.remove("playing"));
+        tr.classList.add("playing");
+        tr.setAttribute("aria-current", "true");
+        playTrack(t.id);
+      };
       tdOp.appendChild(btn);
       tr.appendChild(tdOp);
       tbody.appendChild(tr);
@@ -1197,6 +1225,9 @@ const TC_TERMINAL = ["done", "failed", "cancelled"];
 function pollTranscodeTask(id) {
   if (tcTimer) clearInterval(tcTimer);
   tcTimer = setInterval(async () => {
+    // usability-audit T4b：轮询进行中给可见指示（原无任何提示，用户不知道页面在自动刷新）。
+    const ind = $("tcPollIndicator");
+    if (ind) ind.textContent = "每 3s 自动刷新中…";
     // 离开视图即停（禁后台空转）；终态自停。
     if ($("view-transcode").classList.contains("hide")) { clearInterval(tcTimer); tcTimer = null; return; }
     const { resp, body } = await api("/api/transcode/" + encodeURIComponent(id));
@@ -1204,6 +1235,7 @@ function pollTranscodeTask(id) {
     renderTranscodeStatus(body || {});
     if (TC_TERMINAL.includes((body || {}).status)) {
       clearInterval(tcTimer); tcTimer = null;
+      if (ind) ind.textContent = "";
       toast("转码任务结束：" + (body || {}).status, (body || {}).status === "done");
     }
   }, 3000);
@@ -1237,8 +1269,9 @@ function renderTranscodeStatus(body) {
 async function queryTranscode() {
   const id = $("tcTaskId").value.trim();
   if (!id) { $("tcMsg").textContent = "请填写任务 ID"; return; }
+  // usability-audit T2：错误就地显示在表单下方（原只写页头 tcMsg，与表单相距一屏用户看不到）。
   const { resp, body } = await api("/api/transcode/" + encodeURIComponent(id));
-  if (!resp.ok) { $("tcMsg").textContent = "查询失败 (HTTP " + resp.status + ")"; return; }
+  if (!resp.ok) { failMsg($("tcFormMsg"), "查询失败 (HTTP " + resp.status + ")", queryTranscode); return; }
   $("tcMsg").textContent = "";
   renderTranscodeStatus(body || {});
   // 非终态任务自动轮询（终态单次渲染即可）。
@@ -1539,6 +1572,8 @@ function renderEpub(url, cfi, percent) {
     const s = document.createElement("script");
     s.src = "/console/epub.min.js";
     s.onload = () => renderEpub(url, cfi, percent);
+    // usability-audit BK5：脚本 404 时明示（原阅读区永久空白且无解释）。
+    s.onerror = () => { $("readerMsg").textContent = "阅读器组件加载失败，请刷新重试"; };
     document.head.appendChild(s);
     return;
   }
@@ -1630,7 +1665,9 @@ async function gradeCard(grade) {
   if (resp.ok) {
     dueIndex++; revealBack = false;
     nextDueCard();
-    $("dueBox").textContent = "剩余 " + (dueCards.length - dueIndex) + " 张 · 下次间隔 " + body.data.intervalDays + " 天";
+    // usability-audit LE4：空值保护（原 body.data.intervalDays 无保护，data 缺失即 TypeError 中断复习流）。
+  const days = body.data && body.data.intervalDays != null ? body.data.intervalDays : "-";
+  $("dueBox").textContent = "剩余 " + (dueCards.length - dueIndex) + " 张 · 下次间隔 " + days + " 天";
   }
 }
 async function createDeck() {
@@ -1664,7 +1701,10 @@ async function loadDocs() {
     tr.appendChild(td);
     tbody.appendChild(tr);
   });
-  if (!items.length) tbody.innerHTML = "<tr><td colspan='4' class='empty'>暂无文档</td></tr>";
+  // usability-audit DC2：有检索词且零条 = 零结果态；无检索词且零条 = 初始空态（两分）。
+  const zero = items.length === 0 && !!q;
+  $("docsEmpty").classList.toggle("hide", items.length > 0 || zero);
+  $("docsZero").classList.toggle("hide", !zero);
 }
 async function uploadDoc() {
   const fileInput = $("docFile");
