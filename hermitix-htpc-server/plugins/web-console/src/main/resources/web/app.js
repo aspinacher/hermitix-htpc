@@ -3,16 +3,29 @@ const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || localStorage.getItem("hermitix.token") || "";
 
 /* ===== 框架：视图路由（FP-C104 hash 路由，路由表与既有契约一致）===== */
-const VIEWS = ["login", "home", "video", "audit", "music", "photos", "books", "reader", "learn", "docs"];
+// 第 156 轮：补 transcode/history（第 75 轮「VIEWS 漏项=白屏」教训复发——漏项视图进入后内容区全空；
+// 此两类此前不在路由表，因 console JS 从未在真实浏览器执行，冒烟与 harness 均失明）。
+const VIEWS = ["login", "home", "video", "transcode", "history", "audit", "music", "photos", "books", "reader", "learn", "docs"];
 function show(view) {
   for (const v of VIEWS) {
     const el = $("view-" + v);
     if (el) el.classList.toggle("hide", v !== view);
   }
-  document.querySelectorAll("[data-nav]").forEach(a =>
-    a.classList.toggle("active", a.getAttribute("href") === "#" + view));
-  $("logoutBtn").classList.toggle("hide", !token);
-  document.body.classList.toggle("authed", !!token);
+  // 第 156 轮 IA 重构：域切换改为顶栏按钮组（原 data-nav 链接改 .domains button + data-view）。
+  document.querySelectorAll(".domains button").forEach(b =>
+    b.classList.toggle("active", b.getAttribute("data-view") === view));
+  // 右上角登录态：已登录=退出钮+头像；未登录=登录钮（域按钮组此时由 CSS 隐藏，只露登录页）。
+  const logged = !!token;
+  $("logoutBtn").classList.toggle("hide", !logged);
+  $("loginBtn").classList.toggle("hide", logged);
+  $("userBadge").classList.toggle("hide", !logged);
+  if (logged) {
+    const u = localStorage.getItem("hermitix_user") || "?";
+    const badge = $("userBadge");
+    badge.textContent = u.slice(0, 1).toUpperCase();
+    badge.title = u;
+  }
+  document.body.classList.toggle("authed", logged);
 }
 function route() {
   const h = location.hash || "#home";
@@ -39,6 +52,10 @@ function route() {
 (function bindActions() {
   const ACTIONS = {
     logout: () => logout(),
+    // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
+    home: () => { location.hash = "#home"; },
+    nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    "goto-login": () => show("login"),
     login: () => login(),
     register: () => register(),
     toggleReg: () => toggleReg(),
@@ -147,6 +164,7 @@ function expireSession() {
   localStorage.removeItem("hermitix_token");
   localStorage.removeItem("hermitix.token");
   localStorage.removeItem("hermitix_refresh");
+  localStorage.removeItem("hermitix_user");
   show("login");
   $("loginMsg").textContent = "登录已过期，请重新登录";
 }
@@ -323,6 +341,8 @@ async function login() {
   if (btn) { btn.disabled = false; btn.textContent = "登录"; }
   if (resp.ok && body.data && body.data.access) {
     token = body.data.access;
+    // 第 156 轮：存用户名供右上角头像（首字母 + title）；登出一并清（见 logout）。
+    localStorage.setItem("hermitix_user", $("username").value || "?");
     // ㊿+26轮：双页共享会话——写两键（播放器页读 hermitix.token，本页读 hermitix_token）。
     localStorage.setItem("hermitix_token", token);
     localStorage.setItem("hermitix.token", token);
@@ -359,6 +379,7 @@ function logout() {
   localStorage.removeItem("hermitix_token");
   localStorage.removeItem("hermitix.token");
   localStorage.removeItem("hermitix_refresh");
+  localStorage.removeItem("hermitix_user");
   show("login");
 }
 

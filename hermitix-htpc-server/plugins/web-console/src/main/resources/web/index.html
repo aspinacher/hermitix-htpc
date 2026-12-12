@@ -37,22 +37,22 @@
   :focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .hide { display: none !important; }
 
-  /* ===== 骨架：侧栏 + 内容区 ===== */
-  .app { display: flex; min-height: 100vh; }
-  .sidebar { width: 232px; flex: 0 0 232px; background: var(--color-pane); border-right: 1px solid var(--color-border); display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; }
-  body:not(.authed) .sidebar { display: none; }
-  .brand { padding: 18px 20px 14px; border-bottom: 1px solid var(--color-border); }
-  .brand b { display: block; font-size: 16px; color: var(--color-ink); letter-spacing: .5px; }
-  .brand span { display: block; font-size: 12px; color: var(--color-ink3); margin-top: 2px; }
-  .nav { flex: 1; overflow-y: auto; padding: 8px 12px 16px; }
-  .nav-label { font-size: 12px; color: var(--color-ink3); padding: 14px 8px 6px; letter-spacing: 2px; }
-  .nav a { display: flex; align-items: center; gap: 8px; color: var(--color-ink2); text-decoration: none; padding: 8px 10px; border-radius: var(--r-ctl); font-size: 14px; margin-bottom: 2px; }
-  .nav a:hover { background: var(--color-surface-hover); color: var(--color-ink); }
-  .nav a.active { background: var(--color-sel); color: var(--color-accent-soft); font-weight: 600; }
-  .nav a .ext { margin-left: auto; font-size: 11px; color: var(--color-ink3); border: 1px solid var(--color-border); border-radius: 6px; padding: 0 5px; line-height: 16px; }
-  .side-foot { border-top: 1px solid var(--color-border); padding: 12px 16px 14px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--color-ink3); }
-  .side-foot .grow { flex: 1; }
-  .content { flex: 1; min-width: 0; padding: 24px 28px 56px; }
+  /* ===== 骨架：顶栏（第 156 轮 IA 重构：域切换按钮 + 左 logo + 右头像登录登出）===== */
+  .app { min-height: 100vh; }
+  .topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 20px; background: var(--color-pane); border-bottom: 1px solid var(--color-border); }
+  .logo { display: flex; align-items: baseline; gap: 6px; background: none; border: 0; cursor: pointer; padding: 6px 10px; border-radius: var(--r-ctl); }
+  .logo b { font-size: 16px; color: var(--color-ink); letter-spacing: .5px; }
+  .logo span { font-size: 12px; color: var(--color-ink3); }
+  .logo:hover { background: var(--color-surface-hover); }
+  .domains { display: flex; gap: 2px; margin-left: 10px; overflow-x: auto; scrollbar-width: none; }
+  .domains::-webkit-scrollbar { display: none; }
+  .domains button { background: none; border: 0; color: var(--color-ink2); padding: 8px 13px; border-radius: var(--r-ctl); font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .domains button:hover { background: var(--color-surface-hover); color: var(--color-ink); }
+  .domains button.active { background: var(--color-sel); color: var(--color-accent-soft); font-weight: 600; }
+  body:not(.authed) .domains { display: none; }
+  .topbar .grow { flex: 1; }
+  .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--color-surface); border: 1px solid var(--color-border); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--color-accent-soft); }
+  .content { padding: 24px 28px 56px; }
   .page { max-width: 1200px; margin: 0 auto; }
 
   /* ===== 页头 ===== */
@@ -171,31 +171,28 @@
 </head>
 <body>
 <div class="app">
-  <aside class="sidebar">
-    <div class="brand"><b>Hermitix 控制台</b><span>融合媒体平台 · 管理面</span></div>
-    <nav class="nav">
-      <div class="nav-label">总览</div>
-      <a href="#home" data-nav>首页</a>
-      <div class="nav-label">媒体库</div>
-      <a href="#photos" data-nav>图片</a>
-      <a href="#music" data-nav>音乐</a>
-      <a href="#books" data-nav>书籍</a>
-      <a href="#video" data-nav>视频</a>
-      <a href="#transcode" data-nav>转码</a>
-      <a href="#history" data-nav>播放历史</a>
-      <a href="/api/emulators/templates" target="_blank" rel="noopener">游戏 <span class="ext">外链</span></a>
-      <div class="nav-label">工具</div>
-      <a href="#learn" data-nav>学习</a>
-      <a href="#docs" data-nav>文档</a>
-      <div class="nav-label">平台</div>
-      <a href="#audit" data-nav>审计</a>
+  <!-- 第 156 轮 IA 重构（用户反馈：域切换改为按钮 + 左上 logo 回首页 + 右上头像登录登出）：
+       顶栏骨架取代左侧栏——左侧 logo（点击回首页）、中部域切换按钮组、右侧服务状态+头像+登录/退出。 -->
+  <header class="topbar">
+    <button class="logo" data-act="home" title="返回首页"><b>Hermitix</b><span>控制台</span></button>
+    <nav class="domains">
+      <button data-act="nav" data-view="home">首页</button>
+      <button data-act="nav" data-view="photos">图片</button>
+      <button data-act="nav" data-view="music">音乐</button>
+      <button data-act="nav" data-view="books">书籍</button>
+      <button data-act="nav" data-view="video">视频</button>
+      <button data-act="nav" data-view="transcode">转码</button>
+      <button data-act="nav" data-view="history">播放历史</button>
+      <button data-act="nav" data-view="learn">学习</button>
+      <button data-act="nav" data-view="docs">文档</button>
+      <button data-act="nav" data-view="audit">审计</button>
     </nav>
-    <div class="side-foot">
-      <span id="svcStatus" class="pill down">离线</span>
-      <span class="grow"></span>
-      <button id="logoutBtn" class="btn ghost btn-sm hide" data-act="logout">退出</button>
-    </div>
-  </aside>
+    <span class="grow"></span>
+    <span id="svcStatus" class="pill down">离线</span>
+    <span id="userBadge" class="avatar hide" title="">?</span>
+    <button id="loginBtn" class="btn ghost btn-sm" data-act="goto-login">登录</button>
+    <button id="logoutBtn" class="btn ghost btn-sm hide" data-act="logout">退出</button>
+  </header>
 
   <main class="content">
     <div class="page">

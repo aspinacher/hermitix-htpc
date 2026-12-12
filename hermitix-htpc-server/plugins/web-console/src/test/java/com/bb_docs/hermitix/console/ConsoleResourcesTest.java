@@ -44,10 +44,24 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("videoPageInfo"), "视频条目分页信息存在（库大时不丢条目）");
         assertTrue(appJs.contains("videoPage = 1"), "切库/扫描/建库/上传后应重置到第 1 页");
         assertTrue(s.contains("view-video"), "视频视图存在（Q-P53 网页版方向）");
-        assertTrue(
-            appJs.contains("\"login\", \"home\", \"video\""),
-            "VIEWS 路由表必须含 video（缺 dereg 会导致视图永不显示）"
-        );
+        // 第 156 轮 IA 重构（用户反馈：域切换按钮化 + 左 logo 回首页 + 右头像登录登出）。
+        assertTrue(s.contains("class=\"topbar\""), "顶栏骨架（IA 重构）");
+        assertTrue(s.contains("class=\"domains\""), "域切换按钮组存在");
+        assertTrue(s.contains("data-act=\"home\""), "左上 logo 点击回首页");
+        assertTrue(s.contains("id=\"userBadge\""), "右上角用户头像位");
+        assertTrue(s.contains("id=\"loginBtn\""), "右上角登录按钮（未登录态）");
+        assertFalse(s.contains("class=\"sidebar\""), "旧左侧栏已移除");
+        // 第 156 轮：VIEWS 完整性守卫——HTML 每个 view-* section 必须在路由表中。
+        // 第 75 轮「VIEWS 漏项=白屏」教训复发（transcode/history 漏项致内容区全空，
+        // 因 console JS 从未在真实浏览器执行，冒烟与 harness 结构性失明）→ 全集核对。
+        java.util.regex.Matcher vm = java.util.regex.Pattern.compile("id=\"view-([a-z]+)\"").matcher(s);
+        java.util.Set<String> viewIds = new java.util.TreeSet<>();
+        while (vm.find()) viewIds.add(vm.group(1));
+        assertTrue(viewIds.size() >= 10, "视图 section 数量应 >=10，实测 " + viewIds.size());
+        for (String v : viewIds) {
+            assertTrue(appJs.contains("\"" + v + "\""), "VIEWS 路由表必须含 " + v + "（漏项=该视图进入后内容区全空）");
+        }
+        assertTrue(appJs.contains("\"login\"" + ", " + "\"home\"" + ", " + "\"video\""), "VIEWS 路由表必须含 video（缺 dereg 会导致视图永不显示）");
         assertTrue(s.contains("localStorage"), "会话保持（FP-C101）");
         assertTrue(
             appJs.contains("hermitix_token") && appJs.contains("hermitix.token"),
