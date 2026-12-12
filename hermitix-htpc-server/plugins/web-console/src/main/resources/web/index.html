@@ -487,7 +487,7 @@
           </div>
         </div>
         <div class="card">
-          <h2>播放器</h2>
+          <h2>播放器</h2><span class="msg" id="musicQueue" style="margin-left:8px"></span>
           <audio id="player" controls style="width:100%"></audio>
         </div>
                 <div class="music-cols">
@@ -707,7 +707,7 @@
         <div class="page-head">
           <h1 id="readerTitle">阅读</h1>
           <div class="desc" id="readerMsg"></div>
-          <div class="page-actions"><button class="btn ghost" data-act="goto-books">返回书架</button></div>
+          <div class="page-actions"><span id="epubCtl" class="hide"><button class="btn ghost btn-sm" data-act="epub-prev">上一页</button><button class="btn ghost btn-sm" data-act="epub-next">下一页</button><button class="btn ghost btn-sm" data-act="epub-font-dec" title="减小字号">A−</button><button class="btn ghost btn-sm" data-act="epub-font-inc" title="增大字号">A+</button><span class="msg" id="epubFontInfo"></span></span><button class="btn ghost" data-act="goto-books">返回书架</button></div>
         </div>
         <div id="pdfArea"><iframe id="pdfFrame" title="PDF 阅读"></iframe></div>
         <div id="epubArea"><div id="epubViewer"></div></div>

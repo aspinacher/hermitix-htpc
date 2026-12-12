@@ -142,6 +142,11 @@ function route() {
     // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    // 第 178 轮：epub 阅读控件。
+    "epub-prev": () => epubPage(-1),
+    "epub-next": () => epubPage(1),
+    "epub-font-dec": () => epubFontStep(-10),
+    "epub-font-inc": () => epubFontStep(10),
     // 第 177 轮：图片灯箱导航。
     "lb-prev": () => lbGo(-1),
     "lb-next": () => lbGo(1),
@@ -173,6 +178,9 @@ document.addEventListener("keydown", ev => {
   if (ev.key === "ArrowLeft") { lbGo(-1); }
   else if (ev.key === "ArrowRight") { lbGo(1); }
 });
+  // 第 178 轮：连播（播放结束自动下一首）。
+  const pl = $("player");
+  if (pl) pl.addEventListener("ended", () => musicQueueNext());
 renderDomainMenu(); },
     "domain-pick": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
     "user-menu": () => { const m = $("userMenu"); const open = m.classList.contains("hide"); closePickers(open ? "userMenu" : null); syncUserMenu(); m.classList.toggle("hide", !open); $("userBtn").setAttribute("aria-expanded", open ? "true" : "false"); },
@@ -483,6 +491,9 @@ document.addEventListener("keydown", ev => {
   if (ev.key === "ArrowLeft") { lbGo(-1); }
   else if (ev.key === "ArrowRight") { lbGo(1); }
 });
+  // 第 178 轮：连播（播放结束自动下一首）。
+  const pl = $("player");
+  if (pl) pl.addEventListener("ended", () => musicQueueNext());
 renderDomainMenu();
 document.addEventListener("click", ev => { const p = ev.target && ev.target.closest ? ev.target.closest(".picker") : null; if (!p) closePickers(null); });
 syncUserMenu();
@@ -767,6 +778,7 @@ async function scopeAlbumTracks(albumId, name) {
 }
 function renderMusicRows(items) {
   const tbody = $("musicTable").querySelector("tbody");
+  musicViewIds = items.map(t => t.id);
   items.forEach(t => {
     const tr = document.createElement("tr");
     const cells = [t.trackNo || "-", "", t.artistName || "-", t.albumName || "-"];
@@ -784,6 +796,7 @@ function renderMusicRows(items) {
       document.querySelectorAll("#musicTable tr.playing").forEach(r => r.classList.remove("playing"));
       tr.classList.add("playing");
       tr.setAttribute("aria-current", "true");
+      musicQueueOpen(musicViewIds, musicViewIds.indexOf(t.id));
       playTrack(t.id);
     };
     tdOp.appendChild(btn);
@@ -830,7 +843,8 @@ const musicPager = makePager({
         document.querySelectorAll("#musicTable tr.playing").forEach(r => r.classList.remove("playing"));
         tr.classList.add("playing");
         tr.setAttribute("aria-current", "true");
-        playTrack(t.id);
+        musicQueueOpen(musicViewIds, musicViewIds.indexOf(t.id));
+      playTrack(t.id);
       };
       tdOp.appendChild(btn);
       tr.appendChild(tdOp);
@@ -856,12 +870,63 @@ async function loadMusic() {
   musicPager.loadMore();
   if (!musicScope) loadArtists(); // scoped（专辑精确）模式不重拉树，保留用户展开态
 }
-async function playTrack(id) {
+// 第 178 轮：epub 阅读增强（字号调节+上下页）与音乐连播（ended 自动下一首+队列位置）。
+let epubRendition = null;
+let epubFontPct = 120;
+let musicQueueIds = [];
+let musicQueueIdx = -1;
+let musicViewIds = [];
+function epubFontApply() {
+  if (epubRendition && epubRendition.themes) {
+    try { epubRendition.themes.fontSize(epubFontPct + "%"); } catch (e) {}
+  }
+  const info = $("epubFontInfo");
+  if (info) info.textContent = epubFontPct + "%";
+}
+function epubFontStep(delta) {
+  if (!epubRendition) { $("readerMsg").textContent = "阅读器未就绪"; return; }
+  epubFontPct = Math.max(80, Math.min(220, epubFontPct + delta));
+  epubFontApply();
+}
+function epubPage(delta) {
+  if (!epubRendition) return;
+  try { delta < 0 ? epubRendition.prev() : epubRendition.next(); } catch (e) {}
+}
+function musicQueueOpen(ids, index) {
+  musicQueueIds = ids || [];
+  musicQueueIdx = index;
+  musicQueueRender();
+}
+function musicQueueRender() {
+  const q2 = $("musicQueue");
+  if (!q2) return;
+  q2.textContent = musicQueueIds.length && musicQueueIdx >= 0
+    ? ("队列 " + (musicQueueIdx + 1) + "/" + musicQueueIds.length)
+    : "";
+}
+async function musicQueueNext() {
+  if (musicQueueIdx < 0 || musicQueueIdx + 1 >= musicQueueIds.length) {
+    const q2 = $("musicQueue"); if (q2) q2.textContent = musicQueueIds.length ? "队列播放完毕" : "";
+    return;
+  }
+  musicQueueIdx += 1;
+  musicQueueRender();
+  await playTrack(musicQueueIds[musicQueueIdx], true);
+}
+function highlightTrackRow(id) {
+  document.querySelectorAll("#musicTable tr.playing").forEach(r => r.classList.remove("playing"));
+  const rows = document.querySelectorAll("#musicTable tbody tr");
+  rows.forEach(r => { if (r.getAttribute("data-tid") === id) { r.classList.add("playing"); r.setAttribute("aria-current", "true"); } });
+}
+async function playTrack(id, quiet) {
   const { resp, body } = await api("/api/music/track/" + id + "/stream");
   if (resp.ok && body.data && body.data.url) {
     $("player").src = body.data.url;
     $("player").play();
     $("musicMsg").textContent = "";
+    musicQueueIdx = musicQueueIds.indexOf(id);
+    musicQueueRender();
+    if (!quiet) highlightTrackRow(id);
   } else {
     $("musicMsg").textContent = "取播放地址失败 (HTTP " + resp.status + ")";
   }
@@ -1693,6 +1758,9 @@ async function uploadBook() {
 }
 async function openReader(b) {
   currentBook = b;
+  epubRendition = null;
+  epubFontPct = 120;
+  const ctl0 = $("epubCtl"); if (ctl0) ctl0.classList.add("hide");
   location.hash = "#reader";
   show("reader");
   $("readerTitle").textContent = b.title + (b.author ? " · " + b.author : "");
@@ -1733,6 +1801,9 @@ function renderEpub(url, cfi, percent) {
   $("epubViewer").innerHTML = "";
   epubBook = ePub(url);
   const rendition = epubBook.renderTo("epubViewer", { width: "100%", height: "100%" });
+  epubRendition = rendition;
+  const ctl = $("epubCtl"); if (ctl) ctl.classList.remove("hide");
+  epubFontApply();
   if (cfi) rendition.display(cfi); else rendition.display();
   rendition.on("relocated", loc => {
     const pct = Math.round((loc.start.percentage || 0) * 100);
@@ -1930,6 +2001,9 @@ document.addEventListener("keydown", ev => {
   if (ev.key === "ArrowLeft") { lbGo(-1); }
   else if (ev.key === "ArrowRight") { lbGo(1); }
 });
+  // 第 178 轮：连播（播放结束自动下一首）。
+  const pl = $("player");
+  if (pl) pl.addEventListener("ended", () => musicQueueNext());
 renderDomainMenu();
 document.addEventListener("click", ev => { const p = ev.target && ev.target.closest ? ev.target.closest(".picker") : null; if (!p) closePickers(null); });
 syncUserMenu();
