@@ -20,6 +20,8 @@ class WebResourcesTest {
         String text = new String(html, StandardCharsets.UTF_8);
         assertTrue(text.toLowerCase(Locale.ROOT).contains("<html"), "首页应为 HTML 文档");
         assertTrue(text.contains("URLSearchParams"), "播放器页应支持 ?item= 深链定位（网页版闭环）");
+        assertTrue(text.contains("tryRefreshToken") && text.contains("/api/auth/refresh"),
+            "播放器页应有 token 自动刷新（30 分钟过期续期）");
     }
 
     @Test
