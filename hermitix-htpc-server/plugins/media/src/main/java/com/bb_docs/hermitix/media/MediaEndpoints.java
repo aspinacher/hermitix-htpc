@@ -440,7 +440,10 @@ final class MediaEndpoints {
         try {
             result = probe.probe(item.getObjectKey());
         } catch (RuntimeException error) {
-            MediaReply.serviceUnavailable(e.response(), "probe_failed", error.getMessage());
+            // ㊿+41轮：sec-baseline-audit #4——异常消息含 ffprobe 服务器路径与预签名 URL，
+            // 直出即外泄；对外固定文案，细节只进服务端日志（traceId 可对查）。
+            LOG.warn("probe 失败 item={} traceId={} detail={}", id, e.traceId(), error.getMessage());
+            MediaReply.serviceUnavailable(e.response(), "probe_failed", "媒体探测失败");
             return;
         }
         // Q-P17b-meta: 探测结果落库（**幂等局部更新**：null = 不改，不覆盖已有值）。

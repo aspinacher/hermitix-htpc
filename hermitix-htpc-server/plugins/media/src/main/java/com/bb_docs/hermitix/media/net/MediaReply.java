@@ -88,7 +88,11 @@ public final class MediaReply {
             byte[] bytes = body instanceof byte[] bytesBody ? bytesBody : JSON.writeValueAsBytes(body);
             response.raw(status, "application/json; charset=utf-8", bytes);
         } catch (Exception e) {
-            response.raw(500, "application/json; charset=utf-8", errorBytes("server_error", e.toString()));
+            // ㊿+41轮：sec-baseline-audit #5——e.toString() 含异常类名与内部细节（可涉内部路径）；
+            // 对外固定文案，细节只进服务端日志（禁外泄）。
+            org.slf4j.LoggerFactory.getLogger(MediaReply.class)
+                    .warn("响应序列化失败 status={} detail={}", status, e.toString());
+            response.raw(500, "application/json; charset=utf-8", errorBytes("server_error", "响应序列化失败"));
         }
     }
 

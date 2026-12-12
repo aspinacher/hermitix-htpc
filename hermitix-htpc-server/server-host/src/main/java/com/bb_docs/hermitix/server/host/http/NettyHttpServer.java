@@ -158,8 +158,10 @@ public final class NettyHttpServer {
             out.headers().set(HttpHeaderNames.CONTENT_TYPE, resp.contentType());
             out.headers().set(HttpHeaderNames.CONTENT_LENGTH, head ? 0 : resp.body().length);
             out.headers().set("x-trace-id", exchange.traceId());
-            addSecurityHeaders(out);
+            // ㊿+41轮：插件附加头先写、安全头最后设——安全头为最终权威（sec-baseline-audit #7：
+            // 原顺序 addSecurityHeaders 在前，插件同名头可覆盖安全头）。
             resp.headers().forEach((k, v) -> out.headers().set(k, v));
+            addSecurityHeaders(out);
             boolean keepAlive = HttpUtil.isKeepAlive(request);
             HttpUtil.setKeepAlive(out, keepAlive);
             if (!keepAlive) {
