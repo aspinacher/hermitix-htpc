@@ -133,6 +133,16 @@ class ConsoleResourcesTest {
         // 第 200 轮：登录页品牌化（徽标圆+居中卡片+输入间距）。
         assertTrue(s.contains("brand-glyph"), "登录页品牌徽标存在");
         assertTrue(s.contains("#view-login .card"), "登录页卡片居中收宽存在");
+        // 第 201 轮 响应式重构守卫：核心组件规则必须全局（不得再被困移动端查询）。
+        int cssStart = s.indexOf("<style>");
+        int mqAt = s.indexOf("@media (max-width: 1023px)");
+        int catAt = s.indexOf(".cat-tree { min-width");
+        int subAt = s.indexOf(".subnav { display: flex");
+        int kvAt = s.indexOf(".kv { display: grid");
+        assertTrue(cssStart >= 0 && mqAt >= 0 && catAt >= 0 && catAt < mqAt, "分类树规则必须在媒体查询之外（桌面端生效）");
+        assertTrue(subAt >= 0 && subAt < mqAt, "子导航规则必须在媒体查询之外（桌面端生效）");
+        assertTrue(kvAt >= 0 && kvAt < mqAt, "KV 表规则必须在媒体查询之外（桌面端生效）");
+        assertTrue(!s.contains(".sidebar { position: static"), "第 156 轮遗留死规则（sidebar）不得复活");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");

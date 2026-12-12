@@ -170,38 +170,37 @@
   details.raw summary { cursor: pointer; color: var(--color-ink3); font-size: 13px; }
 
   /* ===== 响应式：<1024px 侧栏转顶栏、栅格收拢、网格加密 ===== */
-  @media (max-width: 1023px) {
-    .app { flex-direction: column; }
-    .sidebar { position: static; width: 100%; flex: none; height: auto; flex-direction: row; align-items: center; }
-    body:not(.authed) .sidebar { display: flex; }
-    .brand { border: none; padding: 12px 16px; white-space: nowrap; }
-    .brand span { display: none; }
-    .nav { display: flex; overflow-x: auto; padding: 8px; }
-    .nav-label { display: none; }
-    .nav a { white-space: nowrap; margin-bottom: 0; }
-    .nav a .ext { display: none; }
-    .side-foot { border: none; padding: 8px 12px; }
-    .side-foot .grow { display: none; }
-    .content { padding: 16px 16px 48px; }
-    .grid2 { grid-template-columns: 1fr; }
-    /* V7 多级分类树（第 158 轮）：photos 视图分类筛选由平面 select 改树面板 */
-  .cat-tree { min-width: 200px; max-width: 280px; max-height: 320px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 6px; }
+  /* ===== 第 201 轮 响应式重构：核心组件规则移出移动端媒体查询（修桌面端无样式）===== */
+  /* 多级分类树（photos/music/docs/books 筛选面板；原被困 1023px 查询内致桌面端无样式） */
+  .cat-tree { min-width: 200px; max-width: 280px; max-height: 320px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 6px; background: var(--color-pane); }
   .cat-node { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--color-ink2); padding: 6px 8px; border-radius: 6px; font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cat-node:hover { background: var(--color-surface-hover); color: var(--color-ink); }
   .cat-node.active { background: var(--color-sel); color: var(--color-accent-soft); font-weight: 600; }
   .cat-root { font-weight: 600; margin-bottom: 4px; border-bottom: 1px solid var(--color-border); border-radius: 6px 6px 0 0; }
   .cat-cnt { color: var(--color-ink3); font-size: 12px; margin-left: 4px; }
-  .photo-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
-  /* ===== 第 163 轮 IA：视频域子导航 + 设置/关于视图（全站统一令牌）===== */
+  /* 域内子导航（浏览/管理 tab + 视频四 tab；同上） */
   .subnav { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border); margin-bottom: 16px; }
   .subnav button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--color-ink3); padding: 8px 14px; font-size: 14px; cursor: pointer; }
   .subnav button:hover { color: var(--color-ink2); }
   .subnav button.active { color: var(--color-accent-soft); border-bottom-color: var(--color-primary); font-weight: 600; }
+  /* 设置/关于 KV 表（同上） */
   .kv { display: grid; grid-template-columns: 160px 1fr; gap: 6px 16px; font-size: 14px; }
   .kv dt { color: var(--color-ink3); }
   .kv dd { margin: 0; color: var(--color-ink2); }
-
+  /* ===== 响应式（第 201 轮重构：仅存真移动端覆盖；原 156 轮 sidebar 死规则已清除）===== */
+  @media (max-width: 1023px) {
+    .content { padding: 16px 16px 48px; }
+    .grid2 { grid-template-columns: 1fr; }
+    /* 顶栏窄屏换行（第 156 轮顶栏化后补） */
+    .topbar { flex-wrap: wrap; row-gap: 8px; padding: 10px 12px; }
+    .topbar .grow { display: none; }
+    .picker-btn { padding: 6px 10px; }
+    /* 树/表格窄屏放松约束 */
+    .cat-tree { max-width: 100%; max-height: 240px; }
     .table-wrap { max-height: none; }
+    .photo-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+    .kv { grid-template-columns: 120px 1fr; }
+    .tiles { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   }
 
   /* ===== 第 171 轮 视觉打磨（全局共享层；用户：界面太丑了——全站统一令牌内提升）
