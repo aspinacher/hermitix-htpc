@@ -203,6 +203,63 @@
 
     .table-wrap { max-height: none; }
   }
+
+  /* ===== 第 171 轮 视觉打磨（全局共享层；用户：界面太丑了——全站统一令牌内提升）
+     策略：只调共享组件（顶栏/卡片/表格/按钮/空态/照片格/链接卡），不动域结构。===== */
+  :root {
+    /* 间距与层次令牌（4px 基网；阴影三档统一） */
+    --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px;
+    --sh-1: 0 1px 2px rgba(2, 6, 23, .4);
+    --sh-2: 0 4px 16px rgba(2, 6, 23, .35);
+    --sh-3: 0 12px 32px rgba(2, 6, 23, .45);
+    --ease: cubic-bezier(.2, .7, .3, 1);
+  }
+  body { -webkit-font-smoothing: antialiased; }
+  /* --- 顶栏：分层（底边框+投影），logo 品牌化 --- */
+  .topbar { box-shadow: var(--sh-1); background: linear-gradient(180deg, var(--color-pane), rgba(14, 26, 51, .92)); }
+  .logo b { font-weight: 700; }
+  .logo span { letter-spacing: 1px; }
+  /* --- 页头：标题字重与描述对比 --- */
+  .page-head h1 { font-weight: 700; letter-spacing: .3px; }
+  .page-head .desc { line-height: 1.5; }
+  /* --- 卡片：统一圆角/阴影/过渡 --- */
+  .card { box-shadow: var(--sh-1); transition: box-shadow .18s var(--ease), transform .18s var(--ease); }
+  .card:hover { box-shadow: var(--sh-2); }
+  /* --- 按钮：统一过渡与按下反馈 --- */
+  .btn { transition: background .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease), transform .06s var(--ease); }
+  .btn:active { transform: translateY(1px); }
+  .btn.ghost:hover { border-color: var(--color-border); }
+  /* --- 表格：行 hover + 表头层次 + 行高 --- */
+  .table-wrap { border: 1px solid var(--color-border); border-radius: var(--r-ctl); overflow: auto; }
+  .table-wrap table { width: 100%; border-collapse: collapse; }
+  .table-wrap th { text-align: left; font-size: 12px; font-weight: 600; letter-spacing: .5px; color: var(--color-ink3); text-transform: uppercase; padding: 10px 12px; border-bottom: 1px solid var(--color-border); background: rgba(19, 29, 51, .6); position: sticky; top: 0; }
+  .table-wrap td { padding: 10px 12px; border-bottom: 1px solid rgba(30, 41, 59, .6); color: var(--color-ink2); }
+  .table-wrap tbody tr { transition: background .12s var(--ease); }
+  .table-wrap tbody tr:hover { background: var(--color-surface-hover); }
+  .table-wrap tbody tr:last-child td { border-bottom: 0; }
+  /* --- 空态：图标化字符 + 层次 --- */
+  .empty { border: 1px dashed var(--color-border); border-radius: var(--r-ctl); padding: 28px 16px; text-align: center; color: var(--color-ink3); font-size: 13px; }
+  .empty::before { content: "◇"; display: block; font-size: 22px; color: var(--color-border); margin-bottom: 8px; }
+  /* --- 照片格（Photos 化）：圆角+悬浮放大+底部信息条 --- */
+  .photo-grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .photo-cell { position: relative; border-radius: var(--r-ctl); overflow: hidden; background: var(--color-pane); border: 1px solid var(--color-border); box-shadow: var(--sh-1); transition: transform .18s var(--ease), box-shadow .18s var(--ease); }
+  .photo-cell:hover { transform: translateY(-2px); box-shadow: var(--sh-2); }
+  .photo-cell img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; cursor: zoom-in; }
+  .photo-cell .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 8px; font-size: 12px; color: var(--color-ink2); background: linear-gradient(180deg, rgba(11, 18, 32, 0), rgba(11, 18, 32, .88)); }
+  .photo-cell .ops { position: absolute; top: 6px; right: 6px; opacity: 0; transition: opacity .15s var(--ease); }
+  .photo-cell:hover .ops { opacity: 1; }
+  /* --- 链接卡（首页业务入口）：悬浮上浮 --- */
+  .link-card { transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s var(--ease); }
+  .link-card:hover { transform: translateY(-2px); box-shadow: var(--sh-2); border-color: var(--color-primary); }
+  /* --- chip 与 pill --- */
+  .pill { font-variant-numeric: tabular-nums; }
+  .chip { transition: background .15s var(--ease); }
+  /* --- picker/dropdown 动效 --- */
+  .dropdown { animation: pop .14s var(--ease); }
+  @keyframes pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  /* --- 输入控件聚焦一致性 --- */
+  input, select { transition: border-color .15s var(--ease), box-shadow .15s var(--ease); }
+  input:focus, select:focus { border-color: var(--color-primary); box-shadow: var(--focus-ring); }
 </style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
