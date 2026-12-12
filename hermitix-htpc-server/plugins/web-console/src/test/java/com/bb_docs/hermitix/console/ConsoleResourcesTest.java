@@ -26,6 +26,7 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("body.data && body.data.events"), "审计列表按实测形状 {code,data:{events}} 解析");
         assertTrue(s.contains("body.data && body.data.items"), "docs 列表按实测形状 {code,data:{items}} 解析");
         assertTrue(s.contains("(d.format || \"-\")"), "docs format 可为 null（实测 tags/format 可空）——渲染须防崩");
+        assertTrue(s.contains("(b.format || \"-\").toUpperCase()"), "books format 同标准防崩（models 不保证非空）");
         assertTrue(s.contains("api/playback/history"), "播放历史存在（网页版方向）");
         assertTrue(s.contains("videoPageInfo"), "视频条目分页信息存在（库大时不丢条目）");
         assertTrue(s.contains("videoPage = 1"), "切库/扫描/建库/上传后应重置到第 1 页");

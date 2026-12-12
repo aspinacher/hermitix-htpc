@@ -898,7 +898,7 @@ async function uploadVideos(input) {
   for (const f of files) {
     const ext = f.name.includes(".") ? f.name.slice(f.name.lastIndexOf(".") + 1).toLowerCase() : "";
     const mime = ext === "mp4" ? "video/mp4" : ext === "webm" ? "video/webm" : ext === "mkv" ? "video/x-matroska" : "video/mp4";
-    const objectKey = "media/" + Date.now() + "-" + f.name.replace(/[^\w.\-\u4e00-\u9fa5]/g, "_");
+    const objectKey = "media/" + Date.now() + "-" + (f.name || "unnamed.mp4").replace(/[^\w.\-\u4e00-\u9fa5]/g, "_");
     const qTitle = title || f.name.replace(/\.[^.]+$/, "");
     try {
       const resp = await fetch("/api/media/upload?object_key=" + encodeURIComponent(objectKey) +
@@ -1203,7 +1203,8 @@ async function loadShelf() {
   const items = body.data && body.data.items || [];
   items.forEach(b => {
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + b.title + "</td><td>" + (b.author || "-") + "</td><td>" + b.format.toUpperCase() + "</td><td class='prog' data-id='" + b.id + "'>…</td>";
+    // ㊿+36轮：books 与 docs 同标准防崩（title/format 均可为 null——models 不保证非空）。
+    tr.innerHTML = "<td>" + (b.title || b.id || "-") + "</td><td>" + (b.author || "-") + "</td><td>" + (b.format || "-").toUpperCase() + "</td><td class='prog' data-id='" + (b.id || "") + "'>…</td>";
     const td = document.createElement("td");
     const btn = document.createElement("button");
     btn.className = "btn btn-sm";
