@@ -1,4 +1,4 @@
-﻿# console-smoke.ps1 - console SPA full-chain endpoint regression (governed asset)
+# console-smoke.ps1 - console SPA full-chain endpoint regression (governed asset)
 # Promoted from ad-hoc round verification (goal-21b39e1c rounds 95-121, 15+ runs) per the
 # "no ad-hoc scripts / repeatable verification must be promoted" discipline.
 # Scope: login -> 11 cross-domain endpoints -> security headers -> SPA structural balance
@@ -76,6 +76,12 @@ if ($deckId) {
 $reviewBody = (& curl.exe -s -m 8 -H $h ($Base + "/api/learn/review") 2>$null) -join ' '
 Check "learn review" "`"count`"" $reviewBody
 
+# --- 2c. multi-level category trees (第 194 轮：docs/book 树端点) + poster 三态 (第 193 轮) ---
+$docsTree = (& curl.exe -s -m 8 -H $h ($Base + "/api/docs/tags/tree") 2>$null) -join " "
+Check "docs tags tree" '"code"' $docsTree
+$bookTree = (& curl.exe -s -m 8 -H $h ($Base + "/api/books/categories/tree") 2>$null) -join " "
+Check "book categories tree" '"code"' $bookTree
+
 # --- 3. pagination parameter probes (offset mode second page must still 200/ok) ---
 foreach ($p in @("/api/vision/photos?limit=24&offset=24", "/api/music/tracks?limit=50&offset=50", "/api/books?limit=50&offset=50")) {
     $r = (& curl.exe -s -m 10 -H $h ($Base + $p) 2>$null) -join ' '
@@ -144,6 +150,7 @@ CheckCode 'neg.notoken'         401 'GET'  '/api/libraries' $null $null
 CheckCode 'neg.media.404'       404 'GET'  '/api/media/nope-probe-id' $h $null
 CheckCode 'neg.transcode.404'   404 'GET'  '/api/transcode/nope-probe-id' $h $null
 CheckCode 'neg.book.prog.404'   404 'GET'  '/api/books/nope-probe-id/progress' $h $null
+CheckCode "neg.media.poster.404" 404 "GET"  "/api/media/nope-probe-id/poster" $h $null
 Remove-Item $badPass, $badBody, $badRefresh -Force
 
 Write-Host ("SUMMARY pass=" + $pass + " fail=" + $fail)
