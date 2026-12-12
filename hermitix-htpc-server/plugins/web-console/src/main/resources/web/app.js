@@ -56,6 +56,8 @@ function route() {
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
     "goto-login": () => show("login"),
+    // V7 多级分类树（第 158 轮）：点分类节点=设筛选+重载照片列表。
+    "cat-pick": (el) => { photoCategoryId = el.getAttribute("data-id") || ""; markCategoryActive(); loadPhotos(); },
     login: () => login(),
     register: () => register(),
     toggleReg: () => toggleReg(),
@@ -889,12 +891,14 @@ async function loadPlaybackHistory() {
 /* 旧 loadDates/loadCategories 已由 refreshPhotoFilters 取代（PH1 分页化时去重，禁两份筛选逻辑） */
 /* usability-audit PH1：照片视图接统一分页助手（原 limit=24 硬编码无翻页 = 静默丢条目）。
    url 为函数：日期/分类筛选变化时由分页助手重建请求（reset 由筛选 onchange 触发）。 */
+// V7 多级分类树（第 158 轮）：分类筛选由 catSel 平面 select 改树面板，选中态存此变量。
+let photoCategoryId = "";
 const photoPager = makePager({
   url: () => {
-    const d = $("dateSel").value, c = $("catSel").value;
+    const d = $("dateSel").value;
     const ps = [];
     if (d) ps.push("date=" + encodeURIComponent(d));
-    if (c) ps.push("categoryId=" + encodeURIComponent(c));
+    if (photoCategoryId) ps.push("categoryId=" + encodeURIComponent(photoCategoryId));
     return "/api/vision/photos" + (ps.length ? "?" + ps.join("&") : "");
   },
   size: 24, mode: "offset", button: "photoMore", info: "photoPageInfo",
@@ -929,7 +933,7 @@ const photoPager = makePager({
       grid.appendChild(cell);
     });
     // PH2：有筛选条件且零条 = 零结果态；无筛选且零条 = 初始空态（两分文案）。
-    const filtered = !!($("dateSel").value || $("catSel").value);
+    const filtered = !!($("dateSel").value || photoCategoryId);
     const empty = photoPager.st.loaded === 0;
     $("photoEmpty").classList.toggle("hide", !empty || filtered);
     $("photoZero").classList.toggle("hide", !empty || !filtered);
@@ -941,9 +945,43 @@ async function loadPhotos() {
   photoPager.loadMore();
 }
 // 筛选下拉数据刷新（日期/分类）；失败时给出可见错误而非空下拉。
+// V7 多级分类树（第 158 轮）：平面列表 → 森林；parent 不在集合（孤儿/脏数据）挂根，禁丢弃。
+function buildCategoryTree(flat) {
+  const roots = [];
+  const byId = {};
+  (flat || []).forEach(x => { if (x && x.id != null) byId[x.id] = x; });
+  (flat || []).forEach(x => {
+    if (!x || x.id == null) return;
+    const p = x.parentId ? byId[x.parentId] : null;
+    if (p) { (p.children = p.children || []).push(x); }
+    else { roots.push(x); }
+  });
+  return roots;
+}
+function renderCategoryTree(box, nodes, depth) {
+  (nodes || []).forEach(x => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "cat-node";
+    b.style.paddingLeft = (8 + depth * 16) + "px";
+    b.setAttribute("data-act", "cat-pick");
+    b.setAttribute("data-id", x.id);
+    b.textContent = x.name;
+    const cnt = document.createElement("span");
+    cnt.className = "cat-cnt";
+    cnt.textContent = " (" + (x.photoCount || 0) + ")";
+    b.appendChild(cnt);
+    box.appendChild(b);
+    if (x.children && x.children.length) renderCategoryTree(box, x.children, depth + 1);
+  });
+}
+function markCategoryActive() {
+  document.querySelectorAll("#catTree .cat-node").forEach(b =>
+    b.classList.toggle("active", b.getAttribute("data-id") === photoCategoryId));
+}
 async function refreshPhotoFilters() {
-  const d = $("dateSel"), c = $("catSel");
-  const keepD = d.value, keepC = c.value;
+  const d = $("dateSel");
+  const keepD = d.value; // keepC 随 catSel 移除而废止：树选中态由 photoCategoryId 驱动（markCategoryActive 恢复）
   const rd = await api("/api/vision/dates");
   d.innerHTML = '<option value="">全部日期</option>';
   if (rd.resp.ok) (rd.body.data || []).forEach(x => {
@@ -951,11 +989,10 @@ async function refreshPhotoFilters() {
   });
   d.value = keepD;
   const rc = await api("/api/vision/categories");
-  c.innerHTML = '<option value="">全部分类</option>';
-  if (rc.resp.ok) (rc.body.data || []).forEach(x => {
-    const o = document.createElement("option"); o.value = x.id; o.textContent = x.name + " (" + x.photoCount + ")"; c.appendChild(o);
-  });
-  c.value = keepC;
+    const tree = $("catTreeBody");
+    tree.innerHTML = "";
+    if (rc.resp.ok) renderCategoryTree(tree, buildCategoryTree(rc.body.data || []), 0);
+    markCategoryActive();
   if (!rd.resp.ok || !rc.resp.ok) {
     failMsg($("photoMsg"), "筛选条件加载失败，请重试", refreshPhotoFilters);
     return false;

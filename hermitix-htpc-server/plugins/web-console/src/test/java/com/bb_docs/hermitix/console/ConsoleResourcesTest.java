@@ -145,6 +145,11 @@ class ConsoleResourcesTest {
         int albumSel = s.indexOf("id=\"albumSel\"");
         int photoGrid = s.indexOf("id=\"photoGrid\"");
         assertTrue(albumSel > 0 && photoGrid > 0 && albumSel < photoGrid, "相册选择器须在照片网格之前（PH4 同卡工具栏）");
+        // V7 多级分类树（第 158 轮·IA 要求「各域多级分类」第一域前端）：分类筛选由平面 select 改树面板。
+        assertTrue(s.contains("id=\"catTree\""), "分类树容器存在（多级分类筛选）");
+        assertTrue(appJs.contains("buildCategoryTree"), "前端建树函数存在（孤儿挂 roots 禁丢）");
+        assertTrue(appJs.contains("cat-pick"), "分类树节点点击委托存在");
+        assertFalse(s.contains("id=\"catSel\""), "旧平面分类 select 已移除");
         // T4b: 轮询可见指示（第 118 轮）
         assertTrue(s.contains("tcPollIndicator"), "转码轮询可见指示（T4b）");
         // H5: 指标 chip 口径（第 116 轮）

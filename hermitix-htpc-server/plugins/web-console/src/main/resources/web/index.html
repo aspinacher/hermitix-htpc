@@ -130,6 +130,13 @@
   #epubArea { height: calc(100vh - 220px); overflow: auto; border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); }
 
   /* ===== 照片网格 ===== */
+  /* V7 多级分类树（第 158 轮）：photos 视图分类筛选由平面 select 改树面板 */
+  .cat-tree { min-width: 200px; max-width: 280px; max-height: 320px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 6px; }
+  .cat-node { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--color-ink2); padding: 6px 8px; border-radius: 6px; font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cat-node:hover { background: var(--color-surface-hover); color: var(--color-ink); }
+  .cat-node.active { background: var(--color-sel); color: var(--color-accent-soft); font-weight: 600; }
+  .cat-root { font-weight: 600; margin-bottom: 4px; border-bottom: 1px solid var(--color-border); border-radius: 6px 6px 0 0; }
+  .cat-cnt { color: var(--color-ink3); font-size: 12px; margin-left: 4px; }
   .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
   .photo-cell { border: 1px solid var(--color-border); border-radius: var(--r-ctl); overflow: hidden; background: var(--color-pane); }
   .photo-cell img { width: 100%; height: 110px; object-fit: cover; cursor: pointer; display: block; }
@@ -162,7 +169,14 @@
     .side-foot .grow { display: none; }
     .content { padding: 16px 16px 48px; }
     .grid2 { grid-template-columns: 1fr; }
-    .photo-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+    /* V7 多级分类树（第 158 轮）：photos 视图分类筛选由平面 select 改树面板 */
+  .cat-tree { min-width: 200px; max-width: 280px; max-height: 320px; overflow-y: auto; border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 6px; }
+  .cat-node { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--color-ink2); padding: 6px 8px; border-radius: 6px; font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cat-node:hover { background: var(--color-surface-hover); color: var(--color-ink); }
+  .cat-node.active { background: var(--color-sel); color: var(--color-accent-soft); font-weight: 600; }
+  .cat-root { font-weight: 600; margin-bottom: 4px; border-bottom: 1px solid var(--color-border); border-radius: 6px 6px 0 0; }
+  .cat-cnt { color: var(--color-ink3); font-size: 12px; margin-left: 4px; }
+  .photo-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
     .table-wrap { max-height: none; }
   }
 </style>
@@ -255,7 +269,10 @@
           <div class="page-actions">
             <button class="btn ghost" data-act="scanPhotos">扫描照片库</button>
             <select id="dateSel" aria-label="按日期筛选照片" data-act="loadPhotos"><option value="">全部日期</option></select>
-            <select id="catSel" aria-label="按分类筛选照片" data-act="loadPhotos"><option value="">全部分类</option></select>
+            <div id="catTree" class="cat-tree" role="group" aria-label="按分类筛选照片（多级）">
+        <button type="button" class="cat-node cat-root active" data-act="cat-pick" data-id="">全部分类</button>
+        <div id="catTreeBody"></div>
+      </div>
             <button class="btn" data-act="photo-upload-pick">上传图片</button>
             <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" data-act="photo-upload self">
           </div>
