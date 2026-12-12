@@ -76,6 +76,8 @@ final class VisionEndpoints {
 
         // 分类（VI-5，hermitix-vision/docs/02）
         router.get("/api/vision/categories", guard, e -> categories(e, c));
+    // V7 多级树：平面全量（含 parent_id）由前端 buildTree 渲染；服务端只保数据契约。
+    router.get("/api/vision/categories/tree", guard, e -> categoryTree(e, c));
         router.post("/api/vision/categories", guard, e -> createCategory(e, c));
         router.put("/api/vision/categories/{id}", guard, e -> updateCategory(e, c));
         router.delete("/api/vision/categories/{id}", guard, e -> deleteCategory(e, c));
@@ -187,7 +189,8 @@ final class VisionEndpoints {
         GalleryMapper gm = c.data().mapper(GalleryMapper.class);
         requireRole(gm, gid, userId, "owner", "editor");
         Gallery g = gm.findById(gid);
-        String name = textBody(e).pathOptional("name").orElse(null);
+        Body b = textBody(e);
+        String name = b.pathOptional("name").orElse(null);
         requireNonBlank(name, "name");
         if (name.contains("/") || name.contains("\\")) {
             throw new ApiException(ErrorCode.VALIDATION, "分类名不能含路径分隔符");
@@ -202,6 +205,18 @@ final class VisionEndpoints {
         cat.setGalleryId(gid);
         cat.setUserId(userId);
         cat.setName(name);
+                // V7 多级树：parent_id 可选——传了必须存在且同图库（禁跨库挂靠）；空=根分类。
+        String parentId = b.pathOptional("parentId").orElse(null);
+        if (parentId != null && !parentId.isEmpty()) {
+            com.bb_docs.hermitix.vision.model.Category parent = c.data().mapper(CategoryMapper.class).findById(parentId);
+            if (parent == null) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "父分类不存在: " + parentId);
+            }
+            if (parent.getGalleryId() != null && !parent.getGalleryId().equals(cat.getGalleryId())) {
+                throw new ApiException(ErrorCode.BAD_REQUEST, "父分类须属于同一图库");
+            }
+        }
+        cat.setParentId(parentId);
         cat.setCreatedAt(LocalDateTime.now());
         cm.insert(cat);
         if (!c.storage().isDegraded()) {
@@ -225,7 +240,8 @@ final class VisionEndpoints {
         }
         GalleryMapper gm = c.data().mapper(GalleryMapper.class);
         requireRole(gm, cat.getGalleryId(), userId, "owner", "editor");
-        String name = textBody(e).pathOptional("name").orElse(null);
+        Body b = textBody(e);
+        String name = b.pathOptional("name").orElse(null);
         requireNonBlank(name, "name");
         if (name.contains("/") || name.contains("\\")) {
             throw new ApiException(ErrorCode.VALIDATION, "分类名不能含路径分隔符");
@@ -246,7 +262,7 @@ final class VisionEndpoints {
             throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法同步目录");
         }
         VisionSyncService.moveCategoryPhotos(rows, oldPrefix, newPrefix, c.storage()::move, c.data().mapper(PhotoMapper.class));
-        cm.update(cid, name, null, null);
+        cm.update(cid, name, null, null, null);
         try {
             c.storage().deleteObject(oldPrefix + ".keep");
         } catch (Exception ignored) {
@@ -780,6 +796,15 @@ final class VisionEndpoints {
 
     // ---------- 分类（VI-5） ----------
 
+    // ---------- 分类多级树（V7） ----------
+
+    /** 分类树：平面全量（含 parent_id）原样返回，前端 buildTree 渲染；
+     *  服务端只保数据契约，禁在 JSON 层重复建树（children 不进响应，避免两份真源）。 */
+    private static void categoryTree(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        e.response().json(200, c.data().mapper(CategoryMapper.class).listByUser(userId));
+    }
+
     private static void categories(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());
         e.response().json(200, c.data().mapper(CategoryMapper.class).listByUser(userId));
@@ -796,6 +821,15 @@ final class VisionEndpoints {
         cat.setUserId(userId);
         cat.setName(name);
         cat.setColor(b.pathOptional("color").orElse(null));
+        // V7 多级树：parent_id 可选——传了必须存在（同图库校验在 gallery 变体验证；本端点按 user 维度）。
+        String parentId = b.pathOptional("parentId").orElse(null);
+        if (parentId != null && !parentId.isEmpty()) {
+            com.bb_docs.hermitix.vision.model.Category parent = c.data().mapper(CategoryMapper.class).findById(parentId);
+            if (parent == null) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "父分类不存在: " + parentId);
+            }
+        }
+        cat.setParentId(parentId);
         cat.setCreatedAt(LocalDateTime.now());
         c.data().mapper(CategoryMapper.class).insert(cat);
         e.response().json(200, cat);
@@ -817,11 +851,35 @@ final class VisionEndpoints {
         Body b = textBody(e);
         String name = b.pathOptional("name").orElse(null);
         String color = b.pathOptional("color").orElse(null);
-        if (name == null && color == null) {
-            throw new ApiException(ErrorCode.BAD_REQUEST, "无可更新字段（name/color）");
+        String parentId = b.pathOptional("parentId").orElse(null);
+        if (name == null && color == null && parentId == null) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "无可更新字段（name/color/parentId）");
         }
         if (name != null) { requireNameLen(name, "分类名", 255); }
-        mapper.update(id, name, color, null);
+        // V7 多级树：parent_id 移动——非 null 才改；空串=移到根（显式语义，禁与「不改」混淆）。
+        if (parentId != null) {
+            if (!parentId.isEmpty()) {
+                com.bb_docs.hermitix.vision.model.Category parent = mapper.findById(parentId);
+                if (parent == null) {
+                    throw new ApiException(ErrorCode.NOT_FOUND, "父分类不存在: " + parentId);
+                }
+                if (parent.getGalleryId() != null && !parent.getGalleryId().equals(cat.getGalleryId())) {
+                    throw new ApiException(ErrorCode.BAD_REQUEST, "父分类须属于同一图库");
+                }
+                // 防环：新父不得命中自身子树（沿 parent 链上溯，LIMIT 兜底脏数据）
+                List<com.bb_docs.hermitix.vision.model.Category> chain = new java.util.ArrayList<>();
+                String cur = parentId;
+                for (int guard = 0; guard < 64 && cur != null && !cur.isEmpty(); guard++) {
+                    chain.add(mapper.findById(cur));
+                    com.bb_docs.hermitix.vision.model.Category node = chain.get(chain.size() - 1);
+                    cur = node == null ? null : node.getParentId();
+                }
+                if (CategoryTree.isDescendantOrSelf(parentId, id, chain)) {
+                    throw new ApiException(ErrorCode.BAD_REQUEST, "不能移动到自身子孙节点下（防环）");
+                }
+            }
+        }
+        mapper.update(id, name, color, null, parentId);
         e.response().json(200, mapper.findById(id));
     }
 
@@ -835,7 +893,27 @@ final class VisionEndpoints {
             throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
         }
         // 自审：授权校验补齐（原缺口：任意认证用户可删任意图库的分类）
-        requireRole(c.data().mapper(GalleryMapper.class), cat.getGalleryId(), userId, "owner", "editor");
+        // V7 订正（live 验证暴露）：用户级端点（POST /api/vision/categories）建的分类 gallery_id 为空，
+        // 原 requireRole 对 null 图库必失败 → 该类分类恒 403 删不掉（自审计发现的既有缺陷）。
+        // 授权口径分叉：有图库 → 图库角色；无图库 → 创建者所有权（与 updateCategory 同口径）。
+        if (cat.getGalleryId() == null || cat.getGalleryId().isEmpty()) {
+            if (!userId.equals(cat.getUserId())) {
+                throw new ApiException(ErrorCode.FORBIDDEN, "仅创建者可删除分类");
+            }
+        } else {
+            requireRole(c.data().mapper(GalleryMapper.class), cat.getGalleryId(), userId, "owner", "editor");
+        }
+        // V7 多级树：有直接子节点拒删（防孤儿；提示数量与处置路径）
+        // V7 订正二（live 复验暴露）：用户级分类 gallery_id 为空 → listByGallery(null) 的
+        // SQL NULL 比对恒空 → 子节点计数恒 0 → 删父守卫形同虚设。分类来源按图库有无分叉。
+        List<com.bb_docs.hermitix.vision.model.Category> siblings =
+            (cat.getGalleryId() == null || cat.getGalleryId().isEmpty())
+                ? c.data().mapper(CategoryMapper.class).listByUser(cat.getUserId())
+                : c.data().mapper(CategoryMapper.class).listByGallery(cat.getGalleryId());
+        int kids = CategoryTree.childCount(siblings, id);
+        if (kids > 0) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "该分类下有 " + kids + " 个子分类，请先移动或删除子分类");
+        }
         mapper.deletePhotoLinks(id);
         mapper.delete(id);
         e.response().noContent();

@@ -13,6 +13,9 @@ public class Category {
     /** v2：归属图库 */
     private String galleryId;
 
+    /** v3（V7 迁移）：多级树父节点；null = 根分类（旧数据全部视为根，平面语义向后兼容）。 */
+    private String parentId;
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public String getUserId() { return userId; }
@@ -29,4 +32,12 @@ public class Category {
     public void setPhotoCount(long photoCount) { this.photoCount = photoCount; }
     public String getGalleryId() { return galleryId; }
     public void setGalleryId(String galleryId) { this.galleryId = galleryId; }
+
+    public String getParentId() { return parentId; }
+
+    /** V7：树形响应用子节点列表（不落库；仅 buildTree 填充后序列化）。 */
+    private final java.util.List<Category> children = new java.util.ArrayList<>();
+
+    public java.util.List<Category> getChildren() { return children; }
+    public void setParentId(String parentId) { this.parentId = parentId; }
 }

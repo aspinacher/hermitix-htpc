@@ -75,7 +75,7 @@ class VisionCategoryAnnotationTest {
         cats.insertPhotoLink(UUID.randomUUID().toString(), cat.getId(), p1);
         assertEquals(1, byCatName("素材").getPhotoCount());
 
-        cats.update(cat.getId(), "精选", "#41ba41", null);
+        cats.update(cat.getId(), "精选", "#41ba41", null, null);
         Category updated = cats.findById(cat.getId());
         assertEquals("精选", updated.getName());
         assertEquals("#41ba41", updated.getColor());

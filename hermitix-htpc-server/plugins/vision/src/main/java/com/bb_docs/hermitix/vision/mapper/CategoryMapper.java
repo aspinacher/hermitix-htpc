@@ -21,8 +21,14 @@ public interface CategoryMapper {
 
     int insert(Category category);
 
-    /** 动态更新：仅覆盖非空字段 */
-    int update(@Param("id") String id, @Param("name") String name, @Param("color") String color, @Param("sort") Integer sort);
+    /** 动态更新：仅覆盖非空字段；parentId 由端点层管控（空串=移到根） */
+    int update(@Param("id") String id, @Param("name") String name, @Param("color") String color, @Param("sort") Integer sort, @Param("parentId") String parentId);
+
+    /** 多级树：直接子节点（parent_id 匹配） */
+    List<Category> listChildren(@Param("parentId") String parentId);
+
+    /** 防环：沿 parent 链上溯取祖先链（纯内存判环，禁递归 SQL） */
+    List<Category> listAncestorChain(@Param("id") String id);
 
     int delete(@Param("id") String id);
 

@@ -105,7 +105,7 @@ class VisionGallerySyncTest {
         List<Photo> rows = photos.findByPrefix(g.getId(), oldPrefix);
         assertEquals(1, rows.size());
         VisionSyncService.moveCategoryPhotos(rows, oldPrefix, newPrefix, mover(), photos);
-        cats.update(c.getId(), "新目录", null, null);
+        cats.update(c.getId(), "新目录", null, null, null);
 
         assertTrue(bucket.containsKey("photos/旅游/新目录/IMG_1.jpg"));
         assertTrue(bucket.containsKey("photos/旅游/新目录/IMG_1.jpg.thumb.jpg"));

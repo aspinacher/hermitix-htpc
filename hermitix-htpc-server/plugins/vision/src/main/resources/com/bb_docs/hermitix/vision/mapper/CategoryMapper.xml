@@ -15,8 +15,8 @@
     </select>
 
     <insert id="insert">
-        INSERT INTO vision_category (id, user_id, name, color, sort, created_at, gallery_id)
-        VALUES (#{id}, #{userId}, #{name}, #{color}, #{sort}, #{createdAt}, #{galleryId})
+        INSERT INTO vision_category (id, user_id, name, color, sort, created_at, gallery_id, parent_id)
+        VALUES (#{id}, #{userId}, #{name}, #{color}, #{sort}, #{createdAt}, #{galleryId}, #{parentId})
     </insert>
 
     <update id="update">
@@ -25,6 +25,7 @@
             <if test="name != null"> name = #{name}, </if>
             <if test="color != null"> color = #{color}, </if>
             <if test="sort != null"> sort = #{sort}, </if>
+            <if test="parentId != null"> parent_id = #{parentId}, </if>
         </set>
         WHERE id = #{id}
     </update>
@@ -69,6 +70,22 @@
         FROM vision_category c
         WHERE c.gallery_id = #{galleryId}
         ORDER BY c.sort, c.created_at
+    </select>
+
+    <!-- V7 多级树：直接子节点 -->
+    <select id="listChildren" resultType="com.bb_docs.hermitix.vision.model.Category">
+        SELECT c.*,
+               (SELECT COUNT(*) FROM vision_photo_category pc WHERE pc.category_id = c.id) AS photo_count
+        FROM vision_category c
+        WHERE c.parent_id = #{parentId}
+        ORDER BY c.sort, c.created_at
+    </select>
+
+    <!-- V7 防环：从 id 沿 parent 链上溯（LIMIT 兜底防脏数据死循环） -->
+    <select id="listAncestorChain" resultType="com.bb_docs.hermitix.vision.model.Category">
+        SELECT c.* FROM vision_category c
+        WHERE c.id = (SELECT parent_id FROM vision_category WHERE id = #{id})
+        LIMIT 1
     </select>
 
     <select id="findByName" resultType="com.bb_docs.hermitix.vision.model.Category">
