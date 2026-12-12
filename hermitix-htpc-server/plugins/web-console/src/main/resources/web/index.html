@@ -488,7 +488,8 @@
             <h2>今日复习</h2>
             <div id="dueBox">加载中…</div>
             <div id="reviewArea" class="hide" style="margin-top:10px">
-              <div style="font-size:17px;font-weight:600;color:var(--color-ink)" id="cardFront"></div>
+              <!-- usability-audit LE5：翻卡 aria-live 播报（读屏可听到当前卡片） -->
+              <div style="font-size:17px;font-weight:600;color:var(--color-ink)" id="cardFront" aria-live="polite"></div>
               <div style="margin:8px 0;color:var(--color-ink3)" id="cardBack"></div>
               <!-- usability-audit LE3：评分按钮双态可见（首次=显示答案，二次=提交评分；
                    原文案与状态完全不变，用户不知道点下去会发生什么） -->
@@ -683,6 +684,21 @@ function toast(msg, ok = true) {
   setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 3200);
 }
 function openModal() { $("modal").classList.remove("hide"); }
+// usability-audit P5：相对时间助手（「x 分钟前」；ISO 串解析失败时退回原始截断串，禁抛错）。
+function relTime(iso) {
+  if (!iso) return "-";
+  const t = new Date(iso.replace(" ", "T"));
+  if (isNaN(t.getTime())) return String(iso).replace("T", " ").slice(0, 16);
+  const diff = Math.max(0, Date.now() - t.getTime());
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return "刚刚";
+  if (min < 60) return min + " 分钟前";
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return hr + " 小时前";
+  const day = Math.floor(hr / 24);
+  if (day < 30) return day + " 天前";
+  return String(iso).replace("T", " ").slice(0, 10);
+}
 /* ===== 通用「加载更多」分页助手（usability-audit 分页族：PH1/M1/BK2/P2/A4）=====
  * 研究库反面模式 1：硬编码 limit 无翻页 = 静默丢条目。三种服务端形态一个助手适配：
  *  - offset 形态（vision/music/books）：offset=已加载数，limit=每页大小；
@@ -737,6 +753,13 @@ function makePager(cfg) {
 }
 // usability-audit L1：全站 Enter 提交（单点监听，禁逐视图复制）。Enter 在输入框/下拉内触发对应主操作。
 document.addEventListener("keydown", e => {
+  // usability-audit LE5：复习区数字键 1-4 评分（0=忘记/1=困难/2=正确/3=简单）。
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
+  if (!$("reviewArea").classList.contains("hide") && ["1", "2", "3", "4"].includes(e.key)) {
+    e.preventDefault();
+    gradeCard(Number(e.key) - 1);
+    return;
+  }
   if (e.key !== "Enter") return;
   const t = e.target;
   if (!t || (t.tagName !== "INPUT" && t.tagName !== "SELECT")) return;
@@ -1097,7 +1120,11 @@ async function createVideoLibrary() {
 }
 async function scanVideoLibrary(id, name) {
   $("videoMsg").textContent = "扫描中…";
+  // usability-audit V3：扫描期间禁用按钮防连点（原可连点触发多次扫描请求）。
+  const btns = document.querySelectorAll("#videoLibTable button");
+  btns.forEach(b => b.disabled = true);
   const { resp, body } = await api("/api/libraries/" + id + "/scan", { method: "POST", body: JSON.stringify({}) });
+  btns.forEach(b => b.disabled = false);
   if (resp.ok) {
     const added = body && body.added != null ? body.added : (body.data && body.data.added);
     $("videoMsg").textContent = "";
@@ -1303,7 +1330,10 @@ const historyPager = makePager({
       const dur = r.durationSeconds != null ? Math.floor(r.durationSeconds / 60) + " 分" : "-";
       const td2 = document.createElement("td"); td2.textContent = pos;
       const td3 = document.createElement("td"); td3.textContent = dur;
-      const td4 = document.createElement("td"); td4.textContent = (r.lastPlayedAt || "").replace("T", " ").slice(0, 16);
+      // usability-audit P5：相对时间 + title 原始串（悬停看精确时间）。
+      const td4 = document.createElement("td");
+      td4.textContent = relTime(r.lastPlayedAt);
+      if (r.lastPlayedAt) td4.title = String(r.lastPlayedAt).replace("T", " ").slice(0, 19);
       tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
       t.querySelector("tbody").appendChild(tr);
     });
@@ -1431,7 +1461,10 @@ async function uploadPhotos(input) {
   const files = Array.from(input.files || []);
   if (!files.length) return;
   let ok = 0, fail = 0;
-  for (const f of files) {
+  // usability-audit PH6：逐张上传给「上传中 N/M」总进度（原无任何进度提示）。
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    $("photoMsg").textContent = "上传中 " + (i + 1) + "/" + files.length + "：" + f.name;
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
       const resp = await fetch("/api/vision/upload?filename=" + encodeURIComponent(f.name), {
@@ -1444,6 +1477,7 @@ async function uploadPhotos(input) {
   }
   $("uploadMsg").textContent = "上传完成：成功 " + ok + " 失败 " + fail;
   toast("图片上传完成：成功 " + ok + " 失败 " + fail, fail === 0);
+  $("photoMsg").textContent = "";
   input.value = "";
   loadPhotos();
 }
