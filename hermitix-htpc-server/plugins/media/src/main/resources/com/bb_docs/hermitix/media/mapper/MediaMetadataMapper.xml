@@ -19,6 +19,7 @@
         <result property="country" column="country"/>
         <result property="runtime" column="runtime"/>
         <result property="updatedAt" column="updated_at"/>
+        <result property="posterKey" column="poster_key"/>
     </resultMap>
 
     <select id="findByItemId" resultMap="MediaMetadataResult">
@@ -44,5 +45,9 @@
             backdrop_url = #{backdropUrl}, release_date = #{releaseDate}, rating = #{rating},
             genres = #{genres}, cast_names = #{castNames}, director = #{director}, country = #{country},
             runtime = #{runtime}, updated_at = #{updatedAt} WHERE item_id = #{itemId}
+    </update>
+
+    <update id="updatePosterKey">
+        UPDATE media_metadata SET poster_key = #{posterKey}, updated_at = NOW() WHERE item_id = #{itemId}
     </update>
 </mapper>

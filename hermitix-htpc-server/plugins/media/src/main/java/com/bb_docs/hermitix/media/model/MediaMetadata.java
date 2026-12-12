@@ -21,6 +21,9 @@ public class MediaMetadata {
     private Integer runtime;
     private LocalDateTime updatedAt;
 
+    /** V9（第 191 轮）：本地抽取海报对象键（S3 key；NULL=未抽取）。 */
+    private String posterKey;
+
     public MediaMetadata() {
     }
 
@@ -55,5 +58,8 @@ public class MediaMetadata {
     public Integer getRuntime() { return runtime; }
     public void setRuntime(Integer runtime) { this.runtime = runtime; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
+
+    public String getPosterKey() { return posterKey; }
+    public void setPosterKey(String posterKey) { this.posterKey = posterKey; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }

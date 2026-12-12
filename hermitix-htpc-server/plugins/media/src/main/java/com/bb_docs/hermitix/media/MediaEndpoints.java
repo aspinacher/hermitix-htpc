@@ -23,6 +23,7 @@ import com.bb_docs.hermitix.media.service.MediaScanService;
 import com.bb_docs.hermitix.media.service.MediaStorage;
 import com.bb_docs.hermitix.server.api.security.Principal;
 import com.bb_docs.hermitix.media.service.MediaTranscodeService;
+import com.bb_docs.hermitix.media.service.PosterService;
 import com.bb_docs.hermitix.media.service.MetadataService;
 import com.bb_docs.hermitix.media.service.PlaybackService;
 import com.bb_docs.hermitix.media.service.TranscodeProfileService;
@@ -64,7 +65,7 @@ final class MediaEndpoints {
     /** 路由装配上下文（入口构建一次）。 */
     record Ctx(DataAccess data, MediaPluginConfig cfg, MediaStorage storage, TranscodeProfileService profiles,
                MediaScanService scan, PlaybackService playback, MetadataService metadata,
-               MediaTranscodeService transcode, AuthService auth) {
+               MediaTranscodeService transcode, AuthService auth, PosterService poster) {
     }
 
     static void register(Router router, Ctx c) {
@@ -101,6 +102,8 @@ final class MediaEndpoints {
         router.post("/api/media/{id}/play", guard, e -> play(e, c));
         router.get("/api/media/{id}/stream", guard, e -> stream(e, c));
         router.get("/api/media/{id}/metadata", guard, e -> metadata(e, c));
+        // V9（第 191 轮）：本地海报（ffmpeg 抽帧+缓存）。
+        router.get("/api/media/{id}/poster", guard, e -> poster(e, c));
         router.post("/api/media/{id}/metadata/refresh", guard, e -> refreshMetadata(e, c));
         // 分类
         router.get("/api/categories", guard, e -> categories(e, c));
@@ -347,6 +350,19 @@ final class MediaEndpoints {
         MediaReply.json(e.response(), 201, item);
     }
 
+    /** V9：本地海报 URL（无缓存则抽帧；失败 503 明示，前端保留占位）。 */
+    private static void poster(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        if (id == null || id.isEmpty()) {
+            throw new ApiException(com.bb_docs.hermitix.server.api.http.ErrorCode.BAD_REQUEST, "media id 不能为空");
+        }
+        String url = c.poster().posterUrl(id);
+        if (url == null) {
+            MediaReply.json(e.response(), 503, Map.of("message", "海报不可用（抽取失败或素材缺失）"));
+            return;
+        }
+        MediaReply.json(e.response(), 200, Map.of("url", url, "expires_in", c.cfg().s3PresignTtl()));
+    }
     private static void getMedia(HttpExchange e, Ctx c) {
         MediaItem item = c.data().mapper(MediaItemMapper.class).findById(e.request().pathVar("id"));
         if (item == null) {

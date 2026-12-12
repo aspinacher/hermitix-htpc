@@ -49,7 +49,7 @@ class MediaMigrationTest {
     }
 
     @Test
-    void allMigrationsAppliedIncludingMySqlDialectV6ProbeCacheV7AndLibraryTreeV8() throws Exception {
+    void allMigrationsAppliedIncludingMySqlDialectV6ProbeCacheV7LibraryTreeV8AndPosterKeyV9() throws Exception {
         List<String> versions = new ArrayList<>();
         String sql = "SELECT \"version\", \"success\" FROM \"" + MediaH2DataAccess.HISTORY_TABLE
                 + "\" ORDER BY \"installed_rank\"";
@@ -67,8 +67,8 @@ class MediaMigrationTest {
             }
         }
         // V8（第 160 轮）：媒体库多级树 parent_id——新迁移必须同步版本清单（守卫）。
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8"), versions,
-                "V1~V8 must all run on H2 (MySQL-dialect V6, probe-cache V7, library-tree V8)");
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9"), versions,
+                "V1~V9 must all run on H2 (MySQL-dialect V6, probe-cache V7, library-tree V8, poster-key V9)");
     }
 
     @Test

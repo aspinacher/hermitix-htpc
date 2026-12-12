@@ -109,6 +109,9 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"bookCatTree\""), "书籍浏览页分类树筛选存在");
         assertTrue(appJs.contains("loadBookCatManage"), "书籍分类管理渲染函数存在");
         assertTrue(appJs.contains("bcat-pick"), "书籍分类树筛选委托存在");
+        // 第 191 轮：视频海报格接 V9 poster 端点（失败静默保占位，禁假图）。
+        assertTrue(appJs.contains("/poster"), "视频海报格请求 poster 端点存在");
+        assertTrue(appJs.contains("resp.ok && body && body.data && body.data.url"), "海报格成功判据存在");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");

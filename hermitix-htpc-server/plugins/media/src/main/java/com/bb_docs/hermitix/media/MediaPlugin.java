@@ -6,6 +6,7 @@ import com.bb_docs.hermitix.media.service.MediaHealthCheck;
 import com.bb_docs.hermitix.media.service.MediaPluginConfig;
 import com.bb_docs.hermitix.media.service.MediaScanService;
 import com.bb_docs.hermitix.media.service.MediaTranscodeService;
+import com.bb_docs.hermitix.media.service.PosterService;
 import com.bb_docs.hermitix.media.service.MetadataService;
 import com.bb_docs.hermitix.media.service.PlaybackService;
 import com.bb_docs.hermitix.media.service.StorageService;
@@ -69,7 +70,8 @@ public final class MediaPlugin implements Plugin {
 
         AuthService auth = ctx.service(AuthService.class);
         this.endpoints = new MediaEndpoints();
-        MediaEndpoints.Ctx mctx = new MediaEndpoints.Ctx(data, cfg, storage, profiles, scan, playback, metadata, transcode, auth);
+        PosterService poster = new PosterService(data, cfg, storage);
+        MediaEndpoints.Ctx mctx = new MediaEndpoints.Ctx(data, cfg, storage, profiles, scan, playback, metadata, transcode, auth, poster);
         MediaEndpoints.register(ctx.router(), mctx);
         // SE-9：自动转码定时任务（transcode.auto-enabled 控制，默认开）
         this.transcode.startAutoScan();

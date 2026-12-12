@@ -1078,6 +1078,17 @@ function loadVideoItems() {
       const poster = document.createElement("div"); poster.className = "vpost";
       poster.textContent = "▶";
       poster.title = m.objectKey || "";
+      // 第 191 轮：真实海报（V9 端点）；失败/503 静默保持占位（禁假图）。
+      api("/api/media/" + m.id + "/poster").then(({ resp, body }) => {
+        if (resp.ok && body && body.data && body.data.url) {
+          const img = document.createElement("img");
+          img.src = body.data.url;
+          img.alt = m.titleRaw || m.objectKey || "";
+          img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover";
+          poster.insertBefore(img, poster.firstChild);
+          poster.style.background = "var(--color-pane)";
+        }
+      });
       const extU = (m.objectKey || "").split(".").pop().toUpperCase();
       if (extU && extU !== (m.objectKey || "")) {
         const badge = document.createElement("span"); badge.className = "badge";

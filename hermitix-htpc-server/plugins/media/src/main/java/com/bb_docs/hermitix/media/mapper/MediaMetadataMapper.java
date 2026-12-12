@@ -13,4 +13,7 @@ public interface MediaMetadataMapper {
     int insert(MediaMetadata meta);
 
     int update(MediaMetadata meta);
+
+    /** V9：本地海报键缓存（纯新增语句，不影响既有 update）。 */
+    int updatePosterKey(@Param("itemId") String itemId, @Param("posterKey") String posterKey);
 }
