@@ -853,6 +853,8 @@ async function refresh() {
       if (typeof m[c.key] === "number") {
         const el = document.createElement("div");
         el.className = "chip";
+        // usability-audit H5：chip 加 title 统计口径（原只有数字+标签，用户不知道数字含义）。
+        el.title = c.label + "：" + (c.key === "mediaItems" ? "媒体条目总数" : c.key) + "（/health 探针 metrics）";
         el.innerHTML = "<b>" + m[c.key] + "</b>" + c.label;
         chips.appendChild(el);
       }
@@ -1173,7 +1175,13 @@ async function loadTranscode() {
     const o = document.createElement("option"); o.value = name; o.textContent = name;
     sel.appendChild(o);
   });
-  if (keep) sel.value = keep;
+  // usability-audit T6：档位列表为空时插入禁用提示项（原空白下拉，用户不知道发生什么）。
+  if (!ps.length) {
+    const o = document.createElement("option");
+    o.value = ""; o.textContent = "（无可用档位，profiles 加载失败或未配置）"; o.disabled = true;
+    sel.appendChild(o);
+  }
+  if (keep && ps.some(pr => (pr.name || pr.id || "") === keep)) sel.value = keep;
   const m = await api("/api/media?size=100");
   const items = m.resp.ok ? (m.body && m.body.items || []) : [];
   const isel = $("tcItem"); const ikeep = isel.value;
@@ -1295,7 +1303,10 @@ const photoPager = makePager({
       cell.className = "photo-cell";
       const img = document.createElement("img");
       img.alt = p.objectKey;
+      // usability-audit PH5：缩略图占位底色（弱网/慢盘不再长时间空白格）+ 失败明示。
+      img.style.cssText = "background:var(--color-pane)";
       img.onclick = () => showDetail(p.id);
+      img.onerror = () => { img.alt = "缩略图加载失败"; };
       api("/api/vision/photo/" + p.id + "/thumb").then(({ resp: r2, body: b2 }) => {
         if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
       });
@@ -1667,7 +1678,8 @@ async function uploadDoc() {
     { method: "POST", body: buf, headers: { "Content-Type": "application/octet-stream" } });
   $("docMsg").textContent = resp.ok ? "入库成功" : (body.message || "上传失败") + " (HTTP " + resp.status + ")";
   toast(resp.ok ? "文档入库成功：" + title : "文档上传失败", resp.ok);
-  if (resp.ok) { fileInput.value = ""; loadDocs(); }
+  // usability-audit DC4：成功后清空标题与标签（原只清文件，容易重复上传同名文档）。
+  if (resp.ok) { fileInput.value = ""; $("docTitle").value = ""; $("docTags").value = ""; loadDocs(); }
 }
 async function previewDoc(d) {
   const { resp, body } = await api("/api/docs/" + d.id + "/preview");
