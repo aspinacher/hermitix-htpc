@@ -91,6 +91,13 @@ async function renderSettings() {
   try {
     const { body } = await api("/health");
     kvRow(srv, "整体状态", body.status || "-");
+    // 第 192 轮：对象存储端点只读展示（media /api/health 免鉴权；兑现设置页承诺，禁假数据）。
+    try {
+      const st = await api("/api/health");
+      kvRow(srv, "对象存储端点", st.ok && st.body && st.body.storage ? st.body.storage : "不可用");
+    } catch (e) {
+      kvRow(srv, "对象存储端点", "不可用");
+    }
     kvRow(srv, "readiness", body.readiness || "-");
     const plugins = body.plugins || [];
     kvRow(srv, "插件数", String(plugins.length));

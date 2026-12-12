@@ -112,6 +112,8 @@ class ConsoleResourcesTest {
         // 第 191 轮：视频海报格接 V9 poster 端点（失败静默保占位，禁假图）。
         assertTrue(appJs.contains("/poster"), "视频海报格请求 poster 端点存在");
         assertTrue(appJs.contains("resp.ok && body && body.data && body.data.url"), "海报格成功判据存在");
+        // 第 192 轮：设置页对象存储端点只读展示（media /api/health；禁假数据）。
+        assertTrue(appJs.contains("storage-row") || appJs.contains("对象存储端点"), "设置页存储端点只读行存在");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");
