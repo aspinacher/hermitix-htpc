@@ -22,6 +22,7 @@ class WebResourcesTest {
         assertTrue(text.contains("URLSearchParams"), "播放器页应支持 ?item= 深链定位（网页版闭环）");
         assertTrue(text.contains("tryRefreshToken") && text.contains("/api/auth/refresh"),
             "播放器页应有 token 自动刷新（30 分钟过期续期）");
+        assertTrue(text.contains("function esc(s)"), "播放器页应有 esc()（titleRaw 用户可控，禁直拼 innerHTML）");
     }
 
     @Test

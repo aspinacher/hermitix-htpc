@@ -1431,7 +1431,11 @@ async function previewDoc(d) {
   const { resp: r2, body: b2 } = await api("/api/docs/" + d.id + "/content");
   if (r2.ok) {
     $("mdView").classList.remove("hide");
-    if (window.marked) { $("mdRender").innerHTML = marked.parse(b2.data && b2.data.text || ""); } else { $("mdRender").textContent = b2.data && b2.data.text || ""; }
+    // ㊿+39轮：sec-baseline-audit #2 高危（条件性）——用户上传 md 经 marked.parse 直出 HTML =
+    // 存储型 XSS 写入面（marked v12 默认不过滤 HTML；CSP 的 script-src self 是唯一缓解层，
+    // 且 style-src unsafe-inline 已说明纯前端策略不可全依赖 CSP）→ 最小修复：**预览降级为
+    // 原文 textContent**（预览区用途=读原文；富渲染留待 DOMPurify 级方案，登记 V4 待评）。
+    $("mdRender").textContent = b2.data && b2.data.text || "";
   }
 }
 

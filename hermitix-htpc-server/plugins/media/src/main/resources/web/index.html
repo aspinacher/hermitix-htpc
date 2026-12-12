@@ -104,6 +104,17 @@ const $ = (id) => document.getElementById(id);
 const base = window.location.origin;
 const state = { token: localStorage.getItem("hermitix.token") || localStorage.getItem("hermitix_token") || "", pairId: null, items: [], selected: -1, timer: null };
 
+// ㊿+39轮：XSS 防护（sec-baseline-audit #1 高危）——titleRaw 完全用户可控
+//（POST /api/media body title / PUT /api/media/{id} / 扫描文件名 stem 三条写入面），
+// 直拼 innerHTML = 存储型 XSS 可窃 localStorage token → esc() 五实体转义。
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&" + "amp;")
+    .replace(/</g, "&" + "lt;")
+    .replace(/>/g, "&" + "gt;")
+    .replace(/"/g, "&" + "quot;")
+    .replace(/'/g, "&" + "#39;");
+}
 function setStatus(text, isError) {
   const el = $("status");
   el.textContent = text || "";
@@ -299,7 +310,7 @@ function renderItems() {
   state.items.forEach((it, i) => {
     const tr = document.createElement("tr");
     tr.className = "item" + (i === state.selected ? " selected" : "");
-    tr.innerHTML = '<td>' + (it.titleRaw || it.objectKey || it.id) + '</td>'
+    tr.innerHTML = '<td>' + esc(it.titleRaw || it.objectKey || it.id) + '</td>'
       + '<td class="muted">' + fmtSize(it.fileSize) + '</td>'
       + '<td class="muted">' + fmtDuration(it.duration) + '</td>';
     tr.onclick = () => { state.selected = i; renderItems(); };
