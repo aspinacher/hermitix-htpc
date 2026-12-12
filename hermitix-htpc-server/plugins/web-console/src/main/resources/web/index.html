@@ -296,6 +296,9 @@
   .lb-nav { display: inline-flex; align-items: center; gap: 8px; }
   .lb-nav .msg { font-size: 12px; font-variant-numeric: tabular-nums; }
   .modal-body img { max-height: 56vh; }
+  /* ===== 第 179 轮：播放器队列控件排布 ===== */
+  .qctl { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; }
+  .qctl .msg { font-size: 12px; font-variant-numeric: tabular-nums; }
 </style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
@@ -487,7 +490,7 @@
           </div>
         </div>
         <div class="card">
-          <h2>播放器</h2><span class="msg" id="musicQueue" style="margin-left:8px"></span>
+          <h2>播放器</h2><span class="qctl"><span class="msg" id="musicQueue"></span><button class="btn ghost btn-sm" data-act="music-prev" title="上一首">⏮</button><button class="btn ghost btn-sm" data-act="music-next" title="下一首">⏭</button></span>
           <audio id="player" controls style="width:100%"></audio>
         </div>
                 <div class="music-cols">

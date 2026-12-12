@@ -142,6 +142,9 @@ function route() {
     // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    // 第 179 轮：播放器队列手动切歌。
+    "music-prev": () => musicQueuePrev(),
+    "music-next": () => musicQueueNext(),
     // 第 178 轮：epub 阅读控件。
     "epub-prev": () => epubPage(-1),
     "epub-next": () => epubPage(1),
@@ -904,6 +907,12 @@ function musicQueueRender() {
     ? ("队列 " + (musicQueueIdx + 1) + "/" + musicQueueIds.length)
     : "";
 }
+async function musicQueuePrev() {
+  if (musicQueueIdx <= 0) { const q2 = $("musicQueue"); if (q2) q2.textContent = "已在队列首"; return; }
+  musicQueueIdx -= 1;
+  musicQueueRender();
+  await playTrack(musicQueueIds[musicQueueIdx], true);
+}
 async function musicQueueNext() {
   if (musicQueueIdx < 0 || musicQueueIdx + 1 >= musicQueueIds.length) {
     const q2 = $("musicQueue"); if (q2) q2.textContent = musicQueueIds.length ? "队列播放完毕" : "";
@@ -1166,6 +1175,7 @@ async function uploadVideos(input) {
 }
 
 /* ===== 转码与播放历史（M1 ME；端点为裸结构，profile 提交走 name）===== */
+let tcPollTimer = null;
 async function loadMyTranscodeTasks() {
   const { resp, body } = await api("/api/transcode?limit=20");
   const t = $("tcTaskTable"); t.querySelector("tbody").innerHTML = "";
@@ -1202,8 +1212,15 @@ async function loadMyTranscodeTasks() {
     t.querySelector("tbody").appendChild(tr);
   });
   $("tcTaskEmpty").classList.toggle("hide", rows.length > 0);
+  // 第 179 轮：转码进度轮询——有活动任务时 4s 自刷，全部终态即停。
+  if (tcPollTimer) { clearInterval(tcPollTimer); tcPollTimer = null; }
+  const active = rows.some(tk => tk.status === "RUNNING" || tk.status === "QUEUED");
+  if (active) {
+    tcPollTimer = setInterval(() => { loadMyTranscodeTasks(); }, 4000);
+  }
 }
 async function loadTranscode() {
+  if (tcPollTimer) { clearInterval(tcPollTimer); tcPollTimer = null; }
   loadMyTranscodeTasks();
   const p = await api("/api/transcode/profiles");
   const ps = p.resp.ok ? (Array.isArray(p.body) ? p.body : p.body.data || []) : [];

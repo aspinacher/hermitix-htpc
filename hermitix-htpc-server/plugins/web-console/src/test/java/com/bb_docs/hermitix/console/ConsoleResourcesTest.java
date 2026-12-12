@@ -96,6 +96,10 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"epubCtl\""), "epub 阅读控件存在（翻页/字号）");
         assertTrue(appJs.contains("epubFontStep"), "epub 字号调节函数存在（80~220 夹取）");
         assertTrue(appJs.contains("musicQueueNext"), "音乐连播函数存在（ended 自动下一首）");
+        // 第 179 轮 体验细化：播放器手动切歌 + 转码进度轮询。
+        assertTrue(s.contains("data-act=\"music-prev\""), "播放器上一首按钮存在");
+        assertTrue(appJs.contains("function musicQueuePrev"), "上一首函数本体存在（防引用悬空）");
+        assertTrue(appJs.contains("tcPollTimer"), "转码轮询定时器存在（活动任务自刷）");
         assertTrue(appJs.contains("addEventListener"), "连播 ended 监听挂载存在");
         assertTrue(appJs.contains("cell.appendChild(progressBar(pc))"), "书架进度单元格接入进度条");
         // 第 174 轮 视觉打磨：照片日期分组头 + 学习统计迷你条。
