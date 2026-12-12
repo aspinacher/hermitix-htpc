@@ -177,6 +177,8 @@
       <a href="#music" data-nav>音乐</a>
       <a href="#books" data-nav>书籍</a>
       <a href="#video" data-nav>视频</a>
+      <a href="#transcode" data-nav>转码</a>
+      <a href="#history" data-nav>播放历史</a>
       <a href="/api/emulators/templates" target="_blank" rel="noopener">游戏 <span class="ext">外链</span></a>
       <div class="nav-label">工具</div>
       <a href="#learn" data-nav>学习</a>
@@ -336,6 +338,46 @@
         </div>
       </section>
 
+      <!-- 转码（M1 ME：提交 + 任务查询 + 取消；无「列我的任务」端点，按 ID 查询） -->
+      <section id="view-transcode" class="hide">
+        <div class="page-head">
+          <h1>转码</h1>
+          <div class="desc">提交转码任务、按任务 ID 查询进度与取消</div>
+          <span class="msg" id="tcMsg"></span>
+        </div>
+        <div class="card">
+          <h2>提交转码</h2>
+          <div class="form-row">
+            <select id="tcItem" style="min-width:240px"><option value="">选择条目…</option></select>
+            <select id="tcProfile"></select>
+            <button class="btn" onclick="submitTranscode()">提交</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>任务查询 / 取消</h2>
+          <div class="form-row" style="margin-bottom:10px">
+            <input id="tcTaskId" placeholder="任务 ID" style="width:300px">
+            <button class="btn ghost" onclick="queryTranscode()">查询</button>
+            <button class="btn danger" onclick="cancelTranscodeTask()">取消任务</button>
+          </div>
+          <table id="tcStatusTable"><thead><tr><th>字段</th><th>值</th></tr></thead><tbody></tbody></table>
+        </div>
+      </section>
+
+      <!-- 播放历史（M1 ME：多端续播记录） -->
+      <section id="view-history" class="hide">
+        <div class="page-head">
+          <h1>播放历史</h1>
+          <div class="desc">多端续播记录（近 50 条）</div>
+          <div class="page-actions"><button class="btn ghost" onclick="loadPlaybackHistory()">刷新</button></div>
+        </div>
+        <div class="card">
+          <h2>记录</h2>
+          <div class="table-wrap"><table id="historyTable"><thead><tr><th>条目</th><th>已播位置</th><th>总时长</th><th>最后播放</th></tr></thead><tbody></tbody></table></div>
+          <div id="historyEmpty" class="empty hide">暂无播放记录</div>
+        </div>
+      </section>
+
       <!-- 书籍（M3 BK） -->
       <section id="view-books" class="hide">
         <div class="page-head">
@@ -487,6 +529,8 @@ function route() {
   if (!token) { show("login"); return; }
   if (h === "#audit") { show("audit"); loadAudit(); }
   else if (h === "#video") { show("video"); loadVideo(); }
+  else if (h === "#transcode") { show("transcode"); loadTranscode(); }
+  else if (h === "#history") { show("history"); loadPlaybackHistory(); }
   else if (h === "#music") { show("music"); loadMusic(); }
   else if (h === "#photos") { show("photos"); loadDates(); }
   else if (h === "#books") { show("books"); loadShelf(); }
@@ -811,6 +855,88 @@ async function uploadVideos(input) {
   $("videoUpMsg").textContent = okCount ? "上传完成：" + okCount + " 成功" + (failCount ? " / " + failCount + " 失败" : "") : $("videoUpMsg").textContent;
   input.value = "";
   loadVideoItems();
+}
+
+/* ===== 转码与播放历史（M1 ME；端点为裸结构，profile 提交走 name）===== */
+async function loadTranscode() {
+  const p = await api("/api/transcode/profiles");
+  const ps = p.resp.ok ? (Array.isArray(p.body) ? p.body : p.body.data || []) : [];
+  const sel = $("tcProfile"); const keep = sel.value;
+  sel.innerHTML = "";
+  ps.forEach(pr => {
+    const name = pr.name || pr.id || "";
+    const o = document.createElement("option"); o.value = name; o.textContent = name;
+    sel.appendChild(o);
+  });
+  if (keep) sel.value = keep;
+  const m = await api("/api/media?size=100");
+  const items = m.resp.ok ? (m.body && m.body.items || []) : [];
+  const isel = $("tcItem"); const ikeep = isel.value;
+  isel.innerHTML = '<option value="">选择条目…</option>';
+  items.forEach(it => {
+    const o = document.createElement("option"); o.value = it.id; o.textContent = it.titleRaw || it.id;
+    isel.appendChild(o);
+  });
+  if (ikeep) isel.value = ikeep;
+}
+async function submitTranscode() {
+  const itemId = $("tcItem").value;
+  if (!itemId) { $("tcMsg").textContent = "请先选择条目"; return; }
+  const profile = $("tcProfile").value;
+  const { resp, body } = await api("/api/transcode", { method: "POST", body: JSON.stringify({ item_id: itemId, profile }) });
+  if (resp.status === 201) {
+    $("tcTaskId").value = body && body.task_id || "";
+    $("tcMsg").textContent = "";
+    toast("转码已提交");
+  } else {
+    $("tcMsg").textContent = "提交失败：" + (body.message || "HTTP " + resp.status);
+    toast("转码提交失败", false);
+  }
+}
+function renderTranscodeStatus(body) {
+  const t = $("tcStatusTable"); t.querySelector("tbody").innerHTML = "";
+  const rows = [["任务", body.task_id], ["条目", body.item_id], ["档位", body.profile], ["状态", body.status],
+    ["进度", body.progress != null ? body.progress + "%" : "-"], ["输出", body.output_key || "-"], ["错误", body.error_msg || "-"]];
+  rows.forEach(r => {
+    const tr = document.createElement("tr");
+    const td1 = document.createElement("td"); td1.textContent = r[0];
+    const td2 = document.createElement("td"); td2.textContent = r[1] == null ? "-" : String(r[1]);
+    tr.appendChild(td1); tr.appendChild(td2); t.querySelector("tbody").appendChild(tr);
+  });
+}
+async function queryTranscode() {
+  const id = $("tcTaskId").value.trim();
+  if (!id) { $("tcMsg").textContent = "请填写任务 ID"; return; }
+  const { resp, body } = await api("/api/transcode/" + encodeURIComponent(id));
+  if (!resp.ok) { $("tcMsg").textContent = "查询失败 (HTTP " + resp.status + ")"; return; }
+  $("tcMsg").textContent = "";
+  renderTranscodeStatus(body || {});
+}
+async function cancelTranscodeTask() {
+  const id = $("tcTaskId").value.trim();
+  if (!id) { $("tcMsg").textContent = "请填写任务 ID"; return; }
+  const { resp } = await api("/api/transcode/" + encodeURIComponent(id), { method: "DELETE" });
+  if (resp.ok) { toast("已请求取消任务"); queryTranscode(); }
+  else { $("tcMsg").textContent = "取消失败 (HTTP " + resp.status + ")"; }
+}
+async function loadPlaybackHistory() {
+  const { resp, body } = await api("/api/playback/history?limit=50");
+  const t = $("historyTable"); t.querySelector("tbody").innerHTML = "";
+  if (!resp.ok) { $("historyMsg").textContent = "加载失败 (HTTP " + resp.status + ")"; return; }
+  $("historyMsg").textContent = "";
+  const rows = Array.isArray(body) ? body : body.data || [];
+  rows.forEach(r => {
+    const tr = document.createElement("tr");
+    const td1 = document.createElement("td"); td1.textContent = r.itemId || "-";
+    const pos = r.positionSeconds != null ? Math.floor(r.positionSeconds / 60) + " 分 " + (r.positionSeconds % 60) + " 秒" : "-";
+    const dur = r.durationSeconds != null ? Math.floor(r.durationSeconds / 60) + " 分" : "-";
+    const td2 = document.createElement("td"); td2.textContent = pos;
+    const td3 = document.createElement("td"); td3.textContent = dur;
+    const td4 = document.createElement("td"); td4.textContent = (r.lastPlayedAt || "").replace("T", " ").slice(0, 16);
+    tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+    t.querySelector("tbody").appendChild(tr);
+  });
+  $("historyEmpty").classList.toggle("hide", rows.length > 0);
 }
 
 /* ===== 图片（VI）===== */

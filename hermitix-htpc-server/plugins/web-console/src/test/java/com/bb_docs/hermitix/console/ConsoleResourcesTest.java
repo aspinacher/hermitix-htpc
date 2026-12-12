@@ -20,6 +20,8 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("/api/audit/events"), "审计查询存在");
         assertTrue(s.contains("api/libraries"), "视频库管理存在（Q-P53 网页版方向）");
         assertTrue(s.contains("api/media/upload"), "视频上传入口存在（网页版方向）");
+        assertTrue(s.contains("api/transcode"), "转码管理存在（网页版方向）");
+        assertTrue(s.contains("api/playback/history"), "播放历史存在（网页版方向）");
         assertTrue(s.contains("view-video"), "视频视图存在（Q-P53 网页版方向）");
         assertTrue(
             s.contains("\"login\", \"home\", \"video\""),
