@@ -335,6 +335,7 @@
           </div>
           <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>标题</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="videoItemEmpty" class="empty hide">无条目，请先创建库并扫描</div>
+          <div id="videoItemZero" class="empty hide">没有匹配该库的条目，请调整筛选或先扫描</div>
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="videoPrev" onclick="videoPage = Math.max(1, videoPage - 1); loadVideoItems()">上一页</button>
             <span class="msg" id="videoPageInfo"></span>
@@ -411,7 +412,8 @@
             <button class="btn ghost" onclick="loadShelf()">检索</button>
           </div>
           <div class="table-wrap"><table id="shelfTable"><thead><tr><th>书名</th><th>作者</th><th>格式</th><th>进度</th><th>操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="shelfEmpty" class="empty hide">书架为空</div>
+          <div id="shelfEmpty" class="empty hide">书架为空，请先上传书籍</div>
+          <div id="shelfZero" class="empty hide">没有匹配的书籍，请调整检索词</div>
         </div>
       </section>
 
@@ -441,7 +443,7 @@
               <span class="msg" id="learnMsg"></span>
             </div>
             <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th>卡组</th><th>操作</th></tr></thead><tbody></tbody></table></div>
-            <div id="deckEmpty" class="empty hide">暂无卡组</div>
+            <div id="deckEmpty" class="empty hide">暂无卡组，请先创建卡组</div>
           </div>
           <div class="card">
             <h2>今日复习</h2>
@@ -841,7 +843,9 @@ function loadVideoItems() {
       tr.appendChild(tdTitle); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
     });
-    $("videoItemEmpty").classList.toggle("hide", items.length > 0);
+    const zero = items.length === 0 && !!libId;
+    $("videoItemEmpty").classList.toggle("hide", items.length > 0 || zero);
+    $("videoItemZero").classList.toggle("hide", !zero);
     // ㊿+34轮：分页信息与边界（total 来自服务端；上一页在第 1 页禁用、下一页在末页禁用）。
     const total = body && body.total || 0;
     const pages = Math.max(1, Math.ceil(total / VIDEO_PAGE_SIZE));
@@ -1219,7 +1223,10 @@ async function loadShelf() {
       cell.textContent = pc > 0 ? pc + "%" : "未读";
     });
   });
-  $("shelfEmpty").classList.toggle("hide", items.length > 0);
+  // ㊿+37轮：Carbon 空态两分（初始空 vs 过滤零结果；有检索词时给调整提示）。
+  const zero = items.length === 0 && !!q;
+  $("shelfEmpty").classList.toggle("hide", items.length > 0 || zero);
+  $("shelfZero").classList.toggle("hide", !zero);
 }
 async function uploadBook() {
   const fileInput = $("bookFile");
