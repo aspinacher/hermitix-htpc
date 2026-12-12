@@ -5,7 +5,8 @@ import java.util.List;
 /** book-plugin 全部 mapper（M-2 惯例：启动期全量注册并断言）。 */
 public final class BookMappers {
 
-    public static final List<Class<?>> ALL = List.of(BookMapper.class, ProgressMapper.class);
+    public static final List<Class<?>> ALL = List.of(BookMapper.class, ProgressMapper.class,
+            BookCategoryMapper.class);
 
     private BookMappers() {
     }

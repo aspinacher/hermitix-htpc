@@ -1,8 +1,11 @@
 package com.bb_docs.hermitix.book;
 
+import com.bb_docs.hermitix.book.mapper.BookCategoryMapper;
 import com.bb_docs.hermitix.book.mapper.BookMapper;
 import com.bb_docs.hermitix.book.mapper.ProgressMapper;
 import com.bb_docs.hermitix.book.model.Book;
+import com.bb_docs.hermitix.book.model.BookCategory;
+import com.bb_docs.hermitix.book.model.BookCategoryLink;
 import com.bb_docs.hermitix.book.model.ReadingProgress;
 import com.bb_docs.hermitix.book.service.BookConfig;
 import com.bb_docs.hermitix.book.service.BookGuard;
@@ -49,6 +52,144 @@ final class BookEndpoints {
         router.get("/api/books/{id}/read", guard, e -> read(e, c));
         router.get("/api/books/{id}/progress", guard, e -> getProgress(e, c));
         router.put("/api/books/{id}/progress", guard, e -> saveProgress(e, c));
+        // V2（第 187 轮）：书籍多级分类——静态段必须先于 /api/books/{id} 注册。
+        router.get("/api/books/categories/tree", guard, e -> categoryTree(e, c));
+        router.post("/api/books/categories/tree", guard, e -> createCategory(e, c));
+        router.put("/api/books/categories/tree/{id}", guard, e -> updateCategory(e, c));
+        router.delete("/api/books/categories/tree/{id}", guard, e -> deleteCategory(e, c));
+        router.post("/api/books/{id}/categories/{catId}", guard, e -> linkBookCategory(e, c));
+        router.delete("/api/books/{id}/categories/{catId}", guard, e -> unlinkBookCategory(e, c));
+        router.get("/api/books/{id}/categories", guard, e -> bookCategories(e, c));
+    }
+
+
+    // ---------- V2 书籍多级分类（第 187 轮·IA 各域多级分类 book 域）----------
+
+    private static void categoryTree(HttpExchange e, Ctx c) {
+        e.response().json(200, BookCategoryTree.buildTree(
+                c.data().mapper(BookCategoryMapper.class).findAll()));
+    }
+
+    private static void createCategory(HttpExchange e, Ctx c) {
+        JsonNode body = jsonBody(e);
+        String name = body.path("name").asText(null);
+        if (name == null || name.isEmpty()) {
+            throw new ApiException(ErrorCode.VALIDATION, "分类名不能为空");
+        }
+        if (name.length() > 128) {
+            throw new ApiException(ErrorCode.VALIDATION, "分类名过长（最大 128 字符，数据库列宽）");
+        }
+        String parentId = body.path("parentId").asText(null);
+        BookCategoryMapper cm = c.data().mapper(BookCategoryMapper.class);
+        if (parentId != null && !parentId.isEmpty() && cm.findById(parentId) == null) {
+            throw new ApiException(ErrorCode.VALIDATION, "父分类不存在: " + parentId);
+        }
+        BookCategory cat = new BookCategory();
+        cat.setId(UUID.randomUUID().toString());
+        cat.setUserId(BookGuard.userIdOf(e, c.auth()));
+        cat.setName(name);
+        cat.setParentId(parentId == null || parentId.isEmpty() ? null : parentId);
+        cat.setCreatedAt(LocalDateTime.now());
+        cm.insert(cat);
+        e.response().json(201, cat);
+    }
+
+    private static void updateCategory(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "category id");
+        BookCategoryMapper cm = c.data().mapper(BookCategoryMapper.class);
+        BookCategory cur = cm.findById(id);
+        if (cur == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
+        }
+        JsonNode body = jsonBody(e);
+        String name = body.path("name").asText(null);
+        if (name != null && !name.isEmpty()) {
+            if (name.length() > 128) {
+                throw new ApiException(ErrorCode.VALIDATION, "分类名过长（最大 128 字符，数据库列宽）");
+            }
+            cur.setName(name);
+        }
+        String parentId = body.path("parentId").asText(null);
+        if (parentId != null) {
+            // 防环：目标节点不得是自身或自身后代（上溯自身链判重，64 步上限）
+            String probe = parentId.isEmpty() ? null : parentId;
+            String cursor = probe;
+            int steps = 0;
+            while (cursor != null && steps < 64) {
+                if (cursor.equals(id)) {
+                    throw new ApiException(ErrorCode.VALIDATION, "父分类不能是自身或其子孙（防环）");
+                }
+                BookCategory up = cm.findById(cursor);
+                cursor = up == null ? null : up.getParentId();
+                steps++;
+            }
+            cur.setParentId(probe);
+        }
+        cm.update(cur);
+        e.response().json(200, cur);
+    }
+
+    private static void deleteCategory(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "category id");
+        BookCategoryMapper cm = c.data().mapper(BookCategoryMapper.class);
+        BookCategory cur = cm.findById(id);
+        if (cur == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
+        }
+        if (cm.countChildren(id) > 0) {
+            throw new ApiException(ErrorCode.VALIDATION, "该分类下有子分类，请先删除或移动子分类");
+        }
+        // 关联清理：摘除该分类下全部书籍关联（保留书籍本身）。
+        for (String bookId : cm.bookIdsByCategory(id)) {
+            cm.deleteLink(bookId, id);
+        }
+        int rows = cm.deleteById(id);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("deleted", id);
+        out.put("rows", rows);
+        e.response().json(200, out);
+    }
+
+    private static void linkBookCategory(HttpExchange e, Ctx c) {
+        String bookId = e.request().pathVar("id");
+        String catId = e.request().pathVar("catId");
+        requireNonBlank(bookId, "book id");
+        requireNonBlank(catId, "category id");
+        String userId = BookGuard.userIdOf(e, c.auth());
+        BookCategoryMapper cm = c.data().mapper(BookCategoryMapper.class);
+        if (c.data().mapper(BookMapper.class).findByIdVisible(bookId, userId) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "书不存在: " + bookId);
+        }
+        if (cm.findById(catId) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + catId);
+        }
+        boolean exists = cm.linksByBook(bookId).stream()
+                .anyMatch(l -> catId.equals(l.getCategoryId()));
+        if (!exists) {
+            BookCategoryLink link = new BookCategoryLink();
+            link.setId(UUID.randomUUID().toString());
+            link.setBookId(bookId);
+            link.setCategoryId(catId);
+            cm.insertLink(link);
+        }
+        e.response().json(200, Map.of("linked", catId));
+    }
+
+    private static void unlinkBookCategory(HttpExchange e, Ctx c) {
+        String bookId = e.request().pathVar("id");
+        String catId = e.request().pathVar("catId");
+        requireNonBlank(bookId, "book id");
+        requireNonBlank(catId, "category id");
+        c.data().mapper(BookCategoryMapper.class).deleteLink(bookId, catId);
+        e.response().json(200, Map.of("unlinked", catId));
+    }
+
+    private static void bookCategories(HttpExchange e, Ctx c) {
+        String bookId = e.request().pathVar("id");
+        requireNonBlank(bookId, "book id");
+        e.response().json(200, c.data().mapper(BookCategoryMapper.class).linksByBook(bookId));
     }
 
     // ---------- 上传入库（BK-1，raw body 直传 S3） ----------

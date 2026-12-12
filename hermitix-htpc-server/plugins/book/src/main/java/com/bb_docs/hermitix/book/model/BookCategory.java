@@ -1,0 +1,32 @@
+package com.bb_docs.hermitix.book.model;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * V2 书籍分类实体（第 187 轮·IA 各域多级分类 book 域）：多级分类树节点。
+ * parentId 为空 = 顶级分类。
+ */
+public class BookCategory {
+
+    private String id;
+    private String userId;
+    private String name;
+    private String parentId;
+    private LocalDateTime createdAt;
+    /** 树形响应用子分类列表（不落库；树端点填充后序列化）。 */
+    private final List<BookCategory> children = new ArrayList<>();
+
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+    public String getUserId() { return userId; }
+    public void setUserId(String userId) { this.userId = userId; }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+    public String getParentId() { return parentId; }
+    public void setParentId(String parentId) { this.parentId = parentId; }
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public List<BookCategory> getChildren() { return children; }
+}
