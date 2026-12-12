@@ -688,6 +688,11 @@ async function loadAudit() {
   const { resp, body } = await api("/api/audit/events?page=1&size=20");
   const tbody = $("auditTable").querySelector("tbody");
   tbody.innerHTML = "";
+  if (resp.status === 403) {
+    // ㊿+33轮：审计是管理端能力（audit:read）——非管理员给友好提示，不甩裸 JSON。
+    tbody.innerHTML = '<tr><td colspan="4" class="empty">审计查询需要管理员权限（当前账号无 audit:read）</td></tr>';
+    return;
+  }
   if (!resp.ok) {
     $("auditRaw").classList.remove("hide");
     $("auditRaw").textContent = "加载失败 (HTTP " + resp.status + "): " + JSON.stringify(body);
