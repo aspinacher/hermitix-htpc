@@ -32,6 +32,8 @@ class ConsoleResourcesTest {
             s.contains("hermitix_token") && s.contains("hermitix.token"),
             "双页共享会话：两键读写并存（Q-P53 网页版方向）"
         );
+        assertTrue(s.contains("/api/auth/refresh"), "token 刷新调用存在（30 分钟过期自动续期）");
+        assertTrue(s.contains("hermitix_refresh"), "refresh 落盘存在（轮换后更新）");
     }
 
     @Test

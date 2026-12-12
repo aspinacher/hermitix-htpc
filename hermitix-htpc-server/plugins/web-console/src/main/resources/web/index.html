@@ -544,11 +544,40 @@ window.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); 
 
 /* ===== 通用：请求与反馈 ===== */
 async function api(path, opts) {
-  const headers = Object.assign({"Content-Type": "application/json"}, opts && opts.headers || {});
+  opts = opts || {};
+  const headers = Object.assign({"Content-Type": "application/json"}, opts.headers || {});
   if (token) headers["Authorization"] = "Bearer " + token;
   const resp = await fetch(path, Object.assign({headers}, opts));
+  // ㊿+30轮：401 -> 用 refresh 换新 token 后重试一次（_retried 防循环；刷新失败保持 401 透传）。
+  if (resp.status === 401 && token && !opts._retried) {
+    if (await tryRefresh()) {
+      return api(path, Object.assign({}, opts, {_retried: true}));
+    }
+  }
   const body = await resp.json().catch(() => ({}));
   return { resp, body };
+}
+async function tryRefresh() {
+  const refresh = localStorage.getItem("hermitix_refresh") || "";
+  if (!refresh) return false;
+  try {
+    const resp = await fetch("/api/auth/refresh", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ refresh })
+    });
+    if (!resp.ok) return false;
+    const body = await resp.json();
+    if (body.data && body.data.access) {
+      token = body.data.access;
+      localStorage.setItem("hermitix_token", token);
+      localStorage.setItem("hermitix.token", token);
+      // refresh 轮换：新 refresh 一并落盘（旧 refresh 失效）。
+      if (body.data.refresh) localStorage.setItem("hermitix_refresh", body.data.refresh);
+      return true;
+    }
+    return false;
+  } catch (e) { return false; }
 }
 function toast(msg, ok = true) {
   const t = document.createElement("div");
@@ -580,6 +609,8 @@ async function login() {
     // ㊿+26轮：双页共享会话——写两键（播放器页读 hermitix.token，本页读 hermitix_token）。
     localStorage.setItem("hermitix_token", token);
     localStorage.setItem("hermitix.token", token);
+    // ㊿+30轮：存 refresh（token 30 分钟过期；api() 401 时自动刷新重试一次）。
+    if (body.data.refresh) localStorage.setItem("hermitix_refresh", body.data.refresh);
     route();
   } else {
     $("loginMsg").textContent = (body.message || "登录失败") + " (HTTP " + resp.status + ")";
@@ -601,9 +632,10 @@ async function register() {
 }
 function logout() {
   token = "";
-  // ㊿+26轮：双键同清（两页共享会话，禁留下单侧会话）。
+  // ㊿+26轮：双键同清（两页共享会话，禁留下单侧会话）；㊿+30轮：refresh 一并清。
   localStorage.removeItem("hermitix_token");
   localStorage.removeItem("hermitix.token");
+  localStorage.removeItem("hermitix_refresh");
   show("login");
 }
 
