@@ -34,6 +34,8 @@ class ConsoleResourcesTest {
         );
         assertTrue(s.contains("/api/auth/refresh"), "token 刷新调用存在（30 分钟过期自动续期）");
         assertTrue(s.contains("hermitix_refresh"), "refresh 落盘存在（轮换后更新）");
+        assertTrue(s.contains("pollTranscodeTask"), "转码进度自动轮询存在");
+        assertTrue(s.contains("\"done\""), "终态集合须含 done（源码 TranscodeTask.DONE，禁猜 completed）");
     }
 
     @Test

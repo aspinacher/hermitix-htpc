@@ -911,6 +911,22 @@ async function loadTranscode() {
   });
   if (ikeep) isel.value = ikeep;
 }
+let tcTimer = null;
+const TC_TERMINAL = ["done", "failed", "cancelled"];
+function pollTranscodeTask(id) {
+  if (tcTimer) clearInterval(tcTimer);
+  tcTimer = setInterval(async () => {
+    // 离开视图即停（禁后台空转）；终态自停。
+    if ($("view-transcode").classList.contains("hide")) { clearInterval(tcTimer); tcTimer = null; return; }
+    const { resp, body } = await api("/api/transcode/" + encodeURIComponent(id));
+    if (!resp.ok) return;
+    renderTranscodeStatus(body || {});
+    if (TC_TERMINAL.includes((body || {}).status)) {
+      clearInterval(tcTimer); tcTimer = null;
+      toast("转码任务结束：" + (body || {}).status, (body || {}).status === "done");
+    }
+  }, 3000);
+}
 async function submitTranscode() {
   const itemId = $("tcItem").value;
   if (!itemId) { $("tcMsg").textContent = "请先选择条目"; return; }
@@ -920,6 +936,7 @@ async function submitTranscode() {
     $("tcTaskId").value = body && body.task_id || "";
     $("tcMsg").textContent = "";
     toast("转码已提交");
+    if (body && body.task_id) pollTranscodeTask(body.task_id);
   } else {
     $("tcMsg").textContent = "提交失败：" + (body.message || "HTTP " + resp.status);
     toast("转码提交失败", false);
@@ -943,6 +960,8 @@ async function queryTranscode() {
   if (!resp.ok) { $("tcMsg").textContent = "查询失败 (HTTP " + resp.status + ")"; return; }
   $("tcMsg").textContent = "";
   renderTranscodeStatus(body || {});
+  // 非终态任务自动轮询（终态单次渲染即可）。
+  if (!TC_TERMINAL.includes((body || {}).status)) pollTranscodeTask(id);
 }
 async function cancelTranscodeTask() {
   const id = $("tcTaskId").value.trim();
