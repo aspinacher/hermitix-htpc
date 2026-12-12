@@ -265,8 +265,13 @@
         </div>
         <span class="msg" id="uploadMsg"></span>
         <span class="msg" id="photoMsg"></span>
+        <!-- usability-audit PH4：相册选择器挪到时间线卡工具栏（原「加相册」要求先在页面下方
+             另一卡片选相册，主操作与前置控件分离） -->
         <div class="card">
           <h2>时间线</h2>
+          <div class="form-row" style="margin-bottom:10px; align-items:center">
+            <select id="albumSel" aria-label="选择相册" style="min-width:200px"><option value="">选择相册（点照片的「加相册」加入）</option></select>
+          </div>
           <div id="photoGrid" class="photo-grid"></div>
           <div id="photoEmpty" class="empty hide">暂无照片，可先扫描或上传</div>
           <!-- usability-audit PH2：筛选零结果与初始空两分（原复用初始空态=错误引导） -->
@@ -281,7 +286,6 @@
           <div class="form-row">
             <input id="albumName" placeholder="新相册名" aria-label="新相册名" style="width:180px">
             <button class="btn ghost" onclick="createAlbum()">创建相册</button>
-            <select id="albumSel" aria-label="选择相册" style="min-width:200px"><option value="">（选择相册后点「加相册」）</option></select>
           </div>
           <!-- usability-audit PH3：删除「操作」列（原每行恒为 "-" —— 承诺了不存在的操作） -->
           <div class="table-wrap" style="margin-top:10px"><table id="albumTable"><thead><tr><th>相册</th></tr></thead><tbody></tbody></table></div>
@@ -683,7 +687,19 @@ function toast(msg, ok = true) {
   $("toastBox").appendChild(t);
   setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 3200);
 }
-function openModal() { $("modal").classList.remove("hide"); }
+// usability-audit G5：模态焦点管理（打开时焦点进入面板、Tab 圈禁、关闭后焦点回归触发元素；
+// 原焦点不进入不圈禁不回归，键盘用户进得去出不来）。
+let modalLastFocus = null;
+function modalFocusables() {
+  const nodes = Array.from($("modal").querySelectorAll("button, a[href], input, select, textarea, [tabindex]"));
+  return nodes.filter(n => !n.disabled && n.tabIndex !== -1);
+}
+function openModal() {
+  modalLastFocus = document.activeElement;
+  $("modal").classList.remove("hide");
+  const first = modalFocusables()[0];
+  if (first) first.focus();
+}
 // usability-audit P5：相对时间助手（「x 分钟前」；ISO 串解析失败时退回原始截断串，禁抛错）。
 function relTime(iso) {
   if (!iso) return "-";
@@ -791,7 +807,23 @@ function failMsg(el, text, retryFn) {
   b.onclick = retryFn;
   el.appendChild(b);
 }
-function closeModal() { $("modal").classList.add("hide"); }
+function closeModal() {
+  $("modal").classList.add("hide");
+  // G5：焦点回归触发元素（禁焦点丢失回文档起点）。
+  if (modalLastFocus && modalLastFocus.focus) modalLastFocus.focus();
+  modalLastFocus = null;
+}
+// G5：Tab 圈禁在模态内（前引到最后、后引到最前）。
+document.addEventListener("keydown", e => {
+  if (e.key !== "Tab") return;
+  const modal = $("modal");
+  if (!modal || modal.classList.contains("hide")) return;
+  const nodes = modalFocusables();
+  if (!nodes.length) return;
+  const first = nodes[0], last = nodes[nodes.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
 
 /* ===== 认证（FP-C101）===== */
 function toggleReg() {
@@ -1497,7 +1529,8 @@ async function scanPhotos() {
 async function loadAlbums() {
   const { resp, body } = await api("/api/vision/albums");
   const sel = $("albumSel");
-  sel.innerHTML = '<option value="">（选择相册后点「加相册」）</option>';
+  // PH4：与 HTML 初始 option 一致（选择相册（点照片的「加相册」加入））。
+  sel.innerHTML = '<option value="">选择相册（点照片的「加相册」加入）</option>';
   const tbody = $("albumTable").querySelector("tbody");
   tbody.innerHTML = "";
   if (!resp.ok) return;
