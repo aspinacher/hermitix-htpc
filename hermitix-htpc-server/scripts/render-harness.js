@@ -6,15 +6,40 @@
  * catching ReferenceError/TypeError that node --check (syntax-only) and the endpoint
  * smoke (never executes render) structurally cannot see.
  *
- * Usage: node scripts/render-harness.js [path-to-index.html]
+ * Usage: node scripts/render-harness.js [console|media] [path-to-index.html]
  * Exit: 0 = all render paths clean, 1 = any runtime error found (or load failure).
  */
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const HTML = process.argv[2] || path.join(__dirname, "..", "plugins", "web-console",
-  "src", "main", "resources", "web", "index.html");
+/* Page configs: each SPA carries its own verified endpoint shapes (dev01) and its
+ * load/render entry points. A new SPA or view gets a new entry here. */
+const PAGES = {
+  console: {
+    html: path.join(__dirname, "..", "plugins", "web-console", "src", "main", "resources", "web", "index.html"),
+    canned: "CONSOLE",
+    fns: ["refresh", "videoLibs", "loadVideo", "loadVideoItems", "loadMyTranscodeTasks",
+      "loadTranscode", "loadPlaybackHistory", "loadMusic", "loadPhotos", "loadAlbums",
+      "loadShelf", "loadDocs", "loadLearn", "loadAudit", "scanPhotos", "scanVideoLibrary",
+      "scanMusic", "showDetail", "renderTranscodeStatus", "queryTranscode", "nextDueCard"],
+    probes: [
+      ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
+      ['showDetail("ph1")', "showDetail(arg)"]],
+  },
+  media: {
+    html: path.join(__dirname, "..", "plugins", "media", "src", "main", "resources", "web", "index.html"),
+    canned: "MEDIA",
+    fns: ["checkHealth", "loadCategories", "renderCategoryTree", "updateCatPath",
+      "loadItems", "renderItems", "loadProfiles", "syncProfileUI", "buildCategoryTree",
+      "fmtSize", "fmtDuration"],
+    probes: [
+      ['renderItems()', "renderItems(repeat)"],
+      ['buildCategoryTree([{id:"c1",name:"cat"},{id:"c2",name:"sub",parent:"c1"}])', "buildCategoryTree(arg)"]],
+  },
+};
+const PAGE = PAGES[process.argv[2]] || PAGES.console;
+const HTML = process.argv[3] || PAGE.html;
 
 function makeEl(tag) {
   return {
@@ -86,6 +111,12 @@ const CANNED = [
   ["/api/audit/events", { code: "ok", data: { events: [{ occurredAt: "2026-12-12T09:17:37",
     eventType: "LOGIN", actorUserId: "3", detailJson: "{}" }], total: 1 } }],
   ["/api/vision/photo/ph1", { code: "ok", data: { photo: { objectKey: "k.jpg" }, categories: [{ name: "cat" }], annotations: [{ body: "note", regionX: 0.5, regionY: 0.5 }] } }],
+  /* ---- media player page shapes (verified against dev01; player page list/health/profiles) ---- */
+  ["/api/categories", { code: "ok", data: [{ id: "c1", name: "cat", parent: null }, { id: "c2", name: "sub", parent: "c1" }] }],
+  ["/api/media/i1/play", { code: "ok", data: { url: "http://x/v.mp4" } }],
+  ["/api/playback/record", { code: "ok", data: {} }],
+  ["/api/auth/pair", { code: "ok", data: { pairId: "p1", pin: "1234" } }],
+  ["/api/auth/pair/p1", { code: "ok", data: { pairId: "p1", status: "PENDING" } }],
 ];
 function cannedFor(url) {
   const u = String(url);
@@ -106,6 +137,8 @@ const sandbox = {
   location: { hash: "", href: "http://x/console", assign() {} },
   window: { addEventListener() {}, ePub: undefined, open() {}, location: { hash: "" } },
   navigator: { userAgent: "render-harness" },
+  prompt: () => "",
+  alert: () => {},
   fetch: async (url) => ({
     ok: true, status: 200,
     json: async () => cannedFor(url),
@@ -137,11 +170,9 @@ try {
   process.exit(1);
 }
 
-/* Every load/render entry point. A new view or renderer must be added here. */
-const FNS = ["refresh", "videoLibs", "loadVideo", "loadVideoItems", "loadMyTranscodeTasks",
-  "loadTranscode", "loadPlaybackHistory", "loadMusic", "loadPhotos", "loadAlbums",
-  "loadShelf", "loadDocs", "loadLearn", "loadAudit", "scanPhotos", "scanVideoLibrary",
-  "scanMusic", "showDetail", "renderTranscodeStatus", "queryTranscode", "nextDueCard"];
+/* Entry points come from the page config above; a new view or renderer is added there. */
+const FNS = PAGE.fns;
+const PROBES = PAGE.probes;
 (async () => {
   const errs = [];
   for (const f of FNS) {
@@ -153,15 +184,15 @@ const FNS = ["refresh", "videoLibs", "loadVideo", "loadVideoItems", "loadMyTrans
       errs.push(f + ": " + err.constructor.name + " " + err.message);
     }
   }
-  try { vm.runInContext('renderTranscodeStatus({id:"t",status:"done",progress:100})', ctx); }
-  catch (err) { errs.push("renderTranscodeStatus(arg): " + err.message); }
-  try { vm.runInContext('showDetail("ph1")', ctx); }
-  catch (err) { errs.push("showDetail(arg): " + err.message); }
+  for (const [code, label] of PROBES) {
+    try { vm.runInContext(code, ctx); }
+    catch (err) { errs.push(label + ": " + err.message); }
+  }
   if (errs.length) {
     console.log("RENDER_ERRORS=" + errs.length);
     errs.forEach(x => console.log("  " + x));
     process.exit(1);
   }
-  console.log("RENDER_ALL_OK (" + FNS.length + " fns + 2 arg-probes)");
+  console.log("RENDER_ALL_OK (" + FNS.length + " fns + " + PROBES.length + " arg-probes, page=" + (process.argv[2] || "console") + ")");
   process.exit(0);
 })();
