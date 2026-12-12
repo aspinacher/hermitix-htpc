@@ -23,6 +23,15 @@ function Check($name, $needle, $body) {
     if ("$body".Contains($needle)) { $script:pass++; Write-Host ("PASS " + $name) }
     else { $script:fail++; Write-Host ("FAIL " + $name + " (missing: " + $needle + ")") }
 }
+# Status-code probe (negative cases): expectations measured against dev01, not guessed.
+function CheckCode($name, $expect, $method, $path, $headers, $bodyFile) {
+    $a = @("-s", "-m", "10", "-o", "NUL", "-w", "%{http_code}", "-X", $method)
+    if ($headers) { $a += @("-H", $headers) }
+    if ($bodyFile) { $a += @("-H", "Content-Type: application/json", "--data", ("@" + $bodyFile)) }
+    $code = & curl.exe @a ($Base + $path) 2>$null
+    if ("$code" -eq "$expect") { $script:pass++; Write-Host ("PASS " + $name + " (" + $code + ")") }
+    else { $script:fail++; Write-Host ("FAIL " + $name + " (expect " + $expect + " got " + $code + ")") }
+}
 
 # --- 1. login (test account via API; token stays in memory only) ---
 $payload = '{"username":"' + $User + '","password":"' + $Password + '"}'
@@ -106,6 +115,28 @@ foreach ($mm in [regex]::Matches($html, 'id="([^"]+)"')) {
 $dups = @($idCounts.Keys | Where-Object { $idCounts[$_] -gt 1 })
 if ($dups.Count -eq 0) { $script:pass++; Write-Host ("PASS id-unique (" + $idCounts.Count + " unique)") }
 else { $script:fail++; Write-Host ("FAIL id-duplicates: " + ($dups -join ',')) }
+
+# --- 7. negative cases (expectations measured against dev01, never guessed) ---
+# NOTE (round 145): a first inline-probe pass recorded 400 for wrong-password and garbage-refresh;
+# that was the classic PowerShell inline-JSON quote-stripping artifact (malformed body -> 400).
+# The FILE-based payloads below are the trustworthy instrument: wrong password -> 401,
+# garbage refresh -> 401, malformed body -> 400.
+# wrong password -> 400; malformed body -> 400; garbage refresh -> 400; no token -> 401;
+# nonexistent ids (media / transcode / book progress) -> 404.
+$badPass = [System.IO.Path]::GetTempFileName()
+[System.IO.File]::WriteAllText($badPass, ('{"username":"' + $User + '","password":"WRONG-PROBE"}'), (New-Object System.Text.UTF8Encoding($false)))
+$badBody = [System.IO.Path]::GetTempFileName()
+[System.IO.File]::WriteAllText($badBody, 'not-json-at-all', (New-Object System.Text.UTF8Encoding($false)))
+$badRefresh = [System.IO.Path]::GetTempFileName()
+[System.IO.File]::WriteAllText($badRefresh, '{"refresh":"garbage-probe-token"}', (New-Object System.Text.UTF8Encoding($false)))
+CheckCode 'neg.login.wrongpass' 401 'POST' '/api/auth/login' $null $badPass
+CheckCode 'neg.login.badbody'   400 'POST' '/api/auth/login' $null $badBody
+CheckCode 'neg.refresh.garbage' 401 'POST' '/api/auth/refresh' $null $badRefresh
+CheckCode 'neg.notoken'         401 'GET'  '/api/libraries' $null $null
+CheckCode 'neg.media.404'       404 'GET'  '/api/media/nope-probe-id' $h $null
+CheckCode 'neg.transcode.404'   404 'GET'  '/api/transcode/nope-probe-id' $h $null
+CheckCode 'neg.book.prog.404'   404 'GET'  '/api/books/nope-probe-id/progress' $h $null
+Remove-Item $badPass, $badBody, $badRefresh -Force
 
 Write-Host ("SUMMARY pass=" + $pass + " fail=" + $fail)
 if ($fail -gt 0) { exit 1 }
