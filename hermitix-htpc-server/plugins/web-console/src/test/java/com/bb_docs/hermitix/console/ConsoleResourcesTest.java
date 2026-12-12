@@ -33,6 +33,9 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("videoItemZero"), "Carbon 空态两分：视频条目有「过滤零结果」态（区分初始空）");
         assertTrue(s.contains("function failMsg"), "错误态统一呈现存在（Cloudscape 三态规范的错误态）");
         assertTrue(s.contains("function esc(s)"), "XSS 防护 esc() 助手存在（用户可控字段进 innerHTML 前转义）");
+        assertTrue(s.contains("aria-label=\"用户名\""), "关键输入有 aria-label（G4 placeholder 不当标签）");
+        assertTrue(s.contains("tabIndex = 0"), "任务行键盘可及性（T3 tabindex+role+Enter/Space）");
+        assertTrue(s.contains("aria-live"), "toast 容器 aria-live（G3 读屏播报）");
         assertTrue(s.contains("esc(b.title || b.id"), "books 用户可控字段（书名/作者）esc 转义");
         assertTrue(s.contains("esc(ev.detailJson"), "审计用户可控字段（detailJson）esc 转义");
         assertTrue(s.contains("migrateInlineHandlers"), "CSP 合规迁移器存在（行内 onclick/onchange 运行时迁为 addEventListener）");

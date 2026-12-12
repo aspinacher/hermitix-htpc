@@ -201,14 +201,14 @@
         <div class="brand-mark"><b>Hermitix 控制台</b><span>登录以管理媒体库与平台服务</span></div>
         <div class="card">
           <div class="form-col" id="loginForm">
-            <input id="username" placeholder="用户名" autocomplete="username">
-            <input id="password" type="password" placeholder="密码" autocomplete="current-password">
+            <input id="username" placeholder="用户名" aria-label="用户名" autocomplete="username">
+            <input id="password" type="password" placeholder="密码" aria-label="密码" autocomplete="current-password">
             <button class="btn" onclick="login()">登录</button>
             <span class="msg" id="loginMsg"></span>
           </div>
           <div class="form-col hide" id="regForm">
-            <input id="regUsername" placeholder="用户名" autocomplete="username">
-            <input id="regPassword" type="password" placeholder="密码（至少 8 位）" autocomplete="new-password">
+            <input id="regUsername" placeholder="用户名" aria-label="注册用户名" autocomplete="username">
+            <input id="regPassword" type="password" placeholder="密码（至少 8 位）" aria-label="注册密码（至少 8 位）" autocomplete="new-password">
             <button class="btn" onclick="register()">注册</button>
             <span class="msg" id="regMsg"></span>
           </div>
@@ -251,8 +251,8 @@
           <div class="desc">照片时间线、相册与浏览器上传</div>
           <div class="page-actions">
             <button class="btn ghost" onclick="scanPhotos()">扫描照片库</button>
-            <select id="dateSel" onchange="loadPhotos()"><option value="">全部日期</option></select>
-            <select id="catSel" onchange="loadPhotos()"><option value="">全部分类</option></select>
+            <select id="dateSel" aria-label="按日期筛选照片" onchange="loadPhotos()"><option value="">全部日期</option></select>
+            <select id="catSel" aria-label="按分类筛选照片" onchange="loadPhotos()"><option value="">全部分类</option></select>
             <button class="btn" onclick="document.getElementById('photoUpload').click()">上传图片</button>
             <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" onchange="uploadPhotos(this)">
           </div>
@@ -273,9 +273,9 @@
         <div class="card">
           <h2>相册</h2>
           <div class="form-row">
-            <input id="albumName" placeholder="新相册名" style="width:180px">
+            <input id="albumName" placeholder="新相册名" aria-label="新相册名" style="width:180px">
             <button class="btn ghost" onclick="createAlbum()">创建相册</button>
-            <select id="albumSel" style="min-width:200px"><option value="">（选择相册后点「加相册」）</option></select>
+            <select id="albumSel" aria-label="选择相册" style="min-width:200px"><option value="">（选择相册后点「加相册」）</option></select>
           </div>
           <!-- usability-audit PH3：删除「操作」列（原每行恒为 "-" —— 承诺了不存在的操作） -->
           <div class="table-wrap" style="margin-top:10px"><table id="albumTable"><thead><tr><th>相册</th></tr></thead><tbody></tbody></table></div>
@@ -290,7 +290,7 @@
           <div class="page-actions">
             <button class="btn ghost" onclick="scanMusic()">扫描音乐库</button>
             <!-- usability-audit M2：补检索（NN/g 四任务之 Find 在音乐域原本完全缺失；契约 searchVisible 支持 q） -->
-            <input id="musicQuery" placeholder="检索曲目/艺术家" style="width:200px">
+            <input id="musicQuery" placeholder="检索曲目/艺术家" aria-label="检索曲目或艺术家" style="width:200px">
             <button class="btn ghost" onclick="musicPager.reset(); musicPager.loadMore()">检索</button>
             <span class="msg" id="musicMsg"></span>
           </div>
@@ -325,8 +325,8 @@
         <div class="card">
           <h2>新建媒体库</h2>
           <div class="form-row">
-            <input id="videoLibName" placeholder="库名" style="width:220px">
-            <select id="videoLibType"><option value="movie">movie（电影）</option><option value="tv">tv（剧集）</option></select>
+            <input id="videoLibName" placeholder="库名" aria-label="媒体库名称" style="width:220px">
+            <select id="videoLibType" aria-label="媒体库类型"><option value="movie">movie（电影）</option><option value="tv">tv（剧集）</option></select>
             <button class="btn" onclick="createVideoLibrary()">创建</button>
           </div>
         </div>
@@ -338,7 +338,7 @@
         <div class="card">
           <h2>上传视频</h2>
           <div class="form-row">
-            <input id="videoTitle" placeholder="标题（可选，默认文件名）" style="width:240px">
+            <input id="videoTitle" placeholder="标题（可选，默认文件名）" aria-label="视频标题（可选，默认文件名）" style="width:240px">
             <input type="file" id="videoFile" accept="video/*,.mp4,.mkv,.webm" multiple>
             <button class="btn" onclick="uploadVideos(document.getElementById('videoFile'))">上传</button>
             <span class="msg" id="videoUpMsg"></span>
@@ -348,7 +348,7 @@
         <div class="card">
           <h2>条目</h2>
           <div class="form-row" style="margin-bottom:10px">
-            <select id="videoLibFilter" onchange="videoPage = 1; loadVideoItems()"><option value="">全部库</option></select>
+            <select id="videoLibFilter" aria-label="按媒体库筛选条目" onchange="videoPage = 1; loadVideoItems()"><option value="">全部库</option></select>
           </div>
           <!-- usability-audit V1：补「所属库」列（NN/g 四任务之 Compare；选「全部库」时可判断归属） -->
           <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>标题</th><th>所属库</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
@@ -372,8 +372,8 @@
         <div class="card">
           <h2>提交转码</h2>
           <div class="form-row">
-            <select id="tcItem" style="min-width:240px"><option value="">选择条目…</option></select>
-            <select id="tcProfile"></select>
+            <select id="tcItem" aria-label="选择要转码的条目" style="min-width:240px"><option value="">选择条目…</option></select>
+            <select id="tcProfile" aria-label="转码档位"></select>
             <button class="btn" onclick="submitTranscode()">提交</button>
           </div>
         </div>
@@ -385,7 +385,7 @@
         <div class="card">
           <h2>任务查询 / 取消</h2>
           <div class="form-row" style="margin-bottom:10px">
-            <input id="tcTaskId" placeholder="任务 ID" style="width:300px">
+            <input id="tcTaskId" placeholder="任务 ID" aria-label="转码任务 ID" style="width:300px">
             <button class="btn ghost" onclick="queryTranscode()">查询</button>
             <button class="btn danger" onclick="cancelTranscodeTask()">取消任务</button>
           </div>
@@ -423,8 +423,8 @@
         <div class="card">
           <h2>上传书籍（PDF/EPUB）</h2>
           <div class="form-row">
-            <input id="bookTitle" placeholder="书名" style="width:200px">
-            <input id="bookAuthor" placeholder="作者（可选）" style="width:160px">
+            <input id="bookTitle" placeholder="书名" aria-label="书名" style="width:200px">
+            <input id="bookAuthor" placeholder="作者（可选）" aria-label="作者（可选）" style="width:160px">
             <input type="file" id="bookFile" accept=".pdf,.epub">
             <button class="btn" onclick="uploadBook()">上传</button>
             <span class="msg" id="bookMsg"></span>
@@ -433,7 +433,7 @@
         <div class="card">
           <h2>书架</h2>
           <div class="form-row" style="margin-bottom:10px">
-            <input id="bookQuery" placeholder="检索标题/作者" style="width:240px">
+            <input id="bookQuery" placeholder="检索标题/作者" aria-label="检索书名或作者" style="width:240px">
             <button class="btn ghost" onclick="loadShelf()">检索</button>
           </div>
           <div class="table-wrap"><table id="shelfTable"><thead><tr><th>书名</th><th>作者</th><th>格式</th><th>进度</th><th>操作</th></tr></thead><tbody></tbody></table></div>
@@ -468,7 +468,7 @@
           <div class="card">
             <h2>卡组</h2>
             <div class="form-row">
-              <input id="deckName" placeholder="新卡组名" style="width:200px">
+              <input id="deckName" placeholder="新卡组名" aria-label="新卡组名" style="width:200px">
               <button class="btn" onclick="createDeck()">创建卡组</button>
               <span class="msg" id="learnMsg"></span>
             </div>
@@ -505,8 +505,8 @@
         <div class="card">
           <h2>上传文档（PDF/MD）</h2>
           <div class="form-row">
-            <input id="docTitle" placeholder="标题" style="width:200px">
-            <input id="docTags" placeholder="标签（逗号分隔）" style="width:200px">
+            <input id="docTitle" placeholder="标题" aria-label="文档标题" style="width:200px">
+            <input id="docTags" placeholder="标签（逗号分隔）" aria-label="文档标签（逗号分隔）" style="width:200px">
             <input type="file" id="docFile" accept=".pdf,.md">
             <button class="btn" onclick="uploadDoc()">上传</button>
             <span class="msg" id="docMsg"></span>
@@ -515,7 +515,7 @@
         <div class="card">
           <h2>文档库</h2>
           <div class="form-row" style="margin-bottom:10px">
-            <input id="docQuery" placeholder="检索标题/内容/标签" style="width:260px">
+            <input id="docQuery" placeholder="检索标题/内容/标签" aria-label="检索文档标题内容或标签" style="width:260px">
             <button class="btn ghost" onclick="loadDocs()">检索</button>
           </div>
           <div class="table-wrap"><table id="docsTable"><thead><tr><th>标题</th><th>格式</th><th>标签</th><th>操作</th></tr></thead><tbody></tbody></table></div>
@@ -658,6 +658,9 @@ function expireSession() {
   $("loginMsg").textContent = "登录已过期，请重新登录";
 }
 function toast(msg, ok = true) {
+  // usability-audit G3：toast 容器补 aria-live（读屏播报成功/失败；此前完全不播报）。
+  const box = $("toastBox");
+  if (box && !box.getAttribute("role")) { box.setAttribute("role", "status"); box.setAttribute("aria-live", "polite"); }
   const t = document.createElement("div");
   t.className = "toast" + (ok ? "" : " err");
   t.textContent = msg;
@@ -1100,8 +1103,12 @@ async function loadMyTranscodeTasks() {
   if (!resp.ok) { failMsg($("tcMsg"), "任务列表加载失败 (HTTP " + resp.status + ")", loadMyTranscodeTasks); return; }
   const rows = Array.isArray(body) ? body : body.data || [];
   rows.forEach(tk => {
+    // usability-audit T3：行点击补键盘可及性（tabindex + role=button + Enter/Space 触发，读屏可播报）。
     const tr = document.createElement("tr"); tr.className = "item"; tr.style.cursor = "pointer";
+    tr.tabIndex = 0; tr.setAttribute("role", "button");
+    tr.setAttribute("aria-label", "填入任务 " + (tk.id || "") + " 并查询");
     tr.onclick = () => { $("tcTaskId").value = tk.id || ""; queryTranscode(); };
+    tr.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); tr.onclick(); } };
     const td1 = document.createElement("td"); td1.textContent = (tk.id || "-").slice(0, 13) + "…";
     const td2 = document.createElement("td"); td2.textContent = tk.profile || "-";
     const td3 = document.createElement("td"); td3.textContent = tk.status || "-";
