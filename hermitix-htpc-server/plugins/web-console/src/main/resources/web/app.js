@@ -451,6 +451,12 @@ document.addEventListener("keydown", e => {
     gradeCard(Number(e.key) - 1);
     return;
   }
+  // 第 198 轮：Anki 式快捷键——空格=显示答案（已显示则按「正确」提交）。
+  if (e.key === " " && !$("reviewArea").classList.contains("hide")) {
+    e.preventDefault();
+    gradeCard(2);
+    return;
+  }
   if (e.key !== "Enter") return;
   const t = e.target;
   if (!t || (t.tagName !== "INPUT" && t.tagName !== "SELECT")) return;
@@ -2146,7 +2152,9 @@ function nextDueCard() {
   $("cardBack").textContent = revealBack ? card.back : "（点评级后显示背面）";
   // LE3：按 revealBack 状态给按钮区可见提示（首次=将显示答案，已显示=将提交评分）。
   const hint = $("reviewHint");
-  if (hint) hint.textContent = revealBack ? "答案已显示，再点一级评提交" : "先回想答案，点任一级评显示背面";
+  if (hint) hint.textContent = revealBack
+    ? "答案已显示——按 1-4 评分（空格=正确）"
+    : "先回想答案：空格显示背面，或点任一级评";
 }
 async function gradeCard(grade) {
   if (dueIndex >= dueCards.length) return;

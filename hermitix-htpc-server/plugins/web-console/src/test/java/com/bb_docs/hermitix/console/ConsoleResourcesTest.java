@@ -122,6 +122,10 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("function statusBadge"), "转码状态徽章函数存在（五态）");
         assertTrue(appJs.contains("td3.appendChild(statusBadge(tk.status))"), "任务表状态列接徽章存在");
         assertTrue(s.contains("st-badge"), "徽章 CSS 存在（run/queue/ok/fail/cancel 五态色）");
+        // 第 198 轮：Anki 式复习快捷键（空格显示答案/1-4 评分）+ 可见图例。
+        assertTrue(s.contains("kb-legend"), "复习快捷键图例存在（空格/1-4 可见提示）");
+        assertTrue(appJs.contains("空格=显示答案") || appJs.contains("e.key === \" \""), "空格快捷键分支存在");
+        assertTrue(appJs.contains("空格显示背面"), "提示文案含快捷键引导存在");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");
@@ -234,7 +238,7 @@ class ConsoleResourcesTest {
         // G3: toast 读屏播报（第 113 轮）
         assertTrue(s.contains("aria-live=\"polite\""), "toast aria-live 播报（G3）");
         // LE3: 评分双态提示（第 114 轮）
-        assertTrue(appJs.contains("答案已显示，再点一级评提交"), "评分按钮双态提示（LE3）");
+        assertTrue(appJs.contains("空格=正确") && appJs.contains("空格显示背面"), "评分按钮双态提示（LE3，第 198 轮含快捷键引导）");
         // T5: 转码进度条（第 114 轮）
         assertTrue(appJs.contains("overflow:hidden"), "转码进度条容器存在（T5）");
         // V2: 上传进度 XHR（第 114 轮）
