@@ -280,6 +280,12 @@
   .pbar .txt { position: relative; margin-left: 8px; font-size: 12px; color: var(--color-ink3); white-space: nowrap; }
   /* 音乐三栏里的曲目表贴边精简 */
   .music-cols .table-wrap { max-height: 520px; }
+
+  /* ===== 第 174 轮 视觉打磨：照片日期分组头（Photos 式时间线）+ 学习统计迷你条 + 设置页分组 ===== */
+  .day-head { grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: var(--color-ink3); padding: 14px 4px 8px; border-bottom: 1px solid var(--color-border); margin-top: 4px; }
+  .day-head:first-child { margin-top: 0; }
+  .mini-bar { display: inline-block; vertical-align: middle; width: 72px; height: 6px; margin-left: 8px; border-radius: 3px; background: var(--color-pane); border: 1px solid var(--color-border); overflow: hidden; }
+  .mini-bar .fill { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--color-primary), var(--color-accent-soft)); }
 </style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->

@@ -1264,7 +1264,17 @@ const photoPager = makePager({
   render: (items, reset) => {
     const grid = $("photoGrid");
     if (reset) grid.innerHTML = "";
+    const seenDay = reset ? {} : (grid._seenDay || {});
     items.forEach(p => {
+      // 第 174 轮：日期分组头（Photos 式时间线；同日只出一个头，seen 兜底非连续同日）
+      const day = (p.takenAt || "").slice(0, 10) || "未知日期";
+      if (!seenDay[day]) {
+        seenDay[day] = true;
+        const h = document.createElement("div");
+        h.className = "day-head";
+        h.textContent = day;
+        grid.appendChild(h);
+      }
       const cell = document.createElement("div");
       cell.className = "photo-cell";
       const img = document.createElement("img");
@@ -1289,6 +1299,7 @@ const photoPager = makePager({
       cell.appendChild(img); cell.appendChild(cap); cell.appendChild(ops);
       grid.appendChild(cell);
     });
+    grid._seenDay = seenDay;
     // PH2：有筛选条件且零条 = 零结果态；无筛选且零条 = 初始空态（两分文案）。
     const filtered = !!($("dateSel").value || photoCategoryId);
     const empty = photoPager.st.loaded === 0;
@@ -1739,9 +1750,13 @@ async function loadLearn() {
   st.innerHTML = "";
   if (r3.ok) {
     const rows = b3.data && b3.data.items || [];
+    const maxRev = Math.max(1, ...rows.map(r2 => Number(r2.reviews) || 0));
     rows.forEach(row => {
       const tr = document.createElement("tr");
-      tr.innerHTML = "<td>" + row.day + "</td><td>" + row.reviews + "</td><td>" + row.correct + "</td>";
+      const w = Math.round((Number(row.reviews) || 0) / maxRev * 100);
+      tr.innerHTML = "<td>" + row.day + "</td><td>" + row.reviews +
+        "<span class=\"mini-bar\"><span class=\"fill\" style=\"width:" + w + "%\"></span></span>" +
+        "</td><td>" + row.correct + "</td>";
       st.appendChild(tr);
     });
     if (!rows.length) st.innerHTML = "<tr><td colspan='3' class='empty'>近 7 天暂无学习记录</td></tr>";
