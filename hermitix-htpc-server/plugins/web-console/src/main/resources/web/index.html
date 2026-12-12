@@ -176,7 +176,7 @@
       <a href="#photos" data-nav>图片</a>
       <a href="#music" data-nav>音乐</a>
       <a href="#books" data-nav>书籍</a>
-      <a href="/" target="_blank" rel="noopener">视频 <span class="ext">外链</span></a>
+      <a href="#video" data-nav>视频</a>
       <a href="/api/emulators/templates" target="_blank" rel="noopener">游戏 <span class="ext">外链</span></a>
       <div class="nav-label">工具</div>
       <a href="#learn" data-nav>学习</a>
@@ -290,6 +290,39 @@
           <h2>曲目</h2>
           <div class="table-wrap"><table id="musicTable"><thead><tr><th>#</th><th>曲目</th><th>艺术家</th><th>专辑</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="musicEmpty" class="empty hide">曲库为空，请先扫描音乐库</div>
+        </div>
+      </section>
+
+      <!-- 视频库（M1 ME：库管理 + 条目浏览；播放走 media 内置播放器页 /） -->
+      <section id="view-video" class="hide">
+        <div class="page-head">
+          <h1>视频</h1>
+          <div class="desc">媒体库管理、扫描与条目浏览；播放跳转内置播放器</div>
+          <div class="page-actions">
+            <a class="btn ghost" href="/" target="_blank" rel="noopener">打开播放器</a>
+            <span class="msg" id="videoMsg"></span>
+          </div>
+        </div>
+        <div class="card">
+          <h2>新建媒体库</h2>
+          <div class="form-row">
+            <input id="videoLibName" placeholder="库名" style="width:220px">
+            <select id="videoLibType"><option value="movie">movie（电影）</option><option value="tv">tv（剧集）</option></select>
+            <button class="btn" onclick="createVideoLibrary()">创建</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2>媒体库</h2>
+          <div class="table-wrap"><table id="videoLibTable"><thead><tr><th>库名</th><th>类型</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="videoLibEmpty" class="empty hide">尚无媒体库，请先创建</div>
+        </div>
+        <div class="card">
+          <h2>条目</h2>
+          <div class="form-row" style="margin-bottom:10px">
+            <select id="videoLibFilter" onchange="loadVideoItems()"><option value="">全部库</option></select>
+          </div>
+          <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>标题</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="videoItemEmpty" class="empty hide">无条目，请先创建库并扫描</div>
         </div>
       </section>
 
@@ -443,6 +476,7 @@ function route() {
   const h = location.hash || "#home";
   if (!token) { show("login"); return; }
   if (h === "#audit") { show("audit"); loadAudit(); }
+  else if (h === "#video") { show("video"); loadVideo(); }
   else if (h === "#music") { show("music"); loadMusic(); }
   else if (h === "#photos") { show("photos"); loadDates(); }
   else if (h === "#books") { show("books"); loadShelf(); }
@@ -631,6 +665,92 @@ async function scanMusic() {
   } else {
     $("musicMsg").textContent = "扫描失败 (HTTP " + resp.status + ")";
     toast("音乐库扫描失败", false);
+  }
+}
+
+/* ===== 视频库（M1 ME；端点为裸结构：库=数组，条目={page,total,items}）===== */
+function videoLibs() {
+  const t = $("videoLibTable"), f = $("videoLibFilter");
+  const keep = f.value;
+  t.querySelector("tbody").innerHTML = "";
+  f.innerHTML = '<option value="">全部库</option>';
+  return api("/api/libraries").then(({ resp, body }) => {
+    if (!resp.ok) { $("videoMsg").textContent = "库加载失败 (HTTP " + resp.status + ")"; return []; }
+    $("videoMsg").textContent = "";
+    const libs = Array.isArray(body) ? body : (body.data || []);
+    libs.forEach(lib => {
+      const tr = document.createElement("tr");
+      const tdName = document.createElement("td"); tdName.textContent = lib.name || "-";
+      const tdType = document.createElement("td"); tdType.textContent = lib.type || "-";
+      const tdOp = document.createElement("td");
+      const scan = document.createElement("button");
+      scan.className = "btn btn-sm ghost"; scan.textContent = "扫描";
+      scan.onclick = () => scanVideoLibrary(lib.id, lib.name);
+      tdOp.appendChild(scan);
+      tr.appendChild(tdName); tr.appendChild(tdType); tr.appendChild(tdOp);
+      t.querySelector("tbody").appendChild(tr);
+      const opt = document.createElement("option");
+      opt.value = lib.id; opt.textContent = lib.name || lib.id;
+      f.appendChild(opt);
+    });
+    f.value = keep;
+    $("videoLibEmpty").classList.toggle("hide", libs.length > 0);
+    return libs;
+  });
+}
+function loadVideoItems() {
+  const libId = $("videoLibFilter").value;
+  const url = "/api/media?size=100" + (libId ? "&library_id=" + encodeURIComponent(libId) : "");
+  return api(url).then(({ resp, body }) => {
+    const t = $("videoItemTable");
+    t.querySelector("tbody").innerHTML = "";
+    if (!resp.ok) { $("videoMsg").textContent = "条目加载失败 (HTTP " + resp.status + ")"; return; }
+    const items = body && body.items || [];
+    items.forEach(m => {
+      const tr = document.createElement("tr");
+      const tdTitle = document.createElement("td"); tdTitle.textContent = m.title || "(untitled)";
+      const tdType = document.createElement("td"); tdType.textContent = m.type || "-";
+      const tdSize = document.createElement("td"); tdSize.textContent = m.fileSize ? (Math.round(m.fileSize / 1048576 * 10) / 10 + " MB") : "-";
+      const tdOp = document.createElement("td");
+      const a = document.createElement("a"); a.href = "/"; a.target = "_blank"; a.rel = "noopener";
+      a.textContent = "在播放器打开";
+      tdOp.appendChild(a);
+      tr.appendChild(tdTitle); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
+      t.querySelector("tbody").appendChild(tr);
+    });
+    $("videoItemEmpty").classList.toggle("hide", items.length > 0);
+  });
+}
+function loadVideo() {
+  videoLibs().then(() => loadVideoItems());
+}
+async function createVideoLibrary() {
+  const name = $("videoLibName").value.trim();
+  if (!name) { $("videoMsg").textContent = "库名不能为空"; return; }
+  const type = $("videoLibType").value;
+  const { resp, body } = await api("/api/libraries", { method: "POST", body: JSON.stringify({ name, type }) });
+  if (resp.status === 201) {
+    $("videoLibName").value = "";
+    $("videoMsg").textContent = "";
+    toast("媒体库已创建：" + name);
+    videoLibs().then(() => loadVideoItems());
+  } else {
+    const reason = body && body.message || "HTTP " + resp.status;
+    $("videoMsg").textContent = "创建失败：" + reason;
+    toast("媒体库创建失败", false);
+  }
+}
+async function scanVideoLibrary(id, name) {
+  $("videoMsg").textContent = "扫描中…";
+  const { resp, body } = await api("/api/libraries/" + id + "/scan", { method: "POST", body: JSON.stringify({}) });
+  if (resp.ok) {
+    const added = body && body.added != null ? body.added : (body.data && body.data.added);
+    $("videoMsg").textContent = "";
+    toast("「" + (name || id) + "」扫描完成" + (added != null ? "：新增 " + added : ""));
+    loadVideoItems();
+  } else {
+    $("videoMsg").textContent = "扫描失败 (HTTP " + resp.status + ")";
+    toast("扫描失败", false);
   }
 }
 
