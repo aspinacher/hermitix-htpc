@@ -47,6 +47,10 @@ Step "cargo xtask conflicts" {
     Push-Location $rustDir
     try { cargo xtask conflicts } finally { Pop-Location }
 }
+Step "cargo xtask test --skip-gated (no-ignored-test guard)" {
+    Push-Location $rustDir
+    try { cargo xtask test --skip-gated } finally { Pop-Location }
+}
 Step "web-console maven test" {
     if (-not (Test-Path $Maven)) { throw "Maven not found: $Maven" }
     & $Maven -B -pl plugins/web-console -am test
@@ -58,5 +62,5 @@ if ($failed.Count -gt 0) {
     Write-Host ("VERIFY_LOCAL_FAIL: " + ($failed -join ', '))
     exit 1
 }
-Write-Host "VERIFY_LOCAL_OK (fmt+clippy+conflicts+console-tests+harness-console+harness-media)"
+Write-Host "VERIFY_LOCAL_OK (fmt+clippy+conflicts+skip-gated+console-tests+harness-console+harness-media)"
 exit 0
