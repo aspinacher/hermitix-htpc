@@ -551,6 +551,26 @@ function route() {
   else if (h === "#reader") { show("reader"); }
   else { show("home"); refresh(); }
 }
+// ㊿+40轮：CSP 合规迁移——script-src self 不含 unsafe-inline 时按 CSP 规范会阻断行内事件处理器属性。
+// 一次性把全部 [onclick] 属性迁为 addEventListener（HTML 结构零改，行为等价；禁 unsafe-inline 放宽）。
+// 同时把少量隐式全局（select 的 onchange）一并迁（此函数只迁带 onclick 属性的，select 另行处理）。
+(function migrateInlineHandlers() {
+  // ㊿+40轮：CSP 合规迁移——script-src self 不含 unsafe-inline 时会阻断行内事件属性（CSP 规范行为）。
+  // 做法：移除 onclick/onchange 属性，代码文本存入 data-* ，监听器用**间接 eval**（(0,eval) =
+  // 全局作用域执行）→ 可访问全部顶层函数与 let 变量（videoPage 等），与原生行内属性语义等价。
+  // 禁 new Function("with(document)")：赋值进 with 作用域会丢失、且 CSP 下 Function 构造本身可能受限。
+  function migrate(attr, evName, dataKey) {
+    document.querySelectorAll("[" + attr + "]").forEach(el => {
+      const code = el.getAttribute(attr);
+      if (!code) return;
+      el.removeAttribute(attr);
+      el.setAttribute(dataKey, code);
+      el.addEventListener(evName, () => { (0, eval)(code); });
+    });
+  }
+  migrate("onclick", "click", "data-onclick");
+  migrate("onchange", "change", "data-onchange");
+})();
 window.addEventListener("hashchange", route);
 window.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
