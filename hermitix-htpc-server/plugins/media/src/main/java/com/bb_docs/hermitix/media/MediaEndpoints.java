@@ -113,6 +113,8 @@ final class MediaEndpoints {
         router.put("/api/transcode/profiles/{id}", guard, e -> updateProfile(e, c));
         router.delete("/api/transcode/profiles/{id}", guard, e -> deleteProfile(e, c));
         router.post("/api/transcode", guard, e -> submitTranscode(e, c));
+        // ㊿+33轮：按用户列任务（网页版任务列表；最新优先）。
+        router.get("/api/transcode", guard, e -> listMyTranscodes(e, c));
         router.get("/api/transcode/{taskId}", guard, e -> transcodeStatus(e, c));
         // Q-P24: cancel a transcode task (owner or admin only).
         router.delete("/api/transcode/{taskId}", guard, e -> cancelTranscode(e, c));
@@ -356,6 +358,13 @@ final class MediaEndpoints {
      *   <li>编码/声道等**服务端无字段**的信息不编造（禁假 HDR10 / 声道数）。</li>
      * </ul>
      */
+    /** ㊿+33轮：按用户列转码任务（网页版任务列表；最新优先；裸数组与媒体端点同形）。 */
+    private static void listMyTranscodes(HttpExchange e, Ctx c) {
+        int limit = num(e, "limit", 50);
+        MediaReply.json(e.response(), c.data().mapper(TranscodeMapper.class)
+                .listByUser(userId(e, c), limit));
+    }
+
     /** ㊿+25轮：条目库归属分配（网页版上传后入库；library_id 必填；库须存在）。 */
     private static void assignMedia(HttpExchange e, Ctx c) {
         String id = e.request().pathVar("id");

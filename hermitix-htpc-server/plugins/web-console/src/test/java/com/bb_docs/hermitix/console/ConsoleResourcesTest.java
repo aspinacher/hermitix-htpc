@@ -21,6 +21,7 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("api/libraries"), "视频库管理存在（Q-P53 网页版方向）");
         assertTrue(s.contains("api/media/upload"), "视频上传入口存在（网页版方向）");
         assertTrue(s.contains("api/transcode"), "转码管理存在（网页版方向）");
+        assertTrue(s.contains("loadMyTranscodeTasks"), "转码任务列表存在（不再只按 ID 手动查）");
         assertTrue(s.contains("api/playback/history"), "播放历史存在（网页版方向）");
         assertTrue(s.contains("videoPageInfo"), "视频条目分页信息存在（库大时不丢条目）");
         assertTrue(s.contains("videoPage = 1"), "切库/扫描/建库/上传后应重置到第 1 页");

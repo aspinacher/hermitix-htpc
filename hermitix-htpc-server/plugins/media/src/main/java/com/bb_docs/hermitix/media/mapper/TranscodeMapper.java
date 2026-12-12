@@ -14,6 +14,9 @@ public interface TranscodeMapper {
 
     List<TranscodeTask> findPending();
 
+/** ㊿+33轮：按用户列任务（网页版任务列表；最新优先）。 */
+List<TranscodeTask> listByUser(@Param("userId") String userId, @Param("limit") int limit);
+
     /** 待处理任务中最早的一个 id（供原子认领） */
     String firstPendingId();
 

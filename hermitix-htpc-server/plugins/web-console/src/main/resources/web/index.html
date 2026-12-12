@@ -359,6 +359,11 @@
           </div>
         </div>
         <div class="card">
+          <h2>我的任务（近 20 条，点行填入查询）</h2>
+          <div class="table-wrap"><table id="tcTaskTable"><thead><tr><th>任务 ID</th><th>档位</th><th>状态</th><th>进度</th></tr></thead><tbody></tbody></table></div>
+          <div id="tcTaskEmpty" class="empty hide">暂无转码任务</div>
+        </div>
+        <div class="card">
           <h2>任务查询 / 取消</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="tcTaskId" placeholder="任务 ID" style="width:300px">
@@ -909,7 +914,25 @@ async function uploadVideos(input) {
 }
 
 /* ===== 转码与播放历史（M1 ME；端点为裸结构，profile 提交走 name）===== */
+async function loadMyTranscodeTasks() {
+  const { resp, body } = await api("/api/transcode?limit=20");
+  const t = $("tcTaskTable"); t.querySelector("tbody").innerHTML = "";
+  if (!resp.ok) { $("tcMsg").textContent = "任务列表加载失败 (HTTP " + resp.status + ")"; return; }
+  const rows = Array.isArray(body) ? body : body.data || [];
+  rows.forEach(tk => {
+    const tr = document.createElement("tr"); tr.className = "item"; tr.style.cursor = "pointer";
+    tr.onclick = () => { $("tcTaskId").value = tk.id || ""; queryTranscode(); };
+    const td1 = document.createElement("td"); td1.textContent = (tk.id || "-").slice(0, 13) + "…";
+    const td2 = document.createElement("td"); td2.textContent = tk.profile || "-";
+    const td3 = document.createElement("td"); td3.textContent = tk.status || "-";
+    const td4 = document.createElement("td"); td4.textContent = tk.progress != null ? tk.progress + "%" : "-";
+    tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+    t.querySelector("tbody").appendChild(tr);
+  });
+  $("tcTaskEmpty").classList.toggle("hide", rows.length > 0);
+}
 async function loadTranscode() {
+  loadMyTranscodeTasks();
   const p = await api("/api/transcode/profiles");
   const ps = p.resp.ok ? (Array.isArray(p.body) ? p.body : p.body.data || []) : [];
   const sel = $("tcProfile"); const keep = sel.value;

@@ -59,6 +59,11 @@
     </update>
 
     <!-- Q-P24: cancel by task id (only pending/running; terminal states return 0 -> endpoint stays idempotent) -->
+    <!-- ㊿+33轮：按用户列任务（网页版任务列表；最新优先）。 -->
+    <select id="listByUser" resultMap="TranscodeTaskResult">
+        SELECT * FROM transcode_task WHERE user_id = #{userId} ORDER BY created_at DESC LIMIT #{limit}
+    </select>
+
     <update id="cancelById">
         UPDATE transcode_task SET status = 'cancelled', error_msg = '用户已取消', finished_at = CURRENT_TIMESTAMP
         WHERE id = #{id} AND status IN ('pending', 'running')
