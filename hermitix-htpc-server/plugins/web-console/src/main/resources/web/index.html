@@ -163,7 +163,8 @@
     .table-wrap { max-height: none; }
   }
 </style>
-<script src="/console/marked.min.js" defer></script>
+<!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
+     原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
 </head>
 <body>
 <div class="app">
@@ -262,6 +263,12 @@
           <h2>时间线</h2>
           <div id="photoGrid" class="photo-grid"></div>
           <div id="photoEmpty" class="empty hide">暂无照片，可先扫描或上传</div>
+          <!-- usability-audit PH2：筛选零结果与初始空两分（原复用初始空态=错误引导） -->
+          <div id="photoZero" class="empty hide">没有匹配该条件的照片，请调整日期或分类</div>
+          <div class="form-row" style="margin-top:10px; align-items:center">
+            <button class="btn ghost btn-sm" id="photoMore" onclick="photoPager.loadMore()">加载更多</button>
+            <span class="msg" id="photoPageInfo"></span>
+          </div>
         </div>
         <div class="card">
           <h2>相册</h2>
@@ -270,7 +277,8 @@
             <button class="btn ghost" onclick="createAlbum()">创建相册</button>
             <select id="albumSel" style="min-width:200px"><option value="">（选择相册后点「加相册」）</option></select>
           </div>
-          <div class="table-wrap" style="margin-top:10px"><table id="albumTable"><thead><tr><th>相册</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <!-- usability-audit PH3：删除「操作」列（原每行恒为 "-" —— 承诺了不存在的操作） -->
+          <div class="table-wrap" style="margin-top:10px"><table id="albumTable"><thead><tr><th>相册</th></tr></thead><tbody></tbody></table></div>
         </div>
       </section>
 
@@ -281,6 +289,9 @@
           <div class="desc">曲库浏览与在线播放</div>
           <div class="page-actions">
             <button class="btn ghost" onclick="scanMusic()">扫描音乐库</button>
+            <!-- usability-audit M2：补检索（NN/g 四任务之 Find 在音乐域原本完全缺失；契约 searchVisible 支持 q） -->
+            <input id="musicQuery" placeholder="检索曲目/艺术家" style="width:200px">
+            <button class="btn ghost" onclick="musicPager.reset(); musicPager.loadMore()">检索</button>
             <span class="msg" id="musicMsg"></span>
           </div>
         </div>
@@ -292,6 +303,12 @@
           <h2>曲目</h2>
           <div class="table-wrap"><table id="musicTable"><thead><tr><th>#</th><th>曲目</th><th>艺术家</th><th>专辑</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="musicEmpty" class="empty hide">曲库为空，请先扫描音乐库</div>
+          <div id="musicZero" class="empty hide">没有匹配的曲目，请调整检索词</div>
+          <!-- usability-audit M1：音乐接统一分页助手（原 limit=100 硬编码无翻页） -->
+          <div class="form-row" style="margin-top:10px; align-items:center">
+            <button class="btn ghost btn-sm" id="musicMore" onclick="musicPager.loadMore()">加载更多</button>
+            <span class="msg" id="musicPageInfo"></span>
+          </div>
         </div>
       </section>
 
@@ -333,7 +350,8 @@
           <div class="form-row" style="margin-bottom:10px">
             <select id="videoLibFilter" onchange="videoPage = 1; loadVideoItems()"><option value="">全部库</option></select>
           </div>
-          <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>标题</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <!-- usability-audit V1：补「所属库」列（NN/g 四任务之 Compare；选「全部库」时可判断归属） -->
+          <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>标题</th><th>所属库</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="videoItemEmpty" class="empty hide">无条目，请先创建库并扫描</div>
           <div id="videoItemZero" class="empty hide">没有匹配该库的条目，请调整筛选或先扫描</div>
           <div class="form-row" style="margin-top:10px; align-items:center">
@@ -379,7 +397,7 @@
       <section id="view-history" class="hide">
         <div class="page-head">
           <h1>播放历史</h1>
-          <div class="desc">多端续播记录（近 50 条）</div>
+          <div class="desc">多端续播记录（分页加载）</div>
           <div class="page-actions"><button class="btn ghost" onclick="loadPlaybackHistory()">刷新</button></div>
         </div>
         <div class="card">
@@ -387,6 +405,12 @@
           <div class="table-wrap"><table id="historyTable"><thead><tr><th>条目</th><th>已播位置</th><th>总时长</th><th>最后播放</th></tr></thead><tbody></tbody></table></div>
           <div id="historyEmpty" class="empty hide">暂无播放记录，去视频域播放一条即可续播</div>
           <span class="msg" id="historyMsg"></span>
+          <!-- usability-audit P2：播放历史接统一分页助手（limit 累加形态：mapper 仅 LIMIT，
+               每次请求 limit=已加载+每页大小、只渲染新增尾段；结果按 last_played_at 有序时稳定） -->
+          <div class="form-row" style="margin-top:10px; align-items:center">
+            <button class="btn ghost btn-sm" id="historyMore" onclick="historyPager.loadMore()">加载更多</button>
+            <span class="msg" id="historyPageInfo"></span>
+          </div>
         </div>
       </section>
 
@@ -415,6 +439,11 @@
           <div class="table-wrap"><table id="shelfTable"><thead><tr><th>书名</th><th>作者</th><th>格式</th><th>进度</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="shelfEmpty" class="empty hide">书架为空，请先上传书籍</div>
           <div id="shelfZero" class="empty hide">没有匹配的书籍，请调整检索词</div>
+          <!-- usability-audit BK2：书架接统一分页助手（原 limit=100 硬编码无翻页） -->
+          <div class="form-row" style="margin-top:10px; align-items:center">
+            <button class="btn ghost btn-sm" id="shelfMore" onclick="shelfPager.loadMore()">加载更多</button>
+            <span class="msg" id="shelfPageInfo"></span>
+          </div>
         </div>
       </section>
 
@@ -498,12 +527,17 @@
       <section id="view-audit" class="hide">
         <div class="page-head">
           <h1>审计</h1>
-          <div class="desc">平台审计事件查询（近 20 条）</div>
+          <div class="desc">平台审计事件查询（分页加载）</div>
           <div class="page-actions"><button class="btn ghost" onclick="loadAudit()">刷新</button><span class="msg" id="auditMsg"></span></div>
         </div>
         <div class="card">
           <div class="table-wrap"><table id="auditTable"><thead><tr><th>时间</th><th>类型</th><th>用户</th><th>详情</th></tr></thead><tbody></tbody></table></div>
           <details class="raw"><summary>原始响应</summary><pre id="auditRaw" class="code hide"></pre></details>
+          <!-- usability-audit A4：审计接统一分页助手（原 page=1&size=20 硬编码，老事件看不到） -->
+          <div class="form-row" style="margin-top:10px; align-items:center">
+            <button class="btn ghost btn-sm" id="auditMore" onclick="auditPager.loadMore()">加载更多</button>
+            <span class="msg" id="auditPageInfo"></span>
+          </div>
         </div>
       </section>
     </div>
@@ -545,7 +579,7 @@ function route() {
   else if (h === "#transcode") { show("transcode"); loadTranscode(); }
   else if (h === "#history") { show("history"); loadPlaybackHistory(); }
   else if (h === "#music") { show("music"); loadMusic(); }
-  else if (h === "#photos") { show("photos"); loadDates(); }
+  else if (h === "#photos") { show("photos"); loadPhotos(); loadAlbums(); }
   else if (h === "#books") { show("books"); loadShelf(); }
   else if (h === "#learn") { show("learn"); loadLearn(); }
   else if (h === "#docs") { show("docs"); loadDocs(); }
@@ -631,6 +665,58 @@ function toast(msg, ok = true) {
   setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 3200);
 }
 function openModal() { $("modal").classList.remove("hide"); }
+/* ===== 通用「加载更多」分页助手（usability-audit 分页族：PH1/M1/BK2/P2/A4）=====
+ * 研究库反面模式 1：硬编码 limit 无翻页 = 静默丢条目。三种服务端形态一个助手适配：
+ *  - offset 形态（vision/music/books）：offset=已加载数，limit=每页大小；
+ *  - page   形态（audit）：page 递增，size=每页大小；
+ *  - limit  形态（playback history，mapper 仅 LIMIT）：limit=已加载数+每页大小，取尾段（结果有序时稳定）。
+ * 每视图只配 { url, size, mode, button, info, empty, render }，禁复制分页逻辑。 */
+function makePager(cfg) {
+  const st = { loaded: 0, page: 1, busy: false, done: false };
+  const btn = $(cfg.button), info = $(cfg.info);
+  // url 可为字符串或函数（筛选条件变化时由调用方重建，如照片的日期/分类）。
+  function url() {
+    const base = typeof cfg.url === "function" ? cfg.url() : cfg.url;
+    const sep = base.indexOf("?") >= 0 ? "&" : "?";
+    if (cfg.mode === "offset") return base + sep + "limit=" + cfg.size + "&offset=" + st.loaded;
+    if (cfg.mode === "page") return base + sep + "size=" + cfg.size + "&page=" + st.page;
+    return base + sep + "limit=" + (st.loaded + cfg.size);
+  }
+  function paint(total) {
+    if (info) info.textContent = "已加载 " + st.loaded + (total != null ? " / 共 " + total : "") + " 条";
+    if (btn) {
+      btn.disabled = st.done || st.busy;
+      btn.textContent = st.done ? "已全部加载" : "加载更多";
+    }
+  }
+  async function loadMore() {
+    if (st.busy || st.done) return;
+    st.busy = true; if (btn) btn.textContent = "加载中…";
+    const { resp, body } = await api(url());
+    st.busy = false;
+    if (!resp.ok) {
+      paint(); if (btn) btn.textContent = "加载更多";
+      if (cfg.onError) cfg.onError(resp, body);
+      return;
+    }
+    let items, total = null;
+    if (cfg.mode === "page") { total = body.total; items = body.events || []; }
+    else if (cfg.mode === "offset") { items = body.data && body.data.items || []; }
+    else { items = Array.isArray(body) ? body : body.data || []; }
+    if (cfg.mode === "limit" && st.loaded > 0) items = items.slice(st.loaded); // 累加形态只渲染新增尾段
+    const rendered = cfg.render(items, st.loaded === 0);
+    st.loaded += items.length;
+    if (cfg.mode === "page") st.page += 1;
+    st.done = items.length < cfg.size || (total != null && st.loaded >= total);
+    paint(total);
+  }
+  function reset() {
+    st.loaded = 0; st.page = 1; st.done = false; st.busy = false;
+    cfg.render([], true);
+    paint();
+  }
+  return { loadMore, reset, st };
+}
 // usability-audit L1：全站 Enter 提交（单点监听，禁逐视图复制）。Enter 在输入框/下拉内触发对应主操作。
 document.addEventListener("keydown", e => {
   if (e.key !== "Enter") return;
@@ -766,65 +852,76 @@ async function refresh() {
 }
 
 /* ===== 审计 ===== */
-async function loadAudit() {
-  const { resp, body } = await api("/api/audit/events?page=1&size=20");
-  const tbody = $("auditTable").querySelector("tbody");
-  tbody.innerHTML = "";
-  if (resp.status === 403) {
-    // ㊿+33轮：审计是管理端能力（audit:read）——非管理员给友好提示，不甩裸 JSON。
-    tbody.innerHTML = '<tr><td colspan="4" class="empty">审计查询需要管理员权限（当前账号无 audit:read）</td></tr>';
-    return;
-  }
-  if (!resp.ok) {
-    // usability-audit A1/A2：非 403 失败禁裸 JSON 直出（原 JSON.stringify(body) 甩用户脸）——
-    // 只显示 body.message，原始响应继续收在折叠 details 里供排查。
+/* usability-audit A4：审计接统一分页助手（page 形态；服务端给 total，直接显示「已加载 X / 共 N」）。
+   403 友好提示经 onError 钩子保留（管理端能力提示不随分页丢失）；A1 的「禁裸 JSON」同样在钩子里。 */
+const auditPager = makePager({
+  url: "/api/audit/events", size: 20, mode: "page", button: "auditMore", info: "auditPageInfo",
+  onError: (resp, body) => {
+    if (resp.status === 403) {
+      $("auditTable").querySelector("tbody").innerHTML =
+        '<tr><td colspan="4" class="empty">审计查询需要管理员权限（当前账号无 audit:read）</td></tr>';
+      return;
+    }
     $("auditRaw").classList.remove("hide");
     $("auditRaw").textContent = JSON.stringify(body);
     failMsg($("auditMsg"), "加载失败 (HTTP " + resp.status + ")" + (body.message ? "：" + body.message : ""), loadAudit);
-    return;
+  },
+  render: (events, reset) => {
+    const tbody = $("auditTable").querySelector("tbody");
+    if (reset) tbody.innerHTML = "";
+    events.forEach(ev => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td>" + esc(ev.occurredAt) + "</td><td>" + esc(ev.eventType) + "</td><td>" +
+        esc(ev.actorUserId || "-") + "</td><td><pre class='pre-in'>" + esc(ev.detailJson || "{}") + "</pre></td>";
+      tbody.appendChild(tr);
+    });
+    if (auditPager.st.loaded === 0) tbody.innerHTML = "<tr><td colspan='4' class='empty'>暂无审计事件</td></tr>";
   }
-  // 响应形状以真实 HTTP 实测为准：/api/audit/events 是 {code:"ok",data:{page,size,total,events}}
-  // （response().json(200,out) 自动包 envelope；media 的 MediaReply.json 才是裸直出——两种 helper 行为不同）。
-  const events = body.data && body.data.events || [];
-  events.forEach(ev => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + esc(ev.occurredAt) + "</td><td>" + esc(ev.eventType) + "</td><td>" +
-      esc(ev.actorUserId || "-") + "</td><td><pre class='pre-in'>" + esc(ev.detailJson || "{}") + "</pre></td>";
-    tbody.appendChild(tr);
-  });
-  if (!events.length) tbody.innerHTML = "<tr><td colspan='4' class='empty'>暂无审计事件</td></tr>";
+});
+async function loadAudit() {
+  auditPager.reset();
+  auditPager.loadMore();
 }
 
 /* ===== 音乐（MU-5）===== */
-async function loadMusic() {
-  const { resp, body } = await api("/api/music/tracks?limit=100");
-  const tbody = $("musicTable").querySelector("tbody");
-  tbody.innerHTML = "";
-  if (!resp.ok) {
-    failMsg($("musicMsg"), "加载失败 (HTTP " + resp.status + ")", loadMusic);
-    return;
+/* usability-audit M1+M2：音乐接统一分页助手（offset 形态）+ 检索（契约 searchVisible 支持 q）。 */
+const musicPager = makePager({
+  url: () => {
+    const q = $("musicQuery").value.trim();
+    return "/api/music/tracks" + (q ? "?q=" + encodeURIComponent(q) : "");
+  },
+  size: 50, mode: "offset", button: "musicMore", info: "musicPageInfo",
+  render: (items, reset) => {
+    const tbody = $("musicTable").querySelector("tbody");
+    if (reset) tbody.innerHTML = "";
+    items.forEach(t => {
+      const tr = document.createElement("tr");
+      const cells = [t.trackNo || "-", "", t.artistName || "-", t.albumName || "-"];
+      for (let i = 0; i < 4; i++) {
+        const td = document.createElement("td");
+        if (i === 1) td.textContent = t.title || "(untitled)";
+        else td.textContent = cells[i];
+        tr.appendChild(td);
+      }
+      const tdOp = document.createElement("td");
+      const btn = document.createElement("button");
+      btn.className = "btn btn-sm";
+      btn.textContent = "播放";
+      // 契约核准：GET /api/music/track/{id}/stream（单数 track；曾在分页化时误写 tracks/id/play —— 禁猜路由）。
+      btn.onclick = () => playTrack(t.id);
+      tdOp.appendChild(btn);
+      tr.appendChild(tdOp);
+      tbody.appendChild(tr);
+    });
+    const q = $("musicQuery").value.trim();
+    const empty = musicPager.st.loaded === 0;
+    $("musicEmpty").classList.toggle("hide", !empty || !!q);
+    $("musicZero").classList.toggle("hide", !empty || !q);
   }
-  $("musicMsg").textContent = "";
-  const items = body.data && body.data.items || [];
-  items.forEach(t => {
-    const tr = document.createElement("tr");
-    const cells = [t.trackNo || "-", "", t.artistName || "-", t.albumName || "-"];
-    for (let i = 0; i < 4; i++) {
-      const td = document.createElement("td");
-      if (i === 1) td.textContent = t.title || "(untitled)";
-      else td.textContent = cells[i];
-      tr.appendChild(td);
-    }
-    const tdOp = document.createElement("td");
-    const btn = document.createElement("button");
-    btn.className = "btn btn-sm";
-    btn.textContent = "播放";
-    btn.onclick = () => playTrack(t.id);
-    tdOp.appendChild(btn);
-    tr.appendChild(tdOp);
-    tbody.appendChild(tr);
-  });
-  $("musicEmpty").classList.toggle("hide", items.length > 0);
+});
+async function loadMusic() {
+  musicPager.reset();
+  musicPager.loadMore();
 }
 async function playTrack(id) {
   const { resp, body } = await api("/api/music/track/" + id + "/stream");
@@ -895,6 +992,9 @@ function loadVideoItems() {
     items.forEach(m => {
       const tr = document.createElement("tr");
       const tdTitle = document.createElement("td"); tdTitle.textContent = m.titleRaw || m.objectKey || m.id;
+      const libName = (videoLibCache || []).find(l => l.id === m.libraryId);
+      const tdLib = document.createElement("td");
+      tdLib.textContent = m.libraryId ? (libName ? (libName.name || libName.id) : "（库已删除）") : "未分配";
       const ext = (m.objectKey || "").split(".").pop().toUpperCase();
       const tdType = document.createElement("td"); tdType.textContent = ext && ext !== (m.objectKey || "") ? ext : "-";
       const tdSize = document.createElement("td"); tdSize.textContent = m.fileSize ? (Math.round(m.fileSize / 1048576 * 10) / 10 + " MB") : "-";
@@ -913,7 +1013,7 @@ function loadVideoItems() {
       });
       sel.onchange = () => { if (sel.value) assignMediaItem(m.id, sel.value); };
       tdOp.appendChild(a); tdOp.appendChild(sel);
-      tr.appendChild(tdTitle); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
+      tr.appendChild(tdTitle); tr.appendChild(tdLib); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
     });
     const zero = items.length === 0 && !!libId;
@@ -1094,82 +1194,103 @@ async function cancelTranscodeTask() {
   if (resp.ok) { toast("已请求取消任务"); queryTranscode(); }
   else { $("tcMsg").textContent = "取消失败 (HTTP " + resp.status + ")"; }
 }
+/* usability-audit P2：播放历史接统一分页助手（limit 累加形态）。 */
+const historyPager = makePager({
+  url: "/api/playback/history", size: 50, mode: "limit", button: "historyMore", info: "historyPageInfo",
+  render: (rows, reset) => {
+    const t = $("historyTable");
+    if (reset) t.querySelector("tbody").innerHTML = "";
+    rows.forEach(r => {
+      const tr = document.createElement("tr");
+      const td1 = document.createElement("td"); td1.textContent = r.itemId || "-";
+      const pos = r.positionSeconds != null ? Math.floor(r.positionSeconds / 60) + " 分 " + (r.positionSeconds % 60) + " 秒" : "-";
+      const dur = r.durationSeconds != null ? Math.floor(r.durationSeconds / 60) + " 分" : "-";
+      const td2 = document.createElement("td"); td2.textContent = pos;
+      const td3 = document.createElement("td"); td3.textContent = dur;
+      const td4 = document.createElement("td"); td4.textContent = (r.lastPlayedAt || "").replace("T", " ").slice(0, 16);
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
+      t.querySelector("tbody").appendChild(tr);
+    });
+    $("historyEmpty").classList.toggle("hide", historyPager.st.loaded > 0);
+  }
+});
 async function loadPlaybackHistory() {
-  const { resp, body } = await api("/api/playback/history?limit=50");
-  const t = $("historyTable"); t.querySelector("tbody").innerHTML = "";
-  if (!resp.ok) { failMsg($("historyMsg"), "加载失败 (HTTP " + resp.status + ")", loadPlaybackHistory); return; }
-  $("historyMsg").textContent = "";
-  const rows = Array.isArray(body) ? body : body.data || [];
-  rows.forEach(r => {
-    const tr = document.createElement("tr");
-    const td1 = document.createElement("td"); td1.textContent = r.itemId || "-";
-    const pos = r.positionSeconds != null ? Math.floor(r.positionSeconds / 60) + " 分 " + (r.positionSeconds % 60) + " 秒" : "-";
-    const dur = r.durationSeconds != null ? Math.floor(r.durationSeconds / 60) + " 分" : "-";
-    const td2 = document.createElement("td"); td2.textContent = pos;
-    const td3 = document.createElement("td"); td3.textContent = dur;
-    const td4 = document.createElement("td"); td4.textContent = (r.lastPlayedAt || "").replace("T", " ").slice(0, 16);
-    tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3); tr.appendChild(td4);
-    t.querySelector("tbody").appendChild(tr);
-  });
-  $("historyEmpty").classList.toggle("hide", rows.length > 0);
+  historyPager.reset();
+  historyPager.loadMore();
 }
 
 /* ===== 图片（VI）===== */
-async function loadDates() {
-  const { resp, body } = await api("/api/vision/dates");
-  const sel = $("dateSel");
-  const keep = sel.value;
-  sel.innerHTML = '<option value="">全部日期</option>';
-  if (resp.ok) (body.data || []).forEach(d => {
-    const o = document.createElement("option"); o.value = d; o.textContent = d; sel.appendChild(o);
-  });
-  if (keep) sel.value = keep;
-  loadCategories();
-  loadPhotos();
-  loadAlbums();
-}
-async function loadCategories() {
-  const { resp, body } = await api("/api/vision/categories");
-  const sel = $("catSel");
-  const keep = sel.value;
-  sel.innerHTML = '<option value="">全部分类</option>';
-  if (resp.ok) (body.data || []).forEach(c => {
-    const o = document.createElement("option"); o.value = c.id; o.textContent = c.name + " (" + c.photoCount + ")"; sel.appendChild(o);
-  });
-  if (keep) sel.value = keep;
-}
-async function loadPhotos() {
-  const d = $("dateSel").value;
-  const c = $("catSel").value;
-  const { resp, body } = await api("/api/vision/photos?limit=24" + (d ? "&date=" + d : "") + (c ? "&categoryId=" + c : ""));
-  const grid = $("photoGrid");
-  grid.innerHTML = "";
-  if (!resp.ok) { failMsg($("photoMsg"), "加载失败 (HTTP " + resp.status + ")", loadPhotos); return; }
-  $("photoMsg").textContent = "";
-  const items = body.data && body.data.items || [];
-  items.forEach(p => {
-    const cell = document.createElement("div");
-    cell.className = "photo-cell";
-    const img = document.createElement("img");
-    img.alt = p.objectKey;
-    img.onclick = () => showDetail(p.id);
-    api("/api/vision/photo/" + p.id + "/thumb").then(({ resp: r2, body: b2 }) => {
-      if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
+/* 旧 loadDates/loadCategories 已由 refreshPhotoFilters 取代（PH1 分页化时去重，禁两份筛选逻辑） */
+/* usability-audit PH1：照片视图接统一分页助手（原 limit=24 硬编码无翻页 = 静默丢条目）。
+   url 为函数：日期/分类筛选变化时由分页助手重建请求（reset 由筛选 onchange 触发）。 */
+const photoPager = makePager({
+  url: () => {
+    const d = $("dateSel").value, c = $("catSel").value;
+    const ps = [];
+    if (d) ps.push("date=" + encodeURIComponent(d));
+    if (c) ps.push("categoryId=" + encodeURIComponent(c));
+    return "/api/vision/photos" + (ps.length ? "?" + ps.join("&") : "");
+  },
+  size: 24, mode: "offset", button: "photoMore", info: "photoPageInfo",
+  render: (items, reset) => {
+    const grid = $("photoGrid");
+    if (reset) grid.innerHTML = "";
+    items.forEach(p => {
+      const cell = document.createElement("div");
+      cell.className = "photo-cell";
+      const img = document.createElement("img");
+      img.alt = p.objectKey;
+      img.onclick = () => showDetail(p.id);
+      api("/api/vision/photo/" + p.id + "/thumb").then(({ resp: r2, body: b2 }) => {
+        if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
+      });
+      const cap = document.createElement("div");
+      cap.className = "cap";
+      cap.textContent = (p.takenAt || "").replace("T", " ").slice(0, 16);
+      const ops = document.createElement("div");
+      ops.className = "ops";
+      const add = document.createElement("button");
+      add.className = "btn ghost btn-sm";
+      add.textContent = "加相册";
+      add.onclick = () => addToAlbum(p.id);
+      ops.appendChild(add);
+      cell.appendChild(img); cell.appendChild(cap); cell.appendChild(ops);
+      grid.appendChild(cell);
     });
-    const cap = document.createElement("div");
-    cap.className = "cap";
-    cap.textContent = (p.takenAt || "").replace("T", " ").slice(0, 16);
-    const ops = document.createElement("div");
-    ops.className = "ops";
-    const add = document.createElement("button");
-    add.className = "btn ghost btn-sm";
-    add.textContent = "加相册";
-    add.onclick = () => addToAlbum(p.id);
-    ops.appendChild(add);
-    cell.appendChild(img); cell.appendChild(cap); cell.appendChild(ops);
-    grid.appendChild(cell);
+    // PH2：有筛选条件且零条 = 零结果态；无筛选且零条 = 初始空态（两分文案）。
+    const filtered = !!($("dateSel").value || $("catSel").value);
+    const empty = photoPager.st.loaded === 0;
+    $("photoEmpty").classList.toggle("hide", !empty || filtered);
+    $("photoZero").classList.toggle("hide", !empty || !filtered);
+  }
+});
+async function loadPhotos() {
+  if (!(await refreshPhotoFilters())) return;
+  photoPager.reset();
+  photoPager.loadMore();
+}
+// 筛选下拉数据刷新（日期/分类）；失败时给出可见错误而非空下拉。
+async function refreshPhotoFilters() {
+  const d = $("dateSel"), c = $("catSel");
+  const keepD = d.value, keepC = c.value;
+  const rd = await api("/api/vision/dates");
+  d.innerHTML = '<option value="">全部日期</option>';
+  if (rd.resp.ok) (rd.body.data || []).forEach(x => {
+    const o = document.createElement("option"); o.value = x; o.textContent = x; d.appendChild(o);
   });
-  $("photoEmpty").classList.toggle("hide", items.length > 0);
+  d.value = keepD;
+  const rc = await api("/api/vision/categories");
+  c.innerHTML = '<option value="">全部分类</option>';
+  if (rc.resp.ok) (rc.body.data || []).forEach(x => {
+    const o = document.createElement("option"); o.value = x.id; o.textContent = x.name + " (" + x.photoCount + ")"; c.appendChild(o);
+  });
+  c.value = keepC;
+  if (!rd.resp.ok || !rc.resp.ok) {
+    failMsg($("photoMsg"), "筛选条件加载失败，请重试", refreshPhotoFilters);
+    return false;
+  }
+  $("photoMsg").textContent = "";
+  return true;
 }
 async function showDetail(id) {
   const { resp, body } = await api("/api/vision/photo/" + id);
@@ -1225,7 +1346,7 @@ async function uploadPhotos(input) {
   $("uploadMsg").textContent = "上传完成：成功 " + ok + " 失败 " + fail;
   toast("图片上传完成：成功 " + ok + " 失败 " + fail, fail === 0);
   input.value = "";
-  loadDates();
+  loadPhotos();
 }
 async function scanPhotos() {
   $("photoMsg").textContent = "扫描中…";
@@ -1234,7 +1355,7 @@ async function scanPhotos() {
     const added = body.data && body.data.added || 0, refreshed = body.data && body.data.refreshed || 0;
     $("photoMsg").textContent = "扫描完成：新增 " + added + " / 刷新 " + refreshed;
     toast("照片库扫描完成：新增 " + added);
-    loadDates();
+    loadPhotos();
   } else {
     $("photoMsg").textContent = "扫描失败 (HTTP " + resp.status + ")";
     toast("照片库扫描失败", false);
@@ -1251,10 +1372,10 @@ async function loadAlbums() {
   albums.forEach(a => {
     const o = document.createElement("option"); o.value = a.id; o.textContent = a.name; sel.appendChild(o);
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + esc(a.name) + "</td><td>-</td>";
+    tr.innerHTML = "<td>" + esc(a.name) + "</td>";
     tbody.appendChild(tr);
   });
-  if (!albums.length) tbody.innerHTML = "<tr><td colspan='2' class='empty'>暂无相册</td></tr>";
+  if (!albums.length) tbody.innerHTML = "<tr><td colspan='1' class='empty'>暂无相册</td></tr>";
 }
 async function createAlbum() {
   const name = $("albumName").value;
@@ -1273,15 +1394,17 @@ async function addToAlbum(photoId) {
 
 /* ===== 书籍（BK）===== */
 let currentBook = null;
-async function loadShelf() {
-  const q = $("bookQuery") ? $("bookQuery").value : "";
-  const { resp, body } = await api("/api/books?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
-  const tbody = $("shelfTable").querySelector("tbody");
-  tbody.innerHTML = "";
-  // ㊿+43轮：usability-audit BK1（高）——书架加载失败必须可见可重试，禁静默空表。
-  if (!resp.ok) { failMsg($("bookMsg"), "书架加载失败 (HTTP " + resp.status + ")", loadShelf); return; }
-  const items = body.data && body.data.items || [];
-  items.forEach(b => {
+/* usability-audit BK2：书架接统一分页助手（offset 形态 + 检索词进 url）。 */
+const shelfPager = makePager({
+  url: () => {
+    const q = $("bookQuery") ? $("bookQuery").value.trim() : "";
+    return "/api/books" + (q ? "?q=" + encodeURIComponent(q) : "");
+  },
+  size: 50, mode: "offset", button: "shelfMore", info: "shelfPageInfo",
+  render: (items, reset) => {
+    const tbody = $("shelfTable").querySelector("tbody");
+    if (reset) tbody.innerHTML = "";
+    items.forEach(b => {
     const tr = document.createElement("tr");
     // ㊿+36轮：books 与 docs 同标准防崩（title/format 均可为 null——models 不保证非空）。
     tr.innerHTML = "<td>" + esc(b.title || b.id || "-") + "</td><td>" + esc(b.author || "-") + "</td><td>" + esc((b.format || "-").toUpperCase()) + "</td><td class='prog' data-id='" + esc(b.id || "") + "'>…</td>";
@@ -1299,10 +1422,16 @@ async function loadShelf() {
       cell.textContent = pc > 0 ? pc + "%" : "未读";
     });
   });
-  // ㊿+37轮：Carbon 空态两分（初始空 vs 过滤零结果；有检索词时给调整提示）。
-  const zero = items.length === 0 && !!q;
-  $("shelfEmpty").classList.toggle("hide", items.length > 0 || zero);
-  $("shelfZero").classList.toggle("hide", !zero);
+    // ㊿+37轮：Carbon 空态两分（初始空 vs 过滤零结果；有检索词时给调整提示）。
+    const q = $("bookQuery") ? $("bookQuery").value.trim() : "";
+    const zero = shelfPager.st.loaded === 0 && !!q;
+    $("shelfEmpty").classList.toggle("hide", shelfPager.st.loaded > 0 || zero);
+    $("shelfZero").classList.toggle("hide", !zero);
+  }
+});
+async function loadShelf() {
+  shelfPager.reset();
+  shelfPager.loadMore();
 }
 async function uploadBook() {
   const fileInput = $("bookFile");

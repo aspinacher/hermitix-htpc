@@ -23,7 +23,10 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("api/transcode"), "转码管理存在（网页版方向）");
         assertTrue(s.contains("loadMyTranscodeTasks"), "转码任务列表存在（不再只按 ID 手动查）");
         assertTrue(s.contains("m.titleRaw"), "条目标题须用模型字段 titleRaw（MediaItem 无 title，禁猜字段名）");
-        assertTrue(s.contains("body.data && body.data.events"), "审计列表按实测形状 {code,data:{events}} 解析");
+        assertTrue(s.contains("makePager("), "统一分页助手存在（usability-audit 分页族五视图同款修复）");
+        assertTrue(s.contains("auditPager") && s.contains("photoPager") && s.contains("musicPager")
+            && s.contains("shelfPager") && s.contains("historyPager"),
+            "五分页器实例齐备（审计/照片/音乐/书架/播放历史——原五视图硬编码 limit 无翻页）");
         assertTrue(s.contains("body.data && body.data.items"), "docs 列表按实测形状 {code,data:{items}} 解析");
         assertTrue(s.contains("(b.format || \"-\").toUpperCase()"), "books format 同标准防崩（models 不保证非空）");
         assertTrue(s.contains("shelfZero"), "Carbon 空态两分：书籍有「过滤零结果」态（区分初始空）");
@@ -82,7 +85,10 @@ class ConsoleResourcesTest {
     @Test
     void indexReferencesAssetsByAbsoluteConsolePath() {
         String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
-        assertTrue(s.contains("/console/marked.min.js"), "marked 资产引用为绝对 console 路径");
+        // DC3：marked 死依赖已移除（预览降级 textContent）→ 断言「不再引用」而非引用。
+        assertFalse(s.contains("/console/marked.min.js"), "marked 死依赖应已移除（预览降级）");
         assertTrue(s.contains("/console/epub.min.js"), "epub 资产引用为绝对 console 路径");
+        // V1：视频条目「所属库」列（usability-audit Compare 任务）。
+        assertTrue(s.contains("<th>所属库</th>"), "视频条目应有所属库列（usability-audit V1）");
     }
 }
