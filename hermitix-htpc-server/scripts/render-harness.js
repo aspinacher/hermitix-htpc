@@ -118,10 +118,34 @@ const CANNED = [
   ["/api/auth/pair", { code: "ok", data: { pairId: "p1", pin: "1234" } }],
   ["/api/auth/pair/p1", { code: "ok", data: { pairId: "p1", status: "PENDING" } }],
 ];
+/* Hostile variants (null/missing fields, empty arrays) - the exact class that produced
+ * the P1/books-format crashes. Phase 2 re-runs every entry point against these. */
+const HOSTILE = {
+  "/api/media": { code: "ok", data: { items: [{ id: "h1", titleRaw: null, objectKey: null, libraryId: null, fileSize: null }], total: 1 } },
+  "/api/music/tracks": { code: "ok", data: { items: [{ id: "h2", title: null, artistName: null, albumName: null, trackNo: null }] } },
+  "/api/books": { code: "ok", data: { items: [{ id: "h3", title: null, author: null, format: null }] } },
+  "/api/books/h3/progress": { code: "ok", data: null },
+  "/api/vision/photos": { code: "ok", data: { items: [{ id: "h4", objectKey: null, takenAt: null }] } },
+  "/api/docs": { code: "ok", data: { items: [{ id: "h5", title: null, format: null, tags: null }] } },
+  "/api/learn/decks": { code: "ok", data: [{ id: "h6", name: null }] },
+  "/api/learn/decks/h6/cards": { code: "ok", data: [] },
+  "/api/learn/review": { code: "ok", data: { items: [], count: 0 } },
+  "/api/learn/stats": { code: "ok", data: { items: [] } },
+  "/api/audit/events": { code: "ok", data: { events: [{ occurredAt: null, eventType: null, actorUserId: null, detailJson: null }], total: 1 } },
+  "/api/transcode?limit=20": [{ id: null, profile: null, status: null, progress: null }],
+  "/api/transcode/null": { id: null, profile: null, status: null, progress: null },
+  "/api/playback/history": [{ itemId: null, positionSeconds: null, durationSeconds: null, lastPlayedAt: null }],
+  "/api/vision/albums": { code: "ok", data: [{ id: "h7", name: null }] },
+  "/api/categories": { code: "ok", data: [{ id: null, name: null, parent: null }] },
+};
+let HOSTILE_MODE = false;
 function cannedFor(url) {
   const u = String(url);
   const withQuery = u.indexOf("?") >= 0;
   const head = withQuery ? u.slice(0, u.indexOf("?")) : u;
+  if (HOSTILE_MODE) {
+    for (const k of Object.keys(HOSTILE)) { if (u === k || u.startsWith(k) || head === k) return HOSTILE[k]; }
+  }
   for (const [k, v] of CANNED) { if (u === k || u.startsWith(k)) return v; }
   for (const [k, v] of CANNED) { if (head === k.split("?")[0]) return v; }
   return { code: "ok", data: {} };
@@ -193,6 +217,24 @@ const PROBES = PAGE.probes;
     errs.forEach(x => console.log("  " + x));
     process.exit(1);
   }
-  console.log("RENDER_ALL_OK (" + FNS.length + " fns + " + PROBES.length + " arg-probes, page=" + (process.argv[2] || "console") + ")");
+  /* Phase 2: hostile data (nulls / missing fields / empty arrays) - the P1/books-format
+   * crash class. Every entry point must survive degraded payloads. */
+  HOSTILE_MODE = true;
+  const hostileErrs = [];
+  for (const f of FNS) {
+    try {
+      const fn = vm.runInContext("(" + f + ")", ctx);
+      if (typeof fn !== "function") continue;
+      await fn();
+    } catch (err) {
+      hostileErrs.push(f + "[hostile]: " + err.constructor.name + " " + err.message);
+    }
+  }
+  if (hostileErrs.length) {
+    console.log("HOSTILE_RENDER_ERRORS=" + hostileErrs.length);
+    hostileErrs.forEach(x => console.log("  " + x));
+    process.exit(1);
+  }
+  console.log("RENDER_ALL_OK (" + FNS.length + " fns + " + PROBES.length + " arg-probes, happy + hostile, page=" + (process.argv[2] || "console") + ")");
   process.exit(0);
 })();
