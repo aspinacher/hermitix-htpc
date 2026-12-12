@@ -85,6 +85,63 @@ class ConsoleResourcesTest {
         assertNull(ConsoleResources.asset("evil.js"), "白名单外一律回退 SPA");
     }
 
+    /** 第 134 轮：第 95~129 轮可用性/缺陷族修复的 repo 原生回归断言（构建门禁与 live 冒烟同代）。 */
+    @Test
+    void indexKeepsUsabilityAndFamilyFixRegressions() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        // L2: token 过期重登引导（第 95 轮高危）
+        assertTrue(s.contains("expireSession"), "refresh 失败须清会话并回登录页（L2）");
+        assertTrue(s.contains("登录已过期，请重新登录"), "过期提示文案须明确（L2）");
+        // L1: 全站 Enter 提交（第 95 轮高危）
+        assertTrue(s.contains("e.key !== \"Enter\""), "Enter 键提交映射表存在（L1）");
+        // P1 族: historyMsg 元素与 failMsg null 护栏（第 95 轮高危 + 漏网防护）
+        assertTrue(s.contains("id=\"historyMsg\""), "P1: historyMsg 元素必须在（整视图 TypeError 根因）");
+        assertTrue(s.contains("if (!el) return;"), "failMsg 空值护栏存在（P1 同款族防崩）");
+        // LE1: 删除成功反馈须校验 resp.ok（第 95 轮高危）
+        assertTrue(s.contains("if (resp.ok) { toast(\"卡组已删除：\""), "删除卡组禁假成功（LE1）");
+        // BK1/DC1/loadAlbums: 加载失败禁静默（第 95 + 129 轮，129 轮抓出漏网）
+        assertTrue(s.contains("书架加载失败"), "书架加载失败可见可重试（BK1）");
+        assertTrue(s.contains("文档库加载失败"), "文档库加载失败可见可重试（DC1）");
+        assertTrue(s.contains("相册加载失败，请重试"), "相册加载失败禁伪装空态（129 轮漏网修复）");
+        // LE6: 卡组统计列（第 122 轮，推翻契约限制误判）
+        assertTrue(s.contains("<th>卡片数</th>") && s.contains("class='c-count'"), "卡组统计列存在（LE6）");
+        assertTrue(s.contains("dueByDeck"), "待复习按 deckId 分组计算（LE6）");
+        // BK3: PDF 禁猜页 + 明示（第 122 轮）
+        assertTrue(s.contains("PDF 页码跟踪待支持"), "PDF 拿不到真实页码须明示（BK3）");
+        assertTrue(s.contains("reportProgress(String(pct), pct)"), "修复 percent 参数错位（BK3 旁支 bug）");
+        // P5: 相对时间助手（第 119 轮）
+        assertTrue(s.contains("function relTime"), "相对时间助手存在（P5）");
+        // G5: 模态焦点管理（第 119 轮）
+        assertTrue(s.contains("modalLastFocus") && s.contains("modalFocusables"), "模态焦点三件套存在（G5）");
+        // G3: toast 读屏播报（第 113 轮）
+        assertTrue(s.contains("aria-live=\"polite\""), "toast aria-live 播报（G3）");
+        // LE3: 评分双态提示（第 114 轮）
+        assertTrue(s.contains("答案已显示，再点一级评提交"), "评分按钮双态提示（LE3）");
+        // T5: 转码进度条（第 114 轮）
+        assertTrue(s.contains("overflow:hidden"), "转码进度条容器存在（T5）");
+        // V2: 上传进度 XHR（第 114 轮）
+        assertTrue(s.contains("new XMLHttpRequest"), "上传进度走 XHR（V2）");
+        assertTrue(s.contains("upload.onprogress"), "单文件上传百分比（V2）");
+        // PH4: 相册选择器在时间线卡工具栏（第 120 轮）
+        int albumSel = s.indexOf("id=\"albumSel\"");
+        int photoGrid = s.indexOf("id=\"photoGrid\"");
+        assertTrue(albumSel > 0 && photoGrid > 0 && albumSel < photoGrid, "相册选择器须在照片网格之前（PH4 同卡工具栏）");
+        // T4b: 轮询可见指示（第 118 轮）
+        assertTrue(s.contains("tcPollIndicator"), "转码轮询可见指示（T4b）");
+        // H5: 指标 chip 口径（第 116 轮）
+        assertTrue(s.contains("health 探针 metrics"), "指标 chip 统计口径 title（H5）");
+        // M3: 播放行高亮（第 118 轮）
+        assertTrue(s.contains("tr.playing"), "音乐播放行高亮（M3）");
+        // 空态两分五视图（第 111/118 轮 T4 关闭）
+        for (String zero : new String[]{"photoZero", "musicZero", "shelfZero", "docsZero", "videoItemZero"}) {
+            assertTrue(s.contains("id=\"" + zero + "\""), "零结果态必须在: " + zero);
+        }
+        // 分页族五视图接线（第 114 轮）
+        for (String pager : new String[]{"photoPager", "musicPager", "shelfPager", "historyPager", "auditPager"}) {
+            assertTrue(s.contains(pager + " = makePager"), "分页器实例必须在: " + pager);
+        }
+    }
+
     @Test
     void indexReferencesAssetsByAbsoluteConsolePath() {
         String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);

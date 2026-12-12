@@ -747,7 +747,10 @@ function makePager(cfg) {
     st.busy = false;
     if (!resp.ok) {
       paint(); if (btn) btn.textContent = "加载更多";
-      if (cfg.onError) cfg.onError(resp, body);
+      if (cfg.onError) { cfg.onError(resp, body); }
+      // ㊿+45轮：兜底——未配 onError 的 pager 也禁静默（第 114 轮 pager 化把 BK1 族修复打回：
+      // 加载失败经助手集中处理后无任何可见反馈，视图显示空态文案伪装「没数据」）。
+      else if (info) { info.textContent = "加载失败 (HTTP " + resp.status + ")，请重试"; }
       return;
     }
     let items, total = null;
@@ -985,6 +988,8 @@ const musicPager = makePager({
     return "/api/music/tracks" + (q ? "?q=" + encodeURIComponent(q) : "");
   },
   size: 50, mode: "offset", button: "musicMore", info: "musicPageInfo",
+  // usability-audit BK1 族（第 134 轮补）：pager 化曾把失败处理集中进助手且未配 onError → 静默吞掉。
+  onError: (resp, body) => { failMsg($("musicMsg"), "曲目加载失败 (HTTP " + resp.status + ")", loadMusic); },
   render: (items, reset) => {
     const tbody = $("musicTable").querySelector("tbody");
     if (reset) tbody.innerHTML = "";
@@ -1349,6 +1354,8 @@ async function cancelTranscodeTask() {
 /* usability-audit P2：播放历史接统一分页助手（limit 累加形态）。 */
 const historyPager = makePager({
   url: "/api/playback/history", size: 50, mode: "limit", button: "historyMore", info: "historyPageInfo",
+  // usability-audit BK1 族（第 134 轮补）：失败禁走助手默认静默路径。
+  onError: (resp, body) => { failMsg($("historyMsg"), "历史加载失败 (HTTP " + resp.status + ")", loadPlaybackHistory); },
   render: (rows, reset) => {
     const t = $("historyTable");
     if (reset) t.querySelector("tbody").innerHTML = "";
@@ -1391,6 +1398,8 @@ const photoPager = makePager({
     return "/api/vision/photos" + (ps.length ? "?" + ps.join("&") : "");
   },
   size: 24, mode: "offset", button: "photoMore", info: "photoPageInfo",
+  // usability-audit BK1 族（第 134 轮补）：照片加载失败可见可重试。
+  onError: (resp, body) => { failMsg($("photoMsg"), "照片加载失败 (HTTP " + resp.status + ")", loadPhotos); },
   render: (items, reset) => {
     const grid = $("photoGrid");
     if (reset) grid.innerHTML = "";
@@ -1574,6 +1583,8 @@ const shelfPager = makePager({
     return "/api/books" + (q ? "?q=" + encodeURIComponent(q) : "");
   },
   size: 50, mode: "offset", button: "shelfMore", info: "shelfPageInfo",
+  // usability-audit BK1 族（第 134 轮补）：书架加载失败可见可重试（第 114 轮 pager 化曾丢失此修复）。
+  onError: (resp, body) => { failMsg($("bookMsg"), "书架加载失败 (HTTP " + resp.status + ")", loadShelf); },
   render: (items, reset) => {
     const tbody = $("shelfTable").querySelector("tbody");
     if (reset) tbody.innerHTML = "";
