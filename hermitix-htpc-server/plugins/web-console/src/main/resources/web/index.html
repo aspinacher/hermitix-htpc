@@ -1534,7 +1534,13 @@ async function loadAlbums() {
   sel.innerHTML = '<option value="">选择相册（点照片的「加相册」加入）</option>';
   const tbody = $("albumTable").querySelector("tbody");
   tbody.innerHTML = "";
-  if (!resp.ok) return;
+  // ㊿+44轮：usability-audit BK1/DC1 同型族漏网点——相册加载失败原为静默 return，
+  // 用户看到「暂无相册」把失败伪装成空态（误导）→ 可见错误 + 重试 + 表格明示失败（禁空态伪装）。
+  if (!resp.ok) {
+    failMsg($("photoMsg"), "相册加载失败 (HTTP " + resp.status + ")", loadAlbums);
+    tbody.innerHTML = "<tr><td colspan='1' class='empty'>相册加载失败，请重试</td></tr>";
+    return;
+  }
   const albums = body.data || [];
   albums.forEach(a => {
     const o = document.createElement("option"); o.value = a.id; o.textContent = a.name; sel.appendChild(o);
