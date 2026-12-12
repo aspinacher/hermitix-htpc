@@ -1,4 +1,4 @@
-# console-smoke.ps1 - console SPA full-chain endpoint regression (governed asset)
+﻿# console-smoke.ps1 - console SPA full-chain endpoint regression (governed asset)
 # Promoted from ad-hoc round verification (goal-21b39e1c rounds 95-121, 15+ runs) per the
 # "no ad-hoc scripts / repeatable verification must be promoted" discipline.
 # Scope: login -> 11 cross-domain endpoints -> security headers -> SPA structural balance
@@ -99,9 +99,17 @@ else { $script:fail++; Write-Host ("FAIL section-balance (" + $open + "/" + $clo
 # --- 6. DOM id integrity (P1 defect family: dangling $() refs + duplicate ids) ---
 $declaredIds = @{}
 foreach ($mm in [regex]::Matches($html, 'id="([^"]+)"')) { $declaredIds[$mm.Groups[1].Value] = $true }
+# 第 155 轮：CSP 合规外置后引用主要在 app.js（HTML 只剩 id 声明）——检查对象必须跟着迁移。
+$appJsUrl = $Base + "/console/app.js"
+$appJsFile = [System.IO.Path]::GetTempFileName()
+& curl.exe -s -m 10 -o $appJsFile $appJsUrl
+$appJs = [System.IO.File]::ReadAllText($appJsFile)
+Remove-Item $appJsFile -Force
+if (-not $appJs) { $script:fail++; Write-Host "FAIL app.js-unreachable (CSP 外置后资产通道必须可直出)" }
+$scan = "$html $appJs"
 $refIds = @{}
-foreach ($mm in [regex]::Matches($html, '\$\("([^"]+)"\)')) { $refIds[$mm.Groups[1].Value] = $true }
-foreach ($mm in [regex]::Matches($html, 'getElementById\("([^"]+)"\)')) { $refIds[$mm.Groups[1].Value] = $true }
+foreach ($mm in [regex]::Matches($scan, '\$\(\"([^\"]+)\"\)')) { $refIds[$mm.Groups[1].Value] = $true }
+foreach ($mm in [regex]::Matches($scan, 'getElementById\(\"([^\"]+)\"\)')) { $refIds[$mm.Groups[1].Value] = $true }
 $dangling = 0
 foreach ($k in $refIds.Keys) {
     if (-not $declaredIds.ContainsKey($k)) { $script:fail++; Write-Host ("FAIL id-ref " + $k); $dangling++ }

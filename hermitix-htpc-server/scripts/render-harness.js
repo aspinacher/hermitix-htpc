@@ -182,10 +182,21 @@ sandbox.window.document = documentStub;
 
 const ctx = vm.createContext(sandbox);
 const html = fs.readFileSync(HTML, "utf8");
-const s = html.indexOf("<script>");
-const e = html.lastIndexOf("</script>");
-if (s < 0 || e < 0) { console.log("NO_INLINE_SCRIPT in " + HTML); process.exit(1); }
-const spa = html.slice(s + 8, e);
+// 第 155 轮：CSP 合规外置后主脚本是 app.js（HTML 只剩 script src 引用）→ 拼装执行体。
+const m = html.match(/<script src="\/console\/(app\.js)"[^>]*>/);
+let spa = "";
+if (html.indexOf("<script>") >= 0) {
+  const s = html.indexOf("<script>");
+  const e = html.lastIndexOf("</script>");
+  spa = html.slice(s + 8, e);
+} else if (m) {
+  const jsPath = HTML.replace(/index\.html$/, m[1]);
+  if (!fs.existsSync(jsPath)) { console.log("MISSING_APP_JS " + jsPath); process.exit(1); }
+  spa = fs.readFileSync(jsPath, "utf8");
+} else {
+  console.log("NO_SCRIPT_FOUND in " + HTML);
+  process.exit(1);
+}
 try {
   vm.runInContext(spa, ctx, { filename: "console-spa.js" });
   console.log("SPA_LOADED_OK (" + spa.length + " bytes)");
