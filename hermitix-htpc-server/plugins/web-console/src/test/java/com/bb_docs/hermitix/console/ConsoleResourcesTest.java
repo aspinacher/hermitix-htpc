@@ -100,6 +100,8 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("data-act=\"music-prev\""), "播放器上一首按钮存在");
         assertTrue(appJs.contains("function musicQueuePrev"), "上一首函数本体存在（防引用悬空）");
         assertTrue(appJs.contains("tcPollTimer"), "转码轮询定时器存在（活动任务自刷）");
+        assertTrue(appJs.contains("tcLastState"), "转码终态跃迁跟踪存在（完成 toast）");
+        assertTrue(appJs.contains("SUCCEEDED"), "转码终态判定存在（成功/失败/取消）");
         assertTrue(appJs.contains("addEventListener"), "连播 ended 监听挂载存在");
         assertTrue(appJs.contains("cell.appendChild(progressBar(pc))"), "书架进度单元格接入进度条");
         // 第 174 轮 视觉打磨：照片日期分组头 + 学习统计迷你条。

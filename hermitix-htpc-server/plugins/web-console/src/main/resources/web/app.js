@@ -1176,6 +1176,7 @@ async function uploadVideos(input) {
 
 /* ===== 转码与播放历史（M1 ME；端点为裸结构，profile 提交走 name）===== */
 let tcPollTimer = null;
+let tcLastState = {};
 async function loadMyTranscodeTasks() {
   const { resp, body } = await api("/api/transcode?limit=20");
   const t = $("tcTaskTable"); t.querySelector("tbody").innerHTML = "";
@@ -1218,6 +1219,16 @@ async function loadMyTranscodeTasks() {
   if (active) {
     tcPollTimer = setInterval(() => { loadMyTranscodeTasks(); }, 4000);
   }
+  // 第 180 轮：终态跃迁 toast（RUNNING/QUEUED → SUCCEEDED/FAILED/CANCELLED 时通知一次）。
+  const next = {};
+  rows.forEach(tk => { next[tk.id] = tk.status; });
+  Object.keys(tcLastState).forEach(id => {
+    const was = tcLastState[id], now = next[id];
+    if (was && now && was !== now && (now === "SUCCEEDED" || now === "FAILED" || now === "CANCELLED")) {
+      toast("转码任务 " + id.slice(0, 8) + "… " + now, now === "SUCCEEDED");
+    }
+  });
+  tcLastState = next;
 }
 async function loadTranscode() {
   if (tcPollTimer) { clearInterval(tcPollTimer); tcPollTimer = null; }
