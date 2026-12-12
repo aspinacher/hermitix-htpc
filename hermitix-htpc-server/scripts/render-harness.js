@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+/* Render-path harness (promoted from one-shot .tmp use at round 136, per the
+ * "repeatable verification must be promoted" discipline).
+ *
+ * Executes every load/render function of the console SPA against stubbed DOM + fetch,
+ * catching ReferenceError/TypeError that node --check (syntax-only) and the endpoint
+ * smoke (never executes render) structurally cannot see.
+ *
+ * Usage: node scripts/render-harness.js [path-to-index.html]
+ * Exit: 0 = all render paths clean, 1 = any runtime error found (or load failure).
+ */
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const HTML = process.argv[2] || path.join(__dirname, "..", "plugins", "web-console",
+  "src", "main", "resources", "web", "index.html");
+
+function makeEl(tag) {
+  return {
+    tagName: (tag || "div").toUpperCase(), children: [], attrs: {}, dataset: {}, style: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k]; },
+    removeAttribute(k) { delete this.attrs[k]; },
+    appendChild(c) { this.children.push(c); return c; },
+    removeChild() {},
+    remove() {},
+    querySelector() { return makeEl(); },
+    querySelectorAll() { return []; },
+    addEventListener() {}, removeEventListener() {},
+    focus() {}, blur() {}, click() {},
+    textContent: "", innerHTML: "", value: "", title: "", className: "", id: "",
+    tabIndex: 0, disabled: false, checked: false, href: "", type: "", alt: "", src: "",
+  };
+}
+
+const els = {};
+const documentStub = {
+  getElementById: (id) => els[id] || (els[id] = makeEl()),
+  createElement: (t) => makeEl(t),
+  querySelector: () => makeEl(),
+  querySelectorAll: () => [],
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  activeElement: null,
+  head: makeEl("head"), body: makeEl("body"),
+};
+
+const store = {};
+const localStorageStub = {
+  getItem: (k) => (k in store ? store[k] : null),
+  setItem: (k, v) => { store[k] = String(v); },
+  removeItem: (k) => { delete store[k]; },
+};
+
+/* Canned responses mirror the REAL shapes verified against dev01 (see T7b family notes).
+ * Adding a new endpoint to the console means adding its verified shape here. */
+const CANNED = [
+  ["/api/auth/login", { code: "ok", data: { access: "tok", refresh: "ref", expires_in: 1800 } }],
+  ["/api/auth/refresh", { code: "ok", data: { access: "tok2", refresh: "ref2" } }],
+  ["/health", { code: "ok", data: { status: "UP", readiness: "UP",
+    checks: { media: { state: "UP", metrics: { mediaItems: 2, activeTranscodeJobs: 0 } } },
+    plugins: [{ id: "media-plugin", version: "0.1.0", state: "STARTED" }] } }],
+  ["/api/libraries", { code: "ok", data: [{ id: "L1", name: "lib", type: "movie" }] }],
+  ["/api/media", { code: "ok", data: { items: [{ id: "i1", titleRaw: "<b>x</b>", objectKey: "a.mp4",
+    libraryId: "L1", fileSize: 1048576, mimeType: "video/mp4" }], total: 1 } }],
+  ["/api/transcode?limit=20", [{ id: "tk-abcdef0123456789", profile: "p", status: "running", progress: 42 }]],
+  ["/api/transcode/tk-abcdef0123456789", { id: "tk-abcdef0123456789", profile: "p", status: "running", progress: 42 }],
+  ["/api/transcode/profiles", { code: "ok", data: [{ id: "pr1", name: "h264" }] }],
+  ["/api/playback/history", [{ itemId: "item-1234567890abcdef", positionSeconds: 65,
+    durationSeconds: 3600, lastPlayedAt: "2026-12-12T10:00:00" }]],
+  ["/api/music/tracks", { code: "ok", data: { items: [{ id: "t1", title: "S", artistName: "A", albumName: "B", trackNo: 1 }] } }],
+  ["/api/books", { code: "ok", data: { items: [{ id: "b1", title: "T", author: "AU", format: "pdf" }] } }],
+  ["/api/books/b1/progress", { code: "ok", data: { percent: 40, position: "" } }],
+  ["/api/vision/photos", { code: "ok", data: { items: [{ id: "ph1", objectKey: "k.jpg", takenAt: "2026-12-12T09:00:00" }] } }],
+  ["/api/vision/albums", { code: "ok", data: [{ id: "al1", name: "trip" }] }],
+  ["/api/vision/dates", { code: "ok", data: ["2026-12-12"] }],
+  ["/api/vision/categories", { code: "ok", data: [{ id: "c1", name: "cat", photoCount: 3 }] }],
+  ["/api/docs", { code: "ok", data: { items: [{ id: "d1", title: "D", format: "md", tags: ["x"] }] } }],
+  ["/api/learn/decks", { code: "ok", data: [{ id: "dk1", name: "deck1" }] }],
+  ["/api/learn/decks/dk1/cards", { code: "ok", data: [{ id: "c1", deckId: "dk1", front: "F", back: "B" }] }],
+  ["/api/learn/review", { code: "ok", data: { items: [{ id: "c1", deckId: "dk1", front: "F", back: "B", intervalDays: 2 }], count: 1 } }],
+  ["/api/learn/review/c1", { code: "ok", data: { intervalDays: 3 } }],
+  ["/api/learn/stats", { code: "ok", data: { items: [{ day: "2026-12-12", reviews: 3, correct: 2 }] } }],
+  ["/api/audit/events", { code: "ok", data: { events: [{ occurredAt: "2026-12-12T09:17:37",
+    eventType: "LOGIN", actorUserId: "3", detailJson: "{}" }], total: 1 } }],
+  ["/api/vision/photo/ph1", { code: "ok", data: { photo: { objectKey: "k.jpg" }, categories: [{ name: "cat" }], annotations: [{ body: "note", regionX: 0.5, regionY: 0.5 }] } }],
+];
+function cannedFor(url) {
+  const u = String(url);
+  const withQuery = u.indexOf("?") >= 0;
+  const head = withQuery ? u.slice(0, u.indexOf("?")) : u;
+  for (const [k, v] of CANNED) { if (u === k || u.startsWith(k)) return v; }
+  for (const [k, v] of CANNED) { if (head === k.split("?")[0]) return v; }
+  return { code: "ok", data: {} };
+}
+
+const sandbox = {
+  console,
+  setTimeout, clearTimeout, setInterval, clearInterval,
+  Date, Math, Number, String, Array, Object, JSON, RegExp, Error, TypeError, ReferenceError,
+  parseInt, parseFloat, isNaN, encodeURIComponent, decodeURIComponent,
+  document: documentStub,
+  localStorage: localStorageStub,
+  location: { hash: "", href: "http://x/console", assign() {} },
+  window: { addEventListener() {}, ePub: undefined, open() {}, location: { hash: "" } },
+  navigator: { userAgent: "render-harness" },
+  fetch: async (url) => ({
+    ok: true, status: 200,
+    json: async () => cannedFor(url),
+    text: async () => JSON.stringify(cannedFor(url)),
+  }),
+  XMLHttpRequest: function () {
+    const self = this;
+    this.open = () => {};
+    this.setRequestHeader = () => {};
+    this.upload = {};
+    this.send = () => setTimeout(() => { if (self.onload) self.onload(); }, 0);
+    this.status = 200;
+  },
+};
+sandbox.globalThis = sandbox;
+sandbox.window.document = documentStub;
+
+const ctx = vm.createContext(sandbox);
+const html = fs.readFileSync(HTML, "utf8");
+const s = html.indexOf("<script>");
+const e = html.lastIndexOf("</script>");
+if (s < 0 || e < 0) { console.log("NO_INLINE_SCRIPT in " + HTML); process.exit(1); }
+const spa = html.slice(s + 8, e);
+try {
+  vm.runInContext(spa, ctx, { filename: "console-spa.js" });
+  console.log("SPA_LOADED_OK (" + spa.length + " bytes)");
+} catch (err) {
+  console.log("SPA_LOAD_FAIL: " + err.message);
+  process.exit(1);
+}
+
+/* Every load/render entry point. A new view or renderer must be added here. */
+const FNS = ["refresh", "videoLibs", "loadVideo", "loadVideoItems", "loadMyTranscodeTasks",
+  "loadTranscode", "loadPlaybackHistory", "loadMusic", "loadPhotos", "loadAlbums",
+  "loadShelf", "loadDocs", "loadLearn", "loadAudit", "scanPhotos", "scanVideoLibrary",
+  "scanMusic", "showDetail", "renderTranscodeStatus", "queryTranscode", "nextDueCard"];
+(async () => {
+  const errs = [];
+  for (const f of FNS) {
+    try {
+      const fn = vm.runInContext("(" + f + ")", ctx);
+      if (typeof fn !== "function") { errs.push(f + ": NOT_A_FUNCTION"); continue; }
+      await fn();
+    } catch (err) {
+      errs.push(f + ": " + err.constructor.name + " " + err.message);
+    }
+  }
+  try { vm.runInContext('renderTranscodeStatus({id:"t",status:"done",progress:100})', ctx); }
+  catch (err) { errs.push("renderTranscodeStatus(arg): " + err.message); }
+  try { vm.runInContext('showDetail("ph1")', ctx); }
+  catch (err) { errs.push("showDetail(arg): " + err.message); }
+  if (errs.length) {
+    console.log("RENDER_ERRORS=" + errs.length);
+    errs.forEach(x => console.log("  " + x));
+    process.exit(1);
+  }
+  console.log("RENDER_ALL_OK (" + FNS.length + " fns + 2 arg-probes)");
+  process.exit(0);
+})();

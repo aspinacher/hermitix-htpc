@@ -1322,8 +1322,11 @@ async function submitTranscode() {
 }
 function renderTranscodeStatus(body) {
   const t = $("tcStatusTable"); t.querySelector("tbody").innerHTML = "";
-  const rows = [["任务", body.task_id], ["条目", body.item_id], ["档位", body.profile], ["状态", body.status],
-    ["进度", body.progress != null ? body.progress + "%" : "-"], ["输出", body.output_key || "-"], ["错误", body.error_msg || "-"]];
+  // ㊿+46轮：入参兜底（render-harness 无参探针暴露的脆弱点——生产调用点虽都有 body || {} 保护，
+  // 但函数本身不该假设调用方；一行移除整类）。
+  const b0 = body || {};
+  const rows = [["任务", b0.task_id], ["条目", b0.item_id], ["档位", b0.profile], ["状态", b0.status],
+    ["进度", b0.progress != null ? b0.progress + "%" : "-"], ["输出", b0.output_key || "-"], ["错误", b0.error_msg || "-"]];
   rows.forEach(r => {
     const tr = document.createElement("tr");
     const td1 = document.createElement("td"); td1.textContent = r[0];
