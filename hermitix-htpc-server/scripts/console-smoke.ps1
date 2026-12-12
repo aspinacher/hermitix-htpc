@@ -1,0 +1,79 @@
+# console-smoke.ps1 - console SPA full-chain endpoint regression (governed asset)
+# Promoted from ad-hoc round verification (goal-21b39e1c rounds 95-121, 15+ runs) per the
+# "no ad-hoc scripts / repeatable verification must be promoted" discipline.
+# Scope: login -> 11 cross-domain endpoints -> security headers -> SPA structural balance
+#       -> pagination parameter probes. Distinct from contract-check.ps1 (routes diff)
+#       and media-smoke.ps1 (media CRUD).
+#
+# Usage (credentials are REQUIRED params - test data is never hardcoded):
+#   ./scripts/console-smoke.ps1 -Base http://10.110.120.10:18082 -User aspinacher -Password password
+# Exit codes: 0 = all pass, 1 = any check failed, 2 = usage error
+param(
+    [string]$Base = 'http://127.0.0.1:18082',
+    [string]$User = '',
+    [string]$Password = ''
+)
+$ErrorActionPreference = 'Stop'
+if (-not $User -or -not $Password) {
+    Write-Host "usage: console-smoke.ps1 -Base <url> -User <name> -Password <pass> (no hardcoded test data)"
+    exit 2
+}
+$pass = 0; $fail = 0
+function Check($name, $needle, $body) {
+    if ("$body".Contains($needle)) { $script:pass++; Write-Host ("PASS " + $name) }
+    else { $script:fail++; Write-Host ("FAIL " + $name + " (missing: " + $needle + ")") }
+}
+
+# --- 1. login (test account via API; token stays in memory only) ---
+$payload = '{"username":"' + $User + '","password":"' + $Password + '"}'
+$tmp = [System.IO.Path]::GetTempFileName()
+[System.IO.File]::WriteAllText($tmp, $payload, (New-Object System.Text.UTF8Encoding($false)))
+$login = & curl.exe -s -m 15 -X POST -H 'Content-Type: application/json' --data ("@" + $tmp) ($Base + "/api/auth/login") 2>$null
+Remove-Item $tmp -Force
+$m = [regex]::Match(($login -join ' '), '"access":"([^"]+)"')
+if (-not $m.Success) { Write-Host "FAIL login (no access token in response)"; exit 1 }
+$script:pass++; Write-Host "PASS login"
+$h = "Authorization: Bearer " + $m.Groups[1].Value
+
+# --- 2. cross-domain endpoints (needle = stable field in each real response shape) ---
+$eps = @(
+    @("health",    "/health",                              "`"status`""),
+    @("libs",      "/api/libraries",                       "`"name`""),
+    @("media",     "/api/media?size=5",                    "`"titleRaw`""),
+    @("transcode", "/api/transcode?limit=20",              "`"status`""),
+    @("history",   "/api/playback/history?limit=50",       "]"),
+    @("music",     "/api/music/tracks?limit=3",            "`"code`""),
+    @("books",     "/api/books?limit=3",                   "`"code`""),
+    @("photos",    "/api/vision/photos?limit=24",          "`"code`""),
+    @("docs",      "/api/docs?limit=3",                    "`"title`""),
+    @("learn",     "/api/learn/decks",                     "`"code`""),
+    @("audit",     "/api/audit/events?page=1&size=20",     "FORBIDDEN")
+)
+foreach ($e in $eps) {
+    $r = (& curl.exe -s -m 10 -H $h ($Base + $e[1]) 2>$null) -join ' '
+    Check $e[0] $e[2] $r
+}
+
+# --- 3. pagination parameter probes (offset mode second page must still 200/ok) ---
+foreach ($p in @("/api/vision/photos?limit=24&offset=24", "/api/music/tracks?limit=50&offset=50", "/api/books?limit=50&offset=50")) {
+    $r = (& curl.exe -s -m 10 -H $h ($Base + $p) 2>$null) -join ' '
+    Check ("page2 " + $p.Split("?")[0]) "`"code`"" $r
+}
+
+# --- 4. security headers on the SPA shell ---
+$hdr = (& curl.exe -s -m 10 -D - -o NUL ($Base + "/console") 2>$null) -join "`n"
+Check "hdr CSP"            "Content-Security-Policy" $hdr
+Check "hdr Referrer"       "Referrer-Policy"         $hdr
+Check "hdr nosniff"        "X-Content-Type-Options"  $hdr
+Check "hdr frame-options"  "X-Frame-Options"         $hdr
+
+# --- 5. SPA structural balance (section tags) ---
+$html = (& curl.exe -s -m 10 ($Base + "/console") 2>$null) -join "`n"
+$open = [regex]::Matches($html, "<section").Count
+$close = [regex]::Matches($html, "</section>").Count
+if ($open -eq $close -and $open -gt 0) { $script:pass++; Write-Host ("PASS section-balance (" + $open + "/" + $close + ")") }
+else { $script:fail++; Write-Host ("FAIL section-balance (" + $open + "/" + $close + ")") }
+
+Write-Host ("SUMMARY pass=" + $pass + " fail=" + $fail)
+if ($fail -gt 0) { exit 1 }
+exit 0
