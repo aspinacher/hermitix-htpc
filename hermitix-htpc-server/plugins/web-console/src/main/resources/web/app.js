@@ -5,7 +5,7 @@ let token = localStorage.getItem("hermitix_token") || localStorage.getItem("herm
 /* ===== 框架：视图路由（FP-C104 hash 路由，路由表与既有契约一致）===== */
 // 第 156 轮：补 transcode/history（第 75 轮「VIEWS 漏项=白屏」教训复发——漏项视图进入后内容区全空；
 // 此两类此前不在路由表，因 console JS 从未在真实浏览器执行，冒烟与 harness 均失明）。
-const VIEWS = ["login", "home", "video", "transcode", "history", "audit", "music", "photos", "books", "reader", "learn", "docs"];
+const VIEWS = ["login", "home", "video", "transcode", "history", "audit", "music", "photos", "books", "reader", "learn", "docs", "settings", "about"];
 function show(view) {
   for (const v of VIEWS) {
     const el = $("view-" + v);
@@ -13,7 +13,8 @@ function show(view) {
   }
   // 第 156 轮 IA 重构：域切换改为顶栏按钮组（原 data-nav 链接改 .domains button + data-view）。
   const cur = $("domainCurrent");
-  if (cur) cur.textContent = DOMAIN_LABEL[view] || view;
+  const vlabel = (view === "transcode" || view === "history") ? "视频" : (DOMAIN_LABEL[view] || view);
+  if (cur) cur.textContent = vlabel;
   // 右上角登录态：已登录=退出钮+头像；未登录=登录钮（域按钮组此时由 CSS 隐藏，只露登录页）。
   const logged = !!token;
   syncUserMenu();
@@ -27,10 +28,16 @@ function show(view) {
   document.body.classList.toggle("authed", logged);
 }
 /* ===== 第 162 轮 IA：单按钮域选择器 + 用户头像菜单 ===== */
+// 第 163 轮（用户反馈：域切换应该只有域，不要啥都放上去；转码/播放历史回归各自域）。
 const DOMAIN_LABEL = {
-  home: "首页", photos: "图片", music: "音乐", books: "书籍", video: "视频",
-  transcode: "转码", history: "播放历史", learn: "学习", docs: "文档", audit: "审计"
+  photos: "图片", music: "音乐", books: "书籍", video: "视频",
+  learn: "学习", docs: "文档"
 };
+const VIDEO_SUBS = { items: "媒体库", transcode: "转码", history: "播放历史" };
+function markVideoSub(sub) {
+  document.querySelectorAll("#videoSubnav button").forEach(b =>
+    b.classList.toggle("active", b.getAttribute("data-view") === sub));
+}
 function renderDomainMenu() {
   const box = $("domainMenu");
   if (!box) return;
@@ -68,6 +75,33 @@ function syncUserMenu() {
   if (guest) guest.classList.toggle("hide", logged);
 
 }
+async function renderSettings() {
+  const acc = $("settingsAccount"), ses = $("settingsSession"), srv = $("settingsServer");
+  if (!acc || !ses || !srv) return;
+  const u = localStorage.getItem("hermitix_user") || "(未知)";
+  const tok = localStorage.getItem("hermitix_token") ? "存在" : "缺失";
+  const ref = localStorage.getItem("hermitix_refresh") ? "存在" : "缺失";
+  acc.innerHTML = "";
+  kvRow(acc, "用户名", u);
+  kvRow(ses, "access token", tok);
+  kvRow(ses, "refresh token", ref);
+  try {
+    const { body } = await api("/health");
+    kvRow(srv, "整体状态", body.status || "-");
+    kvRow(srv, "readiness", body.readiness || "-");
+    const plugins = body.plugins || [];
+    kvRow(srv, "插件数", String(plugins.length));
+    kvRow(srv, "已启动", String(plugins.filter(p => p.state === "STARTED").length));
+  } catch (e) {
+    srv.innerHTML = "";
+    kvRow(srv, "状态", "加载失败");
+  }
+}
+function kvRow(box, k, v) {
+  const dt = document.createElement("dt"); dt.textContent = k;
+  const dd = document.createElement("dd"); dd.textContent = v == null ? "-" : String(v);
+  box.appendChild(dt); box.appendChild(dd);
+}
 function route() {
   const h = location.hash || "#home";
   if (!token) { show("login"); return; }
@@ -80,6 +114,15 @@ function route() {
   else if (h === "#books") { show("books"); loadShelf(); }
   else if (h === "#learn") { show("learn"); loadLearn(); }
   else if (h === "#docs") { show("docs"); loadDocs(); }
+  // 第 163 轮：转码/播放历史=视频域子页（经视频域子导航进入，域名保持视频）。
+  else if (h === "#transcode" || h === "#history") {
+    show("video");
+    const sub = h === "#transcode" ? "transcode" : "history";
+    markVideoSub(sub);
+    if (sub === "transcode") loadTranscode(); else loadPlaybackHistory();
+  }
+  else if (h === "#settings") { show("settings"); renderSettings(); }
+  else if (h === "#about") { show("about"); }
   else if (h === "#reader") { show("reader"); }
   else { show("home"); refresh(); }
 }
@@ -96,6 +139,9 @@ function route() {
     // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    // 第 163 轮：视频域子导航 + 用户菜单导航（设置/关于/审计）。
+    vsub: (el) => { const v = el.getAttribute("data-view"); location.hash = v === "items" ? "#video" : "#" + v; },
+    "user-nav": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
     // V8 多级库树（第 161 轮）：点库节点=筛选+回第 1 页。
     // 第 162 轮：单按钮域选择器 + 用户头像菜单（用户反馈：一排按钮改一个按钮；头像按钮点开菜单）。
     "domain-menu": () => { const m = $("domainMenu"); const open = m.classList.contains("hide"); closePickers(open ? "domainMenu" : null); m.classList.toggle("hide", !open); $("domainBtn").setAttribute("aria-expanded", open ? "true" : "false"); if (open && !m.hasChildNodes()) renderDomainMenu(); },

@@ -192,6 +192,15 @@
   .cat-root { font-weight: 600; margin-bottom: 4px; border-bottom: 1px solid var(--color-border); border-radius: 6px 6px 0 0; }
   .cat-cnt { color: var(--color-ink3); font-size: 12px; margin-left: 4px; }
   .photo-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  /* ===== 第 163 轮 IA：视频域子导航 + 设置/关于视图（全站统一令牌）===== */
+  .subnav { display: flex; gap: 4px; border-bottom: 1px solid var(--color-border); margin-bottom: 16px; }
+  .subnav button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--color-ink3); padding: 8px 14px; font-size: 14px; cursor: pointer; }
+  .subnav button:hover { color: var(--color-ink2); }
+  .subnav button.active { color: var(--color-accent-soft); border-bottom-color: var(--color-primary); font-weight: 600; }
+  .kv { display: grid; grid-template-columns: 160px 1fr; gap: 6px 16px; font-size: 14px; }
+  .kv dt { color: var(--color-ink3); }
+  .kv dd { margin: 0; color: var(--color-ink2); }
+
     .table-wrap { max-height: none; }
   }
 </style>
@@ -206,14 +215,15 @@
        用户头像按钮点开出现登录登出菜单）——顶栏：左 logo / 中域下拉选择器 / 右用户头像菜单。 -->
   <header class="topbar">
     <button class="logo" data-act="home" title="返回首页"><b>Hermitix</b><span>控制台</span></button>
+
+    <span class="grow"></span>
+    <span id="svcStatus" class="pill down">离线</span>
     <div class="picker">
       <button id="domainBtn" class="picker-btn" data-act="domain-menu" aria-haspopup="menu" aria-expanded="false" title="切换域">
         <span id="domainCurrent">首页</span><i class="caret"></i>
       </button>
-      <div id="domainMenu" class="dropdown hide" role="menu" aria-label="域列表"></div>
+      <div id="domainMenu" class="dropdown dropdown-right hide" role="menu" aria-label="域列表"></div>
     </div>
-    <span class="grow"></span>
-    <span id="svcStatus" class="pill down">离线</span>
     <div class="picker">
       <button id="userBtn" class="picker-btn avatar-btn" data-act="user-menu" aria-haspopup="menu" aria-expanded="false" title="用户菜单">
         <span id="userBadge" class="avatar hide">?</span>
@@ -223,6 +233,9 @@
       <div id="userMenu" class="dropdown dropdown-right hide" role="menu" aria-label="用户菜单">
         <div class="menu-head" id="userMenuName">未登录</div>
         <button data-act="goto-login" id="userLoginItem">登录</button>
+        <button data-act="user-nav" data-view="settings" id="userSettingsItem">设置</button>
+        <button data-act="user-nav" data-view="about" id="userAboutItem">帮助与关于</button>
+        <button data-act="user-nav" data-view="audit" id="userAuditItem">审计日志（管理）</button>
         <button data-act="logout" class="hide" id="userLogoutItem">退出登录</button>
         <div class="menu-sep"></div>
         <button data-act="home">返回首页</button>
@@ -378,6 +391,12 @@
             <a class="btn ghost" href="/" target="_blank" rel="noopener">打开播放器</a>
             <span class="msg" id="videoMsg"></span>
           </div>
+        </div>
+        <!-- 第 163 轮（用户反馈：转码/播放历史回归各自域）——视频域内子导航 -->
+        <div class="subnav" id="videoSubnav" role="tablist" aria-label="视频域子导航">
+          <button type="button" data-act="vsub" data-view="items" class="active">媒体库</button>
+          <button type="button" data-act="vsub" data-view="transcode">转码</button>
+          <button type="button" data-act="vsub" data-view="history">播放历史</button>
         </div>
         <div class="card">
           <h2>新建媒体库</h2>
@@ -597,6 +616,38 @@
       </section>
 
       <!-- 审计 -->
+      <!-- 设置（第 163 轮：头像菜单「设置」入口；真实信息展示，禁假控件） -->
+      <section id="view-settings" class="hide">
+        <div class="page-head"><h1>设置</h1><div class="desc">账户、会话与服务端信息</div></div>
+        <div class="card">
+          <h2>账户</h2>
+          <dl class="kv" id="settingsAccount"></dl>
+        </div>
+        <div class="card">
+          <h2>会话</h2>
+          <dl class="kv" id="settingsSession"></dl>
+        </div>
+        <div class="card">
+          <h2>服务端</h2>
+          <dl class="kv" id="settingsServer"></dl>
+          <div class="msg" style="margin-top:10px">对象存储（S3）连接参数属于服务端部署配置，控制台只读展示；修改需服务端配置项（管理端配置 API 为后续批次）。</div>
+        </div>
+      </section>
+      <!-- 帮助与关于 -->
+      <section id="view-about" class="hide">
+        <div class="page-head"><h1>帮助与关于</h1><div class="desc">Hermitix 融合媒体平台 · 管理控制台</div></div>
+        <div class="card"><h2>关于</h2><dl class="kv">
+          <dt>产品</dt><dd>Hermitix 融合媒体平台（服务端 + 网页控制台 + 媒体播放器）</dd>
+          <dt>控制台</dt><dd>单页应用（/console）， bearer token 会话， CSP 合规</dd>
+          <dt>播放器</dt><dd>内置媒体播放器（/），与控制台同源共享会话</dd>
+        </dl></div>
+        <div class="card"><h2>快捷键与入口</h2><dl class="kv">
+          <dt>切换域</dt><dd>右上角域下拉按钮</dd>
+          <dt>账户</dt><dd>右上角头像菜单（设置/帮助/退出登录）</dd>
+          <dt>返回首页</dt><dd>左上角 Logo</dd>
+        </dl></div>
+      </section>
+
       <section id="view-audit" class="hide">
         <div class="page-head">
           <h1>审计</h1>

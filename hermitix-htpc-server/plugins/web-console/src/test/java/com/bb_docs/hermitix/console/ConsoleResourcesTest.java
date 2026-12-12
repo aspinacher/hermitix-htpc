@@ -54,6 +54,14 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("DOMAIN_LABEL"), "域标签表存在（单按钮当前域回显）");
         assertTrue(appJs.contains("domain-pick"), "域选择委托存在");
         assertTrue(appJs.contains("user-menu"), "用户菜单委托存在");
+        // 第 163 轮 IA（用户反馈：域切换只有域；转码/播放历史归视频域子页；审计移用户菜单）。
+        assertTrue(s.contains("id=\"videoSubnav\""), "视频域子导航存在（媒体库/转码/播放历史）");
+        assertTrue(s.contains("id=\"view-settings\""), "设置视图存在（头像菜单入口）");
+        assertTrue(s.contains("id=\"view-about\""), "帮助与关于视图存在");
+        assertTrue(appJs.contains("VIDEO_SUBS"), "视频子页表存在");
+        assertTrue(appJs.contains("vsub"), "视频子导航委托存在");
+        assertTrue(appJs.contains("user-nav"), "用户菜单导航委托存在（设置/关于/审计）");
+        assertTrue(appJs.contains("renderSettings"), "设置渲染函数存在（真实信息，禁假控件）");
         assertTrue(s.contains("data-act=\"home\""), "左上 logo 点击回首页");
         assertTrue(s.contains("id=\"userBadge\""), "右上角用户头像位");
         // 第 162 轮：独立登录钮并入用户头像菜单（用户反馈：头像按钮点开出现登录登出菜单）。
