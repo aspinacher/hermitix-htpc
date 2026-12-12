@@ -317,6 +317,13 @@
   .tile .t-num { font-size: 24px; font-weight: 700; color: var(--color-ink); font-variant-numeric: tabular-nums; }
   .tile .t-name { font-size: 13px; color: var(--color-ink2); margin-top: 2px; }
   .tile .t-hint { font-size: 11px; color: var(--color-ink3); margin-top: 6px; }
+  /* ===== 第 197 轮：转码任务五态徽章（扫读性）===== */
+  .st-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--color-border); white-space: nowrap; }
+  .st-run { color: #7dd3fc; border-color: #0ea5e9; background: rgba(14,165,233,.12); }
+  .st-queue { color: var(--color-ink3); background: var(--color-surface); }
+  .st-ok { color: #6ee7b7; border-color: #10b981; background: rgba(16,185,129,.12); }
+  .st-fail { color: #fca5a5; border-color: #ef4444; background: rgba(239,68,68,.12); }
+  .st-cancel { color: var(--color-ink3); border-style: dashed; }
 </style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->

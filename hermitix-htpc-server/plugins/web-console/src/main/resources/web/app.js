@@ -1264,7 +1264,14 @@ async function uploadVideos(input) {
 /* ===== 转码与播放历史（M1 ME；端点为裸结构，profile 提交走 name）===== */
 let tcPollTimer = null;
 let tcLastState = {};
-async function loadMyTranscodeTasks() {
+// 第 197 轮：转码任务状态五态徽章。
+function statusBadge(status) {
+  const b = document.createElement("span");
+  const s = status || "-";
+  b.className = "st-badge " + (s === "RUNNING" ? "st-run" : s === "QUEUED" ? "st-queue" : s === "SUCCEEDED" || s === "DONE" ? "st-ok" : s === "FAILED" ? "st-fail" : s === "CANCELLED" ? "st-cancel" : "st-queue");
+  b.textContent = s;
+  return b;
+}async function loadMyTranscodeTasks() {
   const { resp, body } = await api("/api/transcode?limit=20");
   const t = $("tcTaskTable"); t.querySelector("tbody").innerHTML = "";
   if (!resp.ok) { failMsg($("tcMsg"), "任务列表加载失败 (HTTP " + resp.status + ")", loadMyTranscodeTasks); return; }
@@ -1284,7 +1291,7 @@ async function loadMyTranscodeTasks() {
     const td2 = document.createElement("td");
     const prof = document.createElement("span"); prof.className = "prof"; prof.textContent = tk.profile || "-";
     td2.appendChild(prof);
-    const td3 = document.createElement("td"); td3.textContent = tk.status || "-";
+    const td3 = document.createElement("td"); td3.appendChild(statusBadge(tk.status));
     // usability-audit T5：进度改细进度条（原纯文本百分比无可视化）。
     const td4 = document.createElement("td");
     const pct = tk.progress != null ? tk.progress : null;

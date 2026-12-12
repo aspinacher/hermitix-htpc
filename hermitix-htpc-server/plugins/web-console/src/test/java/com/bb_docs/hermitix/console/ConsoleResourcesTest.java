@@ -118,6 +118,10 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"domainTiles\""), "首页六域磁贴容器存在");
         assertTrue(appJs.contains("renderDomainTiles"), "磁贴渲染函数存在（真实计数禁假数字）");
         assertTrue(appJs.contains("renderDomainTiles();"), "refresh 挂磁贴渲染存在");
+        // 第 197 轮：转码任务五态徽章。
+        assertTrue(appJs.contains("function statusBadge"), "转码状态徽章函数存在（五态）");
+        assertTrue(appJs.contains("td3.appendChild(statusBadge(tk.status))"), "任务表状态列接徽章存在");
+        assertTrue(s.contains("st-badge"), "徽章 CSS 存在（run/queue/ok/fail/cancel 五态色）");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");
