@@ -76,6 +76,9 @@ class ConsoleResourcesTest {
         // 第 168 轮 IA 四批推广：文档域拆浏览/管理（上传沉降，文档库留首页）。
         assertTrue(s.contains("id=\"docsSubnav\""), "文档域浏览/管理子导航存在");
         assertTrue(appJs.contains("markDocsSub"), "文档子导航函数存在");
+        // 第 169 轮 IA 四批收尾：学习域拆复习/管理（复习流留首页，卡组管理沉降）——六域全部落地。
+        assertTrue(s.contains("id=\"learnSubnav\""), "学习域复习/管理子导航存在");
+        assertTrue(appJs.contains("markLearnSub"), "学习子导航函数存在");
         // 第 167 轮 IA 四批推广：视频域加「管理」tab（新建库/媒体库表/上传沉降），条目留浏览。
         assertTrue(s.contains("id=\"videoManage\""), "视频管理面板存在（新建库/上传沉降）");
         assertTrue(s.contains("id=\"videoItems\""), "视频条目浏览面板存在");

@@ -142,6 +142,8 @@ function route() {
     // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    // 第 169 轮：学习域复习/管理子导航。
+    lsub: (el) => markLearnSub(el.getAttribute("data-view") || "browse"),
     // 第 168 轮：文档域浏览/管理子导航。
     dsub: (el) => markDocsSub(el.getAttribute("data-view") || "browse"),
     // 第 166 轮：书籍域浏览/管理子导航。
@@ -1584,7 +1586,15 @@ let learnDecks = [];
 let dueCards = [];
 let dueIndex = 0;
 let revealBack = false;
+// 第 169 轮：学习域「复习/管理」子导航（管理功能不放域首页，IA 四批收尾）。
+function markLearnSub(sub) {
+  document.querySelectorAll("#learnSubnav button").forEach(b =>
+    b.classList.toggle("active", b.getAttribute("data-view") === sub));
+  $("learnBrowse").classList.toggle("hide", sub !== "browse");
+  $("learnManage").classList.toggle("hide", sub !== "manage");
+}
 async function loadLearn() {
+  markLearnSub("browse");
   const { resp, body } = await api("/api/learn/decks");
   const tbody = $("deckTable").querySelector("tbody");
   tbody.innerHTML = "";

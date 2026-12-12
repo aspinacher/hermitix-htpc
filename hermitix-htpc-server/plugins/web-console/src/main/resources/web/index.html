@@ -616,46 +616,58 @@
 
       <!-- 学习（M4 LE） -->
       <section id="view-learn" class="hide">
+        <!-- 第 169 轮 IA 四批收尾（管理功能不放域首页）——学习域拆浏览/管理。 -->
+        <div class="subnav" id="learnSubnav" role="tablist" aria-label="学习域子导航">
+          <button type="button" data-act="lsub" data-view="browse" class="active">复习</button>
+          <button type="button" data-act="lsub" data-view="manage">管理</button>
+        </div>
+        <div id="learnBrowse">
         <div class="page-head">
           <h1>学习</h1>
-          <div class="desc">卡组管理、SM-2 复习与统计</div>
+          <div class="desc">SM-2 间隔重复复习</div>
         </div>
-        <div class="grid2">
-          <div class="card">
-            <h2>卡组</h2>
-            <div class="form-row">
-              <input id="deckName" placeholder="新卡组名" aria-label="新卡组名" style="width:200px">
-              <button class="btn" data-act="deck-create">创建卡组</button>
-              <span class="msg" id="learnMsg"></span>
-            </div>
-            <!-- usability-audit LE6：补「卡片数/待复习」列（原只有卡组与操作两列，需逐个点开才能判断） -->
-          <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th>卡组</th><th>卡片数</th><th>待复习</th><th>操作</th></tr></thead><tbody></tbody></table></div>
-            <div id="deckEmpty" class="empty hide">暂无卡组，请先创建卡组</div>
-          </div>
-          <div class="card">
-            <h2>今日复习</h2>
-            <div id="dueBox">加载中…</div>
-            <div id="reviewArea" class="hide" style="margin-top:10px">
-              <!-- usability-audit LE5：翻卡 aria-live 播报（读屏可听到当前卡片） -->
-              <div style="font-size:17px;font-weight:600;color:var(--color-ink)" id="cardFront" aria-live="polite"></div>
-              <div style="margin:8px 0;color:var(--color-ink3)" id="cardBack"></div>
-              <!-- usability-audit LE3：评分按钮双态可见（首次=显示答案，二次=提交评分；
-                   原文案与状态完全不变，用户不知道点下去会发生什么） -->
-              <div id="reviewHint" style="font-size:12px;color:var(--color-anno);margin-bottom:6px">先回想答案，点任一级评显示背面</div>
-              <div class="form-row" id="gradeRow">
-                <button class="btn ghost" data-act="grade 0">忘记</button>
-                <button class="btn ghost" data-act="grade 1">困难</button>
-                <button class="btn" data-act="grade 2">正确</button>
-                <button class="btn ghost" data-act="grade 3">简单</button>
-              </div>
+        <div class="card">
+          <h2>今日复习</h2>
+          <div id="dueBox">加载中…</div>
+          <div id="reviewArea" class="hide" style="margin-top:10px">
+            <!-- usability-audit LE5：翻卡 aria-live 播报（读屏可听到当前卡片） -->
+            <div style="font-size:17px;font-weight:600;color:var(--color-ink)" id="cardFront" aria-live="polite"></div>
+            <div style="margin:8px 0;color:var(--color-ink3)" id="cardBack"></div>
+            <!-- usability-audit LE3：评分按钮双态可见（首次=显示答案，二次=提交评分） -->
+            <div id="reviewHint" style="font-size:12px;color:var(--color-anno);margin-bottom:6px">先回想答案，点任一级评显示背面</div>
+            <div class="form-row" id="gradeRow">
+              <button class="btn ghost" data-act="grade 0">忘记</button>
+              <button class="btn ghost" data-act="grade 1">困难</button>
+              <button class="btn" data-act="grade 2">正确</button>
+              <button class="btn ghost" data-act="grade 3">简单</button>
             </div>
           </div>
         </div>
-        <div class="card" style="margin-top:16px">
+        <div class="card">
           <h2>学习统计（近 7 天）</h2>
           <div class="table-wrap"><table id="statsTable"><thead><tr><th>日期</th><th>复习数</th><th>正确数</th></tr></thead><tbody></tbody></table></div>
         </div>
+        </div>
+
+        <div id="learnManage" class="hide">
+        <div class="page-head">
+          <h1>学习 · 管理</h1>
+          <div class="desc">卡组与卡片维护</div>
+        </div>
+        <div class="card">
+          <h2>卡组</h2>
+          <div class="form-row">
+            <input id="deckName" placeholder="新卡组名" aria-label="新卡组名" style="width:200px">
+            <button class="btn" data-act="deck-create">创建卡组</button>
+            <span class="msg" id="learnMsg"></span>
+          </div>
+          <!-- usability-audit LE6：补「卡片数/待复习」列（原只有卡组与操作两列，需逐个点开才能判断） -->
+          <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th>卡组</th><th>卡片数</th><th>待复习</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="deckEmpty" class="empty hide">暂无卡组，请先创建卡组</div>
+        </div>
+        </div>
       </section>
+
 
       <!-- 文档（M5 DC） -->
       <section id="view-docs" class="hide">
