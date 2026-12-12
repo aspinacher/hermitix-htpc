@@ -485,7 +485,8 @@
               <button class="btn" onclick="createDeck()">创建卡组</button>
               <span class="msg" id="learnMsg"></span>
             </div>
-            <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th>卡组</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+            <!-- usability-audit LE6：补「卡片数/待复习」列（原只有卡组与操作两列，需逐个点开才能判断） -->
+          <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th>卡组</th><th>卡片数</th><th>待复习</th><th>操作</th></tr></thead><tbody></tbody></table></div>
             <div id="deckEmpty" class="empty hide">暂无卡组，请先创建卡组</div>
           </div>
           <div class="card">
@@ -1627,8 +1628,16 @@ async function openReader(b) {
   $("pdfArea").classList.toggle("hide", b.format !== "pdf");
   $("epubArea").classList.toggle("hide", b.format !== "epub");
   if (b.format === "pdf") {
-    $("pdfFrame").src = url + "#page=" + (saved.percent ? Math.max(1, Math.round(saved.percent / 100 * 50)) : 1);
-    reportProgress(saved.percent || 1, "opened");
+    // BK3：PDF 真实页码跟踪需要服务端页码元数据（Book 模型无页码字段）与阅读器页状态读取能力
+    // （跨域预签名 iframe 取不到内部页码）→ 按审计处方「拿不到时退回第 1 页并提示」：
+    // 不再用 percent/100*50 猜页（假设全书 50 页，页数不同的书会跳错位置）。
+    const pct = Number(saved.percent) || 0;
+    $("pdfFrame").src = url + "#page=1";
+    $("readerMsg").textContent = pct > 0
+      ? "已记录进度 " + pct + "%（PDF 页码跟踪待支持，本次从第 1 页打开）"
+      : "";
+    // 修复原参数错位：reportProgress(saved.percent || 1, "opened") 把 percent 字段写成了字符串 "opened"。
+    reportProgress(String(pct), pct);
   } else {
     renderEpub(url, saved.position, saved.percent || 0);
   }
@@ -1674,7 +1683,7 @@ async function loadLearn() {
   learnDecks = resp.ok ? (body.data || []) : [];
   learnDecks.forEach(d => {
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + esc(d.name) + "</td>";
+    tr.innerHTML = "<td>" + esc(d.name) + "</td><td class='c-count'>…</td><td class='c-due'>…</td>";
     const td = document.createElement("td");
     const del = document.createElement("button");
     del.className = "btn danger btn-sm";
@@ -1695,6 +1704,19 @@ async function loadLearn() {
   dueCards = r2.ok ? (b2.data && b2.data.items || []) : [];
   dueIndex = 0;
   $("dueBox").textContent = "到期卡片：" + dueCards.length + " 张";
+  // usability-audit LE6：卡组统计列——卡片数按 deck 逐一拉取（无批量端点，LAN 控制台规模可接受）；
+  // 待复习数从 review 队列按 Card.deckId 分组一次算出。单 deck 失败只显示「-」，不拖垮整表。
+  const dueByDeck = {};
+  dueCards.forEach(c => { if (c.deckId) dueByDeck[c.deckId] = (dueByDeck[c.deckId] || 0) + 1; });
+  const deckRows = $("deckTable").querySelectorAll("tbody tr");
+  for (let i = 0; i < learnDecks.length; i++) {
+    const tr = deckRows[i];
+    if (!tr) continue;
+    const due = dueByDeck[learnDecks[i].id] || 0;
+    tr.querySelector(".c-due").textContent = due > 0 ? String(due) : "0";
+    const { resp: rc, body: bcs } = await api("/api/learn/decks/" + learnDecks[i].id + "/cards");
+    tr.querySelector(".c-count").textContent = rc.ok ? String((bcs.data || []).length) : "-";
+  }
   nextDueCard();
   const { resp: r3, body: b3 } = await api("/api/learn/stats?days=7");
   const st = $("statsTable").querySelector("tbody");
