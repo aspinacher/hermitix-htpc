@@ -169,6 +169,10 @@ function route() {
     // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    // 第 189 轮：书籍多级分类 CRUD 与筛选。
+    "bcat-create": () => createBookCat(),
+    "bcat-reload": () => loadBookCatManage(),
+    "bcat-pick": (el) => { bookCatFilterId = el.getAttribute("data-id") || ""; renderBookCatFilter(); shelfPager.reset(); shelfPager.loadMore(); },
     // 第 185 轮：docs 多级标签 CRUD 与筛选。
     "doc-tag-create": () => createDocTag(),
     "doc-tag-reload": () => loadDocTagManage(),
@@ -1736,13 +1740,107 @@ async function addToAlbum(photoId) {
   else { $("photoMsg").textContent = "加入失败 (HTTP " + resp.status + ")"; toast("加入相册失败", false); }
 }
 
-/* ===== 书籍（BK）===== */
+// 第 189 轮：书籍多级分类管理（V2 树端点）+ 浏览页分类树筛选 + 书架行挂分类。
+let bookCatFilterId = "";
+let bookCatFlat = [];
+function renderBookCatTree(box, nodes, depth) {
+  (nodes || []).forEach(c => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "cat-node";
+    b.style.paddingLeft = (8 + depth * 16) + "px";
+    b.setAttribute("data-act", "bcat-pick");
+    b.setAttribute("data-id", c.id);
+    b.textContent = c.name || "";
+    box.appendChild(b);
+    if (c.children && c.children.length) renderBookCatTree(box, c.children, depth + 1);
+  });
+}
+function flattenBookCats(nodes, depth, out) {
+  (nodes || []).forEach(c => {
+    out.push({ id: c.id, name: c.name || "", depth: depth });
+    flattenBookCats(c.children, depth + 1, out);
+  });
+  return out;
+}
+async function loadBookCatManage() {
+  const { resp, body } = await api("/api/books/categories/tree");
+  const tbody = $("bookCatTable").querySelector("tbody");
+  tbody.innerHTML = "";
+  if (!resp.ok) { $("bookCatMsg").textContent = "分类加载失败 (HTTP " + resp.status + ")"; return; }
+  const roots = body.data || [];
+  bookCatFlat = flattenBookCats(roots, 0, []);
+  bookCatFlat.forEach(c => {
+    const tr = document.createElement("tr");
+    const tdName = document.createElement("td");
+    tdName.textContent = (c.depth > 0 ? "(子) " : "") + c.name;
+    const tdDepth = document.createElement("td"); tdDepth.textContent = String(c.depth + 1);
+    const tdOp = document.createElement("td");
+    const ren = document.createElement("button");
+    ren.className = "btn btn-sm ghost"; ren.textContent = "重命名";
+    ren.onclick = () => renameBookCat(c.id, c.name);
+    const del = document.createElement("button");
+    del.className = "btn btn-sm ghost"; del.style.marginLeft = "6px"; del.textContent = "删除";
+    del.onclick = () => deleteBookCat(c.id, c.name);
+    tdOp.appendChild(ren); tdOp.appendChild(del);
+    tr.appendChild(tdName); tr.appendChild(tdDepth); tr.appendChild(tdOp);
+    tbody.appendChild(tr);
+  });
+  if (!bookCatFlat.length) tbody.innerHTML = '<tr><td colspan="3" class="empty">暂无分类，请先创建</td></tr>';
+  const ps = $("bookCatParent");
+  ps.innerHTML = '<option value="">顶级分类</option>';
+  bookCatFlat.forEach(c => {
+    const o = document.createElement("option");
+    o.value = c.id;
+    o.textContent = (c.depth > 0 ? "(子) " : "") + c.name;
+    ps.appendChild(o);
+  });
+}
+async function createBookCat() {
+  const name = $("bookCatName").value.trim();
+  if (!name) { $("bookCatMsg").textContent = "请填写分类名"; return; }
+  const parentId = $("bookCatParent").value;
+  const { resp, body } = await api("/api/books/categories/tree", { method: "POST", body: JSON.stringify({ name: name, parentId: parentId || null }) });
+  if (resp.ok) { $("bookCatName").value = ""; toast("分类已创建：" + name); loadBookCatManage(); renderBookCatFilter(); }
+  else { $("bookCatMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")"; }
+}
+async function renameBookCat(id, oldName) {
+  const name = prompt("重命名分类：", oldName || "");
+  if (name == null) return;
+  const trimmed = name.trim();
+  if (!trimmed) { toast("分类名不能为空"); return; }
+  const { resp, body } = await api("/api/books/categories/tree/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ name: trimmed }) });
+  if (resp.ok) { toast("已重命名：" + trimmed); loadBookCatManage(); renderBookCatFilter(); }
+  else { $("bookCatMsg").textContent = (body.message || "重命名失败") + " (HTTP " + resp.status + ")"; }
+}
+async function deleteBookCat(id, name) {
+  if (!confirm("删除分类「" + (name || id) + "」？该分类下的书籍将失去该分类标记。")) return;
+  const { resp, body } = await api("/api/books/categories/tree/" + encodeURIComponent(id), { method: "DELETE" });
+  if (resp.ok) { toast("分类已删除：" + (name || id)); loadBookCatManage(); renderBookCatFilter(); }
+  else { $("bookCatMsg").textContent = (body.message || "删除失败") + " (HTTP " + resp.status + ")"; }
+}
+async function renderBookCatFilter() {
+  const box = $("bookCatTreeBody");
+  if (!box) return;
+  const { resp, body } = await api("/api/books/categories/tree");
+  if (!resp.ok) return;
+  bookCatFlat = flattenBookCats(body.data || [], 0, []);
+  box.innerHTML = "";
+  renderBookCatTree(box, body.data || [], 0);
+  document.querySelectorAll("#bookCatTree .cat-node").forEach(b =>
+    b.classList.toggle("active", b.getAttribute("data-id") === bookCatFilterId));
+}/* ===== 书籍（BK）===== */
 let currentBook = null;
 /* usability-audit BK2：书架接统一分页助手（offset 形态 + 检索词进 url）。 */
 const shelfPager = makePager({
   url: () => {
     const q = $("bookQuery") ? $("bookQuery").value.trim() : "";
-    return "/api/books" + (q ? "?q=" + encodeURIComponent(q) : "");
+    // 第 189 轮：分类筛选（多级；服务端聚合子树）。
+    const cat = bookCatFilterId;
+    const qs = [];
+    if (q) qs.push("q=" + encodeURIComponent(q));
+    if (cat) qs.push("category_id=" + encodeURIComponent(cat));
+    return "/api/books" + (qs.length ? "?" + qs.join("&") : "");
   },
   size: 50, mode: "offset", button: "shelfMore", info: "shelfPageInfo",
   // usability-audit BK1 族（第 134 轮补）：书架加载失败可见可重试（第 114 轮 pager 化曾丢失此修复）。
@@ -1760,6 +1858,30 @@ const shelfPager = makePager({
     btn.textContent = "阅读";
     btn.onclick = () => openReader(b);
     td.appendChild(btn);
+    // 第 189 轮：书架行挂分类（多级分类选择器；变更即挂）。
+    const csel = document.createElement("select");
+    csel.className = "btn-sm";
+    csel.style.marginLeft = "6px";
+    const def = document.createElement("option");
+    def.value = "";
+    def.textContent = "挂分类…";
+    csel.appendChild(def);
+    bookCatFlat.forEach(c => {
+      const o = document.createElement("option");
+      o.value = c.id;
+      o.textContent = c.name;
+      csel.appendChild(o);
+    });
+    csel.onchange = () => {
+      const v = csel.value;
+      if (!v) return;
+      api("/api/books/" + b.id + "/categories/" + encodeURIComponent(v), { method: "POST" }).then(({ resp }) => {
+        if (resp.ok) toast("已挂入分类：" + (bookCatFlat.find(x => x.id === v) || {}).name);
+        else toast("挂分类失败 (HTTP " + resp.status + ")", false);
+        csel.value = "";
+      });
+    };
+    td.appendChild(csel);
     tr.appendChild(td);
     tbody.appendChild(tr);
     api("/api/books/" + b.id + "/progress").then(({ body: pb }) => {
@@ -1798,6 +1920,7 @@ function markBooksSub(sub) {
 }
 async function loadShelf() {
   markBooksSub("browse");
+  renderBookCatFilter();
   renderDomainStats("booksStats", DOMAIN_STATS.books.specs, DOMAIN_STATS.books.extras);
   shelfPager.reset();
   shelfPager.loadMore();

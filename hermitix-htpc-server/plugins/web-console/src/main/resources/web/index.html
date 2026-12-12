@@ -685,6 +685,10 @@
           <div class="form-row" style="margin-bottom:10px">
             <input id="bookQuery" placeholder="检索标题/作者" aria-label="检索书名或作者" style="width:240px">
             <button class="btn ghost" data-act="shelf-load">检索</button>
+            <div id="bookCatTree" class="cat-tree" role="group" aria-label="按分类筛选书籍（多级）" style="margin-top:8px">
+              <button type="button" class="cat-node cat-root active" data-act="bcat-pick" data-id="">全部分类</button>
+              <div id="bookCatTreeBody"></div>
+            </div>
           </div>
           <div class="table-wrap"><table id="shelfTable"><thead><tr><th>书名</th><th>作者</th><th>格式</th><th>进度</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="shelfEmpty" class="empty hide">书架为空，请先上传书籍</div>
@@ -711,6 +715,18 @@
             <button class="btn" data-act="book-upload">上传</button>
             <span class="msg" id="bookMsg"></span>
           </div>
+        </div>
+        <div class="card">
+          <h2>分类管理（多级）</h2>
+          <!-- 第 189 轮：书籍多级分类 CRUD（V2 树端点） -->
+          <div class="form-row" style="margin-bottom:10px">
+            <input id="bookCatName" placeholder="新分类名" aria-label="新分类名" style="width:180px">
+            <select id="bookCatParent" aria-label="父级分类（可空）"><option value="">顶级分类</option></select>
+            <button class="btn ghost" data-act="bcat-create">创建分类</button>
+            <button class="btn ghost btn-sm" data-act="bcat-reload">刷新</button>
+            <span class="msg" id="bookCatMsg"></span>
+          </div>
+          <div class="table-wrap"><table id="bookCatTable"><thead><tr><th>分类</th><th>层级</th><th>操作</th></tr></thead><tbody></tbody></table></div>
         </div>
         </div>
       </section>
