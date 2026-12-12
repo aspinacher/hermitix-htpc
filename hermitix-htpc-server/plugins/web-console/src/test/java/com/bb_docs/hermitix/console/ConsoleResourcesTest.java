@@ -20,6 +20,10 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("/api/audit/events"), "审计查询存在");
         assertTrue(s.contains("api/libraries"), "视频库管理存在（Q-P53 网页版方向）");
         assertTrue(s.contains("view-video"), "视频视图存在（Q-P53 网页版方向）");
+        assertTrue(
+            s.contains("\"login\", \"home\", \"video\""),
+            "VIEWS 路由表必须含 video（缺 dereg 会导致视图永不显示）"
+        );
         assertTrue(s.contains("localStorage"), "会话保持（FP-C101）");
     }
 

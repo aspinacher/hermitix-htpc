@@ -461,7 +461,7 @@ const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || "";
 
 /* ===== 框架：视图路由（FP-C104 hash 路由，路由表与既有契约一致）===== */
-const VIEWS = ["login", "home", "audit", "music", "photos", "books", "reader", "learn", "docs"];
+const VIEWS = ["login", "home", "video", "audit", "music", "photos", "books", "reader", "learn", "docs"];
 function show(view) {
   for (const v of VIEWS) {
     const el = $("view-" + v);
