@@ -46,10 +46,19 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("view-video"), "视频视图存在（Q-P53 网页版方向）");
         // 第 156 轮 IA 重构（用户反馈：域切换按钮化 + 左 logo 回首页 + 右头像登录登出）。
         assertTrue(s.contains("class=\"topbar\""), "顶栏骨架（IA 重构）");
-        assertTrue(s.contains("class=\"domains\""), "域切换按钮组存在");
+        // 第 162 轮 IA（用户反馈：域应由「一个按钮」切换而非一排按钮；右上角头像按钮点开菜单）。
+        assertTrue(s.contains("id=\"domainBtn\""), "单按钮域选择器存在");
+        assertTrue(s.contains("id=\"domainMenu\""), "域下拉菜单容器存在");
+        assertTrue(s.contains("id=\"userBtn\""), "用户头像按钮存在");
+        assertTrue(s.contains("id=\"userMenu\""), "用户菜单容器存在（登录/登出）");
+        assertTrue(appJs.contains("DOMAIN_LABEL"), "域标签表存在（单按钮当前域回显）");
+        assertTrue(appJs.contains("domain-pick"), "域选择委托存在");
+        assertTrue(appJs.contains("user-menu"), "用户菜单委托存在");
         assertTrue(s.contains("data-act=\"home\""), "左上 logo 点击回首页");
         assertTrue(s.contains("id=\"userBadge\""), "右上角用户头像位");
-        assertTrue(s.contains("id=\"loginBtn\""), "右上角登录按钮（未登录态）");
+        // 第 162 轮：独立登录钮并入用户头像菜单（用户反馈：头像按钮点开出现登录登出菜单）。
+        assertTrue(s.contains("id=\"userLoginItem\""), "用户菜单内含登录项");
+        assertTrue(s.contains("id=\"userLogoutItem\""), "用户菜单内含登出项");
         assertFalse(s.contains("class=\"sidebar\""), "旧左侧栏已移除");
         // 第 156 轮：VIEWS 完整性守卫——HTML 每个 view-* section 必须在路由表中。
         // 第 75 轮「VIEWS 漏项=白屏」教训复发（transcode/history 漏项致内容区全空，

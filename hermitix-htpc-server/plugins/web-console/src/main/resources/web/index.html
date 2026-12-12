@@ -49,7 +49,22 @@
   .domains button { background: none; border: 0; color: var(--color-ink2); padding: 8px 13px; border-radius: var(--r-ctl); font-size: 14px; cursor: pointer; white-space: nowrap; }
   .domains button:hover { background: var(--color-surface-hover); color: var(--color-ink); }
   .domains button.active { background: var(--color-sel); color: var(--color-accent-soft); font-weight: 600; }
-  body:not(.authed) .domains { display: none; }
+  body:not(.authed) .picker { display: none; }
+  /* ===== 第 162 轮 IA：单按钮域选择器 + 用户头像菜单（用户反馈：一排按钮改一个按钮）===== */
+  .picker { position: relative; }
+  .picker-btn { display: inline-flex; align-items: center; gap: 8px; background: none; border: 1px solid transparent; color: var(--color-ink2); padding: 7px 12px; border-radius: var(--r-ctl); font-size: 14px; cursor: pointer; }
+  .picker-btn:hover { background: var(--color-surface-hover); color: var(--color-ink); }
+  .picker-btn[aria-expanded="true"] { background: var(--color-sel); border-color: var(--color-border); }
+  .caret { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--color-ink3); }
+  .dropdown { position: absolute; top: calc(100% + 6px); left: 0; min-width: 168px; background: var(--color-pane); border: 1px solid var(--color-border); border-radius: var(--r-ctl); box-shadow: 0 8px 24px rgba(0,0,0,.35); padding: 6px; z-index: 50; }
+  .dropdown-right { left: auto; right: 0; }
+  .dropdown button { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--color-ink2); padding: 8px 12px; border-radius: 6px; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .dropdown button:hover { background: var(--color-surface-hover); color: var(--color-ink); }
+  .menu-head { padding: 8px 12px 6px; font-size: 12px; color: var(--color-ink3); border-bottom: 1px solid var(--color-border); margin-bottom: 4px; }
+  .menu-sep { border-top: 1px solid var(--color-border); margin: 4px 0; }
+  .avatar-btn { padding: 5px 10px; }
+  .guest-dot { width: 22px; height: 22px; border-radius: 50%; background: var(--color-surface); border: 1px solid var(--color-border); display: inline-block; }
+
   .topbar .grow { flex: 1; }
   .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--color-surface); border: 1px solid var(--color-border); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--color-accent-soft); }
   .content { padding: 24px 28px 56px; }
@@ -187,26 +202,34 @@
 <div class="app">
   <!-- 第 156 轮 IA 重构（用户反馈：域切换改为按钮 + 左上 logo 回首页 + 右上头像登录登出）：
        顶栏骨架取代左侧栏——左侧 logo（点击回首页）、中部域切换按钮组、右侧服务状态+头像+登录/退出。 -->
+  <!-- 第 162 轮 IA 重构（用户反馈：域应由「一个按钮」切换而非一排按钮；右上角应为
+       用户头像按钮点开出现登录登出菜单）——顶栏：左 logo / 中域下拉选择器 / 右用户头像菜单。 -->
   <header class="topbar">
     <button class="logo" data-act="home" title="返回首页"><b>Hermitix</b><span>控制台</span></button>
-    <nav class="domains">
-      <button data-act="nav" data-view="home">首页</button>
-      <button data-act="nav" data-view="photos">图片</button>
-      <button data-act="nav" data-view="music">音乐</button>
-      <button data-act="nav" data-view="books">书籍</button>
-      <button data-act="nav" data-view="video">视频</button>
-      <button data-act="nav" data-view="transcode">转码</button>
-      <button data-act="nav" data-view="history">播放历史</button>
-      <button data-act="nav" data-view="learn">学习</button>
-      <button data-act="nav" data-view="docs">文档</button>
-      <button data-act="nav" data-view="audit">审计</button>
-    </nav>
+    <div class="picker">
+      <button id="domainBtn" class="picker-btn" data-act="domain-menu" aria-haspopup="menu" aria-expanded="false" title="切换域">
+        <span id="domainCurrent">首页</span><i class="caret"></i>
+      </button>
+      <div id="domainMenu" class="dropdown hide" role="menu" aria-label="域列表"></div>
+    </div>
     <span class="grow"></span>
     <span id="svcStatus" class="pill down">离线</span>
-    <span id="userBadge" class="avatar hide" title="">?</span>
-    <button id="loginBtn" class="btn ghost btn-sm" data-act="goto-login">登录</button>
-    <button id="logoutBtn" class="btn ghost btn-sm hide" data-act="logout">退出</button>
+    <div class="picker">
+      <button id="userBtn" class="picker-btn avatar-btn" data-act="user-menu" aria-haspopup="menu" aria-expanded="false" title="用户菜单">
+        <span id="userBadge" class="avatar hide">?</span>
+        <span id="userGuest" class="guest-dot"></span>
+        <i class="caret"></i>
+      </button>
+      <div id="userMenu" class="dropdown dropdown-right hide" role="menu" aria-label="用户菜单">
+        <div class="menu-head" id="userMenuName">未登录</div>
+        <button data-act="goto-login" id="userLoginItem">登录</button>
+        <button data-act="logout" class="hide" id="userLogoutItem">退出登录</button>
+        <div class="menu-sep"></div>
+        <button data-act="home">返回首页</button>
+      </div>
+    </div>
   </header>
+
 
   <main class="content">
     <div class="page">
@@ -361,6 +384,7 @@
           <div class="form-row">
             <input id="videoLibName" placeholder="库名" aria-label="媒体库名称" style="width:220px">
             <select id="videoLibType" aria-label="媒体库类型"><option value="movie">movie（电影）</option><option value="tv">tv（剧集）</option></select>
+            <select id="videoLibParent" aria-label="父级媒体库（可空，多级分类）"><option value="">顶级库（无父级）</option></select>
             <button class="btn" data-act="video-lib-create">创建</button>
           </div>
         </div>
@@ -382,7 +406,11 @@
         <div class="card">
           <h2>条目</h2>
           <div class="form-row" style="margin-bottom:10px">
-            <select id="videoLibFilter" aria-label="按媒体库筛选条目" data-act="video-page-reset"><option value="">全部库</option></select>
+            <!-- V8 多级库（第 161 轮）：库筛选由平面 select 改树面板 -->
+            <div id="videoLibTree" class="cat-tree" role="group" aria-label="按媒体库筛选条目（多级）">
+              <button type="button" class="cat-node cat-root active" data-act="vlib-pick" data-id="">全部库</button>
+              <div id="videoLibTreeBody"></div>
+            </div>
           </div>
           <!-- usability-audit V1：补「所属库」列（NN/g 四任务之 Compare；选「全部库」时可判断归属） -->
           <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>标题</th><th>所属库</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>

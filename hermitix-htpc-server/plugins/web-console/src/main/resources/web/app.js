@@ -12,12 +12,11 @@ function show(view) {
     if (el) el.classList.toggle("hide", v !== view);
   }
   // 第 156 轮 IA 重构：域切换改为顶栏按钮组（原 data-nav 链接改 .domains button + data-view）。
-  document.querySelectorAll(".domains button").forEach(b =>
-    b.classList.toggle("active", b.getAttribute("data-view") === view));
+  const cur = $("domainCurrent");
+  if (cur) cur.textContent = DOMAIN_LABEL[view] || view;
   // 右上角登录态：已登录=退出钮+头像；未登录=登录钮（域按钮组此时由 CSS 隐藏，只露登录页）。
   const logged = !!token;
-  $("logoutBtn").classList.toggle("hide", !logged);
-  $("loginBtn").classList.toggle("hide", logged);
+  syncUserMenu();
   $("userBadge").classList.toggle("hide", !logged);
   if (logged) {
     const u = localStorage.getItem("hermitix_user") || "?";
@@ -26,6 +25,48 @@ function show(view) {
     badge.title = u;
   }
   document.body.classList.toggle("authed", logged);
+}
+/* ===== 第 162 轮 IA：单按钮域选择器 + 用户头像菜单 ===== */
+const DOMAIN_LABEL = {
+  home: "首页", photos: "图片", music: "音乐", books: "书籍", video: "视频",
+  transcode: "转码", history: "播放历史", learn: "学习", docs: "文档", audit: "审计"
+};
+function renderDomainMenu() {
+  const box = $("domainMenu");
+  if (!box) return;
+  box.innerHTML = "";
+  Object.keys(DOMAIN_LABEL).forEach(v => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("data-act", "domain-pick");
+    b.setAttribute("data-view", v);
+    b.textContent = DOMAIN_LABEL[v];
+    box.appendChild(b);
+  });
+}
+function closePickers(except) {
+  ["domainMenu", "userMenu"].forEach(id => {
+    if (id === except) return;
+    const el = $(id);
+    if (el) el.classList.add("hide");
+  });
+  ["domainBtn", "userBtn"].forEach(id => {
+    const el = $(id);
+    if (el) el.setAttribute("aria-expanded", "false");
+  });
+}
+function syncUserMenu() {
+  const logged = !!token;
+  const u = localStorage.getItem("hermitix_user") || "";
+  const name = $("userMenuName");
+  if (name) name.textContent = logged ? ("已登录：" + u) : "未登录";
+  const li = $("userLoginItem"), lo = $("userLogoutItem");
+  if (li) li.classList.toggle("hide", logged);
+  if (lo) lo.classList.toggle("hide", !logged);
+  const badge = $("userBadge"), guest = $("userGuest");
+  if (badge) { badge.classList.toggle("hide", !logged); if (logged) badge.textContent = (u || "?").slice(0, 1).toUpperCase(); }
+  if (guest) guest.classList.toggle("hide", logged);
+
 }
 function route() {
   const h = location.hash || "#home";
@@ -55,9 +96,15 @@ function route() {
     // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
+    // V8 多级库树（第 161 轮）：点库节点=筛选+回第 1 页。
+    // 第 162 轮：单按钮域选择器 + 用户头像菜单（用户反馈：一排按钮改一个按钮；头像按钮点开菜单）。
+    "domain-menu": () => { const m = $("domainMenu"); const open = m.classList.contains("hide"); closePickers(open ? "domainMenu" : null); m.classList.toggle("hide", !open); $("domainBtn").setAttribute("aria-expanded", open ? "true" : "false"); if (open && !m.hasChildNodes()) renderDomainMenu(); },
+    "domain-pick": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
+    "user-menu": () => { const m = $("userMenu"); const open = m.classList.contains("hide"); closePickers(open ? "userMenu" : null); syncUserMenu(); m.classList.toggle("hide", !open); $("userBtn").setAttribute("aria-expanded", open ? "true" : "false"); },
     "goto-login": () => show("login"),
     // V7 多级分类树（第 158 轮）：点分类节点=设筛选+重载照片列表。
     "cat-pick": (el) => { photoCategoryId = el.getAttribute("data-id") || ""; markCategoryActive(); loadPhotos(); },
+    "vlib-pick": (el) => { videoLibFilterId = el.getAttribute("data-id") || ""; videoPage = 1; markLibraryActive(); loadVideoItems(); },
     // 第 159 轮：音乐三级树——artist 展开收起、album 精确 scope、返回全部。
     "artist-toggle": (el) => toggleArtistAlbums(el.getAttribute("data-id")),
     "album-scope": (el) => scopeAlbumTracks(el.getAttribute("data-id"), el.getAttribute("data-name")),
@@ -354,7 +401,10 @@ async function login() {
     localStorage.setItem("hermitix.token", token);
     // ㊿+30轮：存 refresh（token 30 分钟过期；api() 401 时自动刷新重试一次）。
     if (body.data.refresh) localStorage.setItem("hermitix_refresh", body.data.refresh);
-    route();
+    renderDomainMenu();
+document.addEventListener("click", ev => { const p = ev.target && ev.target.closest ? ev.target.closest(".picker") : null; if (!p) closePickers(null); });
+syncUserMenu();
+route();
   } else {
     $("loginMsg").textContent = (body.message || "登录失败") + " (HTTP " + resp.status + ")";
   }
@@ -660,20 +710,50 @@ async function scanMusic() {
   }
 }
 
+// V8 多级库树（第 161 轮·IA 各域多级分类 video 域前端）：库筛选由平面 select 改树面板。
+let videoLibFilterId = "";
+function buildLibraryTree(flat) {
+  const roots = [];
+  const byId = {};
+  (flat || []).forEach(x => { if (x && x.id != null) byId[x.id] = x; });
+  (flat || []).forEach(x => {
+    if (!x || x.id == null) return;
+    const p = x.parentId ? byId[x.parentId] : null;
+    if (p) { (p.children = p.children || []).push(x); }
+    else { roots.push(x); }
+  });
+  return roots;
+}
+function renderLibraryTree(box, nodes, depth) {
+  (nodes || []).forEach(x => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "cat-node";
+    b.style.paddingLeft = (8 + depth * 16) + "px";
+    b.setAttribute("data-act", "vlib-pick");
+    b.setAttribute("data-id", x.id);
+    b.textContent = (x.name || "") + (x.type ? " · " + x.type : "");
+    box.appendChild(b);
+    if (x.children && x.children.length) renderLibraryTree(box, x.children, depth + 1);
+  });
+}
+function markLibraryActive() {
+  document.querySelectorAll("#videoLibTree .cat-node").forEach(b =>
+    b.classList.toggle("active", b.getAttribute("data-id") === videoLibFilterId));
+}
 /* ===== 视频库（M1 ME；端点为裸结构：库=数组，条目={page,total,items}）===== */
 let videoLibCache = [];
 function videoLibs() {
-  const t = $("videoLibTable"), f = $("videoLibFilter");
-  const keep = f.value;
+  const t = $("videoLibTable");
   t.querySelector("tbody").innerHTML = "";
-  f.innerHTML = '<option value="">全部库</option>';
   return api("/api/libraries").then(({ resp, body }) => {
     if (!resp.ok) { failMsg($("videoMsg"), "库加载失败 (HTTP " + resp.status + ")", videoLibs); return []; }
     $("videoMsg").textContent = "";
     const libs = Array.isArray(body) ? body : (body.data || []);
     libs.forEach(lib => {
       const tr = document.createElement("tr");
-      const tdName = document.createElement("td"); tdName.textContent = lib.name || "-";
+      const tdName = document.createElement("td");
+      tdName.textContent = (lib.parentId ? "(子) " : "") + (lib.name || "-");
       const tdType = document.createElement("td"); tdType.textContent = lib.type || "-";
       const tdOp = document.createElement("td");
       const scan = document.createElement("button");
@@ -682,11 +762,20 @@ function videoLibs() {
       tdOp.appendChild(scan);
       tr.appendChild(tdName); tr.appendChild(tdType); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
-      const opt = document.createElement("option");
-      opt.value = lib.id; opt.textContent = lib.name || lib.id;
-      f.appendChild(opt);
     });
-    f.value = keep;
+    // V8 多级库树：筛选面板渲染 + 父库下拉同步填充。
+    const treeBox = $("videoLibTreeBody");
+    treeBox.innerHTML = "";
+    renderLibraryTree(treeBox, buildLibraryTree(libs), 0);
+    markLibraryActive();
+    const ps = $("videoLibParent");
+    ps.innerHTML = '<option value="">顶级库（无父级）</option>';
+    libs.forEach(lib => {
+      const o = document.createElement("option");
+      o.value = lib.id;
+      o.textContent = (lib.parentId ? "(子) " : "") + (lib.name || lib.id);
+      ps.appendChild(o);
+    });
     $("videoLibEmpty").classList.toggle("hide", libs.length > 0);
     videoLibCache = libs;
     return libs;
@@ -695,7 +784,7 @@ function videoLibs() {
 let videoPage = 1;
 const VIDEO_PAGE_SIZE = 20;
 function loadVideoItems() {
-  const libId = $("videoLibFilter").value;
+  const libId = videoLibFilterId;
   const url = "/api/media?size=" + VIDEO_PAGE_SIZE + "&page=" + videoPage + (libId ? "&library_id=" + encodeURIComponent(libId) : "");
   return api(url).then(({ resp, body }) => {
     const t = $("videoItemTable");
@@ -1499,4 +1588,7 @@ async function previewDoc(d) {
   }
 }
 
+renderDomainMenu();
+document.addEventListener("click", ev => { const p = ev.target && ev.target.closest ? ev.target.closest(".picker") : null; if (!p) closePickers(null); });
+syncUserMenu();
 route();
