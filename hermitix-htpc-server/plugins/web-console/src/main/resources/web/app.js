@@ -664,7 +664,41 @@ const DOMAIN_STATS = {
     ]
   }
 };
-async function refresh() {
+// 第 196 轮：首页内容概览磁贴（实时计数+点击进域；消费优先 IA）。
+async function renderDomainTiles() {
+  const box = $("domainTiles");
+  if (!box) return;
+  box.innerHTML = "";
+  await healthMetrics();
+  const specs = [
+    { view: "photos", name: "图片", check: "vision", key: "photos" },
+    { view: "music", name: "音乐", check: "music", key: "tracks" },
+    { view: "books", name: "书籍", check: "book", key: "books" },
+    { view: "video", name: "视频", check: "media", key: "mediaItems" },
+    { view: "docs", name: "文档", check: "docs", key: "documents" },
+    { view: "learn", name: "学习", check: "learn", key: "decks", live: true }
+  ];
+  for (const sp of specs) {
+    let num = metricValue(sp.check, sp.key);
+    if (num == null && sp.live) {
+      try {
+        const { body } = await api("/api/learn/decks");
+        num = (body.data || []).length;
+      } catch (e) { num = null; }
+    }
+    const t = document.createElement("button");
+    t.type = "button";
+    t.className = "tile";
+    t.setAttribute("data-act", "nav");
+    t.setAttribute("data-view", sp.view);
+    const n1 = document.createElement("div"); n1.className = "t-num"; n1.textContent = num == null ? "-" : String(num);
+    const n2 = document.createElement("div"); n2.className = "t-name"; n2.textContent = sp.name;
+    const n3 = document.createElement("div"); n3.className = "t-hint"; n3.textContent = "点击进入" + sp.name + "域";
+    t.appendChild(n1); t.appendChild(n2); t.appendChild(n3);
+    box.appendChild(t);
+  }
+}async function refresh() {
+  renderDomainTiles();
   try {
     const { body } = await api("/health");
     // usability-audit H6：先判信封 code，非 ok 走错误态（禁 body.data 空 → 裸 undefined）。

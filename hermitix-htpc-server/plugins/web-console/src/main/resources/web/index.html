@@ -310,6 +310,13 @@
   .badge.ok { color: var(--color-accent-soft); border-color: var(--color-primary); background: rgba(56, 189, 248, .08); }
   .badge.bad { color: var(--color-anno); border-color: var(--color-border); background: var(--color-surface); }
   .prof { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--color-ink2); background: var(--color-surface); border: 1px solid var(--color-border); }
+  /* ===== 第 196 轮：首页六域磁贴（实时计数+点击进域）===== */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .tile { display: block; text-align: left; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 14px 16px; cursor: pointer; transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s var(--ease); }
+  .tile:hover { transform: translateY(-2px); box-shadow: var(--sh-2); border-color: var(--color-primary); }
+  .tile .t-num { font-size: 24px; font-weight: 700; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+  .tile .t-name { font-size: 13px; color: var(--color-ink2); margin-top: 2px; }
+  .tile .t-hint { font-size: 11px; color: var(--color-ink3); margin-top: 6px; }
 </style>
 <!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
      原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
@@ -387,6 +394,11 @@
           <h2>平台健康</h2>
           <div id="healthBox">加载中…</div>
           <div id="metricChips" class="chips"></div>
+        </div>
+        <!-- 第 196 轮：首页内容概览（六域磁贴+实时计数+点击进域；消费优先 IA） -->
+        <div class="card">
+          <h2>内容概览</h2>
+          <div class="tiles" id="domainTiles"></div>
         </div>
         <div class="grid2">
           <div class="card">
