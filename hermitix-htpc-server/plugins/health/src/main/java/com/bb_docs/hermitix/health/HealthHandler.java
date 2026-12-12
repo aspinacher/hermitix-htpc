@@ -16,6 +16,29 @@ import java.util.Map;
  */
 public final class HealthHandler implements HttpHandler {
 
+    /** ㊿+42轮：sec-baseline-audit #6——内部拓扑键（存储端点/公网端点）对公网隐身。
+     * 默认过滤；环境变量/property hermitix.health.public-topology=true 可放开（运维诊断场景）。 */
+    private static final java.util.Set<String> TOPOLOGY_KEYS = java.util.Set.of(
+            "storageEndpoint", "storagePublicEndpoint", "publicEndpointConfigured", "storageDegraded");
+
+    private static boolean publicTopology() {
+        return Boolean.parseBoolean(System.getProperty("hermitix.health.public-topology",
+                System.getenv().getOrDefault("HERMITIX_HEALTH_PUBLIC_TOPOLOGY", "false")));
+    }
+
+    private static Map<String, Object> sanitize(Map<String, Object> map) {
+        if (publicTopology() || map == null) {
+            return map;
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        map.forEach((k, v) -> {
+            if (!TOPOLOGY_KEYS.contains(k)) {
+                out.put(k, v);
+            }
+        });
+        return out;
+    }
+
     private final HealthRegistry registry;
     private final PluginInventory inventory;
     private final MetricsRegistry metrics;
@@ -40,8 +63,18 @@ public final class HealthHandler implements HttpHandler {
         body.put("liveness", State.UP.name());
         body.put("readiness", readiness.name());
         body.put("plugins", inventory.list().stream().map(PluginRecord::toMap).toList());
+        // ㊿+42轮：#6 拓扑键按开关过滤（默认过滤）——健康/连接池水位等诊断值保留。
         Map<String, Object> checks = new LinkedHashMap<>();
-        results.forEach((name, snapshot) -> checks.put(name, snapshot.toMap()));
+        results.forEach((name, snapshot) -> {
+            Map<String, Object> view = snapshot.toMap();
+            Object metrics = view.get("metrics");
+            if (metrics instanceof Map<?, ?> map && !publicTopology()) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> typed = (Map<String, Object>) map;
+                view.put("metrics", sanitize(typed));
+            }
+            checks.put(name, view);
+        });
         body.put("checks", checks);
 
         int status = readiness == State.DOWN ? 503 : 200;

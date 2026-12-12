@@ -487,6 +487,12 @@ final class MediaEndpoints {
             MediaReply.notFound(e.response(), "媒体不存在");
             return;
         }
+        // ㊿+42轮：sec-baseline-audit #8——PUT 原无属主校验（IDOR：任意用户改任意条目标题，
+        // 同时是 #1 存储型 XSS 的写入面）→ 补属主/admin 校验（与 deleteMedia/canDelete 同口径）。
+        if (!canDelete(AuthFlow.principalOf(e, c.auth()), item)) {
+            MediaReply.error(e.response(), 403, "forbidden", "仅媒体归属者或管理员可修改条目");
+            return;
+        }
         Map<String, Object> body = readJson(e);
         String title = body.get("title") != null ? text(body.get("title")) : item.getTitleRaw();
         String category = body.get("category_id") != null ? text(body.get("category_id")) : item.getCategoryId();
