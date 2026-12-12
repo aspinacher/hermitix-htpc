@@ -679,6 +679,7 @@ async function scanMusic() {
 }
 
 /* ===== 视频库（M1 ME；端点为裸结构：库=数组，条目={page,total,items}）===== */
+let videoLibCache = [];
 function videoLibs() {
   const t = $("videoLibTable"), f = $("videoLibFilter");
   const keep = f.value;
@@ -705,6 +706,7 @@ function videoLibs() {
     });
     f.value = keep;
     $("videoLibEmpty").classList.toggle("hide", libs.length > 0);
+    videoLibCache = libs;
     return libs;
   });
 }
@@ -723,13 +725,29 @@ function loadVideoItems() {
       const tdSize = document.createElement("td"); tdSize.textContent = m.fileSize ? (Math.round(m.fileSize / 1048576 * 10) / 10 + " MB") : "-";
       const tdOp = document.createElement("td");
       const a = document.createElement("a"); a.href = "/"; a.target = "_blank"; a.rel = "noopener";
-      a.textContent = "在播放器打开";
-      tdOp.appendChild(a);
+      a.textContent = "播放";
+      const sel = document.createElement("select");
+      sel.className = "btn-sm"; sel.style.marginLeft = "6px";
+      const def = document.createElement("option"); def.value = ""; def.textContent = "移入库…";
+      sel.appendChild(def);
+      const libs = videoLibCache || [];
+      libs.forEach(lib => {
+        if (lib.id === m.libraryId) return;
+        const o = document.createElement("option"); o.value = lib.id; o.textContent = lib.name || lib.id;
+        sel.appendChild(o);
+      });
+      sel.onchange = () => { if (sel.value) assignMediaItem(m.id, sel.value); };
+      tdOp.appendChild(a); tdOp.appendChild(sel);
       tr.appendChild(tdTitle); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
     });
     $("videoItemEmpty").classList.toggle("hide", items.length > 0);
   });
+}
+async function assignMediaItem(id, libraryId) {
+  const { resp, body } = await api("/api/media/" + id + "/assign", { method: "POST", body: JSON.stringify({ library_id: libraryId }) });
+  if (resp.ok) { toast("已移入库"); loadVideoItems(); }
+  else { toast("移入库失败：" + (body.message || "HTTP " + resp.status), false); loadVideoItems(); }
 }
 function loadVideo() {
   videoLibs().then(() => loadVideoItems());

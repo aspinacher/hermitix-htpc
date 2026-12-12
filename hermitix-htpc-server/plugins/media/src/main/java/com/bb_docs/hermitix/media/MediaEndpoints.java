@@ -92,6 +92,8 @@ final class MediaEndpoints {
         router.get("/api/media/{id}", guard, e -> getMedia(e, c));
         // Q-P17b：同影片的**版本列表**（原型 media.detail「版本」Tab：4K 原盘 / 1080p / 720p）。
         router.get("/api/media/{id}/versions", guard, e -> listVersions(e, c));
+        // ㊿+25轮：条目库归属分配（网页版上传后入库；服务端补 upload 无 library_id 的缺口）。
+        router.post("/api/media/{id}/assign", guard, e -> assignMedia(e, c));
         // Q-P17c：章节（服务端 ffprobe **实时探测**；无缓存 → 性能项登记待补）。
         router.get("/api/media/{id}/chapters", guard, e -> listChapters(e, c));
         router.put("/api/media/{id}", guard, e -> updateMedia(e, c));
@@ -354,6 +356,28 @@ final class MediaEndpoints {
      *   <li>编码/声道等**服务端无字段**的信息不编造（禁假 HDR10 / 声道数）。</li>
      * </ul>
      */
+    /** ㊿+25轮：条目库归属分配（网页版上传后入库；library_id 必填；库须存在）。 */
+    private static void assignMedia(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        Map<String, Object> body = readJson(e);
+        String libraryId = text(body.get("library_id"));
+        if (libraryId == null || libraryId.isBlank()) {
+            MediaReply.badRequest(e.response(), "library_id 必填");
+            return;
+        }
+        MediaItem item = c.data().mapper(MediaItemMapper.class).findById(id);
+        if (item == null) {
+            MediaReply.notFound(e.response(), "媒体不存在");
+            return;
+        }
+        if (c.data().mapper(com.bb_docs.hermitix.media.mapper.MediaLibraryMapper.class).findById(libraryId) == null) {
+            MediaReply.notFound(e.response(), "媒体库不存在: " + libraryId);
+            return;
+        }
+        c.data().mapper(MediaItemMapper.class).updateLibrary(id, libraryId);
+        MediaReply.json(e.response(), c.data().mapper(MediaItemMapper.class).findById(id));
+    }
+
     private static void listVersions(HttpExchange e, Ctx c) {
         String id = e.request().pathVar("id");
         MediaItem item = c.data().mapper(MediaItemMapper.class).findById(id);

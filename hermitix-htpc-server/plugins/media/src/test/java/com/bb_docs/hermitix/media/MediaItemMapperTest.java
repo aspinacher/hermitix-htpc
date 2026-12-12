@@ -63,6 +63,17 @@ class MediaItemMapperTest {
     }
 
     @Test
+    void updateLibraryMovesItemBetweenLibraries() {
+        MediaItemMapper mapper = data.mapper(MediaItemMapper.class);
+        mapper.insert(sample("id-a", "videos/a.mp4"));
+        // ㊿+25轮：库归属分配（网页版上传后入库；updateLibrary 改 library_id）。
+        assertEquals(1, mapper.updateLibrary("id-a", "lib-2"), "updateLibrary 应影响 1 行");
+        assertEquals("lib-2", mapper.findById("id-a").getLibraryId(), "归属应更新为新库");
+        assertEquals(1, mapper.listByLibrary("lib-2", 10, 0).size(), "新库列表应含该条目");
+        assertEquals(0, mapper.listByLibrary("lib-1", 10, 0).size(), "旧库列表不应再含该条目");
+    }
+
+    @Test
     void findByObjectKeyDetectsExistingRow() {
         MediaItemMapper mapper = data.mapper(MediaItemMapper.class);
         mapper.insert(sample("id-2", "videos/b.mp4"));

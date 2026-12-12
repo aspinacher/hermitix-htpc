@@ -50,6 +50,9 @@ public interface MediaItemMapper {
 
     int insert(MediaItem item);
 
+/** ㊿+25轮：条目库归属分配（网页版上传后入库；libraryId 允许 null = 移出库）。 */
+int updateLibrary(@Param("id") String id, @Param("libraryId") String libraryId);
+
     /** 扫描批量写：单语句多值 INSERT（XML 实现，见 MediaItemMapper.xml insertBatch） */
     int insertBatch(@Param("list") List<MediaItem> items);
 

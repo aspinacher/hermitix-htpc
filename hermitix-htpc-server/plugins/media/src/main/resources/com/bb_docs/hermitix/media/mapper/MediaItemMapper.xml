@@ -29,6 +29,11 @@
         SELECT * FROM media_item WHERE object_key = #{objectKey} LIMIT 1
     </select>
 
+    <!-- ㊿+25轮：条目库归属分配（网页版上传后入库；libraryId 允许 null = 移出库） -->
+    <update id="updateLibrary">
+        UPDATE media_item SET library_id = #{libraryId} WHERE id = #{id}
+    </update>
+
     <!-- Q-P17b：同影片（tmdb_id 相同）的全部版本条目（跨表 join；无 tmdb_id 的条目不入列表） -->
     <select id="listByTmdbId" resultMap="MediaItemResult">
         SELECT i.* FROM media_item i
