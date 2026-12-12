@@ -150,6 +150,11 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("buildCategoryTree"), "前端建树函数存在（孤儿挂 roots 禁丢）");
         assertTrue(appJs.contains("cat-pick"), "分类树节点点击委托存在");
         assertFalse(s.contains("id=\"catSel\""), "旧平面分类 select 已移除");
+        // 第 159 轮·音乐三级树（IA 各域多级分类）：artist-album-track 天然三级前端化。
+        assertTrue(s.contains("id=\"artistTree\""), "艺术家树容器存在（音乐三级浏览）");
+        assertTrue(appJs.contains("loadArtists"), "艺术家树加载函数存在");
+        assertTrue(appJs.contains("album-scope"), "专辑精确 scope 委托存在");
+        assertTrue(appJs.contains("music-scope-all"), "返回全部曲目委托存在");
         // T4b: 轮询可见指示（第 118 轮）
         assertTrue(s.contains("tcPollIndicator"), "转码轮询可见指示（T4b）");
         // H5: 指标 chip 口径（第 116 轮）

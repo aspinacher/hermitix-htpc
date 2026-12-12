@@ -58,6 +58,10 @@ function route() {
     "goto-login": () => show("login"),
     // V7 多级分类树（第 158 轮）：点分类节点=设筛选+重载照片列表。
     "cat-pick": (el) => { photoCategoryId = el.getAttribute("data-id") || ""; markCategoryActive(); loadPhotos(); },
+    // 第 159 轮：音乐三级树——artist 展开收起、album 精确 scope、返回全部。
+    "artist-toggle": (el) => toggleArtistAlbums(el.getAttribute("data-id")),
+    "album-scope": (el) => scopeAlbumTracks(el.getAttribute("data-id"), el.getAttribute("data-name")),
+    "music-scope-all": () => musicScopeAll(),
     login: () => login(),
     register: () => register(),
     toggleReg: () => toggleReg(),
@@ -475,6 +479,114 @@ async function loadAudit() {
   auditPager.loadMore();
 }
 
+/* ===== 音乐三级树（第 159 轮·IA 各域多级分类：artist-album-track 天然三级前端化）===== */
+let musicScope = null; // null=全部曲目（pager 模式）；{albumId,name}=专辑精确模式
+async function loadArtists() {
+  const box = $("artistTree");
+  box.innerHTML = "";
+  const { resp, body } = await api("/api/music/artists");
+  if (!resp.ok) {
+    const e = document.createElement("div");
+    e.className = "msg";
+    e.textContent = "艺术家加载失败，请重试";
+    box.appendChild(e);
+    return;
+  }
+  (body.data || []).forEach(a => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "cat-node";
+    b.setAttribute("data-act", "artist-toggle");
+    b.setAttribute("data-id", a.id);
+    b.textContent = "▸ " + (a.name || "(unnamed)");
+    box.appendChild(b);
+  });
+}
+async function toggleArtistAlbums(artistId) {
+  const box = $("artistTree");
+  const head = Array.from(box.children).find(b => b.getAttribute("data-id") === artistId);
+  if (!head) return;
+  if (head.getAttribute("data-open") === "1") {
+    head.setAttribute("data-open", "0");
+    head.textContent = "▸ " + head.textContent.slice(2);
+    let nd = head.nextElementSibling;
+    while (nd && nd.getAttribute("data-depth") !== null) {
+      const nx = nd.nextElementSibling;
+      nd.remove();
+      nd = nx;
+    }
+    return;
+  }
+  head.setAttribute("data-open", "1");
+  head.textContent = "▾ " + head.textContent.slice(2);
+  const { resp, body } = await api("/api/music/artists/" + encodeURIComponent(artistId) + "/albums");
+  if (!resp.ok) { toast("专辑加载失败 (HTTP " + resp.status + ")"); return; }
+  const frag = document.createDocumentFragment();
+  (body.data || []).forEach(al => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "cat-node";
+    b.style.paddingLeft = "24px";
+    b.setAttribute("data-depth", "1");
+    b.setAttribute("data-act", "album-scope");
+    b.setAttribute("data-id", al.id);
+    b.setAttribute("data-name", al.name || "");
+    const y = al.year ? " (" + al.year + ")" : "";
+    b.textContent = (al.name || "(untitled)") + y;
+    frag.appendChild(b);
+  });
+  head.after(frag);
+}
+async function scopeAlbumTracks(albumId, name) {
+  musicScope = { albumId: albumId, name: name };
+  $("musicScopeBar").textContent = "专辑：" + (name || albumId);
+  $("musicScopeAll").classList.remove("hide");
+  $("musicMore").classList.add("hide");
+  $("musicPageInfo").textContent = "";
+  const { resp, body } = await api("/api/music/albums/" + encodeURIComponent(albumId) + "/tracks");
+  const tbody = $("musicTable").querySelector("tbody");
+  tbody.innerHTML = "";
+  if (!resp.ok) {
+    tbody.innerHTML = "<tr><td colspan=5 class='empty'>专辑曲目加载失败 (HTTP " + resp.status + ")</td></tr>";
+    return;
+  }
+  renderMusicRows(body.data || []);
+  $("musicEmpty").classList.add("hide");
+  $("musicZero").classList.toggle("hide", (body.data || []).length > 0);
+}
+function renderMusicRows(items) {
+  const tbody = $("musicTable").querySelector("tbody");
+  items.forEach(t => {
+    const tr = document.createElement("tr");
+    const cells = [t.trackNo || "-", "", t.artistName || "-", t.albumName || "-"];
+    for (let i = 0; i < 4; i++) {
+      const td = document.createElement("td");
+      if (i === 1) td.textContent = t.title || "(untitled)";
+      else td.textContent = cells[i];
+      tr.appendChild(td);
+    }
+    const tdOp = document.createElement("td");
+    const btn = document.createElement("button");
+    btn.className = "btn btn-sm";
+    btn.textContent = "播放";
+    btn.onclick = () => {
+      document.querySelectorAll("#musicTable tr.playing").forEach(r => r.classList.remove("playing"));
+      tr.classList.add("playing");
+      tr.setAttribute("aria-current", "true");
+      playTrack(t.id);
+    };
+    tdOp.appendChild(btn);
+    tr.appendChild(tdOp);
+    tbody.appendChild(tr);
+  });
+}
+function musicScopeAll() {
+  musicScope = null;
+  $("musicScopeBar").textContent = "";
+  $("musicScopeAll").classList.add("hide");
+  $("musicMore").classList.remove("hide");
+  loadMusic();
+}
 /* ===== 音乐（MU-5）===== */
 /* usability-audit M1+M2：音乐接统一分页助手（offset 形态）+ 检索（契约 searchVisible 支持 q）。 */
 const musicPager = makePager({
@@ -522,6 +634,7 @@ const musicPager = makePager({
 async function loadMusic() {
   musicPager.reset();
   musicPager.loadMore();
+  if (!musicScope) loadArtists(); // scoped（专辑精确）模式不重拉树，保留用户展开态
 }
 async function playTrack(id) {
   const { resp, body } = await api("/api/music/track/" + id + "/stream");

@@ -324,6 +324,16 @@
           <audio id="player" controls style="width:100%"></audio>
         </div>
         <div class="card">
+          <h2>艺术家 / 专辑</h2>
+          <!-- 第 159 轮 IA「各域多级分类」：music 既有 artist-album-track 天然三级，
+               前端补树形浏览（懒展开专辑；点专辑精确加载该专辑曲目）。 -->
+          <div id="artistTree" class="cat-tree"></div>
+          <div class="form-row" style="margin-top:8px; align-items:center">
+            <span id="musicScopeBar" class="msg"></span>
+            <button class="btn ghost btn-sm hide" id="musicScopeAll" data-act="music-scope-all">返回全部曲目</button>
+          </div>
+        </div>
+        <div class="card">
           <h2>曲目</h2>
           <div class="table-wrap"><table id="musicTable"><thead><tr><th>#</th><th>曲目</th><th>艺术家</th><th>专辑</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="musicEmpty" class="empty hide">曲库为空，请先扫描音乐库</div>
