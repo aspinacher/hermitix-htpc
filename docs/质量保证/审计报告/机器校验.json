@@ -9,12 +9,6 @@
     "书籍领域": 16,
     "游戏领域": 15
   },
-  "issues": [
-    {
-      "rule": "R-ref",
-      "where": "交付成果\\交接文档-2026-12-13.md",
-      "msg": "引用目标不存在: ~/.dsh/rule-anchor.md"
-    }
-  ],
-  "verdict": "FAIL"
+  "issues": [],
+  "verdict": "PASS"
 }
