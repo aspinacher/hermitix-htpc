@@ -157,9 +157,9 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("addEventListener"), "连播 ended 监听挂载存在");
         assertTrue(appJs.contains("cell.appendChild(progressBar(pc))"), "书架进度单元格接入进度条");
         // 第 174 轮 视觉打磨：照片日期分组头 + 学习统计迷你条。
-        assertTrue(appJs.contains("day-head"), "照片日期分组头逻辑存在（Photos 式时间线）");
+        assertTrue(appJs.contains("month-head"), "照片按月轻分组头存在（重设计后时间线形式）");
         assertTrue(appJs.contains("mini-bar"), "学习统计迷你条存在");
-        assertTrue(appJs.contains("grid._seenDay"), "日期分组 seen 兜底存在（分页追加重见过期不重复出头）");
+        assertTrue(appJs.contains("grid._seenMonth"), "月分组 seen 兜底存在（分页追加重见过期不重复出头）");
         // 第 175 轮 视觉打磨：视频条目海报列 + 首页业务卡图标。
         assertTrue(s.contains("class=\"vpost\"") || appJs.contains("vpost"), "视频海报列存在（占位禁假图）");
         assertTrue(s.contains("class=\"ico\""), "首页业务卡图标存在");
@@ -264,10 +264,16 @@ class ConsoleResourcesTest {
         // V2: 上传进度 XHR（第 114 轮）
         assertTrue(appJs.contains("new XMLHttpRequest"), "上传进度走 XHR（V2）");
         assertTrue(appJs.contains("upload.onprogress"), "单文件上传百分比（V2）");
-        // PH4: 相册选择器在时间线卡工具栏（第 120 轮）
-        int albumSel = s.indexOf("id=\"albumSel\"");
+        // 图片域重设计：上传按钮在照片网格之前的上下文头（先进分类再上传）。
+        int photoUploadBtn = s.indexOf("id=\"photoUploadBtn\"");
         int photoGrid = s.indexOf("id=\"photoGrid\"");
-        assertTrue(albumSel > 0 && photoGrid > 0 && albumSel < photoGrid, "相册选择器须在照片网格之前（PH4 同卡工具栏）");
+        assertTrue(photoUploadBtn > 0 && photoGrid > 0 && photoUploadBtn < photoGrid, "上传按钮须在照片网格之前（上下文头）");
+        assertTrue(s.contains("id=\"catNewForm\"") && s.contains("cat-create-quick"), "分类就地新建入口存在（左侧栏）");
+        assertTrue(s.contains("layout-toggle") && s.contains("data-act=\"photo-layout\""), "布局切换（网格/列表）存在");
+        assertTrue(appJs.contains("hermitix_photo_layout"), "布局选择落盘记忆存在");
+        assertTrue(appJs.contains("&categoryId="), "上传请求携带 categoryId（上传即落分类）");
+        assertTrue(appJs.contains("photoCtxName"), "分类上下文名同步存在（syncPhotoCtx）");
+        assertFalse(appJs.contains("albumSel"), "旧相册选择器已从浏览页移除");
         // V7 多级分类树（第 158 轮·IA 要求「各域多级分类」第一域前端）：分类筛选由平面 select 改树面板。
         assertTrue(s.contains("id=\"catTree\""), "分类树容器存在（多级分类筛选）");
         assertTrue(appJs.contains("buildCategoryTree"), "前端建树函数存在（孤儿挂 roots 禁丢）");

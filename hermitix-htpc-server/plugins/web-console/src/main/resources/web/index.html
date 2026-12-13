@@ -243,7 +243,7 @@
   .photo-grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .photo-cell { position: relative; border-radius: var(--r-ctl); overflow: hidden; background: var(--color-pane); border: 1px solid var(--color-border); box-shadow: var(--sh-1); transition: transform .18s var(--ease), box-shadow .18s var(--ease); }
   .photo-cell:hover { transform: translateY(-2px); box-shadow: var(--sh-2); }
-  .photo-cell img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; cursor: zoom-in; }
+  .photo-cell img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; cursor: zoom-in; }
   .photo-cell .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 8px; font-size: 12px; color: var(--color-ink2); background: linear-gradient(180deg, rgba(11, 18, 32, 0), rgba(11, 18, 32, .88)); }
   .photo-cell .ops { position: absolute; top: 6px; right: 6px; opacity: 0; transition: opacity .15s var(--ease); }
   .photo-cell:hover .ops { opacity: 1; }
@@ -281,8 +281,6 @@
   .music-cols .table-wrap { max-height: 520px; }
 
   /* ===== 第 174 轮 视觉打磨：照片日期分组头（Photos 式时间线）+ 学习统计迷你条 + 设置页分组 ===== */
-  .day-head { grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: var(--color-ink3); padding: 14px 4px 8px; border-bottom: 1px solid var(--color-border); margin-top: 4px; }
-  .day-head:first-child { margin-top: 0; }
   .mini-bar { display: inline-block; vertical-align: middle; width: 72px; height: 6px; margin-left: 8px; border-radius: 3px; background: var(--color-pane); border: 1px solid var(--color-border); overflow: hidden; }
   .mini-bar .fill { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--color-primary), var(--color-accent-soft)); }
   /* ===== 第 175 轮 视觉打磨：视频条目海报列 + 首页业务卡图标 ===== */
@@ -338,6 +336,27 @@
   #view-login .form-col input + input { margin-top: 10px; }
   #view-login .form-col .msg { margin: 10px 2px 0; min-height: 18px; }
   #view-login .form-col .btn { margin-top: 14px; padding: 10px; }
+  .photo-cols { display: grid; grid-template-columns: 230px 1fr; gap: var(--sp-3); align-items: start; }
+  .cat-side { border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); padding: 10px; }
+  .cat-side-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .cat-side-title { font-size: 13px; font-weight: 600; color: var(--color-ink2); }
+  .cat-new-form { display: flex; gap: 6px; margin-bottom: 8px; }
+  .cat-new-form input { flex: 1; min-width: 0; }
+  .cat-tree-side { max-width: 100%; border: 0; padding: 0; max-height: 520px; }
+  .ctx-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+  .ctx-name { font-size: 15px; font-weight: 600; color: var(--color-ink); }
+  .ctx-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .layout-toggle { display: inline-flex; border: 1px solid var(--color-border); border-radius: var(--r-ctl); overflow: hidden; }
+  .layout-toggle button { background: var(--color-pane); border: 0; padding: 6px 12px; cursor: pointer; color: var(--color-ink3); font-size: 13px; }
+  .layout-toggle button.active { background: var(--color-sel); color: var(--color-accent-soft); font-weight: 600; }
+  .month-head { grid-column: 1 / -1; font-size: 12px; color: var(--color-ink3); padding: 10px 2px 6px; border-bottom: 1px solid var(--color-border); }
+  .month-head:first-child { margin-top: 0; }
+  .photo-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  .photo-row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); padding: 6px 10px; }
+  .photo-row img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; cursor: zoom-in; display: block; background: var(--color-pane); }
+  .photo-row .pr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--color-ink); }
+  .photo-row .pr-time { font-size: 12px; color: var(--color-ink3); white-space: nowrap; }
+  @media (max-width: 900px) { .photo-cols { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -435,28 +454,46 @@
         <div id="photoBrowse">
         <div class="page-head">
           <h1>图片</h1>
-          <div class="desc">按日期与分类浏览照片</div>
+          <div class="desc">分类是照片的归属地（先进分类再上传）；相册是精选集合（在照片上加入）</div>
           <div class="stat-strip" id="photoStats"></div>
-          <div class="page-actions">
-            <select id="dateSel" aria-label="按日期筛选照片" data-act="loadPhotos"><option value="">全部日期</option></select>
-            <div id="catTree" class="cat-tree" role="group" aria-label="按分类筛选照片（多级）">
-              <button type="button" class="cat-node cat-root active" data-act="cat-pick" data-id="">全部分类</button>
-              <div id="catTreeBody"></div>
-            </div>
-          </div>
         </div>
         <span class="msg" id="photoMsg"></span>
-        <div class="card">
-          <h2>时间线</h2>
-          <div class="form-row" style="margin-bottom:10px; align-items:center">
-            <select id="albumSel" aria-label="选择相册" style="min-width:200px"><option value="">选择相册（点照片的「加相册」加入）</option></select>
-          </div>
-          <div id="photoGrid" class="photo-grid"></div>
-          <div id="photoEmpty" class="empty hide">暂无照片，可先扫描或上传</div>
-          <div id="photoZero" class="empty hide">没有匹配该条件的照片，请调整日期或分类</div>
-          <div class="form-row" style="margin-top:10px; align-items:center">
-            <button class="btn ghost btn-sm" id="photoMore" data-act="photo-more">加载更多</button>
-            <span class="msg" id="photoPageInfo"></span>
+        <div class="photo-cols">
+          <aside class="cat-side">
+            <div class="cat-side-head">
+              <span class="cat-side-title">分类</span>
+              <button type="button" class="btn ghost btn-sm" data-act="cat-new-toggle" aria-label="新建分类">＋ 新建</button>
+            </div>
+            <div id="catNewForm" class="cat-new-form hide">
+              <input id="catNameQuick" placeholder="新分类名" aria-label="新分类名">
+              <button type="button" class="btn btn-sm" data-act="cat-create-quick">创建</button>
+            </div>
+            <div id="catTree" class="cat-tree cat-tree-side" role="group" aria-label="按分类浏览（多级）">
+              <button type="button" class="cat-node cat-root active" data-act="cat-pick" data-id="">全部照片</button>
+              <div id="catTreeBody"></div>
+            </div>
+          </aside>
+          <div class="photo-main">
+            <div class="ctx-head">
+              <div class="ctx-name" id="photoCtxName">全部照片</div>
+              <div class="ctx-actions">
+                <select id="dateSel" aria-label="按日期筛选照片" data-act="loadPhotos"><option value="">全部日期</option></select>
+                <div class="layout-toggle" role="group" aria-label="视图布局切换">
+                  <button type="button" data-act="photo-layout" data-layout="grid" class="active" aria-label="网格视图">▦</button>
+                  <button type="button" data-act="photo-layout" data-layout="list" aria-label="列表视图">☰</button>
+                </div>
+                <button type="button" class="btn btn-sm" id="photoUploadBtn" data-act="photo-upload-pick" disabled title="请先在左侧选择一个分类">上传到此分类</button>
+                <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" data-act="photo-upload self">
+              </div>
+            </div>
+            <div id="photoGrid" class="photo-grid"></div>
+            <div id="photoList" class="photo-list hide"></div>
+            <div id="photoEmpty" class="empty hide">暂无照片，可先扫描或上传</div>
+            <div id="photoZero" class="empty hide">没有匹配该条件的照片，请调整日期或分类</div>
+            <div class="form-row" style="margin-top:10px; align-items:center">
+              <button class="btn ghost btn-sm" id="photoMore" data-act="photo-more">加载更多</button>
+              <span class="msg" id="photoPageInfo"></span>
+            </div>
           </div>
         </div>
         </div>
@@ -471,8 +508,7 @@
           <h2>入库</h2>
           <div class="form-row">
             <button class="btn ghost" data-act="scanPhotos">扫描照片库</button>
-            <button class="btn" data-act="photo-upload-pick">上传图片</button>
-            <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" data-act="photo-upload self">
+            <span class="msg">上传在「浏览」页：左侧选中分类后点「上传到此分类」</span>
           </div>
         </div>
         <div class="card">

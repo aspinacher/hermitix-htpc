@@ -32,8 +32,17 @@ public final class VisionUploadService {
         this.maxBytes = maxBytes;
     }
 
-    /** 校验失败抛 IllegalArgumentException；存储失败抛 IllegalStateException。 */
+    /** 兼容旧签名（不带分类；等同传 null categoryId）。 */
     public Photo upload(String filename, byte[] body, String userId, String galleryId) {
+        return upload(filename, body, userId, galleryId, null);
+    }
+
+    /**
+     * categoryId 非空 = 上传即落该分类目录（photos/&lt;分类名&gt;/ 前缀，与 movePhoto 的
+     * 物理+逻辑一致语义同源），并写入分类链接；分类不存在或不属于该图库抛 IllegalArgumentException。
+     * 其余校验失败抛 IllegalArgumentException；存储失败抛 IllegalStateException。
+     */
+    public Photo upload(String filename, byte[] body, String userId, String galleryId, String categoryId) {
         if (filename == null || filename.isBlank()) {
             throw new IllegalArgumentException("缺少 filename");
         }
@@ -72,7 +81,35 @@ public final class VisionUploadService {
         }
 
 
-        // v2：内容哈希（字节在手直接算）+ 归属图库（缺省回退用户默认图库）
+        String effectiveGallery = (galleryId != null && !galleryId.isBlank())
+                ? galleryId : defaultGalleryId(userId);
+        // categoryId 校验先于幂等去重：非法目标（不存在/跨图库）必须显式失败，
+        // 不得被同内容旧照片的幂等返回掩盖。
+        String categoryPrefix = null;
+        String targetCategoryId = null;
+        if (categoryId != null && !categoryId.isBlank()) {
+            com.bb_docs.hermitix.vision.mapper.CategoryMapper cats =
+                    data.mapper(com.bb_docs.hermitix.vision.mapper.CategoryMapper.class);
+            com.bb_docs.hermitix.vision.model.Category target = cats.findById(categoryId);
+            if (target == null) {
+                throw new IllegalArgumentException("目标分类不存在");
+            }
+            // 分类目前按用户维度创建（V2 语义，gallery_id 可空）；有归属时才校验图库匹配。
+            if (target.getGalleryId() != null && !target.getGalleryId().equals(effectiveGallery)) {
+                throw new IllegalArgumentException("目标分类不属于该图库");
+            }
+            // 分类名作为对象键目录段：禁路径分隔符与 ..（防对象键逃逸出图库前缀）。
+            String catName = target.getName() == null ? "" : target.getName();
+            if (catName.contains("/") || catName.contains("\\") || catName.contains("..")) {
+                throw new IllegalArgumentException("分类名含非法字符（/ 或 \\ 或 ..），无法作为存储目录");
+            }
+            com.bb_docs.hermitix.vision.model.Gallery g =
+                    data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class).findById(effectiveGallery);
+            String prefix = (g != null && g.getPrefix() != null && !g.getPrefix().isBlank()) ? g.getPrefix() : "photos/";
+            categoryPrefix = prefix + target.getName() + "/";
+            targetCategoryId = target.getId();
+        }
+        // v2：内容哈希（字节在手直接算）
         String contentHash;
         try {
             contentHash = java.util.HexFormat.of().formatHex(
@@ -80,8 +117,6 @@ public final class VisionUploadService {
         } catch (Exception hashFailure) {
             contentHash = null;
         }
-        String effectiveGallery = (galleryId != null && !galleryId.isBlank())
-                ? galleryId : defaultGalleryId(userId);
         // VC-20：同图库内容哈希幂等去重（网络重试/双击上传不再产生重复照片）
         // 自审：去重须先于写入——否则重复上传每次都落一个存储孤儿（无任何照片行引用，反复累积）
         if (contentHash != null) {
@@ -91,7 +126,8 @@ public final class VisionUploadService {
             }
         }
 
-        String objectKey = "photos/upload/" + UUID.randomUUID() + "-" + safe;
+        String objectKey = (categoryPrefix != null ? categoryPrefix : "photos/upload/")
+                + UUID.randomUUID() + "-" + safe;
         writer.write(objectKey, body, contentType(ext));
 
         ExifMeta.Meta meta;
@@ -129,6 +165,10 @@ public final class VisionUploadService {
         p.setTakenAt(meta != null && meta.takenAt() != null ? meta.takenAt() : LocalDateTime.now());
         p.setCreatedAt(LocalDateTime.now());
         photos.insert(p);
+        if (targetCategoryId != null) {
+            data.mapper(com.bb_docs.hermitix.vision.mapper.CategoryMapper.class)
+                    .insertPhotoLink(java.util.UUID.randomUUID().toString(), targetCategoryId, p.getId());
+        }
 
         VisionThumbService.generate(body, objectKey, writer).ifPresent(key -> {
             photos.setThumbKey(p.getId(), key);

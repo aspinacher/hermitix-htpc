@@ -244,4 +244,47 @@ class VisionUploadThumbTest {
     private java.util.List<Photo> photos_mapper_by_gallery(String gid) {
         return data.mapper(PhotoMapper.class).timeline(gid, null, 50, 0);
     }
+
+    @Test
+    @DisplayName("上传进分类：categoryId 落 photos/<分类名>/ 前缀；分类不存在显式失败；空分类回 upload 前缀")
+    void uploadIntoCategoryPrefixesAndRejectsUnknown() throws IOException {
+        var galleries = data.mapper(com.bb_docs.hermitix.vision.mapper.GalleryMapper.class);
+        var g = new com.bb_docs.hermitix.vision.model.Gallery();
+        g.setId("g-cat"); g.setOwnerId("u1"); g.setName("图库"); g.setPrefix("photos/");
+        g.setCreatedAt(java.time.LocalDateTime.now());
+        galleries.insert(g);
+        var cats = data.mapper(com.bb_docs.hermitix.vision.mapper.CategoryMapper.class);
+        var c = new com.bb_docs.hermitix.vision.model.Category();
+        c.setId("c-1"); c.setGalleryId("g-cat"); c.setUserId("u1"); c.setName("旅行");
+        c.setCreatedAt(java.time.LocalDateTime.now());
+        cats.insert(c);
+        VisionUploadService up = new VisionUploadService(data, (k, b, t) -> written.put(k, b), 50_000_000L);
+        Photo p = up.upload("a.png", pngBytes(4, 4), "u1", "g-cat", "c-1");
+        assertTrue(p.getObjectKey().startsWith("photos/旅行/"),
+            "objectKey 应落分类目录前缀: " + p.getObjectKey());
+        Photo row = photos.findById(p.getId());
+        assertNotNull(row, "照片已入库");
+        Photo plain = up.upload("b.png", pngBytes(5, 4), "u1", "g-cat", null);
+        assertTrue(plain.getObjectKey().startsWith("photos/upload/"),
+            "不带 categoryId 回默认 upload 前缀: " + plain.getObjectKey());
+        assertThrows(IllegalArgumentException.class,
+            () -> up.upload("c.png", pngBytes(4, 4), "u1", "g-cat", "c-nope"), "分类不存在应显式失败");
+        assertThrows(IllegalArgumentException.class,
+            () -> up.upload("d.png", pngBytes(4, 4), "u1", null, "c-1"), "跨图库分类应显式失败");
+        // 用户级分类（gallery_id=null，console createCategory 现行语义）必须可上传（回归：曾 NPE 500）。
+        var userCat = new com.bb_docs.hermitix.vision.model.Category();
+        userCat.setId("c-user"); userCat.setUserId("u1"); userCat.setName("用户级分类");
+        userCat.setCreatedAt(java.time.LocalDateTime.now());
+        cats.insert(userCat);
+        Photo pu = up.upload("e.png", pngBytes(6, 4), "u1", "g-cat", "c-user");
+        assertTrue(pu.getObjectKey().startsWith("photos/用户级分类/"),
+            "用户级分类可上传且落目录前缀: " + pu.getObjectKey());
+        // 分类名含路径分隔符/..：拒绝（对象键目录段防逃逸）。
+        var evil = new com.bb_docs.hermitix.vision.model.Category();
+        evil.setId("c-evil"); evil.setUserId("u1"); evil.setName("a/b");
+        evil.setCreatedAt(java.time.LocalDateTime.now());
+        cats.insert(evil);
+        assertThrows(IllegalArgumentException.class,
+            () -> up.upload("f.png", pngBytes(7, 4), "u1", "g-cat", "c-evil"), "分类名含 / 应显式失败");
+    }
 }

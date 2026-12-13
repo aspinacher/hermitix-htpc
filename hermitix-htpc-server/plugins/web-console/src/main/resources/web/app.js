@@ -201,7 +201,10 @@ renderDomainMenu(); },
     "domain-pick": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
     "user-menu": () => { const m = $("userMenu"); const open = m.classList.contains("hide"); closePickers(open ? "userMenu" : null); syncUserMenu(); m.classList.toggle("hide", !open); $("userBtn").setAttribute("aria-expanded", open ? "true" : "false"); },
     "goto-login": () => show("login"),
-    "cat-pick": (el) => { photoCategoryId = el.getAttribute("data-id") || ""; markCategoryActive(); loadPhotos(); },
+    "cat-pick": (el) => { photoCategoryId = el.getAttribute("data-id") || ""; markCategoryActive(); syncPhotoCtx(); loadPhotos(); },
+    "photo-layout": (el) => { photoLayout = el.getAttribute("data-layout") === "list" ? "list" : "grid"; localStorage.setItem("hermitix_photo_layout", photoLayout); syncLayoutToggle(); photoPager.reset(); photoPager.loadMore(); },
+    "cat-new-toggle": () => { $("catNewForm").classList.toggle("hide"); $("catNameQuick").focus(); },
+    "cat-create-quick": () => createCategoryQuick(),
     "vlib-pick": (el) => { videoLibFilterId = el.getAttribute("data-id") || ""; videoPage = 1; markLibraryActive(); loadVideoItems(); },
     "artist-toggle": (el) => toggleArtistAlbums(el.getAttribute("data-id")),
     "album-scope": (el) => scopeAlbumTracks(el.getAttribute("data-id"), el.getAttribute("data-name")),
@@ -1385,6 +1388,39 @@ async function loadPlaybackHistory() {
 /* usability-audit PH1：照片视图接统一分页助手（原 limit=24 硬编码无翻页 = 静默丢条目）。
    url 为函数：日期/分类筛选变化时由分页助手重建请求（reset 由筛选 onchange 触发）。 */
 let photoCategoryId = "";
+let photoCatFlat = [];
+let photoLayout = localStorage.getItem("hermitix_photo_layout") === "list" ? "list" : "grid";
+function syncLayoutToggle() {
+  document.querySelectorAll(".layout-toggle button").forEach(b =>
+    b.classList.toggle("active", (b.getAttribute("data-layout") || "grid") === photoLayout));
+}
+function syncPhotoCtx() {
+  const hit = photoCatFlat.find(c => String(c.id) === photoCategoryId);
+  $("photoCtxName").textContent = hit ? (hit.name || "分类") : "全部照片";
+  const btn = $("photoUploadBtn");
+  btn.disabled = !photoCategoryId;
+  btn.title = photoCategoryId ? "上传 " + filesCountLabel() + " 到「" + (hit ? hit.name : "") + "」" : "请先在左侧选择一个分类";
+  const nf = $("catNewForm");
+  if (nf && !nf.classList.contains("hide")) {
+    $("catNameQuick").placeholder = photoCategoryId ? "「" + (hit ? hit.name : "") + "」下的子分类" : "顶级分类名";
+  }
+}
+function filesCountLabel() { return "图片"; }
+async function createCategoryQuick() {
+  const name = ($("catNameQuick").value || "").trim();
+  if (!name) { $("photoMsg").textContent = "请填写分类名"; return; }
+  const parentId = photoCategoryId || null;
+  const { resp, body } = await api("/api/vision/categories", { method: "POST", body: JSON.stringify({ name: name, parentId: parentId }) });
+  if (resp.ok) {
+    $("catNameQuick").value = "";
+    $("catNewForm").classList.add("hide");
+    toast("分类已创建：" + name);
+    await refreshPhotoFilters();
+    loadPhotos();
+  } else {
+    $("photoMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")";
+  }
+}
 const photoPager = makePager({
   url: () => {
     const d = $("dateSel").value;
@@ -1396,44 +1432,72 @@ const photoPager = makePager({
   size: 24, mode: "offset", button: "photoMore", info: "photoPageInfo",
   onError: (resp, body) => { failMsg($("photoMsg"), "照片加载失败 (HTTP " + resp.status + ")", loadPhotos); },
   render: (items, reset) => {
-    const grid = $("photoGrid");
-    if (reset) grid.innerHTML = "";
     photoViewIds = items.map(it => it.id);
-    const seenDay = reset ? {} : (grid._seenDay || {});
+    const gridMode = photoLayout !== "list";
+    $("photoGrid").classList.toggle("hide", !gridMode);
+    $("photoList").classList.toggle("hide", gridMode);
+    const grid = $("photoGrid");
+    const list = $("photoList");
+    if (reset) { grid.innerHTML = ""; list.innerHTML = ""; }
+    const seenMonth = reset ? {} : (grid._seenMonth || {});
     items.forEach(p => {
-      const day = (p.takenAt || "").slice(0, 10) || "未知日期";
-      if (!seenDay[day]) {
-        seenDay[day] = true;
-        const h = document.createElement("div");
-        h.className = "day-head";
-        h.textContent = day;
-        grid.appendChild(h);
-      }
-      const cell = document.createElement("div");
-      cell.className = "photo-cell";
-      const img = document.createElement("img");
-      img.alt = p.objectKey;
-      img.style.cssText = "background:var(--color-pane)";
-      const idx = photoViewIds.indexOf(p.id);
-      img.onclick = () => { lbOpen(photoViewIds, idx); showDetail(p.id); };
-      img.onerror = () => { img.alt = "缩略图加载失败"; };
-      api("/api/vision/photo/" + p.id + "/thumb").then(({ resp: r2, body: b2 }) => {
+      const thumbLoader = (img) => api("/api/vision/photo/" + p.id + "/thumb").then(({ resp: r2, body: b2 }) => {
         if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
       });
-      const cap = document.createElement("div");
-      cap.className = "cap";
-      cap.textContent = (p.takenAt || "").replace("T", " ").slice(0, 16);
-      const ops = document.createElement("div");
-      ops.className = "ops";
-      const add = document.createElement("button");
-      add.className = "btn ghost btn-sm";
-      add.textContent = "加相册";
-      add.onclick = () => addToAlbum(p.id);
-      ops.appendChild(add);
-      cell.appendChild(img); cell.appendChild(cap); cell.appendChild(ops);
-      grid.appendChild(cell);
+      if (gridMode) {
+        const month = (p.takenAt || "").slice(0, 7);
+        const mlabel = month ? month.slice(0, 4) + " 年 " + parseInt(month.slice(5, 7), 10) + " 月" : "未知时间";
+        if (!seenMonth[mlabel]) {
+          seenMonth[mlabel] = true;
+          const h = document.createElement("div");
+          h.className = "month-head";
+          h.textContent = mlabel;
+          grid.appendChild(h);
+        }
+        const cell = document.createElement("div");
+        cell.className = "photo-cell";
+        const img = document.createElement("img");
+        img.alt = p.objectKey;
+        img.style.cssText = "background:var(--color-pane)";
+        img.title = (p.takenAt || "").replace("T", " ").slice(0, 16);
+        const idx = photoViewIds.indexOf(p.id);
+        img.onclick = () => { lbOpen(photoViewIds, idx); showDetail(p.id); };
+        img.onerror = () => { img.alt = "缩略图加载失败"; };
+        thumbLoader(img);
+        const ops = document.createElement("div");
+        ops.className = "ops";
+        const add = document.createElement("button");
+        add.className = "btn ghost btn-sm";
+        add.textContent = "加相册";
+        add.onclick = () => addToAlbum(p.id);
+        ops.appendChild(add);
+        cell.appendChild(img); cell.appendChild(ops);
+        grid.appendChild(cell);
+      } else {
+        const row = document.createElement("div");
+        row.className = "photo-row";
+        const img = document.createElement("img");
+        img.alt = p.objectKey;
+        img.style.cssText = "background:var(--color-pane)";
+        const idx = photoViewIds.indexOf(p.id);
+        img.onclick = () => { lbOpen(photoViewIds, idx); showDetail(p.id); };
+        img.onerror = () => { img.alt = "缩略图加载失败"; };
+        thumbLoader(img);
+        const name = document.createElement("div");
+        name.className = "pr-name";
+        name.textContent = (p.objectKey || "").split("/").pop() || "(未命名)";
+        const time = document.createElement("div");
+        time.className = "pr-time";
+        time.textContent = (p.takenAt || "").replace("T", " ").slice(0, 16);
+        const add = document.createElement("button");
+        add.className = "btn ghost btn-sm";
+        add.textContent = "加相册";
+        add.onclick = () => addToAlbum(p.id);
+        row.appendChild(img); row.appendChild(name); row.appendChild(time); row.appendChild(add);
+        list.appendChild(row);
+      }
     });
-    grid._seenDay = seenDay;
+    grid._seenMonth = seenMonth;
     const filtered = !!($("dateSel").value || photoCategoryId);
     const empty = photoPager.st.loaded === 0;
     $("photoEmpty").classList.toggle("hide", !empty || filtered);
@@ -1443,6 +1507,7 @@ const photoPager = makePager({
 async function loadPhotos() {
   markPhotoSub("browse");
   renderDomainStats("photoStats", DOMAIN_STATS.photos.specs, DOMAIN_STATS.photos.extras);
+  syncLayoutToggle();
   if (!(await refreshPhotoFilters())) return;
   photoPager.reset();
   photoPager.loadMore();
@@ -1555,8 +1620,12 @@ async function refreshPhotoFilters() {
   const rc = await api("/api/vision/categories");
     const tree = $("catTreeBody");
     tree.innerHTML = "";
-    if (rc.resp.ok) renderCategoryTree(tree, buildCategoryTree(rc.body.data || []), 0);
+    if (rc.resp.ok) {
+      photoCatFlat = rc.body.data || [];
+      renderCategoryTree(tree, buildCategoryTree(photoCatFlat), 0);
+    }
     markCategoryActive();
+    syncPhotoCtx();
   if (!rd.resp.ok || !rc.resp.ok) {
     failMsg($("photoMsg"), "筛选条件加载失败，请重试", refreshPhotoFilters);
     return false;
@@ -1627,13 +1696,19 @@ async function showDetail(id) {
 async function uploadPhotos(input) {
   const files = Array.from(input.files || []);
   if (!files.length) return;
+  if (!photoCategoryId) {
+    $("photoMsg").textContent = "请先在左侧选择一个分类，再上传";
+    toast("请先在左侧选择一个分类，再上传", false);
+    input.value = "";
+    return;
+  }
   let ok = 0, fail = 0;
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     $("photoMsg").textContent = "上传中 " + (i + 1) + "/" + files.length + "：" + f.name;
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
-      const resp = await fetch("/api/vision/upload?filename=" + encodeURIComponent(f.name), {
+      const resp = await fetch("/api/vision/upload?filename=" + encodeURIComponent(f.name) + "&categoryId=" + encodeURIComponent(photoCategoryId), {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream", "Authorization": "Bearer " + token },
         body: bytes
@@ -1665,10 +1740,9 @@ async function scanPhotos() {
     toast("照片库扫描失败", false);
   }
 }
+let ALBUMS_CACHE = [];
 async function loadAlbums() {
   const { resp, body } = await api("/api/vision/albums");
-  const sel = $("albumSel");
-  sel.innerHTML = '<option value="">选择相册（点照片的「加相册」加入）</option>';
   const tbody = $("albumTable").querySelector("tbody");
   tbody.innerHTML = "";
   if (!resp.ok) {
@@ -1677,8 +1751,8 @@ async function loadAlbums() {
     return;
   }
   const albums = body.data || [];
+  ALBUMS_CACHE = albums;
   albums.forEach(a => {
-    const o = document.createElement("option"); o.value = a.id; o.textContent = a.name; sel.appendChild(o);
     const tr = document.createElement("tr");
     tr.innerHTML = "<td>" + esc(a.name) + "</td>";
     tbody.appendChild(tr);
@@ -1693,10 +1767,14 @@ async function createAlbum() {
   else toast("创建相册失败", false);
 }
 async function addToAlbum(photoId) {
-  const albumId = $("albumSel").value;
-  if (!albumId) { $("photoMsg").textContent = "请先选择相册"; toast("请先选择相册", false); return; }
-  const { resp } = await api("/api/vision/albums/" + albumId + "/photos", { method: "POST", body: JSON.stringify({ photoId }) });
-  if (resp.ok) { $("photoMsg").textContent = "已加入相册"; toast("已加入相册"); }
+  const name = prompt("加入相册（输入相册名）：", "");
+  if (name == null) return;
+  const trimmed = name.trim();
+  if (!trimmed) { toast("相册名不能为空", false); return; }
+  const hit = ALBUMS_CACHE.find(a => (a.name || "").trim() === trimmed);
+  if (!hit) { $("photoMsg").textContent = "没有叫「" + trimmed + "」的相册（可在「管理」页创建）"; toast("相册不存在", false); return; }
+  const { resp } = await api("/api/vision/albums/" + hit.id + "/photos", { method: "POST", body: JSON.stringify({ photoId }) });
+  if (resp.ok) { $("photoMsg").textContent = "已加入相册「" + hit.name + "」"; toast("已加入相册「" + hit.name + "」"); }
   else { $("photoMsg").textContent = "加入失败 (HTTP " + resp.status + ")"; toast("加入相册失败", false); }
 }
 

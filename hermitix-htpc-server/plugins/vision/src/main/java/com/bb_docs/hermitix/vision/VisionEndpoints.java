@@ -1148,8 +1148,9 @@ final class VisionEndpoints {
         }
         String userId = VisionGuard.userIdOf(e, c.auth());
         String galleryId = VisionGuard.resolveGalleryId(c.data(), q.get("galleryId"), userId, c.cfg().visionPrefix(), "owner", "editor");
+        String categoryId = blankToNull(q.get("categoryId"));
         try {
-            Photo p = c.upload().upload(filename, body, userId, galleryId);
+            Photo p = c.upload().upload(filename, body, userId, galleryId, categoryId);
             e.response().json(200, p);
         } catch (IllegalArgumentException failure) {
             throw new ApiException(ErrorCode.VALIDATION, String.valueOf(failure.getMessage()));
@@ -1307,7 +1308,7 @@ final class VisionEndpoints {
         return v == null || v.isBlank() ? null : v.trim();
     }
 
-    private static void requireNonBlank(String v, String what) {
+    private static void requireNonBlank(String v, String what) {
         if (v == null || v.isBlank()) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "缺少 " + what);
         }
