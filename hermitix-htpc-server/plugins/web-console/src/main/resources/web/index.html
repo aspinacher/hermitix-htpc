@@ -564,7 +564,8 @@
           <div class="stat-strip" id="musicStats"></div>
           <div class="page-actions">
             <input id="musicQuery" placeholder="检索曲目/艺术家" aria-label="检索曲目或艺术家" style="width:200px">
-            <button class="btn ghost" data-act="music-search">检索</button>
+            <button class="btn ghost btn-sm" data-act="music-search">检索</button>
+            <select id="musicFacetSel" aria-label="按属性筛选曲目" data-act="music-facet-change"><option value="">全部属性</option></select>
             <span class="msg" id="musicMsg"></span>
           </div>
         </div>
@@ -593,12 +594,21 @@
         <div id="musicManage" class="hide">
         <div class="page-head">
           <h1>音乐 · 管理</h1>
-          <div class="desc">曲库扫描与索引维护</div>
+          <div class="desc">属性维度（曲风/语言/年代…）可自由增删，作为曲目的逻辑分类；扫描用于索引音乐目录</div>
+        </div>
+        <div class="card">
+          <h2>属性维度</h2>
+          <div class="form-row">
+            <input id="musicDimName" placeholder="新维度名（如：曲风）" aria-label="新属性维度名" style="width:220px">
+            <button class="btn ghost btn-sm" data-act="music-dim-create">创建维度</button>
+            <span class="msg">属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选</span>
+          </div>
+          <div id="musicFacetManage" class="cat-manage-tree"></div>
         </div>
         <div class="card">
           <h2>曲库</h2>
           <div class="form-row">
-            <button class="btn ghost" data-act="scanMusic">扫描音乐库</button>
+            <button class="btn ghost btn-sm" data-act="scanMusic">扫描音乐库</button>
           </div>
           <div class="msg" style="margin-top:8px">扫描会索引已配置音乐目录；扫描进度与结果在按钮点击后的提示中反馈。</div>
         </div>
