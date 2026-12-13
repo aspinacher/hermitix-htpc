@@ -37,6 +37,10 @@ public interface MediaItemMapper {
 
     List<MediaItem> listRecent(@Param("limit") int limit, @Param("offset") int offset);
 
+    List<MediaItem> listByTaxNode(@Param("nodeId") String nodeId, @Param("limit") int limit, @Param("offset") int offset);
+
+    long countByTaxNode(@Param("nodeId") String nodeId);
+
     long count();
 
     long countByCategory(@Param("categoryId") String categoryId);

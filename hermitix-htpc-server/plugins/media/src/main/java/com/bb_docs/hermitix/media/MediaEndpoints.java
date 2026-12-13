@@ -226,9 +226,13 @@ final class MediaEndpoints {
         int offset = (page - 1) * limit;
         String library = e.request().queryParams().get("library_id");
         String category = e.request().queryParams().get("category_id");
+        String facetNode = e.request().queryParams().get("node");
         List<MediaItem> items;
         long total;
-        if (library != null && !library.isBlank()) {
+        if (facetNode != null && !facetNode.isBlank()) {
+            items = c.data().mapper(MediaItemMapper.class).listByTaxNode(facetNode.trim(), limit, offset);
+            total = c.data().mapper(MediaItemMapper.class).countByTaxNode(facetNode.trim());
+        } else if (library != null && !library.isBlank()) {
             items = c.data().mapper(MediaItemMapper.class).listByLibrary(library, limit, offset);
             total = c.data().mapper(MediaItemMapper.class).countByLibrary(library);
         } else if (category != null && !category.isBlank()) {

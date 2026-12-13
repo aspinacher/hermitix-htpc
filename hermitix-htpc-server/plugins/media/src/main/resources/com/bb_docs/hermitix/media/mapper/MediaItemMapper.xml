@@ -60,6 +60,18 @@
         SELECT * FROM media_item ORDER BY created_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}
     </select>
 
+    <!-- taxonomy Phase2（设计文档 2026-12-13）：按属性维度值筛选条目（tax_link 归 taxonomy-plugin 建表管护） -->
+    <select id="listByTaxNode" resultMap="MediaItemResult">
+        SELECT mi.* FROM media_item mi
+        JOIN tax_link fl ON fl.domain = 'video' AND fl.item_id = mi.id AND fl.node_id = #{nodeId}
+        ORDER BY mi.created_at DESC, mi.id DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByTaxNode" resultType="long">
+        SELECT COUNT(*) FROM media_item mi
+        JOIN tax_link fl ON fl.domain = 'video' AND fl.item_id = mi.id AND fl.node_id = #{nodeId}
+    </select>
+
     <select id="count" resultType="long">
         SELECT COUNT(*) FROM media_item
     </select>
