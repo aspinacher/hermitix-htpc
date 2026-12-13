@@ -287,6 +287,7 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("albumManageList") && s.contains("catManageTree") && appJs.contains("viewAlbum"), "管理页相册卡（计数/查看/改名/删除）与分类树就地操作");
         assertTrue(s.contains("musicFacetSel") && s.contains("musicFacetManage") && appJs.contains("loadMusicFacets"), "音乐属性维度：浏览页 facet 筛选 + 管理页配置卡（Phase 2）");
         assertTrue(s.contains("videoFacetSel") && s.contains("videoFacetManage") && appJs.contains("loadVideoFacets"), "视频属性维度：浏览页 facet 筛选 + 管理页配置卡（Phase 2）");
+        assertTrue(s.contains("bookFacetSel") && s.contains("bookFacetManage") && appJs.contains("loadBookFacets"), "书籍属性维度：浏览页 facet 筛选 + 管理页配置卡（Phase 2）");
         // V7 多级分类树（第 158 轮·IA 要求「各域多级分类」第一域前端）：分类筛选由平面 select 改树面板。
         assertTrue(s.contains("id=\"catTree\""), "分类树容器存在（多级分类筛选）");
         assertTrue(appJs.contains("buildCategoryTree"), "前端建树函数存在（孤儿挂 roots 禁丢）");

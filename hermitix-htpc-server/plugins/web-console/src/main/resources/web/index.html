@@ -751,7 +751,8 @@
           <h2>书架</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="bookQuery" placeholder="检索标题/作者" aria-label="检索书名或作者" style="width:240px">
-            <button class="btn ghost" data-act="shelf-load">检索</button>
+            <button class="btn ghost btn-sm" data-act="shelf-load">检索</button>
+            <select id="bookFacetSel" aria-label="按属性筛选书籍" data-act="book-facet-change"><option value="">全部属性</option></select>
             <div id="bookCatTree" class="cat-tree" role="group" aria-label="按分类筛选书籍（多级）" style="margin-top:8px">
               <button type="button" class="cat-node cat-root active" data-act="bcat-pick" data-id="">全部分类</button>
               <div id="bookCatTreeBody"></div>
@@ -770,7 +771,16 @@
         <div id="booksManage" class="hide">
         <div class="page-head">
           <h1>书籍 · 管理</h1>
-          <div class="desc">上传书籍到书架</div>
+          <div class="desc">属性维度（系列/出版社/语言…）可自由增删；上传书籍到书架</div>
+        </div>
+        <div class="card">
+          <h2>属性维度</h2>
+          <div class="form-row">
+            <input id="bookDimName" placeholder="新维度名（如：系列）" aria-label="新属性维度名" style="width:220px">
+            <button class="btn ghost btn-sm" data-act="book-dim-create">创建维度</button>
+            <span class="msg">属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选</span>
+          </div>
+          <div id="bookFacetManage" class="cat-manage-tree"></div>
         </div>
         <div class="card">
           <h2>上传书籍（PDF/EPUB）</h2>

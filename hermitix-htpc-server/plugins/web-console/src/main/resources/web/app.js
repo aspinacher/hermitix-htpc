@@ -235,6 +235,8 @@ renderDomainMenu(); },
     "music-search": () => { musicPager.reset(); musicPager.loadMore(); },
     "music-facet-change": () => { musicPager.reset(); musicPager.loadMore(); },
     "music-dim-create": () => createMusicDimension(),
+    "book-facet-change": () => { shelfPager.reset(); shelfPager.loadMore(); },
+    "book-dim-create": () => createBookDimension(),
     "music-more": () => musicPager.loadMore(),
     "video-lib-create": () => createVideoLibrary(),
     "video-upload": (el) => uploadVideos(el),
@@ -2123,6 +2125,8 @@ const shelfPager = makePager({
     const qs = [];
     if (q) qs.push("q=" + encodeURIComponent(q));
     if (cat) qs.push("category_id=" + encodeURIComponent(cat));
+    const facet = $("bookFacetSel") ? $("bookFacetSel").value : "";
+    if (facet) qs.push("node=" + encodeURIComponent(facet));
     return "/api/books" + (qs.length ? "?" + qs.join("&") : "");
   },
   size: 50, mode: "offset", button: "shelfMore", info: "shelfPageInfo",
@@ -2196,9 +2200,86 @@ function markBooksSub(sub) {
   $("booksManage").classList.toggle("hide", sub !== "manage");
 }
 async function loadShelf() {
+let BOOK_FACETS = [];
+async function loadBookFacets() {
+  try {
+    const { resp, body } = await api("/api/tax/book/dimensions");
+    if (!resp.ok) return;
+    const dims = body.data || [];
+    BOOK_FACETS = [];
+    for (const d of dims) {
+      const r2 = await api("/api/tax/book/dimensions/" + d.id + "/nodes");
+      BOOK_FACETS.push({ id: d.id, name: d.name, nodes: (r2.resp.ok ? r2.body.data : []) || [] });
+    }
+  } catch (e) { BOOK_FACETS = []; }
+  const sel = $("bookFacetSel");
+  if (sel) {
+    const keep = sel.value;
+    sel.innerHTML = '<option value="">全部属性</option>';
+    BOOK_FACETS.forEach(f => {
+      if (!f.nodes.length) return;
+      const og = document.createElement("optgroup");
+      og.label = f.name;
+      f.nodes.forEach(n => {
+        const o = document.createElement("option");
+        o.value = n.id; o.textContent = n.name;
+        og.appendChild(o);
+      });
+      sel.appendChild(og);
+    });
+    sel.value = keep;
+  }
+  renderBookFacetManage();
+}
+function renderBookFacetManage() {
+  const box = $("bookFacetManage");
+  if (!box) return;
+  box.innerHTML = "";
+  BOOK_FACETS.forEach(f => {
+    const row = document.createElement("div");
+    row.className = "cm-row";
+    const name = document.createElement("span");
+    name.className = "cm-name";
+    name.textContent = f.name + "（" + f.nodes.length + "）";
+    const ops = document.createElement("span");
+    ops.className = "cm-ops";
+    ops.appendChild(mkGhostSm("＋值", () => {
+      const name2 = prompt("在「" + f.name + "」下新增属性值：", "");
+      if (name2 == null) return;
+      const t = name2.trim();
+      if (!t) { toast("名称不能为空", false); return; }
+      api("/api/tax/book/dimensions/" + f.id + "/nodes", { method: "POST", body: JSON.stringify({ name: t }) })
+        .then(({ resp, body }) => {
+          if (resp.ok) { toast("已新增：" + t); loadBookFacets(); }
+          else toast((body.message || "创建失败") + " (HTTP " + resp.status + ")", false);
+        });
+    }));
+    f.nodes.forEach(n => {
+      ops.appendChild(mkGhostSm(n.name + " ×", () => {
+        if (!confirm("删除属性值「" + n.name + "」？关联不删除书籍本身。")) return;
+        api("/api/tax/book/dimensions/" + f.id + "/nodes/" + n.id, { method: "DELETE" })
+          .then(({ resp, body }) => {
+            if (resp.ok || resp.status === 204) { toast("已删除：" + n.name); loadBookFacets(); }
+            else toast((body.message || "删除失败") + " (HTTP " + resp.status + ")", false);
+          });
+      }));
+    });
+    row.appendChild(name); row.appendChild(ops);
+    box.appendChild(row);
+  });
+  if (!BOOK_FACETS.length) box.innerHTML = "<div class='empty'>暂无属性维度，先创建一个（如：系列 / 出版社 / 语言）</div>";
+}
+async function createBookDimension() {
+  const name = ($("bookDimName") ? $("bookDimName").value : "").trim();
+  if (!name) { toast("请填写维度名", false); return; }
+  const { resp, body } = await api("/api/tax/book/dimensions", { method: "POST", body: JSON.stringify({ name: name }) });
+  if (resp.ok) { if ($("bookDimName")) $("bookDimName").value = ""; toast("维度已创建：" + name); loadBookFacets(); }
+  else toast((body.message || "创建失败") + " (HTTP " + resp.status + ")", false);
+}
   markBooksSub("browse");
   renderBookCatFilter();
   renderDomainStats("booksStats", DOMAIN_STATS.books.specs, DOMAIN_STATS.books.extras);
+  loadBookFacets();
   shelfPager.reset();
   shelfPager.loadMore();
 }
