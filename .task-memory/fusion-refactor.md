@@ -5087,3 +5087,13 @@ NaN
 - **live 实测（dev01）**：tax 维度名带逗号 → 422「名称含非法字符（, ; | / \ 与控制字符禁用）」；docs 标签逗号 → 422；vision 分类/标签 逗号或斜杠 → 422；book 分类逗号 → 422；book 进度 percent 101/-5 → 422、50 → 200；正常名 → 200/201。console-smoke 38/38 全绿。
 - **提交**：f5e1cfef（8 文件 +118/-8）已推 gitee；github 本轮又不可达（待网络恢复补推，gitee 主源同步）。
 - **给用户的决策清单收敛到只剩 2 项**：① dev01 装 ffmpeg（路径 A apk / B 静态二进制，规则3三重门）；② 服务端配置写 API 范围（涉及凭据，安全边界）。其余历史待裁决项已按安全默认自行裁决并登记于上文。
+
+## 第230轮：管理端配置 API 落地——S3 凭据走界面「无争议」的落地（2026-12-13 19:30）
+
+- **用户澄清采纳**：「S3 凭据通过界面配置有什么问题？哪里有争议」——结论：无争议。真正的约束是硬规则而非决策：① 仅 admin 角色可调用；② 密钥类键（secret/password/token/credential/api-key/access-key/private-key）GET 永不回显（返回 *** 并列入 writeOnly），PUT 允许写入用于凭据轮换；③ 每次写发布 ServerEvent.ConfigChanged，audit-plugin 已订阅且 detail 只含 pluginId+key 不含值；④ 键只允许 server.*/plugins.* 前缀且过 Names 校验；⑤ 运行期内存态（容器 yml 只读挂载），响应诚实返回 persisted=false，生产持久化走 env/yml。
+- **实现**：config-plugin 新增 ConfigEndpoints（GET/PUT /api/admin/config），ConfigPlugin.start 注册路由；AuthService 请求时惰性获取（config 早于 auth 加载，避免依赖环）；config pom 加 jackson-databind（父 pom 托管版本）。控制台设置页新增「高级配置（管理员）」卡（键列表只读展示+密钥标 ***、保存/刷新）。
+- **测试**：ConfigEndpointsTest 2 例（密钥键名判定，含 accessKey 修补）。config 模块 24/0 全绿；web-console 6/6 全绿；app.js node --check OK；HTML DIV 246/246、id 215 唯一。
+- **live 实测（dev01，测试账号临时授 admin 验证后已回滚）**：GET admin → 200，75 键，14 个 writeOnly 全部 "***"；S3 access-key 显示 ***、bucket/endpoint 明文；PUT region → 200 并在 GET 生效（运行期 apply）；PUT secret-key → 200，之后 GET 仍 "***" 永不回显明文；PUT 越权键 evil.key → 422；无 token → 401；审计表确认 ConfigChanged 落库且 detail 无值。console-smoke 38/38 全绿（admin 角色已回滚，audit 403 断言恢复）。
+- **提交**：171e2475 已推 gitee；github 网络又不可达（待恢复补推）。
+- ** ffmpeg 路径 B**：用户已拍板「直接 B 静态二进制」——round 224 的 B 方案（musl 静态包+wrapper）已在当时打通；注意第229轮 deploy 重建容器会丢掉 docker cp 的产物，下一步把 ffmpeg-b2 重放脚本固化进 deploy 流水线（幂等），避免每次重建丢失。
+- **剩余需用户的决策：0**（配置写 API 已按硬规则落地；ffmpeg 已拍板 B）。
