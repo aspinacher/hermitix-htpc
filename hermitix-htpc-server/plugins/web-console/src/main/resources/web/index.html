@@ -412,17 +412,111 @@
     border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 16px;
     box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45); }
   .modal-card h3 { margin: 0 0 4px; font-size: 15px; }
+
+  /* ===== 第241轮·§5 布局重设计：内容区吃满视口、两栏同高、侧栏/网格填满 ===== */
+  /* 说明：只做「长高」不做「改结构」——所有既有规则不被覆盖（新规则均在前述规则之后，
+     且用更高特异性的选择器），manage 页/登录页/详情页行为不变。 */
+  section[id^="view-"]:not(#view-login) {
+    min-height: calc(100dvh - 56px);
+    display: flex;
+    flex-direction: column;
+  }
+  /* 子导航/页头/播放条/提示行不参与伸缩（section 直挂子元素与 tab 容器内子元素都覆盖） */
+  section[id^="view-"]:not(#view-login) > .subnav,
+  section[id^="view-"]:not(#view-login) > .page-head,
+  section[id^="view-"]:not(#view-login) > span.msg,
+  section[id^="view-"]:not(#view-login) .page-head,
+  section[id^="view-"]:not(#view-login) span.msg {
+    flex: 0 0 auto;
+  }
+  section[id^="view-"]:not(#view-login) .subnav,
+  section[id^="view-"]:not(#view-login) .player-bar {
+    flex: 0 0 auto;
+  }
+  /* 当前可见的 tab 容器吃满剩余高度。
+     第241轮修正：原写法 > div:not(.hide) 把 .subnav/.page-head/.player-bar 也变成了
+     flex 增长项（实测 subnav 被撑到 120px、内容整体下移）——改为排除这些非 tab 子元素，
+     只让真正的 tab 容器（photoBrowse/videoItems/… 这些无 class 的 div）增长。 */
+  section[id^="view-"]:not(#view-login) > div:not(.hide):not(.subnav):not(.page-head):not(.player-bar):not(.grid2):not(.card):not(.brand-mark) {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* 两栏：侧栏与主区同高（原 align-items:start 是「空间浪费」主因之一） */
+  .photo-cols { flex: 1 1 auto; min-height: 0; align-items: stretch !important; }
+  .cat-side { display: flex; flex-direction: column; min-height: 0; }
+  /* 侧栏树吃满侧栏高度并内部滚动（撤掉 520px 矮钳制） */
+  .cat-side .cat-tree-side { flex: 1 1 auto; max-height: none !important; overflow: auto; min-height: 120px; }
+  /* 主区纵向填满 */
+  .photo-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .photo-stage { flex: 1 1 auto; min-height: 0; }
+  .photo-stage > .photo-grid { flex: 1 1 auto; min-height: 0; align-content: start; }
+
+  /* ===== 第241轮·§5：表格/网格填满主区 + 空态填满（只在新 flex 容器内生效） ===== */
+  /* 新弹性链内的 table-wrap 撤掉 60vh 矮钳制，改为吃满并内部滚动。
+     作用范围：section 内可见 tab → .photo-cols/.music-cols → .photo-main/.music-main → .card。
+     manage 页（grid2 卡片，非 flex 链）保持原 max-height:60vh 行为，避免整页被拉长。 */
+  section[id^="view-"]:not(#view-login) .photo-main > .card,
+  section[id^="view-"]:not(#view-login) .music-main > .card {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  section[id^="view-"]:not(#view-login) .photo-main > .card > .table-wrap,
+  section[id^="view-"]:not(#view-login) .music-main > .card > .table-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+  }
+  /* 卡片标题/表头行不伸缩 */
+  section[id^="view-"]:not(#view-login) .photo-main > .card > h2,
+  section[id^="view-"]:not(#view-login) .music-main > .card > h2,
+  section[id^="view-"]:not(#view-login) .photo-main > .card > .form-row,
+  section[id^="view-"]:not(#view-login) .music-main > .card > .form-row {
+    flex: 0 0 auto;
+  }
+  /* 空态在弹性链内填满并垂直水平居中（不再缩成一团） */
+  section[id^="view-"]:not(#view-login) .photo-main > .card > .empty,
+  section[id^="view-"]:not(#view-login) .music-main > .card > .empty,
+  section[id^="view-"]:not(#view-login) .photo-stage > .empty {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ===== 第241轮·页头数位化：标题/描述在左，统计卡右侧定宽（原 desc 的 flex:1 1 240px
+     会把 stat-strip 挤到 150px 竖排，页头被撑到 234px）===== */
+  .page-head { align-items: center; }
+  .page-head > h1 { flex: 0 0 auto; }
+  .page-head > .desc { flex: 1 1 auto; min-width: 0; max-width: 68ch; }
+  .page-head > .stat-strip {
+    flex: 0 0 auto;
+    width: clamp(300px, 32vw, 460px);
+    margin-left: auto;
+  }
+  .page-head > .page-actions { flex: 0 0 auto; margin-left: auto; }
+  /* 统计卡内部固定三列一行（窄屏自然换行） */
+  .page-head > .stat-strip { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+
+  /* ===== 第242轮：语言切换器（顶栏） ===== */
+  .lang-switch { display: inline-flex; gap: 2px; margin-left: 4px; }
+  .lang-switch .btn.active { background: var(--color-sel); color: var(--color-ink); }
 </style>
 </head>
 <body>
 <div class="app">
   <header class="topbar">
-    <button class="logo" data-act="home" title="返回首页"><b>Hermitix</b><span>控制台</span></button>
+    <button class="logo" data-act="home" title="返回首页" data-i18n-attr="title:nav.home"><b>Hermitix</b><span data-i18n="app.console">控制台</span></button>
 
     <span class="grow"></span>
-    <span id="svcStatus" class="pill down">离线</span>
+    <span id="svcStatus" class="pill down" data-i18n="top.serviceDown">离线</span>
+    <span class="lang-switch" id="langSwitch" role="group" aria-label="语言切换"></span>
     <div class="picker">
-      <button id="domainBtn" class="picker-btn" data-act="domain-menu" aria-haspopup="menu" aria-expanded="false" title="切换域">
+      <button id="domainBtn" class="picker-btn" data-act="domain-menu" aria-haspopup="menu" aria-expanded="false" title="切换域" data-i18n="top.domain" data-i18n-attr="title:top.domain">
         <span id="domainCurrent">首页</span><i class="caret"></i>
       </button>
       <div id="domainMenu" class="dropdown dropdown-right hide" role="menu" aria-label="域列表"></div>
@@ -488,7 +582,7 @@
         <div class="grid2">
           <div class="card">
             <h2>插件状态</h2>
-            <div class="table-wrap"><table id="pluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+            <div class="table-wrap"><table id="pluginTable"><thead><tr><th data-i18n="tbl.plugin">插件</th><th data-i18n="tbl.version">版本</th><th data-i18n="tbl.state">状态</th></tr></thead><tbody></tbody></table></div>
           </div>
           <div class="card">
             <h2>业务入口</h2>
@@ -503,12 +597,12 @@
 
       <section id="view-photos" class="hide">
         <div class="subnav" id="photoSubnav" role="tablist" aria-label="图片域子导航">
-          <button type="button" data-act="psub" data-view="browse" class="active">浏览</button>
-          <button type="button" data-act="psub" data-view="manage">管理</button>
+          <button type="button" data-act="psub" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
+          <button type="button" data-act="psub" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="photoBrowse">
         <div class="page-head">
-          <h1>图片</h1>
+          <h1 data-i18n="nav.photos">图片</h1>
           <div class="desc">分类是照片的归属地（先进分类再上传）；相册是精选集合（在照片上加入）</div>
           <div class="stat-strip" id="photoStats"></div>
         </div>
@@ -610,12 +704,12 @@
           <button type="button" class="btn ghost btn-sm" data-act="music-next" title="下一首">⏭</button>
         </div>
         <div class="subnav" id="musicSubnav" role="tablist" aria-label="音乐域子导航">
-          <button type="button" data-act="msub" data-view="browse" class="active">浏览</button>
-          <button type="button" data-act="msub" data-view="manage">管理</button>
+          <button type="button" data-act="msub" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
+          <button type="button" data-act="msub" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="musicBrowse">
         <div class="page-head">
-          <h1>音乐</h1>
+          <h1 data-i18n="nav.music">音乐</h1>
           <div class="desc">按艺术家与专辑浏览曲库，点击即播</div>
           <div class="stat-strip" id="musicStats"></div>
           <div class="page-actions">
@@ -692,7 +786,7 @@
 
       <section id="view-video" class="hide">
         <div class="page-head">
-          <h1>视频</h1>
+          <h1 data-i18n="nav.video">视频</h1>
           <div class="desc">媒体库管理、扫描与条目浏览；播放跳转内置播放器</div>
           <div class="stat-strip" id="videoStats"></div>
           <div class="page-actions">
@@ -701,10 +795,10 @@
           </div>
         </div>
         <div class="subnav" id="videoSubnav" role="tablist" aria-label="视频域子导航">
-          <button type="button" data-act="vsub" data-view="items" class="active">媒体库</button>
-          <button type="button" data-act="vsub" data-view="transcode">转码</button>
-          <button type="button" data-act="vsub" data-view="manage">管理</button>
-          <button type="button" data-act="vsub" data-view="history">播放历史</button>
+          <button type="button" data-act="vsub" data-view="items" class="active" data-i18n="sub.items">媒体库</button>
+          <button type="button" data-act="vsub" data-view="transcode" data-i18n="sub.transcode">转码</button>
+          <button type="button" data-act="vsub" data-view="manage" data-i18n="sub.manage">管理</button>
+          <button type="button" data-act="vsub" data-view="history" data-i18n="sub.history">播放历史</button>
         </div>
         <div id="videoManage" class="hide">
         <div class="grid2">
@@ -721,7 +815,7 @@
           <h2>新建媒体库</h2>
           <div class="form-row">
             <input id="videoLibName" placeholder="库名" aria-label="媒体库名称" style="width:220px">
-            <select id="videoLibType" aria-label="媒体库类型"><option value="movie">movie（电影）</option><option value="tv">tv（剧集）</option></select>
+            <select id="videoLibType" aria-label="媒体库类型"><option value="movie" data-i18n="media.type.movie">电影（movie）</option><option value="tv" data-i18n="media.type.tv">剧集（tv）</option></select>
             <select id="videoLibParent" aria-label="父级媒体库（可空，多级分类）"><option value="">顶级库（无父级）</option></select>
             <button class="btn" data-act="video-lib-create">创建</button>
           </div>
@@ -827,12 +921,12 @@
 
       <section id="view-books" class="hide">
         <div class="subnav" id="booksSubnav" role="tablist" aria-label="书籍域子导航">
-          <button type="button" data-act="bsub" data-view="browse" class="active">浏览</button>
-          <button type="button" data-act="bsub" data-view="manage">管理</button>
+          <button type="button" data-act="bsub" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
+          <button type="button" data-act="bsub" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="booksBrowse">
         <div class="page-head">
-          <h1>书籍</h1>
+          <h1 data-i18n="nav.books">书籍</h1>
           <div class="desc">书架检索与在线阅读</div>
           <div class="stat-strip" id="booksStats"></div>
         </div>
@@ -922,11 +1016,11 @@
       <section id="view-learn" class="hide">
         <div class="subnav" id="learnSubnav" role="tablist" aria-label="学习域子导航">
           <button type="button" data-act="lsub" data-view="browse" class="active">复习</button>
-          <button type="button" data-act="lsub" data-view="manage">管理</button>
+          <button type="button" data-act="lsub" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="learnBrowse">
         <div class="page-head">
-          <h1>学习</h1>
+          <h1 data-i18n="nav.learn">学习</h1>
           <div class="desc">SM-2 间隔重复复习</div>
           <div class="stat-strip" id="learnStats"></div>
         </div>
@@ -991,12 +1085,12 @@
 
       <section id="view-docs" class="hide">
         <div class="subnav" id="docsSubnav" role="tablist" aria-label="文档域子导航">
-          <button type="button" data-act="dsub" data-view="browse" class="active">浏览</button>
-          <button type="button" data-act="dsub" data-view="manage">管理</button>
+          <button type="button" data-act="dsub" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
+          <button type="button" data-act="dsub" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="docsBrowse">
         <div class="page-head">
-          <h1>文档</h1>
+          <h1 data-i18n="nav.docs">文档</h1>
           <div class="desc">文档检索、预览与阅读</div>
           <div class="stat-strip" id="docsStats"></div>
         </div>
@@ -1061,26 +1155,26 @@
       </section>
 
       <section id="view-settings" class="hide">
-        <div class="page-head"><h1>设置</h1><div class="desc">账户、会话与服务端信息</div></div>
+        <div class="page-head"><h1 data-i18n="settings.title">设置</h1><div class="desc" data-i18n="settings.desc">账户、会话与服务端信息</div></div>
         <!-- 第226轮布局统一：设置页原为 4 卡片单栏纵向堆叠（宽屏下右侧大片留白 + 需滚动 4 屏），
              与首页 grid2 双栏不一致；改为「KV 双栏 + 插件表满宽」：同类信息展示布局口径统一。 -->
         <div class="grid2">
           <div class="card">
-            <h2>账户</h2>
+            <h2 data-i18n="settings.account">账户</h2>
             <dl class="kv" id="settingsAccount"></dl>
           </div>
           <div class="card">
-            <h2>会话</h2>
+            <h2 data-i18n="settings.session">会话</h2>
             <dl class="kv" id="settingsSession"></dl>
           </div>
           <div class="card">
-            <h2>服务端</h2>
+            <h2 data-i18n="settings.server">服务端</h2>
             <dl class="kv" id="settingsServer"></dl>
             <div class="msg" style="margin-top:10px">对象存储端点为只读展示（取自媒体插件健康检查，免鉴权）；凭据与修改能力属服务端部署配置（管理端配置 API 为后续批次）。</div>
           </div>
           <div class="card">
-            <h2>已安装插件</h2>
-            <div class="table-wrap" style="margin-top:10px"><table id="settingsPluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+            <h2 data-i18n="settings.plugins">已安装插件</h2>
+            <div class="table-wrap" style="margin-top:10px"><table id="settingsPluginTable"><thead><tr><th data-i18n="tbl.plugin">插件</th><th data-i18n="tbl.version">版本</th><th data-i18n="tbl.state">状态</th></tr></thead><tbody></tbody></table></div>
           </div>
           <div class="card" id="storageCard">
             <h2>对象存储</h2>
@@ -1173,6 +1267,7 @@
 
 <div id="toastBox" class="toast-box"></div>
 
+<script src="/console/i18n.js"></script>
 <script src="/console/app.js" defer></script>
 <!-- 第238轮·§3 空间密码：相册解锁/设密对话框（密钥只写不读） -->
 <div class="modal-mask hide" id="albumPwModal">

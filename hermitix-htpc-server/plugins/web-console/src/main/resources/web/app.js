@@ -1,3 +1,13 @@
+/* ===== 第242轮：i18n 助手（依赖 i18n.js 先加载）===== */
+function T(k) { return (window.I18N && window.I18N.t) ? window.I18N.t(k) : k; }
+function mediaTypeLabel(t) { return t === "tv" ? T("media.type.tv") : T("media.type.movie"); }
+function pluginStateLabel(st) { return st === "STARTED" ? T("state.started") : (st || "-"); }
+/* 语言切换后重绘依赖本地化的视图（设置页/媒体库树/相册栏） */
+document.addEventListener("hermitix:langchange", function () {
+  try { if (typeof renderSettings === "function") renderSettings(); } catch (e) {}
+  try { if (typeof videoLibs === "function") videoLibs(); } catch (e) {}
+  try { if (typeof loadAlbums === "function") loadAlbums(); } catch (e) {}
+});
 
 const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || localStorage.getItem("hermitix.token") || "";
@@ -232,25 +242,27 @@ async function renderSettings() {
   const acc = $("settingsAccount"), ses = $("settingsSession"), srv = $("settingsServer");
   if (!acc || !ses || !srv) return;
   const u = localStorage.getItem("hermitix_user") || "(未知)";
-  const tok = localStorage.getItem("hermitix_token") ? "存在" : "缺失";
-  const ref = localStorage.getItem("hermitix_refresh") ? "存在" : "缺失";
+  const tok = localStorage.getItem("hermitix_token") ? T("settings.tokenPresent") : T("settings.tokenMissing");
+  const ref = localStorage.getItem("hermitix_refresh") ? T("settings.tokenPresent") : T("settings.tokenMissing");
   acc.innerHTML = "";
+  ses.innerHTML = "";   // 第242轮修正：原代码只清 acc，导致每次渲染向 settingsSession/settingsServer 追加剧行（语言切换/重复打开设置页时中英行叠加）
+  srv.innerHTML = "";
   kvRow(acc, "用户名", u);
-  kvRow(ses, "access token", tok);
-  kvRow(ses, "refresh token", ref);
+  kvRow(ses, T("settings.accessToken"), tok);
+  kvRow(ses, T("settings.refreshToken"), ref);
   try {
     const { body } = await api("/health");
-    kvRow(srv, "整体状态", body.status || "-");
+    kvRow(srv, T("health.status"), body.status || "-");
     try {
       const st = await api("/api/health");
       kvRow(srv, "对象存储端点", st.ok && st.body && st.body.storage ? st.body.storage : "不可用");
     } catch (e) {
       kvRow(srv, "对象存储端点", "不可用");
     }
-    kvRow(srv, "readiness", body.readiness || "-");
+    kvRow(srv, T("health.readiness"), body.readiness || "-");
     const plugins = body.plugins || [];
     kvRow(srv, "插件数", String(plugins.length));
-    kvRow(srv, "已启动", String(plugins.filter(p => p.state === "STARTED").length));
+    kvRow(srv, T("settings.pluginStarted"), String(plugins.filter(p => p.state === "STARTED").length));
     loadAdminConfig();
   const pt = $("settingsPluginTable");
     if (pt) {
@@ -264,7 +276,7 @@ async function renderSettings() {
         const b = document.createElement("span");
         const started = p.state === "STARTED";
         b.className = "badge " + (started ? "ok" : "bad");
-        b.textContent = p.state || "-";
+        b.textContent = p.state === "STARTED" ? T("state.started") : (p.state || "-");
         t3.appendChild(b);
         tr.appendChild(t1); tr.appendChild(t2); tr.appendChild(t3);
         tb.appendChild(tr);
@@ -843,7 +855,7 @@ async function renderDomainTiles() {
     const stamp = "更新于 " + String(now.getHours()).padStart(2, "0") + ":" +
       String(now.getMinutes()).padStart(2, "0") + ":" + String(now.getSeconds()).padStart(2, "0");
     $("healthBox").innerHTML = "整体 <span class='pill big " + (up ? "ok" : "down") + "'>" + esc(d.status) +
-      "</span> &nbsp; readiness <span class='pill " + (d.readiness === "UP" ? "ok" : "down") + "'>" + esc(d.readiness) +
+      "</span> &nbsp; " + T("health.readiness") + " <span class='pill " + (d.readiness === "UP" ? "ok" : "down") + "'>" + esc(d.readiness) +
       "</span> &nbsp; <span style='color:var(--color-ink3);font-size:12px'>" + stamp + "</span>";
     const pill = $("svcStatus");
     pill.textContent = up ? "服务正常" : "服务异常";
@@ -1259,7 +1271,7 @@ function renderLibraryTree(box, nodes, depth) {
     b.style.paddingLeft = (8 + depth * 16) + "px";
     b.setAttribute("data-act", "vlib-pick");
     b.setAttribute("data-id", x.id);
-    b.textContent = (x.name || "") + (x.type ? " · " + x.type : "");
+    b.textContent = (x.name || "") + (x.type ? " · " + mediaTypeLabel(x.type) : "");
     box.appendChild(b);
     if (x.children && x.children.length) renderLibraryTree(box, x.children, depth + 1);
   });
@@ -1281,7 +1293,7 @@ function videoLibs() {
       const tr = document.createElement("tr");
       const tdName = document.createElement("td");
       tdName.textContent = (lib.parentId ? "(子) " : "") + (lib.name || "-");
-      const tdType = document.createElement("td"); tdType.textContent = lib.type || "-";
+      const tdType = document.createElement("td"); tdType.textContent = lib.type ? mediaTypeLabel(lib.type) : "-";
       const tdOp = document.createElement("td");
       const scan = document.createElement("button");
       scan.className = "btn btn-sm ghost"; scan.textContent = "扫描";
@@ -1875,7 +1887,9 @@ const photoPager = makePager({
     });
     grid._seenMonth = seenMonth;
     const filtered = !!($("dateSel").value || photoCategoryId || ($("albumFilter") && $("albumFilter").value));
-    const empty = photoPager.st.loaded === 0;
+    // 第241轮修正：empty 判据必须看「本批渲染出的条目数」——st.loaded 在 render 之后才累加，
+    // 首屏渲染时 loaded 仍是 0，旧判据会把 hide 移除，导致「暂无照片」与真实照片并存（截图可见的怪象）。
+    const empty = items.length === 0 && photoPager.st.loaded === 0;
     $("photoEmpty").classList.toggle("hide", !empty || filtered);
     $("photoZero").classList.toggle("hide", !empty || !filtered);
   }

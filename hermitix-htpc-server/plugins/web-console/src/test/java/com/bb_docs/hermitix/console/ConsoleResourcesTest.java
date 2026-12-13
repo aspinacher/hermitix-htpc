@@ -15,6 +15,7 @@ class ConsoleResourcesTest {
         assertNotNull(html, "web/index.html 应在 classpath 内");
         String s = new String(html, StandardCharsets.UTF_8);
         String appJs = new String(ConsoleResources.asset("app.js"), StandardCharsets.UTF_8);
+        String i18n = new String(ConsoleResources.asset("i18n.js"), StandardCharsets.UTF_8);
         assertTrue(s.contains("Hermitix 控制台"), "标题存在");
         assertTrue(appJs.contains("api/auth/login"), "登录调用存在（FP-C101，主脚本外置后查 app.js）");
         assertTrue(appJs.contains("/health"), "健康拉取存在（FP-C102，主脚本外置后查 app.js）");
@@ -206,6 +207,17 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("function readAlbumPhotos"), "第238轮：读相册的 423→弹解锁流程");
         assertTrue(appJs.contains("X-Album-Unlock"), "第238轮：解锁令牌经请求头发送");
         assertTrue(appJs.contains("hermitix_album_tokens"), "第238轮：令牌本地存储（不含明文口令）");
+        // 第242轮：多语言（i18n）
+        assertTrue(s.contains("src=\"/console/i18n.js\""), "第242轮：i18n.js 在 app.js 之前加载（非 defer）");
+        assertTrue(s.contains("id=\"langSwitch\""), "第242轮：顶栏语言切换器宿主存在");
+        assertTrue(i18n != null && i18n.contains("\"zh-CN\"") && i18n.contains("\"en\""), "第242轮：词典含中英两套");
+        assertTrue(appJs.contains("function mediaTypeLabel"), "第242轮：媒体库类型本地化（movie/tv → 电影/剧集）");
+        assertTrue(appJs.contains("function T(k)"), "第242轮：JS 侧取文案助手存在");
+        // 第241轮·§5 布局重设计
+        assertTrue(s.contains("calc(100dvh - 56px)"), "第241轮：内容区吃满视口（min-height: calc(100dvh - 56px)）");
+        assertTrue(s.contains("align-items: stretch !important"), "第241轮：两栏同高（撤掉 align-items:start）");
+        assertTrue(s.contains("max-height: none !important"), "第241轮：表格/侧栏树撤掉矮钳制（60vh/520px）");
+        assertTrue(s.contains(".photo-stage > .empty"), "第241轮：空态在弹性链内填满居中");
         assertTrue(appJs.contains("function pickDeck"), "第237轮：点卡组筛选复习队列");
         assertTrue(s.contains("#albumTreeBody .cat-root.active { color: var(--color-ink2) !important;"),
                 "第236轮：相册组根节点 CSS 永久禁高亮（双保险，杜绝双高亮）");

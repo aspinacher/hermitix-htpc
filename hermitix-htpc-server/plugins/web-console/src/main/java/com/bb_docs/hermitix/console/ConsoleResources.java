@@ -18,7 +18,7 @@ public final class ConsoleResources {
      * app.js=控制台主脚本（第 155 轮从 index.html 内联外置：CSP script-src self 会阻断内联
      * <script>，整页 JS 不执行=页面死壳；外置后同源外链脚本合规）。
      */
-    public static final Set<String> ASSETS = Set.of("app.js", "epub.min.js");
+    public static final Set<String> ASSETS = Set.of("app.js", "epub.min.js", "i18n.js");
 
     private static final byte[] INDEX = load("/web/index.html");
 

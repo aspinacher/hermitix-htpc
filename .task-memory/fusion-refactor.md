@@ -5265,3 +5265,28 @@ NaN
 - **live 正反**：book 6/6（设密/锁定 423/错口令 423/解锁/带令牌 200/取消后 200）；docs 6/6（设密/锁定 423/错 423/令牌 200/无筛选不锁 200/取消 200）；learn 6/6。
 - **提交**：见下。
 - **目标进度**：§3 空间密码**六域全部落地**；剩「布局空间浪费重设计（§5）」。
+
+## 第241轮续：修「奇怪布局」+ 第242轮：多语言基础设置（i18n）（2026-12-14 01:10）
+
+### 用户反馈 1：「修复下现在的奇怪布局」（截图）
+- **真因（我的 241 CSS 缺陷）**：`section[id^=view-] > div:not(.hide)` 规则把 **.subnav/.page-head/.player-bar 也变成 flex 增长项**（实测 subnav 被撑到 120px），页头以下整体下移、统计卡飘到右上——就是截图里的大白空。
+- **修法**：grow 规则加 `:not(.subnav):not(.page-head):not(.player-bar):not(.grid2):not(.card):not(.brand-mark)`，只让真正 tab 容器（photoBrowse/videoItems/…）增长；子导航/页头/播放条/提示行一律 shrink-0（直挂与 tab 内都覆盖）。
+- **顺带修了两个既有缺陷**（截图里同样可见）：
+  ① 页头 234px 过高：`.desc` 的 `flex:1 1 240px` 把统计卡挤到 150px 竖排 → 页头改「标题/描述左、统计卡右侧定宽 clamp(300px,32vw,460px)+margin-left:auto」，实测页头 234→**81px**、统计卡回 3 列一行；
+  ② 「暂无照片」与照片并存：分页 render 回调的 `empty = st.loaded === 0` **在 loaded 累加之前执行**，首屏必把 hide 移除 → 判据改为 `items.length === 0 && st.loaded === 0`。
+- **实测**：subnav 39px、内容区 563px/视口 769px=**93%**（验收 ≥90% ✓）、两栏同高、stage 填满、空态正确隐藏。
+
+### 用户反馈 2：「汉化不够彻底还有部分英文残留，需要支持多语言切换」
+- **先用浏览器导出全部视图文本做真地面相盘点**（而非靠猜）：46 条「疑似英文」里绝大多数是**探针测试数据**（__vlib_root/DBG239/smoke…已清理），真残留只有 4 类：设置页 `access token`/`refresh token`、视频库类型 `movie/tv` 原样显示、健康态 `STARTED`/`readiness`、首页插件裸 ID（技术标识，保留）。
+- **落地 i18n 基础设施**（新文件 `web/i18n.js`，272 行）：
+  ① 词典 `zh-CN`（默认）+ `en` 两套 100+ key；`t(key)`、`setLang`、`apply()`（扫 `[data-i18n]` 文本 + `[data-i18n-attr]` 属性）；
+  ② 语言持久化 `localStorage.hermitix_lang`，`<html lang>` 同步；未设置时按 `navigator.language` 推断；
+  ③ **顶栏语言切换器**（中文/English 两按钮，非 defer 先于 app.js 加载，保证 app.js 取词时不落空）；
+  ④ `hermitix:langchange` 事件 → 设置页/媒体库树/相册栏按需重绘；
+  ⑤ JS 侧 `T(k)` 助手 + `mediaTypeLabel`（movie→电影/tv→剧集）+ `pluginStateLabel`（STARTED→已启动）。
+- **覆盖范围（本轮 36 个 data-i18n 标注点）**：顶栏品牌/服务状态/域选择器、六域页标题、全部 subnav 页签、设置页四个卡标题+会话/服务端 KV+插件表表头、健康 readiness、视频库类型（树/表格/新建下拉）、空态文案。
+- **踩坑**：① `String.replace` 只替换首个匹配——标 thead 时标到了另一个同构表（domainTiles）而设置页的表没标上，回读断言抓到；② 品牌 span 误用 `app.brand` 键会把「控制台」替换成 Hermitix → 增设 `app.console` 键；③ **既有 bug：settingsSession/settingsServer 的 dl 从不清空**（只清了 acc），每次渲染追加剧行，语言切换重绘后中英行叠加 → 已修（清空两个 dl）。
+- **验证**：web-console 守卫 **+5 条** BUILD SUCCESS；render-harness 双相 OK；部署 HEALTH_OK；
+- **live 实测**：默认中文（切换器显示 中文/English）→ 切英文：Console/Photos/Browse/Manage/Domain、设置页 Access token/Refresh token、表头 Plugin/Version/State、视频库 Movie → 切回中文全部还原；**重复打开设置页/反复切换语言不再产生重复行**；console-smoke **38/38 全绿**（清理探针数据后自建「每日复习」卡组恢复基线）。
+- **提交**：见下。
+- **下一步**：i18n 覆盖剩余视图（各域表单/按钮/toast/审计页）+ 播放器页与 docs 编辑器；然后回到 §5 布局收尾。
