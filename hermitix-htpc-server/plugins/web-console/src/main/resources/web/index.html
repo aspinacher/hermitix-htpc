@@ -667,14 +667,19 @@
         </div>
         </div>
         <div id="videoItems">
+        <div class="photo-cols">
+          <aside class="cat-side">
+            <div class="cat-side-head"><span class="cat-side-title">媒体库</span></div>
+            <div id="videoLibTree" class="cat-tree cat-tree-side" role="group" aria-label="按媒体库筛选条目（多级）">
+              <button type="button" class="cat-node cat-root active" data-act="vlib-pick" data-id="">全部库</button>
+              <div id="videoLibTreeBody"></div>
+            </div>
+          </aside>
+          <div class="photo-main">
         <div class="card">
           <h2>条目</h2>
           <div class="form-row" style="margin-bottom:10px">
             <select id="videoFacetSel" aria-label="按属性筛选条目" data-act="video-facet-change"><option value="">全部属性</option></select>
-            <div id="videoLibTree" class="cat-tree" role="group" aria-label="按媒体库筛选条目（多级）">
-              <button type="button" class="cat-node cat-root active" data-act="vlib-pick" data-id="">全部库</button>
-              <div id="videoLibTreeBody"></div>
-            </div>
           </div>
           <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>海报</th><th>标题</th><th>所属库</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="videoItemEmpty" class="empty hide">无条目，请先创建库并扫描</div>
@@ -683,6 +688,8 @@
             <button class="btn ghost btn-sm" id="videoPrev" data-act="video-page-prev">上一页</button>
             <span class="msg" id="videoPageInfo"></span>
             <button class="btn ghost btn-sm" id="videoNext" data-act="video-page-next">下一页</button>
+          </div>
+        </div>
           </div>
         </div>
         </div>
