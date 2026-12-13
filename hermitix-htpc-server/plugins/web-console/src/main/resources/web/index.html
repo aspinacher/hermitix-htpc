@@ -210,7 +210,7 @@
     .kv { grid-template-columns: 120px 1fr; max-width: 100%; }
     .table-wrap { max-height: none; }
     .photo-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
-    .tiles { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+    .tiles { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
   }
 
   /* ===== 第 171 轮 视觉打磨（全局共享层；用户：界面太丑了——全站统一令牌内提升）
@@ -451,7 +451,10 @@
   /* 主区纵向填满 */
   .photo-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .photo-stage { flex: 1 1 auto; min-height: 0; }
-  .photo-stage > .photo-grid { flex: 1 1 auto; min-height: 0; align-content: start; }
+  .photo-stage > .photo-grid { flex: 1 1 auto; min-height: 0;
+    /* 第247轮：条目少时内容块垂直居中（原来 align-content:start 会让 2 张照片贴顶、下方 38% 视口纯空白，看着像坏掉）；
+       条目多而溢出时 align-content 不生效，行为不变。 */
+    align-content: safe center; }
 
   /* ===== 第241轮·§5：表格/网格填满主区 + 空态填满（只在新 flex 容器内生效） ===== */
   /* 新弹性链内的 table-wrap 撤掉 60vh 矮钳制，改为吃满并内部滚动。

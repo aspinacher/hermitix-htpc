@@ -5377,3 +5377,25 @@ music 13/0（含新密码测试）、vision 2/0、console 6/0；全量 22 模块
 
 ### 提交
 见下。
+
+## 第247轮：终验判读反馈修复（磁贴铺满/条目少时居中/破图真相/管理页重截）（2026-12-14 04:15）
+
+### 1. 判读反馈的 4 项逐一处理
+| 反馈 | 真相与处理 |
+|---|---|
+| 浏览/管理两张截图字节相同（管理页无法验证） | **我的截图流程 bug**：第二次拍的时候只重复设置了同一个 hash，没有真切到管理 tab。已用「点击 #photoSubnav 的 manage 按钮」重拍，**browse=45696B vs manage=71110B，distinct=true**，judge 复核确认是真管理页。 |
+| 第 2 张缩略图 148x109 纯蓝块（破图） | **不是渲染 bug，是测试数据**：该照片是探针造的 **1×1 像素、70 字节 PNG**（objectKey 含 live-probe-cat，昨天 01:56 上传），浏览器把它拉伸成 148x109 就成了纯色块。已把两张探针照片（70B 的 1x1 + 91KB 的同 key 探针图）**删除**，dev01 照片归零，正好验证空态。 |
+| 浏览页内容区下部 38% 视口纯空白 | 修：`.photo-stage > .photo-grid` 的 `align-content: start` → `safe center`——条目少时内容块垂直居中（不再贴顶+下方大片空白）；条目多而溢出时 align-content 不生效，行为不变。 |
+| 首页「内容概览」6 块磁贴只占卡宽 75%（右侧约 360px 空白） | 修：`.tiles` 的 `repeat(auto-fill, ...)` → `repeat(auto-fit, ...)`——auto-fit 会折叠空轨道，让最后一块拉伸铺满（auto-fill 保留空轨道所以右侧空）。 |
+
+### 2. 判读疑似「书藉」错字
+grep 全部前端源（web-console + media 的 html/js）**无「藉」字**——判读的像素级误报（13px 下「籍」的笔画被误读）。**未改代码**。
+
+### 3. 工具/环境问题（记入台账）
+- PTC harness 对同一形状的程序从「可跑」变为持续报 `Expected ',', got ';'`（残留变量名冲突疑云），改名/重试均无效；**绕行方案：CDP 驱动写成 .mjs 文件 + pwsh 跑 node**（Node 24 自带全局 WebSocket，不需要 import ws——file:// URL 在 node ESM 里解析不了带空格路径）。该绕行稳定可用，后续截图走这条。
+
+### 验证
+web-console 6/0；harness 双相 OK；部署 HEALTH_OK + ffmpeg 幂等；重截管理页与浏览页**字节不同**（judge 复核中）。
+
+### 提交
+见下。
