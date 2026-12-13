@@ -67,11 +67,11 @@
 
   .topbar .grow { flex: 1; }
   .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--color-surface); border: 1px solid var(--color-border); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--color-accent-soft); }
-  .content { padding: 24px 28px 56px; overflow-x: clip; }
+  .content { padding: 16px 22px 56px; overflow-x: clip; }
   .page { max-width: 1200px; margin: 0 auto; }
 
   /* ===== 页头 ===== */
-  .page-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin: 4px 0 18px; }
+  .page-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin: 2px 0 12px; }
   .page-head h1 { margin: 0; font-size: 20px; color: var(--color-ink); }
   .page-head .desc { flex: 1 1 240px; font-size: 13px; color: var(--color-ink3); }
   .page-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -336,7 +336,7 @@
   #view-login .form-col input + input { margin-top: 10px; }
   #view-login .form-col .msg { margin: 10px 2px 0; min-height: 18px; }
   #view-login .form-col .btn { margin-top: 14px; padding: 10px; }
-  #view-photos, #view-video, #view-music, #view-books, #view-docs { width: 100vw; margin-left: calc(50% - 50vw); padding: 0 18px; box-sizing: border-box; }
+  #view-photos, #view-video, #view-music, #view-books, #view-docs, #view-learn, #view-audit, #view-settings, #view-about { width: 100vw; margin-left: calc(50% - 50vw); padding: 0 18px; box-sizing: border-box; }
   .photo-cols { display: grid; grid-template-columns: 230px 1fr; gap: var(--sp-3); align-items: start; }
   .photo-cols.noside { grid-template-columns: 1fr; }
   .ctx-left { display: flex; align-items: center; gap: 8px; }
@@ -446,7 +446,7 @@
             <div class="table-wrap"><table id="pluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table></div>
           </div>
           <div class="card">
-            <h2>业务入口（FP-C103）</h2>
+            <h2>业务入口</h2>
             <div class="link-cards">
               <a class="link-card" href="/" target="_blank" rel="noopener"><span class="ico">▶</span><b>视频播放页</b><span>media 域内置播放器</span></a>
               <a class="link-card" href="/api/emulators/templates" target="_blank" rel="noopener"><span class="ico">🕹</span><b>游戏目录模板</b><span>lobby 模拟器模板 API</span></a>
