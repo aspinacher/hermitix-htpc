@@ -48,8 +48,8 @@
 <body>
 <header>
   <h1>Hermit Media</h1>
-  <span id="health" class="muted">未连接</span>
-  <a class="console-link" href="/console" target="_blank" rel="noopener" title="打开管理控制台">打开控制台 →</a>
+  <span id="health" class="muted" data-i18n="未连接">未连接</span>
+  <a class="console-link" href="/console" target="_blank" rel="noopener" title="打开管理控制台" data-i18n="打开控制台 →">打开控制台 →</a>
   <span style="flex:1"></span>
   <span id="who" class="muted"></span>
 </header>
@@ -57,40 +57,40 @@
 <main>
   <div id="left">
     <div class="card">
-      <h2>登录</h2>
+      <h2 data-i18n="登录">登录</h2>
       <div class="row">
         <input id="token" placeholder="access_token（可留空，用下方配对登录）">
-        <button id="btnUseToken" class="ghost">使用</button>
+        <button id="btnUseToken" class="ghost" data-i18n="使用">使用</button>
       </div>
       <div class="row">
-        <button id="btnPair">扫码配对登录</button>
-        <button id="btnBind" class="ghost" disabled>模拟手机绑定</button>
+        <button id="btnPair" data-i18n="扫码配对登录">扫码配对登录</button>
+        <button id="btnBind" class="ghost" disabled data-i18n="模拟手机绑定">模拟手机绑定</button>
       </div>
       <div id="pairBox" class="pairbox" style="display:none"></div>
       <div id="status"></div>
     </div>
 
     <div class="card">
-      <h2>媒体库</h2>
+      <h2 data-i18n="媒体库">媒体库</h2>
       <div class="row">
-        <button id="btnRefresh" class="ghost" disabled>刷新</button>
-        <span id="catPath" class="muted">全部分类</span>
+        <button id="btnRefresh" class="ghost" disabled data-i18n="刷新">刷新</button>
+        <span id="catPath" class="muted" data-i18n="全部分类">全部分类</span>
       </div>
       <ul id="category" style="list-style:none;margin:6px 0 0 0;padding:0;max-height:240px;overflow:auto"></ul>
       <table>
-        <thead><tr><th>标题</th><th style="width:90px">大小</th><th style="width:70px">时长</th></tr></thead>
-        <tbody id="items"><tr><td colspan="3" class="muted">未登录或库为空</td></tr></tbody>
+        <thead><tr><th data-i18n="标题">标题</th><th style="width:90px" data-i18n="大小">大小</th><th style="width:70px" data-i18n="时长">时长</th></tr></thead>
+        <tbody id="items"><tr><td colspan="3" class="muted" data-i18n="未登录或库为空">未登录或库为空</td></tr></tbody>
       </table>
       <div class="row" style="margin-top:10px">
-        <button id="btnPlay" disabled>播放选中</button>
+        <button id="btnPlay" disabled data-i18n="播放选中">播放选中</button>
         <select id="profile" style="flex:1" disabled title="转码输出 profile"></select>
-        <button id="btnTranscode" disabled>转码选中</button>
+        <button id="btnTranscode" disabled data-i18n="转码选中">转码选中</button>
       </div>
       <div class="row" style="margin-top:8px">
         <input id="profileArgs" placeholder="所选 profile 的 ffmpeg 参数（内置 profile 亦可调参）" disabled style="flex:1" />
-        <button id="btnSaveArgs" class="ghost" disabled>保存参数</button>
-        <button id="btnNewProfile" class="ghost" disabled>新建</button>
-        <button id="btnDelProfile" class="ghost" disabled>删除</button>
+        <button id="btnSaveArgs" class="ghost" disabled data-i18n="保存参数">保存参数</button>
+        <button id="btnNewProfile" class="ghost" disabled data-i18n="新建">新建</button>
+        <button id="btnDelProfile" class="ghost" disabled data-i18n="删除">删除</button>
       </div>
       <div class="progress" id="tcBar"><div></div></div>
     </div>
@@ -98,13 +98,14 @@
 
   <div id="right">
     <div class="card">
-      <h2>播放</h2>
+      <h2 data-i18n="播放">播放</h2>
       <video id="video" controls></video>
-      <div id="playInfo" class="muted" style="margin-top:8px">默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。</div>
+      <div id="playInfo" class="muted" style="margin-top:8px" data-i18n="默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。">默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。</div>
     </div>
   </div>
 </main>
 
+<script src="/console/i18n.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -189,10 +190,10 @@ function fmtDuration(sec) {
 async function checkHealth() {
   try {
     const h = await api("GET", "/api/health");
-    $("health").textContent = "已连接 · 媒体 " + h.media + " · 转码任务 " + h.activeTranscodeJobs + (h.tmdbConfigured ? " · TMDB 已配置" : " · TMDB 未配置");
+    $("health").textContent = T("已连接 · 媒体 ") + h.media + T(" · 转码任务 ") + h.activeTranscodeJobs + (h.tmdbConfigured ? T(" · TMDB 已配置") : T(" · TMDB 未配置"));
     return true;
   } catch (e) {
-    $("health").textContent = "服务不可用：" + e.message;
+    $("health").textContent = T("服务不可用：") + e.message;
     return false;
   }
 }
@@ -204,7 +205,7 @@ function applyToken(token, remember) {
   localStorage.setItem("hermitix.token", state.token);
   localStorage.setItem("hermitix_token", state.token);
 }
-  $("who").textContent = state.token ? "已登录" : "";
+  $("who").textContent = state.token ? T("已登录") : "";
   const logged = !!state.token;
   $("btnRefresh").disabled = !logged;
   $("btnPair").disabled = !logged;
@@ -253,7 +254,7 @@ function renderCategoryTree() {
   const box = $("category");
   if (!box) return;
   box.innerHTML = "";
-  box.appendChild(categoryItem("", "全部分类"));
+  box.appendChild(categoryItem("", T("全部分类")));
   for (const node of categoryNodes) {
     box.appendChild(categoryItem(node.id, node.label));
   }
@@ -273,21 +274,21 @@ function categoryItem(id, label) {
 function updateCatPath() {
   const el = $("catPath");
   if (!el) return;
-  if (!activeCategoryId) { el.textContent = "全部分类"; return; }
+  if (!activeCategoryId) { el.textContent = T("全部分类"); return; }
   const hit = categoryNodes.filter(function (n) { return n.id === activeCategoryId; })[0];
-  el.textContent = hit ? hit.label.trim() : "已选分类";
+  el.textContent = hit ? hit.label.trim() : T("已选分类");
 }
 
 async function loadItems() {
-  if (!state.token) { setStatus("请先登录"); return; }
+  if (!state.token) { setStatus(T("请先登录")); return; }
   const cid = activeCategoryId;
-  setStatus("加载列表…");
+  setStatus(T("加载列表…"));
   try {
     const data = await api("GET", "/api/media?page=1&size=50" + (cid ? "&category_id=" + encodeURIComponent(cid) : ""));
     state.items = data.items || [];
     state.selected = -1;
     renderItems();
-    setStatus("共 " + data.total + " 个条目");
+    setStatus(T("共 ") + data.total + T(" 个条目"));
     // ㊿+28轮：深链定位（控制台条目行「播放」-> /?item=<id>）；只选中不自动起播
     //（起播涉及网络与全屏副作用，交给用户确认）；列表前 50 条未含时如实提示。
     const want = new URLSearchParams(location.search).get("item");
@@ -298,12 +299,12 @@ async function loadItems() {
         renderItems();
         const rows = $("items").querySelectorAll("tr");
         if (rows[idx]) rows[idx].scrollIntoView({ block: "center" });
-        setStatus("已定位深链条目，点「播放」开始");
+        setStatus(T("已定位深链条目，点「播放」开始"));
       } else {
-        setStatus("深链条目不在当前列表（前 50 条）内，请用分类筛选后查找");
+        setStatus(T("深链条目不在当前列表（前 50 条）内，请用分类筛选后查找"));
       }
     }
-  } catch (e) { setStatus("列表加载失败：" + e.message, true); }
+  } catch (e) { setStatus(T("列表加载失败：") + e.message, true); }
 }
 
 function renderItems() {
@@ -381,15 +382,15 @@ async function attachSource(url, isHls) {
         manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 3, fragLoadingMaxRetry: 4
       });
       hlsInstance.on(Hls.Events.ERROR, function (evt, data) {
-        if (data && data.fatal) onPlaybackError("HLS 致命错误: " + (data.details || data.type));
+        if (data && data.fatal) onPlaybackError(T("HLS 致命错误: ") + (data.details || data.type));
       });
       hlsInstance.loadSource(url);
       hlsInstance.attachMedia(v);
       return true;
     }
     if (v.canPlayType("application/vnd.apple.mpegurl")) { v.src = url; return true; }
-    $("playInfo").textContent = "HLS 播放需要 hls.js；可设置 window.__HERMITIX_HLS_URL__ 指向本机托管的 hls.js，或改用 mp4(faststart) profile。";
-    setStatus("当前浏览器无法播放 HLS，请改用 mp4(faststart) profile 或桌面客户端", true);
+    $("playInfo").textContent = T("HLS 播放需要 hls.js；可设置 window.__HERMITIX_HLS_URL__ 指向本机托管的 hls.js，或改用 mp4(faststart) profile。");
+    setStatus(T("当前浏览器无法播放 HLS，请改用 mp4(faststart) profile 或桌面客户端"), true);
     return false;
   }
   v.src = url;
@@ -410,8 +411,8 @@ async function startPlayback(useProxy) {
     playState.tries = 0;
     playState.usedProxy = !!useProxy;
     $("playInfo").textContent = useProxy
-      ? "直链不可用，已回落服务端 Range 代理。"
-      : "默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。";
+      ? T("直链不可用，已回落服务端 Range 代理。")
+      : T("默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。");
   } catch (err) {
     scheduleRetry((err && err.message) ? err.message : String(err));
   }
@@ -422,28 +423,28 @@ function scheduleRetry(reason) {
   if (playState.tries >= 3) {
     if (!playState.usedProxy && playState.proxy) {
       playState.tries = 0;
-      setStatus("重试未成功，回落服务端 Range 代理…");
+      setStatus(T("重试未成功，回落服务端 Range 代理…"));
       startPlayback(true);
       return;
     }
-    setStatus("播放失败（已重试并回落）：" + reason, true);
+    setStatus(T("播放失败（已重试并回落）：") + reason, true);
     return;
   }
   playState.tries++;
   const delay = Math.min(1000 * Math.pow(2, playState.tries - 1), 8000);
-  setStatus("播放中断，第 " + playState.tries + " 次重试将于 " + delay + "ms 后进行…", true);
+  setStatus(T("播放中断，第 ") + playState.tries + T(" 次重试将于 ") + delay + T("ms 后进行…"), true);
   setTimeout(function () { startPlayback(playState.usedProxy); }, delay);
 }
 
 function onPlaybackError(reason) {
   if (playState.suppress || !playState.url) return;
-  scheduleRetry(reason || "媒体元素错误");
+  scheduleRetry(reason || T("媒体元素错误"));
 }
 
 async function playSelected() {
   const it = selected();
   if (!it) return;
-  setStatus("获取播放地址…");
+  setStatus(T("获取播放地址…"));
   try {
     const p = await api("POST", "/api/media/" + it.id + "/play");
     playState = { url: p.url, proxy: p.proxy_url || null, tries: 0, usedProxy: false, suppress: false };
@@ -451,8 +452,8 @@ async function playSelected() {
     v.preload = "auto";
     v.setAttribute("playsinline", "");
     await startPlayback(false);
-    setStatus("正在播放：" + (it.titleRaw || it.objectKey));
-  } catch (e) { setStatus("获取播放地址失败：" + e.message, true); }
+    setStatus(T("正在播放：") + (it.titleRaw || it.objectKey));
+  } catch (e) { setStatus(T("获取播放地址失败：") + e.message, true); }
 }
 
 async function recordPosition(ended) {
@@ -465,7 +466,7 @@ async function recordPosition(ended) {
       position_seconds: Math.floor(v.currentTime),
       duration_seconds: Math.floor(v.duration)
     });
-    if (ended) setStatus("播放结束，进度已记录");
+    if (ended) setStatus(T("播放结束，进度已记录"));
   } catch (e) { /* 进度上报失败不阻断 */ }
 }
 
@@ -477,9 +478,9 @@ async function transcodeSelected() {
   $("btnTranscode").disabled = true;
   try {
     const prof = currentProfile();
-    if (!prof) { setStatus("请先选择转码 profile", true); return; }
+    if (!prof) { setStatus(T("请先选择转码 profile"), true); return; }
     const r = await api("POST", "/api/transcode", { item_id: it.id, profile: prof.id });
-    setStatus("转码任务已提交：" + r.task_id);
+    setStatus(T("转码任务已提交：") + r.task_id);
     const started = Date.now();
     const timer = setInterval(async () => {
       try {
@@ -487,34 +488,34 @@ async function transcodeSelected() {
         fill.style.width = (t.progress || 0) + "%";
         if (t.status === "done") {
           clearInterval(timer); $("btnTranscode").disabled = false;
-          setStatus("转码完成：" + (t.outputKey || ""));
+          setStatus(T("转码完成：") + (t.outputKey || ""));
         } else if (t.status === "failed") {
           clearInterval(timer); $("btnTranscode").disabled = false;
-          setStatus("转码失败：" + (t.errorMsg || "未知原因"), true);
+          setStatus(T("转码失败：") + (t.errorMsg || T("未知原因")), true);
         } else if (Date.now() - started > 5 * 60 * 1000) {
           clearInterval(timer); $("btnTranscode").disabled = false;
-          setStatus("转码超时，请稍后刷新查看", true);
+          setStatus(T("转码超时，请稍后刷新查看"), true);
         } else {
-          setStatus("转码中… " + (t.progress || 0) + "%");
+          setStatus(T("转码中… ") + (t.progress || 0) + "%");
         }
-      } catch (e) { clearInterval(timer); $("btnTranscode").disabled = false; setStatus("查询转码失败：" + e.message, true); }
+      } catch (e) { clearInterval(timer); $("btnTranscode").disabled = false; setStatus(T("查询转码失败：") + e.message, true); }
     }, 2000);
   } catch (e) {
     $("btnTranscode").disabled = false;
     bar.style.display = "none";
-    setStatus("提交转码失败：" + e.message, true);
+    setStatus(T("提交转码失败：") + e.message, true);
   }
 }
 
 async function startPair() {
-  setStatus("发起扫码配对…");
+  setStatus(T("发起扫码配对…"));
   try {
     const p = await api("POST", "/api/auth/pair");
     state.pairId = p.pair_id;
     $("pairBox").style.display = "block";
     $("pairBox").textContent = p.qr_code_data || ("hermitix://pair/" + p.pair_id);
     $("btnBind").disabled = false;
-    setStatus("等待绑定（60 秒内有效）：手机 App 扫码，或本机点击“模拟手机绑定”");
+    setStatus(T("等待绑定（60 秒内有效）：手机 App 扫码，或本机点击“模拟手机绑定”"));
     if (state.timer) clearInterval(state.timer);
     state.timer = setInterval(async () => {
       try {
@@ -522,22 +523,22 @@ async function startPair() {
         if (r.status === "bound") {
           clearInterval(state.timer); state.timer = null;
           applyToken(r.access_token, true);
-          setStatus("扫码登录成功");
+          setStatus(T("扫码登录成功"));
         } else if (r.status === "expired") {
           clearInterval(state.timer); state.timer = null;
-          setStatus("配对已过期，请重新发起", true);
+          setStatus(T("配对已过期，请重新发起"), true);
         }
       } catch { /* 轮询失败忽略，下轮重试 */ }
     }, 2000);
-  } catch (e) { setStatus("发起配对失败：" + e.message, true); }
+  } catch (e) { setStatus(T("发起配对失败：") + e.message, true); }
 }
 
 async function simulateBind() {
   if (!state.pairId) return;
   try {
     await api("POST", "/api/auth/pair/" + state.pairId + "/bind", { user_id: "web" });
-    setStatus("已绑定，等待轮询取 token…");
-  } catch (e) { setStatus("绑定失败：" + e.message, true); }
+    setStatus(T("已绑定，等待轮询取 token…"));
+  } catch (e) { setStatus(T("绑定失败：") + e.message, true); }
 }
 
 // ---------------- 转码 profile：列出 / 调参 / 新建 / 删除 ----------------
@@ -576,7 +577,7 @@ async function loadProfiles() {
     sel.disabled = profiles.length === 0;
     $("btnNewProfile").disabled = false;
     syncProfileUI();
-  } catch (e) { setStatus("加载转码 profile 失败：" + e.message, true); }
+  } catch (e) { setStatus(T("加载转码 profile 失败：") + e.message, true); }
 }
 
 async function saveProfileArgs() {
@@ -584,33 +585,33 @@ async function saveProfileArgs() {
   if (!p) return;
   try {
     await api("PUT", "/api/transcode/profiles/" + encodeURIComponent(p.id), { args: $("profileArgs").value });
-    setStatus("已保存 " + p.name + " 的转码参数");
+    setStatus(T("已保存 ") + p.name + T(" 的转码参数"));
     await loadProfiles();
-  } catch (e) { setStatus("保存失败：" + e.message, true); }
+  } catch (e) { setStatus(T("保存失败：") + e.message, true); }
 }
 
 async function createProfile() {
-  const name = prompt("新 profile 名称（小写字母/数字/._-，以字母或数字开头）");
+  const name = prompt(T("新 profile 名称（小写字母/数字/._-，以字母或数字开头）"));
   if (!name) return;
-  const type = prompt("类型：mp4 | hls | frames", "mp4");
+  const type = prompt(T("类型：mp4 | hls | frames"), "mp4");
   if (!type) return;
-  const args = prompt("ffmpeg 参数（例：-vf scale=-2:720 -c:v libx264 -b:v 2M）", "") || "";
+  const args = prompt(T("ffmpeg 参数（例：-vf scale=-2:720 -c:v libx264 -b:v 2M）"), "") || "";
   try {
     await api("POST", "/api/transcode/profiles", { name: name, type: type, args: args });
-    setStatus("已新建 profile：" + name);
+    setStatus(T("已新建 profile：") + name);
     await loadProfiles();
-  } catch (e) { setStatus("新建失败：" + e.message, true); }
+  } catch (e) { setStatus(T("新建失败：") + e.message, true); }
 }
 
 async function deleteProfile() {
   const p = currentProfile();
   if (!p || p.builtin) return;
-  if (!confirm("确认删除 profile：" + p.name + " ？")) return;
+  if (!confirm(T("确认删除 profile：") + p.name + " ？")) return;
   try {
     await api("DELETE", "/api/transcode/profiles/" + encodeURIComponent(p.id));
-    setStatus("已删除 profile：" + p.name);
+    setStatus(T("已删除 profile：") + p.name);
     await loadProfiles();
-  } catch (e) { setStatus("删除失败：" + e.message, true); }
+  } catch (e) { setStatus(T("删除失败：") + e.message, true); }
 }
 
 
@@ -626,15 +627,15 @@ $("btnNewProfile").onclick = createProfile;
 $("btnDelProfile").onclick = deleteProfile;
 $("video").addEventListener("pause", () => recordPosition(false));
 $("video").addEventListener("ended", () => recordPosition(true));
-$("video").addEventListener("error", () => onPlaybackError("媒体元素错误"));
-$("video").addEventListener("stalled", () => { if (playState.url) setStatus("网络缓冲不足（stalled），等待恢复…", true); });
+$("video").addEventListener("error", () => onPlaybackError(T("媒体元素错误")));
+$("video").addEventListener("stalled", () => { if (playState.url) setStatus(T("网络缓冲不足（stalled），等待恢复…"), true); });
 
 (async function init() {
   const ok = await checkHealth();
   if (state.token) {
     applyToken(state.token, false);
   } else {
-    setStatus(ok ? "服务已就绪。扫码配对或粘贴 access_token 登录。" : "");
+    setStatus(ok ? T("服务已就绪。扫码配对或粘贴 access_token 登录。") : "");
   }
   setInterval(checkHealth, 30000);
 })();

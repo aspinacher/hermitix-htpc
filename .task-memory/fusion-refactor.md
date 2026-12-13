@@ -5319,3 +5319,37 @@ NaN
 - **验证**：web-console 守卫 **+2 条**（player-entry 存在 + i18n 纳入）BUILD SUCCESS；harness 双相 OK；部署 HEALTH_OK + ffmpeg 幂等；
 - **live 实测**：播放器页含「打开控制台 →」（href=/console）；控制台首页含「▶ 打开播放器」（href=/）；**双向闭环**。console-smoke **38/38 全绿**。
 - **提交**：见下。
+
+## 第245轮：把「词典插入后校验」固化成脚本 + 播放器页接入共享 i18n + §5 全视口复测（2026-12-14 03:05）
+
+### 1. 上轮立的规矩落地为机制（消除第 3 次同类坑）
+243/244 轮连续三次因「新条目插在无逗号的最后一条之后」导致 i18n.js 整体语法错。本轮固化为两个脚本：
+- `scripts/i18n-dict-append.js`：stdin 传 JSON → 自动给原最后一条补逗号（坑的根源）→ 插入 → **node --check** → 跑覆盖率核对；幂等（已存在的 key 跳过）。
+- `scripts/i18n-coverage.js`：核对 en 词典是否覆盖全部 `T()`（控制台 app.js + 播放器 inline JS）与 `data-i18n`（控制台/播放器 HTML）；缺失退出码 3 并打印 MISSING。
+- 已登记 `scripts/README.md`；本轮实测：helper 端到端跑通（append 55 + syntax OK + coverage 0 missing），并用它完成了播放器 55 条英译的追加。
+- 实现要点：coverage 从 helper 里独立出来（原内联生成 node -e 脚本时嵌套转义出过字面换行，拆文件后彻底无嵌套）。
+
+### 2. 播放器页（/）接入共享 i18n
+- 播放器页 `<script src="/console/i18n.js">`（同源、`script-src 'self'` 合规）——**与控制台共用同一词典与同一语言偏好**（localStorage.hermitix_lang），不做双份维护；
+- 打标：20 处 HTML `data-i18n` + 62 处 inline JS `T()`（播放全部经 helper 追加 55 条英译）；
+- **live 实测**：播放器页切英文后卡片/按钮/链接全英文化（Sign in / Libraries / Play / Open console →），切回中文恢复（登录/媒体库/播放）。
+
+### 3. §5 布局全视口复测（十视图）
+| 视图 | 占视口 | 视图 | 占视口 |
+|---|---|---|---|
+| photos/music/books/learn/about/audit | **93%** | video | 93% |
+| docs | 95% | settings | 104%（内容多，滚动合理） |
+| home | 126%（仪表盘内容多，滚动合理） | | |
+→ §5 验收口径「内容区高度 ≥ 视口 90%、无 30%+ 整片空白」**全部达标**。
+
+### 4. 覆盖总量
+控制台 JS 299 + 控制台 HTML 252 + 播放器 HTML 20 + 播放器 JS 60 = **631 key**，en 词典 **678 条**，覆盖率 **0 遗漏**（coverage 脚本实测）。
+
+### 验证
+web-console 6/0、media 70/0、server-api 26/0；harness 双相 OK；部署 HEALTH_OK + ffmpeg 幂等；console-smoke **38/38 全绿**。
+
+### 遗留（明确的最后一项）
+**docs 编辑器（/docs-editor）未纳入 i18n**——它是第三方 milkdown 的打包产物（48 个文件、含 968KB 的 index-D-0FIbso.js），界面字符串在压缩包里，除非重建该包否则无法安全改。建议：要么换可配置的编辑器，要么接受它仅中文（它本身是内部工具页，非控制台主体）。**不谎称可做**。
+
+### 提交
+见下。
