@@ -57,6 +57,12 @@ final class BookEndpoints {
         // V2（第 187 轮）：书籍多级分类——静态段必须先于 /api/books/{id} 注册。
         router.get("/api/books/categories/tree", guard, e -> categoryTree(e, c));
         router.post("/api/books/categories/tree", guard, e -> createCategory(e, c));
+
+        // 第240轮·§3 空间密码（书籍分类）
+        router.put("/api/books/categories/tree/{id}/password", guard, e -> setCategoryPassword(e, c));
+        router.delete("/api/books/categories/tree/{id}/password", guard, e -> clearCategoryPassword(e, c));
+        router.get("/api/books/categories/tree/{id}/password", guard, e -> categoryPasswordState(e, c));
+        router.post("/api/books/categories/tree/{id}/unlock", guard, e -> unlockCategory(e, c));
         router.put("/api/books/categories/tree/{id}", guard, e -> updateCategory(e, c));
         router.delete("/api/books/categories/tree/{id}", guard, e -> deleteCategory(e, c));
         router.post("/api/books/{id}/categories/{catId}", guard, e -> linkBookCategory(e, c));
@@ -130,6 +136,76 @@ final class BookEndpoints {
         cat.setStoragePrefix(prefix);
         cm.insert(cat);
         e.response().json(201, cat);
+    }
+
+    /** 第240轮·§3 空间密码：设/改分类口令（仅属主）。 */
+    private static void setCategoryPassword(HttpExchange e, Ctx c) {
+        com.bb_docs.hermitix.book.model.BookCategory cat = ownedCategory(e, c);
+        String raw = textOf(jsonBody(e), "password");
+        requirePwStrength(raw);
+        c.data().mapper(com.bb_docs.hermitix.book.mapper.BookCategoryMapper.class)
+                .setPassword(cat.getId(), com.bb_docs.hermitix.server.api.security.Passwords.hash(raw));
+        com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.revoke("book:category:" + cat.getId());
+        e.response().json(200, Map.of("id", cat.getId(), "hasPassword", true));
+    }
+
+    /** 第240轮：取消分类口令（仅属主）。 */
+    private static void clearCategoryPassword(HttpExchange e, Ctx c) {
+        com.bb_docs.hermitix.book.model.BookCategory cat = ownedCategory(e, c);
+        c.data().mapper(com.bb_docs.hermitix.book.mapper.BookCategoryMapper.class).clearPassword(cat.getId());
+        com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.revoke("book:category:" + cat.getId());
+        e.response().json(200, Map.of("id", cat.getId(), "hasPassword", false));
+    }
+
+    /** 第240轮：查询是否加锁（只回布尔）。 */
+    private static void categoryPasswordState(HttpExchange e, Ctx c) {
+        com.bb_docs.hermitix.book.model.BookCategory cat = ownedCategory(e, c);
+        e.response().json(200, Map.of("id", cat.getId(), "hasPassword", cat.isPasswordEnabled()));
+    }
+
+    /** 第240轮：解锁 → 签发短期令牌（8h）；错口令 423。 */
+    private static void unlockCategory(HttpExchange e, Ctx c) {
+        com.bb_docs.hermitix.book.model.BookCategory cat = ownedCategory(e, c);
+        if (!cat.isPasswordEnabled()) {
+            e.response().json(200, Map.of("locked", false));
+            return;
+        }
+        String raw = textOf(jsonBody(e), "password");
+        if (raw == null || !com.bb_docs.hermitix.server.api.security.Passwords.verify(raw, cat.getPasswordHash())) {
+            throw new ApiException(ErrorCode.LOCKED, "口令不正确");
+        }
+        String token = com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.issue("book:category:" + cat.getId());
+        e.response().json(200, Map.of("locked", false, "token", token,
+                "expiresInSeconds", com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.TTL_SECONDS));
+    }
+
+    /** 第240轮：属主校验（非属主/不存在一律 404）。 */
+    private static com.bb_docs.hermitix.book.model.BookCategory ownedCategory(HttpExchange e, Ctx c) {
+        String userId = BookGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        if (id == null || id.isBlank()) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在或无权操作");
+        }
+        com.bb_docs.hermitix.book.model.BookCategory cat =
+                c.data().mapper(com.bb_docs.hermitix.book.mapper.BookCategoryMapper.class).findById(id);
+        if (cat == null || !userId.equals(cat.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在或无权操作");
+        }
+        return cat;
+    }
+
+    /** 第240轮：口令强度 6..128。 */
+    private static void requirePwStrength(String raw) {
+        try {
+            com.bb_docs.hermitix.server.api.security.Passwords.requireStrength(raw);
+        } catch (IllegalArgumentException bad) {
+            throw new ApiException(ErrorCode.VALIDATION, bad.getMessage());
+        }
+    }
+
+    /** 第240轮：取 JSON 体字段文本（缺失=null）。 */
+    private static String textOf(JsonNode body, String field) {
+        return body == null ? null : (body.path(field).isTextual() ? body.path(field).asText() : null);
     }
 
     /** 第235轮·批H：存储绑定校验（三域共用规则：停用拒用 + 路径禁穿越）。 */
@@ -301,6 +377,8 @@ final class BookEndpoints {
         String query = q.get("q");
         // V2（第 188 轮）：分类筛选——按 category_id 聚合该分类及其子孙 id 集合（空=不筛）。
         List<String> catIds = collectCategorySubtree(c, q.get("category_id"));
+        // 第240轮·§3 空间密码：按分类筛选且该分类已加锁 → 未带有效令牌则 423
+        requireCategoryUnlocked(c, e, q.get("category_id"));
         String facetNode = q.get("node");
         List<Book> items = c.data().mapper(BookMapper.class).searchVisible(
                 userId, query == null || query.isBlank() ? null : query.trim(), catIds, facetNode, limit, offset);
@@ -424,5 +502,22 @@ final class BookEndpoints {
 
     private static int clamp(int v, int min, int max) {
         return Math.max(min, Math.min(max, v));
+    }
+
+    /** 第240轮：分类已加锁且未带有效解锁令牌 → 423 Locked。 */
+    private static void requireCategoryUnlocked(Ctx c, HttpExchange e, String categoryId) {
+        if (categoryId == null || categoryId.isBlank()) {
+            return;
+        }
+        com.bb_docs.hermitix.book.model.BookCategory cat =
+                c.data().mapper(com.bb_docs.hermitix.book.mapper.BookCategoryMapper.class).findById(categoryId.trim());
+        if (cat == null || !cat.isPasswordEnabled()) {
+            return;
+        }
+        String token = e.request().header("X-Space-Unlock");
+        if (!com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.valid(
+                "book:category:" + cat.getId(), token)) {
+            throw new ApiException(ErrorCode.LOCKED, "分类已加锁，请先解锁");
+        }
     }
 }

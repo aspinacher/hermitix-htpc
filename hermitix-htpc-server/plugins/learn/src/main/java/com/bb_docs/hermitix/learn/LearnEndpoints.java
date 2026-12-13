@@ -51,6 +51,12 @@ final class LearnEndpoints {
         router.put("/api/learn/decks/{id}", guard, e -> renameDeck(e, c));
         router.delete("/api/learn/decks/{id}", guard, e -> deleteDeck(e, c));
         router.get("/api/learn/decks/{id}/cards", guard, e -> listCards(e, c));
+
+        // 第240轮·§3 空间密码（学习卡组）
+        router.put("/api/learn/decks/{id}/password", guard, e -> setDeckPassword(e, c));
+        router.delete("/api/learn/decks/{id}/password", guard, e -> clearDeckPassword(e, c));
+        router.get("/api/learn/decks/{id}/password", guard, e -> deckPasswordState(e, c));
+        router.post("/api/learn/decks/{id}/unlock", guard, e -> unlockDeck(e, c));
         router.post("/api/learn/decks/{id}/cards", guard, e -> createCard(e, c));
         router.put("/api/learn/cards/{id}", guard, e -> updateCard(e, c));
         router.delete("/api/learn/cards/{id}", guard, e -> deleteCard(e, c));
@@ -87,6 +93,83 @@ final class LearnEndpoints {
         d.setStoragePrefix(prefix);
         c.data().mapper(DeckMapper.class).insert(d);
         e.response().json(200, d);
+    }
+
+    /** 第240轮·§3 空间密码：设/改卡组口令（仅属主）。 */
+    private static void setDeckPassword(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "deck id");
+        requireDeck(c, userId, id);
+        com.bb_docs.hermitix.learn.model.Deck deck =
+                c.data().mapper(DeckMapper.class).findByOwner(id, userId);
+        String raw = jsonBody(e).path("password").asText(null);
+        try {
+            com.bb_docs.hermitix.server.api.security.Passwords.requireStrength(raw);
+        } catch (IllegalArgumentException bad) {
+            throw new com.bb_docs.hermitix.server.api.http.ApiException(
+                    com.bb_docs.hermitix.server.api.http.ErrorCode.VALIDATION, bad.getMessage());
+        }
+        c.data().mapper(DeckMapper.class).setPassword(id,
+                com.bb_docs.hermitix.server.api.security.Passwords.hash(raw));
+        com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.revoke("learn:deck:" + id);
+        e.response().json(200, Map.of("id", id, "hasPassword", true));
+    }
+
+    /** 第240轮：取消卡组口令（仅属主）。 */
+    private static void clearDeckPassword(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "deck id");
+        requireDeck(c, userId, id);
+        c.data().mapper(DeckMapper.class).clearPassword(id);
+        com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.revoke("learn:deck:" + id);
+        e.response().json(200, Map.of("id", id, "hasPassword", false));
+    }
+
+    /** 第240轮：查询是否加锁（只回布尔）。 */
+    private static void deckPasswordState(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "deck id");
+        requireDeck(c, userId, id);
+        com.bb_docs.hermitix.learn.model.Deck deck = c.data().mapper(DeckMapper.class).findByOwner(id, userId);
+        e.response().json(200, Map.of("id", id, "hasPassword", deck.isPasswordEnabled()));
+    }
+
+    /** 第240轮：解锁 → 签发短期令牌（8h）；错口令 423。 */
+    private static void unlockDeck(HttpExchange e, Ctx c) {
+        String userId = LearnGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "deck id");
+        requireDeck(c, userId, id);
+        com.bb_docs.hermitix.learn.model.Deck deck = c.data().mapper(DeckMapper.class).findByOwner(id, userId);
+        if (!deck.isPasswordEnabled()) {
+            e.response().json(200, Map.of("locked", false));
+            return;
+        }
+        String raw = jsonBody(e).path("password").asText(null);
+        if (raw == null || !com.bb_docs.hermitix.server.api.security.Passwords.verify(raw, deck.getPasswordHash())) {
+            throw new com.bb_docs.hermitix.server.api.http.ApiException(
+                    com.bb_docs.hermitix.server.api.http.ErrorCode.LOCKED, "口令不正确");
+        }
+        String token = com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.issue("learn:deck:" + id);
+        e.response().json(200, Map.of("locked", false, "token", token,
+                "expiresInSeconds", com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.TTL_SECONDS));
+    }
+
+    /** 第240轮：卡组已加锁且未带有效解锁令牌 → 423（listCards/createCard 前置）。 */
+    private static void requireDeckUnlocked(HttpExchange e, Ctx c, String userId, String deckId) {
+        com.bb_docs.hermitix.learn.model.Deck deck =
+                c.data().mapper(DeckMapper.class).findByOwner(deckId, userId);
+        if (deck == null || !deck.isPasswordEnabled()) {
+            return;
+        }
+        String token = e.request().header("X-Space-Unlock");
+        if (!com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.valid("learn:deck:" + deckId, token)) {
+            throw new com.bb_docs.hermitix.server.api.http.ApiException(
+                    com.bb_docs.hermitix.server.api.http.ErrorCode.LOCKED, "卡组已加锁，请先解锁");
+        }
     }
 
     /** 第234轮：卡组存储绑定校验（停用配置拒用；路径禁穿越；与 vision 相册同规则）。 */
@@ -132,6 +215,7 @@ final class LearnEndpoints {
         String deckId = e.request().pathVar("id");
         requireNonBlank(deckId, "deck id");
         requireDeck(c, userId, deckId);
+        requireDeckUnlocked(e, c, userId, deckId);
         e.response().json(200, c.data().mapper(CardMapper.class).listByDeck(deckId, userId));
     }
 
@@ -140,6 +224,7 @@ final class LearnEndpoints {
         String deckId = e.request().pathVar("id");
         requireNonBlank(deckId, "deck id");
         requireDeck(c, userId, deckId);
+        requireDeckUnlocked(e, c, userId, deckId);
         JsonNode node = jsonBody(e);
         String front = node.path("front").asText(null);
         String back = node.path("back").asText(null);

@@ -5248,3 +5248,20 @@ NaN
 - **live 正反**：media 8/8（设密 200 无哈希/锁定 423/错口令 423/解锁发令牌/带令牌 200/状态不回哈希/取消后 200）；music 6/6（设密/锁定加曲 423/解锁后加曲 200/删曲 204/状态/取消）。
 - **提交**：见下。
 - **下一步**：book/docs/learn 三域同款（本模式已三证）；之后布局 §5。
+
+## 第240轮：§3 密码推广收官（book/docs/learn 三域）+ 再审出两处 resultMap 同型断线（2026-12-14 00:15）
+
+- **§3 六域收官**（用户诉求「相册支持密码功能，所有的域都需要有类似的功能设计」全部落地）：
+  - book（分类）：V4 迁移 + 四端点 + `shelf` 的 423 闸门（category_id 筛选）；
+  - docs（标签）：V5 迁移 + 四端点 + `search` 的 423 闸门（tag 筛选；**无筛选不锁**）；
+  - learn（卡组）：V3 迁移 + 四端点 + `listCards`/`createCard` 的 423 闸门；
+  - 三域各 2 例单测（mapper 往返 + resultMap 读回 + 空串语义）。
+- **再审出两处 resultMap 同型断线**（media 239 轮的教训立刻复用）：book/docs 的 `BookCategoryResult`/`DocTagResult` **漏映射 storage_profile_id/storage_prefix**（235 轮加的列）→ 与 media 完全同型：写入落库、读回 null（「分类/标签选了哪个存储」在读路径不可见）。本批一并补全 + 新增 password_hash 映射；三个新测试的 `findById 必须读回` 断言即为该断线的复发防护。
+- **踩坑（有实证，第四次/第三次同类）**：
+  ① **password4j provided 不传递**——本轮一次性给 book/docs/learn 补 pom（前有 vision/media/music，共六处；教训：**新增依赖 password4j 的插件必须显式声明 provided**，或考虑在父 pom 给插件加默认依赖）；
+  ② **CRLF 导致 replace 静默失败**——docs 的 `requireTagUnlocked(c, e, tag)` 调用点丢失（helper 已定义但没调用），编译能过、闸门不触发 → **live 验证才抓到**（locked search 返回 200）。教训：**改「行尾带 \r」的 Java 文件，replace 后必须回读断言调用点存在**（本轮已建此自检）；
+  ③ 单模块编译忘加 `-am`（第三次）——server-api jar 不在本地仓库。
+- **验证**：book 13/0、docs 12/0、learn 12/0（各含新密码测试）；全量 22 模块 BUILD SUCCESS；部署 HEALTH_OK；
+- **live 正反**：book 6/6（设密/锁定 423/错口令 423/解锁/带令牌 200/取消后 200）；docs 6/6（设密/锁定 423/错 423/令牌 200/无筛选不锁 200/取消 200）；learn 6/6。
+- **提交**：见下。
+- **目标进度**：§3 空间密码**六域全部落地**；剩「布局空间浪费重设计（§5）」。

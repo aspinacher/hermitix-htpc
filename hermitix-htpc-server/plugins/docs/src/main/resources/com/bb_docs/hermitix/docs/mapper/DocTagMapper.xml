@@ -8,6 +8,10 @@
         <result property="name" column="name"/>
         <result property="parentId" column="parent_id"/>
         <result property="createdAt" column="created_at"/>
+        <!-- 第240轮：235 轮的存储绑定列曾漏映射（写入落库、读回 null）；补全 -->
+        <result property="storageProfileId" column="storage_profile_id"/>
+        <result property="storagePrefix" column="storage_prefix"/>
+        <result property="passwordHash" column="password_hash"/>
     </resultMap>
 
     <select id="findAll" resultMap="DocTagResult">
@@ -18,7 +22,13 @@
         SELECT * FROM docs_tag WHERE id = #{id}
     </select>
 
-    <insert id="insert" parameterType="com.bb_docs.hermitix.docs.model.DocTag">
+        <update id="setPassword">
+        UPDATE docs_tag SET password_hash = #{passwordHash} WHERE id = #{id}
+    </update>
+    <update id="clearPassword">
+        UPDATE docs_tag SET password_hash = NULL WHERE id = #{id}
+    </update>
+<insert id="insert" parameterType="com.bb_docs.hermitix.docs.model.DocTag">
         INSERT INTO docs_tag (id, user_id, name, parent_id, created_at, storage_profile_id, storage_prefix)
         VALUES (#{id}, #{userId}, #{name}, #{parentId}, #{createdAt}, #{storageProfileId}, #{storagePrefix})
     </insert>

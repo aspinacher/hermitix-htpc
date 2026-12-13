@@ -13,6 +13,12 @@ public interface DeckMapper {
     /** 按 id + 属主查询；非属主（或不存在）返回 null，调用方统一 404，不泄露存在性。 */
     Deck findByOwner(@Param("id") String id, @Param("userId") String userId);
 
+    /** 第240轮：设/改空间密码（Argon2id 散列由服务层算好）。 */
+    int setPassword(@Param("id") String id, @Param("passwordHash") String passwordHash);
+
+    /** 第240轮：取消空间密码。 */
+    int clearPassword(@Param("id") String id);
+
     int insert(Deck deck);
 
     int update(@Param("id") String id, @Param("userId") String userId, @Param("name") String name);

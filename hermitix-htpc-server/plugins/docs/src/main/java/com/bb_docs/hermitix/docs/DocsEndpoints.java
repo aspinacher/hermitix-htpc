@@ -49,6 +49,12 @@ final class DocsEndpoints {
         // V3（第 184 轮）：多级标签树 CRUD——静态段必须先于 /api/docs/{id} 注册。
         router.get("/api/docs/tags/tree", guard, e -> tagTree(e, c));
         router.post("/api/docs/tags/tree", guard, e -> createTag(e, c));
+
+        // 第240轮·§3 空间密码（文档标签）
+        router.put("/api/docs/tags/tree/{id}/password", guard, e -> setTagPassword(e, c));
+        router.delete("/api/docs/tags/tree/{id}/password", guard, e -> clearTagPassword(e, c));
+        router.get("/api/docs/tags/tree/{id}/password", guard, e -> tagPasswordState(e, c));
+        router.post("/api/docs/tags/tree/{id}/unlock", guard, e -> unlockTag(e, c));
         router.put("/api/docs/tags/tree/{id}", guard, e -> updateTag(e, c));
         router.delete("/api/docs/tags/tree/{id}", guard, e -> deleteTag(e, c));
         // 块式文档（docs/10 V-D1，BD-1）：静态段路由必须先于 /api/docs/{id} 注册（RouterImpl 按注册顺序首个命中）
@@ -130,6 +136,8 @@ final class DocsEndpoints {
         int offset = Math.max(0, intOf(q.get("offset"), 0));
         String query = q.get("q");
         String tag = q.get("tag");
+        // 第240轮·§3 空间密码：按标签筛选且该标签已加锁 → 未带有效令牌则 423
+        requireTagUnlocked(c, e, tag);
         DocMapper mapper = c.data().mapper(DocMapper.class);
         // 自审：fulltext 查询内的 LIKE 子句需转义值（MATCH 用原值——两套语义，轮 234）
         String qLike = query == null || query.isBlank()
@@ -198,6 +206,96 @@ final class DocsEndpoints {
         t.setStoragePrefix(prefix);
         tm.insert(t);
         e.response().json(201, t);
+    }
+
+    /** 第240轮·§3 空间密码：设/改标签口令（仅属主）。 */
+    private static void setTagPassword(HttpExchange e, Ctx c) {
+        com.bb_docs.hermitix.docs.model.DocTag tag = ownedTag(e, c);
+        String raw = pwOf(readJsonBody(e));
+        requirePwStrength(raw);
+        c.data().mapper(com.bb_docs.hermitix.docs.mapper.DocTagMapper.class)
+                .setPassword(tag.getId(), com.bb_docs.hermitix.server.api.security.Passwords.hash(raw));
+        com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.revoke("docs:tag:" + tag.getId());
+        e.response().json(200, Map.of("id", tag.getId(), "hasPassword", true));
+    }
+
+    /** 第240轮：取消标签口令（仅属主）。 */
+    private static void clearTagPassword(HttpExchange e, Ctx c) {
+        com.bb_docs.hermitix.docs.model.DocTag tag = ownedTag(e, c);
+        c.data().mapper(com.bb_docs.hermitix.docs.mapper.DocTagMapper.class).clearPassword(tag.getId());
+        com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.revoke("docs:tag:" + tag.getId());
+        e.response().json(200, Map.of("id", tag.getId(), "hasPassword", false));
+    }
+
+    /** 第240轮：查询是否加锁（只回布尔）。 */
+    private static void tagPasswordState(HttpExchange e, Ctx c) {
+        com.bb_docs.hermitix.docs.model.DocTag tag = ownedTag(e, c);
+        e.response().json(200, Map.of("id", tag.getId(), "hasPassword", tag.isPasswordEnabled()));
+    }
+
+    /** 第240轮：解锁 → 签发短期令牌（8h）；错口令 423。 */
+    private static void unlockTag(HttpExchange e, Ctx c) {
+        com.bb_docs.hermitix.docs.model.DocTag tag = ownedTag(e, c);
+        if (!tag.isPasswordEnabled()) {
+            e.response().json(200, Map.of("locked", false));
+            return;
+        }
+        String raw = pwOf(readJsonBody(e));
+        if (raw == null || !com.bb_docs.hermitix.server.api.security.Passwords.verify(raw, tag.getPasswordHash())) {
+            throw new ApiException(ErrorCode.LOCKED, "口令不正确");
+        }
+        String token = com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.issue("docs:tag:" + tag.getId());
+        e.response().json(200, Map.of("locked", false, "token", token,
+                "expiresInSeconds", com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.TTL_SECONDS));
+    }
+
+    /** 第240轮：属主校验（非属主/不存在一律 404）。 */
+    private static com.bb_docs.hermitix.docs.model.DocTag ownedTag(HttpExchange e, Ctx c) {
+        String userId = DocsGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        if (id == null || id.isBlank()) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "标签不存在或无权操作");
+        }
+        com.bb_docs.hermitix.docs.model.DocTag tag =
+                c.data().mapper(com.bb_docs.hermitix.docs.mapper.DocTagMapper.class).findById(id);
+        if (tag == null || !userId.equals(tag.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "标签不存在或无权操作");
+        }
+        return tag;
+    }
+
+    /** 第240轮：口令强度 6..128。 */
+    private static void requirePwStrength(String raw) {
+        try {
+            com.bb_docs.hermitix.server.api.security.Passwords.requireStrength(raw);
+        } catch (IllegalArgumentException bad) {
+            throw new ApiException(ErrorCode.VALIDATION, bad.getMessage());
+        }
+    }
+
+    /** 第240轮：取 JSON 体的 password 字段（docs 的 readJsonBody 返回 Map）。 */
+    private static String pwOf(Map<String, Object> body) {
+        if (body == null) {
+            return null;
+        }
+        Object v = body.get("password");
+        return v instanceof String s && !((String) v).isEmpty() ? (String) v : null;
+    }
+
+    /** 第240轮：标签已加锁且未带有效解锁令牌 → 423 Locked。 */
+    private static void requireTagUnlocked(Ctx c, HttpExchange e, String tagId) {
+        if (tagId == null || tagId.isBlank()) {
+            return;
+        }
+        com.bb_docs.hermitix.docs.model.DocTag tag =
+                c.data().mapper(com.bb_docs.hermitix.docs.mapper.DocTagMapper.class).findById(tagId.trim());
+        if (tag == null || !tag.isPasswordEnabled()) {
+            return;
+        }
+        String token = e.request().header("X-Space-Unlock");
+        if (!com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.valid("docs:tag:" + tag.getId(), token)) {
+            throw new ApiException(ErrorCode.LOCKED, "标签已加锁，请先解锁");
+        }
     }
 
     /** 第235轮·批H：存储绑定校验（三域共用规则：停用拒用 + 路径禁穿越）。 */

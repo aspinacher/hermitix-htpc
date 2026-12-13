@@ -17,6 +17,14 @@ public class DocTag {
     private LocalDateTime createdAt;
 
     /** 第235轮：标签节点绑定的对象存储（可空=域默认）。 */
+    /** 第240轮·§3：空间密码（Argon2id；null=无密码）。API 永不回显。 */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String passwordHash;
+
+    public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String v) { this.passwordHash = (v == null || v.isBlank()) ? null : v; }
+    public boolean isPasswordEnabled() { return passwordHash != null && !passwordHash.isEmpty(); }
+
     private String storageProfileId;
     private String storagePrefix;
 
