@@ -198,6 +198,14 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("标签 · 归类"), "第237轮：文档侧栏标题语义化");
         assertTrue(s.contains("卡组 · 学习空间"), "第237轮：学习域新增卡组侧栏");
         assertTrue(appJs.contains("function renderDeckSidebar"), "第237轮：卡组侧栏渲染函数");
+        // 第238轮·§3 相册密码前端
+        assertTrue(s.contains("id=\"albumPwModal\""), "第238轮：相册密码/解锁对话框存在");
+        assertTrue(s.contains("id=\"albumPwInput\""), "第238轮：口令输入框为 password 类型");
+        assertTrue(appJs.contains("function openAlbumPw"), "第238轮：解锁/设密弹窗函数");
+        assertTrue(appJs.contains("function submitAlbumPw"), "第238轮：口令提交（解锁/设密/取消）");
+        assertTrue(appJs.contains("function readAlbumPhotos"), "第238轮：读相册的 423→弹解锁流程");
+        assertTrue(appJs.contains("X-Album-Unlock"), "第238轮：解锁令牌经请求头发送");
+        assertTrue(appJs.contains("hermitix_album_tokens"), "第238轮：令牌本地存储（不含明文口令）");
         assertTrue(appJs.contains("function pickDeck"), "第237轮：点卡组筛选复习队列");
         assertTrue(s.contains("#albumTreeBody .cat-root.active { color: var(--color-ink2) !important;"),
                 "第236轮：相册组根节点 CSS 永久禁高亮（双保险，杜绝双高亮）");

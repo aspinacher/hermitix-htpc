@@ -5220,3 +5220,17 @@ NaN
 - **live 正反 11 项全过**：设密 200 / locked read 423 / 错口令 423 / 弱口令 422 / 解锁发令牌(43位) / 带令牌读 200 / 列表 `passwordEnabled=true` 且**无 passwordHash 字段** / 改密后旧令牌 423 / 取消后直读 200；**响应体不含 argon2 散列**。
 - **提交**：见下。
 - **下一步**：前端 UI（设密/解锁弹窗，pw-frontend 任务）；然后 §3 推广 media/music/book/docs/learn 五域（后端四端点同构）。
+
+## 第238轮（续）：空间密码前端（设密/解锁 UI + 令牌管理）（2026-12-13 23:15）
+
+- **UI 落地**（§3 前端部分）：
+  ① 新增模态对话框（`albumPwModal`：标题/提示/口令输入(password 型)/确定/取消 + Esc 与点遮罩关闭 + 回车提交），三态复用：unlock/set/clear；
+  ② 相册管理行新增「设密/改密」+「取消密码」按钮；已加锁相册在管理行与侧栏均显示 **🔒** 徽标（悬停提示）；
+  ③ 解锁流程：点加锁相册/浏览加锁相册 → `loadPhotos` 预检（`GET .../password` 查 hasPassword）→ 弹解锁框 → 口令错则停留并提示「口令不正确」（不透细节）→ 正确则**令牌入 localStorage `hermitix_album_tokens`**（只存令牌，绝不存明文口令）+ ctx 名称更新为「相册 · XX」+ 重新加载；
+  ④ 读相册内容统一走 `albumPhotosApi(id)`（带 `X-Album-Unlock` 头）+ `readAlbumPhotos`（423→弹框）；相册计数也用解锁通道，避免锁定时计数报错。
+- **踩坑（有实证，harness 立功）**：把按钮绑定的 IIFE 放在了 `let ALBUM_TOKENS` **声明之前**，`document.readyState` 非 loading 时 ready 立即回调 → **TDZ 报错 `Cannot access ALBUM_TOKENS before initialization`**（render-harness 的 SPA_LOAD_FAIL 抓到）→ 修法：IIFE 移到模块声明之后。教训：**往 app.js 插「启动即执行」代码，必须放在相关 let 声明之后**（与 237 轮同一类坑，第二次了）。
+
+- **验证**：web-console 守卫 **+7 条** BUILD SUCCESS；render-harness 双相 OK；部署 HEALTH_OK + ffmpeg 幂等；
+- **live UI 实测（CDP 驱动真浏览器）**：侧栏渲染「锁相册238 (0) 🔒」✓、点击加锁相册弹出「解锁相册」框（password 型输入+正确提示文案）✓、错口令停留且提示「口令不正确」✓、正确口令后模态关闭+令牌入库（1 个 key）且 **localStorage 不含明文口令** ✓；console-smoke **38/38 全绿**。
+- **提交**：见下。
+- **下一步**：§3 推广五域（media/music/book/docs/learn 同款四端点 + UI）；布局 §5。

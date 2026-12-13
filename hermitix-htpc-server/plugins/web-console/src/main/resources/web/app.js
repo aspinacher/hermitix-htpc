@@ -1886,6 +1886,17 @@ async function loadPhotos() {
   syncLayoutToggle();
   syncPhotoSide();
   if (!(await refreshPhotoFilters())) return;
+  // 第238轮：选中相册已加锁且未解锁 → 先弹解锁框，不发无效请求
+  const alb = $("albumFilter") ? $("albumFilter").value : "";
+  if (alb && !albumToken(alb)) {
+    const hit = (window.__ALBUMS || []).find(a => String(a.id) === String(alb));
+    const st = await api("/api/vision/albums/" + alb + "/password");
+    if (st.resp.ok && st.body && st.body.data && st.body.data.hasPassword) {
+      openAlbumPw("unlock", alb, hit ? hit.name : "");
+      $("photoMsg").textContent = "该相册已加锁，请先解锁";
+      return;
+    }
+  }
   photoPager.reset();
   photoPager.loadMore();
 }
@@ -1940,6 +1951,11 @@ function renderAlbumSidebar(albums) {
     cnt.className = "cat-cnt";
     cnt.textContent = " (" + (a.photoCount == null ? 0 : a.photoCount) + ")";
     b.appendChild(cnt);
+    if (a.passwordEnabled) {
+      const lock = document.createElement("span");
+      lock.className = "cat-cnt"; lock.title = "已设置口令，点击需解锁"; lock.textContent = " 🔒";
+      b.appendChild(lock);
+    }
     box.appendChild(b);
   });
   if (!(albums || []).length) {
@@ -2212,21 +2228,137 @@ async function loadAlbums() {
     const cnt = document.createElement("span");
     cnt.className = "cat-cnt";
     let count = 0;
-    try { const r2 = await api("/api/vision/albums/" + a.id + "/photos"); if (r2.resp.ok) count = Array.isArray(r2.body.data) ? r2.body.data.length : 0; } catch (e) {}
+    try { const r2 = await albumPhotosApi(a.id); if (r2.resp.ok) count = Array.isArray(r2.body.data) ? r2.body.data.length : 0; } catch (e) {}
     cnt.textContent = " (" + count + " 张)";
     name.appendChild(cnt);
+    // 第238轮：已加锁相册行内显示 🔒
+    if (a.passwordEnabled) {
+      const lock = document.createElement("span");
+      lock.className = "cat-cnt"; lock.title = "已设置口令"; lock.textContent = " \ud83d\udd12";
+      name.appendChild(lock);
+    }
     const ops = document.createElement("span");
     ops.className = "cm-ops";
     ops.appendChild(mkGhostSm("查看", () => viewAlbum(a.id)));
     ops.appendChild(mkGhostSm("改名", () => renameAlbumUi(a.id, a.name)));
+    ops.appendChild(mkGhostSm(a.passwordEnabled ? "改密" : "设密", () => openAlbumPw("set", a.id, a.name)));
+    if (a.passwordEnabled) ops.appendChild(mkGhostSm("取消密码", () => openAlbumPw("clear", a.id, a.name)));
     ops.appendChild(mkGhostSm("删除", () => deleteAlbumUi(a.id, a.name)));
     row.appendChild(name); row.appendChild(ops);
     list.appendChild(row);
   }
   if (!ALBUMS_CACHE.length) list.innerHTML = "<div class='empty'>暂无相册，先创建一个</div>";
 }
+
+// 第238轮：模态按钮与回车提交绑定 + 启动时载入已存解锁令牌
+/* ===== 第238轮·§3 空间密码：相册解锁/设密（密钥只写不读，对齐 admin-config 口径）===== */
+let ALBUM_PW_MODE = "";       // "unlock" | "set" | "clear"
+let ALBUM_PW_TARGET = "";     // 目标相册 id
+let ALBUM_TOKENS = {};        // albumId -> 解锁令牌（内存态；localStorage 存在 hermitix_album_tokens）
+
+function loadAlbumTokens() {
+  try { ALBUM_TOKENS = JSON.parse(localStorage.getItem("hermitix_album_tokens") || "{}") || {}; } catch (e) { ALBUM_TOKENS = {}; }
+}
+
+function saveAlbumTokens() {
+  try { localStorage.setItem("hermitix_album_tokens", JSON.stringify(ALBUM_TOKENS)); } catch (e) {}
+}
+
+function albumToken(id) { return ALBUM_TOKENS[id] || ""; }
+
+function openAlbumPw(mode, id, name) {
+  ALBUM_PW_MODE = mode; ALBUM_PW_TARGET = id;
+  const input = $("albumPwInput"), msg = $("albumPwMsg"), hint = $("albumPwHint"), title = $("albumPwTitle");
+  if (!input) return;
+  input.value = ""; if (msg) msg.textContent = "";
+  if (hint) hint.textContent = mode === "unlock"
+    ? ("相册「" + (name || id) + "」已加锁，输入口令解锁后查看（本次会话内有效 8 小时）")
+    : (mode === "set" ? ("为相册「" + (name || id) + "」设置口令（6-128 位；设密后查看需先解锁）") : ("取消相册「" + (name || id) + "」的口令？取消后无需解锁即可查看"));
+  if (title) title.textContent = mode === "unlock" ? "解锁相册" : (mode === "set" ? "设置相册口令" : "取消相册口令");
+  $("albumPwModal").classList.remove("hide");
+  input.focus();
+}
+
+function closeAlbumPw() {
+  const m = $("albumPwModal");
+  if (m) m.classList.add("hide");
+  ALBUM_PW_MODE = ""; ALBUM_PW_TARGET = "";
+}
+
+async function submitAlbumPw() {
+  const input = $("albumPwInput"), msg = $("albumPwMsg");
+  const pw = input ? input.value : "";
+  if (ALBUM_PW_MODE === "set" && (pw.length < 6 || pw.length > 128)) {
+    if (msg) msg.textContent = "口令长度须 6-128 位"; return;
+  }
+  if (ALBUM_PW_MODE !== "clear" && !pw) { if (msg) msg.textContent = "请输入口令"; return; }
+  const id = ALBUM_PW_TARGET;
+  try {
+    if (ALBUM_PW_MODE === "unlock") {
+      const { resp, body } = await api("/api/vision/albums/" + id + "/unlock", { method: "POST", body: JSON.stringify({ password: pw }) });
+      if (resp.ok && body.data && body.data.token) {
+        ALBUM_TOKENS[id] = body.data.token; saveAlbumTokens();
+        closeAlbumPw(); toast("已解锁");
+        const hit = (window.__ALBUMS || []).find(a => String(a.id) === String(id));
+        const ctx = $("photoCtxName");
+        if (ctx) ctx.textContent = hit ? ("相册 · " + hit.name) : "相册";
+        loadPhotos(); loadAlbums();
+      } else {
+        if (msg) msg.textContent = (body && body.message) || "口令不正确";
+      }
+    } else if (ALBUM_PW_MODE === "set") {
+      const { resp, body } = await api("/api/vision/albums/" + id + "/password", { method: "PUT", body: JSON.stringify({ password: pw }) });
+      if (resp.ok) { closeAlbumPw(); toast("已设置口令（查看需解锁）"); delete ALBUM_TOKENS[id]; saveAlbumTokens(); loadAlbums(); }
+      else if (msg) msg.textContent = (body && body.message) || "设置失败";
+    } else if (ALBUM_PW_MODE === "clear") {
+      const { resp } = await api("/api/vision/albums/" + id + "/password", { method: "DELETE" });
+      if (resp.ok) { closeAlbumPw(); delete ALBUM_TOKENS[id]; saveAlbumTokens(); toast("已取消口令"); loadPhotos(); loadAlbums(); }
+      else if (msg) msg.textContent = "取消失败";
+    }
+  } catch (e) {
+    if (msg) msg.textContent = "网络错误，请重试";
+  }
+}
+
+// 带解锁令牌请求相册内容（无令牌时直接请求，服务端 423 由调用方处理）
+async function albumPhotosApi(id) {
+  const tok = albumToken(id);
+  const opts = {};
+  if (tok) opts.headers = { "X-Album-Unlock": tok };
+  return api("/api/vision/albums/" + id + "/photos", opts);
+}
+
+// 读相册内容：423 → 弹解锁框（解锁成功后自动重试）
+async function readAlbumPhotos(id) {
+  let r = await albumPhotosApi(id);
+  if (r.resp.status === 423) {
+    const hit = (window.__ALBUMS || []).find(a => String(a.id) === String(id));
+    openAlbumPw("unlock", id, hit ? hit.name : "");
+    return null;
+  }
+  return r;
+}
+(function bindAlbumPwModal() {
+  function ready(fn) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
+    else fn();
+  }
+  ready(function () {
+    loadAlbumTokens();
+    const ok = $("albumPwOk"), cancel = $("albumPwCancel"), input = $("albumPwInput");
+    if (ok) ok.onclick = submitAlbumPw;
+    if (cancel) cancel.onclick = closeAlbumPw;
+    if (input) input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") submitAlbumPw(); });
+    const mask = $("albumPwModal");
+    if (mask) mask.addEventListener("click", (ev) => { if (ev.target === mask) closeAlbumPw(); });
+    document.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape" && mask && !mask.classList.contains("hide")) closeAlbumPw();
+    });
+  });
+})();
 function viewAlbum(id) {
-  $("albumFilter").value = id;
+  const sel = $("albumFilter");
+  if (sel) sel.value = id;
   loadPhotos();
 }
 async function renameAlbumUi(id, oldName) {

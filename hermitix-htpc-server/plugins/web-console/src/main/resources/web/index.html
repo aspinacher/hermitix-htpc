@@ -403,6 +403,15 @@
   .photo-stage { position: relative; }
   .photo-stage > .empty { position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; }
+
+  /* ===== 第238轮：模态对话框（相册密码）——复用既有模态范式 ===== */
+  .modal-mask { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72);
+    display: flex; align-items: center; justify-content: center; z-index: 60; }
+  .modal-mask.hide { display: none; }
+  .modal-card { width: min(420px, 92vw); background: var(--color-surface);
+    border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 16px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45); }
+  .modal-card h3 { margin: 0 0 4px; font-size: 15px; }
 </style>
 </head>
 <body>
@@ -1165,5 +1174,18 @@
 <div id="toastBox" class="toast-box"></div>
 
 <script src="/console/app.js" defer></script>
+<!-- 第238轮·§3 空间密码：相册解锁/设密对话框（密钥只写不读） -->
+<div class="modal-mask hide" id="albumPwModal">
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="albumPwTitle">
+    <h3 id="albumPwTitle">相册密码</h3>
+    <div class="msg" id="albumPwHint" style="margin-bottom:8px"></div>
+    <div class="form-row">
+      <input id="albumPwInput" type="password" placeholder="口令（6-128 位）" aria-label="相册口令" style="width:220px">
+      <button type="button" class="btn btn-sm" id="albumPwOk">确定</button>
+      <button type="button" class="btn ghost btn-sm" id="albumPwCancel">取消</button>
+    </div>
+    <div class="msg" id="albumPwMsg" style="margin-top:6px"></div>
+  </div>
+</div>
 </body>
 </html>
