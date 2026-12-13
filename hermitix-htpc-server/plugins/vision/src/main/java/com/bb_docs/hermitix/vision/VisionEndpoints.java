@@ -650,7 +650,7 @@ final class VisionEndpoints {
         e.response().json(200, c.data().mapper(AlbumMapper.class).findById(id));
     }
 
-/** 缩略图直链（v1 = 原图预签名；真实缩略图生成后续排期） */
+/** 缩略图字节（服务端流式代理：预签名直链指向存储内网/回环地址，浏览器不可达——对齐 originalPhoto 与 media 插件的流式先例） */
     private static void thumb(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
@@ -662,14 +662,31 @@ final class VisionEndpoints {
         // 自审：读隔离（与 photoDetail 同款）+ full 参数（查看器原图画质，轮 113 缺口）
         requireRole(c.data().mapper(GalleryMapper.class), p.getGalleryId(), userId, "owner", "editor", "viewer");
         boolean full = "true".equals(e.request().queryParams().getOrDefault("full", "false"));
-        String key = full || p.getThumbKey() == null || p.getThumbKey().isBlank() ? p.getObjectKey() : p.getThumbKey();
-        var presigned = c.storage().presign(key);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("photoId", p.getId());
-        out.put("thumb", p.getThumbKey() != null && !p.getThumbKey().isBlank());
-        out.put("url", presigned.url().toString());
-        out.put("expiresInSeconds", c.cfg().s3PresignTtl());
-        e.response().json(200, out);
+        boolean servingThumb = !full && p.getThumbKey() != null && !p.getThumbKey().isBlank();
+        String key = servingThumb ? p.getThumbKey() : p.getObjectKey();
+        try (java.io.InputStream in = c.storage().readContent(key)) {
+            byte[] bytes = com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(in);
+            e.response().raw(200, servingThumb ? "image/jpeg" : contentTypeOf(p.getFormat()), bytes);
+        } catch (com.bb_docs.hermitix.server.api.http.PayloadTooLargeException tooLarge) {
+            throw tooLarge;
+        } catch (Exception ex) {
+            throw new ApiException(ErrorCode.EXTERNAL, "缩略图读取失败: " + ex.getMessage());
+        }
+    }
+
+    private static String contentTypeOf(String format) {
+        String f = format == null ? "" : format.toLowerCase(java.util.Locale.ROOT);
+        return switch (f) {
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "png" -> "image/png";
+            case "gif" -> "image/gif";
+            case "webp" -> "image/webp";
+            case "bmp" -> "image/bmp";
+            case "heic" -> "image/heic";
+            case "heif" -> "image/heif";
+            case "tiff" -> "image/tiff";
+            default -> "application/octet-stream";
+        };
     }
 
     // ---------- 相册（VI-3） ----------

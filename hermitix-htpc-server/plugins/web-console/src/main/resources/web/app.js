@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || localStorage.getItem("hermitix.token") || "";
 
 /* ===== 框架：视图路由（FP-C104 hash 路由，路由表与既有契约一致）===== */
-const VIEWS = ["login", "home", "video", "transcode", "history", "audit", "music", "photos", "books", "reader", "learn", "docs", "settings", "about"];
+const VIEWS = ["login", "home", "video", "audit", "music", "photos", "books", "reader", "learn", "docs", "settings", "about"];
 function show(view) {
   for (const v of VIEWS) {
     const el = $("view-" + v);
@@ -32,9 +32,8 @@ const VIDEO_SUBS = { items: "媒体库", transcode: "转码", history: "播放�
 function markVideoSub(sub) {
   document.querySelectorAll("#videoSubnav button").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
-  const items = $("videoItems"), manage = $("videoManage");
-  if (items) items.classList.toggle("hide", sub !== "items");
-  if (manage) manage.classList.toggle("hide", sub !== "manage");
+  [["videoItems", "items"], ["videoManage", "manage"], ["videoTranscode", "transcode"], ["videoHistory", "history"]]
+    .forEach(([id, key]) => { const el = $(id); if (el) el.classList.toggle("hide", key !== sub); });
 }
 function renderDomainMenu() {
   const box = $("domainMenu");
@@ -137,8 +136,8 @@ function route() {
   if (!token) { show("login"); return; }
   if (h === "#audit") { show("audit"); loadAudit(); }
   else if (h === "#video") { show("video"); loadVideo(); }
-  else if (h === "#transcode") { show("transcode"); loadTranscode(); }
-  else if (h === "#history") { show("history"); loadPlaybackHistory(); }
+  else if (h === "#transcode") { show("video"); markVideoSub("transcode"); loadTranscode(); }
+  else if (h === "#history") { show("video"); markVideoSub("history"); loadPlaybackHistory(); }
   else if (h === "#music") { show("music"); loadMusic(); }
   else if (h === "#photos") { show("photos"); loadPhotos(); loadAlbums(); }
   else if (h === "#books") { show("books"); loadShelf(); }
@@ -183,9 +182,10 @@ function route() {
     "create-cat": () => createCategory(),
     "reload-cats": () => loadCategoryManage(),
     vsub: (el) => {
-    const v = el.getAttribute("data-view");
-    if (v === "transcode" || v === "history") { location.hash = "#" + v; }
-    else { markVideoSub(v || "items"); }
+    const v = el.getAttribute("data-view") || "items";
+    markVideoSub(v);
+    if (v === "transcode") loadTranscode();
+    else if (v === "history") loadPlaybackHistory();
   },
     "user-nav": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
     "domain-menu": () => { const m = $("domainMenu"); const open = m.classList.contains("hide"); closePickers(open ? "domainMenu" : null); m.classList.toggle("hide", !open); $("domainBtn").setAttribute("aria-expanded", open ? "true" : "false"); if (open && !m.hasChildNodes()) // 第 177 轮：灯箱键盘导航（模态打开时左右键翻页；Esc 既有路径关闭）。
@@ -958,6 +958,8 @@ async function playTrack(id, quiet) {
   if (resp.ok && body.data && body.data.url) {
     $("player").src = body.data.url;
     $("player").play();
+    const bar = $("musicPlayerBar");
+    if (bar) bar.classList.remove("hide");
     $("musicMsg").textContent = "";
     musicQueueIdx = musicQueueIds.indexOf(id);
     musicQueueRender();
@@ -1297,7 +1299,7 @@ function pollTranscodeTask(id) {
   tcTimer = setInterval(async () => {
     const ind = $("tcPollIndicator");
     if (ind) ind.textContent = "每 3s 自动刷新中…";
-    if ($("view-transcode").classList.contains("hide")) { clearInterval(tcTimer); tcTimer = null; return; }
+    if ($("videoTranscode").classList.contains("hide")) { clearInterval(tcTimer); tcTimer = null; return; }
     const { resp, body } = await api("/api/transcode/" + encodeURIComponent(id));
     if (!resp.ok) return;
     renderTranscodeStatus(body || {});
@@ -1405,6 +1407,12 @@ async function loadPlaybackHistory() {
 /* usability-audit PH1：照片视图接统一分页助手（原 limit=24 硬编码无翻页 = 静默丢条目）。
    url 为函数：日期/分类筛选变化时由分页助手重建请求（reset 由筛选 onchange 触发）。 */
 let photoCategoryId = "";
+function loadThumb(img, photoId) {
+  fetch("/api/vision/photo/" + photoId + "/thumb", { headers: { "Authorization": "Bearer " + token } })
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+    .then(b => { img.src = URL.createObjectURL(b); })
+    .catch(() => { img.alt = "缩略图加载失败"; });
+}
 let photoCatFlat = [];
 let photoLayout = localStorage.getItem("hermitix_photo_layout") === "list" ? "list" : "grid";
 function syncLayoutToggle() {
@@ -1448,9 +1456,11 @@ async function createCategoryQuick() {
 const photoPager = makePager({
   url: () => {
     const d = $("dateSel").value;
+    const alb = $("albumFilter") ? $("albumFilter").value : "";
     const ps = [];
     if (d) ps.push("date=" + encodeURIComponent(d));
     if (photoCategoryId) ps.push("categoryId=" + encodeURIComponent(photoCategoryId));
+    if (alb) ps.push("albumId=" + encodeURIComponent(alb));
     return "/api/vision/photos" + (ps.length ? "?" + ps.join("&") : "");
   },
   size: 24, mode: "offset", button: "photoMore", info: "photoPageInfo",
@@ -1465,9 +1475,7 @@ const photoPager = makePager({
     if (reset) { grid.innerHTML = ""; list.innerHTML = ""; }
     const seenMonth = reset ? {} : (grid._seenMonth || {});
     items.forEach(p => {
-      const thumbLoader = (img) => api("/api/vision/photo/" + p.id + "/thumb").then(({ resp: r2, body: b2 }) => {
-        if (r2.ok && b2.data && b2.data.url) img.src = b2.data.url;
-      });
+      const thumbLoader = (img) => loadThumb(img, p.id);
       if (gridMode) {
         const month = (p.takenAt || "").slice(0, 7);
         const mlabel = month ? month.slice(0, 4) + " 年 " + parseInt(month.slice(5, 7), 10) + " 月" : "未知时间";
@@ -1522,7 +1530,7 @@ const photoPager = makePager({
       }
     });
     grid._seenMonth = seenMonth;
-    const filtered = !!($("dateSel").value || photoCategoryId);
+    const filtered = !!($("dateSel").value || photoCategoryId || ($("albumFilter") && $("albumFilter").value));
     const empty = photoPager.st.loaded === 0;
     $("photoEmpty").classList.toggle("hide", !empty || filtered);
     $("photoZero").classList.toggle("hide", !empty || !filtered);
@@ -1570,44 +1578,54 @@ function markCategoryActive() {
   document.querySelectorAll("#catTree .cat-node").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-id") === photoCategoryId));
 }
+function mkGhostSm(label, fn) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "btn ghost btn-sm"; b.textContent = label; b.onclick = fn;
+  return b;
+}
 async function loadCategoryManage() {
   const { resp, body } = await api("/api/vision/categories");
-  const tbody = $("catTable").querySelector("tbody");
-  tbody.innerHTML = "";
+  const box = $("catManageTree");
+  box.innerHTML = "";
   if (!resp.ok) { $("catMsg").textContent = "分类加载失败 (HTTP " + resp.status + ")"; return; }
-  const cats = body.data || [];
-  const byId = {}; cats.forEach(c => { if (c && c.id != null) byId[c.id] = c; });
-  const depthOf = (c) => { let d = 0, cur = c; while (cur && cur.parentId && d < 10) { cur = byId[cur.parentId]; d++; } return d; };
-  cats.forEach(c => {
-    const tr = document.createElement("tr");
-    const tdName = document.createElement("td");
-    tdName.textContent = (c.parentId ? "(子) " : "") + (c.name || "-");
-    const tdDepth = document.createElement("td"); tdDepth.textContent = String(depthOf(c) + 1);
-    const tdCount = document.createElement("td"); tdCount.textContent = String(c.photoCount || 0);
-    const tdOp = document.createElement("td");
-    const ren = document.createElement("button");
-    ren.className = "btn btn-sm ghost"; ren.textContent = "重命名";
-    ren.onclick = () => renameCategory(c.id, c.name);
-    const del = document.createElement("button");
-    del.className = "btn btn-sm ghost"; del.style.marginLeft = "6px"; del.textContent = "删除";
-    del.onclick = () => deleteCategory(c.id, c.name);
-    tdOp.appendChild(ren); tdOp.appendChild(del);
-    tr.appendChild(tdName); tr.appendChild(tdDepth); tr.appendChild(tdCount); tr.appendChild(tdOp);
-    tbody.appendChild(tr);
+  renderCatManageTree(box, buildCategoryTree(body.data || []), 0);
+  if (!box.children.length) box.innerHTML = "<div class='empty'>暂无分类，先创建一个顶级分类</div>";
+}
+function renderCatManageTree(box, nodes, depth) {
+  (nodes || []).forEach(c => {
+    const row = document.createElement("div");
+    row.className = "cm-row";
+    row.style.paddingLeft = (depth * 18) + "px";
+    const name = document.createElement("span");
+    name.className = "cm-name";
+    name.textContent = c.name || "-";
+    const cnt = document.createElement("span");
+    cnt.className = "cat-cnt";
+    cnt.textContent = " (" + (c.photoCount || 0) + " 张)";
+    name.appendChild(cnt);
+    const ops = document.createElement("span");
+    ops.className = "cm-ops";
+    ops.appendChild(mkGhostSm("＋子分类", () => createSubCategory(c.id, c.name)));
+    ops.appendChild(mkGhostSm("改名", () => renameCategory(c.id, c.name)));
+    ops.appendChild(mkGhostSm("删除", () => deleteCategory(c.id, c.name)));
+    row.appendChild(name); row.appendChild(ops);
+    box.appendChild(row);
+    if (c.children && c.children.length) renderCatManageTree(box, c.children, depth + 1);
   });
-  const ps = $("catParent");
-  ps.innerHTML = '<option value="">顶级分类</option>';
-  cats.forEach(c => {
-    const o = document.createElement("option");
-    o.value = c.id; o.textContent = (c.parentId ? "(子) " : "") + (c.name || c.id);
-    ps.appendChild(o);
-  });
+}
+async function createSubCategory(parentId, parentName) {
+  const name = prompt("在「" + parentName + "」下新建子分类：", "");
+  if (name == null) return;
+  const t = name.trim();
+  if (!t) { toast("分类名不能为空", false); return; }
+  const { resp, body } = await api("/api/vision/categories", { method: "POST", body: JSON.stringify({ name: t, parentId: parentId }) });
+  if (resp.ok) { toast("分类已创建：" + t); loadCategoryManage(); refreshPhotoFilters(); }
+  else { $("catMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")"; }
 }
 async function createCategory() {
   const name = $("catName").value.trim();
   if (!name) { $("catMsg").textContent = "请填写分类名"; return; }
-  const parentId = $("catParent").value;
-  const { resp, body } = await api("/api/vision/categories", { method: "POST", body: JSON.stringify({ name: name, parentId: parentId || null }) });
+  const { resp, body } = await api("/api/vision/categories", { method: "POST", body: JSON.stringify({ name: name }) });
   if (resp.ok) { $("catName").value = ""; toast("分类已创建：" + name); loadCategoryManage(); refreshPhotoFilters(); }
   else { $("catMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")"; }
 }
@@ -1687,12 +1705,13 @@ async function showDetail(id) {
   const d = body.data || {};
   const img = document.createElement("img");
   img.alt = d.photo ? d.photo.objectKey : "";
-  api("/api/vision/photo/" + id + "/original").then(({ resp: r2, body: b2 }) => {
-    if (r2.ok && b2.data && b2.data.url) { img.src = b2.data.url; return; }
-    api("/api/vision/photo/" + id + "/thumb").then(({ resp: r3, body: b3 }) => {
-      if (r3.ok && b3.data && b3.data.url) img.src = b3.data.url;
-    });
-  });
+  const blobSrc = (url) => fetch(url, { headers: { "Authorization": "Bearer " + token } })
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+    .then(b => URL.createObjectURL(b));
+  blobSrc("/api/vision/photo/" + id + "/original")
+    .catch(() => blobSrc("/api/vision/photo/" + id + "/thumb"))
+    .then(u => { img.src = u; })
+    .catch(() => { img.alt = "图片加载失败"; });
   el.appendChild(img);
   const cats = (d.categories || []).map(c => c.name).join("、") || "无";
   const meta = document.createElement("div");
@@ -1768,21 +1787,61 @@ async function scanPhotos() {
 let ALBUMS_CACHE = [];
 async function loadAlbums() {
   const { resp, body } = await api("/api/vision/albums");
-  const tbody = $("albumTable").querySelector("tbody");
-  tbody.innerHTML = "";
+  const list = $("albumManageList");
+  list.innerHTML = "";
   if (!resp.ok) {
     failMsg($("photoMsg"), "相册加载失败 (HTTP " + resp.status + ")", loadAlbums);
-    tbody.innerHTML = "<tr><td colspan='1' class='empty'>相册加载失败，请重试</td></tr>";
+    list.innerHTML = "<div class='empty'>相册加载失败，请重试</div>";
     return;
   }
-  const albums = body.data || [];
-  ALBUMS_CACHE = albums;
-  albums.forEach(a => {
-    const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + esc(a.name) + "</td>";
-    tbody.appendChild(tr);
+  ALBUMS_CACHE = body.data || [];
+  const sel = $("albumFilter");
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">全部相册</option>';
+  ALBUMS_CACHE.forEach(a => {
+    const o = document.createElement("option"); o.value = a.id; o.textContent = a.name; sel.appendChild(o);
   });
-  if (!albums.length) tbody.innerHTML = "<tr><td colspan='1' class='empty'>暂无相册</td></tr>";
+  sel.value = keep;
+  for (const a of ALBUMS_CACHE) {
+    const row = document.createElement("div");
+    row.className = "cm-row";
+    const name = document.createElement("span");
+    name.className = "cm-name";
+    name.textContent = a.name || "-";
+    const cnt = document.createElement("span");
+    cnt.className = "cat-cnt";
+    let count = 0;
+    try { const r2 = await api("/api/vision/albums/" + a.id + "/photos"); if (r2.resp.ok) count = Array.isArray(r2.body.data) ? r2.body.data.length : 0; } catch (e) {}
+    cnt.textContent = " (" + count + " 张)";
+    name.appendChild(cnt);
+    const ops = document.createElement("span");
+    ops.className = "cm-ops";
+    ops.appendChild(mkGhostSm("查看", () => viewAlbum(a.id)));
+    ops.appendChild(mkGhostSm("改名", () => renameAlbumUi(a.id, a.name)));
+    ops.appendChild(mkGhostSm("删除", () => deleteAlbumUi(a.id, a.name)));
+    row.appendChild(name); row.appendChild(ops);
+    list.appendChild(row);
+  }
+  if (!ALBUMS_CACHE.length) list.innerHTML = "<div class='empty'>暂无相册，先创建一个</div>";
+}
+function viewAlbum(id) {
+  $("albumFilter").value = id;
+  loadPhotos();
+}
+async function renameAlbumUi(id, oldName) {
+  const name = prompt("重命名相册：", oldName || "");
+  if (name == null) return;
+  const t = name.trim();
+  if (!t) { toast("相册名不能为空", false); return; }
+  const { resp, body } = await api("/api/vision/albums/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ name: t }) });
+  if (resp.ok) { toast("相册已重命名：" + t); loadAlbums(); }
+  else { $("uploadMsg").textContent = (body.message || "重命名失败") + " (HTTP " + resp.status + ")"; }
+}
+async function deleteAlbumUi(id, name) {
+  if (!confirm("删除相册「" + (name || id) + "」？照片本身不会被删除。")) return;
+  const { resp, body } = await api("/api/vision/albums/" + encodeURIComponent(id), { method: "DELETE" });
+  if (resp.ok || resp.status === 204) { toast("相册已删除：" + (name || id)); loadAlbums(); }
+  else { $("uploadMsg").textContent = (body.message || "删除失败") + " (HTTP " + resp.status + ")"; }
 }
 async function createAlbum() {
   const name = $("albumName").value;

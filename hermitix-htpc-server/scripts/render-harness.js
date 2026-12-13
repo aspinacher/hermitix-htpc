@@ -170,12 +170,15 @@ const sandbox = {
   location: { hash: "", href: "http://x/console", assign() {} },
   window: { addEventListener() {}, ePub: undefined, open() {}, location: { hash: "" } },
   navigator: { userAgent: "render-harness" },
+  Blob: Blob,
+  URL: { createObjectURL: () => "blob:mock-" + Math.random(), revokeObjectURL() {} },
   prompt: () => "",
   alert: () => {},
   fetch: async (url) => ({
     ok: true, status: 200,
     json: async () => cannedFor(url),
     text: async () => JSON.stringify(cannedFor(url)),
+    blob: async () => new Blob([JSON.stringify(cannedFor(url))]),
   }),
   XMLHttpRequest: function () {
     const self = this;

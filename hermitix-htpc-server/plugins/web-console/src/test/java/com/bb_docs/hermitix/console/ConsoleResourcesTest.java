@@ -279,6 +279,12 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("请先在左侧选择一个分类"), "未选分类点上传必须有 toast 反馈（禁静默）");
         assertFalse(s.contains("id=\"photoUploadBtn\" disabled"), "上传按钮禁用态不得复活（禁用按钮连点击事件都不派发=零反馈）");
         assertTrue(s.contains("photo-side-toggle") && appJs.contains("hermitix_photo_side"), "左侧分类栏收起/展开开关存在且记忆");
+        // 第 207 轮：缩略图服务端字节流 + blob 加载（预签名直链指向存储内网地址，浏览器不可达，禁复活）。
+        assertTrue(appJs.contains("createObjectURL"), "缩略图/查看器走 blob 加载（禁回退预签名直链）");
+        assertTrue(s.contains("id=\"albumFilter\"") && appJs.contains("albumId="), "浏览页相册筛选存在（相册成为真实浏览维度）");
+        assertTrue(s.contains("videoTranscode") && s.contains("videoHistory"), "转码/播放历史收编为视频域内 tab（修切换无法切回）");
+        assertTrue(s.contains("musicPlayerBar") && appJs.contains("musicPlayerBar"), "音乐播放条改为底部紧凑条（禁大长条占中）");
+        assertTrue(s.contains("albumManageList") && s.contains("catManageTree") && appJs.contains("viewAlbum"), "管理页相册卡（计数/查看/改名/删除）与分类树就地操作");
         // V7 多级分类树（第 158 轮·IA 要求「各域多级分类」第一域前端）：分类筛选由平面 select 改树面板。
         assertTrue(s.contains("id=\"catTree\""), "分类树容器存在（多级分类筛选）");
         assertTrue(appJs.contains("buildCategoryTree"), "前端建树函数存在（孤儿挂 roots 禁丢）");

@@ -336,7 +336,7 @@
   #view-login .form-col input + input { margin-top: 10px; }
   #view-login .form-col .msg { margin: 10px 2px 0; min-height: 18px; }
   #view-login .form-col .btn { margin-top: 14px; padding: 10px; }
-  #view-photos { width: 100vw; margin-left: calc(50% - 50vw); padding: 0 18px; box-sizing: border-box; }
+  #view-photos, #view-video, #view-music, #view-books, #view-docs { width: 100vw; margin-left: calc(50% - 50vw); padding: 0 18px; box-sizing: border-box; }
   .photo-cols { display: grid; grid-template-columns: 230px 1fr; gap: var(--sp-3); align-items: start; }
   .photo-cols.noside { grid-template-columns: 1fr; }
   .ctx-left { display: flex; align-items: center; gap: 8px; }
@@ -354,6 +354,13 @@
   .layout-toggle button.active { background: var(--color-sel); color: var(--color-accent-soft); font-weight: 600; }
   .month-head { grid-column: 1 / -1; font-size: 12px; color: var(--color-ink3); padding: 10px 2px 6px; border-bottom: 1px solid var(--color-border); }
   .month-head:first-child { margin-top: 0; }
+  .player-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--color-surface); border-top: 1px solid var(--color-border); box-shadow: var(--sh-2); }
+  .player-bar audio { flex: 1; height: 36px; }
+  .player-bar .pb-title { font-size: 13px; color: var(--color-ink); white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+  .album-manage-list, .cat-manage-tree { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+  .cm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); padding: 5px 10px; }
+  .cm-name { font-size: 13px; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cm-ops { display: flex; gap: 4px; flex-shrink: 0; }
   .photo-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
   .photo-row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); padding: 6px 10px; }
   .photo-row img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; cursor: zoom-in; display: block; background: var(--color-pane); }
@@ -484,6 +491,7 @@
               </div>
               <div class="ctx-actions">
                 <select id="dateSel" aria-label="按日期筛选照片" data-act="loadPhotos"><option value="">全部日期</option></select>
+                <select id="albumFilter" aria-label="按相册筛选照片" data-act="loadPhotos"><option value="">全部相册</option></select>
                 <div class="layout-toggle" role="group" aria-label="视图布局切换">
                   <button type="button" data-act="photo-layout" data-layout="grid" class="active" aria-label="网格视图">▦</button>
                   <button type="button" data-act="photo-layout" data-layout="list" aria-label="列表视图">☰</button>
@@ -507,40 +515,44 @@
         <div id="photoManage" class="hide">
         <div class="page-head">
           <h1>图片 · 管理</h1>
-          <div class="desc">扫描、上传、相册与多级分类管理</div>
+          <div class="desc">相册=精选集合（挑出来一起看，不动文件）；分类=照片归属（决定存放目录）；上传在「浏览」页选中分类后进行</div>
         </div>
         <span class="msg" id="uploadMsg"></span>
-        <div class="card">
-          <h2>入库</h2>
-          <div class="form-row">
-            <button class="btn ghost btn-sm" data-act="scanPhotos">扫描照片库</button>
-            <span class="msg">上传在「浏览」页：左侧选中分类后点「上传到此分类」</span>
-          </div>
-        </div>
         <div class="card">
           <h2>相册</h2>
           <div class="form-row">
             <input id="albumName" placeholder="新相册名" aria-label="新相册名" style="width:180px">
             <button class="btn ghost btn-sm" data-act="create-album">创建相册</button>
+            <span class="msg">照片加入相册：在「浏览」页点照片上的「加相册」</span>
           </div>
-          <div class="table-wrap" style="margin-top:10px"><table id="albumTable"><thead><tr><th>相册</th></tr></thead><tbody></tbody></table></div>
+          <div id="albumManageList" class="album-manage-list"></div>
         </div>
         <div class="card">
           <h2>分类（多级）</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="catName" placeholder="新分类名" aria-label="新分类名" style="width:180px">
-            <select id="catParent" aria-label="父级分类（可空）"><option value="">顶级分类</option></select>
-            <button class="btn ghost btn-sm" data-act="create-cat">创建分类</button>
+            <button class="btn ghost btn-sm" data-act="create-cat">创建顶级分类</button>
             <button class="btn ghost btn-sm" data-act="reload-cats">刷新</button>
+            <span class="msg" id="catMsg"></span>
           </div>
-          <div class="table-wrap"><table id="catTable"><thead><tr><th>分类</th><th>层级</th><th>照片数</th><th>操作</th></tr></thead><tbody></tbody></table></div>
-          <span class="msg" id="catMsg"></span>
+          <div id="catManageTree" class="cat-manage-tree"></div>
+        </div>
+        <div class="form-row" style="margin-top:12px">
+          <button class="btn ghost btn-sm" data-act="scanPhotos" title="索引对象存储 photos/ 目录下已有的图片文件（按内容哈希去重）">扫描存储同步</button>
+          <span class="msg">扫描把对象存储中已有的图片文件同步入库，不重复导入。</span>
         </div>
         </div>
 
       </section>
 
       <section id="view-music" class="hide">
+        <div id="musicPlayerBar" class="player-bar hide">
+          <span class="pb-title" id="pbTitle">正在播放</span>
+          <span class="msg" id="musicQueue"></span>
+          <button type="button" class="btn ghost btn-sm" data-act="music-prev" title="上一首">⏮</button>
+          <audio id="player" controls></audio>
+          <button type="button" class="btn ghost btn-sm" data-act="music-next" title="下一首">⏭</button>
+        </div>
         <div class="subnav" id="musicSubnav" role="tablist" aria-label="音乐域子导航">
           <button type="button" data-act="msub" data-view="browse" class="active">浏览</button>
           <button type="button" data-act="msub" data-view="manage">管理</button>
@@ -556,11 +568,7 @@
             <span class="msg" id="musicMsg"></span>
           </div>
         </div>
-        <div class="card">
-          <h2>播放器</h2><span class="qctl"><span class="msg" id="musicQueue"></span><button class="btn ghost btn-sm" data-act="music-prev" title="上一首">⏮</button><button class="btn ghost btn-sm" data-act="music-next" title="下一首">⏭</button></span>
-          <audio id="player" controls style="width:100%"></audio>
-        </div>
-                <div class="music-cols">
+        <div class="music-cols">
 <div class="card">
           <h2>艺术家 / 专辑</h2>
           <div id="artistTree" class="cat-tree"></div>
@@ -658,9 +666,7 @@
           </div>
         </div>
         </div>
-      </section>
-
-      <section id="view-transcode" class="hide">
+        <div id="videoTranscode" class="hide">
         <div class="page-head">
           <h1>转码</h1>
           <div class="desc">提交转码任务、按任务 ID 查询进度与取消</div>
@@ -690,9 +696,8 @@
           </div>
           <table id="tcStatusTable"><thead><tr><th>字段</th><th>值</th></tr></thead><tbody></tbody></table>
         </div>
-      </section>
-
-      <section id="view-history" class="hide">
+        </div>
+        <div id="videoHistory" class="hide">
         <div class="page-head">
           <h1>播放历史</h1>
           <div class="desc">多端续播记录（分页加载）</div>
@@ -707,6 +712,7 @@
             <button class="btn ghost btn-sm" id="historyMore" data-act="history-more">加载更多</button>
             <span class="msg" id="historyPageInfo"></span>
           </div>
+        </div>
         </div>
       </section>
 
