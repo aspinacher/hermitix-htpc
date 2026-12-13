@@ -369,7 +369,18 @@ final class MediaEndpoints {
             MediaReply.json(e.response(), 503, Map.of("message", "海报不可用（抽取失败）"));
             return;
         }
-        MediaReply.json(e.response(), 200, Map.of("url", r.url(), "expires_in", c.cfg().s3PresignTtl()));
+        // 流式出字节（预签名直链指向存储内网/回环地址，浏览器不可达——对齐 vision thumb 先例）
+        String posterKey = c.poster().posterKeyOf(id);
+        if (posterKey == null || posterKey.isBlank()) {
+            MediaReply.json(e.response(), 503, Map.of("message", "海报不可用（抽取失败）"));
+            return;
+        }
+        try {
+            byte[] bytes = c.storage().readRange(posterKey, null);
+            e.response().raw(200, "image/jpeg", bytes);
+        } catch (Exception ex) {
+            MediaReply.json(e.response(), 503, Map.of("message", "海报不可用（读取失败）"));
+        }
     }
     private static void getMedia(HttpExchange e, Ctx c) {
         MediaItem item = c.data().mapper(MediaItemMapper.class).findById(e.request().pathVar("id"));

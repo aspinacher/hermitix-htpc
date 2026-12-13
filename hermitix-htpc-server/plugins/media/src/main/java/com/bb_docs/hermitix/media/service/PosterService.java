@@ -77,6 +77,16 @@ public final class PosterService {
         return Result.found(storage.presignGet(key, cfg.s3PresignTtl()));
     }
 
+    /** 流式出字节用：读缓存的 poster_key（无则 null——ffmpeg 未出图时 503）。 */
+    public String posterKeyOf(String itemId) {
+        try {
+            MediaMetadata meta = data.mapper(MediaMetadataMapper.class).findByItemId(itemId);
+            return meta == null ? null : meta.getPosterKey();
+        } catch (Exception failure) {
+            return null;
+        }
+    }
+
     /** ffmpeg 抽帧→上传；失败返回 null（含降级路径）。 */
     private String extract(MediaItem item) {
         Path tmp = null;

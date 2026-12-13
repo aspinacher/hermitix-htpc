@@ -111,7 +111,7 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("bcat-pick"), "书籍分类树筛选委托存在");
         // 第 191 轮：视频海报格接 V9 poster 端点（失败静默保占位，禁假图）。
         assertTrue(appJs.contains("/poster"), "视频海报格请求 poster 端点存在");
-        assertTrue(appJs.contains("resp.ok && body && body.data && body.data.url"), "海报格成功判据存在");
+        assertTrue(appJs.contains("URL.createObjectURL(b2)"), "海报格 blob 加载（流式字节，禁回退预签名直链）");
         // 第 192 轮：设置页对象存储端点只读展示（media /api/health；禁假数据）。
         assertTrue(appJs.contains("storage-row") || appJs.contains("对象存储端点"), "设置页存储端点只读行存在");
         // 第 196 轮：首页内容概览磁贴（六域实时计数+点击进域；消费优先 IA）。

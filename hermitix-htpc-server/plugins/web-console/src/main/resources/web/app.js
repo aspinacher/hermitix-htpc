@@ -1233,16 +1233,17 @@ function loadVideoItems() {
       const poster = document.createElement("div"); poster.className = "vpost";
       poster.textContent = "▶";
       poster.title = m.objectKey || "";
-      api("/api/media/" + m.id + "/poster").then(({ resp, body }) => {
-        if (resp.ok && body && body.data && body.data.url) {
+      fetch("/api/media/" + m.id + "/poster", { headers: { "Authorization": "Bearer " + token } })
+        .then(r2 => { if (!r2.ok) throw new Error("HTTP " + r2.status); return r2.blob(); })
+        .then(b2 => {
           const img = document.createElement("img");
-          img.src = body.data.url;
+          img.src = URL.createObjectURL(b2);
           img.alt = m.titleRaw || m.objectKey || "";
           img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover";
           poster.insertBefore(img, poster.firstChild);
           poster.style.background = "var(--color-pane)";
-        }
-      });
+        })
+        .catch(() => { poster.title = "海报暂不可用"; });
       const extU = (m.objectKey || "").split(".").pop().toUpperCase();
       if (extU && extU !== (m.objectKey || "")) {
         const badge = document.createElement("span"); badge.className = "badge";
