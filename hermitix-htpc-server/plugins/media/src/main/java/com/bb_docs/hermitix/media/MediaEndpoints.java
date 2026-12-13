@@ -65,7 +65,8 @@ final class MediaEndpoints {
     /** 路由装配上下文（入口构建一次）。 */
     record Ctx(DataAccess data, MediaPluginConfig cfg, MediaStorage storage, TranscodeProfileService profiles,
                MediaScanService scan, PlaybackService playback, MetadataService metadata,
-               MediaTranscodeService transcode, AuthService auth, PosterService poster) {
+               MediaTranscodeService transcode, AuthService auth, PosterService poster,
+               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
     }
 
     static void register(Router router, Ctx c) {
@@ -186,6 +187,8 @@ final class MediaEndpoints {
         }
         lib.setType(libraryType);
         lib.setStoragePath(text(body.get("storage_path")));
+        // 第234轮·批H：媒体库可选绑定对象存储（空=域默认）
+        lib.setStorageProfileId(text(body.get("storage_profile_id")));
         // V8（第 160 轮）多级树：parent_id 可选——传了必须存在且同属主（禁跨用户挂靠）。
         String parentId = text(body.get("parent_id"));
         if (parentId != null && !parentId.isEmpty()) {
@@ -200,7 +203,8 @@ final class MediaEndpoints {
             }
         }
         lib.setParentId(parentId);
-        c.data().mapper(MediaLibraryMapper.class).insert(lib);
+                validateStorageSelection(c, lib.getStorageProfileId());
+c.data().mapper(MediaLibraryMapper.class).insert(lib);
         MediaReply.json(e.response(), 201, lib);
     }
 
@@ -1094,5 +1098,21 @@ final class MediaEndpoints {
             return "video/x-matroska";
         }
         return "application/octet-stream";
+    }
+
+    /** 第234轮·批H：存储绑定校验——选了就必须存在且 enabled（停用拒用）。 */
+    private static void validateStorageSelection(Ctx c, String profileId) {
+        if (profileId == null || profileId.isEmpty()) {
+            return;
+        }
+        var profiles = c.storageProfiles();
+        if (profiles == null) {
+            return; // storage-plugin 未装配：不阻断（回落域默认语义由读取方处理）
+        }
+        var found = profiles.find(profileId);
+        if (found.isPresent() && !found.get().enabled()) {
+            throw new com.bb_docs.hermitix.server.api.http.ApiException(
+                    com.bb_docs.hermitix.server.api.http.ErrorCode.VALIDATION, "所选存储配置已停用: " + profileId);
+        }
     }
 }

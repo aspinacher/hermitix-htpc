@@ -44,7 +44,7 @@ class LearnOwnershipTest {
         data.migrate(List.of(LearnH2DataAccess.MIGRATION_LOCATION), LearnH2DataAccess.HISTORY_TABLE);
         data.registerMappers(com.bb_docs.hermitix.learn.mapper.LearnMappers.all());
         router = new LearnTestRouter();
-        LearnEndpoints.register(router, new LearnEndpoints.Ctx(data, new LearnTestAuthService()));
+        LearnEndpoints.register(router, new LearnEndpoints.Ctx(data, new LearnTestAuthService(), null));
 
         DeckMapper decks = data.mapper(DeckMapper.class);
         CardMapper cards = data.mapper(CardMapper.class);

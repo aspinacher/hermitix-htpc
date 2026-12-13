@@ -16,6 +16,12 @@ public class MediaLibrary {
     private String parentId;
 
     /** V8：树形响应用子库列表（不落库；仅 buildTree 填充后序列化）。 */
+    /** 第234轮：绑定的对象存储配置（可空=域默认）。 */
+    private String storageProfileId;
+
+    public String getStorageProfileId() { return storageProfileId; }
+    public void setStorageProfileId(String storageProfileId) { this.storageProfileId = storageProfileId; }
+
     private final java.util.List<MediaLibrary> children = new java.util.ArrayList<>();
 
     public MediaLibrary() {

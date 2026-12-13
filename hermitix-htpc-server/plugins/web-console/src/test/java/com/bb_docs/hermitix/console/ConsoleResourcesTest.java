@@ -170,6 +170,11 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"albumPrefix\""), "第233轮：相册创建表单含存储路径输入");
         assertTrue(appJs.contains("loadAlbumStorageOptions"), "第233轮：存储选项加载函数存在");
         assertTrue(appJs.contains("body.storageProfileId"), "第233轮：创建相册传存储绑定参数");
+        // 第234轮·批H：视频库/学习卡组同款
+        assertTrue(s.contains("id=\"libStorage\""), "第234轮：新建媒体库表单含存储下拉");
+        assertTrue(s.contains("id=\"deckStorage\""), "第234轮：新建卡组表单含存储下拉");
+        assertTrue(appJs.contains("fillStorageSelect"), "第234轮：通用存储选项填充函数存在");
+        assertTrue(appJs.contains("payload.storage_profile_id"), "第234轮：建媒体库传存储参数");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");

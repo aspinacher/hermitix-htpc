@@ -34,6 +34,7 @@ function markVideoSub(sub) {
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
   [["videoItems", "items"], ["videoManage", "manage"], ["videoTranscode", "transcode"], ["videoHistory", "history"]]
     .forEach(([id, key]) => { const el = $(id); if (el) el.classList.toggle("hide", key !== sub); });
+  if (sub === "manage") { fillStorageSelect("libStorage"); videoLibs(); }
 }
 function renderDomainMenu() {
   const box = $("domainMenu");
@@ -1466,7 +1467,13 @@ async function createVideoLibrary() {
   const name = $("videoLibName").value.trim();
   if (!name) { $("videoMsg").textContent = "库名不能为空"; return; }
   const type = $("videoLibType").value;
-  const { resp, body } = await api("/api/libraries", { method: "POST", body: JSON.stringify({ name, type }) });
+  const parent = $("videoLibParent").value;
+  const spEl = $("libStorage"), pfEl = $("libPrefix");
+  const payload = { name, type };
+  if (parent) payload.parent_id = parent;
+  if (spEl && spEl.value) payload.storage_profile_id = spEl.value;
+  if (pfEl && pfEl.value.trim()) payload.storage_path = pfEl.value.trim();
+  const { resp, body } = await api("/api/libraries", { method: "POST", body: JSON.stringify(payload) });
   if (resp.status === 201) {
     $("videoLibName").value = "";
     $("videoMsg").textContent = "";
@@ -2189,6 +2196,24 @@ async function createAlbum() {
 }
 
 // 第233轮：把存储配置填进相册创建表单（non-admin 时静默不可用，不阻塞相册创建）
+// 第234轮：通用存储选项填充（相册/媒体库/卡组共用；non-admin 静默降级）
+async function fillStorageSelect(selId) {
+  const sel = $(selId);
+  if (!sel) return;
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">默认存储（继承全局/域配置）</option>';
+  try {
+    const res = await api("/api/storage/profiles");
+    for (const p of (res.body && res.body.profiles) || []) {
+      if (!p.enabled) continue;
+      const o = document.createElement("option");
+      o.value = p.id;
+      o.textContent = p.name + "（" + (p.scope === "global" ? "全局" : (p.scope || "").replace("domain:", "") + "域") + " · " + (p.bucket || "") + "）";
+      sel.appendChild(o);
+    }
+    if (keep) sel.value = keep;
+  } catch (e) { /* 非管理员：仅默认项 */ }
+}
 async function loadAlbumStorageOptions() {
   const sel = $("albumStorage");
   if (!sel) return;
@@ -2560,6 +2585,7 @@ function markLearnSub(sub) {
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
   $("learnBrowse").classList.toggle("hide", sub !== "browse");
   $("learnManage").classList.toggle("hide", sub !== "manage");
+  if (sub === "manage") fillStorageSelect("deckStorage");
 }
 async function loadLearn() {
   markLearnSub("browse");
@@ -2650,7 +2676,11 @@ async function gradeCard(grade) {
 async function createDeck() {
   const name = $("deckName").value;
   if (!name) return;
-  const { resp } = await api("/api/learn/decks", { method: "POST", body: JSON.stringify({ name }) });
+  const spEl = $("deckStorage"), pfEl = $("deckPrefix");
+  const payload = { name };
+  if (spEl && spEl.value) payload.storageProfileId = spEl.value;
+  if (pfEl && pfEl.value.trim()) payload.storagePrefix = pfEl.value.trim();
+  const { resp } = await api("/api/learn/decks", { method: "POST", body: JSON.stringify(payload) });
   if (resp.ok) { $("deckName").value = ""; toast("卡组已创建：" + name); loadLearn(); }
   else toast("创建卡组失败", false);
 }

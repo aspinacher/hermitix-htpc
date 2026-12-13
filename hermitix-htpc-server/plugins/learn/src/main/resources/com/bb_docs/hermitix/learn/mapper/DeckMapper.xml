@@ -12,7 +12,8 @@
     </select>
 
     <insert id="insert">
-        INSERT INTO learn_deck (id, user_id, name, created_at) VALUES (#{id}, #{userId}, #{name}, #{createdAt})
+        INSERT INTO learn_deck (id, user_id, name, created_at, storage_profile_id, storage_prefix)
+        VALUES (#{id}, #{userId}, #{name}, #{createdAt}, #{storageProfileId}, #{storagePrefix})
     </insert>
 
     <update id="update">

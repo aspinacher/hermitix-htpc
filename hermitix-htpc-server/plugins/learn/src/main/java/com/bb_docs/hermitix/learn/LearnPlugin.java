@@ -30,7 +30,13 @@ public final class LearnPlugin implements Plugin {
         data.migrate(List.of("classpath:db/migration"), MIGRATION_HISTORY);
 
         AuthService auth = ctx.service(AuthService.class);
-        LearnEndpoints.Ctx mctx = new LearnEndpoints.Ctx(data, auth);
+        com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles = null;
+        try {
+            storageProfiles = ctx.service(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class);
+        } catch (IllegalStateException notYet) {
+            // storage-plugin 可能后加载：拿不到不阻断启动，请求期校验自然降级（§P-234）
+        }
+        LearnEndpoints.Ctx mctx = new LearnEndpoints.Ctx(data, auth, storageProfiles);
         LearnEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new LearnHealthCheck(data));

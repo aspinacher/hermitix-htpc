@@ -683,6 +683,11 @@
             <select id="videoLibParent" aria-label="父级媒体库（可空，多级分类）"><option value="">顶级库（无父级）</option></select>
             <button class="btn" data-act="video-lib-create">创建</button>
           </div>
+          <div class="form-row" style="margin-top:8px">
+            <select id="libStorage" aria-label="媒体库使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <input id="libPrefix" placeholder="库内路径（可选，如 movies/）" aria-label="库内存储路径" style="width:240px">
+            <span class="msg">选定后该库的条目文件放在所选存储的对应路径下</span>
+          </div>
         </div>
         <div class="card">
           <h2>媒体库</h2>
@@ -913,6 +918,11 @@
           <div class="form-row">
             <input id="deckName" placeholder="新卡组名" aria-label="新卡组名" style="width:200px">
             <button class="btn" data-act="deck-create">创建卡组</button>
+          </div>
+          <div class="form-row" style="margin-top:8px">
+            <select id="deckStorage" aria-label="卡组使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <input id="deckPrefix" placeholder="存储路径（可选，默认 deck/卡组ID/）" aria-label="存储路径" style="width:240px">
+            <span class="msg">卡组的多媒体文件放在所选存储的对应路径下</span>
             <span class="msg" id="learnMsg"></span>
           </div>
           <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th>卡组</th><th>卡片数</th><th>待复习</th><th>操作</th></tr></thead><tbody></tbody></table></div>

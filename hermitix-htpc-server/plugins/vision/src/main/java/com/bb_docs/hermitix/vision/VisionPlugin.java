@@ -51,8 +51,12 @@ public final class VisionPlugin implements Plugin {
         VisionUploadService upload = new VisionUploadService(data, storage::put, cfg.uploadMaxBytes());
         AuthService auth = ctx.service(AuthService.class);
         com.bb_docs.hermitix.server.api.event.EventBus events = ctx.service(com.bb_docs.hermitix.server.api.event.EventBus.class);
-        com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles =
-                ctx.service(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class);
+        com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles = null;
+        try {
+            storageProfiles = ctx.service(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class);
+        } catch (IllegalStateException notYet) {
+            // storage-plugin 可能后加载：拿不到不阻断启动
+        }
         VisionEndpoints.Ctx mctx = new VisionEndpoints.Ctx(data, cfg, storage, scan, convert, upload, auth, events, storageProfiles);
         VisionEndpoints.register(ctx.router(), mctx);
 

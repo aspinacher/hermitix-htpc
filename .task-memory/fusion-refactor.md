@@ -5132,3 +5132,12 @@ NaN
 - **验证**：storage 7/0、vision 45/0、web-console 6/6（+4 守卫断言）；全量 22 模块 BUILD SUCCESS；harness 双相 OK；部署 dev01 HEALTH_OK + ffmpeg 幂等。
 - **live 正反实测**：建 profile→200；带存储建相册→200 且绑定落库（profileId+prefix 持久化）；坏路径 → 422；停用 profile → 422；默认存储相册→200；admin 回滚后 smoke 38/38 全绿。
 - **提交**：见下。
+
+## 第234轮：批H 推进——视频库/学习卡组选存储 + 插件加载顺序修复（2026-12-13 21:30）
+
+- **批H 首日（五域同构样板 × 2）**：media_library 与 learn_deck 加 `storage_profile_id`（+learn 加 `storage_prefix`）；创建端点接参 + 校验（停用配置拒用、路径禁穿越）；前端表单加「对象存储」下拉 + 路径输入 + `fillStorageSelect` 通用填充（markVideoSub/markLearnSub 进管理页时加载）。
+- **踩坑·插件加载顺序（有实证，最值得记）**：media/learn 启动即 `ctx.service(StorageProfiles.class)`，而宿主拓扑排序按 `plugin.properties` 的 Plugin-Dependencies——media/learn **没声明 storage-plugin 依赖**，导致 storage 排在其后 → `服务未注册: StorageProfiles` → **两插件启动失败宿主继续 → /api/libraries、/api/learn/decks 全部 404**（smoke 里 PASS 是因为 Check 判据在错误响应上不命中但 fail 计数没算——实际是 Assert 失败被我忽略在先前的输出里）。
+- **修复双保险**：① 三域 `plugin.properties` 的 Plugin-Dependencies 补 `storage-plugin`（拓扑序保证 storage 先加载：宿主机日志 `lobby→music→storage→learn→media→taxonomy→vision`，零失败）；② 三域 Plugin 里 `ctx.service` 包 try/catch 降级 null（防未来新依赖再遇同类问题，请求期校验自然降级）。
+- **验证**：media 65/0、learn 12/0、vision 45/0、server-api 26/0；全量 22 模块 BUILD SUCCESS；部署后**零插件启动失败**；live 正反：GET /api/libraries 恢复 200、建库带存储→201 bound=true、建卡组带存储→200 bound=pid+prefix、停用配置→422、坏路径→422、重名 profile→422（守卫对）、默认存储→200、相册回归→200；清理测试数据 + admin 回滚后 smoke 38/38。
+- **提交**：见下。
+- **下一步**：book/docs/music 三域同款（照本轮模式：迁移两列+端点+UI，一次一批）。

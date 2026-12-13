@@ -26,7 +26,7 @@
     </select>
 
     <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.MediaLibrary">
-        INSERT INTO media_library (id, user_id, name, type, storage_path, scan_cron, created_at, parent_id)
-        VALUES (#{id}, #{userId}, #{name}, #{type}, #{storagePath}, #{scanCron}, #{createdAt}, #{parentId})
+        INSERT INTO media_library (id, user_id, name, type, storage_path, scan_cron, created_at, parent_id, storage_profile_id)
+        VALUES (#{id}, #{userId}, #{name}, #{type}, #{storagePath}, #{scanCron}, #{createdAt}, #{parentId}, #{storageProfileId})
     </insert>
 </mapper>

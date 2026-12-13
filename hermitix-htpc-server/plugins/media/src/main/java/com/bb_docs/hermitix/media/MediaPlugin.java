@@ -71,7 +71,13 @@ public final class MediaPlugin implements Plugin {
         AuthService auth = ctx.service(AuthService.class);
         this.endpoints = new MediaEndpoints();
         PosterService poster = new PosterService(data, cfg, storage);
-        MediaEndpoints.Ctx mctx = new MediaEndpoints.Ctx(data, cfg, storage, profiles, scan, playback, metadata, transcode, auth, poster);
+        com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles = null;
+        try {
+            storageProfiles = ctx.service(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class);
+        } catch (IllegalStateException notYet) {
+            // storage-plugin 可能后加载：拿不到不阻断启动，请求期校验自然降级
+        }
+        MediaEndpoints.Ctx mctx = new MediaEndpoints.Ctx(data, cfg, storage, profiles, scan, playback, metadata, transcode, auth, poster, storageProfiles);
         MediaEndpoints.register(ctx.router(), mctx);
         // SE-9：自动转码定时任务（transcode.auto-enabled 控制，默认开）
         this.transcode.startAutoScan();

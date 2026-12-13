@@ -35,7 +35,8 @@ final class LearnEndpoints {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    record Ctx(DataAccess data, AuthService auth) {
+    record Ctx(DataAccess data, AuthService auth,
+               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
     }
 
     private LearnEndpoints() {
@@ -73,13 +74,36 @@ final class LearnEndpoints {
         String userId = LearnGuard.userIdOf(e, c.auth());
         String name = jsonBody(e).path("name").asText(null);
         requireNonBlank(name, "name");
+        // 第234轮·批H：卡组可选绑定对象存储与路径（空=域默认 + deck/<id>/）
+        String profileId = jsonBody(e).path("storageProfileId").asText(null);
+        String prefix = jsonBody(e).path("storagePrefix").asText(null);
+        validateDeckStorageBinding(c, profileId, prefix);
         Deck d = new Deck();
         d.setId(UUID.randomUUID().toString());
         d.setUserId(userId);
         d.setName(name);
         d.setCreatedAt(LocalDateTime.now());
+        d.setStorageProfileId(profileId);
+        d.setStoragePrefix(prefix);
         c.data().mapper(DeckMapper.class).insert(d);
         e.response().json(200, d);
+    }
+
+    /** 第234轮：卡组存储绑定校验（停用配置拒用；路径禁穿越；与 vision 相册同规则）。 */
+    private static void validateDeckStorageBinding(Ctx c, String profileId, String prefix) {
+        if (profileId != null && !profileId.isBlank()) {
+            var found = c.storageProfiles() == null ? java.util.Optional.<com.bb_docs.hermitix.server.api.storage.StorageProfileView>empty()
+                    : c.storageProfiles().find(profileId);
+            if (found.isPresent() && !found.get().enabled()) {
+                throw new com.bb_docs.hermitix.server.api.http.ApiException(
+                        com.bb_docs.hermitix.server.api.http.ErrorCode.VALIDATION, "所选存储配置已停用: " + profileId);
+            }
+        }
+        if (prefix != null && !prefix.isBlank()
+                && (prefix.contains("..") || prefix.contains("\\") || prefix.startsWith("/"))) {
+            throw new com.bb_docs.hermitix.server.api.http.ApiException(
+                    com.bb_docs.hermitix.server.api.http.ErrorCode.VALIDATION, "存储路径非法（禁 .. 反斜杠 开头斜杠）: " + prefix);
+        }
     }
 
     private static void renameDeck(HttpExchange e, Ctx c) {
