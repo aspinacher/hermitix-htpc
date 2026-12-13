@@ -754,16 +754,21 @@
           <div class="desc">书架检索与在线阅读</div>
           <div class="stat-strip" id="booksStats"></div>
         </div>
+        <div class="photo-cols">
+          <aside class="cat-side">
+            <div class="cat-side-head"><span class="cat-side-title">分类</span></div>
+            <div id="bookCatTree" class="cat-tree cat-tree-side" role="group" aria-label="按分类筛选书籍（多级）">
+              <button type="button" class="cat-node cat-root active" data-act="bcat-pick" data-id="">全部分类</button>
+              <div id="bookCatTreeBody"></div>
+            </div>
+          </aside>
+          <div class="photo-main">
         <div class="card">
           <h2>书架</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="bookQuery" placeholder="检索标题/作者" aria-label="检索书名或作者" style="width:240px">
             <button class="btn ghost btn-sm" data-act="shelf-load">检索</button>
             <select id="bookFacetSel" aria-label="按属性筛选书籍" data-act="book-facet-change"><option value="">全部属性</option></select>
-            <div id="bookCatTree" class="cat-tree" role="group" aria-label="按分类筛选书籍（多级）" style="margin-top:8px">
-              <button type="button" class="cat-node cat-root active" data-act="bcat-pick" data-id="">全部分类</button>
-              <div id="bookCatTreeBody"></div>
-            </div>
           </div>
           <div class="table-wrap"><table id="shelfTable"><thead><tr><th>书名</th><th>作者</th><th>格式</th><th>进度</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="shelfEmpty" class="empty hide">书架为空，请先上传书籍</div>
@@ -771,6 +776,8 @@
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="shelfMore" data-act="shelf-more">加载更多</button>
             <span class="msg" id="shelfPageInfo"></span>
+          </div>
+        </div>
           </div>
         </div>
         </div>
