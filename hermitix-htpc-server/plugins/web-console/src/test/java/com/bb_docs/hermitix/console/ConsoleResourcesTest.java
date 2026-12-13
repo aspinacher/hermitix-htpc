@@ -185,7 +185,7 @@ class ConsoleResourcesTest {
             assertTrue(appJs.contains("\"" + v + "\""), "VIEWS 路由表必须含 " + v + "（漏项=该视图进入后内容区全空）");
         }
         assertTrue(appJs.contains("\"login\"" + ", " + "\"home\"" + ", " + "\"video\""), "VIEWS 路由表必须含 video（缺 dereg 会导致视图永不显示）");
-        assertTrue(s.contains("localStorage"), "会话保持（FP-C101）");
+        // 会话保持锚点随 CSP 外置迁移：index.html 已无内联脚本，载体在 app.js（下方双键断言）。
         assertTrue(
             appJs.contains("hermitix_token") && appJs.contains("hermitix.token"),
             "双页共享会话：两键读写并存（Q-P53 网页版方向）"

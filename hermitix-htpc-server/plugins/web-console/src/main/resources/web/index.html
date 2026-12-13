@@ -339,15 +339,9 @@
   #view-login .form-col .msg { margin: 10px 2px 0; min-height: 18px; }
   #view-login .form-col .btn { margin-top: 14px; padding: 10px; }
 </style>
-<!-- usability-audit DC3：marked 脚本死依赖已移除（预览降级 textContent，解析调用零次；
-     原 35KB 白首屏且误导维护者；需要富渲染时随 DOMPurify 方案一并恢复，资产仍在白名单） -->
 </head>
 <body>
 <div class="app">
-  <!-- 第 156 轮 IA 重构（用户反馈：域切换改为按钮 + 左上 logo 回首页 + 右上头像登录登出）：
-       顶栏骨架取代左侧栏——左侧 logo（点击回首页）、中部域切换按钮组、右侧服务状态+头像+登录/退出。 -->
-  <!-- 第 162 轮 IA 重构（用户反馈：域应由「一个按钮」切换而非一排按钮；右上角应为
-       用户头像按钮点开出现登录登出菜单）——顶栏：左 logo / 中域下拉选择器 / 右用户头像菜单。 -->
   <header class="topbar">
     <button class="logo" data-act="home" title="返回首页"><b>Hermitix</b><span>控制台</span></button>
 
@@ -378,18 +372,14 @@
     </div>
   </header>
 
-
   <main class="content">
     <div class="page">
-      <!-- 登录（FP-C101：localStorage 会话 + Bearer；注册走既有开放注册端点） -->
       <section id="view-login" class="hide">
         <div class="brand-mark">
           <span class="brand-glyph" aria-hidden="true">H</span>
           <b>Hermitix 控制台</b><span>登录以管理媒体库与平台服务</span>
         </div>
         <div class="card">
-          <!-- usability-audit L3：错误提示移到输入框与提交按钮之间（原在按钮下方，
-               提交后用户视线丢失、看不出该改哪里）；失败时清空密码并聚焦用户名 -->
           <div class="form-col" id="loginForm">
             <input id="username" placeholder="用户名" aria-label="用户名" autocomplete="username">
             <input id="password" type="password" placeholder="密码" aria-label="密码" autocomplete="current-password">
@@ -402,12 +392,10 @@
             <span class="msg" id="regMsg"></span>
             <button class="btn" data-act="register">注册</button>
           </div>
-          <!-- usability-audit L7：注册切换改 button（原无 href 的 a 不可 Tab 聚焦、不被读屏播报为控件） -->
           <div class="alt"><button type="button" class="link-like" id="regToggle" data-act="toggleReg">没有账号？注册新账号</button></div>
         </div>
       </section>
 
-      <!-- 首页：平台健康 + 插件状态 + 业务入口（FP-C102/FP-C103） -->
       <section id="view-home" class="hide">
         <div class="page-head">
           <h1>首页</h1>
@@ -419,7 +407,6 @@
           <div id="healthBox">加载中…</div>
           <div id="metricChips" class="chips"></div>
         </div>
-        <!-- 第 196 轮：首页内容概览（六域磁贴+实时计数+点击进域；消费优先 IA） -->
         <div class="card">
           <h2>内容概览</h2>
           <div class="tiles" id="domainTiles"></div>
@@ -440,10 +427,7 @@
         </div>
       </section>
 
-      <!-- 图片（M2 VI） -->
       <section id="view-photos" class="hide">
-        <!-- 第 164 轮 IA 四批（用户：上传/扫描等管理功能不放域首页，域首页以使用资源为主）——
-             图片域拆「浏览/管理」：浏览=纯消费（筛选+时间线），管理=扫描/上传/相册/分类 CRUD。 -->
         <div class="subnav" id="photoSubnav" role="tablist" aria-label="图片域子导航">
           <button type="button" data-act="psub" data-view="browse" class="active">浏览</button>
           <button type="button" data-act="psub" data-view="manage">管理</button>
@@ -462,7 +446,6 @@
           </div>
         </div>
         <span class="msg" id="photoMsg"></span>
-        <!-- usability-audit PH4：相册选择器在时间线卡工具栏（主操作与前置控件同卡） -->
         <div class="card">
           <h2>时间线</h2>
           <div class="form-row" style="margin-bottom:10px; align-items:center">
@@ -470,7 +453,6 @@
           </div>
           <div id="photoGrid" class="photo-grid"></div>
           <div id="photoEmpty" class="empty hide">暂无照片，可先扫描或上传</div>
-          <!-- usability-audit PH2：筛选零结果与初始空两分（原复用初始空态=错误引导） -->
           <div id="photoZero" class="empty hide">没有匹配该条件的照片，请调整日期或分类</div>
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="photoMore" data-act="photo-more">加载更多</button>
@@ -499,7 +481,6 @@
             <input id="albumName" placeholder="新相册名" aria-label="新相册名" style="width:180px">
             <button class="btn ghost" data-act="create-album">创建相册</button>
           </div>
-          <!-- usability-audit PH3：删除「操作」列（原每行恒为 "-" —— 承诺了不存在的操作） -->
           <div class="table-wrap" style="margin-top:10px"><table id="albumTable"><thead><tr><th>相册</th></tr></thead><tbody></tbody></table></div>
         </div>
         <div class="card">
@@ -517,9 +498,7 @@
 
       </section>
 
-      <!-- 音乐（M1 MU-5） -->
       <section id="view-music" class="hide">
-        <!-- 第 165 轮 IA 四批推广（用户：管理功能不放域首页）——音乐域拆浏览/管理。 -->
         <div class="subnav" id="musicSubnav" role="tablist" aria-label="音乐域子导航">
           <button type="button" data-act="msub" data-view="browse" class="active">浏览</button>
           <button type="button" data-act="msub" data-view="manage">管理</button>
@@ -530,7 +509,6 @@
           <div class="desc">按艺术家与专辑浏览曲库，点击即播</div>
           <div class="stat-strip" id="musicStats"></div>
           <div class="page-actions">
-            <!-- usability-audit M2：检索（NN/g 四任务之 Find；契约 searchVisible 支持 q） -->
             <input id="musicQuery" placeholder="检索曲目/艺术家" aria-label="检索曲目或艺术家" style="width:200px">
             <button class="btn ghost" data-act="music-search">检索</button>
             <span class="msg" id="musicMsg"></span>
@@ -543,8 +521,6 @@
                 <div class="music-cols">
 <div class="card">
           <h2>艺术家 / 专辑</h2>
-          <!-- 第 159 轮 IA「各域多级分类」：music 既有 artist-album-track 天然三级，
-               前端补树形浏览（懒展开专辑；点专辑精确加载该专辑曲目）。 -->
           <div id="artistTree" class="cat-tree"></div>
           <div class="form-row" style="margin-top:8px; align-items:center">
             <span id="musicScopeBar" class="msg"></span>
@@ -556,7 +532,6 @@
           <div class="table-wrap"><table id="musicTable"><thead><tr><th>#</th><th>曲目</th><th>艺术家</th><th>专辑</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="musicEmpty" class="empty hide">曲库为空，请先扫描音乐库</div>
           <div id="musicZero" class="empty hide">没有匹配的曲目，请调整检索词</div>
-          <!-- usability-audit M1：音乐接统一分页助手（原 limit=100 硬编码无翻页） -->
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="musicMore" data-act="music-more">加载更多</button>
             <span class="msg" id="musicPageInfo"></span>
@@ -580,8 +555,6 @@
         </div>
       </section>
 
-
-      <!-- 视频库（M1 ME：库管理 + 条目浏览；播放走 media 内置播放器页 /） -->
       <section id="view-video" class="hide">
         <div class="page-head">
           <h1>视频</h1>
@@ -592,7 +565,6 @@
             <span class="msg" id="videoMsg"></span>
           </div>
         </div>
-        <!-- 第 163 轮（用户反馈：转码/播放历史回归各自域）——视频域内子导航 -->
         <div class="subnav" id="videoSubnav" role="tablist" aria-label="视频域子导航">
           <button type="button" data-act="vsub" data-view="items" class="active">媒体库</button>
           <button type="button" data-act="vsub" data-view="transcode">转码</button>
@@ -629,13 +601,11 @@
         <div class="card">
           <h2>条目</h2>
           <div class="form-row" style="margin-bottom:10px">
-            <!-- V8 多级库（第 161 轮）：库筛选由平面 select 改树面板 -->
             <div id="videoLibTree" class="cat-tree" role="group" aria-label="按媒体库筛选条目（多级）">
               <button type="button" class="cat-node cat-root active" data-act="vlib-pick" data-id="">全部库</button>
               <div id="videoLibTreeBody"></div>
             </div>
           </div>
-          <!-- usability-audit V1：补「所属库」列（NN/g 四任务之 Compare；选「全部库」时可判断归属） -->
           <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>海报</th><th>标题</th><th>所属库</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="videoItemEmpty" class="empty hide">无条目，请先创建库并扫描</div>
           <div id="videoItemZero" class="empty hide">没有匹配该库的条目，请调整筛选或先扫描</div>
@@ -648,7 +618,6 @@
         </div>
       </section>
 
-      <!-- 转码（M1 ME：提交 + 任务查询 + 取消；无「列我的任务」端点，按 ID 查询） -->
       <section id="view-transcode" class="hide">
         <div class="page-head">
           <h1>转码</h1>
@@ -681,7 +650,6 @@
         </div>
       </section>
 
-      <!-- 播放历史（M1 ME：多端续播记录） -->
       <section id="view-history" class="hide">
         <div class="page-head">
           <h1>播放历史</h1>
@@ -690,12 +658,9 @@
         </div>
         <div class="card">
           <h2>记录</h2>
-          <!-- usability-audit P3：列头「条目」+ 悬停看全量 ID（契约无 title，禁假造） -->
           <div class="table-wrap"><table id="historyTable"><thead><tr><th>条目（悬停看全量 ID）</th><th>已播位置</th><th>总时长</th><th>最后播放</th></tr></thead><tbody></tbody></table></div>
           <div id="historyEmpty" class="empty hide">暂无播放记录，去视频域播放一条即可续播</div>
           <span class="msg" id="historyMsg"></span>
-          <!-- usability-audit P2：播放历史接统一分页助手（limit 累加形态：mapper 仅 LIMIT，
-               每次请求 limit=已加载+每页大小、只渲染新增尾段；结果按 last_played_at 有序时稳定） -->
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="historyMore" data-act="history-more">加载更多</button>
             <span class="msg" id="historyPageInfo"></span>
@@ -703,9 +668,7 @@
         </div>
       </section>
 
-      <!-- 书籍（M3 BK） -->
       <section id="view-books" class="hide">
-        <!-- 第 166 轮 IA 四批推广（管理功能不放域首页）——书籍域拆浏览/管理。 -->
         <div class="subnav" id="booksSubnav" role="tablist" aria-label="书籍域子导航">
           <button type="button" data-act="bsub" data-view="browse" class="active">浏览</button>
           <button type="button" data-act="bsub" data-view="manage">管理</button>
@@ -729,7 +692,6 @@
           <div class="table-wrap"><table id="shelfTable"><thead><tr><th>书名</th><th>作者</th><th>格式</th><th>进度</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="shelfEmpty" class="empty hide">书架为空，请先上传书籍</div>
           <div id="shelfZero" class="empty hide">没有匹配的书籍，请调整检索词</div>
-          <!-- usability-audit BK2：书架接统一分页助手（原 limit=100 硬编码无翻页） -->
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="shelfMore" data-act="shelf-more">加载更多</button>
             <span class="msg" id="shelfPageInfo"></span>
@@ -754,7 +716,6 @@
         </div>
         <div class="card">
           <h2>分类管理（多级）</h2>
-          <!-- 第 189 轮：书籍多级分类 CRUD（V2 树端点） -->
           <div class="form-row" style="margin-bottom:10px">
             <input id="bookCatName" placeholder="新分类名" aria-label="新分类名" style="width:180px">
             <select id="bookCatParent" aria-label="父级分类（可空）"><option value="">顶级分类</option></select>
@@ -767,8 +728,6 @@
         </div>
       </section>
 
-
-      <!-- 阅读器（BK-3/BK-4） -->
       <section id="view-reader" class="hide">
         <div class="page-head">
           <h1 id="readerTitle">阅读</h1>
@@ -779,9 +738,7 @@
         <div id="epubArea"><div id="epubViewer"></div></div>
       </section>
 
-      <!-- 学习（M4 LE） -->
       <section id="view-learn" class="hide">
-        <!-- 第 169 轮 IA 四批收尾（管理功能不放域首页）——学习域拆浏览/管理。 -->
         <div class="subnav" id="learnSubnav" role="tablist" aria-label="学习域子导航">
           <button type="button" data-act="lsub" data-view="browse" class="active">复习</button>
           <button type="button" data-act="lsub" data-view="manage">管理</button>
@@ -796,21 +753,17 @@
           <h2>今日复习</h2>
           <div id="dueBox">加载中…</div>
           <div id="reviewArea" class="hide" style="margin-top:10px">
-            <!-- usability-audit LE5：翻卡 aria-live 播报（读屏可听到当前卡片） -->
-            <!-- 第 182 轮 视觉打磨：复习卡放大化（Anki 式大卡面正背面分区） -->
             <div class="rv-card">
               <div class="rv-front" id="cardFront" aria-live="polite"></div>
               <div class="rv-sep"></div>
               <div class="rv-back" id="cardBack"></div>
             </div>
-            <!-- usability-audit LE3：评分按钮双态可见（首次=显示答案，二次=提交评分） -->
             <div id="reviewHint" style="font-size:12px;color:var(--color-anno);margin-bottom:6px">先回想答案，点任一级评显示背面</div>
             <div class="form-row" id="gradeRow">
               <button class="btn ghost" data-act="grade 0">忘记</button>
               <button class="btn ghost" data-act="grade 1">困难</button>
               <button class="btn" data-act="grade 2">正确</button>
               <button class="btn ghost" data-act="grade 3">简单</button>
-            <!-- 第 198 轮：Anki 式快捷键图例 -->
             <div class="kb-legend" id="kbLegend"><kbd>空格</kbd> 显示答案 · <kbd>1</kbd> 忘记 <kbd>2</kbd> 困难 <kbd>3</kbd> 正确 <kbd>4</kbd> 简单</div>
             </div>
           </div>
@@ -833,17 +786,13 @@
             <button class="btn" data-act="deck-create">创建卡组</button>
             <span class="msg" id="learnMsg"></span>
           </div>
-          <!-- usability-audit LE6：补「卡片数/待复习」列（原只有卡组与操作两列，需逐个点开才能判断） -->
           <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th>卡组</th><th>卡片数</th><th>待复习</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="deckEmpty" class="empty hide">暂无卡组，请先创建卡组</div>
         </div>
         </div>
       </section>
 
-
-      <!-- 文档（M5 DC） -->
       <section id="view-docs" class="hide">
-        <!-- 第 168 轮 IA 四批推广（管理功能不放域首页）——文档域拆浏览/管理。 -->
         <div class="subnav" id="docsSubnav" role="tablist" aria-label="文档域子导航">
           <button type="button" data-act="dsub" data-view="browse" class="active">浏览</button>
           <button type="button" data-act="dsub" data-view="manage">管理</button>
@@ -865,7 +814,6 @@
             </div>
           </div>
           <div class="table-wrap"><table id="docsTable"><thead><tr><th>标题</th><th>格式</th><th>标签</th><th>操作</th></tr></thead><tbody></tbody></table></div>
-          <!-- usability-audit DC2：文档检索零结果两分（原只有一种空态） -->
           <div id="docsEmpty" class="empty hide">暂无文档，请先上传</div>
           <div id="docsZero" class="empty hide">没有匹配的文档，请调整检索词</div>
           <div id="mdView" class="hide" style="margin-top:10px"><pre id="mdRender" class="code" style="white-space:pre-wrap"></pre></div>
@@ -889,7 +837,6 @@
         </div>
         <div class="card">
           <h2>标签管理（多级）</h2>
-          <!-- 第 185 轮：docs 多级标签 CRUD（V3 树端点） -->
           <div class="form-row" style="margin-bottom:10px">
             <input id="docTagName" placeholder="新标签名" aria-label="新标签名" style="width:180px">
             <select id="docTagParent" aria-label="父级标签（可空）"><option value="">顶级标签</option></select>
@@ -902,9 +849,6 @@
         </div>
       </section>
 
-
-      <!-- 审计 -->
-      <!-- 设置（第 163 轮：头像菜单「设置」入口；真实信息展示，禁假控件） -->
       <section id="view-settings" class="hide">
         <div class="page-head"><h1>设置</h1><div class="desc">账户、会话与服务端信息</div></div>
         <div class="card">
@@ -925,7 +869,6 @@
           <div class="table-wrap" style="margin-top:10px"><table id="settingsPluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table></div>
         </div>
       </section>
-      <!-- 帮助与关于 -->
       <section id="view-about" class="hide">
         <div class="page-head"><h1>帮助与关于</h1><div class="desc">Hermitix 融合媒体平台 · 管理控制台</div></div>
         <div class="card"><h2>关于</h2><dl class="kv">
@@ -949,7 +892,6 @@
         <div class="card">
           <div class="table-wrap"><table id="auditTable"><thead><tr><th>时间</th><th>类型</th><th>用户</th><th>详情</th></tr></thead><tbody></tbody></table></div>
           <details class="raw"><summary>原始响应</summary><pre id="auditRaw" class="code hide"></pre></details>
-          <!-- usability-audit A4：审计接统一分页助手（原 page=1&size=20 硬编码，老事件看不到） -->
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="auditMore" data-act="audit-more">加载更多</button>
             <span class="msg" id="auditPageInfo"></span>
@@ -960,7 +902,6 @@
   </main>
 </div>
 
-<!-- 照片详情模态 -->
 <div id="modal" class="modal hide" role="dialog" aria-modal="true">
   <div class="modal-mask" data-act="close-modal"></div>
   <div class="modal-panel">

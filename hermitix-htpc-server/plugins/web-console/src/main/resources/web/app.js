@@ -3,19 +3,15 @@ const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || localStorage.getItem("hermitix.token") || "";
 
 /* ===== 框架：视图路由（FP-C104 hash 路由，路由表与既有契约一致）===== */
-// 第 156 轮：补 transcode/history（第 75 轮「VIEWS 漏项=白屏」教训复发——漏项视图进入后内容区全空；
-// 此两类此前不在路由表，因 console JS 从未在真实浏览器执行，冒烟与 harness 均失明）。
 const VIEWS = ["login", "home", "video", "transcode", "history", "audit", "music", "photos", "books", "reader", "learn", "docs", "settings", "about"];
 function show(view) {
   for (const v of VIEWS) {
     const el = $("view-" + v);
     if (el) el.classList.toggle("hide", v !== view);
   }
-  // 第 156 轮 IA 重构：域切换改为顶栏按钮组（原 data-nav 链接改 .domains button + data-view）。
   const cur = $("domainCurrent");
   const vlabel = (view === "transcode" || view === "history") ? "视频" : (DOMAIN_LABEL[view] || view);
   if (cur) cur.textContent = vlabel;
-  // 右上角登录态：已登录=退出钮+头像；未登录=登录钮（域按钮组此时由 CSS 隐藏，只露登录页）。
   const logged = !!token;
   syncUserMenu();
   $("userBadge").classList.toggle("hide", !logged);
@@ -28,7 +24,6 @@ function show(view) {
   document.body.classList.toggle("authed", logged);
 }
 /* ===== 第 162 轮 IA：单按钮域选择器 + 用户头像菜单 ===== */
-// 第 163 轮（用户反馈：域切换应该只有域，不要啥都放上去；转码/播放历史回归各自域）。
 const DOMAIN_LABEL = {
   photos: "图片", music: "音乐", books: "书籍", video: "视频",
   learn: "学习", docs: "文档"
@@ -91,7 +86,6 @@ async function renderSettings() {
   try {
     const { body } = await api("/health");
     kvRow(srv, "整体状态", body.status || "-");
-    // 第 192 轮：对象存储端点只读展示（media /api/health 免鉴权；兑现设置页承诺，禁假数据）。
     try {
       const st = await api("/api/health");
       kvRow(srv, "对象存储端点", st.ok && st.body && st.body.storage ? st.body.storage : "不可用");
@@ -102,7 +96,6 @@ async function renderSettings() {
     const plugins = body.plugins || [];
     kvRow(srv, "插件数", String(plugins.length));
     kvRow(srv, "已启动", String(plugins.filter(p => p.state === "STARTED").length));
-    // 第 183 轮：插件清单（id+版本+状态徽章；真实 /health 数据）。
     const pt = $("settingsPluginTable");
     if (pt) {
       const tb = pt.querySelector("tbody");
@@ -151,7 +144,6 @@ function route() {
   else if (h === "#books") { show("books"); loadShelf(); }
   else if (h === "#learn") { show("learn"); loadLearn(); }
   else if (h === "#docs") { show("docs"); loadDocs(); }
-  // 第 163 轮：转码/播放历史=视频域子页（经视频域子导航进入，域名保持视频）。
   else if (h === "#transcode" || h === "#history") {
     show("video");
     const sub = h === "#transcode" ? "transcode" : "history";
@@ -163,59 +155,39 @@ function route() {
   else if (h === "#reader") { show("reader"); }
   else { show("home"); refresh(); }
 }
-// ㊿+40轮：CSP 合规迁移——script-src self 不含 unsafe-inline 时按 CSP 规范会阻断行内事件处理器属性。
-// 一次性把全部 [onclick] 属性迁为 addEventListener（HTML 结构零改，行为等价；禁 unsafe-inline 放宽）。
-// 同时把少量隐式全局（select 的 onchange）一并迁（此函数只迁带 onclick 属性的，select 另行处理）。
 
-// CSP 彻底合规（第 155 轮·用户 GUI 反馈「页面完全不对」根因）：script-src self 既阻断内联
-// <script>（已外置为 app.js），也阻断内联事件属性与 eval。原 (0,eval) 迁移器同样被禁。
-// 正解=静态事件委托：HTML 元素带 data-act="<动作名>[ <参数>]"，此处集中绑定，零 eval。
 (function bindActions() {
   const ACTIONS = {
     logout: () => logout(),
-    // 第 156 轮 IA 重构：左上 logo 点击回首页；域按钮按 data-view 切 hash；登录钮回登录视图。
     home: () => { location.hash = "#home"; },
     nav: (el) => { const v = el.getAttribute("data-view"); if (v) location.hash = "#" + v; },
-    // 第 189 轮：书籍多级分类 CRUD 与筛选。
     "bcat-create": () => createBookCat(),
     "bcat-reload": () => loadBookCatManage(),
     "bcat-pick": (el) => { bookCatFilterId = el.getAttribute("data-id") || ""; renderBookCatFilter(); shelfPager.reset(); shelfPager.loadMore(); },
-    // 第 185 轮：docs 多级标签 CRUD 与筛选。
     "doc-tag-create": () => createDocTag(),
     "doc-tag-reload": () => loadDocTagManage(),
     "doc-tag-pick": (el) => { docTagFilterId = el.getAttribute("data-id") || ""; renderDocTagFilter(); loadDocs(); },
-    // 第 179 轮：播放器队列手动切歌。
     "music-prev": () => musicQueuePrev(),
     "music-next": () => musicQueueNext(),
-    // 第 178 轮：epub 阅读控件。
     "epub-prev": () => epubPage(-1),
     "epub-next": () => epubPage(1),
     "epub-font-dec": () => epubFontStep(-10),
     "epub-font-inc": () => epubFontStep(10),
-    // 第 177 轮：图片灯箱导航。
     "lb-prev": () => lbGo(-1),
     "lb-next": () => lbGo(1),
-    // 第 169 轮：学习域复习/管理子导航。
     lsub: (el) => markLearnSub(el.getAttribute("data-view") || "browse"),
-    // 第 168 轮：文档域浏览/管理子导航。
     dsub: (el) => markDocsSub(el.getAttribute("data-view") || "browse"),
-    // 第 166 轮：书籍域浏览/管理子导航。
     bsub: (el) => markBooksSub(el.getAttribute("data-view") || "browse"),
-    // 第 165 轮：音乐域浏览/管理子导航。
     msub: (el) => markMusicSub(el.getAttribute("data-view") || "browse"),
-    // 第 164 轮：图片域「浏览/管理」子导航 + 分类 CRUD。
     psub: (el) => markPhotoSub(el.getAttribute("data-view") || "browse"),
     "create-cat": () => createCategory(),
     "reload-cats": () => loadCategoryManage(),
-    // 第 163 轮：视频域子导航 + 用户菜单导航（设置/关于/审计）。
     vsub: (el) => {
     const v = el.getAttribute("data-view");
     if (v === "transcode" || v === "history") { location.hash = "#" + v; }
     else { markVideoSub(v || "items"); }
   },
     "user-nav": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
-    // V8 多级库树（第 161 轮）：点库节点=筛选+回第 1 页。
-    // 第 162 轮：单按钮域选择器 + 用户头像菜单（用户反馈：一排按钮改一个按钮；头像按钮点开菜单）。
     "domain-menu": () => { const m = $("domainMenu"); const open = m.classList.contains("hide"); closePickers(open ? "domainMenu" : null); m.classList.toggle("hide", !open); $("domainBtn").setAttribute("aria-expanded", open ? "true" : "false"); if (open && !m.hasChildNodes()) // 第 177 轮：灯箱键盘导航（模态打开时左右键翻页；Esc 既有路径关闭）。
 document.addEventListener("keydown", ev => {
   const modal = $("modal");
@@ -223,17 +195,14 @@ document.addEventListener("keydown", ev => {
   if (ev.key === "ArrowLeft") { lbGo(-1); }
   else if (ev.key === "ArrowRight") { lbGo(1); }
 });
-  // 第 178 轮：连播（播放结束自动下一首）。
   const pl = $("player");
   if (pl) pl.addEventListener("ended", () => musicQueueNext());
 renderDomainMenu(); },
     "domain-pick": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
     "user-menu": () => { const m = $("userMenu"); const open = m.classList.contains("hide"); closePickers(open ? "userMenu" : null); syncUserMenu(); m.classList.toggle("hide", !open); $("userBtn").setAttribute("aria-expanded", open ? "true" : "false"); },
     "goto-login": () => show("login"),
-    // V7 多级分类树（第 158 轮）：点分类节点=设筛选+重载照片列表。
     "cat-pick": (el) => { photoCategoryId = el.getAttribute("data-id") || ""; markCategoryActive(); loadPhotos(); },
     "vlib-pick": (el) => { videoLibFilterId = el.getAttribute("data-id") || ""; videoPage = 1; markLibraryActive(); loadVideoItems(); },
-    // 第 159 轮：音乐三级树——artist 展开收起、album 精确 scope、返回全部。
     "artist-toggle": (el) => toggleArtistAlbums(el.getAttribute("data-id")),
     "album-scope": (el) => scopeAlbumTracks(el.getAttribute("data-id"), el.getAttribute("data-name")),
     "music-scope-all": () => musicScopeAll(),
@@ -272,8 +241,6 @@ renderDomainMenu(); },
     "audit-more": () => auditPager.loadMore(),
     "close-modal": () => closeModal()
   };
-  // data-act 参数语义："photo-upload self"=委托目标即 file input；"video-upload videoFile"=
-  // 按 id 取 file input；"grade N"=评分档位；其余动作忽略参数。
   document.addEventListener("click", ev => {
     const el = ev.target && ev.target.closest ? ev.target.closest("[data-act]") : null;
     if (!el) return;
@@ -306,7 +273,6 @@ async function api(path, opts) {
   const headers = Object.assign({"Content-Type": "application/json"}, opts.headers || {});
   if (token) headers["Authorization"] = "Bearer " + token;
   const resp = await fetch(path, Object.assign({headers}, opts));
-  // ㊿+30轮：401 -> 用 refresh 换新 token 后重试一次（_retried 防循环；刷新失败保持 401 透传）。
   if (resp.status === 401 && token && !opts._retried) {
     if (await tryRefresh()) {
       return api(path, Object.assign({}, opts, {_retried: true}));
@@ -330,7 +296,6 @@ async function tryRefresh() {
       token = body.data.access;
       localStorage.setItem("hermitix_token", token);
       localStorage.setItem("hermitix.token", token);
-      // refresh 轮换：新 refresh 一并落盘（旧 refresh 失效）。
       if (body.data.refresh) localStorage.setItem("hermitix_refresh", body.data.refresh);
       return true;
     }
@@ -338,8 +303,6 @@ async function tryRefresh() {
     return false;
   } catch (e) { expireSession(); return false; }
 }
-// ㊿+43轮：refresh 失败 = 会话真正过期（非瞬时错误）→ 清三键 + 回登录页 + 明确提示（usability-audit L2 高）：
-// 否则各视图只显示「加载失败 (HTTP 401)」，用户不知道该重新登录。
 function expireSession() {
   token = "";
   localStorage.removeItem("hermitix_token");
@@ -350,7 +313,6 @@ function expireSession() {
   $("loginMsg").textContent = "登录已过期，请重新登录";
 }
 function toast(msg, ok = true) {
-  // usability-audit G3：toast 容器补 aria-live（读屏播报成功/失败；此前完全不播报）。
   const box = $("toastBox");
   if (box && !box.getAttribute("role")) { box.setAttribute("role", "status"); box.setAttribute("aria-live", "polite"); }
   const t = document.createElement("div");
@@ -359,8 +321,6 @@ function toast(msg, ok = true) {
   $("toastBox").appendChild(t);
   setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 320); }, 3200);
 }
-// usability-audit G5：模态焦点管理（打开时焦点进入面板、Tab 圈禁、关闭后焦点回归触发元素；
-// 原焦点不进入不圈禁不回归，键盘用户进得去出不来）。
 let modalLastFocus = null;
 function modalFocusables() {
   const nodes = Array.from($("modal").querySelectorAll("button, a[href], input, select, textarea, [tabindex]"));
@@ -372,7 +332,6 @@ function openModal() {
   const first = modalFocusables()[0];
   if (first) first.focus();
 }
-// usability-audit P5：相对时间助手（「x 分钟前」；ISO 串解析失败时退回原始截断串，禁抛错）。
 function relTime(iso) {
   if (!iso) return "-";
   const t = new Date(iso.replace(" ", "T"));
@@ -396,7 +355,6 @@ function relTime(iso) {
 function makePager(cfg) {
   const st = { loaded: 0, page: 1, busy: false, done: false };
   const btn = $(cfg.button), info = $(cfg.info);
-  // url 可为字符串或函数（筛选条件变化时由调用方重建，如照片的日期/分类）。
   function url() {
     const base = typeof cfg.url === "function" ? cfg.url() : cfg.url;
     const sep = base.indexOf("?") >= 0 ? "&" : "?";
@@ -419,8 +377,6 @@ function makePager(cfg) {
     if (!resp.ok) {
       paint(); if (btn) btn.textContent = "加载更多";
       if (cfg.onError) { cfg.onError(resp, body); }
-      // ㊿+45轮：兜底——未配 onError 的 pager 也禁静默（第 114 轮 pager 化把 BK1 族修复打回：
-      // 加载失败经助手集中处理后无任何可见反馈，视图显示空态文案伪装「没数据」）。
       else if (info) { info.textContent = "加载失败 (HTTP " + resp.status + ")，请重试"; }
       return;
     }
@@ -442,16 +398,13 @@ function makePager(cfg) {
   }
   return { loadMore, reset, st };
 }
-// usability-audit L1：全站 Enter 提交（单点监听，禁逐视图复制）。Enter 在输入框/下拉内触发对应主操作。
 document.addEventListener("keydown", e => {
-  // usability-audit LE5：复习区数字键 1-4 评分（0=忘记/1=困难/2=正确/3=简单）。
   if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
   if (!$("reviewArea").classList.contains("hide") && ["1", "2", "3", "4"].includes(e.key)) {
     e.preventDefault();
     gradeCard(Number(e.key) - 1);
     return;
   }
-  // 第 198 轮：Anki 式快捷键——空格=显示答案（已显示则按「正确」提交）。
   if (e.key === " " && !$("reviewArea").classList.contains("hide")) {
     e.preventDefault();
     gradeCard(2);
@@ -467,8 +420,6 @@ document.addEventListener("keydown", e => {
   if (fn) { e.preventDefault(); fn(); }
   else if (id === "videoTitle") { e.preventDefault(); document.getElementById("videoFile").click(); }
 });
-// XSS 防护：用户可控字段进 innerHTML 前必须转义（标题/作者/tags/批注正文/审计 detail 全部是
-// 用户可控数据：文件名、书名、批注内容均可达）。textContent 赋值不受影响，仅 innerHTML 拼接需要。
 function esc(s) {
   return String(s == null ? "" : s)
     .replace(/&/g, "&" + "amp;")
@@ -477,9 +428,7 @@ function esc(s) {
     .replace(/"/g, "&" + "quot;")
     .replace(/'/g, "&" + "#39;");
 }
-// ㊿+38轮：错误态统一呈现（Cloudscape 三态规范的错误态）——失败文案 + 行内重试按钮（autoClick 自动触发重试）。
 function failMsg(el, text, retryFn) {
-  // ㊿+43轮：usability-audit 教训（P1 同款类）——元素缺失时禁抛（否则整视图渲染中断）。
   if (!el) return;
   el.textContent = text + " ";
   if (typeof retryFn !== "function") return;
@@ -490,11 +439,9 @@ function failMsg(el, text, retryFn) {
 }
 function closeModal() {
   $("modal").classList.add("hide");
-  // G5：焦点回归触发元素（禁焦点丢失回文档起点）。
   if (modalLastFocus && modalLastFocus.focus) modalLastFocus.focus();
   modalLastFocus = null;
 }
-// G5：Tab 圈禁在模态内（前引到最后、后引到最前）。
 document.addEventListener("keydown", e => {
   if (e.key !== "Tab") return;
   const modal = $("modal");
@@ -517,7 +464,6 @@ function toggleReg() {
 }
 async function login() {
   $("loginMsg").textContent = "";
-  // usability-audit L5：提交期间禁用按钮 + 「登录中…」（防网络慢时重复提交多次登录请求）。
   const btn = document.querySelector("#loginForm button");
   if (btn && btn.disabled) return;
   if (btn) { btn.disabled = true; btn.textContent = "登录中…"; }
@@ -528,21 +474,16 @@ async function login() {
   if (btn) { btn.disabled = false; btn.textContent = "登录"; }
   if (resp.ok && body.data && body.data.access) {
     token = body.data.access;
-    // 第 156 轮：存用户名供右上角头像（首字母 + title）；登出一并清（见 logout）。
     localStorage.setItem("hermitix_user", $("username").value || "?");
-    // ㊿+26轮：双页共享会话——写两键（播放器页读 hermitix.token，本页读 hermitix_token）。
     localStorage.setItem("hermitix_token", token);
     localStorage.setItem("hermitix.token", token);
-    // ㊿+30轮：存 refresh（token 30 分钟过期；api() 401 时自动刷新重试一次）。
     if (body.data.refresh) localStorage.setItem("hermitix_refresh", body.data.refresh);
-    // 第 177 轮：灯箱键盘导航（模态打开时左右键翻页；Esc 既有路径关闭）。
 document.addEventListener("keydown", ev => {
   const modal = $("modal");
   if (!modal || modal.classList.contains("hide")) return;
   if (ev.key === "ArrowLeft") { lbGo(-1); }
   else if (ev.key === "ArrowRight") { lbGo(1); }
 });
-  // 第 178 轮：连播（播放结束自动下一首）。
   const pl = $("player");
   if (pl) pl.addEventListener("ended", () => musicQueueNext());
 renderDomainMenu();
@@ -555,7 +496,6 @@ route();
 }
 async function register() {
   $("regMsg").textContent = "";
-  // usability-audit L5（注册同款）：提交期间禁用 + 「注册中…」。
   const btn = document.querySelector("#regForm button");
   if (btn && btn.disabled) return;
   if (btn) { btn.disabled = true; btn.textContent = "注册中…"; }
@@ -575,7 +515,6 @@ async function register() {
 }
 function logout() {
   token = "";
-  // ㊿+26轮：双键同清（两页共享会话，禁留下单侧会话）；㊿+30轮：refresh 一并清。
   localStorage.removeItem("hermitix_token");
   localStorage.removeItem("hermitix.token");
   localStorage.removeItem("hermitix_refresh");
@@ -591,7 +530,6 @@ const METRIC_CHIPS = [
   { check: "docs", key: "documents", label: "文档" },
   { check: "media", key: "mediaItems", label: "视频" }
 ];
-// 第 172 轮：域首页 hero 统计条——数据源 /health checks.*.metrics（单次调用，真实数据）。
 let HEALTH_CACHE = null;
 async function healthMetrics() {
   if (HEALTH_CACHE) return HEALTH_CACHE;
@@ -603,8 +541,6 @@ async function healthMetrics() {
 }
 function metricValue(check, key) {
   const h = HEALTH_CACHE || {};
-  // /health 为信封结构 {code,data}：metrics 真身在 data.checks（第 203 轮修复：
-  // 原按裸 h.checks 读恒空 → 首页磁贴与域统计条显「-」）；h.checks 兜底防信封化回退。
   const checks = (h.data && h.data.checks) || h.checks || {};
   const m = checks[check] && checks[check].metrics || {};
   const v = m[key];
@@ -635,8 +571,6 @@ async function renderDomainStats(boxId, specs, extras) {
     d.appendChild(b); d.appendChild(s); box.appendChild(d);
   }
 }
-// 第 172 轮：键名全部来自 live /health 核验（vision=photos、music=tracks、book=books、
-// media=mediaItems、docs=documents；music/learn 无 artists/decks 指标，走各域真实端点副计数）。
 const DOMAIN_STATS = {
   photos: {
     specs: [{ check: "vision", key: "photos", label: "照片", accent: true }],
@@ -673,7 +607,6 @@ const DOMAIN_STATS = {
     ]
   }
 };
-// 第 196 轮：首页内容概览磁贴（实时计数+点击进域；消费优先 IA）。
 async function renderDomainTiles() {
   const box = $("domainTiles");
   if (!box) return;
@@ -710,12 +643,9 @@ async function renderDomainTiles() {
   renderDomainTiles();
   try {
     const { body } = await api("/health");
-    // usability-audit H6：先判信封 code，非 ok 走错误态（禁 body.data 空 → 裸 undefined）。
     if (body.code !== "ok") { failMsg($("healthBox"), "健康数据加载失败", refresh); return; }
     const d = body.data || {};
     const up = d.status === "UP";
-    // usability-audit H1：readiness 补 pill 类（原缺类 → 无色无边框，状态语义丢失）。
-    // usability-audit H3：补「更新于 HH:MM:SS」数据新鲜度（原无任何时间戳，用户无法判断看的是几秒前的状态）。
     const now = new Date();
     const stamp = "更新于 " + String(now.getHours()).padStart(2, "0") + ":" +
       String(now.getMinutes()).padStart(2, "0") + ":" + String(now.getSeconds()).padStart(2, "0");
@@ -729,7 +659,6 @@ async function renderDomainTiles() {
     tbody.innerHTML = "";
     (d.plugins || []).forEach(p => {
       const tr = document.createElement("tr");
-      // 插件元数据虽由服务端产出，仍按同一 esc 纪律走（纵深防御：禁按「来源可信」分类豁免）。
       tr.innerHTML = "<td>" + esc(p.id) + "</td><td>" + esc(p.version) + "</td><td class='" +
         (p.state === "STARTED" ? "ok" : "down") + "'>" + esc(p.state) + "</td>";
       tbody.appendChild(tr);
@@ -741,14 +670,12 @@ async function renderDomainTiles() {
       if (typeof m[c.key] === "number") {
         const el = document.createElement("div");
         el.className = "chip";
-        // usability-audit H5：chip 加 title 统计口径（原只有数字+标签，用户不知道数字含义）。
         el.title = c.label + "：" + (c.key === "mediaItems" ? "媒体条目总数" : c.key) + "（/health 探针 metrics）";
         el.innerHTML = "<b>" + m[c.key] + "</b>" + c.label;
         chips.appendChild(el);
       }
     });
   } catch (e) {
-    // usability-audit H2：首页错误态纳入统一 failMsg（带重试），禁裸 Error 对象直出（L4）。
     failMsg($("healthBox"), "健康数据加载失败", refresh);
     $("svcStatus").textContent = "离线";
     $("svcStatus").className = "pill down";
@@ -775,7 +702,6 @@ const auditPager = makePager({
     if (reset) tbody.innerHTML = "";
     events.forEach(ev => {
       const tr = document.createElement("tr");
-      // usability-audit A3：时间统一格式化到分钟（与原 ISO 串不一致、与播放历史格式不统一）。
       const when = (ev.occurredAt || "").replace("T", " ").slice(0, 16);
       tr.innerHTML = "<td>" + esc(when || "-") + "</td><td>" + esc(ev.eventType) + "</td><td>" +
         esc(ev.actorUserId || "-") + "</td><td><pre class='pre-in'>" + esc(ev.detailJson || "{}") + "</pre></td>";
@@ -907,7 +833,6 @@ const musicPager = makePager({
     return "/api/music/tracks" + (q ? "?q=" + encodeURIComponent(q) : "");
   },
   size: 50, mode: "offset", button: "musicMore", info: "musicPageInfo",
-  // usability-audit BK1 族（第 134 轮补）：pager 化曾把失败处理集中进助手且未配 onError → 静默吞掉。
   onError: (resp, body) => { failMsg($("musicMsg"), "曲目加载失败 (HTTP " + resp.status + ")", loadMusic); },
   render: (items, reset) => {
     const tbody = $("musicTable").querySelector("tbody");
@@ -925,8 +850,6 @@ const musicPager = makePager({
       const btn = document.createElement("button");
       btn.className = "btn btn-sm";
       btn.textContent = "播放";
-      // 契约核准：GET /api/music/track/{id}/stream（单数 track；曾在分页化时误写 tracks/id/play —— 禁猜路由）。
-      // usability-audit M3：播放中的行高亮 + aria-current（原播放中行无任何标识，切歌后旧行状态残留）。
       btn.onclick = () => {
         document.querySelectorAll("#musicTable tr.playing").forEach(r => r.classList.remove("playing"));
         tr.classList.add("playing");
@@ -944,7 +867,6 @@ const musicPager = makePager({
     $("musicZero").classList.toggle("hide", !empty || !q);
   }
 });
-// 第 165 轮：音乐域「浏览/管理」子导航（管理功能不放域首页，IA 四批推广）。
 function markMusicSub(sub) {
   document.querySelectorAll("#musicSubnav button").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
@@ -958,7 +880,6 @@ async function loadMusic() {
   musicPager.loadMore();
   if (!musicScope) loadArtists(); // scoped（专辑精确）模式不重拉树，保留用户展开态
 }
-// 第 178 轮：epub 阅读增强（字号调节+上下页）与音乐连播（ended 自动下一首+队列位置）。
 let epubRendition = null;
 let epubFontPct = 120;
 let musicQueueIds = [];
@@ -1039,7 +960,6 @@ async function scanMusic() {
   }
 }
 
-// V8 多级库树（第 161 轮·IA 各域多级分类 video 域前端）：库筛选由平面 select 改树面板。
 let videoLibFilterId = "";
 function buildLibraryTree(flat) {
   const roots = [];
@@ -1092,7 +1012,6 @@ function videoLibs() {
       tr.appendChild(tdName); tr.appendChild(tdType); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
     });
-    // V8 多级库树：筛选面板渲染 + 父库下拉同步填充。
     const treeBox = $("videoLibTreeBody");
     treeBox.innerHTML = "";
     renderLibraryTree(treeBox, buildLibraryTree(libs), 0);
@@ -1123,12 +1042,10 @@ function loadVideoItems() {
     items.forEach(m => {
       const tr = document.createElement("tr");
       const tdTitle = document.createElement("td"); tdTitle.textContent = m.titleRaw || m.objectKey || m.id;
-      // 第 175 轮：海报列（媒体海报端点服务端待补——用占位+扩展名角标，禁假图）。
       const tdPoster = document.createElement("td");
       const poster = document.createElement("div"); poster.className = "vpost";
       poster.textContent = "▶";
       poster.title = m.objectKey || "";
-      // 第 191 轮：真实海报（V9 端点）；失败/503 静默保持占位（禁假图）。
       api("/api/media/" + m.id + "/poster").then(({ resp, body }) => {
         if (resp.ok && body && body.data && body.data.url) {
           const img = document.createElement("img");
@@ -1173,7 +1090,6 @@ function loadVideoItems() {
     const zero = items.length === 0 && !!libId;
     $("videoItemEmpty").classList.toggle("hide", items.length > 0 || zero);
     $("videoItemZero").classList.toggle("hide", !zero);
-    // ㊿+34轮：分页信息与边界（total 来自服务端；上一页在第 1 页禁用、下一页在末页禁用）。
     const total = body && body.total || 0;
     const pages = Math.max(1, Math.ceil(total / VIDEO_PAGE_SIZE));
     $("videoPageInfo").textContent = "第 " + videoPage + " / " + pages + " 页 · 共 " + total + " 条";
@@ -1209,7 +1125,6 @@ async function createVideoLibrary() {
 }
 async function scanVideoLibrary(id, name) {
   $("videoMsg").textContent = "扫描中…";
-  // usability-audit V3：扫描期间禁用按钮防连点（原可连点触发多次扫描请求）。
   const btns = document.querySelectorAll("#videoLibTable button");
   btns.forEach(b => b.disabled = true);
   const { resp, body } = await api("/api/libraries/" + id + "/scan", { method: "POST", body: JSON.stringify({}) });
@@ -1230,8 +1145,6 @@ async function uploadVideos(input) {
   const files = input && input.files ? Array.from(input.files) : [];
   if (!files.length) { $("videoUpMsg").textContent = "请先选择视频文件"; return; }
   const title = $("videoTitle").value.trim();
-  // usability-audit V2：上传进度可见——单文件百分比（XMLHttpRequest.upload.onprogress）+
-  // 「第 N/M 个」进度 + 失败信息**累加**不覆盖（原一个「上传中…」跑完全部，失败互相覆盖）。
   const msg = $("videoUpMsg");
   const errs = [];
   let okCount = 0;
@@ -1273,7 +1186,6 @@ async function uploadVideos(input) {
 /* ===== 转码与播放历史（M1 ME；端点为裸结构，profile 提交走 name）===== */
 let tcPollTimer = null;
 let tcLastState = {};
-// 第 197 轮：转码任务状态五态徽章。
 function statusBadge(status) {
   const b = document.createElement("span");
   const s = status || "-";
@@ -1286,13 +1198,11 @@ function statusBadge(status) {
   if (!resp.ok) { failMsg($("tcMsg"), "任务列表加载失败 (HTTP " + resp.status + ")", loadMyTranscodeTasks); return; }
   const rows = Array.isArray(body) ? body : body.data || [];
   rows.forEach(tk => {
-    // usability-audit T3：行点击补键盘可及性（tabindex + role=button + Enter/Space 触发，读屏可播报）。
     const tr = document.createElement("tr"); tr.className = "item"; tr.style.cursor = "pointer";
     tr.tabIndex = 0; tr.setAttribute("role", "button");
     tr.setAttribute("aria-label", "填入任务 " + (tk.id || "") + " 并查询");
     tr.onclick = () => { $("tcTaskId").value = tk.id || ""; queryTranscode(); };
     tr.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); tr.onclick(); } };
-    // usability-audit T4：截断显示但 title 放全量 ID（表格里可悬停复制完整 32 位 UUID）。
     const td1 = document.createElement("td");
     const idFull = tk.id || "-";
     td1.textContent = idFull.length > 13 ? idFull.slice(0, 13) + "…" : idFull;
@@ -1301,7 +1211,6 @@ function statusBadge(status) {
     const prof = document.createElement("span"); prof.className = "prof"; prof.textContent = tk.profile || "-";
     td2.appendChild(prof);
     const td3 = document.createElement("td"); td3.appendChild(statusBadge(tk.status));
-    // usability-audit T5：进度改细进度条（原纯文本百分比无可视化）。
     const td4 = document.createElement("td");
     const pct = tk.progress != null ? tk.progress : null;
     const bar = document.createElement("div");
@@ -1318,13 +1227,11 @@ function statusBadge(status) {
     t.querySelector("tbody").appendChild(tr);
   });
   $("tcTaskEmpty").classList.toggle("hide", rows.length > 0);
-  // 第 179 轮：转码进度轮询——有活动任务时 4s 自刷，全部终态即停。
   if (tcPollTimer) { clearInterval(tcPollTimer); tcPollTimer = null; }
   const active = rows.some(tk => tk.status === "RUNNING" || tk.status === "QUEUED");
   if (active) {
     tcPollTimer = setInterval(() => { loadMyTranscodeTasks(); }, 4000);
   }
-  // 第 180 轮：终态跃迁 toast（RUNNING/QUEUED → SUCCEEDED/FAILED/CANCELLED 时通知一次）。
   const next = {};
   rows.forEach(tk => { next[tk.id] = tk.status; });
   Object.keys(tcLastState).forEach(id => {
@@ -1347,7 +1254,6 @@ async function loadTranscode() {
     const o = document.createElement("option"); o.value = name; o.textContent = name;
     sel.appendChild(o);
   });
-  // usability-audit T6：档位列表为空时插入禁用提示项（原空白下拉，用户不知道发生什么）。
   if (!ps.length) {
     const o = document.createElement("option");
     o.value = ""; o.textContent = "（无可用档位，profiles 加载失败或未配置）"; o.disabled = true;
@@ -1369,10 +1275,8 @@ const TC_TERMINAL = ["done", "failed", "cancelled"];
 function pollTranscodeTask(id) {
   if (tcTimer) clearInterval(tcTimer);
   tcTimer = setInterval(async () => {
-    // usability-audit T4b：轮询进行中给可见指示（原无任何提示，用户不知道页面在自动刷新）。
     const ind = $("tcPollIndicator");
     if (ind) ind.textContent = "每 3s 自动刷新中…";
-    // 离开视图即停（禁后台空转）；终态自停。
     if ($("view-transcode").classList.contains("hide")) { clearInterval(tcTimer); tcTimer = null; return; }
     const { resp, body } = await api("/api/transcode/" + encodeURIComponent(id));
     if (!resp.ok) return;
@@ -1401,8 +1305,6 @@ async function submitTranscode() {
 }
 function renderTranscodeStatus(body) {
   const t = $("tcStatusTable"); t.querySelector("tbody").innerHTML = "";
-  // ㊿+46轮：入参兜底（render-harness 无参探针暴露的脆弱点——生产调用点虽都有 body || {} 保护，
-  // 但函数本身不该假设调用方；一行移除整类）。
   const b0 = body || {};
   const rows = [["任务", b0.task_id], ["条目", b0.item_id], ["档位", b0.profile], ["状态", b0.status],
     ["进度", b0.progress != null ? b0.progress + "%" : "-"], ["输出", b0.output_key || "-"], ["错误", b0.error_msg || "-"]];
@@ -1416,18 +1318,15 @@ function renderTranscodeStatus(body) {
 async function queryTranscode() {
   const id = $("tcTaskId").value.trim();
   if (!id) { $("tcMsg").textContent = "请填写任务 ID"; return; }
-  // usability-audit T2：错误就地显示在表单下方（原只写页头 tcMsg，与表单相距一屏用户看不到）。
   const { resp, body } = await api("/api/transcode/" + encodeURIComponent(id));
   if (!resp.ok) { failMsg($("tcFormMsg"), "查询失败 (HTTP " + resp.status + ")", queryTranscode); return; }
   $("tcMsg").textContent = "";
   renderTranscodeStatus(body || {});
-  // 非终态任务自动轮询（终态单次渲染即可）。
   if (!TC_TERMINAL.includes((body || {}).status)) pollTranscodeTask(id);
 }
 async function cancelTranscodeTask() {
   const id = $("tcTaskId").value.trim();
   if (!id) { $("tcMsg").textContent = "请填写任务 ID"; return; }
-  // usability-audit T1：破坏性操作与删除卡组同策略——二次确认。
   if (!confirm("确认取消转码任务 " + id + "？进行中的转码将中止。")) return;
   const { resp } = await api("/api/transcode/" + encodeURIComponent(id), { method: "DELETE" });
   if (resp.ok) { toast("已请求取消任务"); queryTranscode(); }
@@ -1436,27 +1335,21 @@ async function cancelTranscodeTask() {
 /* usability-audit P2：播放历史接统一分页助手（limit 累加形态）。 */
 const historyPager = makePager({
   url: "/api/playback/history", size: 50, mode: "limit", button: "historyMore", info: "historyPageInfo",
-  // usability-audit BK1 族（第 134 轮补）：失败禁走助手默认静默路径。
   onError: (resp, body) => { failMsg($("historyMsg"), "历史加载失败 (HTTP " + resp.status + ")", loadPlaybackHistory); },
   render: (rows, reset) => {
     const t = $("historyTable");
     if (reset) t.querySelector("tbody").innerHTML = "";
     rows.forEach(r => {
       const tr = document.createElement("tr");
-      // usability-audit P3：接口只给 itemId（无 title）→ 列头已改「条目」；
-      // 显示截断 ID + title 属性放全量（可悬停复制），不假造标题。
       const td1 = document.createElement("td");
       const idText = r.itemId || "-";
       td1.textContent = idText.length > 13 ? idText.slice(0, 13) + "…" : idText;
       if (idText.length > 13) td1.title = idText;
-      // 修复第 114 轮多行 edit 丢失的 pos 定义（曾致 td2 引用未定义变量 → 浏览器渲染即
-      // ReferenceError，而 node --check 只查语法、冒烟不执行渲染，两道验证都抓不到）。
       const pos = r.positionSeconds != null
         ? Math.floor(r.positionSeconds / 60) + " 分 " + (r.positionSeconds % 60) + " 秒" : "-";
       const dur = r.durationSeconds != null ? Math.floor(r.durationSeconds / 60) + " 分" : "-";
       const td2 = document.createElement("td"); td2.appendChild(historyProgress(r.positionSeconds, r.durationSeconds));
       const td3 = document.createElement("td"); td3.textContent = dur;
-      // usability-audit P5：相对时间 + title 原始串（悬停看精确时间）。
       const td4 = document.createElement("td");
       td4.textContent = relTime(r.lastPlayedAt);
       if (r.lastPlayedAt) td4.title = String(r.lastPlayedAt).replace("T", " ").slice(0, 19);
@@ -1466,7 +1359,6 @@ const historyPager = makePager({
     $("historyEmpty").classList.toggle("hide", historyPager.st.loaded > 0);
   }
 });
-// 第 199 轮：播放历史迷你进度条（position/duration 真实百分比；不可算时纯文本）。
 function historyProgress(posSec, durSec) {
   const box = document.createElement("span");
   box.className = "hbar";
@@ -1492,7 +1384,6 @@ async function loadPlaybackHistory() {
 /* 旧 loadDates/loadCategories 已由 refreshPhotoFilters 取代（PH1 分页化时去重，禁两份筛选逻辑） */
 /* usability-audit PH1：照片视图接统一分页助手（原 limit=24 硬编码无翻页 = 静默丢条目）。
    url 为函数：日期/分类筛选变化时由分页助手重建请求（reset 由筛选 onchange 触发）。 */
-// V7 多级分类树（第 158 轮）：分类筛选由 catSel 平面 select 改树面板，选中态存此变量。
 let photoCategoryId = "";
 const photoPager = makePager({
   url: () => {
@@ -1503,7 +1394,6 @@ const photoPager = makePager({
     return "/api/vision/photos" + (ps.length ? "?" + ps.join("&") : "");
   },
   size: 24, mode: "offset", button: "photoMore", info: "photoPageInfo",
-  // usability-audit BK1 族（第 134 轮补）：照片加载失败可见可重试。
   onError: (resp, body) => { failMsg($("photoMsg"), "照片加载失败 (HTTP " + resp.status + ")", loadPhotos); },
   render: (items, reset) => {
     const grid = $("photoGrid");
@@ -1511,7 +1401,6 @@ const photoPager = makePager({
     photoViewIds = items.map(it => it.id);
     const seenDay = reset ? {} : (grid._seenDay || {});
     items.forEach(p => {
-      // 第 174 轮：日期分组头（Photos 式时间线；同日只出一个头，seen 兜底非连续同日）
       const day = (p.takenAt || "").slice(0, 10) || "未知日期";
       if (!seenDay[day]) {
         seenDay[day] = true;
@@ -1524,9 +1413,7 @@ const photoPager = makePager({
       cell.className = "photo-cell";
       const img = document.createElement("img");
       img.alt = p.objectKey;
-      // usability-audit PH5：缩略图占位底色（弱网/慢盘不再长时间空白格）+ 失败明示。
       img.style.cssText = "background:var(--color-pane)";
-      // 第 177 轮：灯箱模式（传当前列表与索引，支持左右翻页）。
       const idx = photoViewIds.indexOf(p.id);
       img.onclick = () => { lbOpen(photoViewIds, idx); showDetail(p.id); };
       img.onerror = () => { img.alt = "缩略图加载失败"; };
@@ -1547,7 +1434,6 @@ const photoPager = makePager({
       grid.appendChild(cell);
     });
     grid._seenDay = seenDay;
-    // PH2：有筛选条件且零条 = 零结果态；无筛选且零条 = 初始空态（两分文案）。
     const filtered = !!($("dateSel").value || photoCategoryId);
     const empty = photoPager.st.loaded === 0;
     $("photoEmpty").classList.toggle("hide", !empty || filtered);
@@ -1561,8 +1447,6 @@ async function loadPhotos() {
   photoPager.reset();
   photoPager.loadMore();
 }
-// 筛选下拉数据刷新（日期/分类）；失败时给出可见错误而非空下拉。
-// V7 多级分类树（第 158 轮）：平面列表 → 森林；parent 不在集合（孤儿/脏数据）挂根，禁丢弃。
 function buildCategoryTree(flat) {
   const roots = [];
   const byId = {};
@@ -1596,7 +1480,6 @@ function markCategoryActive() {
   document.querySelectorAll("#catTree .cat-node").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-id") === photoCategoryId));
 }
-// 第 164 轮：图片域「管理」页——多级分类 CRUD（服务端 /api/vision/categories 契约）。
 async function loadCategoryManage() {
   const { resp, body } = await api("/api/vision/categories");
   const tbody = $("catTable").querySelector("tbody");
@@ -1681,7 +1564,6 @@ async function refreshPhotoFilters() {
   $("photoMsg").textContent = "";
   return true;
 }
-// 第 177 轮：图片灯箱——原图端点优先（/original），thumb 兜底；灯箱态跟踪当前列表与位置。
 let LB_LIST = [];
 let LB_INDEX = -1;
 let photoViewIds = [];
@@ -1711,7 +1593,6 @@ async function showDetail(id) {
   const d = body.data || {};
   const img = document.createElement("img");
   img.alt = d.photo ? d.photo.objectKey : "";
-  // 第 177 轮：原图优先（大图查看质量），失败降级 thumb。
   api("/api/vision/photo/" + id + "/original").then(({ resp: r2, body: b2 }) => {
     if (r2.ok && b2.data && b2.data.url) { img.src = b2.data.url; return; }
     api("/api/vision/photo/" + id + "/thumb").then(({ resp: r3, body: b3 }) => {
@@ -1747,7 +1628,6 @@ async function uploadPhotos(input) {
   const files = Array.from(input.files || []);
   if (!files.length) return;
   let ok = 0, fail = 0;
-  // usability-audit PH6：逐张上传给「上传中 N/M」总进度（原无任何进度提示）。
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     $("photoMsg").textContent = "上传中 " + (i + 1) + "/" + files.length + "：" + f.name;
@@ -1758,8 +1638,6 @@ async function uploadPhotos(input) {
         headers: { "Content-Type": "application/octet-stream", "Authorization": "Bearer " + token },
         body: bytes
       });
-      // usability-audit L2 族补口（第 135 轮）：上传走裸 fetch 不经 api() 助手（无 401 自动刷新）→
-      // token 过期时显式引导重登并中止循环（原会以失败计数悄悄跑完剩余文件）。
       if (resp.status === 401) {
         expireSession();
         $("uploadMsg").textContent = "登录已过期，请重新登录后重试";
@@ -1790,12 +1668,9 @@ async function scanPhotos() {
 async function loadAlbums() {
   const { resp, body } = await api("/api/vision/albums");
   const sel = $("albumSel");
-  // PH4：与 HTML 初始 option 一致（选择相册（点照片的「加相册」加入））。
   sel.innerHTML = '<option value="">选择相册（点照片的「加相册」加入）</option>';
   const tbody = $("albumTable").querySelector("tbody");
   tbody.innerHTML = "";
-  // ㊿+44轮：usability-audit BK1/DC1 同型族漏网点——相册加载失败原为静默 return，
-  // 用户看到「暂无相册」把失败伪装成空态（误导）→ 可见错误 + 重试 + 表格明示失败（禁空态伪装）。
   if (!resp.ok) {
     failMsg($("photoMsg"), "相册加载失败 (HTTP " + resp.status + ")", loadAlbums);
     tbody.innerHTML = "<tr><td colspan='1' class='empty'>相册加载失败，请重试</td></tr>";
@@ -1825,7 +1700,6 @@ async function addToAlbum(photoId) {
   else { $("photoMsg").textContent = "加入失败 (HTTP " + resp.status + ")"; toast("加入相册失败", false); }
 }
 
-// 第 189 轮：书籍多级分类管理（V2 树端点）+ 浏览页分类树筛选 + 书架行挂分类。
 let bookCatFilterId = "";
 let bookCatFlat = [];
 function renderBookCatTree(box, nodes, depth) {
@@ -1920,7 +1794,6 @@ let currentBook = null;
 const shelfPager = makePager({
   url: () => {
     const q = $("bookQuery") ? $("bookQuery").value.trim() : "";
-    // 第 189 轮：分类筛选（多级；服务端聚合子树）。
     const cat = bookCatFilterId;
     const qs = [];
     if (q) qs.push("q=" + encodeURIComponent(q));
@@ -1928,14 +1801,12 @@ const shelfPager = makePager({
     return "/api/books" + (qs.length ? "?" + qs.join("&") : "");
   },
   size: 50, mode: "offset", button: "shelfMore", info: "shelfPageInfo",
-  // usability-audit BK1 族（第 134 轮补）：书架加载失败可见可重试（第 114 轮 pager 化曾丢失此修复）。
   onError: (resp, body) => { failMsg($("bookMsg"), "书架加载失败 (HTTP " + resp.status + ")", loadShelf); },
   render: (items, reset) => {
     const tbody = $("shelfTable").querySelector("tbody");
     if (reset) tbody.innerHTML = "";
     items.forEach(b => {
     const tr = document.createElement("tr");
-    // ㊿+36轮：books 与 docs 同标准防崩（title/format 均可为 null——models 不保证非空）。
     tr.innerHTML = "<td>" + esc(b.title || b.id || "-") + "</td><td>" + esc(b.author || "-") + "</td><td>" + esc((b.format || "-").toUpperCase()) + "</td><td class='prog' data-id='" + esc(b.id || "") + "'>…</td>";
     const td = document.createElement("td");
     const btn = document.createElement("button");
@@ -1943,7 +1814,6 @@ const shelfPager = makePager({
     btn.textContent = "阅读";
     btn.onclick = () => openReader(b);
     td.appendChild(btn);
-    // 第 189 轮：书架行挂分类（多级分类选择器；变更即挂）。
     const csel = document.createElement("select");
     csel.className = "btn-sm";
     csel.style.marginLeft = "6px";
@@ -1976,15 +1846,12 @@ const shelfPager = makePager({
       cell.appendChild(progressBar(pc));
     });
   });
-    // ㊿+37轮：Carbon 空态两分（初始空 vs 过滤零结果；有检索词时给调整提示）。
     const q = $("bookQuery") ? $("bookQuery").value.trim() : "";
     const zero = shelfPager.st.loaded === 0 && !!q;
     $("shelfEmpty").classList.toggle("hide", shelfPager.st.loaded > 0 || zero);
     $("shelfZero").classList.toggle("hide", !zero);
   }
 });
-// 第 166 轮：书籍域「浏览/管理」子导航（管理功能不放域首页，IA 四批推广）。
-// 第 173 轮：书籍进度改可视化进度条（原纯文本百分比）。
 function progressBar(pct) {
   const box = document.createElement("span");
   box.className = "pbar";
@@ -2041,15 +1908,11 @@ async function openReader(b) {
   $("pdfArea").classList.toggle("hide", b.format !== "pdf");
   $("epubArea").classList.toggle("hide", b.format !== "epub");
   if (b.format === "pdf") {
-    // BK3：PDF 真实页码跟踪需要服务端页码元数据（Book 模型无页码字段）与阅读器页状态读取能力
-    // （跨域预签名 iframe 取不到内部页码）→ 按审计处方「拿不到时退回第 1 页并提示」：
-    // 不再用 percent/100*50 猜页（假设全书 50 页，页数不同的书会跳错位置）。
     const pct = Number(saved.percent) || 0;
     $("pdfFrame").src = url + "#page=1";
     $("readerMsg").textContent = pct > 0
       ? "已记录进度 " + pct + "%（PDF 页码跟踪待支持，本次从第 1 页打开）"
       : "";
-    // 修复原参数错位：reportProgress(saved.percent || 1, "opened") 把 percent 字段写成了字符串 "opened"。
     reportProgress(String(pct), pct);
   } else {
     renderEpub(url, saved.position, saved.percent || 0);
@@ -2061,7 +1924,6 @@ function renderEpub(url, cfi, percent) {
     const s = document.createElement("script");
     s.src = "/console/epub.min.js";
     s.onload = () => renderEpub(url, cfi, percent);
-    // usability-audit BK5：脚本 404 时明示（原阅读区永久空白且无解释）。
     s.onerror = () => { $("readerMsg").textContent = "阅读器组件加载失败，请刷新重试"; };
     document.head.appendChild(s);
     return;
@@ -2092,7 +1954,6 @@ let learnDecks = [];
 let dueCards = [];
 let dueIndex = 0;
 let revealBack = false;
-// 第 169 轮：学习域「复习/管理」子导航（管理功能不放域首页，IA 四批收尾）。
 function markLearnSub(sub) {
   document.querySelectorAll("#learnSubnav button").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
@@ -2115,7 +1976,6 @@ async function loadLearn() {
     del.textContent = "删除";
     del.onclick = async () => {
       if (!confirm("确认删除卡组「" + d.name + "」？其下卡片将一并删除。")) return;
-      // ㊿+43轮：usability-audit LE1（高）——删除必须校验 resp.ok 才报成功，禁假成功反馈。
       const { resp } = await api("/api/learn/decks/" + d.id, { method: "DELETE" });
       if (resp.ok) { toast("卡组已删除：" + d.name); loadLearn(); }
       else { toast("删除卡组失败 (HTTP " + resp.status + ")", false); }
@@ -2129,8 +1989,6 @@ async function loadLearn() {
   dueCards = r2.ok ? (b2.data && b2.data.items || []) : [];
   dueIndex = 0;
   $("dueBox").textContent = "到期卡片：" + dueCards.length + " 张";
-  // usability-audit LE6：卡组统计列——卡片数按 deck 逐一拉取（无批量端点，LAN 控制台规模可接受）；
-  // 待复习数从 review 队列按 Card.deckId 分组一次算出。单 deck 失败只显示「-」，不拖垮整表。
   const dueByDeck = {};
   dueCards.forEach(c => { if (c.deckId) dueByDeck[c.deckId] = (dueByDeck[c.deckId] || 0) + 1; });
   const deckRows = $("deckTable").querySelectorAll("tbody tr");
@@ -2170,7 +2028,6 @@ function nextDueCard() {
   $("reviewArea").classList.remove("hide");
   $("cardFront").textContent = card.front;
   $("cardBack").textContent = revealBack ? card.back : "（点评级后显示背面）";
-  // LE3：按 revealBack 状态给按钮区可见提示（首次=将显示答案，已显示=将提交评分）。
   const hint = $("reviewHint");
   if (hint) hint.textContent = revealBack
     ? "答案已显示——按 1-4 评分（空格=正确）"
@@ -2185,7 +2042,6 @@ async function gradeCard(grade) {
   if (resp.ok) {
     dueIndex++; revealBack = false;
     nextDueCard();
-    // usability-audit LE4：空值保护（原 body.data.intervalDays 无保护，data 缺失即 TypeError 中断复习流）。
   const days = body.data && body.data.intervalDays != null ? body.data.intervalDays : "-";
   $("dueBox").textContent = "剩余 " + (dueCards.length - dueIndex) + " 张 · 下次间隔 " + days + " 天";
   }
@@ -2199,14 +2055,12 @@ async function createDeck() {
 }
 
 /* ===== 文档（DC）===== */
-// 第 168 轮：文档域「浏览/管理」子导航（管理功能不放域首页，IA 四批推广）。
 function markDocsSub(sub) {
   document.querySelectorAll("#docsSubnav button").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
   $("docsBrowse").classList.toggle("hide", sub !== "browse");
   $("docsManage").classList.toggle("hide", sub !== "manage");
 }
-// 第 185 轮：docs 多级标签管理（V3 树端点）+ 浏览页标签树筛选。
 let docTagFilterId = "";
 function renderDocTagTree(box, nodes, depth) {
   (nodes || []).forEach(t => {
@@ -2301,10 +2155,8 @@ async function loadDocs() {
   const { resp, body } = await api("/api/docs?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
   const tbody = $("docsTable").querySelector("tbody");
   tbody.innerHTML = "";
-  // ㊿+43轮：usability-audit DC1（高）——文档库加载失败必须可见可重试，禁静默空表。
   if (!resp.ok) { failMsg($("docMsg"), "文档库加载失败 (HTTP " + resp.status + ")", loadDocs); return; }
   $("mdView").classList.add("hide");
-  // 响应形状以真实 HTTP 实测为准：/api/docs 是 {code:"ok",data:{items,limit,offset}}（自动包装）。
   const items = body.data && body.data.items || [];
   items.forEach(d => {
     const tr = document.createElement("tr");
@@ -2318,7 +2170,6 @@ async function loadDocs() {
     tr.appendChild(td);
     tbody.appendChild(tr);
   });
-  // usability-audit DC2：有检索词且零条 = 零结果态；无检索词且零条 = 初始空态（两分）。
   const zero = items.length === 0 && !!q;
   $("docsEmpty").classList.toggle("hide", items.length > 0 || zero);
   $("docsZero").classList.toggle("hide", !zero);
@@ -2335,7 +2186,6 @@ async function uploadDoc() {
     { method: "POST", body: buf, headers: { "Content-Type": "application/octet-stream" } });
   $("docMsg").textContent = resp.ok ? "入库成功" : (body.message || "上传失败") + " (HTTP " + resp.status + ")";
   toast(resp.ok ? "文档入库成功：" + title : "文档上传失败", resp.ok);
-  // usability-audit DC4：成功后清空标题与标签（原只清文件，容易重复上传同名文档）。
   if (resp.ok) { fileInput.value = ""; $("docTitle").value = ""; $("docTags").value = ""; loadDocs(); }
 }
 async function previewDoc(d) {
@@ -2345,22 +2195,16 @@ async function previewDoc(d) {
   const { resp: r2, body: b2 } = await api("/api/docs/" + d.id + "/content");
   if (r2.ok) {
     $("mdView").classList.remove("hide");
-    // ㊿+39轮：sec-baseline-audit #2 高危（条件性）——用户上传 md 经 marked.parse 直出 HTML =
-    // 存储型 XSS 写入面（marked v12 默认不过滤 HTML；CSP 的 script-src self 是唯一缓解层，
-    // 且 style-src unsafe-inline 已说明纯前端策略不可全依赖 CSP）→ 最小修复：**预览降级为
-    // 原文 textContent**（预览区用途=读原文；富渲染留待 DOMPurify 级方案，登记 V4 待评）。
     $("mdRender").textContent = b2.data && b2.data.text || "";
   }
 }
 
-// 第 177 轮：灯箱键盘导航（模态打开时左右键翻页；Esc 既有路径关闭）。
 document.addEventListener("keydown", ev => {
   const modal = $("modal");
   if (!modal || modal.classList.contains("hide")) return;
   if (ev.key === "ArrowLeft") { lbGo(-1); }
   else if (ev.key === "ArrowRight") { lbGo(1); }
 });
-  // 第 178 轮：连播（播放结束自动下一首）。
   const pl = $("player");
   if (pl) pl.addEventListener("ended", () => musicQueueNext());
 renderDomainMenu();
