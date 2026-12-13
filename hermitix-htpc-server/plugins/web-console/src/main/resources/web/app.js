@@ -420,6 +420,7 @@ renderDomainMenu(); },
     "goto-books": () => { location.hash = "#books"; },
     "deck-create": () => createDeck(),
     "playlist-create": () => createPlaylist(), "playlist-reload": () => loadPlaylistManage(),
+    "album-pick": (el) => pickAlbum(el.getAttribute("data-id") || ""),
     grade: (n) => gradeCard(Number(n)),
     "doc-upload": () => uploadDoc(),
     "docs-load": () => loadDocs(),
@@ -1916,6 +1917,56 @@ function renderCategoryTree(box, nodes, depth) {
     if (x.children && x.children.length) renderCategoryTree(box, x.children, depth + 1);
   });
 }
+/* ===== 第236轮：侧栏两级树——相册入侧栏（与分类并列，组标题区分语义）===== */
+let ALBUM_SIDEBAR_IDS = new Set();
+function renderAlbumSidebar(albums) {
+  const box = $("albumTreeBody");
+  if (!box) return;
+  box.innerHTML = "";
+  ALBUM_SIDEBAR_IDS = new Set();
+  const all = document.createElement("button");
+  all.type = "button"; all.className = "cat-node cat-root active";
+  all.setAttribute("data-act", "album-pick"); all.setAttribute("data-id", "");
+  all.textContent = "全部相册";
+  box.appendChild(all);
+  (albums || []).forEach(a => {
+    ALBUM_SIDEBAR_IDS.add(String(a.id));
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "cat-node";
+    b.setAttribute("data-act", "album-pick"); b.setAttribute("data-id", a.id);
+    b.textContent = a.name || "-";
+    const cnt = document.createElement("span");
+    cnt.className = "cat-cnt";
+    cnt.textContent = " (" + (a.photoCount == null ? 0 : a.photoCount) + ")";
+    b.appendChild(cnt);
+    box.appendChild(b);
+  });
+  if (!(albums || []).length) {
+    const e = document.createElement("div");
+    e.className = "msg"; e.style.padding = "4px 6px";
+    e.textContent = "暂无相册（管理页可建）";
+    box.appendChild(e);
+  }
+  markAlbumActive();
+}
+
+function markAlbumActive() {
+  const cur = $("albumFilter") ? $("albumFilter").value : "";
+  document.querySelectorAll("#albumTreeBody .cat-node").forEach(b =>
+    b.classList.toggle("active", (b.getAttribute("data-id") || "") === cur));
+}
+
+function pickAlbum(id) {
+  const sel = $("albumFilter");
+  if (sel) { sel.value = id || ""; }
+  markAlbumActive();
+  const ctx = $("photoCtxName");
+  if (ctx) {
+    const hit = (window.__ALBUMS || []).find(a => String(a.id) === String(id));
+    ctx.textContent = id ? (hit ? ("相册 · " + hit.name) : "相册") : "全部照片";
+  }
+  loadPhotos();
+}
 function markCategoryActive() {
   document.querySelectorAll("#catTree .cat-node").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-id") === photoCategoryId));
@@ -1992,6 +2043,7 @@ async function markPhotoSub(sub) {
   $("photoBrowse").classList.toggle("hide", sub !== "browse");
   $("photoManage").classList.toggle("hide", sub !== "manage");
   if (sub === "manage") { loadCategoryManage(); loadAlbumStorageOptions(); loadAlbums(); }
+  else { loadAlbums(); }
 }
 async function refreshPhotoFilters() {
   const d = $("dateSel");
@@ -2137,6 +2189,8 @@ async function loadAlbums() {
     return;
   }
   ALBUMS_CACHE = body.data || [];
+  window.__ALBUMS = ALBUMS_CACHE;
+  renderAlbumSidebar(ALBUMS_CACHE);
   const sel = $("albumFilter");
   const keep = sel.value;
   sel.innerHTML = '<option value="">全部相册</option>';

@@ -181,6 +181,11 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"tagStorage\""), "第235轮：新建文档标签表单含存储下拉");
         assertTrue(appJs.contains("function createPlaylist"), "第235轮：歌单创建函数（补 UI 缺口）");
         assertTrue(appJs.contains("loadPlaylistManage"), "第235轮：歌单管理列表渲染存在");
+        // 第236轮：侧栏两级树（相册/分类并列 + 分组标题），消灭「分类属于谁」
+        assertTrue(s.contains("id=\"albumTreeBody\""), "第236轮：相册渲染进侧栏（albumTreeBody）");
+        assertTrue(s.contains("相册 · 精选集合"), "第236轮：相册分组标题存在");
+        assertTrue(s.contains("分类 · 归属地（存哪里）"), "第236轮：分类分组标题存在");
+        assertTrue(appJs.contains("function pickAlbum"), "第236轮：侧栏点相册筛选函数存在");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");

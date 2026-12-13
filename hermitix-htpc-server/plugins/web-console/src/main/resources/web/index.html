@@ -156,6 +156,8 @@
   .cat-node.active { background: var(--color-sel); color: var(--color-accent-soft); font-weight: 600; }
   .cat-root { font-weight: 600; margin-bottom: 4px; border-bottom: 1px solid var(--color-border); border-radius: 6px 6px 0 0; }
   .cat-cnt { color: var(--color-ink3); font-size: 12px; margin-left: 4px; }
+  /* 第236轮：侧栏两级树分组标题（空间 → 集合；消灭「分类属于谁」的困惑） */
+  .side-group-title { font-size: 12px; color: var(--color-ink3); padding: 10px 4px 4px; border-bottom: 1px solid var(--color-border); margin-bottom: 4px; }
   .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
   .photo-cell { border: 1px solid var(--color-border); border-radius: var(--r-ctl); overflow: hidden; background: var(--color-pane); }
   .photo-cell img { width: 100%; height: 110px; object-fit: cover; cursor: pointer; display: block; }
@@ -499,8 +501,11 @@
               <input id="catNameQuick" placeholder="新分类名" aria-label="新分类名">
               <button type="button" class="btn btn-sm" data-act="cat-create-quick">创建</button>
             </div>
-            <div id="catTree" class="cat-tree cat-tree-side" role="group" aria-label="按分类浏览（多级）">
+            <div id="catTree" class="cat-tree cat-tree-side" role="group" aria-label="按图库的相册与分类浏览">
               <button type="button" class="cat-node cat-root active" data-act="cat-pick" data-id="">全部照片</button>
+              <div class="side-group-title" id="albumGroupTitle">相册 · 精选集合</div>
+              <div id="albumTreeBody"></div>
+              <div class="side-group-title" id="catGroupTitle">分类 · 归属地（存哪里）</div>
               <div id="catTreeBody"></div>
             </div>
           </aside>
