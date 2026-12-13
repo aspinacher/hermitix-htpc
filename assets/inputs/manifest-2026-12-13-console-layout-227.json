@@ -1,0 +1,65 @@
+{
+  "created": "2026-12-13T17:10:00+08:00",
+  "shots": [
+    {
+      "id": "2026-12-13-console-layout-227-01",
+      "file": "2026-12-13-console-layout-227-01-shot-login.png",
+      "source": "headless chrome 1600x950 http://10.110.120.10:18082/console (未登录)",
+      "bytes": 27102
+    },
+    {
+      "id": "2026-12-13-console-layout-227-02",
+      "file": "2026-12-13-console-layout-227-02-cbt-227-home.png",
+      "source": "headless chrome 1600x950 http://10.110.120.10:18082/console (aspinacher 已登录)",
+      "bytes": 63535
+    },
+    {
+      "id": "2026-12-13-console-layout-227-03",
+      "file": "2026-12-13-console-layout-227-03-cbt-227-photos.png",
+      "source": "headless chrome 1600x950 http://10.110.120.10:18082/console (aspinacher 已登录)",
+      "bytes": 78169
+    },
+    {
+      "id": "2026-12-13-console-layout-227-04",
+      "file": "2026-12-13-console-layout-227-04-cbt-227-music.png",
+      "source": "headless chrome 1600x950 http://10.110.120.10:18082/console (aspinacher 已登录)",
+      "bytes": 38306
+    },
+    {
+      "id": "2026-12-13-console-layout-227-05",
+      "file": "2026-12-13-console-layout-227-05-cbt-227-video.png",
+      "source": "headless chrome 1600x950 http://10.110.120.10:18082/console (aspinacher 已登录)",
+      "bytes": 56754
+    },
+    {
+      "id": "2026-12-13-console-layout-227-06",
+      "file": "2026-12-13-console-layout-227-06-cbt-227-books.png",
+      "source": "headless chrome 1600x950 http://10.110.120.10:18082/console (aspinacher 已登录)",
+      "bytes": 48318
+    },
+    {
+      "id": "2026-12-13-console-layout-227-07",
+      "file": "2026-12-13-console-layout-227-07-cbt-227-docs.png",
+      "source": "headless chrome 1600x950 http://10.110.120.10:18082/console (aspinacher 已登录)",
+      "bytes": 49802
+    },
+    {
+      "id": "2026-12-13-console-layout-227-08",
+      "file": "2026-12-13-console-layout-227-08-cbt-227-learn.png",
+      "source": "headless chrome 1600x950 http://10.110.120.10:18082/console (aspinacher 已登录)",
+      "bytes": 46714
+    },
+    {
+      "id": "2026-12-13-console-layout-227-09",
+      "file": "2026-12-13-console-layout-227-09-cbt-227-settings.png",
+      "source": "headless chrome 1600x950 http://10.110.120.10:18082/console (aspinacher 已登录)",
+      "bytes": 41914
+    },
+    {
+      "id": "2026-12-13-console-layout-227-10",
+      "file": "2026-12-13-console-layout-227-10-cbt-227-about.png",
+      "source": "headless chrome 1600x950 http://10.110.120.10:18082/console (aspinacher 已登录)",
+      "bytes": 36797
+    }
+  ]
+}

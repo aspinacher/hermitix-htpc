@@ -5043,3 +5043,16 @@ NaN
 - **各域功能点盘点**（app.js ACTIONS 30 个入口 + 全部 /api/ 调用 + live 冒烟）：auth/login/register/refresh；首页 health/插件/磁贴；图片（浏览/分类树/相册/上传/scan/thumb/灯箱）；音乐（artists/albums/tracks/播放队列/scan/tax 维度）；视频（媒体库/库管理/海报/上传/转码 submit+轮询+cancel/播放历史/tax）；书籍（书架/分类树/上传/阅读器/进度/tax）；学习（卡组 CRUD/复习评分/统计）；文档（列表/标签树/上传）；taxonomy（维度/值/打标/筛选闭环）；audit。live 38 查覆盖登录+端点+负例+tax 三态。
 - **提交**：168c918e（4 文件 +221/-37），gitee/github 双端已推送，工作树干净。
 - **待办**：布局第二批（各域浏览页细节对齐、音乐树侧栏化、docs facet UI 评估）；真机浏览器复验新布局；用户决策卡（ffmpeg/配置写 API）仍挂起。
+
+## 第227轮：布局统一第二批 + 真机浏览器截图复验（2026-12-13 17:20）
+
+- **布局第二批落地**（index.html 结构手术，id 不变故 app.js 零改动）：
+- 音乐浏览页：music-cols 两卡 → 统一 photo-cols + aside.cat-side 侧栏（artistTree 迁入 cat-tree-side），与图片/视频/书籍同款两栏。
+- 文档浏览页：标签树原内嵌在 form-row 里 → 迁入左侧 cat-side 侧栏，主区为文档库卡片，与其他浏览页一致。
+- 五个管理页（图片/视频/书籍/音乐/文档 manage）的卡片堆 → 统一 grid2 双栏（与第226轮设置/关于同款），减少纵向滚动。
+- 清理死规则：music-cols 相关 CSS 删除，1023px 主断点选择器收敛为 .photo-cols，.page>.music-cols 满宽规则删除。
+- **守卫断言**：ConsoleResourcesTest 更新第173轮旧断言（music-cols → artistTree cat-tree-side）并 +4 条新守卫（artistTree/docTagTree 在侧栏、禁 class="music-cols"、grid2≥8、photo-cols≥5）。web-console 23/0 全绿 BUILD SUCCESS；render-harness 双页双相 OK；结构配平 DIV 242/242、SECTION 12/12、BRACE 267/267、id 210 唯一、grid2=8、photo-cols=5。
+- **部署验证**：scp web-console 到 dev01 重启，health 200，live 冒烟 38/38 全绿（section-balance 12/12、id-refs 163/0、id-unique 210）。
+- **真机浏览器复验**（规则30 图片走子智能体）：headless Chrome 1600x950 + CDP 注入 token，截 10 张（登录/首页/六域/设置/关于），归档 assets/inputs/ + manifest 2026-12-13-console-layout-227-01..10。子智能体判读结论：顶栏/卡片/圆角/间距/页签/侧栏在各页高度一致（风格不一致已消除）；剩余留白主要是空数据页底空白（内容少的正常现象）与首页健康卡片右侧空白，属数据量决定非布局缺陷。
+- **提交**：1fc31d8d（index.html + ConsoleResourcesTest）已推 gitee；github 本轮网络不可达（connection reset，已知问题，gitee 主源同步）。
+- **待办**：github 补推（网络恢复后）；用户决策卡（ffmpeg/配置写 API）仍挂起；空数据页底留白无需处理。
