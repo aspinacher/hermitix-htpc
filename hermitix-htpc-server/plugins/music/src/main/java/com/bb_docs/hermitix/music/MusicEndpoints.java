@@ -61,6 +61,12 @@ final class MusicEndpoints {
         router.delete("/api/music/playlists/{id}", guard, e -> deletePlaylist(e, c));
         router.post("/api/music/playlists/{id}/tracks", guard, e -> addPlaylistTrack(e, c));
         router.delete("/api/music/playlists/{id}/tracks/{trackId}", guard, e -> removePlaylistTrack(e, c));
+
+        // 第239轮·§3 空间密码（歌单）
+        router.put("/api/music/playlists/{id}/password", guard, e -> setPlaylistPassword(e, c));
+        router.delete("/api/music/playlists/{id}/password", guard, e -> clearPlaylistPassword(e, c));
+        router.get("/api/music/playlists/{id}/password", guard, e -> playlistPasswordState(e, c));
+        router.post("/api/music/playlists/{id}/unlock", guard, e -> unlockPlaylist(e, c));
     }
 
     // ---------- 扫描（MU-1） ----------
@@ -191,6 +197,77 @@ final class MusicEndpoints {
         e.response().json(200, p);
     }
 
+    /** 第239轮·§3 空间密码：设/改歌单口令（仅属主；只写不回读）。 */
+    private static void setPlaylistPassword(HttpExchange e, Ctx c) {
+        Playlist p = ownedPlaylist(e, c);
+        String raw = textBody(e).pathOptional("password").orElse(null);
+        try {
+            com.bb_docs.hermitix.server.api.security.Passwords.requireStrength(raw);
+        } catch (IllegalArgumentException bad) {
+            throw new ApiException(ErrorCode.VALIDATION, bad.getMessage());
+        }
+        c.data().mapper(PlaylistMapper.class).setPassword(p.getId(),
+                com.bb_docs.hermitix.server.api.security.Passwords.hash(raw));
+        com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.revoke("music:playlist:" + p.getId());
+        e.response().json(200, Map.of("id", p.getId(), "hasPassword", true));
+    }
+
+    /** 第239轮：取消歌单口令（仅属主）。 */
+    private static void clearPlaylistPassword(HttpExchange e, Ctx c) {
+        Playlist p = ownedPlaylist(e, c);
+        c.data().mapper(PlaylistMapper.class).clearPassword(p.getId());
+        com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.revoke("music:playlist:" + p.getId());
+        e.response().json(200, Map.of("id", p.getId(), "hasPassword", false));
+    }
+
+    /** 第239轮：查询是否加锁（只回布尔）。 */
+    private static void playlistPasswordState(HttpExchange e, Ctx c) {
+        Playlist p = ownedPlaylist(e, c);
+        e.response().json(200, Map.of("id", p.getId(), "hasPassword", p.isPasswordEnabled()));
+    }
+
+    /** 第239轮：解锁 → 签发短期令牌（8h）；口令错误 423（不透细节）。 */
+    private static void unlockPlaylist(HttpExchange e, Ctx c) {
+        Playlist p = ownedPlaylist(e, c);
+        if (!p.isPasswordEnabled()) {
+            e.response().json(200, Map.of("locked", false));
+            return;
+        }
+        String raw = textBody(e).pathOptional("password").orElse(null);
+        if (raw == null || !com.bb_docs.hermitix.server.api.security.Passwords.verify(raw, p.getPasswordHash())) {
+            throw new ApiException(ErrorCode.LOCKED, "口令不正确");
+        }
+        String token = com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.issue("music:playlist:" + p.getId());
+        e.response().json(200, Map.of("locked", false, "token", token,
+                "expiresInSeconds", com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.TTL_SECONDS));
+    }
+
+    /** 第239轮：取「属主自己的歌单」，非属主/不存在一律 404（不可见=不存在）。 */
+    private static Playlist ownedPlaylist(HttpExchange e, Ctx c) {
+        String userId = MusicGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        if (id == null || id.isBlank()) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "歌单不存在或无权操作");
+        }
+        Playlist p = c.data().mapper(PlaylistMapper.class).findById(id);
+        if (p == null || !userId.equals(p.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "歌单不存在或无权操作");
+        }
+        return p;
+    }
+
+    /** 第239轮：锁定期禁改动曲目（加/删均需有效解锁令牌）。 */
+    private static void requirePlaylistUnlocked(HttpExchange e, Ctx c, String id) {
+        Playlist p = c.data().mapper(PlaylistMapper.class).findById(id);
+        if (p == null || !p.isPasswordEnabled()) {
+            return;
+        }
+        String token = e.request().header("X-Space-Unlock");
+        if (!com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.valid("music:playlist:" + id, token)) {
+            throw new ApiException(ErrorCode.LOCKED, "歌单已加锁，请先解锁");
+        }
+    }
+
     /** 第235轮·批H：存储绑定校验（三域共用规则：停用拒用 + 路径禁穿越）。 */
     private static void validateStorageBinding(Ctx c, String profileId, String prefix, String what) {
         if (profileId != null && !profileId.isBlank()) {
@@ -237,6 +314,8 @@ final class MusicEndpoints {
         if (playlist == null || !userId.equals(playlist.getUserId())) {
             throw new ApiException(ErrorCode.NOT_FOUND, "播放列表不存在: " + id);
         }
+        // 第239轮·§3：锁定期禁改动曲目
+        requirePlaylistUnlocked(e, c, id);
         if (c.data().mapper(TrackMapper.class).findByIdVisible(trackId, userId) == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "曲目不存在: " + trackId);
         }
@@ -256,6 +335,8 @@ final class MusicEndpoints {
         PlaylistMapper mapper = c.data().mapper(PlaylistMapper.class);
         Playlist playlist = mapper.findById(id);
         if (playlist == null || !userId.equals(playlist.getUserId())) {
+        // 第239轮·§3：锁定期禁改动曲目
+        requirePlaylistUnlocked(e, c, id);
             throw new ApiException(ErrorCode.NOT_FOUND, "播放列表不存在: " + id);
         }
         mapper.deleteTrack(id, trackId);

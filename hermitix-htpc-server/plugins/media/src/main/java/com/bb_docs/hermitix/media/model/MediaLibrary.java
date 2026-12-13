@@ -16,6 +16,14 @@ public class MediaLibrary {
     private String parentId;
 
     /** V8：树形响应用子库列表（不落库；仅 buildTree 填充后序列化）。 */
+    /** 第239轮·§3：空间密码（Argon2id 散列；null=无密码）。API 永不回显。 */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String passwordHash;
+
+    public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String v) { this.passwordHash = (v == null || v.isBlank()) ? null : v; }
+    public boolean isPasswordEnabled() { return passwordHash != null && !passwordHash.isEmpty(); }
+
     /** 第234轮：绑定的对象存储配置（可空=域默认）。 */
     private String storageProfileId;
 

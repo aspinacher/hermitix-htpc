@@ -49,7 +49,7 @@ class MediaMigrationTest {
     }
 
     @Test
-    void allMigrationsAppliedIncludingProbeCacheV7LibraryTreeV8PosterKeyV9AndLibraryStorageV10() throws Exception {
+    void allMigrationsAppliedIncludingProbeCacheV7LibraryTreeV8PosterKeyV9LibraryStorageV10AndLibraryPasswordV11() throws Exception {
         List<String> versions = new ArrayList<>();
         String sql = "SELECT \"version\", \"success\" FROM \"" + MediaH2DataAccess.HISTORY_TABLE
                 + "\" ORDER BY \"installed_rank\"";
@@ -66,9 +66,9 @@ class MediaMigrationTest {
                 }
             }
         }
-        // 第234轮：媒体库存储绑定 V10——新迁移必须同步版本清单（守卫）。
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10"), versions,
-                "V1~V10 must all run on H2 (probe-cache V7, library-tree V8, poster-key V9, library-storage V10)");
+        // 第239轮：媒体库空间密码 V11——新迁移必须同步版本清单（守卫）。
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"), versions,
+                "V1~V11 must all run on H2 (probe-cache V7, library-tree V8, poster-key V9, library-storage V10, library-password V11)");
     }
 
     @Test

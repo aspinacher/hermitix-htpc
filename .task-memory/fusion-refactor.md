@@ -5234,3 +5234,17 @@ NaN
 - **live UI 实测（CDP 驱动真浏览器）**：侧栏渲染「锁相册238 (0) 🔒」✓、点击加锁相册弹出「解锁相册」框（password 型输入+正确提示文案）✓、错口令停留且提示「口令不正确」✓、正确口令后模态关闭+令牌入库（1 个 key）且 **localStorage 不含明文口令** ✓；console-smoke **38/38 全绿**。
 - **提交**：见下。
 - **下一步**：§3 推广五域（media/music/book/docs/learn 同款四端点 + UI）；布局 §5。
+
+## 第239轮：§3 密码推广 media/music 两域 + 顺手修掉一个 234 轮遗留读路径断线（2026-12-13 23:50）
+
+- **§3 推广（用户诉求「所有的域都需要有类似的功能设计」）**：
+  - **media（媒体库）**：V11 迁移 `media_library.password_hash`；模型 `@JsonIgnore` 防外泄；四端点（PUT/DELETE/GET password + POST unlock）+ `listMedia` 的 423 闸门（按 library_id 筛选且加锁 → 验 `X-Space-Unlock` 令牌）；
+  - **music（歌单）**：V3 迁移 `music_playlist.password_hash`；四端点 + 加/删曲目两个写入口的 423 闸门（歌单无「列曲目」GET，闸门设在内容写路径，语义正确）；
+  - **横向复用**：新增 `server-api SpaceUnlockRegistry`（域前缀键 `media:library:`/`music:playlist:`/`vision:album:` 隔离，防跨域误开），vision 的 `AlbumUnlockRegistry` 改为薄委托（保持原调用点）。
+- **重要修复（回归测试抓到）**：media 的 `MediaLibraryMapper.xml` 的 **resultMap 显式列字段，漏了 `storage_profile_id` 与 `password_hash`** → 234 轮的「媒体库选存储」**写入落库但读回 null**（读路径断线：列表/详情看不到库选了哪个存储），密码散列同样读不回（423 闸门会静默失效）。本次补全 resultMap + 新增 `findByIdReadsNewColumns` 回归测试双列验证。
+- **顺手补强**：`Passwords.hash()` 内置强度门（6..128）——单入口强制，调用方无法绕过（原设计靠调用方自觉，media 单测暴露了这个口子）。
+- **踩坑（有实证）**：① password4j provided 不传递 → media/music pom 各补一份（第三次踩，vision/media/music 三处）；② 测试里 `lib()` 已 insert 又 insert 一次 → 主键冲突（PersistenceException，surefire 报告定位）；③ **探针解析错**：`POST /api/libraries` 响应是**扁平对象**（MediaReply 风格无 data 信封），我按 `data.id` 解析得到 undefined → 一串 404 误判「路由没注册」——实际 live 路由齐全、实现正确。教训：**失败先看响应体，别急着归因路由**。
+- **验证**：media 70/0（含新密码 5 例）、music 13/0（含新密码 2 例）、server-api 26/0；全量 22 模块 BUILD SUCCESS；部署 HEALTH_OK；
+- **live 正反**：media 8/8（设密 200 无哈希/锁定 423/错口令 423/解锁发令牌/带令牌 200/状态不回哈希/取消后 200）；music 6/6（设密/锁定加曲 423/解锁后加曲 200/删曲 204/状态/取消）。
+- **提交**：见下。
+- **下一步**：book/docs/learn 三域同款（本模式已三证）；之后布局 §5。

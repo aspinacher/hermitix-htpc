@@ -11,6 +11,9 @@
         <result property="scanCron" column="scan_cron"/>
         <result property="createdAt" column="created_at"/>
         <result property="parentId" column="parent_id"/>
+        <result property="storageProfileId" column="storage_profile_id"/>
+        <!-- 第239轮：空间密码散列（resultMap 显式列字段，漏映射=读回 null，闸门会失效） -->
+        <result property="passwordHash" column="password_hash"/>
     </resultMap>
 
     <select id="findAll" resultMap="MediaLibraryResult">
@@ -25,6 +28,12 @@
         SELECT COUNT(*) FROM media_library WHERE id = #{id}
     </select>
 
+    <update id="setPassword">
+        UPDATE media_library SET password_hash = #{passwordHash} WHERE id = #{id}
+    </update>
+    <update id="clearPassword">
+        UPDATE media_library SET password_hash = NULL WHERE id = #{id}
+    </update>
     <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.MediaLibrary">
         INSERT INTO media_library (id, user_id, name, type, storage_path, scan_cron, created_at, parent_id, storage_profile_id)
         VALUES (#{id}, #{userId}, #{name}, #{type}, #{storagePath}, #{scanCron}, #{createdAt}, #{parentId}, #{storageProfileId})

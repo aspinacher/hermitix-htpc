@@ -51,6 +51,12 @@
       <artifactId>logback-classic</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- 第239轮：空间密码经 server-api Passwords（password4j 由宿主父加载器提供；测试期需在类路径） -->
+    <dependency>
+      <groupId>com.password4j</groupId>
+      <artifactId>password4j</artifactId>
+      <scope>provided</scope>
+    </dependency>
   </dependencies>
 
   <build>

@@ -883,7 +883,7 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
                 userId, "album:" + id, java.time.Instant.now()));
         e.response().json(200, java.util.Map.of(
                 "locked", false, "token", token,
-                "expiresInSeconds", com.bb_docs.hermitix.vision.service.AlbumUnlockRegistry.TTL_SECONDS));
+                "expiresInSeconds", com.bb_docs.hermitix.vision.service.AlbumUnlockRegistry.TTL_SECONDS()));
     }
 
     private static void addAlbumPhoto(HttpExchange e, Ctx c) {

@@ -29,6 +29,7 @@ import com.bb_docs.hermitix.media.service.PlaybackService;
 import com.bb_docs.hermitix.media.service.TranscodeProfileService;
 import com.bb_docs.hermitix.server.api.http.ApiException;
 import com.bb_docs.hermitix.server.api.http.BodyReads;
+import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.http.HttpExchange;
 import com.bb_docs.hermitix.server.api.http.Middleware;
 import com.bb_docs.hermitix.server.api.http.Router;
@@ -84,6 +85,12 @@ final class MediaEndpoints {
         router.get("/api/libraries", guard, e -> libraries(e, c));
         router.post("/api/libraries", guard, e -> createLibrary(e, c));
         router.post("/api/libraries/{id}/scan", guard, e -> scanLibrary(e, c));
+
+        // 第239轮·§3 空间密码（媒体库）
+        router.put("/api/libraries/{id}/password", guard, e -> setLibraryPassword(e, c));
+        router.delete("/api/libraries/{id}/password", guard, e -> clearLibraryPassword(e, c));
+        router.get("/api/libraries/{id}/password", guard, e -> libraryPasswordState(e, c));
+        router.post("/api/libraries/{id}/unlock", guard, e -> unlockLibrary(e, c));
         // 条目
         router.get("/api/media", guard, e -> listMedia(e, c));
         router.post("/api/media", guard, e -> createMedia(e, c));
@@ -208,6 +215,67 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
         MediaReply.json(e.response(), 201, lib);
     }
 
+    /** 第239轮·§3 空间密码：设/改媒体库口令（仅属主；只写不回读）。 */
+    private static void setLibraryPassword(HttpExchange e, Ctx c) {
+        MediaLibrary lib = ownedLibrary(e, c);
+        String raw = text(readJson(e).get("password"));
+        requirePasswordStrength(raw);
+        c.data().mapper(MediaLibraryMapper.class).setPassword(lib.getId(),
+                com.bb_docs.hermitix.server.api.security.Passwords.hash(raw));
+        com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.revoke("media:library:" + lib.getId());
+        e.response().json(200, Map.of("id", lib.getId(), "hasPassword", true));
+    }
+
+    /** 第239轮：取消媒体库口令（仅属主）。 */
+    private static void clearLibraryPassword(HttpExchange e, Ctx c) {
+        MediaLibrary lib = ownedLibrary(e, c);
+        c.data().mapper(MediaLibraryMapper.class).clearPassword(lib.getId());
+        com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.revoke("media:library:" + lib.getId());
+        e.response().json(200, Map.of("id", lib.getId(), "hasPassword", false));
+    }
+
+    /** 第239轮：查询是否加锁（只回布尔）。 */
+    private static void libraryPasswordState(HttpExchange e, Ctx c) {
+        MediaLibrary lib = ownedLibrary(e, c);
+        e.response().json(200, Map.of("id", lib.getId(), "hasPassword", lib.isPasswordEnabled()));
+    }
+
+    /** 第239轮：解锁 → 签发短期令牌（8h）；口令错误 423（不透细节）。 */
+    private static void unlockLibrary(HttpExchange e, Ctx c) {
+        MediaLibrary lib = ownedLibrary(e, c);
+        if (!lib.isPasswordEnabled()) {
+            e.response().json(200, Map.of("locked", false));
+            return;
+        }
+        String raw = text(readJson(e).get("password"));
+        if (raw == null || !com.bb_docs.hermitix.server.api.security.Passwords.verify(raw, lib.getPasswordHash())) {
+            throw new ApiException(ErrorCode.LOCKED, "口令不正确");
+        }
+        String token = com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.issue("media:library:" + lib.getId());
+        e.response().json(200, Map.of("locked", false, "token", token,
+                "expiresInSeconds", com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.TTL_SECONDS));
+    }
+
+    /** 第239轮：取「属主自己的库」，非属主/不存在一律 404（不可见=不存在）。 */
+    private static MediaLibrary ownedLibrary(HttpExchange e, Ctx c) {
+        String userId = userId(e, c);
+        String id = e.request().pathVar("id");
+        MediaLibrary lib = c.data().mapper(MediaLibraryMapper.class).findById(id);
+        if (lib == null || !userId.equals(lib.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "媒体库不存在或无权操作");
+        }
+        return lib;
+    }
+
+    /** 第239轮：口令强度 6..128（与 auth 登录同档）。 */
+    private static void requirePasswordStrength(String raw) {
+        try {
+            com.bb_docs.hermitix.server.api.security.Passwords.requireStrength(raw);
+        } catch (IllegalArgumentException bad) {
+            throw new ApiException(ErrorCode.VALIDATION, bad.getMessage());
+        }
+    }
+
     private static void scanLibrary(HttpExchange e, Ctx c) {
         String libraryId = e.request().pathVar("id");
         Map<String, Object> body = readJson(e);
@@ -229,6 +297,18 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
         int page = Math.max(1, num(e, "page", 1));
         int offset = (page - 1) * limit;
         String library = e.request().queryParams().get("library_id");
+        // 第239轮·§3 空间密码：按媒体库筛选且该库已加锁 → 未带有效令牌则 423
+        if (library != null && !library.isBlank()) {
+            com.bb_docs.hermitix.media.model.MediaLibrary lib =
+                    c.data().mapper(MediaLibraryMapper.class).findById(library.trim());
+            if (lib != null && lib.isPasswordEnabled()) {
+                String token = e.request().header("X-Space-Unlock");
+                if (!com.bb_docs.hermitix.server.api.security.SpaceUnlockRegistry.valid(
+                        "media:library:" + lib.getId(), token)) {
+                    throw new ApiException(ErrorCode.LOCKED, "媒体库已加锁，请先解锁");
+                }
+            }
+        }
         String category = e.request().queryParams().get("category_id");
         String facetNode = e.request().queryParams().get("node");
         List<MediaItem> items;

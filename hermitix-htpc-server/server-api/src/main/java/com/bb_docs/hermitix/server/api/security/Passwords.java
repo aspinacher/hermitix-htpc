@@ -26,11 +26,12 @@ public final class Passwords {
     private Passwords() {
     }
 
-    /** 新散列一律 Argon2id；返回串自带算法参数，verify 按参数自行解析。 */
+    /**
+     * 新散列一律 Argon2id；返回串自带算法参数，verify 按参数自行解析。
+     * 第239轮：强度门内置于本方法（6..128）——单入口强制，调用方无法绕过。
+     */
     public static String hash(String rawPassword) {
-        if (rawPassword == null || rawPassword.isEmpty()) {
-            throw new IllegalArgumentException("口令不得为空");
-        }
+        requireStrength(rawPassword);
         return Password.hash(rawPassword).with(ARGON2).getResult();
     }
 

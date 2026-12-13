@@ -10,6 +10,12 @@
         SELECT * FROM music_playlist WHERE id = #{id} LIMIT 1
     </select>
 
+    <update id="setPassword">
+        UPDATE music_playlist SET password_hash = #{passwordHash} WHERE id = #{id}
+    </update>
+    <update id="clearPassword">
+        UPDATE music_playlist SET password_hash = NULL WHERE id = #{id}
+    </update>
     <insert id="insert">
         INSERT INTO music_playlist (id, user_id, name, created_at, storage_profile_id, storage_prefix)
         VALUES (#{id}, #{userId}, #{name}, #{createdAt}, #{storageProfileId}, #{storagePrefix})
