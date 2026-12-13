@@ -39,6 +39,7 @@
     <module>plugins/auth</module>
     <module>plugins/media</module>
     <module>plugins/lobby</module>
+    <module>plugins/taxonomy</module>
   </modules>
 
   <properties>

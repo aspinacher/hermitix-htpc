@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.taxonomy.mapper.TaxMapper">
+
+  <insert id="insertDimension">
+    INSERT INTO tax_dimension (id, domain, user_id, name, sort, created_at)
+    VALUES (#{id}, #{domain}, #{userId}, #{name}, #{sort}, #{createdAt})
+  </insert>
+
+  <update id="updateDimension">
+    UPDATE tax_dimension SET name = #{name} WHERE id = #{id}
+  </update>
+
+  <delete id="deleteDimension">
+    DELETE FROM tax_dimension WHERE id = #{id}
+  </delete>
+
+  <select id="listDimensions" resultType="com.bb_docs.hermitix.taxonomy.model.TaxDimension">
+    SELECT id, domain, user_id, name, sort, created_at
+    FROM tax_dimension
+    WHERE domain = #{domain} AND user_id = #{userId}
+    ORDER BY sort ASC, created_at ASC
+  </select>
+
+  <select id="findDimension" resultType="com.bb_docs.hermitix.taxonomy.model.TaxDimension">
+    SELECT id, domain, user_id, name, sort, created_at
+    FROM tax_dimension
+    WHERE id = #{id}
+  </select>
+
+  <insert id="insertNode">
+    INSERT INTO tax_node (id, dimension_id, parent_id, name, sort, created_at)
+    VALUES (#{id}, #{dimensionId}, #{parentId}, #{name}, #{sort}, #{createdAt})
+  </insert>
+
+  <update id="updateNode">
+    UPDATE tax_node SET name = #{name} WHERE id = #{id}
+  </update>
+
+  <delete id="deleteNode">
+    DELETE FROM tax_node WHERE id = #{id}
+  </delete>
+
+  <delete id="deleteNodesByDimension">
+    DELETE FROM tax_node WHERE dimension_id = #{dimensionId}
+  </delete>
+
+  <select id="listNodes" resultType="com.bb_docs.hermitix.taxonomy.model.TaxNode">
+    SELECT id, dimension_id, parent_id, name, sort, created_at
+    FROM tax_node
+    WHERE dimension_id = #{dimensionId}
+    ORDER BY sort ASC, created_at ASC
+  </select>
+
+  <select id="findNode" resultType="com.bb_docs.hermitix.taxonomy.model.TaxNode">
+    SELECT id, dimension_id, parent_id, name, sort, created_at
+    FROM tax_node
+    WHERE id = #{id}
+  </select>
+
+  <select id="countChildren" resultType="int">
+    SELECT COUNT(*) FROM tax_node WHERE dimension_id = #{dimensionId} AND parent_id = #{parentId}
+  </select>
+
+  <insert id="insertLink">
+    INSERT INTO tax_link (id, domain, item_id, node_id, created_at)
+    VALUES (#{id}, #{domain}, #{itemId}, #{nodeId}, CURRENT_TIMESTAMP)
+  </insert>
+
+  <delete id="deleteLink">
+    DELETE FROM tax_link WHERE item_id = #{itemId} AND node_id = #{nodeId}
+  </delete>
+
+  <delete id="deleteLinksByDimension">
+    DELETE FROM tax_link WHERE node_id IN (SELECT id FROM tax_node WHERE dimension_id = #{dimensionId})
+  </delete>
+
+  <delete id="deleteLinksByNode">
+    DELETE FROM tax_link WHERE node_id = #{nodeId}
+  </delete>
+
+  <select id="itemIdsByNode" resultType="string">
+    SELECT item_id FROM tax_link WHERE node_id = #{nodeId} ORDER BY created_at DESC
+  </select>
+
+  <select id="nodeIdsByItem" resultType="string">
+    SELECT node_id FROM tax_link WHERE domain = #{domain} AND item_id = #{itemId}
+  </select>
+</mapper>
