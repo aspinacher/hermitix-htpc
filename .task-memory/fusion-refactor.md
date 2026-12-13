@@ -5353,3 +5353,27 @@ web-console 6/0、media 70/0、server-api 26/0；harness 双相 OK；部署 HEAL
 
 ### 提交
 见下。
+
+## 第246轮：目标验收前全链终验 + 抓出并修两个真实缺陷（2026-12-14 03:25）
+
+### 1. 全链回归（§7 批次 E）
+- 全量测试：**22 模块 BUILD SUCCESS、18 个模块测试摘要全绿、0 失败**；
+- 全链 smoke：**38/38 全绿**；
+- 六域密码终回归（统一链路 set→locked423→wrong423→unlock→read200→clear）：vision/media/book/docs/learn **五项全 true**；music 的锁定制在内容写操作，gated ops **五项全 true**（lockedAdd423/lockedDel423/unlockedAdd200/unlockedDel204/afterClearAdd200）。
+
+### 2. 抓出并修：解锁头名不统一（真实缺陷）
+- **现象**：vision 用 `X-Album-Unlock`，其余五域用 `X-Space-Unlock`——终验探针用一个头名跑六域，vision 的 read200 立刻 false 暴露。
+- **修复**：4 个文件统一为 `X-Space-Unlock`（VisionEndpoints / app.js / VisionAlbumPasswordTest / ConsoleResourcesTest 守卫同步）。修复后 vision read200 恢复 true。
+- **价值**：前端后续把解锁 UI 推广到其他五域时只需一个常量；否则每域一个头名必踩。
+
+### 3. 抓出并修：music 删曲目闸门从未生效（真 bug）
+- **根因**：240 轮往 `removePlaylistTrack` 插闸门时**行号错位**，`requirePlaylistUnlocked(e, c, id)` 被插进了「属主校验 if 块内、throw 之前」——对**合法歌单永不执行**（只在非法歌单时跑一次然后抛 NOT_FOUND）。
+- **暴露过程**：本轮终验逐操作验证（加/删分别测）才发现「加曲目 423 但删曲目不拦」——**只测加不测删就会漏**。
+- **修复**：闸门移到 if 块之后、`mapper.deleteTrack` 之前；复测 lockedDel423=true。
+- **教训**：往既有方法插代码，**行号 splice 后必须回读打印目标方法的完整源码确认位置**（本轮已验证打印）。
+
+### 验证
+music 13/0（含新密码测试）、vision 2/0、console 6/0；全量 22 模块 BUILD SUCCESS；部署 HEALTH_OK + ffmpeg 幂等；live 六域+gated ops 全 true；smoke 38/38。
+
+### 提交
+见下。

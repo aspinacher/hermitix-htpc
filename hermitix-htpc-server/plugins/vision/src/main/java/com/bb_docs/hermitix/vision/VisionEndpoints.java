@@ -801,7 +801,7 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
         if (!album.isPasswordEnabled()) {
             return;
         }
-        String token = e.request().header("X-Album-Unlock");
+        String token = e.request().header("X-Space-Unlock");
         if (com.bb_docs.hermitix.vision.service.AlbumUnlockRegistry.valid(id, token)) {
             return;
         }

@@ -93,7 +93,7 @@ class VisionAlbumPasswordTest {
         String token = String.valueOf(((Map<?, ?>) ok.body()).get("token"));
 
         HttpExchange read = invokeWithHeader("GET", "/api/vision/albums/{id}/photos",
-                Map.of("id", albumId), null, "u1", "X-Album-Unlock", token);
+                Map.of("id", albumId), null, "u1", "X-Space-Unlock", token);
         VisionTestExchange.CapturedResponse readRes = (VisionTestExchange.CapturedResponse) read.response();
         assertEquals(200, readRes.status());
         assertEquals(1, ((List<?>) readRes.body()).size());
@@ -104,7 +104,7 @@ class VisionAlbumPasswordTest {
                 "{\"password\":\"new-secret-456\"}", "u1");
         ApiException relocked = assertThrows(ApiException.class,
                 () -> invokeWithHeader("GET", "/api/vision/albums/{id}/photos",
-                        Map.of("id", albumId), null, "u1", "X-Album-Unlock", token));
+                        Map.of("id", albumId), null, "u1", "X-Space-Unlock", token));
         assertEquals(ErrorCode.LOCKED, relocked.code());
 
         invoke("DELETE", "/api/vision/albums/{id}/password", Map.of("id", albumId), null, "u1");

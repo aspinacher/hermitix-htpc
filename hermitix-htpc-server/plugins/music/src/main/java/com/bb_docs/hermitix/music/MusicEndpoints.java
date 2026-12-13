@@ -335,10 +335,10 @@ final class MusicEndpoints {
         PlaylistMapper mapper = c.data().mapper(PlaylistMapper.class);
         Playlist playlist = mapper.findById(id);
         if (playlist == null || !userId.equals(playlist.getUserId())) {
-        // 第239轮·§3：锁定期禁改动曲目
-        requirePlaylistUnlocked(e, c, id);
             throw new ApiException(ErrorCode.NOT_FOUND, "播放列表不存在: " + id);
         }
+        // 第239轮·§3：锁定期禁改动曲目（第246轮修正：原误插在属主校验 if 块内，对合法歌单永不生效）
+        requirePlaylistUnlocked(e, c, id);
         mapper.deleteTrack(id, trackId);
         e.response().noContent();
     }

@@ -2351,7 +2351,7 @@ async function submitAlbumPw() {
 async function albumPhotosApi(id) {
   const tok = albumToken(id);
   const opts = {};
-  if (tok) opts.headers = { "X-Album-Unlock": tok };
+  if (tok) opts.headers = { "X-Space-Unlock": tok };
   return api("/api/vision/albums/" + id + "/photos", opts);
 }
 

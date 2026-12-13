@@ -205,7 +205,7 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("function openAlbumPw"), "第238轮：解锁/设密弹窗函数");
         assertTrue(appJs.contains("function submitAlbumPw"), "第238轮：口令提交（解锁/设密/取消）");
         assertTrue(appJs.contains("function readAlbumPhotos"), "第238轮：读相册的 423→弹解锁流程");
-        assertTrue(appJs.contains("X-Album-Unlock"), "第238轮：解锁令牌经请求头发送");
+        assertTrue(appJs.contains("X-Space-Unlock"), "第238轮：解锁令牌经请求头发送（第246轮统一为 X-Space-Unlock，六域同名）");
         assertTrue(appJs.contains("hermitix_album_tokens"), "第238轮：令牌本地存储（不含明文口令）");
         // 第244轮·§6 首页/播放器边界
         assertTrue(s.contains("class=\"btn player-entry\""), "第244轮：控制台首页有显著「打开播放器」入口");
