@@ -151,6 +151,12 @@ CheckCode 'neg.media.404'       404 'GET'  '/api/media/nope-probe-id' $h $null
 CheckCode 'neg.transcode.404'   404 'GET'  '/api/transcode/nope-probe-id' $h $null
 CheckCode 'neg.book.prog.404'   404 'GET'  '/api/books/nope-probe-id/progress' $h $null
 CheckCode "neg.media.poster.404" 404 "GET"  "/api/media/nope-probe-id/poster" $h $null
+$taxBody = [System.IO.Path]::GetTempFileName()
+[System.IO.File]::WriteAllText($taxBody, '{"name":"smoke-probe"}', (New-Object System.Text.UTF8Encoding($false)))
+CheckCode 'tax.dims.ok'        200 'GET'  '/api/tax/music/dimensions' $h $null
+CheckCode 'tax.dims.noauth'    401 'GET'  '/api/tax/music/dimensions' $null $null
+CheckCode 'tax.domain.invalid' 422 'POST' '/api/tax/UPPER/dimensions' $h $taxBody
+Remove-Item $taxBody -Force
 Remove-Item $badPass, $badBody, $badRefresh -Force
 
 Write-Host ("SUMMARY pass=" + $pass + " fail=" + $fail)
