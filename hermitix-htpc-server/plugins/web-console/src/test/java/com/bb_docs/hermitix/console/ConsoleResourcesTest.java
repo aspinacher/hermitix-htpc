@@ -191,6 +191,14 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("photo-stage"), "第236轮：照片空态覆盖层（不再占网格格与照片并列）");
         assertTrue(s.contains("＋ 分类"), "第236轮：新建按钮语义明确为分类");
         assertTrue(appJs.contains("id !== \"\" && id === cur"), "第236轮：相册根节点不参与高亮（双高亮修复）");
+        // 第237轮：两级树推广五域（head 语义化 + learn 卡组侧栏）
+        assertTrue(s.contains("音乐库 · 曲目浏览"), "第237轮：音乐侧栏标题语义化");
+        assertTrue(s.contains("媒体库 · 空间"), "第237轮：视频侧栏标题语义化");
+        assertTrue(s.contains("分类 · 归属地"), "第237轮：书籍侧栏标题语义化");
+        assertTrue(s.contains("标签 · 归类"), "第237轮：文档侧栏标题语义化");
+        assertTrue(s.contains("卡组 · 学习空间"), "第237轮：学习域新增卡组侧栏");
+        assertTrue(appJs.contains("function renderDeckSidebar"), "第237轮：卡组侧栏渲染函数");
+        assertTrue(appJs.contains("function pickDeck"), "第237轮：点卡组筛选复习队列");
         assertTrue(s.contains("#albumTreeBody .cat-root.active { color: var(--color-ink2) !important;"),
                 "第236轮：相册组根节点 CSS 永久禁高亮（双保险，杜绝双高亮）");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。

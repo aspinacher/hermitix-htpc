@@ -618,7 +618,7 @@
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
-            <div class="cat-side-head"><span class="cat-side-title">艺术家 / 专辑</span></div>
+            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main">音乐库 · 曲目浏览</span></div>
             <div id="artistTree" class="cat-tree cat-tree-side"></div>
             <div class="form-row" style="margin-top:8px; align-items:center">
               <span id="musicScopeBar" class="msg"></span>
@@ -742,7 +742,7 @@
         <div id="videoItems">
         <div class="photo-cols">
           <aside class="cat-side">
-            <div class="cat-side-head"><span class="cat-side-title">媒体库</span></div>
+            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main">媒体库 · 空间</span></div>
             <div id="videoLibTree" class="cat-tree cat-tree-side" role="group" aria-label="按媒体库筛选条目（多级）">
               <button type="button" class="cat-node cat-root active" data-act="vlib-pick" data-id="">全部库</button>
               <div id="videoLibTreeBody"></div>
@@ -829,7 +829,7 @@
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
-            <div class="cat-side-head"><span class="cat-side-title">分类</span></div>
+            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main">分类 · 归属地</span></div>
             <div id="bookCatTree" class="cat-tree cat-tree-side" role="group" aria-label="按分类筛选书籍（多级）">
               <button type="button" class="cat-node cat-root active" data-act="bcat-pick" data-id="">全部分类</button>
               <div id="bookCatTreeBody"></div>
@@ -921,6 +921,15 @@
           <div class="desc">SM-2 间隔重复复习</div>
           <div class="stat-strip" id="learnStats"></div>
         </div>
+        <div class="photo-cols">
+          <aside class="cat-side">
+            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main">卡组 · 学习空间</span></div>
+            <div id="deckTree" class="cat-tree cat-tree-side" role="group" aria-label="按卡组筛选复习队列">
+              <button type="button" class="cat-node cat-root active" data-act="deck-pick" data-id="">全部卡组</button>
+              <div id="deckTreeBody"></div>
+            </div>
+          </aside>
+          <div class="photo-main">
         <div class="card">
           <h2>今日复习</h2>
           <div id="dueBox">加载中…</div>
@@ -944,6 +953,8 @@
           <h2>学习统计（近 7 天）</h2>
           <div class="table-wrap"><table id="statsTable"><thead><tr><th>日期</th><th>复习数</th><th>正确数</th></tr></thead><tbody></tbody></table></div>
         </div>
+        </div>
+          </div>
         </div>
 
         <div id="learnManage" class="hide">
@@ -982,7 +993,7 @@
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
-            <div class="cat-side-head"><span class="cat-side-title">标签</span></div>
+            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main">标签 · 归类</span></div>
             <div id="docTagTree" class="cat-tree cat-tree-side" role="group" aria-label="按标签筛选文档（多级）">
               <button type="button" class="cat-node cat-root active" data-act="doc-tag-pick" data-id="">全部标签</button>
               <div id="docTagTreeBody"></div>

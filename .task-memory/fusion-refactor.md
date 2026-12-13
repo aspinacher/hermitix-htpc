@@ -5192,3 +5192,16 @@ NaN
 - 部署 dev01（HEALTH_OK + ffmpeg 幂等）；live DOM 复测：head=「全部照片」+「＋ 分类」、两个分组标题、相册组零高亮、空态 position=absolute、网格 grid 7 列正常；本地/远程 sha 一致；
 - console-smoke **38/38 全绿**（admin 已回滚）。
 - **提交**：见下。
+
+## 第237轮：两级树推广六域收官（侧栏语义化 + 学习域补侧栏）（2026-12-13 22:40）
+
+- **用户目标第二块「分类归属显性化」收官**：六域侧栏全部有语义化头部 + 明确分组：
+  - 图片：头部「全部照片」+ 分组①「相册 · 精选集合」+ 分组②「分类 · 归属地（存哪里）」（236 轮）；
+  - 视频：头部升级「**媒体库 · 空间**」；音乐：「**音乐库 · 曲目浏览**」；书籍：「**分类 · 归属地**」；文档：「**标签 · 归类**」（237 轮统一）；
+  - **学习域新增侧栏**（原先单栏无树）：「**卡组 · 学习空间**」+ 卡组节点（带「N 待复习」计数）+ 点击卡组筛选复习队列（renderDeckSidebar/pickDeck/renderDue + deckFilterId 状态）。
+- **踩坑（有实证）**：插入 JS 函数块时 anchor 前缀被一起替换，导致 `let learnDecks/dueCards/dueIndex` 的原始声明与插入块重复/丢失——node --check 报 `Identifier already declared` 后，误删了原始声明 → 逐个 `let` 计数核对才恢复。**教训**：往带状态声明的区块插代码，anchor 要选在声明**之后**的独立行，插完必须对每个 `let X` 计数=1 全量核对（本轮已建此自检）。
+
+- **验证**：web-console 守卫 +8 条 BUILD SUCCESS；render-harness 双相 OK；部署 HEALTH_OK + ffmpeg 幂等；
+- **live DOM 六域实测**：photos（head=全部照片+两分组标题+4 节点）、video（head=媒体库 · 空间+6 节点）、music（head=音乐库 · 曲目浏览）、books（head=分类 · 归属地+5 节点）、docs（head=标签 · 归类+3 节点）、**learn（head=卡组 · 学习空间+全部卡组+smoke-test-deck (0 待复习)）**；console-smoke **38/38 全绿**；顺手清理历史探针测试分类/标签 2 条。
+- **提交**：见下。
+- **剩余目标块**：空间密码保护（相册首发，§3 设计已定）；布局空间浪费重设计（§5：内容区吃满视口等）。

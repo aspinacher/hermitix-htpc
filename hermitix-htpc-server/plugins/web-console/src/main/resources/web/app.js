@@ -420,6 +420,7 @@ renderDomainMenu(); },
     "goto-books": () => { location.hash = "#books"; },
     "deck-create": () => createDeck(),
     "playlist-create": () => createPlaylist(), "playlist-reload": () => loadPlaylistManage(),
+    "deck-pick": (el) => pickDeck(el.getAttribute("data-id") || ""),
     "album-pick": (el) => pickAlbum(el.getAttribute("data-id") || ""),
     grade: (n) => gradeCard(Number(n)),
     "doc-upload": () => uploadDoc(),
@@ -2642,6 +2643,57 @@ function reportProgress(position, percent) {
 
 /* ===== 学习（LE）===== */
 let learnDecks = [];
+let deckFilterId = "";
+
+/* 第237轮：卡组入侧栏（两级树推广 learn）——渲染 + 点选筛选复习队列 */
+function renderDeckSidebar(decks, dueByDeck) {
+  const box = $("deckTreeBody");
+  if (!box) return;
+  box.innerHTML = "";
+  (decks || []).forEach(d => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "cat-node";
+    b.setAttribute("data-act", "deck-pick"); b.setAttribute("data-id", d.id);
+    b.textContent = d.name || "-";
+    const cnt = document.createElement("span");
+    cnt.className = "cat-cnt";
+    const due = dueByDeck && dueByDeck[d.id] ? dueByDeck[d.id] : 0;
+    cnt.textContent = " (" + due + " 待复习)";
+    b.appendChild(cnt);
+    if (String(d.id) === String(deckFilterId)) b.classList.add("active");
+    box.appendChild(b);
+  });
+  if (!(decks || []).length) {
+    const e = document.createElement("div");
+    e.className = "msg"; e.style.padding = "4px 6px";
+    e.textContent = "暂无卡组（管理页可建）";
+    box.appendChild(e);
+  }
+}
+
+function pickDeck(id) {
+  deckFilterId = id || "";
+  document.querySelectorAll("#deckTreeBody .cat-node").forEach(b =>
+    b.classList.toggle("active", (b.getAttribute("data-id") || "") === deckFilterId));
+  const head = document.querySelector("#deckTree .cat-root");
+  if (head) head.classList.toggle("active", !deckFilterId);
+  // 组内筛选：复习队列按卡组过滤
+  renderDue();
+  const nm = (learnDecks || []).find(d => String(d.id) === String(deckFilterId));
+  const box = $("dueBox");
+  if (box && dueCards.length === 0) box.textContent = deckFilterId
+    ? ("到期卡片：0 张" + (nm ? ("（卡组「" + nm.name + "」内无到期卡片）") : ""))
+    : "到期卡片：0 张";
+}
+
+function renderDue() {
+  const list = deckFilterId ? dueCards.filter(c => String(c.deckId) === String(deckFilterId)) : dueCards;
+  const box = $("dueBox");
+  if (box) box.textContent = "到期卡片：" + list.length + " 张";
+  dueIndex = 0;
+  revealBack = false;
+  nextDueCard();
+}
 let dueCards = [];
 let dueIndex = 0;
 let revealBack = false;
@@ -2680,8 +2732,8 @@ async function loadLearn() {
   const { resp: r2, body: b2 } = await api("/api/learn/review");
   dueCards = r2.ok ? (b2.data && b2.data.items || []) : [];
   dueIndex = 0;
-  $("dueBox").textContent = "到期卡片：" + dueCards.length + " 张";
   const dueByDeck = {};
+  renderDeckSidebar(learnDecks, dueByDeck);
   dueCards.forEach(c => { if (c.deckId) dueByDeck[c.deckId] = (dueByDeck[c.deckId] || 0) + 1; });
   const deckRows = $("deckTable").querySelectorAll("tbody tr");
   for (let i = 0; i < learnDecks.length; i++) {
