@@ -5026,3 +5026,20 @@ NaN
   ④ **gtk4/glib trait 方法在 `&T` 上调用先 clone 成 owned**；⑤ **同一处连续失败 3+ 轮 → 先读完整错误文本与
   上游 trait 签名**；⑥ **edit 报错先 grep 核实**；⑦ **删除文件前 `Resolve-Path` 核对绝对路径**；
   ⑧ **文档引用要与文件同时落盘**。
+## 第226轮：转码僵死根因修复 + 控制台布局统一第一批（2026-12-13 16:05）
+
+- **转码僵死（第225轮遗留）根因定位并修复**：
+- 取证：容器内 /data/transcode/<taskId>/output.mp4 已产出（ffmpeg 成功），但 DB 恒 running/5%；日志 grep 出关键行 "item deleted, transcode output skipped task=..."。
+- 根因：MediaTranscodeService.run() 用 mapper（即 TranscodeMapper，查 transcode_task 表）调用 findById(task.getItemId()) 判「条目是否被删」——类型混用：传入条目 id 查任务表必然 null → 每个任务都被误判为「条目已删除」→ 跳过 upload + updateResult → 永久停在 claim 写入的 running/5%。与线程池/虚拟线程完全无关（前一轮误判为线程问题已订正）。
+- 修复三处：① 存在性检查改走 data.mapper(MediaItemMapper.class).findById(itemId)；② 条目真被删除时用 cancelledTask() 落 failed 终态（禁留 running 假装在跑）+ error_msg；③ 线程池恢复 newVirtualThreadPerTaskExecutor()（claim 原子认领保证并发安全）。
+- 回归测试：新增 TranscodeItemLookupTest 3 例（正：MediaItemMapper 能查到条目、TranscodeMapper 查不到条目 id = 根因铁证；反：条目删除后报 missing；claim 语义）。media 插件 23/0 全绿。
+- live e2e 闭环：部署 dev01 后 submit 201 → POLL1 status=done progress=100，产物上传 S3（10890B）+ output_key 落库 + 日志「转码完成」。旧僵死任务为修复前残留。
+- **布局统一第一批**（用户目标「布局大量空间浪费、风格不一致」，静态审计取证带行号）：
+- 空间浪费根因：① 原 L339 给 9 个 view 加 width:100vw 使 .page 的 max-width:1200px 对 9/12 视图失效（宽度口径分裂），且其 padding:0 18px 顶掉 .content 的上下 padding；② 宽屏下 1200px 收窄本身造成大片左右留白；③ .kv 160px+1fr 在全宽下 dd 拉伸到 1700px+。
+- 风格不一致：① 侧栏列宽两值（photo-cols 230px vs music-cols 260px）；② 响应式断点两套（主 1023px + 两个独立 900px 查询）；③ 设置/关于页单栏堆叠 vs 首页 grid2 双栏；④ 关于页卡片 h2 与 dl 同行 vs 设置页分行；⑤ 卡片 margin 硬编码 16px 未走 --sp-4 令牌。
+- 修复：废 full-bleed 双轨 + .page 硬收窄 → 满宽容器 + 内容类型自限（表格/网格满宽，KV/文本 max-width 760px）；新增 --side-w: 240px 令牌统一侧栏；900px 查询并入 1023px 主块（MEDIA 查询 3→1）；设置/关于改 grid2 双栏且卡片结构一致；卡片 margin 走 var(--sp-4)。
+- 守卫断言：ConsoleResourcesTest +7 条（禁 full-bleed 复活 / 禁 1200 收窄复活 / --side-w 存在 / 禁 900px 断点 / 1023px 统一收拢 / KV max-width）。web-console 23/0 全绿；结构配平 DIV 233/233、SECTION 12/12、BRACE 271/271、id 210 唯一、MEDIA=1。
+- 验证链：render-harness 双页双相 OK；node --check app.js OK；部署 dev01 后 live 冒烟 38/38 全绿。
+- **各域功能点盘点**（app.js ACTIONS 30 个入口 + 全部 /api/ 调用 + live 冒烟）：auth/login/register/refresh；首页 health/插件/磁贴；图片（浏览/分类树/相册/上传/scan/thumb/灯箱）；音乐（artists/albums/tracks/播放队列/scan/tax 维度）；视频（媒体库/库管理/海报/上传/转码 submit+轮询+cancel/播放历史/tax）；书籍（书架/分类树/上传/阅读器/进度/tax）；学习（卡组 CRUD/复习评分/统计）；文档（列表/标签树/上传）；taxonomy（维度/值/打标/筛选闭环）；audit。live 38 查覆盖登录+端点+负例+tax 三态。
+- **提交**：168c918e（4 文件 +221/-37），gitee/github 双端已推送，工作树干净。
+- **待办**：布局第二批（各域浏览页细节对齐、音乐树侧栏化、docs facet UI 评估）；真机浏览器复验新布局；用户决策卡（ffmpeg/配置写 API）仍挂起。
