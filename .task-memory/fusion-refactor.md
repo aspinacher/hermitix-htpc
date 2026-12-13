@@ -5205,3 +5205,18 @@ NaN
 - **live DOM 六域实测**：photos（head=全部照片+两分组标题+4 节点）、video（head=媒体库 · 空间+6 节点）、music（head=音乐库 · 曲目浏览）、books（head=分类 · 归属地+5 节点）、docs（head=标签 · 归类+3 节点）、**learn（head=卡组 · 学习空间+全部卡组+smoke-test-deck (0 待复习)）**；console-smoke **38/38 全绿**；顺手清理历史探针测试分类/标签 2 条。
 - **提交**：见下。
 - **剩余目标块**：空间密码保护（相册首发，§3 设计已定）；布局空间浪费重设计（§5：内容区吃满视口等）。
+
+## 第238轮：空间密码保护（§3，相册首发）——后端全链（2026-12-13 23:00）
+
+- **用户诉求第三条**：「相册支持密码功能，所有的域都需要有类似的功能设计」。按设计文档 §3 落地**相册首发**（相册即图库空间的载体；R1：密码只设空间层）。
+- **实现**：
+  ① `server-api` 新增 `Passwords`（Argon2id m=64MiB/t=3/p=1/32B，与 auth-plugin 同档；password4j 走 provided，宿主父加载器提供）+ `ErrorCode.LOCKED(423)`（RFC 4918 WebDAV 语义）+ `ServerEvent.AlbumPasswordChanged`（sealed permits 同步）；
+  ② vision V9 迁移 `vision_album.password_hash`；模型 `passwordHash` + `isPasswordEnabled()` + **`@JsonIgnore`**（哈希永不入响应——双保险：列表/详情都不外泄）；
+  ③ 四端点：`PUT/DELETE/GET /api/vision/albums/{id}/password` + `POST /{id}/unlock`；读端点 `albumPhotos` 加 `requireAlbumUnlocked` 闸门（**属主亦不豁免**——设密即需解锁，防已登录会话被翻看）；
+  ④ `AlbumUnlockRegistry`：256bit 随机令牌 + 服务端注册表 + 8h TTL；**改密/取消即吊销**（防旧令牌继续有效）；
+  ⑤ 口令强度 6..128（与 auth 登录同档）；错口令/未解锁一律 423 不透细节（防枚举）；非属主一律 404（不可见=不存在）。
+- **踩坑（有实证）**：① sealed 接口加事件忘改 permits → 编译错；② 我上轮自创的 `ServerEvent.AuditEvent` 不存在 → 换真事件；③ 行级 splice 把 `String token =` 与 `revoke(id)` 两行弄丢 → 单测 L105「改密后旧令牌未吊销」抓到**真缺陷**（这正是单测的价值）；④ password4j 是 provided 不传递 → vision pom 需自声明；⑤ 测试断误会事：CapturedResponse.body() 是 Map 对象不是 JSON 串，`toString()` 无引号 → 断言改对象访问。
+- **验证**：vision 47/0（含新 `VisionAlbumPasswordTest` 2 例全链）；全量 22 模块 BUILD SUCCESS；部署 HEALTH_OK + ffmpeg 幂等；
+- **live 正反 11 项全过**：设密 200 / locked read 423 / 错口令 423 / 弱口令 422 / 解锁发令牌(43位) / 带令牌读 200 / 列表 `passwordEnabled=true` 且**无 passwordHash 字段** / 改密后旧令牌 423 / 取消后直读 200；**响应体不含 argon2 散列**。
+- **提交**：见下。
+- **下一步**：前端 UI（设密/解锁弹窗，pw-frontend 任务）；然后 §3 推广 media/music/book/docs/learn 五域（后端四端点同构）。

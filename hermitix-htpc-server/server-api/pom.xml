@@ -32,5 +32,11 @@
       <groupId>org.flywaydb</groupId>
       <artifactId>flyway-core</artifactId>
     </dependency>
+    <!-- 第238轮·空间密码：Passwords 工具类（Argon2id）；01 §5 宿主父加载器提供，标 provided -->
+    <dependency>
+      <groupId>com.password4j</groupId>
+      <artifactId>password4j</artifactId>
+      <scope>provided</scope>
+    </dependency>
   </dependencies>
 </project>

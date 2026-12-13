@@ -6,7 +6,8 @@ import java.time.Instant;
 public sealed interface ServerEvent
         permits ServerEvent.UserLoggedIn, ServerEvent.PluginStarted, ServerEvent.PluginStopped,
         ServerEvent.ConfigChanged, ServerEvent.MediaUploaded, ServerEvent.PhotoDeleted,
-        ServerEvent.GalleryDeleted, ServerEvent.TagDeleted, ServerEvent.AlbumDeleted {
+        ServerEvent.GalleryDeleted, ServerEvent.TagDeleted, ServerEvent.AlbumDeleted,
+        ServerEvent.AlbumPasswordChanged {
 
     Instant occurredAt();
 
@@ -45,5 +46,9 @@ public sealed interface ServerEvent
 
     /** 相册删除（vision-plugin 发布，audit 消费）。 */
     record AlbumDeleted(String albumId, String actorUserId, Instant occurredAt) implements ServerEvent {
+    }
+
+    /** 第238轮·§3 空间密码：设/改/取消相册口令（不含明文/散列——audit 只记动作与开关态）。 */
+    record AlbumPasswordChanged(String albumId, String actorUserId, boolean passwordEnabled, Instant occurredAt) implements ServerEvent {
     }
 }

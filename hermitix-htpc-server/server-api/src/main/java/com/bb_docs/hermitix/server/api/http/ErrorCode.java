@@ -13,6 +13,8 @@ public enum ErrorCode {
     VALIDATION(422),
     PAYLOAD_TOO_LARGE(413),
     RATE_LIMITED(429),
+    /** 第238轮·§3 空间密码：资源已锁定（未解锁的空间），HTTP 423（RFC 4918 WebDAV Locked）。 */
+    LOCKED(423),
     EXTERNAL(502),
     INTERNAL(500);
 

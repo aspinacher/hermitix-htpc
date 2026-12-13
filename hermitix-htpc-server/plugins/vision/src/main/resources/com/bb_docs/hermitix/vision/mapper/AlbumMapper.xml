@@ -19,6 +19,12 @@
     <update id="update">
         UPDATE vision_album SET name = #{name} WHERE id = #{id}
     </update>
+    <update id="setPassword">
+        UPDATE vision_album SET password_hash = #{passwordHash} WHERE id = #{id}
+    </update>
+    <update id="clearPassword">
+        UPDATE vision_album SET password_hash = NULL WHERE id = #{id}
+    </update>
     <update id="updateStorage">
         UPDATE vision_album SET storage_profile_id = #{storageProfileId}, storage_prefix = #{storagePrefix} WHERE id = #{id}
     </update>

@@ -18,6 +18,12 @@ public interface AlbumMapper {
 
     int insert(Album album);
 
+    /** 第238轮：设/改空间密码（Argon2id 散列由服务层算好传入）。 */
+    int setPassword(@Param("id") String id, @Param("passwordHash") String passwordHash);
+
+    /** 第238轮：取消空间密码。 */
+    int clearPassword(@Param("id") String id);
+
     /** 第233轮：相册存储绑定（新建时选存储；留空=域默认）。 */
     int updateStorage(@Param("id") String id, @Param("storageProfileId") String storageProfileId, @Param("storagePrefix") String storagePrefix);
 

@@ -16,8 +16,16 @@ final class VisionTestExchange implements HttpExchange {
     private final Map<String, Object> attrs = new LinkedHashMap<>();
 
     VisionTestExchange(String method, String path, Map<String, String> pathVars, String bodyJson) {
+        this(method, path, pathVars, bodyJson, Map.of());
+    }
+
+    /** 第238轮：带自定义请求头（解锁令牌 X-Album-Unlock 的测试注入）。 */
+    VisionTestExchange(String method, String path, Map<String, String> pathVars, String bodyJson, Map<String, String> extraHeaders) {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Content-Type", "application/json");
+        if (extraHeaders != null) {
+            headers.putAll(extraHeaders);
+        }
         byte[] body = bodyJson == null ? new byte[0] : bodyJson.getBytes(StandardCharsets.UTF_8);
         this.request = new HttpRequest(method, path, "", headers, pathVars, body);
     }

@@ -75,6 +75,11 @@ final class VisionEndpoints {
         router.get("/api/vision/albums/{id}/photos", guard, e -> albumPhotos(e, c));
         router.post("/api/vision/albums/{id}/photos", guard, e -> addAlbumPhoto(e, c));
         router.delete("/api/vision/albums/{id}/photos/{photoId}", guard, e -> removeAlbumPhoto(e, c));
+        // 第238轮·§3 空间密码（相册首发）：设/改/取消/查询/解锁
+        router.put("/api/vision/albums/{id}/password", guard, e -> setAlbumPassword(e, c));
+        router.delete("/api/vision/albums/{id}/password", guard, e -> clearAlbumPassword(e, c));
+        router.get("/api/vision/albums/{id}/password", guard, e -> albumPasswordState(e, c));
+        router.post("/api/vision/albums/{id}/unlock", guard, e -> unlockAlbum(e, c));
 
         // 分类（VI-5，hermitix-vision/docs/02）
         router.get("/api/vision/categories", guard, e -> categories(e, c));
@@ -782,13 +787,103 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
         requireNonBlank(id, "album id");
         AlbumMapper mapper = c.data().mapper(AlbumMapper.class);
         com.bb_docs.hermitix.vision.model.Album album = mapper.findById(id);
-        if (album == null) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在: " + id);
-        }
         if (!userId.equals(album.getUserId())) {
             throw new ApiException(ErrorCode.FORBIDDEN, "仅相册所有者可查看");
         }
+        // 第238轮·§3 空间密码：加锁相册的读端点一律验令牌（属主亦不豁免——设密即需解锁，
+        // 防止已登录会话被他人翻看）；未解锁返回 423 Locked，前端据此弹密码框。
+        requireAlbumUnlocked(e, id, album);
         e.response().json(200, mapper.listPhotos(id));
+    }
+
+    /** 第238轮：相册已加锁且请求未带有效解锁令牌 → 423 Locked（不透细节，防枚举）。 */
+    private static void requireAlbumUnlocked(HttpExchange e, String id, com.bb_docs.hermitix.vision.model.Album album) {
+        if (!album.isPasswordEnabled()) {
+            return;
+        }
+        String token = e.request().header("X-Album-Unlock");
+        if (com.bb_docs.hermitix.vision.service.AlbumUnlockRegistry.valid(id, token)) {
+            return;
+        }
+        throw new ApiException(ErrorCode.LOCKED, "相册已加锁，请先解锁");
+    }
+
+    /** 第238轮：设/改空间密码（仅属主；密钥只写不回读；强度 6..128 与 auth 登录同档）。 */
+    private static void setAlbumPassword(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "album id");
+        AlbumMapper mapper = c.data().mapper(AlbumMapper.class);
+        com.bb_docs.hermitix.vision.model.Album album = mapper.findById(id);
+        if (album == null || !userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在或无权操作");
+        }
+        String raw = textBody(e).pathOptional("password").orElse(null);
+        try {
+            com.bb_docs.hermitix.server.api.security.Passwords.requireStrength(raw);
+        } catch (IllegalArgumentException bad) {
+            throw new ApiException(ErrorCode.VALIDATION, bad.getMessage());
+        }
+        mapper.setPassword(id, com.bb_docs.hermitix.server.api.security.Passwords.hash(raw));
+        // 改密即吊销旧解锁态（防止改密后旧令牌仍有效）
+        com.bb_docs.hermitix.vision.service.AlbumUnlockRegistry.revoke(id);
+        c.publish(new com.bb_docs.hermitix.server.api.event.ServerEvent.AlbumPasswordChanged(
+                id, userId, true, java.time.Instant.now()));
+        e.response().json(200, java.util.Map.of("id", id, "hasPassword", true));
+    }
+
+    /** 第238轮：取消空间密码（仅属主）。 */
+    private static void clearAlbumPassword(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "album id");
+        AlbumMapper mapper = c.data().mapper(AlbumMapper.class);
+        com.bb_docs.hermitix.vision.model.Album album = mapper.findById(id);
+        if (album == null || !userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在或无权操作");
+        }
+        mapper.clearPassword(id);
+        c.publish(new com.bb_docs.hermitix.server.api.event.ServerEvent.AlbumPasswordChanged(
+                id, userId, false, java.time.Instant.now()));
+        e.response().json(200, java.util.Map.of("id", id, "hasPassword", false));
+    }
+
+    /** 第238轮：查询是否加锁（只回布尔，绝不回哈希/明文）。 */
+    private static void albumPasswordState(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "album id");
+        com.bb_docs.hermitix.vision.model.Album album = c.data().mapper(AlbumMapper.class).findById(id);
+        if (album == null || !userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在或无权操作");
+        }
+        e.response().json(200, java.util.Map.of("id", id, "hasPassword", album.isPasswordEnabled()));
+    }
+
+    /** 第238轮：解锁 → 签发短期令牌（8h）；口令错误返回 423（不提示细节，防枚举）。 */
+    private static void unlockAlbum(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "album id");
+        String raw = textBody(e).pathOptional("password").orElse(null);
+        AlbumMapper mapper = c.data().mapper(AlbumMapper.class);
+        com.bb_docs.hermitix.vision.model.Album album = mapper.findById(id);
+        if (album == null || !userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在或无权操作");
+        }
+        if (!album.isPasswordEnabled()) {
+            e.response().json(200, java.util.Map.of("locked", false));
+            return;
+        }
+        if (raw == null || !com.bb_docs.hermitix.server.api.security.Passwords.verify(raw, album.getPasswordHash())) {
+            throw new ApiException(ErrorCode.LOCKED, "口令不正确");
+        }
+        String token = com.bb_docs.hermitix.vision.service.AlbumUnlockRegistry.issue(id);
+        c.publish(new com.bb_docs.hermitix.server.api.event.ServerEvent.UserLoggedIn(
+                userId, "album:" + id, java.time.Instant.now()));
+        e.response().json(200, java.util.Map.of(
+                "locked", false, "token", token,
+                "expiresInSeconds", com.bb_docs.hermitix.vision.service.AlbumUnlockRegistry.TTL_SECONDS));
     }
 
     private static void addAlbumPhoto(HttpExchange e, Ctx c) {
