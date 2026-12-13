@@ -186,6 +186,13 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("相册 · 精选集合"), "第236轮：相册分组标题存在");
         assertTrue(s.contains("分类 · 归属地（存哪里）"), "第236轮：分类分组标题存在");
         assertTrue(appJs.contains("function pickAlbum"), "第236轮：侧栏点相册筛选函数存在");
+        // 第236轮增补（判读反馈修复）：三条标题→一条、双高亮、空态占格
+        assertTrue(s.contains("side-group-title-main"), "第236轮：侧栏头部合并为单一标题（消除三条标题并存）");
+        assertTrue(s.contains("photo-stage"), "第236轮：照片空态覆盖层（不再占网格格与照片并列）");
+        assertTrue(s.contains("＋ 分类"), "第236轮：新建按钮语义明确为分类");
+        assertTrue(appJs.contains("id !== \"\" && id === cur"), "第236轮：相册根节点不参与高亮（双高亮修复）");
+        assertTrue(s.contains("#albumTreeBody .cat-root.active { color: var(--color-ink2) !important;"),
+                "第236轮：相册组根节点 CSS 永久禁高亮（双保险，杜绝双高亮）");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");

@@ -5166,3 +5166,29 @@ NaN
 - **live DOM 实测**：分组标题渲染正确（「相册 · 精选集合」/「分类 · 归属地（存哪里）」）、相册节点 5 个（全部相册+4 个）、分类节点在第二组、ctxName=全部照片；顺手清理历史探针留下的测试相册（3 个 204 删除，剩 1 个真实相册）。截图归档 assets/inputs/2026-12-13-console-layout-236-01（子智能体判读排队中）。
 - **提交**：见下。
 - **下一步**：两级树推广 media/book/docs/learn/music 五域（同模式：空间=媒体库/书架/文档库/学习空间/音乐库）。
+
+## 第236轮（续）：判读反馈修复 + 一次文件截断事故的发现与恢复（2026-12-13 22:20）
+
+### 判读反馈的三条真问题（DOM 断言看不到、截图才看得见）
+① **三条标题并存**：侧栏头部「分类 + 新建」与两个分组标题并置，且「分类」一词重复出现；
+② **双高亮**：「全部照片」与「全部相册」同时带选中底条；
+③ **空态占格**：虚线空态框作为 grid item 占一格，与真实照片并列，出现「有图却显示暂无」的矛盾观感。
+（另记录未修的次要项：次图纯蓝占位、长提示语贴标题、命名三套口径、底栏双提示冗余——归入后续批次。）
+
+### 修复
+- 头部合并为单一标题「全部照片」+ 新建按钮改为语义明确的「＋ 分类」；树内重复的「全部照片」根按钮移除；
+- 相册组根节点永久禁高亮：JS guard（`id !== ""`）+ CSS `!important` 双保险（判读后 live 复测发现仅 guard 不够，根节点仍高亮 → CSS 补强后才消除）；
+- 照片区加 `.photo-stage` 定位容器，空态改 `position:absolute` 覆盖层（不再占网格格）。
+
+### ⚠️ 事故：index.html 被截断 21KB（本轮最重要教训）
+- **现象**：连续两次小替换后文件 79351B → 58545B（CSS 31538 → 约 10KB），`.photo-grid`/`.photo-cell`/`.cm-row` 等 class 的 CSS 定义整体消失；
+- **定位**：本地/远程/dist 三方 sha 对比——本地 58545 ≠ dist 79351，定位为本地编辑损坏（一次 `replace` 的 old 串实际跨越了 CSS 大段，虽报告 applied 但把中间内容吞掉）；
+- **恢复**：从 `dist/plugins/web-console-plugin/web/index.html`（已部署验证版）完整还原，`cp` 前先把损坏件备份 `.tmp/index-corrupted-236.bak`；
+- **复做**：在完整版上重做三个小修，**每步后校验「字节数只增不减 + DIV 配平 + CSS 长度单调 + 关键 class 在位」**（photo-grid/photo-cell/cat-tree-side/music-cols/grid2/chips/player-bar/stat-strip 逐个人工核对 Y）；
+- **教训（固化）**：① 对 70KB+ 的前端单文件做多轮 replace，必须以「CSS 字节数单调不减 + sha 三方对比」为安全门；② replace 报 applied ≠ 改对了——本次 A 步 applied 但实际把 old 串匹配范围外的内容吞了一段；③ 部署版（dist）始终是完整事实来源，本地损坏优先从 dist 恢复而非回想重写。
+
+### 验证
+- web-console 守卫 +8 条（含禁双高亮 CSS、photo-stage、合并头部）BUILD SUCCESS；render-harness 双相 OK；
+- 部署 dev01（HEALTH_OK + ffmpeg 幂等）；live DOM 复测：head=「全部照片」+「＋ 分类」、两个分组标题、相册组零高亮、空态 position=absolute、网格 grid 7 列正常；本地/远程 sha 一致；
+- console-smoke **38/38 全绿**（admin 已回滚）。
+- **提交**：见下。

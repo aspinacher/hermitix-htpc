@@ -1925,7 +1925,7 @@ function renderAlbumSidebar(albums) {
   box.innerHTML = "";
   ALBUM_SIDEBAR_IDS = new Set();
   const all = document.createElement("button");
-  all.type = "button"; all.className = "cat-node cat-root active";
+  all.type = "button"; all.className = "cat-node cat-root";
   all.setAttribute("data-act", "album-pick"); all.setAttribute("data-id", "");
   all.textContent = "全部相册";
   box.appendChild(all);
@@ -1952,13 +1952,17 @@ function renderAlbumSidebar(albums) {
 
 function markAlbumActive() {
   const cur = $("albumFilter") ? $("albumFilter").value : "";
-  document.querySelectorAll("#albumTreeBody .cat-node").forEach(b =>
-    b.classList.toggle("active", (b.getAttribute("data-id") || "") === cur));
+  document.querySelectorAll("#albumTreeBody .cat-node").forEach(b => {
+    const id = b.getAttribute("data-id") || "";
+    // 根节点（全部相册）不参与高亮，避免与侧栏头部「全部照片」双高亮
+    b.classList.toggle("active", id !== "" && id === cur);
+  });
 }
 
 function pickAlbum(id) {
   const sel = $("albumFilter");
   if (sel) { sel.value = id || ""; }
+  if (!id && $("dateSel")) { /* keep date filter; album cleared only */ }
   markAlbumActive();
   const ctx = $("photoCtxName");
   if (ctx) {

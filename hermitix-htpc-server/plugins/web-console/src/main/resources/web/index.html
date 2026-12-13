@@ -390,6 +390,19 @@
   .photo-row .pr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--color-ink); }
   .photo-row .pr-time { font-size: 12px; color: var(--color-ink3); white-space: nowrap; }
 
+
+  /* ===== 第236轮增补：侧栏两级树（分组标题/缩进/防双高亮）+ 照片空态覆盖层 ===== */
+  .side-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 8px; }
+  .side-group-title-main { font-size: 15px; font-weight: 600; color: var(--color-ink); }
+  .side-group-title { font-size: 12px; color: var(--color-ink3); padding: 10px 4px 4px;
+    border-bottom: 1px solid var(--color-border); margin-bottom: 4px; }
+  #albumTreeBody, #catTreeBody { padding-left: 6px; border-left: 2px solid var(--color-border); margin-left: 2px; }
+  /* 相册组根节点（全部相册）永久禁高亮：guard + CSS 双保险，杜绝与侧栏头「全部照片」双高亮 */
+  #albumTreeBody .cat-root,
+  #albumTreeBody .cat-root.active { color: var(--color-ink2) !important; background: transparent !important; }
+  .photo-stage { position: relative; }
+  .photo-stage > .empty { position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; }
 </style>
 </head>
 <body>
@@ -494,15 +507,14 @@
         <div class="photo-cols">
           <aside class="cat-side" id="catSide">
             <div class="cat-side-head">
-              <span class="cat-side-title">分类</span>
-              <button type="button" class="btn ghost btn-sm" data-act="cat-new-toggle" aria-label="新建分类">＋ 新建</button>
+              <span class="cat-side-title">全部照片</span>
+              <button type="button" class="btn ghost btn-sm" data-act="cat-new-toggle" aria-label="新建分类">＋ 分类</button>
             </div>
             <div id="catNewForm" class="cat-new-form hide">
               <input id="catNameQuick" placeholder="新分类名" aria-label="新分类名">
               <button type="button" class="btn btn-sm" data-act="cat-create-quick">创建</button>
             </div>
             <div id="catTree" class="cat-tree cat-tree-side" role="group" aria-label="按图库的相册与分类浏览">
-              <button type="button" class="cat-node cat-root active" data-act="cat-pick" data-id="">全部照片</button>
               <div class="side-group-title" id="albumGroupTitle">相册 · 精选集合</div>
               <div id="albumTreeBody"></div>
               <div class="side-group-title" id="catGroupTitle">分类 · 归属地（存哪里）</div>
@@ -526,10 +538,12 @@
                 <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" data-act="photo-upload self">
               </div>
             </div>
-            <div id="photoGrid" class="photo-grid"></div>
-            <div id="photoList" class="photo-list hide"></div>
-            <div id="photoEmpty" class="empty hide">暂无照片，可先扫描或上传</div>
-            <div id="photoZero" class="empty hide">没有匹配该条件的照片，请调整日期或分类</div>
+            <div class="photo-stage">
+              <div id="photoGrid" class="photo-grid"></div>
+              <div id="photoList" class="photo-list hide"></div>
+              <div id="photoEmpty" class="empty hide">暂无照片，可先扫描或上传</div>
+              <div id="photoZero" class="empty hide">没有匹配该条件的照片，请调整日期或分类</div>
+            </div>
             <div class="form-row" style="margin-top:10px; align-items:center">
               <button class="btn ghost btn-sm" id="photoMore" data-act="photo-more">加载更多</button>
               <span class="msg" id="photoPageInfo"></span>
