@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.storage.mapper.StorageProfileMapper">
+
+    <resultMap id="StorageProfileResult" type="com.bb_docs.hermitix.storage.StorageProfile">
+        <id property="id" column="id"/>
+        <result property="name" column="name"/>
+        <result property="scope" column="scope"/>
+        <result property="endpoint" column="endpoint"/>
+        <result property="publicEndpoint" column="public_endpoint"/>
+        <result property="region" column="region"/>
+        <result property="bucket" column="bucket"/>
+        <result property="accessKey" column="access_key"/>
+        <result property="secretKey" column="secret_key"/>
+        <result property="pathStyle" column="path_style"/>
+        <result property="enabled" column="enabled"/>
+        <result property="createdBy" column="created_by"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.bb_docs.hermitix.storage.StorageProfile">
+        INSERT INTO storage_profile (id, name, scope, endpoint, public_endpoint, region, bucket,
+            access_key, secret_key, path_style, enabled, created_by, created_at, updated_at)
+        VALUES (#{id}, #{name}, #{scope}, #{endpoint}, #{publicEndpoint}, #{region}, #{bucket},
+            #{accessKey}, #{secretKey}, #{pathStyle}, #{enabled}, #{createdBy}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="update" parameterType="com.bb_docs.hermitix.storage.StorageProfile">
+        UPDATE storage_profile SET name=#{name}, scope=#{scope}, endpoint=#{endpoint},
+            public_endpoint=#{publicEndpoint}, region=#{region}, bucket=#{bucket},
+            access_key=#{accessKey}, secret_key=#{secretKey}, path_style=#{pathStyle},
+            enabled=#{enabled}, updated_at=#{updatedAt} WHERE id=#{id}
+    </update>
+
+    <select id="findById" resultMap="StorageProfileResult">
+        SELECT * FROM storage_profile WHERE id = #{id}
+    </select>
+
+    <select id="findAll" resultMap="StorageProfileResult">
+        SELECT * FROM storage_profile ORDER BY scope, name
+    </select>
+
+    <select id="findByScopes" resultMap="StorageProfileResult">
+        SELECT * FROM storage_profile WHERE scope IN
+        <foreach collection="scopes" item="s" open="(" separator="," close=")">#{s}</foreach>
+        ORDER BY scope, name
+    </select>
+
+    <delete id="deleteById">
+        DELETE FROM storage_profile WHERE id = #{id}
+    </delete>
+</mapper>

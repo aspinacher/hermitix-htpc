@@ -1004,9 +1004,33 @@
             <h2>已安装插件</h2>
             <div class="table-wrap" style="margin-top:10px"><table id="settingsPluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table></div>
           </div>
+          <div class="card" id="storageCard">
+            <h2>对象存储</h2>
+            <div class="msg" style="margin-bottom:8px">各域共用/独享的对象存储配置。全局配置一份；域级配置按域覆盖。密钥只写不读（永不回显）。新建相册/媒体库等空间时可指定使用哪个存储。</div>
+            <div class="table-wrap" style="margin-bottom:10px">
+              <table id="storageTable">
+                <thead><tr><th>名称</th><th>作用域</th><th>端点</th><th>存储桶</th><th>凭据</th><th>状态</th><th>操作</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div id="storageEmpty" class="empty hide">暂无存储配置，请先新建（或沿用环境变量注入的默认配置）</div>
+            <div class="form-row" style="margin-top:10px; flex-wrap:wrap; gap:8px">
+              <input id="spName" placeholder="名称，如「本地 MinIO」" aria-label="配置名称" style="width:180px">
+              <select id="spScope" aria-label="作用域"><option value="global">全局（默认）</option><option value="domain:vision">图片域</option><option value="domain:media">视频域</option><option value="domain:music">音乐域</option><option value="domain:book">书籍域</option><option value="domain:docs">文档域</option><option value="domain:learn">学习域</option></select>
+              <input id="spEndpoint" placeholder="端点 http://host:9000" aria-label="端点" style="width:200px">
+              <input id="spPublic" placeholder="外网端点（可选）" aria-label="外网端点" style="width:180px">
+              <input id="spBucket" placeholder="存储桶" aria-label="存储桶" style="width:140px">
+              <input id="spRegion" placeholder="region（可选）" aria-label="region" style="width:130px">
+              <input id="spAccess" placeholder="AccessKey" aria-label="AccessKey" style="width:150px">
+              <input id="spSecret" type="password" placeholder="SecretKey（只写）" aria-label="SecretKey" style="width:150px">
+              <button class="btn btn-sm" data-act="sp-create">新建配置</button>
+              <span class="msg" id="spMsg"></span>
+            </div>
+            <div class="msg" style="margin-top:8px">修改已有配置：点表格行「编辑」载入上方表单后点「保存修改」；删除需先解绑占用它的空间。</div>
+          </div>
           <div class="card" id="adminConfigCard">
-            <h2>高级配置（管理员）</h2>
-            <div class="msg" style="margin-bottom:8px">S3 端点/桶/凭据等运行期配置；密钥类字段只写不读（界面永不回显明文），变更进审计日志。写入为运行期态，重启失效。</div>
+            <h2>高级配置（管理员·调试用）</h2>
+            <div class="msg" style="margin-bottom:8px">原始配置键值（运维调试用，日常请用上方「对象存储」分区）。密钥类字段只写不读。</div>
             <div id="adminConfigList" class="kv" style="max-height:220px;overflow:auto;margin-bottom:10px"></div>
             <div class="form-row" style="margin-bottom:8px">
               <input id="cfgKey" placeholder="配置键，如 plugins.media.s3.endpoint" aria-label="配置键" style="width:320px">

@@ -5108,3 +5108,16 @@ NaN
 - **三条依赖链 live 实测**：海报 `GET /api/media/{id}/poster` → **200，6658B，magic ffd8ff（真实 JPEG）**；chapters → **200**；转码 e2e → submit 201 → **done/100**。console-smoke **38/38 全绿**。
 - **诚实登记**：另一条目 `idor-probe-b2.mp4`（file_size=NULL，第107/108轮 IDOR 安全测试残留，S3 对象已不存在）海报/chapters 返回 503 是**正确行为**（诚实降级），非 ffmpeg 缺陷；该行属 userId=4 的测试数据，aspinacher 无权删（403 符合预期），留待用户决定是否清。
 - **提交**：脚本 + README 登记 + deploy 接线（见下方 commit）。
+
+## 第232轮：storage-plugin 落地——对象存储可配置化第一步（2026-12-13 20:50）
+
+- **用户诉求**：「需要支持全局和每个域单独设置对象存储，在新建相册时需要选择使用哪个对象存储，文件放在哪里，所有的域都要做类似的功能设计」+「现在的设置页面就是摆设什么都设置不了」。
+- **设计**（已落盘 docs/方案文档/系统架构/控制台信息架构统一重设计-2026-12-13.md §9）：StorageProfile（scope=global/domain:<pluginId>）+ storage-plugin（data 表 + SPI + admin API）+ 各域空间创建选存储 + 设置页「对象存储」分区。
+- **实现**：
+  - 新插件 `plugins/storage`（根 pom 已注册，Plugin-Id=storage-plugin，依赖 config/data/auth）：V1 迁移 storage_profile + mapper + StorageProfiles 服务（resolve=域级优先/全局兜底 + 客户端缓存 + safeView 脱敏）+ StorageEndpoints（GET/POST/PUT/DELETE /api/storage/profiles + POST /{id}/test，admin-only，密钥只写不回显，空密钥=不变）+ 健康检查。
+  - **踩坑（有实证，值得记住）**：mapper 接口最初放在 `storage` 包而非 `storage.mapper` 子包 → MyBatis `Configuration.addMapper` 要求 XML 与接口**同包同名**才自动加载 → live 报 `Invalid bound statement (not found): ...findAll`。修复=接口移入 mapper 子包 + XML namespace 同步改为 `...storage.mapper.StorageProfileMapper`；并补 **H2 真迁移绑定回归测试**（StorageMapperBindingTest 3 例）防复发。此前 XML 位置/dist 打包都对，纯包结构问题。
+  - 控制台设置页新增「对象存储」卡片（profiles 表格：名称/作用域/端点/桶/凭据***/状态/编辑·测试·删除 + 新建表单：名称/作用域(全局+六域)/端点/外网端点/桶/region/AK/SK）；原 230 轮高级配置卡改标「管理员·调试用」。app.js +5 函数 +5 ACTIONS，node --check OK，HTML DIV 252/252、id 227 唯一。
+- **验证**：storage-plugin 7/7 全绿（4 纯函数 + 3 H2 绑定）；全量 22 模块 BUILD SUCCESS；部署 dev01（HEALTH_OK + ffmpeg 幂等重放 OK）；
+- **live 正反实测**：无 token→401、user 角色→403（守卫对）；admin：建 global→200 且 ak/sk 均 "***"、第二个 global→422（唯一）、建 domain:vision→200、list=2、**test 连接真通（OK bucket=hermitix-media keys=1）**、不带密钥 update→200 且仍 ***、坏 scope→422、delete→200；角色回滚后 console-smoke **38/38 全绿**。
+- **待续**（批G/H）：vision_album/media_library 等加 storage_profile_id + storage_prefix 列，创建 UI 选存储与路径，上传按配置落地；各域 Storage 类改从 storage-plugin 取客户端。
+- **提交**：见下。

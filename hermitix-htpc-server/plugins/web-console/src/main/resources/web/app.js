@@ -72,6 +72,122 @@ function syncUserMenu() {
   if (guest) guest.classList.toggle("hide", logged);
 
 }
+let SP_EDIT_ID = null;
+
+async function loadStorageProfiles() {
+  const tb = document.querySelector("#storageTable tbody"); const empty = $("storageEmpty");
+  const msg = $("spMsg"); if (msg) msg.textContent = "";
+  if (!tb) return;
+  tb.innerHTML = "";
+  let res;
+  try { res = await api("/api/storage/profiles"); }
+  catch (e) {
+    const tr = document.createElement("tr"); const td = document.createElement("td");
+    td.colSpan = 7; td.textContent = "需要管理员权限或暂不可用：" + (e.message || ""); td.style.color = "var(--color-anno)";
+    tr.appendChild(td); tb.appendChild(tr); return;
+  }
+  const list = (res.body && res.body.profiles) || [];
+  if (empty) empty.classList.toggle("hide", list.length > 0);
+  for (const p of list) {
+    const tr = document.createElement("tr");
+    const c = (t) => { const td = document.createElement("td"); td.textContent = t; tr.appendChild(td); return td; };
+    c(p.name || "-");
+    c(p.scope === "global" ? "全局" : (p.scope || "").replace("domain:", "") + " 域");
+    c(p.publicEndpoint || p.endpoint || "-");
+    c(p.bucket || "-");
+    const cred = document.createElement("td");
+    cred.textContent = (p.accessKey === "***" || p.secretKey === "***") ? "已设置（不可读）" : "未设置";
+    cred.style.color = "var(--color-ink3)";
+    tr.appendChild(cred);
+    const st = document.createElement("td");
+    const b = document.createElement("span");
+    b.className = "badge " + (p.enabled ? "ok" : "bad");
+    b.textContent = p.enabled ? "启用" : "停用";
+    st.appendChild(b); tr.appendChild(st);
+    const ops = document.createElement("td"); ops.style.whiteSpace = "nowrap";
+    const mk = (label, act, id) => { const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn ghost btn-sm"; btn.textContent = label; btn.dataset.act = act; btn.dataset.id = id; btn.style.marginRight = "4px"; ops.appendChild(btn); };
+    mk("编辑", "sp-edit", p.id); mk("测试", "sp-test", p.id); mk("删除", "sp-delete", p.id);
+    tr.appendChild(ops);
+    tb.appendChild(tr);
+  }
+}
+
+function storageFormValues() {
+  return {
+    name: ($("spName") || {}).value || "",
+    scope: ($("spScope") || {}).value || "global",
+    endpoint: ($("spEndpoint") || {}).value || "",
+    publicEndpoint: ($("spPublic") || {}).value || "",
+    bucket: ($("spBucket") || {}).value || "",
+    region: ($("spRegion") || {}).value || "",
+    accessKey: ($("spAccess") || {}).value || "",
+    secretKey: ($("spSecret") || {}).value || "",
+    pathStyle: true,
+    enabled: true
+  };
+}
+
+function storageFormReset() { SP_EDIT_ID = null; ["spName","spEndpoint","spPublic","spBucket","spRegion","spAccess","spSecret"].forEach(k => { const el = $(k); if (el) el.value = ""; }); }
+
+async function saveStorageProfile(id) {
+  const msg = $("spMsg");
+  const v = storageFormValues();
+  if (!v.name || !v.endpoint || !v.bucket) { if (msg) msg.textContent = "名称/端点/存储桶必填"; return; }
+  if (msg) msg.textContent = "";
+  const method = id ? "PUT" : "POST";
+  const path = id ? "/api/storage/profiles/" + id : "/api/storage/profiles";
+  try {
+    const res = await api(path, { method, body: JSON.stringify(v) });
+    if (msg) msg.textContent = (id ? "已保存修改 " : "已新建 ") + (res.body && res.body.name || "");
+    storageFormReset();
+    loadStorageProfiles();
+  } catch (e) {
+    if (msg) msg.textContent = "保存失败：" + (e.message || "");
+  }
+}
+
+function editStorageProfile(id) {
+  const rows = Array.from(document.querySelectorAll("#storageTable tbody tr"));
+  // 数据已在表格中，重新拉一次拿表单所需值
+  api("/api/storage/profiles").then((res) => {
+    const p = ((res.body && res.body.profiles) || []).find(x => x.id === id);
+    if (!p) { const m = $("spMsg"); if (m) m.textContent = "配置不存在"; return; }
+    SP_EDIT_ID = id;
+    $("spName").value = p.name || "";
+    $("spScope").value = p.scope || "global";
+    $("spEndpoint").value = p.endpoint || "";
+    $("spPublic").value = (p.publicEndpoint && p.publicEndpoint !== p.endpoint) ? p.publicEndpoint : "";
+    $("spBucket").value = p.bucket || "";
+    $("spRegion").value = p.region || "";
+    $("spAccess").value = "";
+    $("spSecret").value = "";
+    const m = $("spMsg"); if (m) m.textContent = "已载入「" + p.name + "」，密钥留空表示不变；改完点「新建配置」位置的保存按钮即保存修改";
+  }).catch(() => { const m = $("spMsg"); if (m) m.textContent = "加载失败"; });
+}
+
+async function deleteStorageProfile(id) {
+  const msg = $("spMsg");
+  if (!confirm("确认删除该存储配置？被空间引用的配置会删除失败。")) return;
+  try {
+    await api("/api/storage/profiles/" + id, { method: "DELETE" });
+    if (msg) msg.textContent = "已删除";
+    loadStorageProfiles();
+  } catch (e) {
+    if (msg) msg.textContent = "删除失败：" + (e.message || "");
+  }
+}
+
+async function testStorageProfile(id) {
+  const msg = $("spMsg");
+  if (msg) msg.textContent = "测试中…";
+  try {
+    const res = await api("/api/storage/profiles/" + id + "/test", { method: "POST" });
+    if (msg) msg.textContent = "连接成功：" + ((res.body && res.body.result) || "OK");
+  } catch (e) {
+    if (msg) msg.textContent = "连接失败：" + (e.message || "");
+  }
+}
+
 async function loadAdminConfig() {
   const list = $("adminConfigList"); const msg = $("cfgMsg");
   if (!list) return;
@@ -105,6 +221,7 @@ async function saveAdminConfig() {
     if (msg) msg.textContent = "已保存 " + ((res.body && res.body.count) || 1) + " 项(重启失效;密钥不回显)";
     if (vEl) vEl.value = "";
     loadAdminConfig();
+  loadStorageProfiles();
   } catch (e) {
     if (msg) msg.textContent = "保存失败：" + (e.message || "");
   }
@@ -228,6 +345,11 @@ function route() {
   },
     "user-nav": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
     "cfg-reload": () => loadAdminConfig(),
+    "sp-create": () => saveStorageProfile(null),
+    "sp-edit": (el) => editStorageProfile(el.getAttribute("data-id")),
+    "sp-delete": (el) => deleteStorageProfile(el.getAttribute("data-id")),
+    "sp-test": (el) => testStorageProfile(el.getAttribute("data-id")),
+    "sp-reload": () => loadStorageProfiles(),
     "cfg-save": () => saveAdminConfig(),
     "domain-menu": () => { const m = $("domainMenu"); const open = m.classList.contains("hide"); closePickers(open ? "domainMenu" : null); m.classList.toggle("hide", !open); $("domainBtn").setAttribute("aria-expanded", open ? "true" : "false"); if (open && !m.hasChildNodes()) // 第 177 轮：灯箱键盘导航（模态打开时左右键翻页；Esc 既有路径关闭）。
 document.addEventListener("keydown", ev => {
