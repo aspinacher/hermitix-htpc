@@ -37,6 +37,7 @@ import java.util.Locale;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import com.bb_docs.hermitix.server.api.http.Names;
 
 /** vision 端点装配（M2，docs/05 VI-1~3）：宿主统一信封（json() 只写 data）。 */
 final class VisionEndpoints {
@@ -1338,9 +1339,10 @@ final class VisionEndpoints {
         }
     }
 
-    /** 自审：名称列宽校验（VARCHAR 上限，H2 测不出 MySQL 截断——超长曾 500） */
     private static void requireNameLen(String v, String what, int max) {
-        if (v != null && v.length() > max) {
+        // 第229轮 Q1 裁决：名称统一拒空 + 分隔符/控制字符（Names），再校长度。
+        Names.requireSafe(v, what);
+        if (v.length() > max) {
             throw new ApiException(ErrorCode.VALIDATION, what + "过长（最大 " + max + " 字符）");
         }
     }

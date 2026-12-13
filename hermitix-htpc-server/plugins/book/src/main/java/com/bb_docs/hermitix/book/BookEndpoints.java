@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import com.bb_docs.hermitix.server.api.http.Names;
 
 /**
  * book 端点装配（M3，docs/05 BK-1~4）：宿主统一信封（json() 只写 data）。
@@ -104,9 +105,11 @@ final class BookEndpoints {
         if (name == null || name.isEmpty()) {
             throw new ApiException(ErrorCode.VALIDATION, "分类名不能为空");
         }
+        Names.requireSafe(name, "分类名");
         if (name.length() > 128) {
             throw new ApiException(ErrorCode.VALIDATION, "分类名过长（最大 128 字符，数据库列宽）");
         }
+        Names.requireSafe(name, "分类名");
         String parentId = body.path("parentId").asText(null);
         BookCategoryMapper cm = c.data().mapper(BookCategoryMapper.class);
         if (parentId != null && !parentId.isEmpty() && cm.findById(parentId) == null) {
@@ -136,6 +139,7 @@ final class BookEndpoints {
             if (name.length() > 128) {
                 throw new ApiException(ErrorCode.VALIDATION, "分类名过长（最大 128 字符，数据库列宽）");
             }
+            Names.requireSafe(name, "分类名");
             cur.setName(name);
         }
         String parentId = body.path("parentId").asText(null);

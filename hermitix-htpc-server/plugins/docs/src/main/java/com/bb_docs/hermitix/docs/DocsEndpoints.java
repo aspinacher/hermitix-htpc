@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import com.bb_docs.hermitix.server.api.http.Names;
 
 /** docs 端点装配（M5，docs/05 DC-1~3）：宿主统一信封（json() 只写 data）。 */
 final class DocsEndpoints {
@@ -169,9 +170,11 @@ final class DocsEndpoints {
         if (name == null || name.isEmpty()) {
             throw new ApiException(ErrorCode.VALIDATION, "标签名不能为空");
         }
+        Names.requireSafe(name, "标签名");
         if (name.length() > 64) {
             throw new ApiException(ErrorCode.VALIDATION, "标签名过长（最大 64 字符，数据库列宽）");
         }
+        Names.requireSafe(name, "标签名");
         String parentId = stringOf(body.get("parentId"));
         DocTagMapper tm = c.data().mapper(DocTagMapper.class);
         if (parentId != null && !parentId.isEmpty()) {
@@ -204,6 +207,7 @@ final class DocsEndpoints {
             if (name.length() > 64) {
                 throw new ApiException(ErrorCode.VALIDATION, "标签名过长（最大 64 字符，数据库列宽）");
             }
+            Names.requireSafe(name, "标签名");
             cur.setName(name);
         }
         String parentId = stringOf(body.get("parentId"));

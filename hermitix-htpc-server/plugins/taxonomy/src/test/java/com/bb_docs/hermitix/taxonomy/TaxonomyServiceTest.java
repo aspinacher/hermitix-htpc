@@ -128,4 +128,18 @@ class TaxonomyServiceTest {
         assertTrue(items.isEmpty());
         assertFalse(m.listNodes(d2.getId()).isEmpty());
     }
+
+    @Test
+    @DisplayName("第229轮 Q1：逗号名称在端点层被拒（requireName 已委托 Names.requireSafe，聚合列分隔符禁用）")
+    void commaNameRejectedAtEndpointLayer() throws Exception {
+        // 端点层 requireName 现委托 Names.requireSafe；逗号会破坏聚合列，必须 400。
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.bb_docs.hermitix.server.api.http.ApiException.class,
+                () -> com.bb_docs.hermitix.server.api.http.Names.requireSafe("摇滚,流行", "名称"));
+        // 源码守卫：TaxEndpoints 不再自带放行逗号的 SAFE_NAME 规则
+        String src = java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/java/com/bb_docs/hermitix/taxonomy/TaxEndpoints.java"));
+        org.junit.jupiter.api.Assertions.assertTrue(src.contains("Names.requireSafe(name"),
+                "requireName 必须委托 Names.requireSafe");
+    }
 }

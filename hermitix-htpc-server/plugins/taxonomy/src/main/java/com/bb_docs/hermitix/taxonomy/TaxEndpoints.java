@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import com.bb_docs.hermitix.server.api.http.Names;
 
 /**
  * 可配置分类体系端点（设计文档 2026-12-13 §三）：
@@ -83,12 +84,8 @@ public final class TaxEndpoints {
     }
 
     private static void requireName(String name) {
-        if (name == null || name.isBlank()) {
-            throw new ApiException(ErrorCode.VALIDATION, "name 必填");
-        }
-        if (!SAFE_NAME.matcher(name).matches()) {
-            throw new ApiException(ErrorCode.VALIDATION, "名称含非法字符（; | / \\ 与换行禁用）");
-        }
+        // 第229轮 Q1 裁决：统一走 Names.requireSafe，补充拒逗号（聚合列分隔符）与控制字符。
+        Names.requireSafe(name, "名称");
     }
 
     private static TaxDimension ownedDimension(TaxMapper m, String id, String userId) {
