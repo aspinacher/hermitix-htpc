@@ -633,6 +633,15 @@
         </div>
         <div id="videoManage" class="hide">
         <div class="card">
+          <h2>属性维度</h2>
+          <div class="form-row">
+            <input id="videoDimName" placeholder="新维度名（如：类型）" aria-label="新属性维度名" style="width:220px">
+            <button class="btn ghost btn-sm" data-act="video-dim-create">创建维度</button>
+            <span class="msg">属性值挂在维度下；在「媒体库」tab 用「全部属性」下拉筛选</span>
+          </div>
+          <div id="videoFacetManage" class="cat-manage-tree"></div>
+        </div>
+        <div class="card">
           <h2>新建媒体库</h2>
           <div class="form-row">
             <input id="videoLibName" placeholder="库名" aria-label="媒体库名称" style="width:220px">
@@ -661,6 +670,7 @@
         <div class="card">
           <h2>条目</h2>
           <div class="form-row" style="margin-bottom:10px">
+            <select id="videoFacetSel" aria-label="按属性筛选条目" data-act="video-facet-change"><option value="">全部属性</option></select>
             <div id="videoLibTree" class="cat-tree" role="group" aria-label="按媒体库筛选条目（多级）">
               <button type="button" class="cat-node cat-root active" data-act="vlib-pick" data-id="">全部库</button>
               <div id="videoLibTreeBody"></div>

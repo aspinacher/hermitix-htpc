@@ -239,6 +239,8 @@ renderDomainMenu(); },
     "video-lib-create": () => createVideoLibrary(),
     "video-upload": (el) => uploadVideos(el),
     "video-page-reset": () => { videoPage = 1; loadVideoItems(); },
+    "video-facet-change": () => { videoPage = 1; loadVideoItems(); },
+    "video-dim-create": () => createVideoDimension(),
     "video-page-prev": () => { videoPage = Math.max(1, videoPage - 1); loadVideoItems(); },
     "video-page-next": () => { videoPage = videoPage + 1; loadVideoItems(); },
     "transcode-submit": () => submitTranscode(),
@@ -1136,9 +1138,86 @@ function videoLibs() {
 }
 let videoPage = 1;
 const VIDEO_PAGE_SIZE = 20;
+let VIDEO_FACETS = [];
+async function loadVideoFacets() {
+  try {
+    const { resp, body } = await api("/api/tax/video/dimensions");
+    if (!resp.ok) return;
+    const dims = body.data || [];
+    VIDEO_FACETS = [];
+    for (const d of dims) {
+      const r2 = await api("/api/tax/video/dimensions/" + d.id + "/nodes");
+      VIDEO_FACETS.push({ id: d.id, name: d.name, nodes: (r2.resp.ok ? r2.body.data : []) || [] });
+    }
+  } catch (e) { VIDEO_FACETS = []; }
+  const sel = $("videoFacetSel");
+  if (sel) {
+    const keep = sel.value;
+    sel.innerHTML = '<option value="">全部属性</option>';
+    VIDEO_FACETS.forEach(f => {
+      if (!f.nodes.length) return;
+      const og = document.createElement("optgroup");
+      og.label = f.name;
+      f.nodes.forEach(n => {
+        const o = document.createElement("option");
+        o.value = n.id; o.textContent = n.name;
+        og.appendChild(o);
+      });
+      sel.appendChild(og);
+    });
+    sel.value = keep;
+  }
+  renderVideoFacetManage();
+}
+function renderVideoFacetManage() {
+  const box = $("videoFacetManage");
+  if (!box) return;
+  box.innerHTML = "";
+  VIDEO_FACETS.forEach(f => {
+    const row = document.createElement("div");
+    row.className = "cm-row";
+    const name = document.createElement("span");
+    name.className = "cm-name";
+    name.textContent = f.name + "（" + f.nodes.length + "）";
+    const ops = document.createElement("span");
+    ops.className = "cm-ops";
+    ops.appendChild(mkGhostSm("＋值", () => {
+      const name2 = prompt("在「" + f.name + "」下新增属性值：", "");
+      if (name2 == null) return;
+      const t = name2.trim();
+      if (!t) { toast("名称不能为空", false); return; }
+      api("/api/tax/video/dimensions/" + f.id + "/nodes", { method: "POST", body: JSON.stringify({ name: t }) })
+        .then(({ resp, body }) => {
+          if (resp.ok) { toast("已新增：" + t); loadVideoFacets(); }
+          else toast((body.message || "创建失败") + " (HTTP " + resp.status + ")", false);
+        });
+    }));
+    f.nodes.forEach(n => {
+      ops.appendChild(mkGhostSm(n.name + " ×", () => {
+        if (!confirm("删除属性值「" + n.name + "」？关联不删除条目本身。")) return;
+        api("/api/tax/video/dimensions/" + f.id + "/nodes/" + n.id, { method: "DELETE" })
+          .then(({ resp, body }) => {
+            if (resp.ok || resp.status === 204) { toast("已删除：" + n.name); loadVideoFacets(); }
+            else toast((body.message || "删除失败") + " (HTTP " + resp.status + ")", false);
+          });
+      }));
+    });
+    row.appendChild(name); row.appendChild(ops);
+    box.appendChild(row);
+  });
+  if (!VIDEO_FACETS.length) box.innerHTML = "<div class='empty'>暂无属性维度，先创建一个（如：类型 / 地区 / 年代）</div>";
+}
+async function createVideoDimension() {
+  const name = ($("videoDimName") ? $("videoDimName").value : "").trim();
+  if (!name) { toast("请填写维度名", false); return; }
+  const { resp, body } = await api("/api/tax/video/dimensions", { method: "POST", body: JSON.stringify({ name: name }) });
+  if (resp.ok) { if ($("videoDimName")) $("videoDimName").value = ""; toast("维度已创建：" + name); loadVideoFacets(); }
+  else toast((body.message || "创建失败") + " (HTTP " + resp.status + ")", false);
+}
 function loadVideoItems() {
   const libId = videoLibFilterId;
-  const url = "/api/media?size=" + VIDEO_PAGE_SIZE + "&page=" + videoPage + (libId ? "&library_id=" + encodeURIComponent(libId) : "");
+  const facet = $("videoFacetSel") ? $("videoFacetSel").value : "";
+  const url = "/api/media?size=" + VIDEO_PAGE_SIZE + "&page=" + videoPage + (libId ? "&library_id=" + encodeURIComponent(libId) : "") + (facet ? "&node=" + encodeURIComponent(facet) : "");
   return api(url).then(({ resp, body }) => {
     const t = $("videoItemTable");
     t.querySelector("tbody").innerHTML = "";
@@ -1210,6 +1289,7 @@ async function assignMediaItem(id, libraryId) {
 function loadVideo() {
   markVideoSub("items");
   renderDomainStats("videoStats", DOMAIN_STATS.video.specs, DOMAIN_STATS.video.extras);
+  loadVideoFacets();
   videoLibs().then(() => loadVideoItems());
 }
 async function createVideoLibrary() {
