@@ -888,6 +888,7 @@ const musicPager = makePager({
       playTrack(t.id);
       };
       tdOp.appendChild(btn);
+      tdOp.appendChild(mkGhostSm("属性…", () => openTaxPanel("music", t.id)));
       tr.appendChild(tdOp);
       tbody.appendChild(tr);
     });
@@ -1257,6 +1258,8 @@ function loadVideoItems() {
       const tdSize = document.createElement("td"); tdSize.textContent = m.fileSize ? (Math.round(m.fileSize / 1048576 * 10) / 10 + " MB") : "-";
       const tdOp = document.createElement("td");
       const a = document.createElement("a"); a.href = "/?item=" + encodeURIComponent(m.id); a.target = "_blank"; a.rel = "noopener";
+      const tbtn = mkGhostSm("属性…", () => openTaxPanel("video", m.id));
+      tdOp.appendChild(tbtn);
       a.textContent = "播放";
       const sel = document.createElement("select");
       sel.className = "btn-sm"; sel.style.marginLeft = "6px";
@@ -1269,7 +1272,8 @@ function loadVideoItems() {
         sel.appendChild(o);
       });
       sel.onchange = () => { if (sel.value) assignMediaItem(m.id, sel.value); };
-      tdOp.appendChild(a); tdOp.appendChild(sel);
+      tdOp.appendChild(a);
+      tdOp.appendChild(mkGhostSm("属性…", () => openTaxPanel("video", m.id))); tdOp.appendChild(sel);
       tr.appendChild(tdPoster); tr.appendChild(tdTitle); tr.appendChild(tdLib); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
     });
@@ -2143,6 +2147,9 @@ const shelfPager = makePager({
     btn.textContent = "阅读";
     btn.onclick = () => openReader(b);
     td.appendChild(btn);
+    const taxBtn = mkGhostSm("属性…", () => openTaxPanel("book", b.id));
+    taxBtn.style.marginLeft = "6px";
+    td.appendChild(taxBtn);
     const csel = document.createElement("select");
     csel.className = "btn-sm";
     csel.style.marginLeft = "6px";
@@ -2617,3 +2624,68 @@ renderDomainMenu();
 document.addEventListener("click", ev => { const p = ev.target && ev.target.closest ? ev.target.closest(".picker") : null; if (!p) closePickers(null); });
 syncUserMenu();
 route();
+
+/* ===== 属性打标面板（taxonomy Phase2：跨域通用，模态复用）===== */
+let TAX_PANEL = { domain: "", itemId: "", mine: {} };
+async function openTaxPanel(domain, itemId) {
+  TAX_PANEL = { domain: domain, itemId: itemId, mine: {} };
+  const el = $("modalBody");
+  el.innerHTML = "";
+  const { resp: r2, body: b2 } = await api("/api/tax/" + domain + "/items/" + itemId + "/nodes");
+  ((r2.ok && b2.data) || []).forEach(id => { TAX_PANEL.mine[id] = true; });
+  const { resp: r1, body: b1 } = await api("/api/tax/" + domain + "/dimensions");
+  const dims = (r1.ok && b1.data) || [];
+  let any = false;
+  for (const d of dims) {
+    const { resp: r3, body: b3 } = await api("/api/tax/" + domain + "/dimensions/" + d.id + "/nodes");
+    const nodes = (r3.ok && b3.data) || [];
+    if (!nodes.length) continue;
+    any = true;
+    const h = document.createElement("div");
+    h.style.cssText = "font-weight:600;margin:8px 0 4px;color:var(--color-ink2)";
+    h.textContent = d.name;
+    el.appendChild(h);
+    nodes.forEach(n => {
+      const row = document.createElement("label");
+      row.style.cssText = "display:flex;align-items:center;gap:6px;padding:2px 0";
+      const cb = document.createElement("input");
+      cb.type = "checkbox"; cb.value = n.id; cb.checked = !!TAX_PANEL.mine[n.id];
+      cb.dataset.was = TAX_PANEL.mine[n.id] ? "1" : "0";
+      row.appendChild(cb);
+      const s = document.createElement("span"); s.textContent = n.name;
+      row.appendChild(s);
+      el.appendChild(row);
+    });
+  }
+  if (!any) {
+    const none = document.createElement("div");
+    none.style.cssText = "color:var(--color-ink3)";
+    none.textContent = "该域暂无属性维度（在对应域「管理」页创建）";
+    el.appendChild(none);
+  }
+  const save = document.createElement("button");
+  save.type = "button"; save.className = "btn btn-sm"; save.textContent = "保存"; save.style.marginTop = "10px";
+  save.onclick = () => saveTaxPanel();
+  el.appendChild(save);
+  openModal();
+}
+async function saveTaxPanel() {
+  const boxes = Array.from($("modalBody").querySelectorAll("input[type=checkbox]"));
+  const toLink = boxes.filter(b => b.checked && b.dataset.was !== "1").map(b => b.value);
+  const toUnlink = boxes.filter(b => !b.checked && b.dataset.was === "1").map(b => b.value);
+  let ok = 0, fail = 0;
+  for (const id of toLink) {
+    try {
+      const { resp } = await api("/api/tax/" + TAX_PANEL.domain + "/items/" + TAX_PANEL.itemId + "/nodes", { method: "POST", body: JSON.stringify({ nodeId: id }) });
+      resp.ok ? ok++ : fail++;
+    } catch (e) { fail++; }
+  }
+  for (const id of toUnlink) {
+    try {
+      const { resp } = await api("/api/tax/" + TAX_PANEL.domain + "/items/" + TAX_PANEL.itemId + "/nodes/" + id, { method: "DELETE" });
+      (resp.ok || resp.status === 204) ? ok++ : fail++;
+    } catch (e) { fail++; }
+  }
+  closeModal();
+  toast("属性已保存（+" + ok + (fail ? " 失败 " + fail : "") + "）", fail === 0);
+}
