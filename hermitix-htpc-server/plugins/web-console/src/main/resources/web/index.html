@@ -68,7 +68,9 @@
   .topbar .grow { flex: 1; }
   .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--color-surface); border: 1px solid var(--color-border); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--color-accent-soft); }
   .content { padding: 16px 22px 56px; overflow-x: clip; }
-  .page { max-width: 1200px; margin: 0 auto; }
+  /* 第226轮：.page 不再硬收窄 1200px（那是「空间浪费」的直接来源：宽屏下大片左右留白）。
+     改为满宽容器 + 由内容类型各自限宽（表格/网格满宽、KV/文本自限），宽度口径全站唯一。 */
+  .page { width: 100%; max-width: none; margin: 0; }
 
   /* ===== 页头 ===== */
   .page-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin: 2px 0 12px; }
@@ -77,7 +79,8 @@
   .page-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
   /* ===== 卡片 ===== */
-  .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--r-card); padding: 18px 20px; margin-bottom: 16px; }
+  /* 第226轮：卡片间距用令牌（原硬编码 16px 与 --sp-4 同值但未走令牌体系，风格口径分裂） */
+  .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--r-card); padding: 18px 20px; margin-bottom: var(--sp-4); }
   .card > h2 { margin: 0 0 12px; font-size: 15px; color: var(--color-ink); }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
   .grid2 .card { margin-bottom: 0; }
@@ -197,9 +200,13 @@
     .picker-btn { padding: 6px 10px; }
     /* 树/表格窄屏放松约束 */
     .cat-tree { max-width: 100%; max-height: 240px; }
+    /* 第226轮：域内两栏（photo-cols/music-cols）与 grid2 统一在 1023px 收为单栏
+       （原 music/photo 各自 900px 独立查询 + grid2 只在 1023px 收拢 -> 两套断点口径） */
+    .photo-cols, .music-cols { grid-template-columns: 1fr; }
+    .photo-cols.noside { grid-template-columns: 1fr; }
+    .kv { grid-template-columns: 120px 1fr; max-width: 100%; }
     .table-wrap { max-height: none; }
     .photo-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
-    .kv { grid-template-columns: 120px 1fr; }
     .tiles { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   }
 
@@ -208,6 +215,7 @@
   :root {
     /* 间距与层次令牌（4px 基网；阴影三档统一） */
     --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px;
+    --side-w: 240px;          /* 第226轮：域内左栏统一列宽令牌（原 230/260 两值） */
     --sh-1: 0 1px 2px rgba(2, 6, 23, .4);
     --sh-2: 0 4px 16px rgba(2, 6, 23, .35);
     --sh-3: 0 12px 32px rgba(2, 6, 23, .45);
@@ -268,10 +276,10 @@
   .stat.accent b { color: var(--color-accent-soft); }
 
   /* ===== 第 173 轮 视觉打磨：音乐三栏（Spotify 式）+ 书籍进度条（进度环/条替代纯文本）===== */
-  .music-cols { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+  .music-cols { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
   .music-cols > .card { margin-bottom: 0; }
   .music-cols .cat-tree { max-height: 480px; }
-  @media (max-width: 900px) { .music-cols { grid-template-columns: 1fr; } }
+
   /* 进度条（书架/通用）：替代纯文本百分比 */
   .pbar { position: relative; min-width: 90px; height: 18px; display: inline-flex; align-items: center; }
   .pbar .track { position: absolute; left: 0; right: 0; height: 6px; border-radius: 3px; background: var(--color-pane); border: 1px solid var(--color-border); overflow: hidden; }
@@ -336,8 +344,24 @@
   #view-login .form-col input + input { margin-top: 10px; }
   #view-login .form-col .msg { margin: 10px 2px 0; min-height: 18px; }
   #view-login .form-col .btn { margin-top: 14px; padding: 10px; }
-  #view-photos, #view-video, #view-music, #view-books, #view-docs, #view-learn, #view-audit, #view-settings, #view-about { width: 100vw; margin-left: calc(50% - 50vw); padding: 0 18px; box-sizing: border-box; }
-  .photo-cols { display: grid; grid-template-columns: 230px 1fr; gap: var(--sp-3); align-items: start; }
+  /* 第226轮布局统一：废「9 个 view 全宽出栏 + 其余 view 收窄 1200px」双轨制。
+     原双轨制导致：① .page 的 max-width 对 9 个 view 形同虚设（宽度口径分裂）
+     ② 该规则的 padding: 0 18px 顶掉 .content 的上下 padding（内容贴顶栏，间距不一致）
+     统一为：所有 view 同一套 padding（继承 .content），宽度由「内容类型」而非「view 名」决定。 */
+  /* 可伸展内容（表格/网格/两栏）满宽占满 —— 不浪费横向空间 */
+  .page > .table-wrap,
+  .page > .photo-cols,
+  .page > .music-cols,
+  .page > .grid2,
+  .page > .tiles,
+  .page > .link-cards,
+  .page > .photo-grid,
+  .page > .photo-list { width: 100%; }
+  /* 可读文本型内容（KV 表/说明/提示）限制行宽 —— 避免一行文字横跨 2000px 的大片留白 */
+  .kv { max-width: 760px; }
+  .card > .msg { max-width: 860px; }
+  /* 第226轮：侧栏列宽统一为令牌（照片/视频/书籍原 230px、音乐原 260px 两值并存 -> 风格不一致） */
+  .photo-cols { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
   .photo-cols.noside { grid-template-columns: 1fr; }
   .ctx-left { display: flex; align-items: center; gap: 8px; }
   .cat-side { border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); padding: 10px; }
@@ -366,7 +390,7 @@
   .photo-row img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; cursor: zoom-in; display: block; background: var(--color-pane); }
   .photo-row .pr-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--color-ink); }
   .photo-row .pr-time { font-size: 12px; color: var(--color-ink3); white-space: nowrap; }
-  @media (max-width: 900px) { .photo-cols { grid-template-columns: 1fr; } }
+
 </style>
 </head>
 <body>
@@ -943,36 +967,50 @@
 
       <section id="view-settings" class="hide">
         <div class="page-head"><h1>设置</h1><div class="desc">账户、会话与服务端信息</div></div>
-        <div class="card">
-          <h2>账户</h2>
-          <dl class="kv" id="settingsAccount"></dl>
-        </div>
-        <div class="card">
-          <h2>会话</h2>
-          <dl class="kv" id="settingsSession"></dl>
-        </div>
-        <div class="card">
-          <h2>服务端</h2>
-          <dl class="kv" id="settingsServer"></dl>
-          <div class="msg" style="margin-top:10px">第 192 轮：对象存储端点已实现只读展示（取自媒体插件健康检查，免鉴权）；凭据与修改能力属服务端部署配置（管理端配置 API 为后续批次）。</div>
-        </div>
-        <div class="card">
-          <h2>已安装插件</h2>
-          <div class="table-wrap" style="margin-top:10px"><table id="settingsPluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+        <!-- 第226轮布局统一：设置页原为 4 卡片单栏纵向堆叠（宽屏下右侧大片留白 + 需滚动 4 屏），
+             与首页 grid2 双栏不一致；改为「KV 双栏 + 插件表满宽」：同类信息展示布局口径统一。 -->
+        <div class="grid2">
+          <div class="card">
+            <h2>账户</h2>
+            <dl class="kv" id="settingsAccount"></dl>
+          </div>
+          <div class="card">
+            <h2>会话</h2>
+            <dl class="kv" id="settingsSession"></dl>
+          </div>
+          <div class="card">
+            <h2>服务端</h2>
+            <dl class="kv" id="settingsServer"></dl>
+            <div class="msg" style="margin-top:10px">对象存储端点为只读展示（取自媒体插件健康检查，免鉴权）；凭据与修改能力属服务端部署配置（管理端配置 API 为后续批次）。</div>
+          </div>
+          <div class="card">
+            <h2>已安装插件</h2>
+            <div class="table-wrap" style="margin-top:10px"><table id="settingsPluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table></div>
+          </div>
         </div>
       </section>
       <section id="view-about" class="hide">
         <div class="page-head"><h1>帮助与关于</h1><div class="desc">Hermitix 融合媒体平台 · 管理控制台</div></div>
-        <div class="card"><h2>关于</h2><dl class="kv">
-          <dt>产品</dt><dd>Hermitix 融合媒体平台（服务端 + 网页控制台 + 媒体播放器）</dd>
-          <dt>控制台</dt><dd>单页应用（/console）， bearer token 会话， CSP 合规</dd>
-          <dt>播放器</dt><dd>内置媒体播放器（/），与控制台同源共享会话</dd>
-        </dl></div>
-        <div class="card"><h2>快捷键与入口</h2><dl class="kv">
-          <dt>切换域</dt><dd>右上角域下拉按钮</dd>
-          <dt>账户</dt><dd>右上角头像菜单（设置/帮助/退出登录）</dd>
-          <dt>返回首页</dt><dd>左上角 Logo</dd>
-        </dl></div>
+        <!-- 第226轮布局统一：关于页原为 2 卡片单栏 + 「h2 与 dl 同行」写法（与设置页的分行写法不一致），
+             改为与设置页同款 grid2 双栏 + 卡片内部结构一致（h2 与 dl 分行）。 -->
+        <div class="grid2">
+          <div class="card">
+            <h2>关于</h2>
+            <dl class="kv">
+              <dt>产品</dt><dd>Hermitix 融合媒体平台（服务端 + 网页控制台 + 媒体播放器）</dd>
+              <dt>控制台</dt><dd>单页应用（/console）， bearer token 会话， CSP 合规</dd>
+              <dt>播放器</dt><dd>内置媒体播放器（/），与控制台同源共享会话</dd>
+            </dl>
+          </div>
+          <div class="card">
+            <h2>快捷键与入口</h2>
+            <dl class="kv">
+              <dt>切换域</dt><dd>右上角域下拉按钮</dd>
+              <dt>账户</dt><dd>右上角头像菜单（设置/帮助/退出登录）</dd>
+              <dt>返回首页</dt><dd>左上角 Logo</dd>
+            </dl>
+          </div>
+        </div>
       </section>
 
       <section id="view-audit" class="hide">

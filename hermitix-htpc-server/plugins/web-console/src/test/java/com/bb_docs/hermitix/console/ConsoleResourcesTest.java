@@ -146,6 +146,14 @@ class ConsoleResourcesTest {
         assertTrue(subAt >= 0 && subAt < mqAt, "子导航规则必须在媒体查询之外（桌面端生效）");
         assertTrue(kvAt >= 0 && kvAt < mqAt, "KV 表规则必须在媒体查询之外（桌面端生效）");
         assertTrue(!s.contains(".sidebar { position: static"), "第 156 轮遗留死规则（sidebar）不得复活");
+        // 第 226 轮 布局统一守卫：full-bleed 双轨制不得复活；侧栏/卡片间距走令牌；断点口径唯一。
+        assertFalse(s.contains("width: 100vw; margin-left: calc(50% - 50vw)"), "第226轮：9-view 全宽出栏双轨制不得复活（.page 宽度口径必须唯一）");
+        assertFalse(s.contains("max-width: 1200px"), "第226轮：.page 硬收窄 1200px 不得复活（宽屏空间浪费根因）");
+        assertTrue(s.contains("--side-w: 240px"), "第226轮：侧栏列宽令牌 --side-w 存在（原 230/260 两值统一）");
+        assertTrue(s.contains("var(--side-w)"), "第226轮：photo-cols/music-cols 侧栏列宽引用 --side-w 令牌");
+        assertFalse(s.contains("@media (max-width: 900px)"), "第226轮：900px 独立断点不得存在（与 1023px 主断点双轨并存 = 风格不一致）");
+        assertTrue(s.contains(".photo-cols, .music-cols { grid-template-columns: 1fr; }"), "第226轮：1023px 主断点统一收拢 photo-cols/music-cols 单栏");
+        assertTrue(s.contains(".kv { max-width: 760px; }"), "第226轮：KV 表可读行宽自限（满宽下大片留白根因）");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");

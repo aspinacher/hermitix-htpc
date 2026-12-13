@@ -48,6 +48,9 @@ public final class MediaTranscodeService implements AutoCloseable {
         this.cfg = cfg;
         this.storage = storage;
         this.profiles = profiles;
+        // 第226轮修正：僵死根因是 MediaTranscodeService.run() 里用 TranscodeMapper 查媒体条目
+        // （类型混用 -> findById(itemId) 恒 null -> 误判"条目已删除" -> 跳过上传与状态更新），
+        // 与线程模型无关 -> 恢复虚拟线程池（每任务一虚拟线程，claim 原子认领保证并发安全）。
         this.workers = Executors.newVirtualThreadPerTaskExecutor();
         this.workdir = Path.of(cfg.transcodeWorkdir());
     }
@@ -224,12 +227,16 @@ public final class MediaTranscodeService implements AutoCloseable {
             if (code != 0) {
                 throw new IllegalStateException("ffmpeg 退出码 " + code);
             }
-                        // racing: skip upload when the media item was deleted while ffmpeg ran
-            if (mapper.findById(task.getItemId()) == null) {
+            // Racing guard: skip upload when the media item was deleted while ffmpeg ran.
+            // MUST use MediaItemMapper: `mapper` is the TranscodeMapper (queries transcode_task),
+            // so TranscodeMapper.findById(itemId) always returned null -> every task was
+            // misjudged as "item deleted" -> upload + updateResult were skipped -> stuck at running/5%.
+            if (data.mapper(MediaItemMapper.class).findById(task.getItemId()) == null) {
                 LOG.info("item deleted, transcode output skipped task={}", taskId);
+                mapper.updateResult(cancelledTask(task, "媒体已删除，转码产物未上传"));
                 return;
             }
-String outputPrefix = "transcode/" + task.getItemId() + "/" + profile.getName() + "/";
+            String outputPrefix = "transcode/" + task.getItemId() + "/" + profile.getName() + "/";
             for (Path file : listFiles(outDir)) {
                 storage.upload(outputPrefix + file.getFileName(), file, Files.size(file));
             }
@@ -252,6 +259,14 @@ String outputPrefix = "transcode/" + task.getItemId() + "/" + profile.getName() 
         } finally {
             running.remove(taskId);
         }
+    }
+
+    /** 第226轮：条目在转码期间被删除时，任务必须落到终态（禁留在 running/5% 假装还在跑）。 */
+    private static TranscodeTask cancelledTask(TranscodeTask task, String reason) {
+        task.setStatus(TranscodeTask.FAILED);
+        task.setErrorMsg(reason);
+        task.setFinishedAt(java.time.LocalDateTime.now());
+        return task;
     }
 
     private static List<String> buildFfmpegCommand(String inputUrl, TranscodeProfile profile, Path outDir) {
