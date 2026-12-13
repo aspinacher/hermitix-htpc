@@ -39,6 +39,10 @@
                 AND id IN (SELECT book_id FROM book_book_category WHERE category_id IN
                     <foreach item="cid" collection="categoryIds" open="(" separator="," close=")">#{cid}</foreach>)
             </if>
+            <!-- taxonomy Phase2（设计文档 2026-12-13）：按属性维度值筛选（tax_link 归 taxonomy-plugin 建表管护） -->
+            <if test="nodeId != null and nodeId != ''">
+                AND id IN (SELECT item_id FROM tax_link WHERE domain = 'book' AND node_id = #{nodeId})
+            </if>
         </where>
         ORDER BY created_at DESC
         LIMIT #{limit} OFFSET #{offset}

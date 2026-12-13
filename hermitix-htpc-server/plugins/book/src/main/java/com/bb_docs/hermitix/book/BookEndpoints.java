@@ -240,7 +240,7 @@ final class BookEndpoints {
         String key = c.cfg().bookPrefix() + userId + "/" + UUID.randomUUID() + "." + format;
         // 幂等校验：同内容对象键为随机 UUID，重复校验按 title+author+size 现查（SEC-06：只比本人书架）
         BookMapper mapper = c.data().mapper(BookMapper.class);
-        List<Book> dup = mapper.searchVisible(userId, title, null, 50, 0);
+        List<Book> dup = mapper.searchVisible(userId, title, null, null, 50, 0);
         for (Book b : dup) {
             if (b.getTitle().equalsIgnoreCase(title)
                     && (author == null || author.isBlank() || author.equalsIgnoreCase(b.getAuthor() == null ? "" : b.getAuthor()))
@@ -273,8 +273,9 @@ final class BookEndpoints {
         String query = q.get("q");
         // V2（第 188 轮）：分类筛选——按 category_id 聚合该分类及其子孙 id 集合（空=不筛）。
         List<String> catIds = collectCategorySubtree(c, q.get("category_id"));
+        String facetNode = q.get("node");
         List<Book> items = c.data().mapper(BookMapper.class).searchVisible(
-                userId, query == null || query.isBlank() ? null : query.trim(), catIds, limit, offset);
+                userId, query == null || query.isBlank() ? null : query.trim(), catIds, facetNode, limit, offset);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
         out.put("limit", limit);
