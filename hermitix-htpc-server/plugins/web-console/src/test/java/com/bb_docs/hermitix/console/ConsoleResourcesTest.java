@@ -162,6 +162,9 @@ class ConsoleResourcesTest {
         assertTrue(grid2Count >= 8, "第227轮：grid2 双栏至少覆盖 首页/设置/关于/五个管理页（实际 " + grid2Count + "）");
         int photoColsCount = s.split("class=\"photo-cols\"", -1).length - 1;
         assertTrue(photoColsCount >= 5, "第227轮：photo-cols 两栏至少覆盖 图片/视频/书籍/音乐/文档浏览页（实际 " + photoColsCount + "）");
+        // 第228轮：统计条改为自适应网格填满卡片宽度（修复首页健康卡片右侧大片空白）。
+        assertTrue(s.contains(".stat-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));"), "第228轮：stat-strip 自适应网格填满卡片");
+        assertTrue(s.contains(".chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));"), "第228轮：chips 自适应网格填满卡片（首页健康统计）");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");

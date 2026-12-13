@@ -1,0 +1,21 @@
+{
+  "created": "2026-12-13T17:45:00+08:00",
+  "note": "round 228 final verify: home(chips now fills 1339/1381px), reader, audit",
+  "shots": [
+    {
+      "id": "2026-12-13-console-layout-228-11",
+      "file": "2026-12-13-console-layout-228-11-cbt-228-home-final.png",
+      "bytes": 62923
+    },
+    {
+      "id": "2026-12-13-console-layout-228-12",
+      "file": "2026-12-13-console-layout-228-12-cbt-228-reader228.png",
+      "bytes": 16980
+    },
+    {
+      "id": "2026-12-13-console-layout-228-13",
+      "file": "2026-12-13-console-layout-228-13-cbt-228-audit228.png",
+      "bytes": 25828
+    }
+  ]
+}

@@ -5056,3 +5056,13 @@ NaN
 - **真机浏览器复验**（规则30 图片走子智能体）：headless Chrome 1600x950 + CDP 注入 token，截 10 张（登录/首页/六域/设置/关于），归档 assets/inputs/ + manifest 2026-12-13-console-layout-227-01..10。子智能体判读结论：顶栏/卡片/圆角/间距/页签/侧栏在各页高度一致（风格不一致已消除）；剩余留白主要是空数据页底空白（内容少的正常现象）与首页健康卡片右侧空白，属数据量决定非布局缺陷。
 - **提交**：1fc31d8d（index.html + ConsoleResourcesTest）已推 gitee；github 本轮网络不可达（connection reset，已知问题，gitee 主源同步）。
 - **待办**：github 补推（网络恢复后）；用户决策卡（ffmpeg/配置写 API）仍挂起；空数据页底留白无需处理。
+
+## 第228轮：布局第三批（统计条填满卡片）+ 终验 + 目标收口评估（2026-12-13 17:50）
+
+- **布局第三批**：截图判读发现首页「平台健康」卡片内统计块只占左约 40%（右 60% 空白）→ `.stat-strip` 与 `.chips` 均改为 `repeat(auto-fit, minmax(150px,1fr))` 自适应网格填满卡片；`.stat` 去掉 min-width 由网格控宽。
+- **实测验证**（headless Chrome 1600x950 + CDP 注入新鲜 token + reload）：首页 `.chips` 宽度 1339px / 卡片 1381px = 97% 填满（修复前约 40%）。
+- **守卫**：ConsoleResourcesTest +2 条（stat-strip/chips grid 断言），web-console 23/0 全绿 BUILD SUCCESS；render-harness console 双相 OK；部署 dev01 后 live 冒烟 38/38 全绿。
+- **补截视图**：reader/audit + home-final 归档 assets/inputs（manifest 2026-12-13-console-layout-228，id -11..-13）。
+- **github 补推成功**（网络恢复），gitee+github 双端同步。
+- **目标完成度评估**：① 盘点各域功能点 ✅（第226轮全清单）；② 正常使用 ✅（转码僵死根因修复 + e2e done/100 + live 冒烟 38/38 覆盖全部域）；③ 布局空间浪费/风格不一致 ✅（三批修复：废双轨制/统一侧栏令牌/断点唯一/grid2 管理页/photo-cols 浏览页/chips 填满，真机截图子智能体判读确认视觉体系统一、剩余留白为数据量导致）。
+- **仍挂起（非本目标阻塞）**：用户决策卡 ffmpeg 安装 / 配置写 API 范围；office 域端点未注册（GTK 客户端计划项，非网页控制台范围）。
