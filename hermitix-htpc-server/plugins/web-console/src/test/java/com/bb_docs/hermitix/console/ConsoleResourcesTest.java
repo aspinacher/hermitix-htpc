@@ -118,6 +118,9 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"domainTiles\""), "首页六域磁贴容器存在");
         assertTrue(appJs.contains("renderDomainTiles"), "磁贴渲染函数存在（真实计数禁假数字）");
         assertTrue(appJs.contains("renderDomainTiles();"), "refresh 挂磁贴渲染存在");
+        // 第 203 轮：metricValue 必须按 /health 信封 data.checks 读 metrics（原裸 h.checks 恒空 → 磁贴全显 -）。
+        assertTrue(appJs.contains("(h.data && h.data.checks) || h.checks"), "磁贴/域统计按信封 data.checks 读 metrics（203 轮磁贴计数修复）");
+        assertFalse(appJs.contains("HEALTH_CACHE = {}"), "health 拉取失败不得落永久空缓存（恢复后仍显 - 的缺陷形态不得复活）");
         // 第 197 轮：转码任务五态徽章。
         assertTrue(appJs.contains("function statusBadge"), "转码状态徽章函数存在（五态）");
         assertTrue(appJs.contains("td3.appendChild(statusBadge(tk.status))"), "任务表状态列接徽章存在");

@@ -598,12 +598,15 @@ async function healthMetrics() {
   try {
     const { body } = await api("/health");
     HEALTH_CACHE = body || {};
-  } catch (e) { HEALTH_CACHE = {}; }
+  } catch (e) { return {}; }
   return HEALTH_CACHE;
 }
 function metricValue(check, key) {
   const h = HEALTH_CACHE || {};
-  const m = h.checks && h.checks[check] && h.checks[check].metrics || {};
+  // /health 为信封结构 {code,data}：metrics 真身在 data.checks（第 203 轮修复：
+  // 原按裸 h.checks 读恒空 → 首页磁贴与域统计条显「-」）；h.checks 兜底防信封化回退。
+  const checks = (h.data && h.data.checks) || h.checks || {};
+  const m = checks[check] && checks[check].metrics || {};
   const v = m[key];
   return typeof v === "number" ? v : null;
 }

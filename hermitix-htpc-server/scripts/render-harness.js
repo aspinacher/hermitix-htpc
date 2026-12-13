@@ -25,7 +25,8 @@ const PAGES = {
       "scanMusic", "showDetail", "renderTranscodeStatus", "queryTranscode", "nextDueCard"],
     probes: [
       ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
-      ['showDetail("ph1")', "showDetail(arg)"]],
+      ['showDetail("ph1")', "showDetail(arg)"],
+      ['(function(){ const t = document.getElementById("domainTiles"); const tiles = ((t && t.children) || []).filter(function(c){ return c.className === "tile"; }); if (tiles.length !== 6) throw new Error("tiles=" + tiles.length); const dash = tiles.filter(function(c){ return c.children[0] && c.children[0].textContent === "-"; }); if (dash.length) throw new Error(dash.length + " of 6 tiles show dash (envelope misread)"); })()', "domainTiles counts real (no dash)"]],
   },
   media: {
     html: path.join(__dirname, "..", "plugins", "media", "src", "main", "resources", "web", "index.html"),
@@ -85,8 +86,16 @@ const CANNED = [
   ["/api/auth/login", { code: "ok", data: { access: "tok", refresh: "ref", expires_in: 1800 } }],
   ["/api/auth/refresh", { code: "ok", data: { access: "tok2", refresh: "ref2" } }],
   ["/health", { code: "ok", data: { status: "UP", readiness: "UP",
-    checks: { media: { state: "UP", metrics: { mediaItems: 2, activeTranscodeJobs: 0 } } },
+    checks: {
+      media: { state: "UP", metrics: { mediaItems: 2, activeTranscodeJobs: 0 } },
+      vision: { state: "UP", metrics: { photos: 0 } },
+      music: { state: "UP", metrics: { tracks: 0 } },
+      book: { state: "UP", metrics: { books: 3 } },
+      docs: { state: "UP", metrics: { documents: 9 } },
+      learn: { state: "UP", metrics: { datasource: "ok" } }
+    },
     plugins: [{ id: "media-plugin", version: "0.1.0", state: "STARTED" }] } }],
+  /* 第 203 轮：checks 六域补齐为 dev01 实测形态（此前仅 media，磁贴运行时校验无从断言） */
   ["/api/libraries", { code: "ok", data: [{ id: "L1", name: "lib", type: "movie" }] }],
   ["/api/media", { code: "ok", data: { items: [{ id: "i1", titleRaw: "<b>x</b>", objectKey: "a.mp4",
     libraryId: "L1", fileSize: 1048576, mimeType: "video/mp4" }], total: 1 } }],
