@@ -41,6 +41,11 @@ for _ in $(seq 1 40); do
   code=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:${HOST_PORT}/health" || true)
   if [ "$code" = "200" ]; then
     echo "HEALTH_OK http://127.0.0.1:${HOST_PORT}/health"
+    # 第231轮：幂等重放静态 ffmpeg（路径 B）。容器重建会丢 docker cp 产物，
+    # 包存宿主 ffmpeg-static/，装过则跳过；海报/转码/章节探测三条链依赖它。
+    if [ -f scripts/ffmpeg-b3.sh ]; then
+      bash scripts/ffmpeg-b3.sh "$CONTAINER" || echo "WARN: ffmpeg replay failed (poster/transcode will degrade)"
+    fi
     exit 0
   fi
   sleep 3

@@ -5097,3 +5097,14 @@ NaN
 - **提交**：171e2475 已推 gitee；github 网络又不可达（待恢复补推）。
 - ** ffmpeg 路径 B**：用户已拍板「直接 B 静态二进制」——round 224 的 B 方案（musl 静态包+wrapper）已在当时打通；注意第229轮 deploy 重建容器会丢掉 docker cp 的产物，下一步把 ffmpeg-b2 重放脚本固化进 deploy 流水线（幂等），避免每次重建丢失。
 - **剩余需用户的决策：0**（配置写 API 已按硬规则落地；ffmpeg 已拍板 B）。
+
+## 第231轮：ffmpeg B 方案固化进部署流水线（幂等自愈）（2026-12-13 20:10）
+
+- **用户拍板**：「直接 B 静态二进制」（第230轮对话）。
+- **暴露的问题（有实证）**：第229轮 deploy 重建容器后，round 224 用 docker cp 装进容器的 ffmpeg 丢失（容器重建即失效）→ 海报/转码/章节探测退回 503。
+- **修复（幂等自愈）**：新增受治理脚本 `hermitix-htpc-server/scripts/ffmpeg-b3.sh`：① 幂等守卫（容器内 ffmpeg 可执行则跳过）；② 宿主常驻备份 `/opt/hermitix-server/ffmpeg-static/ffmpeg-musl.tar.gz`（53MB musl 静态树，含 345 个 .so，`apk fetch --recursive` 取得）；③ 每次部署后重放（docker cp + LD_LIBRARY_PATH wrapper + 版本验证）；④ 挂进 `deploy-dev01-jar.sh` 健康检查通过后自动调用。
+- **踩坑与修复（当轮实证）**：wrapper 首次写错路径——`tar czf - opt/ffx` 从 `/` 打包产生 `/opt/ffx/opt/ffx/...` 一层嵌套，而 wrapper 指向 `/opt/ffx/usr/bin`，表现为「ffmpeg: not found」（musl loader 把依赖缺失报成 not found）→ 实测 ldd + 真实编载（libx264 编码/ffprobe/remux 全过）后修正为嵌套路径。**教训**：静态树打包后必须用真实编解码负载验收，不能只看 `-version`。
+- **端到端验收**：完整 deploy（容器重建）→ HEALTH_OK → ffmpeg 自动 replay OK；再跑一次 skip；幂等两条路径都验证。
+- **三条依赖链 live 实测**：海报 `GET /api/media/{id}/poster` → **200，6658B，magic ffd8ff（真实 JPEG）**；chapters → **200**；转码 e2e → submit 201 → **done/100**。console-smoke **38/38 全绿**。
+- **诚实登记**：另一条目 `idor-probe-b2.mp4`（file_size=NULL，第107/108轮 IDOR 安全测试残留，S3 对象已不存在）海报/chapters 返回 503 是**正确行为**（诚实降级），非 ffmpeg 缺陷；该行属 userId=4 的测试数据，aspinacher 无权删（403 符合预期），留待用户决定是否清。
+- **提交**：脚本 + README 登记 + deploy 接线（见下方 commit）。

@@ -10,6 +10,7 @@
 | build.ps1 | JDK25 定位 → maven 全量构建 → 组装 dist/（app.jar + plugins/<Plugin-Id>/） | -JavaHome <jdk> -Maven <mvn.cmd>（默认路径已漂移，**必须显式传**） | 纯 ASCII（PS 5.1 + GBK 教训，勿写中文）；构建成败**只以退出码判定**（mvn stderr WARNING 会被当 NativeCommandError） |
 | deploy-dev01-jar.sh | dev01 全量部署：容器重建 + bind dist:/app:ro + 健康轮询 | scp -r dist scripts/deploy-dev01-jar.sh root@10.110.120.10:/opt/hermitix-server/ 后 ssh root@10.110.120.10 "RUSTFS_PUBLIC=http://10.110.120.10:19000 bash /opt/hermitix-server/scripts/deploy-dev01-jar.sh" | **server-host/api 变更必须走本脚本**（jar 优先于 dist/com，直 scp classes 无效）；原地 temurin 镜像不拉取 |
 | deploy-dev01.sh | dev01 早期部署脚本（历史） | 同域名 | 保留兼容；新部署用 deploy-dev01-jar.sh |
+| ffmpeg-b3.sh | dev01 容器静态 ffmpeg 幂等重放（第231轮，路径B musl 静态） | 由 deploy-dev01-jar.sh 自动调用，或 `bash ffmpeg-b3.sh [容器名]`；包存宿主 /opt/hermitix-server/ffmpeg-static/ffmpeg-musl.tar.gz（53MB），装过则跳过 | 依赖 apk fetch --recursive 首次取包；海报/转码/章节探测三链依赖
 
 ## 验证链（四层，新资产均已登记）
 
