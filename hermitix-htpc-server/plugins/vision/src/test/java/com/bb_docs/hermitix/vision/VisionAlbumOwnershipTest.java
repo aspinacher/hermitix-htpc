@@ -46,7 +46,7 @@ class VisionAlbumOwnershipTest {
         photoId = data.mapper(PhotoMapper.class).timeline(gid(), null, 10, 0).get(0).getId();
         router = new VisionTestRouter();
         VisionEndpoints.register(router, new VisionEndpoints.Ctx(
-                data, VisionConfig.empty(), null, null, null, null, new VisionTestAuthService(), null));
+                data, VisionConfig.empty(), null, null, null, null, new VisionTestAuthService(), null, null));
     }
 
     @Test

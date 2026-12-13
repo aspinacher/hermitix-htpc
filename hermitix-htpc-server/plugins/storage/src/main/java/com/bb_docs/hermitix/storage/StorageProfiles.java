@@ -152,6 +152,103 @@ public final class StorageProfiles {
         });
     }
 
+    /** 第233轮：按配置取对象存储访问闸口（缓存 S3Client）。 */
+    public StorageAccessImpl access(StorageProfile p) {
+        return new StorageAccessImpl(p);
+    }
+
+    /** 第233轮：StorageAccess 实现（委托 S3Clients；按 profile 持有客户端，close 时不关缓存客户端）。 */
+    final class StorageAccessImpl implements com.bb_docs.hermitix.server.api.storage.StorageAccess {
+
+        private final StorageProfile p;
+
+        StorageAccessImpl(StorageProfile p) {
+            this.p = p;
+        }
+
+        @Override
+        public String bucket() {
+            return p.getBucket();
+        }
+
+        @Override
+        public String publicEndpoint() {
+            return p.effectivePublicEndpoint();
+        }
+
+        @Override
+        public String presignGet(String key, long ttlSeconds) {
+            var req = software.amazon.awssdk.services.s3.model.GetObjectRequest.builder()
+                    .bucket(p.getBucket()).key(key).build();
+            var pre = s3presigner().presignGetObject(
+                    software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest.builder()
+                            .signatureDuration(java.time.Duration.ofSeconds(ttlSeconds))
+                            .getObjectRequest(req).build());
+            return pre.url().toString();
+        }
+
+        @Override
+        public String presignPut(String key, long ttlSeconds) {
+            var req = software.amazon.awssdk.services.s3.model.PutObjectRequest.builder()
+                    .bucket(p.getBucket()).key(key).build();
+            var pre = s3presigner().presignPutObject(
+                    software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest.builder()
+                            .signatureDuration(java.time.Duration.ofSeconds(ttlSeconds))
+                            .putObjectRequest(req).build());
+            return pre.url().toString();
+        }
+
+        @Override
+        public void put(String key, byte[] content, String contentType) {
+            var req = software.amazon.awssdk.services.s3.model.PutObjectRequest.builder()
+                    .bucket(p.getBucket()).key(key)
+                    .contentType(contentType == null || contentType.isBlank() ? "application/octet-stream" : contentType)
+                    .build();
+            s3client().putObject(req, software.amazon.awssdk.core.sync.RequestBody.fromBytes(content));
+        }
+
+        @Override
+        public byte[] get(String key) {
+            try (var in = s3client().getObject(software.amazon.awssdk.services.s3.model.GetObjectRequest.builder()
+                    .bucket(p.getBucket()).key(key).build())) {
+                return in.readAllBytes();
+            } catch (Exception e) {
+                throw new IllegalStateException("读取对象失败 key=" + key + " : " + e.getMessage(), e);
+            }
+        }
+
+        @Override
+        public boolean exists(String key) {
+            try {
+                s3client().headObject(software.amazon.awssdk.services.s3.model.HeadObjectRequest.builder()
+                        .bucket(p.getBucket()).key(key).build());
+                return true;
+            } catch (software.amazon.awssdk.services.s3.model.NoSuchKeyException e) {
+                return false;
+            } catch (software.amazon.awssdk.services.s3.model.S3Exception e) {
+                return e.statusCode() != 404;
+            }
+        }
+
+        @Override
+        public void delete(String key) {
+            s3client().deleteObject(software.amazon.awssdk.services.s3.model.DeleteObjectRequest.builder()
+                    .bucket(p.getBucket()).key(key).build());
+        }
+
+        @Override
+        public void close() {
+            // 客户端由 StorageProfiles 缓存复用，不在此关闭
+        }
+
+        private software.amazon.awssdk.services.s3.S3Client s3client() {
+            return client(p.getId());
+        }
+
+        private software.amazon.awssdk.services.s3.presigner.S3Presigner s3presigner() {
+            return presignerFor(p);
+        }
+    }
     /** 脱敏视图（密钥 → ***），供 API/前端。 */
     public static Map<String, Object> safeView(StorageProfile p) {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -170,6 +267,19 @@ public final class StorageProfiles {
         return m;
     }
 
+    /** 第233轮：预签名器（public 端点）。 */
+    software.amazon.awssdk.services.s3.presigner.S3Presigner presignerFor(StorageProfile p) {
+        return software.amazon.awssdk.services.s3.presigner.S3Presigner.builder()
+                .endpointOverride(java.net.URI.create(p.effectivePublicEndpoint()))
+                .region(software.amazon.awssdk.regions.Region.of(p.getRegion() == null || p.getRegion().isBlank() ? "us-east-1" : p.getRegion()))
+                .credentialsProvider(software.amazon.awssdk.auth.credentials.StaticCredentialsProvider.create(
+                        software.amazon.awssdk.auth.credentials.AwsBasicCredentials.create(
+                                p.getAccessKey() == null ? "" : p.getAccessKey(),
+                                p.getSecretKey() == null ? "" : p.getSecretKey())))
+                .serviceConfiguration(software.amazon.awssdk.services.s3.S3Configuration.builder()
+                        .pathStyleAccessEnabled(p.isPathStyle()).build())
+                .build();
+    }
     private void publish(String type, String scope, String id) {
         try {
             ctx.events().publish(new ServerEvent.ConfigChanged(

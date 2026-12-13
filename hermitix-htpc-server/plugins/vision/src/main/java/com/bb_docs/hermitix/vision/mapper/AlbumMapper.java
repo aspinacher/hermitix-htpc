@@ -13,7 +13,13 @@ public interface AlbumMapper {
 
     Album findById(@Param("id") String id);
 
+    /** 第233轮：含存储绑定的相册（新建回读）。 */
+    Album findByIdWithStorage(@Param("id") String id);
+
     int insert(Album album);
+
+    /** 第233轮：相册存储绑定（新建时选存储；留空=域默认）。 */
+    int updateStorage(@Param("id") String id, @Param("storageProfileId") String storageProfileId, @Param("storagePrefix") String storagePrefix);
 
     int delete(@Param("id") String id);
 

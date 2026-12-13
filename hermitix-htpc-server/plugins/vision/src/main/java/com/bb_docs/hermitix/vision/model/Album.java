@@ -9,6 +9,10 @@ public class Album {
     private String name;
     private java.time.LocalDateTime createdAt;
 
+    /** 第233轮：绑定的对象存储配置（可空=域默认）；storage_prefix 可空=默认 album/<id>/。 */
+    private String storageProfileId;
+    private String storagePrefix;
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public String getUserId() { return userId; }
@@ -16,6 +20,11 @@ public class Album {
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public java.time.LocalDateTime getCreatedAt() { return createdAt; }
+    public String getStorageProfileId() { return storageProfileId; }
+    public void setStorageProfileId(String v) { this.storageProfileId = v; }
+    public String getStoragePrefix() { return storagePrefix; }
+    public void setStoragePrefix(String v) { this.storagePrefix = v; }
+
     private Integer photoCount;
 
     public Integer getPhotoCount() { return photoCount; }

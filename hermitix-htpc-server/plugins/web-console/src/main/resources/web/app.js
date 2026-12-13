@@ -1982,7 +1982,7 @@ async function markPhotoSub(sub) {
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
   $("photoBrowse").classList.toggle("hide", sub !== "browse");
   $("photoManage").classList.toggle("hide", sub !== "manage");
-  if (sub === "manage") loadCategoryManage();
+  if (sub === "manage") { loadCategoryManage(); loadAlbumStorageOptions(); loadAlbums(); }
 }
 async function refreshPhotoFilters() {
   const d = $("dateSel");
@@ -2179,9 +2179,33 @@ async function deleteAlbumUi(id, name) {
 async function createAlbum() {
   const name = $("albumName").value;
   if (!name) return;
-  const { resp } = await api("/api/vision/albums", { method: "POST", body: JSON.stringify({ name }) });
-  if (resp.ok) { $("albumName").value = ""; toast("相册已创建：" + name); loadAlbums(); }
+  const spEl = $("albumStorage"), pfEl = $("albumPrefix");
+  const body = { name };
+  if (spEl && spEl.value) body.storageProfileId = spEl.value;
+  if (pfEl && pfEl.value.trim()) body.storagePrefix = pfEl.value.trim();
+  const { resp } = await api("/api/vision/albums", { method: "POST", body: JSON.stringify(body) });
+  if (resp.ok) { $("albumName").value = ""; if (pfEl) pfEl.value = ""; toast("相册已创建：" + name); loadAlbums(); }
   else toast("创建相册失败", false);
+}
+
+// 第233轮：把存储配置填进相册创建表单（non-admin 时静默不可用，不阻塞相册创建）
+async function loadAlbumStorageOptions() {
+  const sel = $("albumStorage");
+  if (!sel) return;
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">默认存储（继承全局/域配置）</option>';
+  try {
+    const res = await api("/api/storage/profiles");
+    const list = (res.body && res.body.profiles) || [];
+    for (const p of list) {
+      if (!p.enabled) continue;
+      const o = document.createElement("option");
+      o.value = p.id;
+      o.textContent = p.name + "（" + (p.scope === "global" ? "全局" : (p.scope || "").replace("domain:", "") + "域") + " · " + (p.bucket || "") + "）";
+      sel.appendChild(o);
+    }
+    if (keep) sel.value = keep;
+  } catch (e) { /* 非管理员：仅默认项，相册仍可创建 */ }
 }
 async function addToAlbum(photoId) {
   const name = prompt("加入相册（输入相册名）：", "");

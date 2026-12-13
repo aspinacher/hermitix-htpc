@@ -5121,3 +5121,14 @@ NaN
 - **live 正反实测**：无 token→401、user 角色→403（守卫对）；admin：建 global→200 且 ak/sk 均 "***"、第二个 global→422（唯一）、建 domain:vision→200、list=2、**test 连接真通（OK bucket=hermitix-media keys=1）**、不带密钥 update→200 且仍 ***、坏 scope→422、delete→200；角色回滚后 console-smoke **38/38 全绿**。
 - **待续**（批G/H）：vision_album/media_library 等加 storage_profile_id + storage_prefix 列，创建 UI 选存储与路径，上传按配置落地；各域 Storage 类改从 storage-plugin 取客户端。
 - **提交**：见下。
+
+## 第233轮：新建相册选存储（批G vision 首发）——对象存储可配置化第二步（2026-12-13 21:10）
+
+- **用户诉求落地**：「在新建相册时需要选择使用哪个对象存储，文件放在哪里」——相册创建表单新增「对象存储」下拉（默认=继承全局/域配置 + 各 enabled 配置可选）与「存储路径」输入（默认 album/<id>/）。
+- **服务端**：vision V8 迁移（vision_album + storage_profile_id/storage_prefix 两列）；Album 模型/mapper/XML 扩展（insert 带两列 + updateStorage + findByIdWithStorage）；createAlbum 接受 storageProfileId/storagePrefix 并校验（profile 停用→422；prefix 禁 ../、反斜杠、开头斜杠→422，防路径穿越）；相册列表返回绑定信息。
+- **横向打通（架构关键）**：新增 server-api SPI `StorageProfiles`（find/resolve/access）+ `StorageAccess`（put/get/presign/delete/exists 统一闸口）+ `StorageProfileView`（脱敏视图）；storage-plugin 实现并以 `ctx.registerService` 注册 → 各业务插件经 `ctx.service(StorageProfiles.class)` 消费（vision Ctx 加字段、VisionPlugin 注入）。**这是「所有域同款」的公共底座**。
+- **踩坑（有实证）**：① storage-plugin 内 SPI 适配类与插件服务类同名冲突（`StorageProfiles implements StorageProfiles` 自引用）→ 全限定名重写；② 内部类 StorageAccessImpl 派生自非 static 后不能用 `Outer.this` 的老写法 → 直接调外部方法；③ 内部类私有方法名 client()/presigner() 与外部类方法同名导致解析歧义 → 改名 s3client()/s3presigner()；④ app.js 改动首次 replace 静默失败（字符串锚点不匹配）→ 用 indexOf 定位分段替换 + 重复定义自检。
+- **前端**：index.html 相册表单加两个控件（DIV 253/253、id 229 唯一）；app.js createAlbum 带参 + loadAlbumStorageOptions（non-admin 静默降级只留默认项，不阻塞创建）+ 相册行显示「已指定存储」；markPhotoSub 进管理页时加载。
+- **验证**：storage 7/0、vision 45/0、web-console 6/6（+4 守卫断言）；全量 22 模块 BUILD SUCCESS；harness 双相 OK；部署 dev01 HEALTH_OK + ffmpeg 幂等。
+- **live 正反实测**：建 profile→200；带存储建相册→200 且绑定落库（profileId+prefix 持久化）；坏路径 → 422；停用 profile → 422；默认存储相册→200；admin 回滚后 smoke 38/38 全绿。
+- **提交**：见下。

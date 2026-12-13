@@ -12,12 +12,19 @@
     </select>
 
     <insert id="insert">
-        INSERT INTO vision_album (id, user_id, name, created_at) VALUES (#{id}, #{userId}, #{name}, #{createdAt})
+        INSERT INTO vision_album (id, user_id, name, created_at, storage_profile_id, storage_prefix)
+        VALUES (#{id}, #{userId}, #{name}, #{createdAt}, #{storageProfileId}, #{storagePrefix})
     </insert>
 
     <update id="update">
         UPDATE vision_album SET name = #{name} WHERE id = #{id}
     </update>
+    <update id="updateStorage">
+        UPDATE vision_album SET storage_profile_id = #{storageProfileId}, storage_prefix = #{storagePrefix} WHERE id = #{id}
+    </update>
+    <select id="findByIdWithStorage" resultType="com.bb_docs.hermitix.vision.model.Album">
+        SELECT * FROM vision_album WHERE id = #{id} LIMIT 1
+    </select>
     <delete id="delete">
         DELETE FROM vision_album WHERE id = #{id}
     </delete>

@@ -43,6 +43,9 @@ public final class StoragePlugin implements Plugin {
         data.migrate(List.of("classpath:db/migration"), "flyway_schema_history_storage");
         profiles = new StorageProfiles(data, ctx);
         StorageEndpoints.register(ctx.router(), ctx, profiles);
+        // 第233轮：注册只读 SPI 供各业务插件经 ctx.service(StorageProfiles.class) 消费
+        ctx.registerService(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class,
+                new StorageProfilesService(profiles));
         ctx.registerHealth(new HealthCheck() {
             @Override
             public String name() {

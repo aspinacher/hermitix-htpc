@@ -51,7 +51,9 @@ public final class VisionPlugin implements Plugin {
         VisionUploadService upload = new VisionUploadService(data, storage::put, cfg.uploadMaxBytes());
         AuthService auth = ctx.service(AuthService.class);
         com.bb_docs.hermitix.server.api.event.EventBus events = ctx.service(com.bb_docs.hermitix.server.api.event.EventBus.class);
-        VisionEndpoints.Ctx mctx = new VisionEndpoints.Ctx(data, cfg, storage, scan, convert, upload, auth, events);
+        com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles =
+                ctx.service(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class);
+        VisionEndpoints.Ctx mctx = new VisionEndpoints.Ctx(data, cfg, storage, scan, convert, upload, auth, events, storageProfiles);
         VisionEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new VisionHealthCheck(data, cfg, storage));

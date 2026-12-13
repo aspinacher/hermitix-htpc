@@ -165,6 +165,11 @@ class ConsoleResourcesTest {
         // 第228轮：统计条改为自适应网格填满卡片宽度（修复首页健康卡片右侧大片空白）。
         assertTrue(s.contains(".stat-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));"), "第228轮：stat-strip 自适应网格填满卡片");
         assertTrue(s.contains(".chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));"), "第228轮：chips 自适应网格填满卡片（首页健康统计）");
+        // 第233轮·批G：相册创建选存储
+        assertTrue(s.contains("id=\"albumStorage\""), "第233轮：相册创建表单含对象存储下拉");
+        assertTrue(s.contains("id=\"albumPrefix\""), "第233轮：相册创建表单含存储路径输入");
+        assertTrue(appJs.contains("loadAlbumStorageOptions"), "第233轮：存储选项加载函数存在");
+        assertTrue(appJs.contains("body.storageProfileId"), "第233轮：创建相册传存储绑定参数");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");

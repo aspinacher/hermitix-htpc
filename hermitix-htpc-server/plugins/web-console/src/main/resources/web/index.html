@@ -542,10 +542,15 @@
         <div class="grid2">
         <div class="card">
           <h2>相册</h2>
-          <div class="form-row">
+          <div class="form-row" style="margin-bottom:8px">
             <input id="albumName" placeholder="新相册名" aria-label="新相册名" style="width:180px">
             <button class="btn ghost btn-sm" data-act="create-album">创建相册</button>
             <span class="msg">照片加入相册：在「浏览」页点照片上的「加相册」</span>
+          </div>
+          <div class="form-row" style="margin-bottom:8px">
+            <select id="albumStorage" aria-label="相册使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <input id="albumPrefix" placeholder="存储路径（可选，默认 album/相册ID/）" aria-label="存储路径前缀" style="width:260px">
+            <span class="msg">新建时选定后，该相册的文件放在所选存储的对应路径下</span>
           </div>
           <div id="albumManageList" class="album-manage-list"></div>
         </div>

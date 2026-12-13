@@ -46,7 +46,8 @@ final class VisionEndpoints {
 
     record Ctx(DataAccess data, VisionConfig cfg, VisionStorage storage,
                VisionScanService scan, VisionConvertService convert, VisionUploadService upload,
-               AuthService auth, com.bb_docs.hermitix.server.api.event.EventBus events) {
+               AuthService auth, com.bb_docs.hermitix.server.api.event.EventBus events,
+               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
 
         /** 发布审计事件（events 可为 null——测试/无事件插件场景）。 */
         void publish(com.bb_docs.hermitix.server.api.event.ServerEvent event) {
@@ -726,16 +727,37 @@ final class VisionEndpoints {
         requireNameLen(name, "相册名", 255);
         // 自审：相册名同款字符防护（;;| 会破坏导出聚合/解析；与标签/分类策略一致）
         requireSafeTagName(name);
+        // 第233轮·批G：新建相册可选对象存储与路径（空=域默认 + album/<id>/）
+        String profileId = textBody(e).pathOptional("storageProfileId").orElse(null);
+        String prefix = textBody(e).pathOptional("storagePrefix").orElse(null);
+        validateStorageBinding(c, profileId, prefix);
         Album a = new Album();
         a.setId(UUID.randomUUID().toString());
         a.setUserId(userId);
         a.setName(name);
         a.setCreatedAt(LocalDateTime.now());
+        a.setStorageProfileId(profileId);
+        a.setStoragePrefix(prefix);
         c.data().mapper(AlbumMapper.class).insert(a);
         e.response().json(200, a);
     }
 
-    private static void deleteAlbum(HttpExchange e, Ctx c) {
+    /** 第233轮：存储绑定校验——profile 存在且 enabled；prefix 禁路径穿越。 */
+        private static void validateStorageBinding(Ctx c, String profileId, String prefix) {
+        if (profileId != null && !profileId.isBlank() && c.storageProfiles() != null) {
+            var p = c.storageProfiles().find(profileId);
+            if (p.isPresent() && !p.get().enabled()) {
+                throw new ApiException(ErrorCode.VALIDATION, "所选存储配置已停用: " + profileId);
+            }
+        }
+        if (prefix != null && !prefix.isBlank()) {
+            if (prefix.contains("..") || prefix.contains("\\") || prefix.startsWith("/")) {
+                throw new ApiException(ErrorCode.VALIDATION, "存储路径非法（禁 .. 反斜杠 开头斜杠）: " + prefix);
+            }
+        }
+    }
+
+private static void deleteAlbum(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "album id");
