@@ -215,7 +215,19 @@ renderDomainMenu(); },
     refresh: () => refresh(),
     scanPhotos: () => scanPhotos(),
     loadPhotos: () => loadPhotos(),
-    "photo-upload-pick": () => document.getElementById("photoUpload").click(),
+    "photo-upload-pick": () => {
+      if (!photoCategoryId) {
+        $("photoMsg").textContent = "请先在左侧选择一个分类，再上传";
+        toast("请先在左侧选择一个分类，再上传", false);
+        return;
+      }
+      document.getElementById("photoUpload").click();
+    },
+    "photo-side-toggle": () => {
+      photoSideHidden = !photoSideHidden;
+      localStorage.setItem("hermitix_photo_side", photoSideHidden ? "0" : "1");
+      syncPhotoSide();
+    },
     "photo-upload": (el) => uploadPhotos(el),
     "photo-more": () => photoPager.loadMore(),
     "create-album": () => createAlbum(),
@@ -262,8 +274,13 @@ renderDomainMenu(); },
   document.addEventListener("change", ev => {
     const el = ev.target && ev.target.closest ? ev.target.closest("[data-act]") : null;
     if (!el) return;
-    const name = el.getAttribute("data-act").split(" ")[0];
-    if (name === "loadPhotos") { ev.preventDefault(); loadPhotos(); }
+    const parts = el.getAttribute("data-act").split(" ");
+    const name = parts[0], arg = parts[1];
+    if (name === "loadPhotos") { ev.preventDefault(); loadPhotos(); return; }
+    if (name === "photo-upload" || name === "video-upload") {
+      const fn = ACTIONS[name];
+      if (fn) fn(arg === "self" ? el : document.getElementById(arg));
+    }
   });
 })();
 
@@ -1394,18 +1411,25 @@ function syncLayoutToggle() {
   document.querySelectorAll(".layout-toggle button").forEach(b =>
     b.classList.toggle("active", (b.getAttribute("data-layout") || "grid") === photoLayout));
 }
+let photoSideHidden = localStorage.getItem("hermitix_photo_side") === "0";
+function syncPhotoSide() {
+  const side = $("catSide");
+  if (side) side.classList.toggle("hide", photoSideHidden);
+  const cols = document.querySelector(".photo-cols");
+  if (cols) cols.classList.toggle("noside", photoSideHidden);
+  const t = $("photoSideToggle");
+  if (t) { t.textContent = photoSideHidden ? "▶" : "◀"; t.title = photoSideHidden ? "展开分类栏" : "收起分类栏"; }
+}
 function syncPhotoCtx() {
   const hit = photoCatFlat.find(c => String(c.id) === photoCategoryId);
   $("photoCtxName").textContent = hit ? (hit.name || "分类") : "全部照片";
   const btn = $("photoUploadBtn");
-  btn.disabled = !photoCategoryId;
-  btn.title = photoCategoryId ? "上传 " + filesCountLabel() + " 到「" + (hit ? hit.name : "") + "」" : "请先在左侧选择一个分类";
+  if (btn) btn.title = photoCategoryId ? "上传到「" + (hit ? hit.name : "") + "」" : "请先在左侧选择一个分类";
   const nf = $("catNewForm");
   if (nf && !nf.classList.contains("hide")) {
     $("catNameQuick").placeholder = photoCategoryId ? "「" + (hit ? hit.name : "") + "」下的子分类" : "顶级分类名";
   }
 }
-function filesCountLabel() { return "图片"; }
 async function createCategoryQuick() {
   const name = ($("catNameQuick").value || "").trim();
   if (!name) { $("photoMsg").textContent = "请填写分类名"; return; }
@@ -1508,6 +1532,7 @@ async function loadPhotos() {
   markPhotoSub("browse");
   renderDomainStats("photoStats", DOMAIN_STATS.photos.specs, DOMAIN_STATS.photos.extras);
   syncLayoutToggle();
+  syncPhotoSide();
   if (!(await refreshPhotoFilters())) return;
   photoPager.reset();
   photoPager.loadMore();

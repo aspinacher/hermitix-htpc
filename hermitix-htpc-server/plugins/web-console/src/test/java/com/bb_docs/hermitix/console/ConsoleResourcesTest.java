@@ -274,6 +274,11 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("&categoryId="), "上传请求携带 categoryId（上传即落分类）");
         assertTrue(appJs.contains("photoCtxName"), "分类上下文名同步存在（syncPhotoCtx）");
         assertFalse(appJs.contains("albumSel"), "旧相册选择器已从浏览页移除");
+        // 第 206 轮：上传断线根修——change 监听必须路由 photo-upload/video-upload（文件选择才触发 upload 函数）。
+        assertTrue(appJs.split("name === \"photo-upload\"").length - 1 >= 2, "change 监听必须与 click 同样路由 photo-upload（上传断线回归守卫）");
+        assertTrue(appJs.contains("请先在左侧选择一个分类"), "未选分类点上传必须有 toast 反馈（禁静默）");
+        assertFalse(s.contains("id=\"photoUploadBtn\" disabled"), "上传按钮禁用态不得复活（禁用按钮连点击事件都不派发=零反馈）");
+        assertTrue(s.contains("photo-side-toggle") && appJs.contains("hermitix_photo_side"), "左侧分类栏收起/展开开关存在且记忆");
         // V7 多级分类树（第 158 轮·IA 要求「各域多级分类」第一域前端）：分类筛选由平面 select 改树面板。
         assertTrue(s.contains("id=\"catTree\""), "分类树容器存在（多级分类筛选）");
         assertTrue(appJs.contains("buildCategoryTree"), "前端建树函数存在（孤儿挂 roots 禁丢）");

@@ -67,7 +67,7 @@
 
   .topbar .grow { flex: 1; }
   .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--color-surface); border: 1px solid var(--color-border); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--color-accent-soft); }
-  .content { padding: 24px 28px 56px; }
+  .content { padding: 24px 28px 56px; overflow-x: clip; }
   .page { max-width: 1200px; margin: 0 auto; }
 
   /* ===== 页头 ===== */
@@ -336,7 +336,10 @@
   #view-login .form-col input + input { margin-top: 10px; }
   #view-login .form-col .msg { margin: 10px 2px 0; min-height: 18px; }
   #view-login .form-col .btn { margin-top: 14px; padding: 10px; }
+  #view-photos { width: 100vw; margin-left: calc(50% - 50vw); padding: 0 18px; box-sizing: border-box; }
   .photo-cols { display: grid; grid-template-columns: 230px 1fr; gap: var(--sp-3); align-items: start; }
+  .photo-cols.noside { grid-template-columns: 1fr; }
+  .ctx-left { display: flex; align-items: center; gap: 8px; }
   .cat-side { border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); padding: 10px; }
   .cat-side-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .cat-side-title { font-size: 13px; font-weight: 600; color: var(--color-ink2); }
@@ -459,7 +462,7 @@
         </div>
         <span class="msg" id="photoMsg"></span>
         <div class="photo-cols">
-          <aside class="cat-side">
+          <aside class="cat-side" id="catSide">
             <div class="cat-side-head">
               <span class="cat-side-title">分类</span>
               <button type="button" class="btn ghost btn-sm" data-act="cat-new-toggle" aria-label="新建分类">＋ 新建</button>
@@ -475,14 +478,17 @@
           </aside>
           <div class="photo-main">
             <div class="ctx-head">
-              <div class="ctx-name" id="photoCtxName">全部照片</div>
+              <div class="ctx-left">
+                <button type="button" class="btn ghost btn-sm" id="photoSideToggle" data-act="photo-side-toggle" title="收起分类栏">◀</button>
+                <div class="ctx-name" id="photoCtxName">全部照片</div>
+              </div>
               <div class="ctx-actions">
                 <select id="dateSel" aria-label="按日期筛选照片" data-act="loadPhotos"><option value="">全部日期</option></select>
                 <div class="layout-toggle" role="group" aria-label="视图布局切换">
                   <button type="button" data-act="photo-layout" data-layout="grid" class="active" aria-label="网格视图">▦</button>
                   <button type="button" data-act="photo-layout" data-layout="list" aria-label="列表视图">☰</button>
                 </div>
-                <button type="button" class="btn btn-sm" id="photoUploadBtn" data-act="photo-upload-pick" disabled title="请先在左侧选择一个分类">上传到此分类</button>
+                <button type="button" class="btn btn-sm" id="photoUploadBtn" data-act="photo-upload-pick" title="请先在左侧选择一个分类">上传到此分类</button>
                 <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" data-act="photo-upload self">
               </div>
             </div>
@@ -507,7 +513,7 @@
         <div class="card">
           <h2>入库</h2>
           <div class="form-row">
-            <button class="btn ghost" data-act="scanPhotos">扫描照片库</button>
+            <button class="btn ghost btn-sm" data-act="scanPhotos">扫描照片库</button>
             <span class="msg">上传在「浏览」页：左侧选中分类后点「上传到此分类」</span>
           </div>
         </div>
@@ -515,7 +521,7 @@
           <h2>相册</h2>
           <div class="form-row">
             <input id="albumName" placeholder="新相册名" aria-label="新相册名" style="width:180px">
-            <button class="btn ghost" data-act="create-album">创建相册</button>
+            <button class="btn ghost btn-sm" data-act="create-album">创建相册</button>
           </div>
           <div class="table-wrap" style="margin-top:10px"><table id="albumTable"><thead><tr><th>相册</th></tr></thead><tbody></tbody></table></div>
         </div>
@@ -524,7 +530,7 @@
           <div class="form-row" style="margin-bottom:10px">
             <input id="catName" placeholder="新分类名" aria-label="新分类名" style="width:180px">
             <select id="catParent" aria-label="父级分类（可空）"><option value="">顶级分类</option></select>
-            <button class="btn ghost" data-act="create-cat">创建分类</button>
+            <button class="btn ghost btn-sm" data-act="create-cat">创建分类</button>
             <button class="btn ghost btn-sm" data-act="reload-cats">刷新</button>
           </div>
           <div class="table-wrap"><table id="catTable"><thead><tr><th>分类</th><th>层级</th><th>照片数</th><th>操作</th></tr></thead><tbody></tbody></table></div>
