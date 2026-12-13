@@ -202,7 +202,7 @@
     .cat-tree { max-width: 100%; max-height: 240px; }
     /* 第226轮：域内两栏（photo-cols/music-cols）与 grid2 统一在 1023px 收为单栏
        （原 music/photo 各自 900px 独立查询 + grid2 只在 1023px 收拢 -> 两套断点口径） */
-    .photo-cols, .music-cols { grid-template-columns: 1fr; }
+    .photo-cols { grid-template-columns: 1fr; }
     .photo-cols.noside { grid-template-columns: 1fr; }
     .kv { grid-template-columns: 120px 1fr; max-width: 100%; }
     .table-wrap { max-height: none; }
@@ -276,9 +276,6 @@
   .stat.accent b { color: var(--color-accent-soft); }
 
   /* ===== 第 173 轮 视觉打磨：音乐三栏（Spotify 式）+ 书籍进度条（进度环/条替代纯文本）===== */
-  .music-cols { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
-  .music-cols > .card { margin-bottom: 0; }
-  .music-cols .cat-tree { max-height: 480px; }
 
   /* 进度条（书架/通用）：替代纯文本百分比 */
   .pbar { position: relative; min-width: 90px; height: 18px; display: inline-flex; align-items: center; }
@@ -286,7 +283,6 @@
   .pbar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, var(--color-primary), var(--color-accent-soft)); transition: width .3s var(--ease); }
   .pbar .txt { position: relative; margin-left: 8px; font-size: 12px; color: var(--color-ink3); white-space: nowrap; }
   /* 音乐三栏里的曲目表贴边精简 */
-  .music-cols .table-wrap { max-height: 520px; }
 
   /* ===== 第 174 轮 视觉打磨：照片日期分组头（Photos 式时间线）+ 学习统计迷你条 + 设置页分组 ===== */
   .mini-bar { display: inline-block; vertical-align: middle; width: 72px; height: 6px; margin-left: 8px; border-radius: 3px; background: var(--color-pane); border: 1px solid var(--color-border); overflow: hidden; }
@@ -351,7 +347,6 @@
   /* 可伸展内容（表格/网格/两栏）满宽占满 —— 不浪费横向空间 */
   .page > .table-wrap,
   .page > .photo-cols,
-  .page > .music-cols,
   .page > .grid2,
   .page > .tiles,
   .page > .link-cards,
@@ -542,6 +537,7 @@
           <div class="desc">相册=精选集合（挑出来一起看，不动文件）；分类=照片归属（决定存放目录）；上传在「浏览」页选中分类后进行</div>
         </div>
         <span class="msg" id="uploadMsg"></span>
+        <div class="grid2">
         <div class="card">
           <h2>相册</h2>
           <div class="form-row">
@@ -560,6 +556,7 @@
             <span class="msg" id="catMsg"></span>
           </div>
           <div id="catManageTree" class="cat-manage-tree"></div>
+        </div>
         </div>
         <div class="form-row" style="margin-top:12px">
           <button class="btn ghost btn-sm" data-act="scanPhotos" title="索引对象存储 photos/ 目录下已有的图片文件（按内容哈希去重）">扫描存储同步</button>
@@ -593,15 +590,16 @@
             <span class="msg" id="musicMsg"></span>
           </div>
         </div>
-        <div class="music-cols">
-<div class="card">
-          <h2>艺术家 / 专辑</h2>
-          <div id="artistTree" class="cat-tree"></div>
-          <div class="form-row" style="margin-top:8px; align-items:center">
-            <span id="musicScopeBar" class="msg"></span>
-            <button class="btn ghost btn-sm hide" id="musicScopeAll" data-act="music-scope-all">返回全部曲目</button>
-          </div>
-        </div>
+        <div class="photo-cols">
+          <aside class="cat-side">
+            <div class="cat-side-head"><span class="cat-side-title">艺术家 / 专辑</span></div>
+            <div id="artistTree" class="cat-tree cat-tree-side"></div>
+            <div class="form-row" style="margin-top:8px; align-items:center">
+              <span id="musicScopeBar" class="msg"></span>
+              <button class="btn ghost btn-sm hide" id="musicScopeAll" data-act="music-scope-all">返回全部曲目</button>
+            </div>
+          </aside>
+          <div class="photo-main">
         <div class="card">
           <h2>曲目</h2>
           <div class="table-wrap"><table id="musicTable"><thead><tr><th>#</th><th>曲目</th><th>艺术家</th><th>专辑</th><th>操作</th></tr></thead><tbody></tbody></table></div>
@@ -611,7 +609,9 @@
             <button class="btn ghost btn-sm" id="musicMore" data-act="music-more">加载更多</button>
             <span class="msg" id="musicPageInfo"></span>
           </div>
-        </div>        </div>
+        </div>
+          </div>
+        </div>
 
         </div>
 
@@ -620,6 +620,7 @@
           <h1>音乐 · 管理</h1>
           <div class="desc">属性维度（曲风/语言/年代…）可自由增删，作为曲目的逻辑分类；扫描用于索引音乐目录</div>
         </div>
+        <div class="grid2">
         <div class="card">
           <h2>属性维度</h2>
           <div class="form-row">
@@ -635,6 +636,7 @@
             <button class="btn ghost btn-sm" data-act="scanMusic">扫描音乐库</button>
           </div>
           <div class="msg" style="margin-top:8px">扫描会索引已配置音乐目录；扫描进度与结果在按钮点击后的提示中反馈。</div>
+        </div>
         </div>
         </div>
       </section>
@@ -656,6 +658,7 @@
           <button type="button" data-act="vsub" data-view="history">播放历史</button>
         </div>
         <div id="videoManage" class="hide">
+        <div class="grid2">
         <div class="card">
           <h2>属性维度</h2>
           <div class="form-row">
@@ -688,6 +691,7 @@
             <span class="msg" id="videoUpMsg"></span>
           </div>
           <div class="msg">说明：上传后条目先归入「全部库」；库归属分配为服务端待补能力。</div>
+        </div>
         </div>
         </div>
         <div id="videoItems">
@@ -811,6 +815,7 @@
           <h1>书籍 · 管理</h1>
           <div class="desc">属性维度（系列/出版社/语言…）可自由增删；上传书籍到书架</div>
         </div>
+        <div class="grid2">
         <div class="card">
           <h2>属性维度</h2>
           <div class="form-row">
@@ -840,6 +845,7 @@
             <span class="msg" id="bookCatMsg"></span>
           </div>
           <div class="table-wrap"><table id="bookCatTable"><thead><tr><th>分类</th><th>层级</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+        </div>
         </div>
         </div>
       </section>
@@ -919,20 +925,27 @@
           <div class="desc">文档检索、预览与阅读</div>
           <div class="stat-strip" id="docsStats"></div>
         </div>
+        <div class="photo-cols">
+          <aside class="cat-side">
+            <div class="cat-side-head"><span class="cat-side-title">标签</span></div>
+            <div id="docTagTree" class="cat-tree cat-tree-side" role="group" aria-label="按标签筛选文档（多级）">
+              <button type="button" class="cat-node cat-root active" data-act="doc-tag-pick" data-id="">全部标签</button>
+              <div id="docTagTreeBody"></div>
+            </div>
+          </aside>
+          <div class="photo-main">
         <div class="card">
           <h2>文档库</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="docQuery" placeholder="检索标题/内容/标签" aria-label="检索文档标题内容或标签" style="width:260px">
             <button class="btn ghost" data-act="docs-load">检索</button>
-            <div id="docTagTree" class="cat-tree" role="group" aria-label="按标签筛选文档（多级）" style="margin-top:8px">
-              <button type="button" class="cat-node cat-root active" data-act="doc-tag-pick" data-id="">全部标签</button>
-              <div id="docTagTreeBody"></div>
-            </div>
           </div>
           <div class="table-wrap"><table id="docsTable"><thead><tr><th>标题</th><th>格式</th><th>标签</th><th>操作</th></tr></thead><tbody></tbody></table></div>
           <div id="docsEmpty" class="empty hide">暂无文档，请先上传</div>
           <div id="docsZero" class="empty hide">没有匹配的文档，请调整检索词</div>
           <div id="mdView" class="hide" style="margin-top:10px"><pre id="mdRender" class="code" style="white-space:pre-wrap"></pre></div>
+        </div>
+          </div>
         </div>
         </div>
 
@@ -941,6 +954,7 @@
           <h1>文档 · 管理</h1>
           <div class="desc">上传文档到文档库</div>
         </div>
+        <div class="grid2">
         <div class="card">
           <h2>上传文档（PDF/MD）</h2>
           <div class="form-row">
@@ -961,6 +975,7 @@
             <span class="msg" id="docTagMsg"></span>
           </div>
           <div class="table-wrap"><table id="docTagTable"><thead><tr><th>标签</th><th>层级</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+        </div>
         </div>
         </div>
       </section>

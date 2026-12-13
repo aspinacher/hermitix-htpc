@@ -85,7 +85,8 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("DOMAIN_STATS"), "域统计规格表存在（键名 live 核验）");
         assertTrue(appJs.contains("renderDomainStats"), "域统计渲染函数存在");
         // 第 173 轮 视觉打磨：音乐三栏布局 + 书架进度条（替代纯文本）。
-        assertTrue(s.contains("class=\"music-cols\""), "音乐三栏布局存在");
+        // 第227轮：音乐浏览页已从 music-cols 迁移到统一的 photo-cols 两栏侧栏（artistTree 入 cat-tree-side）。
+        assertTrue(s.contains("id=\"artistTree\" class=\"cat-tree cat-tree-side\""), "音乐浏览页艺术家树在统一侧栏内（第227轮迁移）");
         assertTrue(appJs.contains("progressBar"), "进度条函数存在（书籍进度可视化）");
         // 第 177 轮 体验细化：图片灯箱（原图优先+左右翻页+键盘导航+位置提示）。
         assertTrue(s.contains("id=\"lbNav\""), "灯箱导航条存在");
@@ -152,8 +153,15 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("--side-w: 240px"), "第226轮：侧栏列宽令牌 --side-w 存在（原 230/260 两值统一）");
         assertTrue(s.contains("var(--side-w)"), "第226轮：photo-cols/music-cols 侧栏列宽引用 --side-w 令牌");
         assertFalse(s.contains("@media (max-width: 900px)"), "第226轮：900px 独立断点不得存在（与 1023px 主断点双轨并存 = 风格不一致）");
-        assertTrue(s.contains(".photo-cols, .music-cols { grid-template-columns: 1fr; }"), "第226轮：1023px 主断点统一收拢 photo-cols/music-cols 单栏");
+        assertTrue(s.contains(".photo-cols { grid-template-columns: 1fr; }"), "第226/227轮：1023px 主断点统一收拢 photo-cols 单栏（music-cols 已并入 photo-cols）");
         assertTrue(s.contains(".kv { max-width: 760px; }"), "第226轮：KV 表可读行宽自限（满宽下大片留白根因）");
+        // 第227轮 布局第二批守卫：音乐/文档浏览页统一为 photo-cols 两栏侧栏模式；manage 区统一 grid2；music-cols 死规则清除。
+        assertTrue(s.contains("id=\"docTagTree\" class=\"cat-tree cat-tree-side\""), "第227轮：文档浏览页标签树迁入 cat-side 侧栏");
+        assertFalse(s.contains("class=\"music-cols\""), "第227轮：music-cols 容器不得残留（已统一为 photo-cols）");
+        int grid2Count = s.split("class=\"grid2\"", -1).length - 1;
+        assertTrue(grid2Count >= 8, "第227轮：grid2 双栏至少覆盖 首页/设置/关于/五个管理页（实际 " + grid2Count + "）");
+        int photoColsCount = s.split("class=\"photo-cols\"", -1).length - 1;
+        assertTrue(photoColsCount >= 5, "第227轮：photo-cols 两栏至少覆盖 图片/视频/书籍/音乐/文档浏览页（实际 " + photoColsCount + "）");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");
