@@ -26,6 +26,9 @@ public interface TrackMapper {
     /** SEC-02：端点读口按请求者作用域（scan/内部统计仍用全局 search） */
     List<Track> searchVisible(@Param("userId") String userId, @Param("q") String q, @Param("limit") int limit, @Param("offset") int offset);
 
+    List<Track> listVisibleByNode(@Param("userId") String userId, @Param("nodeId") String nodeId,
+                                  @Param("q") String q, @Param("limit") int limit, @Param("offset") int offset);
+
     long count();
 
     long countByAlbum(@Param("albumId") String albumId);

@@ -99,10 +99,17 @@ final class MusicEndpoints {
         int limit = clamp(intOf(q.get("limit"), 50), 1, 500);
         int offset = Math.max(0, intOf(q.get("offset"), 0));
         String query = q.get("q");
+        String facetNode = q.get("node");
         TrackMapper mapper = c.data().mapper(TrackMapper.class);
-        List<Track> items = (query == null || query.isBlank())
-                ? mapper.searchVisible(userId, null, limit, offset)
-                : mapper.searchVisible(userId, query.trim(), limit, offset);
+        List<Track> items;
+        if (facetNode != null && !facetNode.isBlank()) {
+            items = mapper.listVisibleByNode(userId, facetNode.trim(),
+                    (query == null || query.isBlank()) ? null : query.trim(), limit, offset);
+        } else {
+            items = (query == null || query.isBlank())
+                    ? mapper.searchVisible(userId, null, limit, offset)
+                    : mapper.searchVisible(userId, query.trim(), limit, offset);
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
         out.put("limit", limit);

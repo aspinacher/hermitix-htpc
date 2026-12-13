@@ -57,6 +57,20 @@
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
+    <!-- taxonomy Phase2（设计文档 2026-12-13）：按属性维度值筛选可见曲目（tax_link 归 taxonomy-plugin 建表管护） -->
+    <select id="listVisibleByNode" resultType="com.bb_docs.hermitix.music.model.Track">
+        <include refid="trackWithMeta"/>
+        JOIN tax_link fl ON fl.domain = 'music' AND fl.item_id = t.id AND fl.node_id = #{nodeId}
+        <where>
+            t.user_id = #{userId}
+            <if test="q != null and q != ''">
+                AND (t.title LIKE CONCAT('%', #{q}, '%') OR a.name LIKE CONCAT('%', #{q}, '%') OR b.name LIKE CONCAT('%', #{q}, '%'))
+            </if>
+        </where>
+        ORDER BY a.name, b.name, t.track_no
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
     <select id="count" resultType="long">
         SELECT COUNT(*) FROM music_track
     </select>
