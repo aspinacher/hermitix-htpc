@@ -19,8 +19,8 @@
     </select>
 
     <insert id="insert" parameterType="com.bb_docs.hermitix.docs.model.DocTag">
-        INSERT INTO docs_tag (id, user_id, name, parent_id, created_at)
-        VALUES (#{id}, #{userId}, #{name}, #{parentId}, #{createdAt})
+        INSERT INTO docs_tag (id, user_id, name, parent_id, created_at, storage_profile_id, storage_prefix)
+        VALUES (#{id}, #{userId}, #{name}, #{parentId}, #{createdAt}, #{storageProfileId}, #{storagePrefix})
     </insert>
 
     <update id="update" parameterType="com.bb_docs.hermitix.docs.model.DocTag">

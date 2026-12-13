@@ -419,6 +419,7 @@ renderDomainMenu(); },
     "shelf-more": () => shelfPager.loadMore(),
     "goto-books": () => { location.hash = "#books"; },
     "deck-create": () => createDeck(),
+    "playlist-create": () => createPlaylist(), "playlist-reload": () => loadPlaylistManage(),
     grade: (n) => gradeCard(Number(n)),
     "doc-upload": () => uploadDoc(),
     "docs-load": () => loadDocs(),
@@ -1067,6 +1068,7 @@ function markMusicSub(sub) {
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
   $("musicBrowse").classList.toggle("hide", sub !== "browse");
   $("musicManage").classList.toggle("hide", sub !== "manage");
+  if (sub === "manage") { fillStorageSelect("playlistStorage"); loadPlaylistManage(); }
 }
 async function loadMusic() {
   markMusicSub("browse");
@@ -2303,7 +2305,11 @@ async function createBookCat() {
   const name = $("bookCatName").value.trim();
   if (!name) { $("bookCatMsg").textContent = "请填写分类名"; return; }
   const parentId = $("bookCatParent").value;
-  const { resp, body } = await api("/api/books/categories/tree", { method: "POST", body: JSON.stringify({ name: name, parentId: parentId || null }) });
+  const spEl = $("catStorage"), pfEl = $("catPrefix");
+  const payload = { name: name, parentId: parentId || null };
+  if (spEl && spEl.value) payload.storageProfileId = spEl.value;
+  if (pfEl && pfEl.value.trim()) payload.storagePrefix = pfEl.value.trim();
+  const { resp, body } = await api("/api/books/categories/tree", { method: "POST", body: JSON.stringify(payload) });
   if (resp.ok) { $("bookCatName").value = ""; toast("分类已创建：" + name); loadBookCatManage(); renderBookCatFilter(); }
   else { $("bookCatMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")"; }
 }
@@ -2418,6 +2424,7 @@ function markBooksSub(sub) {
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
   $("booksBrowse").classList.toggle("hide", sub !== "browse");
   $("booksManage").classList.toggle("hide", sub !== "manage");
+  if (sub === "manage") fillStorageSelect("catStorage");
 }
 async function loadShelf() {
 let BOOK_FACETS = [];
@@ -2673,6 +2680,55 @@ async function gradeCard(grade) {
   $("dueBox").textContent = "剩余 " + (dueCards.length - dueIndex) + " 张 · 下次间隔 " + days + " 天";
   }
 }
+/* ===== 第235轮：歌单（music 域补 UI；后端 API 早有而界面缺失）===== */
+async function createPlaylist() {
+  const nameEl = $("playlistName");
+  const name = nameEl ? nameEl.value.trim() : "";
+  if (!name) { toast("请填写歌单名", false); return; }
+  const spEl = $("playlistStorage"), pfEl = $("playlistPrefix");
+  const payload = { name };
+  if (spEl && spEl.value) payload.storageProfileId = spEl.value;
+  if (pfEl && pfEl.value.trim()) payload.storagePrefix = pfEl.value.trim();
+  const { resp, body } = await api("/api/music/playlists", { method: "POST", body: JSON.stringify(payload) });
+  if (resp.ok) { nameEl.value = ""; if (pfEl) pfEl.value = ""; toast("歌单已创建：" + name); loadPlaylistManage(); }
+  else toast("创建歌单失败：" + (body.message || resp.status), false);
+}
+
+async function loadPlaylistManage() {
+  const list = $("playlistManageList");
+  if (!list) return;
+  list.innerHTML = "";
+  let res;
+  try { res = await api("/api/music/playlists"); }
+  catch (e) { list.innerHTML = "<div class=\"empty\">歌单加载失败</div>"; return; }
+  const items = (res.body && (res.body.data || res.body.items)) || [];
+  if (!items.length) { list.innerHTML = "<div class=\"empty\">暂无歌单</div>"; return; }
+  for (const p of items) {
+    const row = document.createElement("div");
+    row.className = "cm-row";
+    const nm = document.createElement("span");
+    nm.className = "cm-name";
+    nm.textContent = p.name || "-";
+    if (p.storageProfileId) {
+      const st = document.createElement("span");
+      st.className = "cat-cnt"; st.title = "存储配置 ID：" + p.storageProfileId;
+      st.textContent = " · 已指定存储";
+      nm.appendChild(st);
+    }
+    const ops = document.createElement("span");
+    ops.className = "cm-ops";
+    ops.appendChild(mkGhostSm("删除", () => deletePlaylistUi(p.id, p.name)));
+    row.appendChild(nm); row.appendChild(ops);
+    list.appendChild(row);
+  }
+}
+
+async function deletePlaylistUi(id, name) {
+  if (!confirm("确认删除歌单「" + (name || id) + "」？（曲目不会被删）")) return;
+  const { resp } = await api("/api/music/playlists/" + id, { method: "DELETE" });
+  toast(resp.ok ? "歌单已删除" : "删除失败", resp.ok);
+  if (resp.ok) loadPlaylistManage();
+}
 async function createDeck() {
   const name = $("deckName").value;
   if (!name) return;
@@ -2691,6 +2747,7 @@ function markDocsSub(sub) {
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
   $("docsBrowse").classList.toggle("hide", sub !== "browse");
   $("docsManage").classList.toggle("hide", sub !== "manage");
+  if (sub === "manage") fillStorageSelect("tagStorage");
 }
 let docTagFilterId = "";
 function renderDocTagTree(box, nodes, depth) {
@@ -2749,7 +2806,11 @@ async function createDocTag() {
   const name = $("docTagName").value.trim();
   if (!name) { $("docTagMsg").textContent = "请填写标签名"; return; }
   const parentId = $("docTagParent").value;
-  const { resp, body } = await api("/api/docs/tags/tree", { method: "POST", body: JSON.stringify({ name: name, parentId: parentId || null }) });
+  const spEl = $("tagStorage"), pfEl = $("tagPrefix");
+  const payload = { name: name, parentId: parentId || null };
+  if (spEl && spEl.value) payload.storageProfileId = spEl.value;
+  if (pfEl && pfEl.value.trim()) payload.storagePrefix = pfEl.value.trim();
+  const { resp, body } = await api("/api/docs/tags/tree", { method: "POST", body: JSON.stringify(payload) });
   if (resp.ok) { $("docTagName").value = ""; toast("标签已创建：" + name); loadDocTagManage(); renderDocTagFilter(); }
   else { $("docTagMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")"; }
 }

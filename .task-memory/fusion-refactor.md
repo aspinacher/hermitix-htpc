@@ -5141,3 +5141,15 @@ NaN
 - **验证**：media 65/0、learn 12/0、vision 45/0、server-api 26/0；全量 22 模块 BUILD SUCCESS；部署后**零插件启动失败**；live 正反：GET /api/libraries 恢复 200、建库带存储→201 bound=true、建卡组带存储→200 bound=pid+prefix、停用配置→422、坏路径→422、重名 profile→422（守卫对）、默认存储→200、相册回归→200；清理测试数据 + admin 回滚后 smoke 38/38。
 - **提交**：见下。
 - **下一步**：book/docs/music 三域同款（照本轮模式：迁移两列+端点+UI，一次一批）。
+
+## 第235轮：批H 收官——music/book/docs 三域选存储 + 歌单 UI 缺口补齐（2026-12-13 21:40）
+
+- **批H 六域全落地**：vision 相册(233)/media 媒体库(234)/learn 卡组(234)/music 歌单/book 分类/docs 标签(235) —— 每个域，新建合集可选对象存储 + 路径，停用配置拒用、路径禁穿越、空=域默认。
+- **三域本轮内容**：① V2/V3/V4 迁移各加 storage_profile_id(+prefix) 两列；② Playlist/BookCategory/DocTag 模型+mapper 扩展；③ createPlaylist/createCategory/createTag 接参 + 各自 validateStorageBinding（同规则）；④ 前端表单加「对象存储」下拉+路径输入 + markXxxSub 管理页填充；⑤ 三域 plugin.properties 补 storage-plugin 依赖 + Plugin 里 try/catch 降级。
+- **补真缺口（用户目标「功能需要能够正常使用」）**：控制台前端**完全没有歌单 UI**（后端 /api/music/playlists 早有路由但界面无入口，属「仅后端未暴露」类断线）→ 本轮补：音乐管理页「歌单」卡片（创建表单带存储/歌单列表/删除），loadPlaylistManage/createPlaylist/deletePlaylistUi + ACTIONS 两条。
+
+- **修复一个自伤 Bug（有实证）**：批处理注入 Plugin 时把 `XxxEndpoints.Ctx mctx =` 前缀误留在注入语句前 → 产生 `Ctx mctx = StorageProfiles storageProfiles = null;` 坏代码 → 逐个 compare 修复（保留 decl + assign 两条）。
+- **验证**：music 11/0、book 11/0、docs 12/0、server-api 26/0；全量 22 模块 BUILD SUCCESS；web-console 守卫 +5 条 BUILD SUCCESS；harness 双相 OK；部署零插件启动失败；
+- **live 正反（dev01）**：三域 profile 建→200；歌单/分类/标签带存储→绑定落库(profileId+prefix)；坏路径→422×3；停用配置→422×3；默认→200；清理+admin 回滚后 smoke **38/38 全绿**。
+- **提交**：见下。
+- **目标进度**：对象存储可配置化（用户原话「所有的域都要做类似的功能设计」）**六域收官**。剩：分类归属显性化（侧栏两级树）+ 空间密码保护 + 布局空间浪费重设计（§4/§3/§5 三块）。

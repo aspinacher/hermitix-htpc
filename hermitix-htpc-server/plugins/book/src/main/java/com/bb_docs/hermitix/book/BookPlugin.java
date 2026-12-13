@@ -44,7 +44,13 @@ public final class BookPlugin implements Plugin {
         this.storage = created;
 
         AuthService auth = ctx.service(AuthService.class);
-        BookEndpoints.Ctx mctx = new BookEndpoints.Ctx(data, cfg, storage, auth);
+        com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles = null;
+        try {
+            storageProfiles = ctx.service(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class);
+        } catch (IllegalStateException notYet) {
+            // storage-plugin 可能后加载：拿不到不阻断启动（依赖声明已保证顺序，双保险）
+        }
+        BookEndpoints.Ctx mctx = new BookEndpoints.Ctx(data, cfg, storage, auth, storageProfiles);
         BookEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new BookHealthCheck(data, cfg, storage));

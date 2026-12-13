@@ -49,7 +49,7 @@ class BookOwnershipTest {
         // upload 的 put 无 S3 可写时抛 IllegalStateException（非 CONFLICT），
         // 恰好把 SEC-06 的断言收敛到「dedup 是否误报 409」这一语义上
         BookEndpoints.register(router, new BookEndpoints.Ctx(
-                data, BookConfig.empty(), new BookStorage(BookConfig.empty()), new BookTestAuthService()));
+                data, BookConfig.empty(), new BookStorage(BookConfig.empty()), new BookTestAuthService(), null));
     }
 
     @Test

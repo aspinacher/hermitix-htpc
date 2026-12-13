@@ -175,6 +175,12 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"deckStorage\""), "第234轮：新建卡组表单含存储下拉");
         assertTrue(appJs.contains("fillStorageSelect"), "第234轮：通用存储选项填充函数存在");
         assertTrue(appJs.contains("payload.storage_profile_id"), "第234轮：建媒体库传存储参数");
+        // 第235轮·批H：歌单/书籍分类/文档标签同款
+        assertTrue(s.contains("id=\"playlistStorage\""), "第235轮：新建歌单表单含存储下拉");
+        assertTrue(s.contains("id=\"catStorage\""), "第235轮：新建书籍分类表单含存储下拉");
+        assertTrue(s.contains("id=\"tagStorage\""), "第235轮：新建文档标签表单含存储下拉");
+        assertTrue(appJs.contains("function createPlaylist"), "第235轮：歌单创建函数（补 UI 缺口）");
+        assertTrue(appJs.contains("loadPlaylistManage"), "第235轮：歌单管理列表渲染存在");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
         assertTrue(s.contains("id=\"docTagTable\""), "docs 多级标签管理表存在");
         assertTrue(s.contains("id=\"docTagTree\""), "docs 浏览页标签树筛选存在");

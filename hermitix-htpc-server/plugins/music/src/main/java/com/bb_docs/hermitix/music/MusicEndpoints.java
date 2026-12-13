@@ -39,7 +39,8 @@ final class MusicEndpoints {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     record Ctx(DataAccess data, MusicConfig cfg, MusicStorage storage,
-               MusicScanService scan, AuthService auth) {
+               MusicScanService scan, AuthService auth,
+               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
     }
 
 
@@ -175,13 +176,38 @@ final class MusicEndpoints {
         String userId = MusicGuard.userIdOf(e, c.auth());
         String name = textBody(e).pathOptional("name").orElse(null);
         requireNonBlank(name, "name");
+        // 第235轮·批H：歌单可选绑定对象存储与路径
+        String profileId = textBody(e).pathOptional("storageProfileId").orElse(null);
+        String prefix = textBody(e).pathOptional("storagePrefix").orElse(null);
+        validateStorageBinding(c, profileId, prefix, "歌单");
         Playlist p = new Playlist();
         p.setId(UUID.randomUUID().toString());
         p.setUserId(userId);
         p.setName(name);
         p.setCreatedAt(LocalDateTime.now());
+        p.setStorageProfileId(profileId);
+        p.setStoragePrefix(prefix);
         c.data().mapper(PlaylistMapper.class).insert(p);
         e.response().json(200, p);
+    }
+
+    /** 第235轮·批H：存储绑定校验（三域共用规则：停用拒用 + 路径禁穿越）。 */
+    private static void validateStorageBinding(Ctx c, String profileId, String prefix, String what) {
+        if (profileId != null && !profileId.isBlank()) {
+            var found = c.storageProfiles() == null
+                    ? java.util.Optional.<com.bb_docs.hermitix.server.api.storage.StorageProfileView>empty()
+                    : c.storageProfiles().find(profileId);
+            if (found.isPresent() && !found.get().enabled()) {
+                throw new com.bb_docs.hermitix.server.api.http.ApiException(
+                        com.bb_docs.hermitix.server.api.http.ErrorCode.VALIDATION, "所选存储配置已停用: " + profileId);
+            }
+        }
+        if (prefix != null && !prefix.isBlank()
+                && (prefix.contains("..") || prefix.contains("\\") || prefix.startsWith("/"))) {
+            throw new com.bb_docs.hermitix.server.api.http.ApiException(
+                    com.bb_docs.hermitix.server.api.http.ErrorCode.VALIDATION,
+                    what + "存储路径非法（禁 .. 反斜杠 开头斜杠）: " + prefix);
+        }
     }
 
     /** SEC-03：删前校验 playlist 归属；非属主与不存在同样 404（不可见=不存在）。 */

@@ -38,7 +38,8 @@ final class BookEndpoints {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    record Ctx(DataAccess data, BookConfig cfg, BookStorage storage, AuthService auth) {
+    record Ctx(DataAccess data, BookConfig cfg, BookStorage storage, AuthService auth,
+               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
     }
 
     private BookEndpoints() {
@@ -115,14 +116,37 @@ final class BookEndpoints {
         if (parentId != null && !parentId.isEmpty() && cm.findById(parentId) == null) {
             throw new ApiException(ErrorCode.VALIDATION, "父分类不存在: " + parentId);
         }
+        // 第235轮·批H：分类可选绑定对象存储与路径
+        String profileId = body.path("storageProfileId").asText(null);
+        String prefix = body.path("storagePrefix").asText(null);
+        validateStorageBinding(c, profileId, prefix, "分类");
         BookCategory cat = new BookCategory();
         cat.setId(UUID.randomUUID().toString());
         cat.setUserId(BookGuard.userIdOf(e, c.auth()));
         cat.setName(name);
         cat.setParentId(parentId == null || parentId.isEmpty() ? null : parentId);
         cat.setCreatedAt(LocalDateTime.now());
+        cat.setStorageProfileId(profileId);
+        cat.setStoragePrefix(prefix);
         cm.insert(cat);
         e.response().json(201, cat);
+    }
+
+    /** 第235轮·批H：存储绑定校验（三域共用规则：停用拒用 + 路径禁穿越）。 */
+    private static void validateStorageBinding(Ctx c, String profileId, String prefix, String what) {
+        if (profileId != null && !profileId.isBlank()) {
+            var found = c.storageProfiles() == null
+                    ? java.util.Optional.<com.bb_docs.hermitix.server.api.storage.StorageProfileView>empty()
+                    : c.storageProfiles().find(profileId);
+            if (found.isPresent() && !found.get().enabled()) {
+                throw new ApiException(ErrorCode.VALIDATION, "所选存储配置已停用: " + profileId);
+            }
+        }
+        if (prefix != null && !prefix.isBlank()
+                && (prefix.contains("..") || prefix.contains("\\") || prefix.startsWith("/"))) {
+            throw new ApiException(ErrorCode.VALIDATION,
+                    what + "存储路径非法（禁 .. 反斜杠 开头斜杠）: " + prefix);
+        }
     }
 
     private static void updateCategory(HttpExchange e, Ctx c) {

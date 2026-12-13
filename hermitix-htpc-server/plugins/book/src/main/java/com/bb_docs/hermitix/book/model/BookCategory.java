@@ -15,6 +15,15 @@ public class BookCategory {
     private String name;
     private String parentId;
     private LocalDateTime createdAt;
+
+    /** 第235轮：分类绑定的对象存储（可空=域默认）。 */
+    private String storageProfileId;
+    private String storagePrefix;
+
+    public String getStorageProfileId() { return storageProfileId; }
+    public void setStorageProfileId(String v) { this.storageProfileId = v; }
+    public String getStoragePrefix() { return storagePrefix; }
+    public void setStoragePrefix(String v) { this.storagePrefix = v; }
     /** 树形响应用子分类列表（不落库；树端点填充后序列化）。 */
     private final List<BookCategory> children = new ArrayList<>();
 

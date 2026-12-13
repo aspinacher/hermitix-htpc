@@ -644,6 +644,20 @@
           </div>
           <div class="msg" style="margin-top:8px">扫描会索引已配置音乐目录；扫描进度与结果在按钮点击后的提示中反馈。</div>
         </div>
+        <div class="card">
+          <h2>歌单</h2>
+          <div class="form-row" style="margin-bottom:8px">
+            <input id="playlistName" placeholder="新歌单名" aria-label="新歌单名" style="width:200px">
+            <button class="btn ghost btn-sm" data-act="playlist-create">创建歌单</button>
+            <span class="msg">在「浏览」页把曲目加入歌单</span>
+          </div>
+          <div class="form-row" style="margin-bottom:8px">
+            <select id="playlistStorage" aria-label="歌单使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <input id="playlistPrefix" placeholder="存储路径（可选，默认 playlist/歌单ID/）" aria-label="存储路径" style="width:240px">
+            <span class="msg">歌单的多媒体文件放在所选存储的对应路径下</span>
+          </div>
+          <div id="playlistManageList" class="album-manage-list"></div>
+        </div>
         </div>
         </div>
       </section>
@@ -856,6 +870,11 @@
             <button class="btn ghost btn-sm" data-act="bcat-reload">刷新</button>
             <span class="msg" id="bookCatMsg"></span>
           </div>
+          <div class="form-row" style="margin-bottom:10px">
+            <select id="catStorage" aria-label="分类使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <input id="catPrefix" placeholder="存储路径（可选，默认 category/分类ID/）" aria-label="存储路径" style="width:240px">
+            <span class="msg">该分类下书籍的文件放在所选存储的对应路径下</span>
+          </div>
           <div class="table-wrap"><table id="bookCatTable"><thead><tr><th>分类</th><th>层级</th><th>操作</th></tr></thead><tbody></tbody></table></div>
         </div>
         </div>
@@ -990,6 +1009,11 @@
             <button class="btn ghost" data-act="doc-tag-create">创建标签</button>
             <button class="btn ghost btn-sm" data-act="doc-tag-reload">刷新</button>
             <span class="msg" id="docTagMsg"></span>
+          </div>
+          <div class="form-row" style="margin-bottom:10px">
+            <select id="tagStorage" aria-label="标签使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <input id="tagPrefix" placeholder="存储路径（可选，默认 tag/标签ID/）" aria-label="存储路径" style="width:240px">
+            <span class="msg">该标签下文档的文件放在所选存储的对应路径下</span>
           </div>
           <div class="table-wrap"><table id="docTagTable"><thead><tr><th>标签</th><th>层级</th><th>操作</th></tr></thead><tbody></tbody></table></div>
         </div>

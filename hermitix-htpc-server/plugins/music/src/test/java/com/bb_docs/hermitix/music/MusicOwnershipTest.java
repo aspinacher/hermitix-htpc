@@ -64,7 +64,7 @@ class MusicOwnershipTest {
         router = new MusicTestRouter();
         // 真实 MusicStorage：presign 为本地签名，bucket 探测失败仅告警（本机 9000 未监听）
         MusicEndpoints.register(router, new MusicEndpoints.Ctx(
-                data, MusicConfig.empty(), new MusicStorage(MusicConfig.empty()), null, new MusicTestAuthService()));
+                data, MusicConfig.empty(), new MusicStorage(MusicConfig.empty()), null, new MusicTestAuthService(), null));
     }
 
     @Test

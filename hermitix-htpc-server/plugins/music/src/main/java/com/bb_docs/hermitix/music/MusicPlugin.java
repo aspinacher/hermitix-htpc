@@ -48,7 +48,13 @@ public final class MusicPlugin implements Plugin {
         MusicScanService scan = new MusicScanService(cfg, data, storage);
         AuthService auth = ctx.service(AuthService.class);
         this.endpoints = new MusicEndpoints();
-        MusicEndpoints.Ctx mctx = new MusicEndpoints.Ctx(data, cfg, storage, scan, auth);
+        com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles = null;
+        try {
+            storageProfiles = ctx.service(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class);
+        } catch (IllegalStateException notYet) {
+            // storage-plugin 可能后加载：拿不到不阻断启动（依赖声明已保证顺序，双保险）
+        }
+        MusicEndpoints.Ctx mctx = new MusicEndpoints.Ctx(data, cfg, storage, scan, auth, storageProfiles);
         MusicEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new MusicHealthCheck(data, cfg, storage));

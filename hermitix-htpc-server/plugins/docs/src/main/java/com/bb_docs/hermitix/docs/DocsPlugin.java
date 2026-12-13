@@ -47,7 +47,13 @@ public final class DocsPlugin implements Plugin {
         // EN-1：MySQL 方言创建 ngram 全文索引（H2 等非 MySQL 跳过，检索走 LIKE 兜底）
         boolean mysqlFulltext = ensureFulltextIndex(data);
 
-        DocsEndpoints.Ctx mctx = new DocsEndpoints.Ctx(data, cfg, storage, auth, mysqlFulltext);
+        com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles = null;
+        try {
+            storageProfiles = ctx.service(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class);
+        } catch (IllegalStateException notYet) {
+            // storage-plugin 可能后加载：拿不到不阻断启动（依赖声明已保证顺序，双保险）
+        }
+        DocsEndpoints.Ctx mctx = new DocsEndpoints.Ctx(data, cfg, storage, auth, mysqlFulltext, storageProfiles);
         DocsEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new DocsHealthCheck(data, cfg, storage));

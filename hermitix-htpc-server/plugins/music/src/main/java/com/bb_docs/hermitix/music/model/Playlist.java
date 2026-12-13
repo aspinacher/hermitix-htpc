@@ -9,6 +9,15 @@ public class Playlist {
     private String name;
     private java.time.LocalDateTime createdAt;
 
+    /** 第235轮：歌单绑定的对象存储（可空=域默认）。 */
+    private String storageProfileId;
+    private String storagePrefix;
+
+    public String getStorageProfileId() { return storageProfileId; }
+    public void setStorageProfileId(String v) { this.storageProfileId = v; }
+    public String getStoragePrefix() { return storagePrefix; }
+    public void setStoragePrefix(String v) { this.storagePrefix = v; }
+
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
     public String getUserId() { return userId; }

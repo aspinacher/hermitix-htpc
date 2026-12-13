@@ -31,7 +31,8 @@ import com.bb_docs.hermitix.server.api.http.Names;
 /** docs 端点装配（M5，docs/05 DC-1~3）：宿主统一信封（json() 只写 data）。 */
 final class DocsEndpoints {
 
-    record Ctx(DataAccess data, DocsConfig cfg, DocsStorage storage, AuthService auth, boolean mysqlFulltext) {
+    record Ctx(DataAccess data, DocsConfig cfg, DocsStorage storage, AuthService auth, boolean mysqlFulltext,
+               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
     }
 
     private DocsEndpoints() {
@@ -183,14 +184,37 @@ final class DocsEndpoints {
                 throw new ApiException(ErrorCode.VALIDATION, "父标签不存在: " + parentId);
             }
         }
+        // 第235轮·批H：标签可选绑定对象存储与路径
+        String profileId = stringOf(body.get("storageProfileId"));
+        String prefix = stringOf(body.get("storagePrefix"));
+        validateStorageBinding(c, profileId, prefix, "标签");
         DocTag t = new DocTag();
         t.setId(UUID.randomUUID().toString());
         t.setUserId(DocsGuard.userIdOf(e, c.auth()));
         t.setName(name);
         t.setParentId(parentId == null || parentId.isEmpty() ? null : parentId);
         t.setCreatedAt(LocalDateTime.now());
+        t.setStorageProfileId(profileId);
+        t.setStoragePrefix(prefix);
         tm.insert(t);
         e.response().json(201, t);
+    }
+
+    /** 第235轮·批H：存储绑定校验（三域共用规则：停用拒用 + 路径禁穿越）。 */
+    private static void validateStorageBinding(Ctx c, String profileId, String prefix, String what) {
+        if (profileId != null && !profileId.isBlank()) {
+            var found = c.storageProfiles() == null
+                    ? java.util.Optional.<com.bb_docs.hermitix.server.api.storage.StorageProfileView>empty()
+                    : c.storageProfiles().find(profileId);
+            if (found.isPresent() && !found.get().enabled()) {
+                throw new ApiException(ErrorCode.VALIDATION, "所选存储配置已停用: " + profileId);
+            }
+        }
+        if (prefix != null && !prefix.isBlank()
+                && (prefix.contains("..") || prefix.contains("\\") || prefix.startsWith("/"))) {
+            throw new ApiException(ErrorCode.VALIDATION,
+                    what + "存储路径非法（禁 .. 反斜杠 开头斜杠）: " + prefix);
+        }
     }
 
     private static void updateTag(HttpExchange e, Ctx c) {
