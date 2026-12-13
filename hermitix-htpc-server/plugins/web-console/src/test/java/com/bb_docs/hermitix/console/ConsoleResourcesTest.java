@@ -207,6 +207,9 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("function readAlbumPhotos"), "第238轮：读相册的 423→弹解锁流程");
         assertTrue(appJs.contains("X-Album-Unlock"), "第238轮：解锁令牌经请求头发送");
         assertTrue(appJs.contains("hermitix_album_tokens"), "第238轮：令牌本地存储（不含明文口令）");
+        // 第244轮·§6 首页/播放器边界
+        assertTrue(s.contains("class=\"btn player-entry\""), "第244轮：控制台首页有显著「打开播放器」入口");
+        assertTrue(s.contains("data-i18n=\"打开播放器\""), "第244轮：播放器入口纳入 i18n");
         // 第242轮：多语言（i18n）
         assertTrue(s.contains("src=\"/console/i18n.js\""), "第242轮：i18n.js 在 app.js 之前加载（非 defer）");
         assertTrue(s.contains("id=\"langSwitch\""), "第242轮：顶栏语言切换器宿主存在");

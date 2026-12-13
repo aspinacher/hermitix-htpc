@@ -719,7 +719,11 @@
       "书籍": "Books",
       "视频": "Video",
       "文档": "Docs",
-      "学习": "Learn"
+      "学习": "Learn",
+      "打开播放器": "Open player",
+      "▶ 打开播放器": "▶ Open player",
+      "打开控制台 →": "Open console →",
+      "打开管理控制台": "Open the admin console",
     }
   };
 
