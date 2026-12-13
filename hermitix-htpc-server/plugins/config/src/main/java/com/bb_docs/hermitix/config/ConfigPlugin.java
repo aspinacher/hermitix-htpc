@@ -1,5 +1,6 @@
 package com.bb_docs.hermitix.config;
 
+import com.bb_docs.hermitix.server.api.http.Router;
 import com.bb_docs.hermitix.server.api.plugin.Plugin;
 import com.bb_docs.hermitix.server.api.plugin.PluginContext;
 import com.bb_docs.hermitix.server.api.spi.ConfigService;
@@ -59,6 +60,11 @@ public final class ConfigPlugin implements Plugin {
         registry.put(ConfigService.class, config);
         registry.put(ServiceRegistry.class, registry);
         ctx.registerService(ConfigService.class, config);
+        // 第230轮：管理端配置 API（admin-only，密钥只写不读，变更进审计）。Router 在 start 时可用。
+        Router router = ctx.router();
+        if (router != null) {
+            ConfigEndpoints.register(router, ctx, config);
+        }
         log.info("config-plugin started (pluginId={}, file={}, keys={}, required={})",
                 pluginId, file, config.snapshot().size(), required);
     }

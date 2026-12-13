@@ -1004,6 +1004,18 @@
             <h2>已安装插件</h2>
             <div class="table-wrap" style="margin-top:10px"><table id="settingsPluginTable"><thead><tr><th>插件</th><th>版本</th><th>状态</th></tr></thead><tbody></tbody></table></div>
           </div>
+          <div class="card" id="adminConfigCard">
+            <h2>高级配置（管理员）</h2>
+            <div class="msg" style="margin-bottom:8px">S3 端点/桶/凭据等运行期配置；密钥类字段只写不读（界面永不回显明文），变更进审计日志。写入为运行期态，重启失效。</div>
+            <div id="adminConfigList" class="kv" style="max-height:220px;overflow:auto;margin-bottom:10px"></div>
+            <div class="form-row" style="margin-bottom:8px">
+              <input id="cfgKey" placeholder="配置键，如 plugins.media.s3.endpoint" aria-label="配置键" style="width:320px">
+              <input id="cfgValue" type="password" placeholder="新值（密钥输入后不可见）" aria-label="新值" style="width:240px">
+              <button class="btn btn-sm" data-act="cfg-save">保存</button>
+              <button class="btn ghost btn-sm" data-act="cfg-reload">刷新</button>
+              <span class="msg" id="cfgMsg"></span>
+            </div>
+          </div>
         </div>
       </section>
       <section id="view-about" class="hide">

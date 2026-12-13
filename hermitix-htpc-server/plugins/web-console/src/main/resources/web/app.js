@@ -72,6 +72,44 @@ function syncUserMenu() {
   if (guest) guest.classList.toggle("hide", logged);
 
 }
+async function loadAdminConfig() {
+  const list = $("adminConfigList"); const msg = $("cfgMsg");
+  if (!list) return;
+  if (msg) msg.textContent = "";
+  list.innerHTML = "";
+  let res;
+  try { res = await api("/api/admin/config"); }
+  catch (e) {
+    const d = document.createElement("div"); d.textContent = "需要管理员权限或加载失败：" + (e.message || ""); d.style.color = "var(--color-anno)";
+    list.appendChild(d); return;
+  }
+  const keys = (res.body && res.body.keys) || {};
+  const writeOnly = new Set((res.body && res.body.writeOnly) || []);
+  const names = Object.keys(keys).sort();
+  if (!names.length) { list.textContent = "(暂无配置键)"; return; }
+  for (const k of names) {
+    const dt = document.createElement("dt"); dt.textContent = k + (writeOnly.has(k) ? " (只写)" : "");
+    const dd = document.createElement("dd"); dd.textContent = writeOnly.has(k) ? "***(不可读)" : String(keys[k]);
+    list.appendChild(dt); list.appendChild(dd);
+  }
+  if (res.body && res.body.note && msg) msg.textContent = res.body.note;
+}
+
+async function saveAdminConfig() {
+  const kEl = $("cfgKey"), vEl = $("cfgValue"), msg = $("cfgMsg");
+  const k = kEl ? kEl.value.trim() : ""; const v = vEl ? vEl.value : "";
+  if (!k) { if (msg) msg.textContent = "请填写配置键"; return; }
+  if (msg) msg.textContent = "";
+  try {
+    const res = await api("/api/admin/config", { method: "PUT", body: JSON.stringify({ values: { [k]: v } }) });
+    if (msg) msg.textContent = "已保存 " + ((res.body && res.body.count) || 1) + " 项(重启失效;密钥不回显)";
+    if (vEl) vEl.value = "";
+    loadAdminConfig();
+  } catch (e) {
+    if (msg) msg.textContent = "保存失败：" + (e.message || "");
+  }
+}
+
 async function renderSettings() {
   const acc = $("settingsAccount"), ses = $("settingsSession"), srv = $("settingsServer");
   if (!acc || !ses || !srv) return;
@@ -95,7 +133,8 @@ async function renderSettings() {
     const plugins = body.plugins || [];
     kvRow(srv, "插件数", String(plugins.length));
     kvRow(srv, "已启动", String(plugins.filter(p => p.state === "STARTED").length));
-    const pt = $("settingsPluginTable");
+    loadAdminConfig();
+  const pt = $("settingsPluginTable");
     if (pt) {
       const tb = pt.querySelector("tbody");
       tb.innerHTML = "";
@@ -188,6 +227,8 @@ function route() {
     else if (v === "history") loadPlaybackHistory();
   },
     "user-nav": (el) => { const v = el.getAttribute("data-view"); closePickers(null); if (v) location.hash = "#" + v; },
+    "cfg-reload": () => loadAdminConfig(),
+    "cfg-save": () => saveAdminConfig(),
     "domain-menu": () => { const m = $("domainMenu"); const open = m.classList.contains("hide"); closePickers(open ? "domainMenu" : null); m.classList.toggle("hide", !open); $("domainBtn").setAttribute("aria-expanded", open ? "true" : "false"); if (open && !m.hasChildNodes()) // 第 177 轮：灯箱键盘导航（模态打开时左右键翻页；Esc 既有路径关闭）。
 document.addEventListener("keydown", ev => {
   const modal = $("modal");
