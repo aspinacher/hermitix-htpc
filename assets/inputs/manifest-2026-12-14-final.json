@@ -1,0 +1,53 @@
+{
+  "created": "2026-12-14T03:35:00+08:00",
+  "shots": [
+    {
+      "id": "2026-12-14-final-home",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-final-home.png",
+      "wait": 3000,
+      "hash": "#home"
+    },
+    {
+      "id": "2026-12-14-final-photos-browse",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-final-photos-browse.png",
+      "wait": 3500,
+      "hash": "#photos"
+    },
+    {
+      "id": "2026-12-14-final-photos-manage",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-final-photos-manage.png",
+      "wait": 2000,
+      "hash": "#photos"
+    },
+    {
+      "id": "2026-12-14-final-video-items",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-final-video-items.png",
+      "hash": "#video"
+    },
+    {
+      "id": "2026-12-14-final-settings",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-final-settings.png",
+      "hash": "#settings"
+    },
+    {
+      "id": "2026-12-14-final-learn",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-final-learn.png",
+      "hash": "#learn"
+    },
+    {
+      "id": "2026-12-14-final-docs",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-final-docs.png",
+      "hash": "#docs"
+    },
+    {
+      "id": "2026-12-14-final-music",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-final-music.png",
+      "hash": "#music"
+    },
+    {
+      "id": "2026-12-14-final-books",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-final-books.png",
+      "hash": "#books"
+    }
+  ]
+}
