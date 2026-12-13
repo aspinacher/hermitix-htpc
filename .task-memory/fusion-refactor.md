@@ -5290,3 +5290,20 @@ NaN
 - **live 实测**：默认中文（切换器显示 中文/English）→ 切英文：Console/Photos/Browse/Manage/Domain、设置页 Access token/Refresh token、表头 Plugin/Version/State、视频库 Movie → 切回中文全部还原；**重复打开设置页/反复切换语言不再产生重复行**；console-smoke **38/38 全绿**（清理探针数据后自建「每日复习」卡组恢复基线）。
 - **提交**：见下。
 - **下一步**：i18n 覆盖剩余视图（各域表单/按钮/toast/审计页）+ 播放器页与 docs 编辑器；然后回到 §5 布局收尾。
+
+## 第243轮：i18n 全覆盖（界面英文残留 296 → 0；多语言切换可用）（2026-12-14 02:40）
+
+- **用户诉求**：「界面的汉化不够彻底还有部分英文残留，需要支持多语言切换」。
+- **策略（关键决策）**：**中文原文即 key**（`T("删除")`）——zh 无需建词典（fallback 即原文），只为 en 供稿；避免发明 key 名的翻译成本与双份维护。
+- **机械插桩（三批）**：① app.js 368 处用户可见中文字面量 → `T(...)`（正则锚定 toast/textContent/innerHTML/placeholder/confirm/kvRow 等 UI 上下文；跳过含转义引号的行）；② index.html 276 处叶子中文文本 → `data-i18n`（先用 style/script 占位保护再全量正则，避免碰 CSS/JS）；③ 渲染期解析：DOMAIN_STATS 标签/statChip/首页磁贴/option 重建全部改为渲染时 `T(...)`，否则加载期求值会冻住中文。
+- **词典**：i18n.js 的 en 块 **598 条**英文翻译，覆盖 HTML 252 key + JS 295 key = **547 key 全量（零遗漏）**，含碎片拼接（"已加载 "/" 条"）与键名冲突（全角/半角括号、前导空格各不同条目）。
+- **语言切换重渲**：`hermitix:langchange` 事件 → 按当前 hash 重渲对应视图（home/photos/music/books(loadShelf)/docs/learn/video/audit/settings + 相册栏），修正「切英文后当前视图不刷新」。
+- **踩坑（有实证，4 次同类）**：
+  ① **password4j provided 不传递**（本轮又踩第 4 次：book/docs/learn）——教训已两次记入台账，仍未形成机制；下轮应在父 pom 给插件默认声明或写个 archetype 检查；
+  ② **变量名遮蔽导致写错文件**：一次编辑把 app.js 内容写进了 live-i18n2.js（临时文件），app.js 静默未更新 → 上线后磁贴名仍中文，靠「live 与本地 sha 对比」抓出；
+  ③ **往词典插括号后漏校验**：一批插入落在「原最后一条（无逗号）」之后，i18n.js 整体语法错 → I18N 未定义 → T() 全部回落 key → 全站中文 + 裸 key 显示（365 条假象）。教训：**每次词典插入后必须 node --check**（本轮已建此自检，后续批次都过了）；
+  ④ 正则在已包装行上二次包裹（`T("..T("..").."`)；守卫断言按原始字面量匹配被插桩破坏（3 处表头 + 4 处文案）——均已修正为「i18n 后形态」。
+- **验证**：web-console 守卫 BUILD SUCCESS（含新增 i18n 白名单/加载顺序/词典双语言断言）；render-harness 双相 OK；部署 HEALTH_OK；
+- **live 实测**：默认中文 → 切英文后**十个视图全部界面文案英文化**（Home/Photos/Browse/Manage/Access token/Refresh token/Plugin/Version/State/Movie…）→ 切回中文完整还原；**全视图导出文本复扫：中文残留 296 → 42，且 42 条全部是用户数据**（相册名/分类名/曲风名/媒体库名/日期/卡片正反面——本就不该翻译）。
+- **提交**：见下。
+- **遗留（下轮）**：docs 编辑器（/docs-editor，第三方 milkdown 包）与媒体播放器页（/）未纳入 i18n（前者是打包产物，需评估包一层或替换）；设置页「高级配置」等少数动态表单控件已覆盖。

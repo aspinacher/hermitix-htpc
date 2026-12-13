@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hermitix 控制台</title>
+<title data-i18n="Hermitix 控制台">Hermitix 控制台</title>
 <style>
   /* ===== 设计令牌：docs/交付方案/前端实现/05-前端实现详设.md §5.1 Dark 主题表（色值原样，命名对齐 --color-* 系）===== */
   :root {
@@ -517,7 +517,7 @@
     <span class="lang-switch" id="langSwitch" role="group" aria-label="语言切换"></span>
     <div class="picker">
       <button id="domainBtn" class="picker-btn" data-act="domain-menu" aria-haspopup="menu" aria-expanded="false" title="切换域" data-i18n="top.domain" data-i18n-attr="title:top.domain">
-        <span id="domainCurrent">首页</span><i class="caret"></i>
+        <span id="domainCurrent" data-i18n="首页">首页</span><i class="caret"></i>
       </button>
       <div id="domainMenu" class="dropdown dropdown-right hide" role="menu" aria-label="域列表"></div>
     </div>
@@ -528,14 +528,14 @@
         <i class="caret"></i>
       </button>
       <div id="userMenu" class="dropdown dropdown-right hide" role="menu" aria-label="用户菜单">
-        <div class="menu-head" id="userMenuName">未登录</div>
-        <button data-act="goto-login" id="userLoginItem">登录</button>
-        <button data-act="user-nav" data-view="settings" id="userSettingsItem">设置</button>
-        <button data-act="user-nav" data-view="about" id="userAboutItem">帮助与关于</button>
-        <button data-act="user-nav" data-view="audit" id="userAuditItem">审计日志（管理）</button>
-        <button data-act="logout" class="hide" id="userLogoutItem">退出登录</button>
+        <div class="menu-head" id="userMenuName" data-i18n="未登录">未登录</div>
+        <button data-act="goto-login" id="userLoginItem" data-i18n="登录">登录</button>
+        <button data-act="user-nav" data-view="settings" id="userSettingsItem" data-i18n="设置">设置</button>
+        <button data-act="user-nav" data-view="about" id="userAboutItem" data-i18n="帮助与关于">帮助与关于</button>
+        <button data-act="user-nav" data-view="audit" id="userAuditItem" data-i18n="审计日志（管理）">审计日志（管理）</button>
+        <button data-act="logout" class="hide" id="userLogoutItem" data-i18n="退出登录">退出登录</button>
         <div class="menu-sep"></div>
-        <button data-act="home">返回首页</button>
+        <button data-act="home" data-i18n="返回首页">返回首页</button>
       </div>
     </div>
   </header>
@@ -545,51 +545,51 @@
       <section id="view-login" class="hide">
         <div class="brand-mark">
           <span class="brand-glyph" aria-hidden="true">H</span>
-          <b>Hermitix 控制台</b><span>登录以管理媒体库与平台服务</span>
+          <b data-i18n="Hermitix 控制台">Hermitix 控制台</b><span data-i18n="登录以管理媒体库与平台服务">登录以管理媒体库与平台服务</span>
         </div>
         <div class="card">
           <div class="form-col" id="loginForm">
             <input id="username" placeholder="用户名" aria-label="用户名" autocomplete="username">
             <input id="password" type="password" placeholder="密码" aria-label="密码" autocomplete="current-password">
             <span class="msg" id="loginMsg"></span>
-            <button class="btn" data-act="login">登录</button>
+            <button class="btn" data-act="login" data-i18n="登录">登录</button>
           </div>
           <div class="form-col hide" id="regForm">
             <input id="regUsername" placeholder="用户名" aria-label="注册用户名" autocomplete="username">
             <input id="regPassword" type="password" placeholder="密码（至少 8 位）" aria-label="注册密码（至少 8 位）" autocomplete="new-password">
             <span class="msg" id="regMsg"></span>
-            <button class="btn" data-act="register">注册</button>
+            <button class="btn" data-act="register" data-i18n="注册">注册</button>
           </div>
-          <div class="alt"><button type="button" class="link-like" id="regToggle" data-act="toggleReg">没有账号？注册新账号</button></div>
+          <div class="alt"><button type="button" class="link-like" id="regToggle" data-act="toggleReg" data-i18n="没有账号？注册新账号">没有账号？注册新账号</button></div>
         </div>
       </section>
 
       <section id="view-home" class="hide">
         <div class="page-head">
-          <h1>首页</h1>
-          <div class="desc">平台健康、插件运行态与业务入口一览</div>
-          <div class="page-actions"><button class="btn ghost" data-act="refresh">刷新</button></div>
+          <h1 data-i18n="首页">首页</h1>
+          <div class="desc" data-i18n="平台健康、插件运行态与业务入口一览">平台健康、插件运行态与业务入口一览</div>
+          <div class="page-actions"><button class="btn ghost" data-act="refresh" data-i18n="刷新">刷新</button></div>
         </div>
         <div class="card">
-          <h2>平台健康</h2>
-          <div id="healthBox">加载中…</div>
+          <h2 data-i18n="平台健康">平台健康</h2>
+          <div id="healthBox" data-i18n="加载中…">加载中…</div>
           <div id="metricChips" class="chips"></div>
         </div>
         <div class="card">
-          <h2>内容概览</h2>
+          <h2 data-i18n="内容概览">内容概览</h2>
           <div class="tiles" id="domainTiles"></div>
         </div>
         <div class="grid2">
           <div class="card">
-            <h2>插件状态</h2>
+            <h2 data-i18n="插件状态">插件状态</h2>
             <div class="table-wrap"><table id="pluginTable"><thead><tr><th data-i18n="tbl.plugin">插件</th><th data-i18n="tbl.version">版本</th><th data-i18n="tbl.state">状态</th></tr></thead><tbody></tbody></table></div>
           </div>
           <div class="card">
-            <h2>业务入口</h2>
+            <h2 data-i18n="业务入口">业务入口</h2>
             <div class="link-cards">
-              <a class="link-card" href="/" target="_blank" rel="noopener"><span class="ico">▶</span><b>视频播放页</b><span>media 域内置播放器</span></a>
-              <a class="link-card" href="/api/emulators/templates" target="_blank" rel="noopener"><span class="ico">🕹</span><b>游戏目录模板</b><span>lobby 模拟器模板 API</span></a>
-              <a class="link-card" href="/metrics" target="_blank" rel="noopener"><span class="ico">📈</span><b>Prometheus 指标</b><span>/metrics 端点</span></a>
+              <a class="link-card" href="/" target="_blank" rel="noopener"><span class="ico">▶</span><b data-i18n="视频播放页">视频播放页</b><span data-i18n="media 域内置播放器">media 域内置播放器</span></a>
+              <a class="link-card" href="/api/emulators/templates" target="_blank" rel="noopener"><span class="ico">🕹</span><b data-i18n="游戏目录模板">游戏目录模板</b><span data-i18n="lobby 模拟器模板 API">lobby 模拟器模板 API</span></a>
+              <a class="link-card" href="/metrics" target="_blank" rel="noopener"><span class="ico">📈</span><b data-i18n="Prometheus 指标">Prometheus 指标</b><span data-i18n="/metrics 端点">/metrics 端点</span></a>
             </div>
           </div>
         </div>
@@ -603,24 +603,24 @@
         <div id="photoBrowse">
         <div class="page-head">
           <h1 data-i18n="nav.photos">图片</h1>
-          <div class="desc">分类是照片的归属地（先进分类再上传）；相册是精选集合（在照片上加入）</div>
+          <div class="desc" data-i18n="分类是照片的归属地（先进分类再上传）；相册是精选集合（在照片上加入）">分类是照片的归属地（先进分类再上传）；相册是精选集合（在照片上加入）</div>
           <div class="stat-strip" id="photoStats"></div>
         </div>
         <span class="msg" id="photoMsg"></span>
         <div class="photo-cols">
           <aside class="cat-side" id="catSide">
             <div class="cat-side-head">
-              <span class="cat-side-title">全部照片</span>
-              <button type="button" class="btn ghost btn-sm" data-act="cat-new-toggle" aria-label="新建分类">＋ 分类</button>
+              <span class="cat-side-title" data-i18n="全部照片">全部照片</span>
+              <button type="button" class="btn ghost btn-sm" data-act="cat-new-toggle" aria-label="新建分类" data-i18n="＋ 分类">＋ 分类</button>
             </div>
             <div id="catNewForm" class="cat-new-form hide">
               <input id="catNameQuick" placeholder="新分类名" aria-label="新分类名">
-              <button type="button" class="btn btn-sm" data-act="cat-create-quick">创建</button>
+              <button type="button" class="btn btn-sm" data-act="cat-create-quick" data-i18n="创建">创建</button>
             </div>
             <div id="catTree" class="cat-tree cat-tree-side" role="group" aria-label="按图库的相册与分类浏览">
-              <div class="side-group-title" id="albumGroupTitle">相册 · 精选集合</div>
+              <div class="side-group-title" id="albumGroupTitle" data-i18n="相册 · 精选集合">相册 · 精选集合</div>
               <div id="albumTreeBody"></div>
-              <div class="side-group-title" id="catGroupTitle">分类 · 归属地（存哪里）</div>
+              <div class="side-group-title" id="catGroupTitle" data-i18n="分类 · 归属地（存哪里）">分类 · 归属地（存哪里）</div>
               <div id="catTreeBody"></div>
             </div>
           </aside>
@@ -628,27 +628,27 @@
             <div class="ctx-head">
               <div class="ctx-left">
                 <button type="button" class="btn ghost btn-sm" id="photoSideToggle" data-act="photo-side-toggle" title="收起分类栏">◀</button>
-                <div class="ctx-name" id="photoCtxName">全部照片</div>
+                <div class="ctx-name" id="photoCtxName" data-i18n="全部照片">全部照片</div>
               </div>
               <div class="ctx-actions">
-                <select id="dateSel" aria-label="按日期筛选照片" data-act="loadPhotos"><option value="">全部日期</option></select>
-                <select id="albumFilter" aria-label="按相册筛选照片" data-act="loadPhotos"><option value="">全部相册</option></select>
+                <select id="dateSel" aria-label="按日期筛选照片" data-act="loadPhotos"><option value="" data-i18n="全部日期">全部日期</option></select>
+                <select id="albumFilter" aria-label="按相册筛选照片" data-act="loadPhotos"><option value="" data-i18n="全部相册">全部相册</option></select>
                 <div class="layout-toggle" role="group" aria-label="视图布局切换">
                   <button type="button" data-act="photo-layout" data-layout="grid" class="active" aria-label="网格视图">▦</button>
                   <button type="button" data-act="photo-layout" data-layout="list" aria-label="列表视图">☰</button>
                 </div>
-                <button type="button" class="btn btn-sm" id="photoUploadBtn" data-act="photo-upload-pick" title="请先在左侧选择一个分类">上传到此分类</button>
+                <button type="button" class="btn btn-sm" id="photoUploadBtn" data-act="photo-upload-pick" title="请先在左侧选择一个分类" data-i18n="上传到此分类">上传到此分类</button>
                 <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" data-act="photo-upload self">
               </div>
             </div>
             <div class="photo-stage">
               <div id="photoGrid" class="photo-grid"></div>
               <div id="photoList" class="photo-list hide"></div>
-              <div id="photoEmpty" class="empty hide">暂无照片，可先扫描或上传</div>
-              <div id="photoZero" class="empty hide">没有匹配该条件的照片，请调整日期或分类</div>
+              <div id="photoEmpty" class="empty hide" data-i18n="暂无照片，可先扫描或上传">暂无照片，可先扫描或上传</div>
+              <div id="photoZero" class="empty hide" data-i18n="没有匹配该条件的照片，请调整日期或分类">没有匹配该条件的照片，请调整日期或分类</div>
             </div>
             <div class="form-row" style="margin-top:10px; align-items:center">
-              <button class="btn ghost btn-sm" id="photoMore" data-act="photo-more">加载更多</button>
+              <button class="btn ghost btn-sm" id="photoMore" data-act="photo-more" data-i18n="加载更多">加载更多</button>
               <span class="msg" id="photoPageInfo"></span>
             </div>
           </div>
@@ -657,39 +657,39 @@
 
         <div id="photoManage" class="hide">
         <div class="page-head">
-          <h1>图片 · 管理</h1>
-          <div class="desc">相册=精选集合（挑出来一起看，不动文件）；分类=照片归属（决定存放目录）；上传在「浏览」页选中分类后进行</div>
+          <h1 data-i18n="图片 · 管理">图片 · 管理</h1>
+          <div class="desc" data-i18n="相册=精选集合（挑出来一起看，不动文件）；分类=照片归属（决定存放目录）；上传在「浏览」页选中分类后进行">相册=精选集合（挑出来一起看，不动文件）；分类=照片归属（决定存放目录）；上传在「浏览」页选中分类后进行</div>
         </div>
         <span class="msg" id="uploadMsg"></span>
         <div class="grid2">
         <div class="card">
-          <h2>相册</h2>
+          <h2 data-i18n="相册">相册</h2>
           <div class="form-row" style="margin-bottom:8px">
             <input id="albumName" placeholder="新相册名" aria-label="新相册名" style="width:180px">
-            <button class="btn ghost btn-sm" data-act="create-album">创建相册</button>
-            <span class="msg">照片加入相册：在「浏览」页点照片上的「加相册」</span>
+            <button class="btn ghost btn-sm" data-act="create-album" data-i18n="创建相册">创建相册</button>
+            <span class="msg" data-i18n="照片加入相册：在「浏览」页点照片上的「加相册」">照片加入相册：在「浏览」页点照片上的「加相册」</span>
           </div>
           <div class="form-row" style="margin-bottom:8px">
-            <select id="albumStorage" aria-label="相册使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <select id="albumStorage" aria-label="相册使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="albumPrefix" placeholder="存储路径（可选，默认 album/相册ID/）" aria-label="存储路径前缀" style="width:260px">
-            <span class="msg">新建时选定后，该相册的文件放在所选存储的对应路径下</span>
+            <span class="msg" data-i18n="新建时选定后，该相册的文件放在所选存储的对应路径下">新建时选定后，该相册的文件放在所选存储的对应路径下</span>
           </div>
           <div id="albumManageList" class="album-manage-list"></div>
         </div>
         <div class="card">
-          <h2>分类（多级）</h2>
+          <h2 data-i18n="分类（多级）">分类（多级）</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="catName" placeholder="新分类名" aria-label="新分类名" style="width:180px">
-            <button class="btn ghost btn-sm" data-act="create-cat">创建顶级分类</button>
-            <button class="btn ghost btn-sm" data-act="reload-cats">刷新</button>
+            <button class="btn ghost btn-sm" data-act="create-cat" data-i18n="创建顶级分类">创建顶级分类</button>
+            <button class="btn ghost btn-sm" data-act="reload-cats" data-i18n="刷新">刷新</button>
             <span class="msg" id="catMsg"></span>
           </div>
           <div id="catManageTree" class="cat-manage-tree"></div>
         </div>
         </div>
         <div class="form-row" style="margin-top:12px">
-          <button class="btn ghost btn-sm" data-act="scanPhotos" title="索引对象存储 photos/ 目录下已有的图片文件（按内容哈希去重）">扫描存储同步</button>
-          <span class="msg">扫描把对象存储中已有的图片文件同步入库，不重复导入。</span>
+          <button class="btn ghost btn-sm" data-act="scanPhotos" title="索引对象存储 photos/ 目录下已有的图片文件（按内容哈希去重）" data-i18n="扫描存储同步">扫描存储同步</button>
+          <span class="msg" data-i18n="扫描把对象存储中已有的图片文件同步入库，不重复导入。">扫描把对象存储中已有的图片文件同步入库，不重复导入。</span>
         </div>
         </div>
 
@@ -697,7 +697,7 @@
 
       <section id="view-music" class="hide">
         <div id="musicPlayerBar" class="player-bar hide">
-          <span class="pb-title" id="pbTitle">正在播放</span>
+          <span class="pb-title" id="pbTitle" data-i18n="正在播放">正在播放</span>
           <span class="msg" id="musicQueue"></span>
           <button type="button" class="btn ghost btn-sm" data-act="music-prev" title="上一首">⏮</button>
           <audio id="player" controls></audio>
@@ -710,32 +710,32 @@
         <div id="musicBrowse">
         <div class="page-head">
           <h1 data-i18n="nav.music">音乐</h1>
-          <div class="desc">按艺术家与专辑浏览曲库，点击即播</div>
+          <div class="desc" data-i18n="按艺术家与专辑浏览曲库，点击即播">按艺术家与专辑浏览曲库，点击即播</div>
           <div class="stat-strip" id="musicStats"></div>
           <div class="page-actions">
             <input id="musicQuery" placeholder="检索曲目/艺术家" aria-label="检索曲目或艺术家" style="width:200px">
-            <button class="btn ghost btn-sm" data-act="music-search">检索</button>
-            <select id="musicFacetSel" aria-label="按属性筛选曲目" data-act="music-facet-change"><option value="">全部属性</option></select>
+            <button class="btn ghost btn-sm" data-act="music-search" data-i18n="检索">检索</button>
+            <select id="musicFacetSel" aria-label="按属性筛选曲目" data-act="music-facet-change"><option value="" data-i18n="全部属性">全部属性</option></select>
             <span class="msg" id="musicMsg"></span>
           </div>
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
-            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main">音乐库 · 曲目浏览</span></div>
+            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main" data-i18n="音乐库 · 曲目浏览">音乐库 · 曲目浏览</span></div>
             <div id="artistTree" class="cat-tree cat-tree-side"></div>
             <div class="form-row" style="margin-top:8px; align-items:center">
               <span id="musicScopeBar" class="msg"></span>
-              <button class="btn ghost btn-sm hide" id="musicScopeAll" data-act="music-scope-all">返回全部曲目</button>
+              <button class="btn ghost btn-sm hide" id="musicScopeAll" data-act="music-scope-all" data-i18n="返回全部曲目">返回全部曲目</button>
             </div>
           </aside>
           <div class="photo-main">
         <div class="card">
-          <h2>曲目</h2>
-          <div class="table-wrap"><table id="musicTable"><thead><tr><th>#</th><th>曲目</th><th>艺术家</th><th>专辑</th><th>操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="musicEmpty" class="empty hide">曲库为空，请先扫描音乐库</div>
-          <div id="musicZero" class="empty hide">没有匹配的曲目，请调整检索词</div>
+          <h2 data-i18n="曲目">曲目</h2>
+          <div class="table-wrap"><table id="musicTable"><thead><tr><th>#</th><th data-i18n="曲目">曲目</th><th data-i18n="艺术家">艺术家</th><th data-i18n="专辑">专辑</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="musicEmpty" class="empty hide" data-i18n="曲库为空，请先扫描音乐库">曲库为空，请先扫描音乐库</div>
+          <div id="musicZero" class="empty hide" data-i18n="没有匹配的曲目，请调整检索词">没有匹配的曲目，请调整检索词</div>
           <div class="form-row" style="margin-top:10px; align-items:center">
-            <button class="btn ghost btn-sm" id="musicMore" data-act="music-more">加载更多</button>
+            <button class="btn ghost btn-sm" id="musicMore" data-act="music-more" data-i18n="加载更多">加载更多</button>
             <span class="msg" id="musicPageInfo"></span>
           </div>
         </div>
@@ -746,37 +746,37 @@
 
         <div id="musicManage" class="hide">
         <div class="page-head">
-          <h1>音乐 · 管理</h1>
-          <div class="desc">属性维度（曲风/语言/年代…）可自由增删，作为曲目的逻辑分类；扫描用于索引音乐目录</div>
+          <h1 data-i18n="音乐 · 管理">音乐 · 管理</h1>
+          <div class="desc" data-i18n="属性维度（曲风/语言/年代…）可自由增删，作为曲目的逻辑分类；扫描用于索引音乐目录">属性维度（曲风/语言/年代…）可自由增删，作为曲目的逻辑分类；扫描用于索引音乐目录</div>
         </div>
         <div class="grid2">
         <div class="card">
-          <h2>属性维度</h2>
+          <h2 data-i18n="属性维度">属性维度</h2>
           <div class="form-row">
             <input id="musicDimName" placeholder="新维度名（如：曲风）" aria-label="新属性维度名" style="width:220px">
-            <button class="btn ghost btn-sm" data-act="music-dim-create">创建维度</button>
-            <span class="msg">属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选</span>
+            <button class="btn ghost btn-sm" data-act="music-dim-create" data-i18n="创建维度">创建维度</button>
+            <span class="msg" data-i18n="属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选">属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选</span>
           </div>
           <div id="musicFacetManage" class="cat-manage-tree"></div>
         </div>
         <div class="card">
-          <h2>曲库</h2>
+          <h2 data-i18n="曲库">曲库</h2>
           <div class="form-row">
-            <button class="btn ghost btn-sm" data-act="scanMusic">扫描音乐库</button>
+            <button class="btn ghost btn-sm" data-act="scanMusic" data-i18n="扫描音乐库">扫描音乐库</button>
           </div>
-          <div class="msg" style="margin-top:8px">扫描会索引已配置音乐目录；扫描进度与结果在按钮点击后的提示中反馈。</div>
+          <div class="msg" style="margin-top:8px" data-i18n="扫描会索引已配置音乐目录；扫描进度与结果在按钮点击后的提示中反馈。">扫描会索引已配置音乐目录；扫描进度与结果在按钮点击后的提示中反馈。</div>
         </div>
         <div class="card">
-          <h2>歌单</h2>
+          <h2 data-i18n="歌单">歌单</h2>
           <div class="form-row" style="margin-bottom:8px">
             <input id="playlistName" placeholder="新歌单名" aria-label="新歌单名" style="width:200px">
-            <button class="btn ghost btn-sm" data-act="playlist-create">创建歌单</button>
-            <span class="msg">在「浏览」页把曲目加入歌单</span>
+            <button class="btn ghost btn-sm" data-act="playlist-create" data-i18n="创建歌单">创建歌单</button>
+            <span class="msg" data-i18n="在「浏览」页把曲目加入歌单">在「浏览」页把曲目加入歌单</span>
           </div>
           <div class="form-row" style="margin-bottom:8px">
-            <select id="playlistStorage" aria-label="歌单使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <select id="playlistStorage" aria-label="歌单使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="playlistPrefix" placeholder="存储路径（可选，默认 playlist/歌单ID/）" aria-label="存储路径" style="width:240px">
-            <span class="msg">歌单的多媒体文件放在所选存储的对应路径下</span>
+            <span class="msg" data-i18n="歌单的多媒体文件放在所选存储的对应路径下">歌单的多媒体文件放在所选存储的对应路径下</span>
           </div>
           <div id="playlistManageList" class="album-manage-list"></div>
         </div>
@@ -787,10 +787,10 @@
       <section id="view-video" class="hide">
         <div class="page-head">
           <h1 data-i18n="nav.video">视频</h1>
-          <div class="desc">媒体库管理、扫描与条目浏览；播放跳转内置播放器</div>
+          <div class="desc" data-i18n="媒体库管理、扫描与条目浏览；播放跳转内置播放器">媒体库管理、扫描与条目浏览；播放跳转内置播放器</div>
           <div class="stat-strip" id="videoStats"></div>
           <div class="page-actions">
-            <a class="btn ghost" href="/" target="_blank" rel="noopener">打开播放器</a>
+            <a class="btn ghost" href="/" target="_blank" rel="noopener" data-i18n="打开播放器">打开播放器</a>
             <span class="msg" id="videoMsg"></span>
           </div>
         </div>
@@ -803,67 +803,67 @@
         <div id="videoManage" class="hide">
         <div class="grid2">
         <div class="card">
-          <h2>属性维度</h2>
+          <h2 data-i18n="属性维度">属性维度</h2>
           <div class="form-row">
             <input id="videoDimName" placeholder="新维度名（如：类型）" aria-label="新属性维度名" style="width:220px">
-            <button class="btn ghost btn-sm" data-act="video-dim-create">创建维度</button>
-            <span class="msg">属性值挂在维度下；在「媒体库」tab 用「全部属性」下拉筛选</span>
+            <button class="btn ghost btn-sm" data-act="video-dim-create" data-i18n="创建维度">创建维度</button>
+            <span class="msg" data-i18n="属性值挂在维度下；在「媒体库」tab 用「全部属性」下拉筛选">属性值挂在维度下；在「媒体库」tab 用「全部属性」下拉筛选</span>
           </div>
           <div id="videoFacetManage" class="cat-manage-tree"></div>
         </div>
         <div class="card">
-          <h2>新建媒体库</h2>
+          <h2 data-i18n="新建媒体库">新建媒体库</h2>
           <div class="form-row">
             <input id="videoLibName" placeholder="库名" aria-label="媒体库名称" style="width:220px">
             <select id="videoLibType" aria-label="媒体库类型"><option value="movie" data-i18n="media.type.movie">电影（movie）</option><option value="tv" data-i18n="media.type.tv">剧集（tv）</option></select>
-            <select id="videoLibParent" aria-label="父级媒体库（可空，多级分类）"><option value="">顶级库（无父级）</option></select>
-            <button class="btn" data-act="video-lib-create">创建</button>
+            <select id="videoLibParent" aria-label="父级媒体库（可空，多级分类）"><option value="" data-i18n="顶级库（无父级）">顶级库（无父级）</option></select>
+            <button class="btn" data-act="video-lib-create" data-i18n="创建">创建</button>
           </div>
           <div class="form-row" style="margin-top:8px">
-            <select id="libStorage" aria-label="媒体库使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <select id="libStorage" aria-label="媒体库使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="libPrefix" placeholder="库内路径（可选，如 movies/）" aria-label="库内存储路径" style="width:240px">
-            <span class="msg">选定后该库的条目文件放在所选存储的对应路径下</span>
+            <span class="msg" data-i18n="选定后该库的条目文件放在所选存储的对应路径下">选定后该库的条目文件放在所选存储的对应路径下</span>
           </div>
         </div>
         <div class="card">
-          <h2>媒体库</h2>
-          <div class="table-wrap"><table id="videoLibTable"><thead><tr><th>库名</th><th>类型</th><th>操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="videoLibEmpty" class="empty hide">尚无媒体库，请先创建</div>
+          <h2 data-i18n="媒体库">媒体库</h2>
+          <div class="table-wrap"><table id="videoLibTable"><thead><tr><th data-i18n="库名">库名</th><th data-i18n="类型">类型</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="videoLibEmpty" class="empty hide" data-i18n="尚无媒体库，请先创建">尚无媒体库，请先创建</div>
         </div>
         <div class="card">
-          <h2>上传视频</h2>
+          <h2 data-i18n="上传视频">上传视频</h2>
           <div class="form-row">
             <input id="videoTitle" placeholder="标题（可选，默认文件名）" aria-label="视频标题（可选，默认文件名）" style="width:240px">
             <input type="file" id="videoFile" accept="video/*,.mp4,.mkv,.webm" multiple>
-            <button class="btn" data-act="video-upload videoFile">上传</button>
+            <button class="btn" data-act="video-upload videoFile" data-i18n="上传">上传</button>
             <span class="msg" id="videoUpMsg"></span>
           </div>
-          <div class="msg">说明：上传后条目先归入「全部库」；库归属分配为服务端待补能力。</div>
+          <div class="msg" data-i18n="说明：上传后条目先归入「全部库」；库归属分配为服务端待补能力。">说明：上传后条目先归入「全部库」；库归属分配为服务端待补能力。</div>
         </div>
         </div>
         </div>
         <div id="videoItems">
         <div class="photo-cols">
           <aside class="cat-side">
-            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main">媒体库 · 空间</span></div>
+            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main" data-i18n="媒体库 · 空间">媒体库 · 空间</span></div>
             <div id="videoLibTree" class="cat-tree cat-tree-side" role="group" aria-label="按媒体库筛选条目（多级）">
-              <button type="button" class="cat-node cat-root active" data-act="vlib-pick" data-id="">全部库</button>
+              <button type="button" class="cat-node cat-root active" data-act="vlib-pick" data-id="" data-i18n="全部库">全部库</button>
               <div id="videoLibTreeBody"></div>
             </div>
           </aside>
           <div class="photo-main">
         <div class="card">
-          <h2>条目</h2>
+          <h2 data-i18n="条目">条目</h2>
           <div class="form-row" style="margin-bottom:10px">
-            <select id="videoFacetSel" aria-label="按属性筛选条目" data-act="video-facet-change"><option value="">全部属性</option></select>
+            <select id="videoFacetSel" aria-label="按属性筛选条目" data-act="video-facet-change"><option value="" data-i18n="全部属性">全部属性</option></select>
           </div>
-          <div class="table-wrap"><table id="videoItemTable"><thead><tr><th>海报</th><th>标题</th><th>所属库</th><th>类型</th><th>大小</th><th>操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="videoItemEmpty" class="empty hide">无条目，请先创建库并扫描</div>
-          <div id="videoItemZero" class="empty hide">没有匹配该库的条目，请调整筛选或先扫描</div>
+          <div class="table-wrap"><table id="videoItemTable"><thead><tr><th data-i18n="海报">海报</th><th data-i18n="标题">标题</th><th data-i18n="所属库">所属库</th><th data-i18n="类型">类型</th><th data-i18n="大小">大小</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="videoItemEmpty" class="empty hide" data-i18n="无条目，请先创建库并扫描">无条目，请先创建库并扫描</div>
+          <div id="videoItemZero" class="empty hide" data-i18n="没有匹配该库的条目，请调整筛选或先扫描">没有匹配该库的条目，请调整筛选或先扫描</div>
           <div class="form-row" style="margin-top:10px; align-items:center">
-            <button class="btn ghost btn-sm" id="videoPrev" data-act="video-page-prev">上一页</button>
+            <button class="btn ghost btn-sm" id="videoPrev" data-act="video-page-prev" data-i18n="上一页">上一页</button>
             <span class="msg" id="videoPageInfo"></span>
-            <button class="btn ghost btn-sm" id="videoNext" data-act="video-page-next">下一页</button>
+            <button class="btn ghost btn-sm" id="videoNext" data-act="video-page-next" data-i18n="下一页">下一页</button>
           </div>
         </div>
           </div>
@@ -871,48 +871,48 @@
         </div>
         <div id="videoTranscode" class="hide">
         <div class="page-head">
-          <h1>转码</h1>
-          <div class="desc">提交转码任务、按任务 ID 查询进度与取消</div>
+          <h1 data-i18n="转码">转码</h1>
+          <div class="desc" data-i18n="提交转码任务、按任务 ID 查询进度与取消">提交转码任务、按任务 ID 查询进度与取消</div>
           <span class="msg" id="tcMsg"></span>
         </div>
         <div class="card">
-          <h2>提交转码</h2>
+          <h2 data-i18n="提交转码">提交转码</h2>
           <div class="form-row">
-            <select id="tcItem" aria-label="选择要转码的条目" style="min-width:240px"><option value="">选择条目…</option></select>
+            <select id="tcItem" aria-label="选择要转码的条目" style="min-width:240px"><option value="" data-i18n="选择条目…">选择条目…</option></select>
             <select id="tcProfile" aria-label="转码档位"></select>
-            <button class="btn" data-act="transcode-submit">提交</button>
+            <button class="btn" data-act="transcode-submit" data-i18n="提交">提交</button>
           </div>
         </div>
         <div class="card">
-          <h2>我的任务（近 20 条，点行填入查询）</h2>
-          <div class="table-wrap"><table id="tcTaskTable"><thead><tr><th>任务 ID</th><th>档位</th><th>状态</th><th>进度</th></tr></thead><tbody></tbody></table></div>
-          <div id="tcTaskEmpty" class="empty hide">暂无转码任务</div>
+          <h2 data-i18n="我的任务（近 20 条，点行填入查询）">我的任务（近 20 条，点行填入查询）</h2>
+          <div class="table-wrap"><table id="tcTaskTable"><thead><tr><th data-i18n="任务 ID">任务 ID</th><th data-i18n="档位">档位</th><th data-i18n="状态">状态</th><th data-i18n="进度">进度</th></tr></thead><tbody></tbody></table></div>
+          <div id="tcTaskEmpty" class="empty hide" data-i18n="暂无转码任务">暂无转码任务</div>
         </div>
         <div class="card">
-          <h2>任务查询 / 取消</h2>
+          <h2 data-i18n="任务查询 / 取消">任务查询 / 取消</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="tcTaskId" placeholder="任务 ID" aria-label="转码任务 ID" style="width:300px">
             <span class="msg" id="tcFormMsg"></span>
-            <button class="btn ghost" data-act="transcode-query">查询</button>
-            <button class="btn danger" data-act="transcode-cancel">取消任务</button>
+            <button class="btn ghost" data-act="transcode-query" data-i18n="查询">查询</button>
+            <button class="btn danger" data-act="transcode-cancel" data-i18n="取消任务">取消任务</button>
             <span class="msg" id="tcPollIndicator" style="margin-left:8px"></span>
           </div>
-          <table id="tcStatusTable"><thead><tr><th>字段</th><th>值</th></tr></thead><tbody></tbody></table>
+          <table id="tcStatusTable"><thead><tr><th data-i18n="字段">字段</th><th>值</th></tr></thead><tbody></tbody></table>
         </div>
         </div>
         <div id="videoHistory" class="hide">
         <div class="page-head">
-          <h1>播放历史</h1>
-          <div class="desc">多端续播记录（分页加载）</div>
-          <div class="page-actions"><button class="btn ghost" data-act="history-load">刷新</button></div>
+          <h1 data-i18n="播放历史">播放历史</h1>
+          <div class="desc" data-i18n="多端续播记录（分页加载）">多端续播记录（分页加载）</div>
+          <div class="page-actions"><button class="btn ghost" data-act="history-load" data-i18n="刷新">刷新</button></div>
         </div>
         <div class="card">
-          <h2>记录</h2>
-          <div class="table-wrap"><table id="historyTable"><thead><tr><th>条目（悬停看全量 ID）</th><th>已播位置</th><th>总时长</th><th>最后播放</th></tr></thead><tbody></tbody></table></div>
-          <div id="historyEmpty" class="empty hide">暂无播放记录，去视频域播放一条即可续播</div>
+          <h2 data-i18n="记录">记录</h2>
+          <div class="table-wrap"><table id="historyTable"><thead><tr><th data-i18n="条目（悬停看全量 ID）">条目（悬停看全量 ID）</th><th data-i18n="已播位置">已播位置</th><th data-i18n="总时长">总时长</th><th data-i18n="最后播放">最后播放</th></tr></thead><tbody></tbody></table></div>
+          <div id="historyEmpty" class="empty hide" data-i18n="暂无播放记录，去视频域播放一条即可续播">暂无播放记录，去视频域播放一条即可续播</div>
           <span class="msg" id="historyMsg"></span>
           <div class="form-row" style="margin-top:10px; align-items:center">
-            <button class="btn ghost btn-sm" id="historyMore" data-act="history-more">加载更多</button>
+            <button class="btn ghost btn-sm" id="historyMore" data-act="history-more" data-i18n="加载更多">加载更多</button>
             <span class="msg" id="historyPageInfo"></span>
           </div>
         </div>
@@ -927,30 +927,30 @@
         <div id="booksBrowse">
         <div class="page-head">
           <h1 data-i18n="nav.books">书籍</h1>
-          <div class="desc">书架检索与在线阅读</div>
+          <div class="desc" data-i18n="书架检索与在线阅读">书架检索与在线阅读</div>
           <div class="stat-strip" id="booksStats"></div>
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
-            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main">分类 · 归属地</span></div>
+            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main" data-i18n="分类 · 归属地">分类 · 归属地</span></div>
             <div id="bookCatTree" class="cat-tree cat-tree-side" role="group" aria-label="按分类筛选书籍（多级）">
-              <button type="button" class="cat-node cat-root active" data-act="bcat-pick" data-id="">全部分类</button>
+              <button type="button" class="cat-node cat-root active" data-act="bcat-pick" data-id="" data-i18n="全部分类">全部分类</button>
               <div id="bookCatTreeBody"></div>
             </div>
           </aside>
           <div class="photo-main">
         <div class="card">
-          <h2>书架</h2>
+          <h2 data-i18n="书架">书架</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="bookQuery" placeholder="检索标题/作者" aria-label="检索书名或作者" style="width:240px">
-            <button class="btn ghost btn-sm" data-act="shelf-load">检索</button>
-            <select id="bookFacetSel" aria-label="按属性筛选书籍" data-act="book-facet-change"><option value="">全部属性</option></select>
+            <button class="btn ghost btn-sm" data-act="shelf-load" data-i18n="检索">检索</button>
+            <select id="bookFacetSel" aria-label="按属性筛选书籍" data-act="book-facet-change"><option value="" data-i18n="全部属性">全部属性</option></select>
           </div>
-          <div class="table-wrap"><table id="shelfTable"><thead><tr><th>书名</th><th>作者</th><th>格式</th><th>进度</th><th>操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="shelfEmpty" class="empty hide">书架为空，请先上传书籍</div>
-          <div id="shelfZero" class="empty hide">没有匹配的书籍，请调整检索词</div>
+          <div class="table-wrap"><table id="shelfTable"><thead><tr><th data-i18n="书名">书名</th><th data-i18n="作者">作者</th><th data-i18n="格式">格式</th><th data-i18n="进度">进度</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="shelfEmpty" class="empty hide" data-i18n="书架为空，请先上传书籍">书架为空，请先上传书籍</div>
+          <div id="shelfZero" class="empty hide" data-i18n="没有匹配的书籍，请调整检索词">没有匹配的书籍，请调整检索词</div>
           <div class="form-row" style="margin-top:10px; align-items:center">
-            <button class="btn ghost btn-sm" id="shelfMore" data-act="shelf-more">加载更多</button>
+            <button class="btn ghost btn-sm" id="shelfMore" data-act="shelf-more" data-i18n="加载更多">加载更多</button>
             <span class="msg" id="shelfPageInfo"></span>
           </div>
         </div>
@@ -960,44 +960,44 @@
 
         <div id="booksManage" class="hide">
         <div class="page-head">
-          <h1>书籍 · 管理</h1>
-          <div class="desc">属性维度（系列/出版社/语言…）可自由增删；上传书籍到书架</div>
+          <h1 data-i18n="书籍 · 管理">书籍 · 管理</h1>
+          <div class="desc" data-i18n="属性维度（系列/出版社/语言…）可自由增删；上传书籍到书架">属性维度（系列/出版社/语言…）可自由增删；上传书籍到书架</div>
         </div>
         <div class="grid2">
         <div class="card">
-          <h2>属性维度</h2>
+          <h2 data-i18n="属性维度">属性维度</h2>
           <div class="form-row">
             <input id="bookDimName" placeholder="新维度名（如：系列）" aria-label="新属性维度名" style="width:220px">
-            <button class="btn ghost btn-sm" data-act="book-dim-create">创建维度</button>
-            <span class="msg">属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选</span>
+            <button class="btn ghost btn-sm" data-act="book-dim-create" data-i18n="创建维度">创建维度</button>
+            <span class="msg" data-i18n="属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选">属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选</span>
           </div>
           <div id="bookFacetManage" class="cat-manage-tree"></div>
         </div>
         <div class="card">
-          <h2>上传书籍（PDF/EPUB）</h2>
+          <h2 data-i18n="上传书籍（PDF/EPUB）">上传书籍（PDF/EPUB）</h2>
           <div class="form-row">
             <input id="bookTitle" placeholder="书名" aria-label="书名" style="width:200px">
             <input id="bookAuthor" placeholder="作者（可选）" aria-label="作者（可选）" style="width:160px">
             <input type="file" id="bookFile" accept=".pdf,.epub">
-            <button class="btn" data-act="book-upload">上传</button>
+            <button class="btn" data-act="book-upload" data-i18n="上传">上传</button>
             <span class="msg" id="bookMsg"></span>
           </div>
         </div>
         <div class="card">
-          <h2>分类管理（多级）</h2>
+          <h2 data-i18n="分类管理（多级）">分类管理（多级）</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="bookCatName" placeholder="新分类名" aria-label="新分类名" style="width:180px">
-            <select id="bookCatParent" aria-label="父级分类（可空）"><option value="">顶级分类</option></select>
-            <button class="btn ghost" data-act="bcat-create">创建分类</button>
-            <button class="btn ghost btn-sm" data-act="bcat-reload">刷新</button>
+            <select id="bookCatParent" aria-label="父级分类（可空）"><option value="" data-i18n="顶级分类">顶级分类</option></select>
+            <button class="btn ghost" data-act="bcat-create" data-i18n="创建分类">创建分类</button>
+            <button class="btn ghost btn-sm" data-act="bcat-reload" data-i18n="刷新">刷新</button>
             <span class="msg" id="bookCatMsg"></span>
           </div>
           <div class="form-row" style="margin-bottom:10px">
-            <select id="catStorage" aria-label="分类使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <select id="catStorage" aria-label="分类使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="catPrefix" placeholder="存储路径（可选，默认 category/分类ID/）" aria-label="存储路径" style="width:240px">
-            <span class="msg">该分类下书籍的文件放在所选存储的对应路径下</span>
+            <span class="msg" data-i18n="该分类下书籍的文件放在所选存储的对应路径下">该分类下书籍的文件放在所选存储的对应路径下</span>
           </div>
-          <div class="table-wrap"><table id="bookCatTable"><thead><tr><th>分类</th><th>层级</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap"><table id="bookCatTable"><thead><tr><th data-i18n="分类">分类</th><th data-i18n="层级">层级</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
         </div>
         </div>
         </div>
@@ -1005,9 +1005,9 @@
 
       <section id="view-reader" class="hide">
         <div class="page-head">
-          <h1 id="readerTitle">阅读</h1>
+          <h1 id="readerTitle" data-i18n="阅读">阅读</h1>
           <div class="desc" id="readerMsg"></div>
-          <div class="page-actions"><span id="epubCtl" class="hide"><button class="btn ghost btn-sm" data-act="epub-prev">上一页</button><button class="btn ghost btn-sm" data-act="epub-next">下一页</button><button class="btn ghost btn-sm" data-act="epub-font-dec" title="减小字号">A−</button><button class="btn ghost btn-sm" data-act="epub-font-inc" title="增大字号">A+</button><span class="msg" id="epubFontInfo"></span></span><button class="btn ghost" data-act="goto-books">返回书架</button></div>
+          <div class="page-actions"><span id="epubCtl" class="hide"><button class="btn ghost btn-sm" data-act="epub-prev" data-i18n="上一页">上一页</button><button class="btn ghost btn-sm" data-act="epub-next" data-i18n="下一页">下一页</button><button class="btn ghost btn-sm" data-act="epub-font-dec" title="减小字号">A−</button><button class="btn ghost btn-sm" data-act="epub-font-inc" title="增大字号">A+</button><span class="msg" id="epubFontInfo"></span></span><button class="btn ghost" data-act="goto-books" data-i18n="返回书架">返回书架</button></div>
         </div>
         <div id="pdfArea"><iframe id="pdfFrame" title="PDF 阅读"></iframe></div>
         <div id="epubArea"><div id="epubViewer"></div></div>
@@ -1015,46 +1015,46 @@
 
       <section id="view-learn" class="hide">
         <div class="subnav" id="learnSubnav" role="tablist" aria-label="学习域子导航">
-          <button type="button" data-act="lsub" data-view="browse" class="active">复习</button>
+          <button type="button" data-act="lsub" data-view="browse" class="active" data-i18n="复习">复习</button>
           <button type="button" data-act="lsub" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="learnBrowse">
         <div class="page-head">
           <h1 data-i18n="nav.learn">学习</h1>
-          <div class="desc">SM-2 间隔重复复习</div>
+          <div class="desc" data-i18n="SM-2 间隔重复复习">SM-2 间隔重复复习</div>
           <div class="stat-strip" id="learnStats"></div>
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
-            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main">卡组 · 学习空间</span></div>
+            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main" data-i18n="卡组 · 学习空间">卡组 · 学习空间</span></div>
             <div id="deckTree" class="cat-tree cat-tree-side" role="group" aria-label="按卡组筛选复习队列">
-              <button type="button" class="cat-node cat-root active" data-act="deck-pick" data-id="">全部卡组</button>
+              <button type="button" class="cat-node cat-root active" data-act="deck-pick" data-id="" data-i18n="全部卡组">全部卡组</button>
               <div id="deckTreeBody"></div>
             </div>
           </aside>
           <div class="photo-main">
         <div class="card">
-          <h2>今日复习</h2>
-          <div id="dueBox">加载中…</div>
+          <h2 data-i18n="今日复习">今日复习</h2>
+          <div id="dueBox" data-i18n="加载中…">加载中…</div>
           <div id="reviewArea" class="hide" style="margin-top:10px">
             <div class="rv-card">
               <div class="rv-front" id="cardFront" aria-live="polite"></div>
               <div class="rv-sep"></div>
               <div class="rv-back" id="cardBack"></div>
             </div>
-            <div id="reviewHint" style="font-size:12px;color:var(--color-anno);margin-bottom:6px">先回想答案，点任一级评显示背面</div>
+            <div id="reviewHint" style="font-size:12px;color:var(--color-anno);margin-bottom:6px" data-i18n="先回想答案，点任一级评显示背面">先回想答案，点任一级评显示背面</div>
             <div class="form-row" id="gradeRow">
-              <button class="btn ghost" data-act="grade 0">忘记</button>
-              <button class="btn ghost" data-act="grade 1">困难</button>
-              <button class="btn" data-act="grade 2">正确</button>
-              <button class="btn ghost" data-act="grade 3">简单</button>
-            <div class="kb-legend" id="kbLegend"><kbd>空格</kbd> 显示答案 · <kbd>1</kbd> 忘记 <kbd>2</kbd> 困难 <kbd>3</kbd> 正确 <kbd>4</kbd> 简单</div>
+              <button class="btn ghost" data-act="grade 0" data-i18n="忘记">忘记</button>
+              <button class="btn ghost" data-act="grade 1" data-i18n="困难">困难</button>
+              <button class="btn" data-act="grade 2" data-i18n="正确">正确</button>
+              <button class="btn ghost" data-act="grade 3" data-i18n="简单">简单</button>
+            <div class="kb-legend" id="kbLegend"><kbd data-i18n="空格">空格</kbd><span data-i18n=" 显示答案 · "> 显示答案 · </span><kbd>1</kbd><span data-i18n=" 忘记 "> 忘记 </span><kbd>2</kbd><span data-i18n=" 困难 "> 困难 </span><kbd>3</kbd><span data-i18n=" 正确 "> 正确 </span><kbd>4</kbd><span data-i18n=" 简单"> 简单</span></div>
             </div>
           </div>
         </div>
         <div class="card">
-          <h2>学习统计（近 7 天）</h2>
-          <div class="table-wrap"><table id="statsTable"><thead><tr><th>日期</th><th>复习数</th><th>正确数</th></tr></thead><tbody></tbody></table></div>
+          <h2 data-i18n="学习统计（近 7 天）">学习统计（近 7 天）</h2>
+          <div class="table-wrap"><table id="statsTable"><thead><tr><th data-i18n="日期">日期</th><th data-i18n="复习数">复习数</th><th data-i18n="正确数">正确数</th></tr></thead><tbody></tbody></table></div>
         </div>
         </div>
           </div>
@@ -1062,23 +1062,23 @@
 
         <div id="learnManage" class="hide">
         <div class="page-head">
-          <h1>学习 · 管理</h1>
-          <div class="desc">卡组与卡片维护</div>
+          <h1 data-i18n="学习 · 管理">学习 · 管理</h1>
+          <div class="desc" data-i18n="卡组与卡片维护">卡组与卡片维护</div>
         </div>
         <div class="card">
-          <h2>卡组</h2>
+          <h2 data-i18n="卡组">卡组</h2>
           <div class="form-row">
             <input id="deckName" placeholder="新卡组名" aria-label="新卡组名" style="width:200px">
-            <button class="btn" data-act="deck-create">创建卡组</button>
+            <button class="btn" data-act="deck-create" data-i18n="创建卡组">创建卡组</button>
           </div>
           <div class="form-row" style="margin-top:8px">
-            <select id="deckStorage" aria-label="卡组使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <select id="deckStorage" aria-label="卡组使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="deckPrefix" placeholder="存储路径（可选，默认 deck/卡组ID/）" aria-label="存储路径" style="width:240px">
-            <span class="msg">卡组的多媒体文件放在所选存储的对应路径下</span>
+            <span class="msg" data-i18n="卡组的多媒体文件放在所选存储的对应路径下">卡组的多媒体文件放在所选存储的对应路径下</span>
             <span class="msg" id="learnMsg"></span>
           </div>
-          <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th>卡组</th><th>卡片数</th><th>待复习</th><th>操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="deckEmpty" class="empty hide">暂无卡组，请先创建卡组</div>
+          <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th data-i18n="卡组">卡组</th><th data-i18n="卡片数">卡片数</th><th data-i18n="待复习">待复习</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="deckEmpty" class="empty hide" data-i18n="暂无卡组，请先创建卡组">暂无卡组，请先创建卡组</div>
         </div>
         </div>
       </section>
@@ -1091,27 +1091,27 @@
         <div id="docsBrowse">
         <div class="page-head">
           <h1 data-i18n="nav.docs">文档</h1>
-          <div class="desc">文档检索、预览与阅读</div>
+          <div class="desc" data-i18n="文档检索、预览与阅读">文档检索、预览与阅读</div>
           <div class="stat-strip" id="docsStats"></div>
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
-            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main">标签 · 归类</span></div>
+            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main" data-i18n="标签 · 归类">标签 · 归类</span></div>
             <div id="docTagTree" class="cat-tree cat-tree-side" role="group" aria-label="按标签筛选文档（多级）">
-              <button type="button" class="cat-node cat-root active" data-act="doc-tag-pick" data-id="">全部标签</button>
+              <button type="button" class="cat-node cat-root active" data-act="doc-tag-pick" data-id="" data-i18n="全部标签">全部标签</button>
               <div id="docTagTreeBody"></div>
             </div>
           </aside>
           <div class="photo-main">
         <div class="card">
-          <h2>文档库</h2>
+          <h2 data-i18n="文档库">文档库</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="docQuery" placeholder="检索标题/内容/标签" aria-label="检索文档标题内容或标签" style="width:260px">
-            <button class="btn ghost" data-act="docs-load">检索</button>
+            <button class="btn ghost" data-act="docs-load" data-i18n="检索">检索</button>
           </div>
-          <div class="table-wrap"><table id="docsTable"><thead><tr><th>标题</th><th>格式</th><th>标签</th><th>操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="docsEmpty" class="empty hide">暂无文档，请先上传</div>
-          <div id="docsZero" class="empty hide">没有匹配的文档，请调整检索词</div>
+          <div class="table-wrap"><table id="docsTable"><thead><tr><th data-i18n="标题">标题</th><th data-i18n="格式">格式</th><th data-i18n="标签">标签</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="docsEmpty" class="empty hide" data-i18n="暂无文档，请先上传">暂无文档，请先上传</div>
+          <div id="docsZero" class="empty hide" data-i18n="没有匹配的文档，请调整检索词">没有匹配的文档，请调整检索词</div>
           <div id="mdView" class="hide" style="margin-top:10px"><pre id="mdRender" class="code" style="white-space:pre-wrap"></pre></div>
         </div>
           </div>
@@ -1120,35 +1120,35 @@
 
         <div id="docsManage" class="hide">
         <div class="page-head">
-          <h1>文档 · 管理</h1>
-          <div class="desc">上传文档到文档库</div>
+          <h1 data-i18n="文档 · 管理">文档 · 管理</h1>
+          <div class="desc" data-i18n="上传文档到文档库">上传文档到文档库</div>
         </div>
         <div class="grid2">
         <div class="card">
-          <h2>上传文档（PDF/MD）</h2>
+          <h2 data-i18n="上传文档（PDF/MD）">上传文档（PDF/MD）</h2>
           <div class="form-row">
             <input id="docTitle" placeholder="标题" aria-label="文档标题" style="width:200px">
             <input id="docTags" placeholder="标签（逗号分隔）" aria-label="文档标签（逗号分隔）" style="width:200px">
             <input type="file" id="docFile" accept=".pdf,.md">
-            <button class="btn" data-act="doc-upload">上传</button>
+            <button class="btn" data-act="doc-upload" data-i18n="上传">上传</button>
             <span class="msg" id="docMsg"></span>
           </div>
         </div>
         <div class="card">
-          <h2>标签管理（多级）</h2>
+          <h2 data-i18n="标签管理（多级）">标签管理（多级）</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="docTagName" placeholder="新标签名" aria-label="新标签名" style="width:180px">
-            <select id="docTagParent" aria-label="父级标签（可空）"><option value="">顶级标签</option></select>
-            <button class="btn ghost" data-act="doc-tag-create">创建标签</button>
-            <button class="btn ghost btn-sm" data-act="doc-tag-reload">刷新</button>
+            <select id="docTagParent" aria-label="父级标签（可空）"><option value="" data-i18n="顶级标签">顶级标签</option></select>
+            <button class="btn ghost" data-act="doc-tag-create" data-i18n="创建标签">创建标签</button>
+            <button class="btn ghost btn-sm" data-act="doc-tag-reload" data-i18n="刷新">刷新</button>
             <span class="msg" id="docTagMsg"></span>
           </div>
           <div class="form-row" style="margin-bottom:10px">
-            <select id="tagStorage" aria-label="标签使用的对象存储" style="width:220px"><option value="">默认存储（继承全局/域配置）</option></select>
+            <select id="tagStorage" aria-label="标签使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="tagPrefix" placeholder="存储路径（可选，默认 tag/标签ID/）" aria-label="存储路径" style="width:240px">
-            <span class="msg">该标签下文档的文件放在所选存储的对应路径下</span>
+            <span class="msg" data-i18n="该标签下文档的文件放在所选存储的对应路径下">该标签下文档的文件放在所选存储的对应路径下</span>
           </div>
-          <div class="table-wrap"><table id="docTagTable"><thead><tr><th>标签</th><th>层级</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap"><table id="docTagTable"><thead><tr><th data-i18n="标签">标签</th><th data-i18n="层级">层级</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
         </div>
         </div>
         </div>
@@ -1170,69 +1170,69 @@
           <div class="card">
             <h2 data-i18n="settings.server">服务端</h2>
             <dl class="kv" id="settingsServer"></dl>
-            <div class="msg" style="margin-top:10px">对象存储端点为只读展示（取自媒体插件健康检查，免鉴权）；凭据与修改能力属服务端部署配置（管理端配置 API 为后续批次）。</div>
+            <div class="msg" style="margin-top:10px" data-i18n="对象存储端点为只读展示（取自媒体插件健康检查，免鉴权）；凭据与修改能力属服务端部署配置（管理端配置 API 为后续批次）。">对象存储端点为只读展示（取自媒体插件健康检查，免鉴权）；凭据与修改能力属服务端部署配置（管理端配置 API 为后续批次）。</div>
           </div>
           <div class="card">
             <h2 data-i18n="settings.plugins">已安装插件</h2>
             <div class="table-wrap" style="margin-top:10px"><table id="settingsPluginTable"><thead><tr><th data-i18n="tbl.plugin">插件</th><th data-i18n="tbl.version">版本</th><th data-i18n="tbl.state">状态</th></tr></thead><tbody></tbody></table></div>
           </div>
           <div class="card" id="storageCard">
-            <h2>对象存储</h2>
-            <div class="msg" style="margin-bottom:8px">各域共用/独享的对象存储配置。全局配置一份；域级配置按域覆盖。密钥只写不读（永不回显）。新建相册/媒体库等空间时可指定使用哪个存储。</div>
+            <h2 data-i18n="对象存储">对象存储</h2>
+            <div class="msg" style="margin-bottom:8px" data-i18n="各域共用/独享的对象存储配置。全局配置一份；域级配置按域覆盖。密钥只写不读（永不回显）。新建相册/媒体库等空间时可指定使用哪个存储。">各域共用/独享的对象存储配置。全局配置一份；域级配置按域覆盖。密钥只写不读（永不回显）。新建相册/媒体库等空间时可指定使用哪个存储。</div>
             <div class="table-wrap" style="margin-bottom:10px">
               <table id="storageTable">
-                <thead><tr><th>名称</th><th>作用域</th><th>端点</th><th>存储桶</th><th>凭据</th><th>状态</th><th>操作</th></tr></thead>
+                <thead><tr><th data-i18n="名称">名称</th><th data-i18n="作用域">作用域</th><th data-i18n="端点">端点</th><th data-i18n="存储桶">存储桶</th><th data-i18n="凭据">凭据</th><th data-i18n="状态">状态</th><th data-i18n="操作">操作</th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>
-            <div id="storageEmpty" class="empty hide">暂无存储配置，请先新建（或沿用环境变量注入的默认配置）</div>
+            <div id="storageEmpty" class="empty hide" data-i18n="暂无存储配置，请先新建（或沿用环境变量注入的默认配置）">暂无存储配置，请先新建（或沿用环境变量注入的默认配置）</div>
             <div class="form-row" style="margin-top:10px; flex-wrap:wrap; gap:8px">
               <input id="spName" placeholder="名称，如「本地 MinIO」" aria-label="配置名称" style="width:180px">
-              <select id="spScope" aria-label="作用域"><option value="global">全局（默认）</option><option value="domain:vision">图片域</option><option value="domain:media">视频域</option><option value="domain:music">音乐域</option><option value="domain:book">书籍域</option><option value="domain:docs">文档域</option><option value="domain:learn">学习域</option></select>
+              <select id="spScope" aria-label="作用域"><option value="global" data-i18n="全局（默认）">全局（默认）</option><option value="domain:vision" data-i18n="图片域">图片域</option><option value="domain:media" data-i18n="视频域">视频域</option><option value="domain:music" data-i18n="音乐域">音乐域</option><option value="domain:book" data-i18n="书籍域">书籍域</option><option value="domain:docs" data-i18n="文档域">文档域</option><option value="domain:learn" data-i18n="学习域">学习域</option></select>
               <input id="spEndpoint" placeholder="端点 http://host:9000" aria-label="端点" style="width:200px">
               <input id="spPublic" placeholder="外网端点（可选）" aria-label="外网端点" style="width:180px">
               <input id="spBucket" placeholder="存储桶" aria-label="存储桶" style="width:140px">
               <input id="spRegion" placeholder="region（可选）" aria-label="region" style="width:130px">
               <input id="spAccess" placeholder="AccessKey" aria-label="AccessKey" style="width:150px">
               <input id="spSecret" type="password" placeholder="SecretKey（只写）" aria-label="SecretKey" style="width:150px">
-              <button class="btn btn-sm" data-act="sp-create">新建配置</button>
+              <button class="btn btn-sm" data-act="sp-create" data-i18n="新建配置">新建配置</button>
               <span class="msg" id="spMsg"></span>
             </div>
-            <div class="msg" style="margin-top:8px">修改已有配置：点表格行「编辑」载入上方表单后点「保存修改」；删除需先解绑占用它的空间。</div>
+            <div class="msg" style="margin-top:8px" data-i18n="修改已有配置：点表格行「编辑」载入上方表单后点「保存修改」；删除需先解绑占用它的空间。">修改已有配置：点表格行「编辑」载入上方表单后点「保存修改」；删除需先解绑占用它的空间。</div>
           </div>
           <div class="card" id="adminConfigCard">
-            <h2>高级配置（管理员·调试用）</h2>
-            <div class="msg" style="margin-bottom:8px">原始配置键值（运维调试用，日常请用上方「对象存储」分区）。密钥类字段只写不读。</div>
+            <h2 data-i18n="高级配置（管理员·调试用）">高级配置（管理员·调试用）</h2>
+            <div class="msg" style="margin-bottom:8px" data-i18n="原始配置键值（运维调试用，日常请用上方「对象存储」分区）。密钥类字段只写不读。">原始配置键值（运维调试用，日常请用上方「对象存储」分区）。密钥类字段只写不读。</div>
             <div id="adminConfigList" class="kv" style="max-height:220px;overflow:auto;margin-bottom:10px"></div>
             <div class="form-row" style="margin-bottom:8px">
               <input id="cfgKey" placeholder="配置键，如 plugins.media.s3.endpoint" aria-label="配置键" style="width:320px">
               <input id="cfgValue" type="password" placeholder="新值（密钥输入后不可见）" aria-label="新值" style="width:240px">
-              <button class="btn btn-sm" data-act="cfg-save">保存</button>
-              <button class="btn ghost btn-sm" data-act="cfg-reload">刷新</button>
+              <button class="btn btn-sm" data-act="cfg-save" data-i18n="保存">保存</button>
+              <button class="btn ghost btn-sm" data-act="cfg-reload" data-i18n="刷新">刷新</button>
               <span class="msg" id="cfgMsg"></span>
             </div>
           </div>
         </div>
       </section>
       <section id="view-about" class="hide">
-        <div class="page-head"><h1>帮助与关于</h1><div class="desc">Hermitix 融合媒体平台 · 管理控制台</div></div>
+        <div class="page-head"><h1 data-i18n="帮助与关于">帮助与关于</h1><div class="desc" data-i18n="Hermitix 融合媒体平台 · 管理控制台">Hermitix 融合媒体平台 · 管理控制台</div></div>
         <!-- 第226轮布局统一：关于页原为 2 卡片单栏 + 「h2 与 dl 同行」写法（与设置页的分行写法不一致），
              改为与设置页同款 grid2 双栏 + 卡片内部结构一致（h2 与 dl 分行）。 -->
         <div class="grid2">
           <div class="card">
-            <h2>关于</h2>
+            <h2 data-i18n="关于">关于</h2>
             <dl class="kv">
-              <dt>产品</dt><dd>Hermitix 融合媒体平台（服务端 + 网页控制台 + 媒体播放器）</dd>
-              <dt>控制台</dt><dd>单页应用（/console）， bearer token 会话， CSP 合规</dd>
-              <dt>播放器</dt><dd>内置媒体播放器（/），与控制台同源共享会话</dd>
+              <dt data-i18n="产品">产品</dt><dd data-i18n="Hermitix 融合媒体平台（服务端 + 网页控制台 + 媒体播放器）">Hermitix 融合媒体平台（服务端 + 网页控制台 + 媒体播放器）</dd>
+              <dt data-i18n="控制台">控制台</dt><dd data-i18n="单页应用（/console）， bearer token 会话， CSP 合规">单页应用（/console）， bearer token 会话， CSP 合规</dd>
+              <dt data-i18n="播放器">播放器</dt><dd data-i18n="内置媒体播放器（/），与控制台同源共享会话">内置媒体播放器（/），与控制台同源共享会话</dd>
             </dl>
           </div>
           <div class="card">
-            <h2>快捷键与入口</h2>
+            <h2 data-i18n="快捷键与入口">快捷键与入口</h2>
             <dl class="kv">
-              <dt>切换域</dt><dd>右上角域下拉按钮</dd>
-              <dt>账户</dt><dd>右上角头像菜单（设置/帮助/退出登录）</dd>
-              <dt>返回首页</dt><dd>左上角 Logo</dd>
+              <dt data-i18n="切换域">切换域</dt><dd data-i18n="右上角域下拉按钮">右上角域下拉按钮</dd>
+              <dt data-i18n="账户">账户</dt><dd data-i18n="右上角头像菜单（设置/帮助/退出登录）">右上角头像菜单（设置/帮助/退出登录）</dd>
+              <dt data-i18n="返回首页">返回首页</dt><dd data-i18n="左上角 Logo">左上角 Logo</dd>
             </dl>
           </div>
         </div>
@@ -1240,15 +1240,15 @@
 
       <section id="view-audit" class="hide">
         <div class="page-head">
-          <h1>审计</h1>
-          <div class="desc">平台审计事件查询（分页加载）</div>
-          <div class="page-actions"><button class="btn ghost" data-act="audit-load">刷新</button><span class="msg" id="auditMsg"></span></div>
+          <h1 data-i18n="审计">审计</h1>
+          <div class="desc" data-i18n="平台审计事件查询（分页加载）">平台审计事件查询（分页加载）</div>
+          <div class="page-actions"><button class="btn ghost" data-act="audit-load" data-i18n="刷新">刷新</button><span class="msg" id="auditMsg"></span></div>
         </div>
         <div class="card">
-          <div class="table-wrap"><table id="auditTable"><thead><tr><th>时间</th><th>类型</th><th>用户</th><th>详情</th></tr></thead><tbody></tbody></table></div>
-          <details class="raw"><summary>原始响应</summary><pre id="auditRaw" class="code hide"></pre></details>
+          <div class="table-wrap"><table id="auditTable"><thead><tr><th data-i18n="时间">时间</th><th data-i18n="类型">类型</th><th data-i18n="用户">用户</th><th data-i18n="详情">详情</th></tr></thead><tbody></tbody></table></div>
+          <details class="raw"><summary data-i18n="原始响应">原始响应</summary><pre id="auditRaw" class="code hide"></pre></details>
           <div class="form-row" style="margin-top:10px; align-items:center">
-            <button class="btn ghost btn-sm" id="auditMore" data-act="audit-more">加载更多</button>
+            <button class="btn ghost btn-sm" id="auditMore" data-act="audit-more" data-i18n="加载更多">加载更多</button>
             <span class="msg" id="auditPageInfo"></span>
           </div>
         </div>
@@ -1260,7 +1260,7 @@
 <div id="modal" class="modal hide" role="dialog" aria-modal="true">
   <div class="modal-mask" data-act="close-modal"></div>
   <div class="modal-panel">
-    <div class="modal-head"><h2 id="modalTitle">照片详情</h2><span class="lb-nav hide" id="lbNav"><button class="btn ghost btn-sm" data-act="lb-prev" title="上一张（←）">←</button><span class="msg" id="lbPos"></span><button class="btn ghost btn-sm" data-act="lb-next" title="下一张（→）">→</button></span><button class="btn ghost btn-sm" data-act="close-modal">关闭</button></div>
+    <div class="modal-head"><h2 id="modalTitle" data-i18n="照片详情">照片详情</h2><span class="lb-nav hide" id="lbNav"><button class="btn ghost btn-sm" data-act="lb-prev" title="上一张（←）">←</button><span class="msg" id="lbPos"></span><button class="btn ghost btn-sm" data-act="lb-next" title="下一张（→）">→</button></span><button class="btn ghost btn-sm" data-act="close-modal" data-i18n="关闭">关闭</button></div>
     <div id="modalBody" class="modal-body"></div>
   </div>
 </div>
@@ -1272,12 +1272,12 @@
 <!-- 第238轮·§3 空间密码：相册解锁/设密对话框（密钥只写不读） -->
 <div class="modal-mask hide" id="albumPwModal">
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="albumPwTitle">
-    <h3 id="albumPwTitle">相册密码</h3>
+    <h3 id="albumPwTitle" data-i18n="相册密码">相册密码</h3>
     <div class="msg" id="albumPwHint" style="margin-bottom:8px"></div>
     <div class="form-row">
       <input id="albumPwInput" type="password" placeholder="口令（6-128 位）" aria-label="相册口令" style="width:220px">
-      <button type="button" class="btn btn-sm" id="albumPwOk">确定</button>
-      <button type="button" class="btn ghost btn-sm" id="albumPwCancel">取消</button>
+      <button type="button" class="btn btn-sm" id="albumPwOk" data-i18n="确定">确定</button>
+      <button type="button" class="btn ghost btn-sm" id="albumPwCancel" data-i18n="取消">取消</button>
     </div>
     <div class="msg" id="albumPwMsg" style="margin-top:6px"></div>
   </div>

@@ -4,8 +4,21 @@ function mediaTypeLabel(t) { return t === "tv" ? T("media.type.tv") : T("media.t
 function pluginStateLabel(st) { return st === "STARTED" ? T("state.started") : (st || "-"); }
 /* 语言切换后重绘依赖本地化的视图（设置页/媒体库树/相册栏） */
 document.addEventListener("hermitix:langchange", function () {
-  try { if (typeof renderSettings === "function") renderSettings(); } catch (e) {}
-  try { if (typeof videoLibs === "function") videoLibs(); } catch (e) {}
+  // 第243轮：切换语言后按当前 hash 重渲对应视图（含首页磁贴/统计/各域列表），
+  // 否则 DOMAIN_STATS 等在加载期求值的标签会停留在旧语言。
+  var view = (location.hash || "#home").replace("#", "") || "home";
+  var R = {
+    home: function () { try { if (typeof refresh === "function") refresh(); } catch (e) {} },
+    photos: function () { try { if (typeof loadPhotos === "function") loadPhotos(); } catch (e) {} },
+    music: function () { try { if (typeof loadMusic === "function") loadMusic(); } catch (e) {} },
+    books: function () { try { if (typeof loadShelf === "function") loadShelf(); } catch (e) {} },
+    docs: function () { try { if (typeof loadDocs === "function") loadDocs(); } catch (e) {} },
+    learn: function () { try { if (typeof loadLearn === "function") loadLearn(); } catch (e) {} },
+    video: function () { try { if (typeof videoLibs === "function") videoLibs(); if (typeof loadVideoItems === "function") loadVideoItems(); } catch (e) {} },
+    audit: function () { try { if (typeof loadAudit === "function") loadAudit(); } catch (e) {} },
+    settings: function () { try { if (typeof renderSettings === "function") renderSettings(); } catch (e) {} }
+  };
+  try { (R[view] || R.home)(); } catch (e) {}
   try { if (typeof loadAlbums === "function") loadAlbums(); } catch (e) {}
 });
 
@@ -74,7 +87,7 @@ function syncUserMenu() {
   const logged = !!token;
   const u = localStorage.getItem("hermitix_user") || "";
   const name = $("userMenuName");
-  if (name) name.textContent = logged ? ("已登录：" + u) : "未登录";
+  if (name) name.textContent = logged ? (T("已登录：") + u) : T("未登录");
   const li = $("userLoginItem"), lo = $("userLogoutItem");
   if (li) li.classList.toggle("hide", logged);
   if (lo) lo.classList.toggle("hide", !logged);
@@ -94,7 +107,7 @@ async function loadStorageProfiles() {
   try { res = await api("/api/storage/profiles"); }
   catch (e) {
     const tr = document.createElement("tr"); const td = document.createElement("td");
-    td.colSpan = 7; td.textContent = "需要管理员权限或暂不可用：" + (e.message || ""); td.style.color = "var(--color-anno)";
+    td.colSpan = 7; td.textContent = T("需要管理员权限或暂不可用：") + (e.message || ""); td.style.color = "var(--color-anno)";
     tr.appendChild(td); tb.appendChild(tr); return;
   }
   const list = (res.body && res.body.profiles) || [];
@@ -107,13 +120,13 @@ async function loadStorageProfiles() {
     c(p.publicEndpoint || p.endpoint || "-");
     c(p.bucket || "-");
     const cred = document.createElement("td");
-    cred.textContent = (p.accessKey === "***" || p.secretKey === "***") ? "已设置（不可读）" : "未设置";
+    cred.textContent = (p.accessKey === "***" || p.secretKey === "***") ? T("已设置（不可读）") : T("未设置");
     cred.style.color = "var(--color-ink3)";
     tr.appendChild(cred);
     const st = document.createElement("td");
     const b = document.createElement("span");
     b.className = "badge " + (p.enabled ? "ok" : "bad");
-    b.textContent = p.enabled ? "启用" : "停用";
+    b.textContent = p.enabled ? T("启用") : T("停用");
     st.appendChild(b); tr.appendChild(st);
     const ops = document.createElement("td"); ops.style.whiteSpace = "nowrap";
     const mk = (label, act, id) => { const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn ghost btn-sm"; btn.textContent = label; btn.dataset.act = act; btn.dataset.id = id; btn.style.marginRight = "4px"; ops.appendChild(btn); };
@@ -143,17 +156,17 @@ function storageFormReset() { SP_EDIT_ID = null; ["spName","spEndpoint","spPubli
 async function saveStorageProfile(id) {
   const msg = $("spMsg");
   const v = storageFormValues();
-  if (!v.name || !v.endpoint || !v.bucket) { if (msg) msg.textContent = "名称/端点/存储桶必填"; return; }
+  if (!v.name || !v.endpoint || !v.bucket) { if (msg) msg.textContent = T("名称/端点/存储桶必填"); return; }
   if (msg) msg.textContent = "";
   const method = id ? "PUT" : "POST";
   const path = id ? "/api/storage/profiles/" + id : "/api/storage/profiles";
   try {
     const res = await api(path, { method, body: JSON.stringify(v) });
-    if (msg) msg.textContent = (id ? "已保存修改 " : "已新建 ") + (res.body && res.body.name || "");
+    if (msg) msg.textContent = (id ? T("已保存修改 ") : T("已新建 ")) + (res.body && res.body.name || "");
     storageFormReset();
     loadStorageProfiles();
   } catch (e) {
-    if (msg) msg.textContent = "保存失败：" + (e.message || "");
+    if (msg) msg.textContent = T("保存失败：") + (e.message || "");
   }
 }
 
@@ -162,7 +175,7 @@ function editStorageProfile(id) {
   // 数据已在表格中，重新拉一次拿表单所需值
   api("/api/storage/profiles").then((res) => {
     const p = ((res.body && res.body.profiles) || []).find(x => x.id === id);
-    if (!p) { const m = $("spMsg"); if (m) m.textContent = "配置不存在"; return; }
+    if (!p) { const m = $("spMsg"); if (m) m.textContent = T("配置不存在"); return; }
     SP_EDIT_ID = id;
     $("spName").value = p.name || "";
     $("spScope").value = p.scope || "global";
@@ -172,30 +185,30 @@ function editStorageProfile(id) {
     $("spRegion").value = p.region || "";
     $("spAccess").value = "";
     $("spSecret").value = "";
-    const m = $("spMsg"); if (m) m.textContent = "已载入「" + p.name + "」，密钥留空表示不变；改完点「新建配置」位置的保存按钮即保存修改";
-  }).catch(() => { const m = $("spMsg"); if (m) m.textContent = "加载失败"; });
+    const m = $("spMsg"); if (m) m.textContent = T("已载入「") + p.name + T("」，密钥留空表示不变；改完点「新建配置」位置的保存按钮即保存修改");
+  }).catch(() => { const m = $("spMsg"); if (m) m.textContent = T("加载失败"); });
 }
 
 async function deleteStorageProfile(id) {
   const msg = $("spMsg");
-  if (!confirm("确认删除该存储配置？被空间引用的配置会删除失败。")) return;
+  if (!confirm(T("确认删除该存储配置？被空间引用的配置会删除失败。"))) return;
   try {
     await api("/api/storage/profiles/" + id, { method: "DELETE" });
-    if (msg) msg.textContent = "已删除";
+    if (msg) msg.textContent = T("已删除");
     loadStorageProfiles();
   } catch (e) {
-    if (msg) msg.textContent = "删除失败：" + (e.message || "");
+    if (msg) msg.textContent = T("删除失败：") + (e.message || "");
   }
 }
 
 async function testStorageProfile(id) {
   const msg = $("spMsg");
-  if (msg) msg.textContent = "测试中…";
+  if (msg) msg.textContent = T("测试中…");
   try {
     const res = await api("/api/storage/profiles/" + id + "/test", { method: "POST" });
-    if (msg) msg.textContent = "连接成功：" + ((res.body && res.body.result) || "OK");
+    if (msg) msg.textContent = T("连接成功：") + ((res.body && res.body.result) || "OK");
   } catch (e) {
-    if (msg) msg.textContent = "连接失败：" + (e.message || "");
+    if (msg) msg.textContent = T("连接失败：") + (e.message || "");
   }
 }
 
@@ -207,16 +220,16 @@ async function loadAdminConfig() {
   let res;
   try { res = await api("/api/admin/config"); }
   catch (e) {
-    const d = document.createElement("div"); d.textContent = "需要管理员权限或加载失败：" + (e.message || ""); d.style.color = "var(--color-anno)";
+    const d = document.createElement("div"); d.textContent = T("需要管理员权限或加载失败：") + (e.message || ""); d.style.color = "var(--color-anno)";
     list.appendChild(d); return;
   }
   const keys = (res.body && res.body.keys) || {};
   const writeOnly = new Set((res.body && res.body.writeOnly) || []);
   const names = Object.keys(keys).sort();
-  if (!names.length) { list.textContent = "(暂无配置键)"; return; }
+  if (!names.length) { list.textContent = T("(暂无配置键)"); return; }
   for (const k of names) {
-    const dt = document.createElement("dt"); dt.textContent = k + (writeOnly.has(k) ? " (只写)" : "");
-    const dd = document.createElement("dd"); dd.textContent = writeOnly.has(k) ? "***(不可读)" : String(keys[k]);
+    const dt = document.createElement("dt"); dt.textContent = k + (writeOnly.has(k) ? T(" (只写)") : "");
+    const dd = document.createElement("dd"); dd.textContent = writeOnly.has(k) ? T("***(不可读)") : String(keys[k]);
     list.appendChild(dt); list.appendChild(dd);
   }
   if (res.body && res.body.note && msg) msg.textContent = res.body.note;
@@ -225,16 +238,16 @@ async function loadAdminConfig() {
 async function saveAdminConfig() {
   const kEl = $("cfgKey"), vEl = $("cfgValue"), msg = $("cfgMsg");
   const k = kEl ? kEl.value.trim() : ""; const v = vEl ? vEl.value : "";
-  if (!k) { if (msg) msg.textContent = "请填写配置键"; return; }
+  if (!k) { if (msg) msg.textContent = T("请填写配置键"); return; }
   if (msg) msg.textContent = "";
   try {
     const res = await api("/api/admin/config", { method: "PUT", body: JSON.stringify({ values: { [k]: v } }) });
-    if (msg) msg.textContent = "已保存 " + ((res.body && res.body.count) || 1) + " 项(重启失效;密钥不回显)";
+    if (msg) msg.textContent = T("已保存 ") + ((res.body && res.body.count) || 1) + T(" 项(重启失效;密钥不回显)");
     if (vEl) vEl.value = "";
     loadAdminConfig();
   loadStorageProfiles();
   } catch (e) {
-    if (msg) msg.textContent = "保存失败：" + (e.message || "");
+    if (msg) msg.textContent = T("保存失败：") + (e.message || "");
   }
 }
 
@@ -247,7 +260,7 @@ async function renderSettings() {
   acc.innerHTML = "";
   ses.innerHTML = "";   // 第242轮修正：原代码只清 acc，导致每次渲染向 settingsSession/settingsServer 追加剧行（语言切换/重复打开设置页时中英行叠加）
   srv.innerHTML = "";
-  kvRow(acc, "用户名", u);
+  kvRow(acc, T("用户名"), u);
   kvRow(ses, T("settings.accessToken"), tok);
   kvRow(ses, T("settings.refreshToken"), ref);
   try {
@@ -255,13 +268,13 @@ async function renderSettings() {
     kvRow(srv, T("health.status"), body.status || "-");
     try {
       const st = await api("/api/health");
-      kvRow(srv, "对象存储端点", st.ok && st.body && st.body.storage ? st.body.storage : "不可用");
+      kvRow(srv, T("对象存储端点"), st.ok && st.body && st.body.storage ? st.body.storage : T("不可用"));
     } catch (e) {
-      kvRow(srv, "对象存储端点", "不可用");
+      kvRow(srv, T("对象存储端点"), T("不可用"));
     }
     kvRow(srv, T("health.readiness"), body.readiness || "-");
     const plugins = body.plugins || [];
-    kvRow(srv, "插件数", String(plugins.length));
+    kvRow(srv, T("插件数"), String(plugins.length));
     kvRow(srv, T("settings.pluginStarted"), String(plugins.filter(p => p.state === "STARTED").length));
     loadAdminConfig();
   const pt = $("settingsPluginTable");
@@ -285,14 +298,14 @@ async function renderSettings() {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
         td.colSpan = 3;
-        td.textContent = "无插件数据";
+        td.textContent = T("无插件数据");
         tr.appendChild(td);
         tb.appendChild(tr);
       }
     }
   } catch (e) {
     srv.innerHTML = "";
-    kvRow(srv, "状态", "加载失败");
+    kvRow(srv, T("状态"), T("加载失败"));
   }
 }
 function kvRow(box, k, v) {
@@ -393,8 +406,8 @@ renderDomainMenu(); },
     loadPhotos: () => loadPhotos(),
     "photo-upload-pick": () => {
       if (!photoCategoryId) {
-        $("photoMsg").textContent = "请先在左侧选择一个分类，再上传";
-        toast("请先在左侧选择一个分类，再上传", false);
+        $("photoMsg").textContent = T("请先在左侧选择一个分类，再上传");
+        toast(T("请先在左侧选择一个分类，再上传"), false);
         return;
       }
       document.getElementById("photoUpload").click();
@@ -515,7 +528,7 @@ function expireSession() {
   localStorage.removeItem("hermitix_refresh");
   localStorage.removeItem("hermitix_user");
   show("login");
-  $("loginMsg").textContent = "登录已过期，请重新登录";
+  $("loginMsg").textContent = T("登录已过期，请重新登录");
 }
 function toast(msg, ok = true) {
   const box = $("toastBox");
@@ -568,21 +581,21 @@ function makePager(cfg) {
     return base + sep + "limit=" + (st.loaded + cfg.size);
   }
   function paint(total) {
-    if (info) info.textContent = "已加载 " + st.loaded + (total != null ? " / 共 " + total : "") + " 条";
+    if (info) info.textContent = T("已加载 ") + st.loaded + (total != null ? T(" / 共 ") + total : "") + T(" 条");
     if (btn) {
       btn.disabled = st.done || st.busy;
-      btn.textContent = st.done ? "已全部加载" : "加载更多";
+      btn.textContent = st.done ? T("已全部加载") : T("加载更多");
     }
   }
   async function loadMore() {
     if (st.busy || st.done) return;
-    st.busy = true; if (btn) btn.textContent = "加载中…";
+    st.busy = true; if (btn) btn.textContent = T("加载中…");
     const { resp, body } = await api(url());
     st.busy = false;
     if (!resp.ok) {
-      paint(); if (btn) btn.textContent = "加载更多";
+      paint(); if (btn) btn.textContent = T("加载更多");
       if (cfg.onError) { cfg.onError(resp, body); }
-      else if (info) { info.textContent = "加载失败 (HTTP " + resp.status + ")，请重试"; }
+      else if (info) { info.textContent = T("加载失败 (HTTP ") + resp.status + T(")，请重试"); }
       return;
     }
     let items, total = null;
@@ -638,7 +651,7 @@ function failMsg(el, text, retryFn) {
   el.textContent = text + " ";
   if (typeof retryFn !== "function") return;
   const b = document.createElement("button");
-  b.className = "btn ghost btn-sm"; b.textContent = "重试";
+  b.className = "btn ghost btn-sm"; b.textContent = T("重试");
   b.onclick = retryFn;
   el.appendChild(b);
 }
@@ -663,7 +676,7 @@ function toggleReg() {
   const toReg = $("regForm").classList.contains("hide");
   $("regForm").classList.toggle("hide", !toReg);
   $("loginForm").classList.toggle("hide", toReg);
-  $("regToggle").textContent = toReg ? "已有账号？返回登录" : "没有账号？注册新账号";
+  $("regToggle").textContent = toReg ? T("已有账号？返回登录") : T("没有账号？注册新账号");
   $("loginMsg").textContent = "";
   $("regMsg").textContent = "";
 }
@@ -671,12 +684,12 @@ async function login() {
   $("loginMsg").textContent = "";
   const btn = document.querySelector("#loginForm button");
   if (btn && btn.disabled) return;
-  if (btn) { btn.disabled = true; btn.textContent = "登录中…"; }
+  if (btn) { btn.disabled = true; btn.textContent = T("登录中…"); }
   const { resp, body } = await api("/api/auth/login", {
     method: "POST",
     body: JSON.stringify({ username: $("username").value, password: $("password").value })
   });
-  if (btn) { btn.disabled = false; btn.textContent = "登录"; }
+  if (btn) { btn.disabled = false; btn.textContent = T("登录"); }
   if (resp.ok && body.data && body.data.access) {
     token = body.data.access;
     localStorage.setItem("hermitix_user", $("username").value || "?");
@@ -696,25 +709,25 @@ document.addEventListener("click", ev => { const p = ev.target && ev.target.clos
 syncUserMenu();
 route();
   } else {
-    $("loginMsg").textContent = (body.message || "登录失败") + " (HTTP " + resp.status + ")";
+    $("loginMsg").textContent = (body.message || T("登录失败")) + " (HTTP " + resp.status + ")";
   }
 }
 async function register() {
   $("regMsg").textContent = "";
   const btn = document.querySelector("#regForm button");
   if (btn && btn.disabled) return;
-  if (btn) { btn.disabled = true; btn.textContent = "注册中…"; }
-  const restore = () => { if (btn) { btn.disabled = false; btn.textContent = "注册"; } };
+  if (btn) { btn.disabled = true; btn.textContent = T("注册中…"); }
+  const restore = () => { if (btn) { btn.disabled = false; btn.textContent = T("注册"); } };
   const { resp, body } = await api("/api/auth/register", {
     method: "POST",
     body: JSON.stringify({ username: $("regUsername").value, password: $("regPassword").value })
   });
   if (resp.ok) {
-    toast("注册成功，请登录");
+    toast(T("注册成功，请登录"));
     $("username").value = $("regUsername").value;
     toggleReg();
   } else {
-    $("regMsg").textContent = (body.message || "注册失败") + " (HTTP " + resp.status + ")";
+    $("regMsg").textContent = (body.message || T("注册失败")) + " (HTTP " + resp.status + ")";
   }
   restore();
 }
@@ -764,51 +777,51 @@ async function renderDomainStats(boxId, specs, extras) {
   if (!box) return;
   await healthMetrics();
   box.innerHTML = "";
-  specs.forEach(sp => statChip(box, sp.label, metricValue(sp.check, sp.key), !!sp.accent));
+  specs.forEach(sp => statChip(box, T(sp.label), metricValue(sp.check, sp.key), !!sp.accent));
   for (const ex of (extras || [])) {
-    try { statChip(box, ex.label, await ex.load(), !!ex.accent); } catch (e) { /* 单项失败不阻断其他统计 */ }
+    try { statChip(box, T(ex.label), await ex.load(), !!ex.accent); } catch (e) { /* 单项失败不阻断其他统计 */ }
   }
   if (!box.children.length) {
     const d = document.createElement("div");
     d.className = "stat";
     const b = document.createElement("b"); b.textContent = "-";
-    const s = document.createElement("span"); s.textContent = "统计暂不可用";
+    const s = document.createElement("span"); s.textContent = T("统计暂不可用");
     d.appendChild(b); d.appendChild(s); box.appendChild(d);
   }
 }
 const DOMAIN_STATS = {
   photos: {
-    specs: [{ check: "vision", key: "photos", label: "照片", accent: true }],
+    specs: [{ check: "vision", key: "photos", label: T("照片"), accent: true }],
     extras: [
-      { label: "相册", load: async () => { const { body } = await api("/api/vision/albums"); return (body.data || []).length; } },
-      { label: "分类", load: async () => { const { body } = await api("/api/vision/categories"); return (body.data || []).length; } }
+      { label: T("相册"), load: async () => { const { body } = await api("/api/vision/albums"); return (body.data || []).length; } },
+      { label: T("分类"), load: async () => { const { body } = await api("/api/vision/categories"); return (body.data || []).length; } }
     ]
   },
   music: {
-    specs: [{ check: "music", key: "tracks", label: "曲目", accent: true }],
+    specs: [{ check: "music", key: "tracks", label: T("曲目"), accent: true }],
     extras: [
-      { label: "艺术家", load: async () => { const { body } = await api("/api/music/artists"); return (body.data || []).length; } }
+      { label: T("艺术家"), load: async () => { const { body } = await api("/api/music/artists"); return (body.data || []).length; } }
     ]
   },
   books: {
-    specs: [{ check: "book", key: "books", label: "书籍", accent: true }],
+    specs: [{ check: "book", key: "books", label: T("书籍"), accent: true }],
     extras: []
   },
   video: {
-    specs: [{ check: "media", key: "mediaItems", label: "视频条目", accent: true }],
+    specs: [{ check: "media", key: "mediaItems", label: T("视频条目"), accent: true }],
     extras: [
-      { label: "媒体库", load: async () => { const { body } = await api("/api/libraries"); return Array.isArray(body) ? body.length : (body.data || []).length; } }
+      { label: T("媒体库"), load: async () => { const { body } = await api("/api/libraries"); return Array.isArray(body) ? body.length : (body.data || []).length; } }
     ]
   },
   docs: {
-    specs: [{ check: "docs", key: "documents", label: "文档", accent: true }],
+    specs: [{ check: "docs", key: "documents", label: T("文档"), accent: true }],
     extras: []
   },
   learn: {
     specs: [],
     extras: [
-      { label: "卡组", accent: true, load: async () => { const { body } = await api("/api/learn/decks"); return (body.data || []).length; } },
-      { label: "今日待复习", load: async () => { const { body } = await api("/api/learn/review"); return (body.data || body.items || []).length; } }
+      { label: T("卡组"), accent: true, load: async () => { const { body } = await api("/api/learn/decks"); return (body.data || []).length; } },
+      { label: T("今日待复习"), load: async () => { const { body } = await api("/api/learn/review"); return (body.data || body.items || []).length; } }
     ]
   }
 };
@@ -818,12 +831,12 @@ async function renderDomainTiles() {
   box.innerHTML = "";
   await healthMetrics();
   const specs = [
-    { view: "photos", name: "图片", check: "vision", key: "photos" },
-    { view: "music", name: "音乐", check: "music", key: "tracks" },
-    { view: "books", name: "书籍", check: "book", key: "books" },
-    { view: "video", name: "视频", check: "media", key: "mediaItems" },
-    { view: "docs", name: "文档", check: "docs", key: "documents" },
-    { view: "learn", name: "学习", check: "learn", key: "decks", live: true }
+    { view: "photos", name: T("图片"), check: "vision", key: "photos" },
+    { view: "music", name: T("音乐"), check: "music", key: "tracks" },
+    { view: "books", name: T("书籍"), check: "book", key: "books" },
+    { view: "video", name: T("视频"), check: "media", key: "mediaItems" },
+    { view: "docs", name: T("文档"), check: "docs", key: "documents" },
+    { view: "learn", name: T("学习"), check: "learn", key: "decks", live: true }
   ];
   for (const sp of specs) {
     let num = metricValue(sp.check, sp.key);
@@ -840,7 +853,7 @@ async function renderDomainTiles() {
     t.setAttribute("data-view", sp.view);
     const n1 = document.createElement("div"); n1.className = "t-num"; n1.textContent = num == null ? "-" : String(num);
     const n2 = document.createElement("div"); n2.className = "t-name"; n2.textContent = sp.name;
-    const n3 = document.createElement("div"); n3.className = "t-hint"; n3.textContent = "点击进入" + sp.name + "域";
+    const n3 = document.createElement("div"); n3.className = "t-hint"; n3.textContent = T("点击进入") + sp.name + T("域");
     t.appendChild(n1); t.appendChild(n2); t.appendChild(n3);
     box.appendChild(t);
   }
@@ -852,13 +865,13 @@ async function renderDomainTiles() {
     const d = body.data || {};
     const up = d.status === "UP";
     const now = new Date();
-    const stamp = "更新于 " + String(now.getHours()).padStart(2, "0") + ":" +
+    const stamp = T("更新于 ") + String(now.getHours()).padStart(2, "0") + ":" +
       String(now.getMinutes()).padStart(2, "0") + ":" + String(now.getSeconds()).padStart(2, "0");
-    $("healthBox").innerHTML = "整体 <span class='pill big " + (up ? "ok" : "down") + "'>" + esc(d.status) +
+    $("healthBox").innerHTML = T("整体 <span class='pill big ") + (up ? "ok" : "down") + "'>" + esc(d.status) +
       "</span> &nbsp; " + T("health.readiness") + " <span class='pill " + (d.readiness === "UP" ? "ok" : "down") + "'>" + esc(d.readiness) +
       "</span> &nbsp; <span style='color:var(--color-ink3);font-size:12px'>" + stamp + "</span>";
     const pill = $("svcStatus");
-    pill.textContent = up ? "服务正常" : "服务异常";
+    pill.textContent = up ? T("服务正常") : T("服务异常");
     pill.className = "pill " + (up ? "ok" : "down");
     const tbody = $("pluginTable").querySelector("tbody");
     tbody.innerHTML = "";
@@ -882,7 +895,7 @@ async function renderDomainTiles() {
     });
   } catch (e) {
     failMsg($("healthBox"), "健康数据加载失败", refresh);
-    $("svcStatus").textContent = "离线";
+    $("svcStatus").textContent = T("离线");
     $("svcStatus").className = "pill down";
   }
 }
@@ -912,7 +925,7 @@ const auditPager = makePager({
         esc(ev.actorUserId || "-") + "</td><td><pre class='pre-in'>" + esc(ev.detailJson || "{}") + "</pre></td>";
       tbody.appendChild(tr);
     });
-    if (auditPager.st.loaded === 0) tbody.innerHTML = "<tr><td colspan='4' class='empty'>暂无审计事件</td></tr>";
+    if (auditPager.st.loaded === 0) tbody.innerHTML = T("<tr><td colspan='4' class='empty'>暂无审计事件</td></tr>");
   }
 });
 async function loadAudit() {
@@ -929,7 +942,7 @@ async function loadArtists() {
   if (!resp.ok) {
     const e = document.createElement("div");
     e.className = "msg";
-    e.textContent = "艺术家加载失败，请重试";
+    e.textContent = T("艺术家加载失败，请重试");
     box.appendChild(e);
     return;
   }
@@ -961,7 +974,7 @@ async function toggleArtistAlbums(artistId) {
   head.setAttribute("data-open", "1");
   head.textContent = "▾ " + head.textContent.slice(2);
   const { resp, body } = await api("/api/music/artists/" + encodeURIComponent(artistId) + "/albums");
-  if (!resp.ok) { toast("专辑加载失败 (HTTP " + resp.status + ")"); return; }
+  if (!resp.ok) { toast(T("专辑加载失败 (HTTP ") + resp.status + ")"); return; }
   const frag = document.createDocumentFragment();
   (body.data || []).forEach(al => {
     const b = document.createElement("button");
@@ -980,7 +993,7 @@ async function toggleArtistAlbums(artistId) {
 }
 async function scopeAlbumTracks(albumId, name) {
   musicScope = { albumId: albumId, name: name };
-  $("musicScopeBar").textContent = "专辑：" + (name || albumId);
+  $("musicScopeBar").textContent = T("专辑：") + (name || albumId);
   $("musicScopeAll").classList.remove("hide");
   $("musicMore").classList.add("hide");
   $("musicPageInfo").textContent = "";
@@ -988,7 +1001,7 @@ async function scopeAlbumTracks(albumId, name) {
   const tbody = $("musicTable").querySelector("tbody");
   tbody.innerHTML = "";
   if (!resp.ok) {
-    tbody.innerHTML = "<tr><td colspan=5 class='empty'>专辑曲目加载失败 (HTTP " + resp.status + ")</td></tr>";
+    tbody.innerHTML = T("<tr><td colspan=5 class='empty'>专辑曲目加载失败 (HTTP ") + resp.status + ")</td></tr>";
     return;
   }
   renderMusicRows(body.data || []);
@@ -1010,7 +1023,7 @@ function renderMusicRows(items) {
     const tdOp = document.createElement("td");
     const btn = document.createElement("button");
     btn.className = "btn btn-sm";
-    btn.textContent = "播放";
+    btn.textContent = T("播放");
     btn.onclick = () => {
       document.querySelectorAll("#musicTable tr.playing").forEach(r => r.classList.remove("playing"));
       tr.classList.add("playing");
@@ -1042,7 +1055,7 @@ const musicPager = makePager({
     return "/api/music/tracks" + (ps.length ? "?" + ps.join("&") : "");
   },
   size: 50, mode: "offset", button: "musicMore", info: "musicPageInfo",
-  onError: (resp, body) => { failMsg($("musicMsg"), "曲目加载失败 (HTTP " + resp.status + ")", loadMusic); },
+  onError: (resp, body) => { failMsg($("musicMsg"), T("曲目加载失败 (HTTP ") + resp.status + ")", loadMusic); },
   render: (items, reset) => {
     const tbody = $("musicTable").querySelector("tbody");
     if (reset) tbody.innerHTML = "";
@@ -1058,7 +1071,7 @@ const musicPager = makePager({
       const tdOp = document.createElement("td");
       const btn = document.createElement("button");
       btn.className = "btn btn-sm";
-      btn.textContent = "播放";
+      btn.textContent = T("播放");
       btn.onclick = () => {
         document.querySelectorAll("#musicTable tr.playing").forEach(r => r.classList.remove("playing"));
         tr.classList.add("playing");
@@ -1067,7 +1080,7 @@ const musicPager = makePager({
       playTrack(t.id);
       };
       tdOp.appendChild(btn);
-      tdOp.appendChild(mkGhostSm("属性…", () => openTaxPanel("music", t.id)));
+      tdOp.appendChild(mkGhostSm(T("属性…"), () => openTaxPanel("music", t.id)));
       tr.appendChild(tdOp);
       tbody.appendChild(tr);
     });
@@ -1107,7 +1120,7 @@ async function loadMusicFacets() {
   const sel = $("musicFacetSel");
   if (sel) {
     const keep = sel.value;
-    sel.innerHTML = '<option value="">全部属性</option>';
+    sel.innerHTML = '<option value="">' + T("全部属性") + '</option>';
     MUSIC_FACETS.forEach(f => {
       if (!f.nodes.length) return;
       const og = document.createElement("optgroup");
@@ -1135,38 +1148,38 @@ function renderMusicFacetManage() {
     name.textContent = f.name + "（" + f.nodes.length + "）";
     const ops = document.createElement("span");
     ops.className = "cm-ops";
-    ops.appendChild(mkGhostSm("＋值", () => {
-      const name2 = prompt("在「" + f.name + "」下新增属性值：", "");
+    ops.appendChild(mkGhostSm(T("＋值"), () => {
+      const name2 = prompt(T("在「") + f.name + T("」下新增属性值："), "");
       if (name2 == null) return;
       const t = name2.trim();
-      if (!t) { toast("名称不能为空", false); return; }
+      if (!t) { toast(T("名称不能为空"), false); return; }
       api("/api/tax/music/dimensions/" + f.id + "/nodes", { method: "POST", body: JSON.stringify({ name: t }) })
         .then(({ resp, body }) => {
-          if (resp.ok) { toast("已新增：" + t); loadMusicFacets(); }
-          else toast((body.message || "创建失败") + " (HTTP " + resp.status + ")", false);
+          if (resp.ok) { toast(T("已新增：") + t); loadMusicFacets(); }
+          else toast((body.message || T("创建失败")) + " (HTTP " + resp.status + ")", false);
         });
     }));
     f.nodes.forEach(n => {
       ops.appendChild(mkGhostSm(n.name + " ×", () => {
-        if (!confirm("删除属性值「" + n.name + "」？关联不删除曲目本身。")) return;
+        if (!confirm(T("删除属性值「") + n.name + T("」？关联不删除曲目本身。"))) return;
         api("/api/tax/music/dimensions/" + f.id + "/nodes/" + n.id, { method: "DELETE" })
           .then(({ resp, body }) => {
-            if (resp.ok || resp.status === 204) { toast("已删除：" + n.name); loadMusicFacets(); }
-            else toast((body.message || "删除失败") + " (HTTP " + resp.status + ")", false);
+            if (resp.ok || resp.status === 204) { toast(T("已删除：") + n.name); loadMusicFacets(); }
+            else toast((body.message || T("删除失败")) + " (HTTP " + resp.status + ")", false);
           });
       }));
     });
     row.appendChild(name); row.appendChild(ops);
     box.appendChild(row);
   });
-  if (!MUSIC_FACETS.length) box.innerHTML = "<div class='empty'>暂无属性维度，先创建一个（如：曲风 / 语言 / 年代）</div>";
+  if (!MUSIC_FACETS.length) box.innerHTML = T("<div class='empty'>暂无属性维度，先创建一个（如：曲风 / 语言 / 年代）</div>");
 }
 async function createMusicDimension() {
   const name = ($("musicDimName") ? $("musicDimName").value : "").trim();
-  if (!name) { toast("请填写维度名", false); return; }
+  if (!name) { toast(T("请填写维度名"), false); return; }
   const { resp, body } = await api("/api/tax/music/dimensions", { method: "POST", body: JSON.stringify({ name: name }) });
-  if (resp.ok) { if ($("musicDimName")) $("musicDimName").value = ""; toast("维度已创建：" + name); loadMusicFacets(); }
-  else toast((body.message || "创建失败") + " (HTTP " + resp.status + ")", false);
+  if (resp.ok) { if ($("musicDimName")) $("musicDimName").value = ""; toast(T("维度已创建：") + name); loadMusicFacets(); }
+  else toast((body.message || T("创建失败")) + " (HTTP " + resp.status + ")", false);
 }
 let epubRendition = null;
 let epubFontPct = 120;
@@ -1181,7 +1194,7 @@ function epubFontApply() {
   if (info) info.textContent = epubFontPct + "%";
 }
 function epubFontStep(delta) {
-  if (!epubRendition) { $("readerMsg").textContent = "阅读器未就绪"; return; }
+  if (!epubRendition) { $("readerMsg").textContent = T("阅读器未就绪"); return; }
   epubFontPct = Math.max(80, Math.min(220, epubFontPct + delta));
   epubFontApply();
 }
@@ -1202,14 +1215,14 @@ function musicQueueRender() {
     : "";
 }
 async function musicQueuePrev() {
-  if (musicQueueIdx <= 0) { const q2 = $("musicQueue"); if (q2) q2.textContent = "已在队列首"; return; }
+  if (musicQueueIdx <= 0) { const q2 = $("musicQueue"); if (q2) q2.textContent = T("已在队列首"); return; }
   musicQueueIdx -= 1;
   musicQueueRender();
   await playTrack(musicQueueIds[musicQueueIdx], true);
 }
 async function musicQueueNext() {
   if (musicQueueIdx < 0 || musicQueueIdx + 1 >= musicQueueIds.length) {
-    const q2 = $("musicQueue"); if (q2) q2.textContent = musicQueueIds.length ? "队列播放完毕" : "";
+    const q2 = $("musicQueue"); if (q2) q2.textContent = musicQueueIds.length ? T("队列播放完毕") : "";
     return;
   }
   musicQueueIdx += 1;
@@ -1233,20 +1246,20 @@ async function playTrack(id, quiet) {
     musicQueueRender();
     if (!quiet) highlightTrackRow(id);
   } else {
-    $("musicMsg").textContent = "取播放地址失败 (HTTP " + resp.status + ")";
+    $("musicMsg").textContent = T("取播放地址失败 (HTTP ") + resp.status + ")";
   }
 }
 async function scanMusic() {
-  $("musicMsg").textContent = "扫描中…";
+  $("musicMsg").textContent = T("扫描中…");
   const { resp, body } = await api("/api/music/scan", { method: "POST" });
   if (resp.ok) {
     const added = body.data && body.data.added || 0, refreshed = body.data && body.data.refreshed || 0;
-    $("musicMsg").textContent = "扫描完成：新增 " + added + " / 刷新 " + refreshed;
-    toast("音乐库扫描完成：新增 " + added);
+    $("musicMsg").textContent = T("扫描完成：新增 ") + added + T(" / 刷新 ") + refreshed;
+    toast(T("音乐库扫描完成：新增 ") + added);
     loadMusic();
   } else {
-    $("musicMsg").textContent = "扫描失败 (HTTP " + resp.status + ")";
-    toast("音乐库扫描失败", false);
+    $("musicMsg").textContent = T("扫描失败 (HTTP ") + resp.status + ")";
+    toast(T("音乐库扫描失败"), false);
   }
 }
 
@@ -1292,11 +1305,11 @@ function videoLibs() {
     libs.forEach(lib => {
       const tr = document.createElement("tr");
       const tdName = document.createElement("td");
-      tdName.textContent = (lib.parentId ? "(子) " : "") + (lib.name || "-");
+      tdName.textContent = (lib.parentId ? T("(子) ") : "") + (lib.name || "-");
       const tdType = document.createElement("td"); tdType.textContent = lib.type ? mediaTypeLabel(lib.type) : "-";
       const tdOp = document.createElement("td");
       const scan = document.createElement("button");
-      scan.className = "btn btn-sm ghost"; scan.textContent = "扫描";
+      scan.className = "btn btn-sm ghost"; scan.textContent = T("扫描");
       scan.onclick = () => scanVideoLibrary(lib.id, lib.name);
       tdOp.appendChild(scan);
       tr.appendChild(tdName); tr.appendChild(tdType); tr.appendChild(tdOp);
@@ -1307,11 +1320,11 @@ function videoLibs() {
     renderLibraryTree(treeBox, buildLibraryTree(libs), 0);
     markLibraryActive();
     const ps = $("videoLibParent");
-    ps.innerHTML = '<option value="">顶级库（无父级）</option>';
+    ps.innerHTML = '<option value="">' + T("顶级库（无父级）") + '</option>';
     libs.forEach(lib => {
       const o = document.createElement("option");
       o.value = lib.id;
-      o.textContent = (lib.parentId ? "(子) " : "") + (lib.name || lib.id);
+      o.textContent = (lib.parentId ? T("(子) ") : "") + (lib.name || lib.id);
       ps.appendChild(o);
     });
     $("videoLibEmpty").classList.toggle("hide", libs.length > 0);
@@ -1336,7 +1349,7 @@ async function loadVideoFacets() {
   const sel = $("videoFacetSel");
   if (sel) {
     const keep = sel.value;
-    sel.innerHTML = '<option value="">全部属性</option>';
+    sel.innerHTML = '<option value="">' + T("全部属性") + '</option>';
     VIDEO_FACETS.forEach(f => {
       if (!f.nodes.length) return;
       const og = document.createElement("optgroup");
@@ -1364,38 +1377,38 @@ function renderVideoFacetManage() {
     name.textContent = f.name + "（" + f.nodes.length + "）";
     const ops = document.createElement("span");
     ops.className = "cm-ops";
-    ops.appendChild(mkGhostSm("＋值", () => {
-      const name2 = prompt("在「" + f.name + "」下新增属性值：", "");
+    ops.appendChild(mkGhostSm(T("＋值"), () => {
+      const name2 = prompt(T("在「") + f.name + T("」下新增属性值："), "");
       if (name2 == null) return;
       const t = name2.trim();
-      if (!t) { toast("名称不能为空", false); return; }
+      if (!t) { toast(T("名称不能为空"), false); return; }
       api("/api/tax/video/dimensions/" + f.id + "/nodes", { method: "POST", body: JSON.stringify({ name: t }) })
         .then(({ resp, body }) => {
-          if (resp.ok) { toast("已新增：" + t); loadVideoFacets(); }
-          else toast((body.message || "创建失败") + " (HTTP " + resp.status + ")", false);
+          if (resp.ok) { toast(T("已新增：") + t); loadVideoFacets(); }
+          else toast((body.message || T("创建失败")) + " (HTTP " + resp.status + ")", false);
         });
     }));
     f.nodes.forEach(n => {
       ops.appendChild(mkGhostSm(n.name + " ×", () => {
-        if (!confirm("删除属性值「" + n.name + "」？关联不删除条目本身。")) return;
+        if (!confirm(T("删除属性值「") + n.name + T("」？关联不删除条目本身。"))) return;
         api("/api/tax/video/dimensions/" + f.id + "/nodes/" + n.id, { method: "DELETE" })
           .then(({ resp, body }) => {
-            if (resp.ok || resp.status === 204) { toast("已删除：" + n.name); loadVideoFacets(); }
-            else toast((body.message || "删除失败") + " (HTTP " + resp.status + ")", false);
+            if (resp.ok || resp.status === 204) { toast(T("已删除：") + n.name); loadVideoFacets(); }
+            else toast((body.message || T("删除失败")) + " (HTTP " + resp.status + ")", false);
           });
       }));
     });
     row.appendChild(name); row.appendChild(ops);
     box.appendChild(row);
   });
-  if (!VIDEO_FACETS.length) box.innerHTML = "<div class='empty'>暂无属性维度，先创建一个（如：类型 / 地区 / 年代）</div>";
+  if (!VIDEO_FACETS.length) box.innerHTML = T("<div class='empty'>暂无属性维度，先创建一个（如：类型 / 地区 / 年代）</div>");
 }
 async function createVideoDimension() {
   const name = ($("videoDimName") ? $("videoDimName").value : "").trim();
-  if (!name) { toast("请填写维度名", false); return; }
+  if (!name) { toast(T("请填写维度名"), false); return; }
   const { resp, body } = await api("/api/tax/video/dimensions", { method: "POST", body: JSON.stringify({ name: name }) });
-  if (resp.ok) { if ($("videoDimName")) $("videoDimName").value = ""; toast("维度已创建：" + name); loadVideoFacets(); }
-  else toast((body.message || "创建失败") + " (HTTP " + resp.status + ")", false);
+  if (resp.ok) { if ($("videoDimName")) $("videoDimName").value = ""; toast(T("维度已创建：") + name); loadVideoFacets(); }
+  else toast((body.message || T("创建失败")) + " (HTTP " + resp.status + ")", false);
 }
 function loadVideoItems() {
   const libId = videoLibFilterId;
@@ -1433,18 +1446,18 @@ function loadVideoItems() {
       tdPoster.appendChild(poster);
       const libName = (videoLibCache || []).find(l => l.id === m.libraryId);
       const tdLib = document.createElement("td");
-      tdLib.textContent = m.libraryId ? (libName ? (libName.name || libName.id) : "（库已删除）") : "未分配";
+      tdLib.textContent = m.libraryId ? (libName ? (libName.name || libName.id) : T("（库已删除）")) : T("未分配");
       const ext = (m.objectKey || "").split(".").pop().toUpperCase();
       const tdType = document.createElement("td"); tdType.textContent = ext && ext !== (m.objectKey || "") ? ext : "-";
       const tdSize = document.createElement("td"); tdSize.textContent = m.fileSize ? (Math.round(m.fileSize / 1048576 * 10) / 10 + " MB") : "-";
       const tdOp = document.createElement("td");
       const a = document.createElement("a"); a.href = "/?item=" + encodeURIComponent(m.id); a.target = "_blank"; a.rel = "noopener";
-      const tbtn = mkGhostSm("属性…", () => openTaxPanel("video", m.id));
+      const tbtn = mkGhostSm(T("属性…"), () => openTaxPanel("video", m.id));
       tdOp.appendChild(tbtn);
-      a.textContent = "播放";
+      a.textContent = T("播放");
       const sel = document.createElement("select");
       sel.className = "btn-sm"; sel.style.marginLeft = "6px";
-      const def = document.createElement("option"); def.value = ""; def.textContent = "移入库…";
+      const def = document.createElement("option"); def.value = ""; def.textContent = T("移入库…");
       sel.appendChild(def);
       const libs = videoLibCache || [];
       libs.forEach(lib => {
@@ -1454,7 +1467,7 @@ function loadVideoItems() {
       });
       sel.onchange = () => { if (sel.value) assignMediaItem(m.id, sel.value); };
       tdOp.appendChild(a);
-      tdOp.appendChild(mkGhostSm("属性…", () => openTaxPanel("video", m.id))); tdOp.appendChild(sel);
+      tdOp.appendChild(mkGhostSm(T("属性…"), () => openTaxPanel("video", m.id))); tdOp.appendChild(sel);
       tr.appendChild(tdPoster); tr.appendChild(tdTitle); tr.appendChild(tdLib); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
     });
@@ -1463,15 +1476,15 @@ function loadVideoItems() {
     $("videoItemZero").classList.toggle("hide", !zero);
     const total = body && body.total || 0;
     const pages = Math.max(1, Math.ceil(total / VIDEO_PAGE_SIZE));
-    $("videoPageInfo").textContent = "第 " + videoPage + " / " + pages + " 页 · 共 " + total + " 条";
+    $("videoPageInfo").textContent = T("第 ") + videoPage + " / " + pages + T(" 页 · 共 ") + total + T(" 条");
     $("videoPrev").disabled = videoPage <= 1;
     $("videoNext").disabled = videoPage >= pages;
   });
 }
 async function assignMediaItem(id, libraryId) {
   const { resp, body } = await api("/api/media/" + id + "/assign", { method: "POST", body: JSON.stringify({ library_id: libraryId }) });
-  if (resp.ok) { toast("已移入库"); loadVideoItems(); }
-  else { toast("移入库失败：" + (body.message || "HTTP " + resp.status), false); loadVideoItems(); }
+  if (resp.ok) { toast(T("已移入库")); loadVideoItems(); }
+  else { toast(T("移入库失败：") + (body.message || "HTTP " + resp.status), false); loadVideoItems(); }
 }
 function loadVideo() {
   markVideoSub("items");
@@ -1481,7 +1494,7 @@ function loadVideo() {
 }
 async function createVideoLibrary() {
   const name = $("videoLibName").value.trim();
-  if (!name) { $("videoMsg").textContent = "库名不能为空"; return; }
+  if (!name) { $("videoMsg").textContent = T("库名不能为空"); return; }
   const type = $("videoLibType").value;
   const parent = $("videoLibParent").value;
   const spEl = $("libStorage"), pfEl = $("libPrefix");
@@ -1493,16 +1506,16 @@ async function createVideoLibrary() {
   if (resp.status === 201) {
     $("videoLibName").value = "";
     $("videoMsg").textContent = "";
-    toast("媒体库已创建：" + name);
+    toast(T("媒体库已创建：") + name);
     videoLibs().then(() => loadVideoItems());
   } else {
     const reason = body && body.message || "HTTP " + resp.status;
-    $("videoMsg").textContent = "创建失败：" + reason;
-    toast("媒体库创建失败", false);
+    $("videoMsg").textContent = T("创建失败：") + reason;
+    toast(T("媒体库创建失败"), false);
   }
 }
 async function scanVideoLibrary(id, name) {
-  $("videoMsg").textContent = "扫描中…";
+  $("videoMsg").textContent = T("扫描中…");
   const btns = document.querySelectorAll("#videoLibTable button");
   btns.forEach(b => b.disabled = true);
   const { resp, body } = await api("/api/libraries/" + id + "/scan", { method: "POST", body: JSON.stringify({}) });
@@ -1510,18 +1523,18 @@ async function scanVideoLibrary(id, name) {
   if (resp.ok) {
     const added = body && body.added != null ? body.added : (body.data && body.data.added);
     $("videoMsg").textContent = "";
-    toast("「" + (name || id) + "」扫描完成" + (added != null ? "：新增 " + added : ""));
+    toast("「" + (name || id) + T("」扫描完成") + (added != null ? T("：新增 ") + added : ""));
     videoPage = 1;
     loadVideoItems();
   } else {
-    $("videoMsg").textContent = "扫描失败 (HTTP " + resp.status + ")";
-    toast("扫描失败", false);
+    $("videoMsg").textContent = T("扫描失败 (HTTP ") + resp.status + ")";
+    toast(T("扫描失败"), false);
   }
 }
 
 async function uploadVideos(input) {
   const files = input && input.files ? Array.from(input.files) : [];
-  if (!files.length) { $("videoUpMsg").textContent = "请先选择视频文件"; return; }
+  if (!files.length) { $("videoUpMsg").textContent = T("请先选择视频文件"); return; }
   const title = $("videoTitle").value.trim();
   const msg = $("videoUpMsg");
   const errs = [];
@@ -1542,7 +1555,7 @@ async function uploadVideos(input) {
       xhr.upload.onprogress = ev => {
         if (ev.lengthComputable) {
           const pct = Math.round(ev.loaded / ev.total * 100);
-          msg.textContent = "上传中 " + (i + 1) + "/" + files.length + "：" + f.name + " " + pct + "%";
+          msg.textContent = T("上传中 ") + (i + 1) + "/" + files.length + "：" + f.name + " " + pct + "%";
         }
       };
       xhr.onload = () => resolve(xhr.status);
@@ -1550,10 +1563,10 @@ async function uploadVideos(input) {
       xhr.send(f);
     });
     if (ok >= 200 && ok < 300) { okCount++; }
-    else { errs.push(f.name + " (HTTP " + ok + ")"); msg.textContent = "上传中 " + (i + 1) + "/" + files.length + "：" + f.name + " 失败"; }
+    else { errs.push(f.name + " (HTTP " + ok + ")"); msg.textContent = T("上传中 ") + (i + 1) + "/" + files.length + "：" + f.name + T(" 失败"); }
   }
   const failCount = errs.length;
-  if (okCount) toast("视频上传完成：" + okCount + " 个成功" + (failCount ? "，" + failCount + " 个失败" : ""), failCount === 0);
+  if (okCount) toast(T("视频上传完成：") + okCount + T(" 个成功") + (failCount ? "，" + failCount + T(" 个失败") : ""), failCount === 0);
   msg.textContent = okCount
     ? "上传完成：" + okCount + " 成功" + (failCount ? " / " + failCount + " 失败：" + errs.join("；") : "")
     : (errs.length ? "上传失败：" + errs.join("；") : msg.textContent);
@@ -1615,7 +1628,7 @@ function statusBadge(status) {
   Object.keys(tcLastState).forEach(id => {
     const was = tcLastState[id], now = next[id];
     if (was && now && was !== now && (now === "SUCCEEDED" || now === "FAILED" || now === "CANCELLED")) {
-      toast("转码任务 " + id.slice(0, 8) + "… " + now, now === "SUCCEEDED");
+      toast(T("转码任务 ") + id.slice(0, 8) + "… " + now, now === "SUCCEEDED");
     }
   });
   tcLastState = next;
@@ -1634,14 +1647,14 @@ async function loadTranscode() {
   });
   if (!ps.length) {
     const o = document.createElement("option");
-    o.value = ""; o.textContent = "（无可用档位，profiles 加载失败或未配置）"; o.disabled = true;
+    o.value = ""; o.textContent = T("（无可用档位，profiles 加载失败或未配置）"); o.disabled = true;
     sel.appendChild(o);
   }
   if (keep && ps.some(pr => (pr.name || pr.id || "") === keep)) sel.value = keep;
   const m = await api("/api/media?size=100");
   const items = m.resp.ok ? (m.body && m.body.items || []) : [];
   const isel = $("tcItem"); const ikeep = isel.value;
-  isel.innerHTML = '<option value="">选择条目…</option>';
+  isel.innerHTML = '<option value="">' + T("选择条目…") + '</option>';
   items.forEach(it => {
     const o = document.createElement("option"); o.value = it.id; o.textContent = it.titleRaw || it.id;
     isel.appendChild(o);
@@ -1654,7 +1667,7 @@ function pollTranscodeTask(id) {
   if (tcTimer) clearInterval(tcTimer);
   tcTimer = setInterval(async () => {
     const ind = $("tcPollIndicator");
-    if (ind) ind.textContent = "每 3s 自动刷新中…";
+    if (ind) ind.textContent = T("每 3s 自动刷新中…");
     if ($("videoTranscode").classList.contains("hide")) { clearInterval(tcTimer); tcTimer = null; return; }
     const { resp, body } = await api("/api/transcode/" + encodeURIComponent(id));
     if (!resp.ok) return;
@@ -1662,23 +1675,23 @@ function pollTranscodeTask(id) {
     if (TC_TERMINAL.includes((body || {}).status)) {
       clearInterval(tcTimer); tcTimer = null;
       if (ind) ind.textContent = "";
-      toast("转码任务结束：" + (body || {}).status, (body || {}).status === "done");
+      toast(T("转码任务结束：") + (body || {}).status, (body || {}).status === "done");
     }
   }, 3000);
 }
 async function submitTranscode() {
   const itemId = $("tcItem").value;
-  if (!itemId) { $("tcMsg").textContent = "请先选择条目"; return; }
+  if (!itemId) { $("tcMsg").textContent = T("请先选择条目"); return; }
   const profile = $("tcProfile").value;
   const { resp, body } = await api("/api/transcode", { method: "POST", body: JSON.stringify({ item_id: itemId, profile }) });
   if (resp.status === 201) {
     $("tcTaskId").value = body && body.task_id || "";
     $("tcMsg").textContent = "";
-    toast("转码已提交");
+    toast(T("转码已提交"));
     if (body && body.task_id) pollTranscodeTask(body.task_id);
   } else {
-    $("tcMsg").textContent = "提交失败：" + (body.message || "HTTP " + resp.status);
-    toast("转码提交失败", false);
+    $("tcMsg").textContent = T("提交失败：") + (body.message || "HTTP " + resp.status);
+    toast(T("转码提交失败"), false);
   }
 }
 function renderTranscodeStatus(body) {
@@ -1695,7 +1708,7 @@ function renderTranscodeStatus(body) {
 }
 async function queryTranscode() {
   const id = $("tcTaskId").value.trim();
-  if (!id) { $("tcMsg").textContent = "请填写任务 ID"; return; }
+  if (!id) { $("tcMsg").textContent = T("请填写任务 ID"); return; }
   const { resp, body } = await api("/api/transcode/" + encodeURIComponent(id));
   if (!resp.ok) { failMsg($("tcFormMsg"), "查询失败 (HTTP " + resp.status + ")", queryTranscode); return; }
   $("tcMsg").textContent = "";
@@ -1704,11 +1717,11 @@ async function queryTranscode() {
 }
 async function cancelTranscodeTask() {
   const id = $("tcTaskId").value.trim();
-  if (!id) { $("tcMsg").textContent = "请填写任务 ID"; return; }
-  if (!confirm("确认取消转码任务 " + id + "？进行中的转码将中止。")) return;
+  if (!id) { $("tcMsg").textContent = T("请填写任务 ID"); return; }
+  if (!confirm(T("确认取消转码任务 ") + id + T("？进行中的转码将中止。"))) return;
   const { resp } = await api("/api/transcode/" + encodeURIComponent(id), { method: "DELETE" });
-  if (resp.ok) { toast("已请求取消任务"); queryTranscode(); }
-  else { $("tcMsg").textContent = "取消失败 (HTTP " + resp.status + ")"; }
+  if (resp.ok) { toast(T("已请求取消任务")); queryTranscode(); }
+  else { $("tcMsg").textContent = T("取消失败 (HTTP ") + resp.status + ")"; }
 }
 /* usability-audit P2：播放历史接统一分页助手（limit 累加形态）。 */
 const historyPager = makePager({
@@ -1749,7 +1762,7 @@ function historyProgress(posSec, durSec) {
     const txt = document.createElement("span"); txt.className = "txt"; txt.textContent = pct + "%";
     track.appendChild(fill); box.appendChild(track); box.appendChild(txt);
   } else {
-    box.textContent = posSec != null ? Math.floor(posSec / 60) + " 分 " + (posSec % 60) + " 秒" : "-";
+    box.textContent = posSec != null ? Math.floor(posSec / 60) + T(" 分 ") + (posSec % 60) + T(" 秒") : "-";
   }
   return box;
 }
@@ -1782,31 +1795,31 @@ function syncPhotoSide() {
   const cols = document.querySelector(".photo-cols");
   if (cols) cols.classList.toggle("noside", photoSideHidden);
   const t = $("photoSideToggle");
-  if (t) { t.textContent = photoSideHidden ? "▶" : "◀"; t.title = photoSideHidden ? "展开分类栏" : "收起分类栏"; }
+  if (t) { t.textContent = photoSideHidden ? "▶" : "◀"; t.title = photoSideHidden ? T("展开分类栏") : T("收起分类栏"); }
 }
 function syncPhotoCtx() {
   const hit = photoCatFlat.find(c => String(c.id) === photoCategoryId);
-  $("photoCtxName").textContent = hit ? (hit.name || "分类") : "全部照片";
+  $("photoCtxName").textContent = hit ? (hit.name || T("分类")) : T("全部照片");
   const btn = $("photoUploadBtn");
   if (btn) btn.title = photoCategoryId ? "上传到「" + (hit ? hit.name : "") + "」" : "请先在左侧选择一个分类";
   const nf = $("catNewForm");
   if (nf && !nf.classList.contains("hide")) {
-    $("catNameQuick").placeholder = photoCategoryId ? "「" + (hit ? hit.name : "") + "」下的子分类" : "顶级分类名";
+    $("catNameQuick").placeholder = photoCategoryId ? "「" + (hit ? hit.name : "") + T("」下的子分类") : T("顶级分类名");
   }
 }
 async function createCategoryQuick() {
   const name = ($("catNameQuick").value || "").trim();
-  if (!name) { $("photoMsg").textContent = "请填写分类名"; return; }
+  if (!name) { $("photoMsg").textContent = T("请填写分类名"); return; }
   const parentId = photoCategoryId || null;
   const { resp, body } = await api("/api/vision/categories", { method: "POST", body: JSON.stringify({ name: name, parentId: parentId }) });
   if (resp.ok) {
     $("catNameQuick").value = "";
     $("catNewForm").classList.add("hide");
-    toast("分类已创建：" + name);
+    toast(T("分类已创建：") + name);
     await refreshPhotoFilters();
     loadPhotos();
   } else {
-    $("photoMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")";
+    $("photoMsg").textContent = (body.message || T("创建失败")) + " (HTTP " + resp.status + ")";
   }
 }
 const photoPager = makePager({
@@ -1856,7 +1869,7 @@ const photoPager = makePager({
         ops.className = "ops";
         const add = document.createElement("button");
         add.className = "btn ghost btn-sm";
-        add.textContent = "加相册";
+        add.textContent = T("加相册");
         add.onclick = () => addToAlbum(p.id);
         ops.appendChild(add);
         cell.appendChild(img); cell.appendChild(ops);
@@ -1873,13 +1886,13 @@ const photoPager = makePager({
         thumbLoader(img);
         const name = document.createElement("div");
         name.className = "pr-name";
-        name.textContent = (p.objectKey || "").split("/").pop() || "(未命名)";
+        name.textContent = (p.objectKey || "").split("/").pop() || T("(未命名)");
         const time = document.createElement("div");
         time.className = "pr-time";
         time.textContent = (p.takenAt || "").replace("T", " ").slice(0, 16);
         const add = document.createElement("button");
         add.className = "btn ghost btn-sm";
-        add.textContent = "加相册";
+        add.textContent = T("加相册");
         add.onclick = () => addToAlbum(p.id);
         row.appendChild(img); row.appendChild(name); row.appendChild(time); row.appendChild(add);
         list.appendChild(row);
@@ -1907,7 +1920,7 @@ async function loadPhotos() {
     const st = await api("/api/vision/albums/" + alb + "/password");
     if (st.resp.ok && st.body && st.body.data && st.body.data.hasPassword) {
       openAlbumPw("unlock", alb, hit ? hit.name : "");
-      $("photoMsg").textContent = "该相册已加锁，请先解锁";
+      $("photoMsg").textContent = T("该相册已加锁，请先解锁");
       return;
     }
   }
@@ -1953,7 +1966,7 @@ function renderAlbumSidebar(albums) {
   const all = document.createElement("button");
   all.type = "button"; all.className = "cat-node cat-root";
   all.setAttribute("data-act", "album-pick"); all.setAttribute("data-id", "");
-  all.textContent = "全部相册";
+  all.textContent = T("全部相册");
   box.appendChild(all);
   (albums || []).forEach(a => {
     ALBUM_SIDEBAR_IDS.add(String(a.id));
@@ -1967,7 +1980,7 @@ function renderAlbumSidebar(albums) {
     b.appendChild(cnt);
     if (a.passwordEnabled) {
       const lock = document.createElement("span");
-      lock.className = "cat-cnt"; lock.title = "已设置口令，点击需解锁"; lock.textContent = " 🔒";
+      lock.className = "cat-cnt"; lock.title = T("已设置口令，点击需解锁"); lock.textContent = " 🔒";
       b.appendChild(lock);
     }
     box.appendChild(b);
@@ -1975,7 +1988,7 @@ function renderAlbumSidebar(albums) {
   if (!(albums || []).length) {
     const e = document.createElement("div");
     e.className = "msg"; e.style.padding = "4px 6px";
-    e.textContent = "暂无相册（管理页可建）";
+    e.textContent = T("暂无相册（管理页可建）");
     box.appendChild(e);
   }
   markAlbumActive();
@@ -1998,7 +2011,7 @@ function pickAlbum(id) {
   const ctx = $("photoCtxName");
   if (ctx) {
     const hit = (window.__ALBUMS || []).find(a => String(a.id) === String(id));
-    ctx.textContent = id ? (hit ? ("相册 · " + hit.name) : "相册") : "全部照片";
+    ctx.textContent = id ? (hit ? (T("相册 · ") + hit.name) : T("相册")) : T("全部照片");
   }
   loadPhotos();
 }
@@ -2015,9 +2028,9 @@ async function loadCategoryManage() {
   const { resp, body } = await api("/api/vision/categories");
   const box = $("catManageTree");
   box.innerHTML = "";
-  if (!resp.ok) { $("catMsg").textContent = "分类加载失败 (HTTP " + resp.status + ")"; return; }
+  if (!resp.ok) { $("catMsg").textContent = T("分类加载失败 (HTTP ") + resp.status + ")"; return; }
   renderCatManageTree(box, buildCategoryTree(body.data || []), 0);
-  if (!box.children.length) box.innerHTML = "<div class='empty'>暂无分类，先创建一个顶级分类</div>";
+  if (!box.children.length) box.innerHTML = T("<div class='empty'>暂无分类，先创建一个顶级分类</div>");
 }
 function renderCatManageTree(box, nodes, depth) {
   (nodes || []).forEach(c => {
@@ -2029,48 +2042,48 @@ function renderCatManageTree(box, nodes, depth) {
     name.textContent = c.name || "-";
     const cnt = document.createElement("span");
     cnt.className = "cat-cnt";
-    cnt.textContent = " (" + (c.photoCount || 0) + " 张)";
+    cnt.textContent = " (" + (c.photoCount || 0) + T(" 张)");
     name.appendChild(cnt);
     const ops = document.createElement("span");
     ops.className = "cm-ops";
-    ops.appendChild(mkGhostSm("＋子分类", () => createSubCategory(c.id, c.name)));
-    ops.appendChild(mkGhostSm("改名", () => renameCategory(c.id, c.name)));
-    ops.appendChild(mkGhostSm("删除", () => deleteCategory(c.id, c.name)));
+    ops.appendChild(mkGhostSm(T("＋子分类"), () => createSubCategory(c.id, c.name)));
+    ops.appendChild(mkGhostSm(T("改名"), () => renameCategory(c.id, c.name)));
+    ops.appendChild(mkGhostSm(T("删除"), () => deleteCategory(c.id, c.name)));
     row.appendChild(name); row.appendChild(ops);
     box.appendChild(row);
     if (c.children && c.children.length) renderCatManageTree(box, c.children, depth + 1);
   });
 }
 async function createSubCategory(parentId, parentName) {
-  const name = prompt("在「" + parentName + "」下新建子分类：", "");
+  const name = prompt(T("在「") + parentName + T("」下新建子分类："), "");
   if (name == null) return;
   const t = name.trim();
-  if (!t) { toast("分类名不能为空", false); return; }
+  if (!t) { toast(T("分类名不能为空"), false); return; }
   const { resp, body } = await api("/api/vision/categories", { method: "POST", body: JSON.stringify({ name: t, parentId: parentId }) });
-  if (resp.ok) { toast("分类已创建：" + t); loadCategoryManage(); refreshPhotoFilters(); }
-  else { $("catMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok) { toast(T("分类已创建：") + t); loadCategoryManage(); refreshPhotoFilters(); }
+  else { $("catMsg").textContent = (body.message || T("创建失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function createCategory() {
   const name = $("catName").value.trim();
-  if (!name) { $("catMsg").textContent = "请填写分类名"; return; }
+  if (!name) { $("catMsg").textContent = T("请填写分类名"); return; }
   const { resp, body } = await api("/api/vision/categories", { method: "POST", body: JSON.stringify({ name: name }) });
-  if (resp.ok) { $("catName").value = ""; toast("分类已创建：" + name); loadCategoryManage(); refreshPhotoFilters(); }
-  else { $("catMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok) { $("catName").value = ""; toast(T("分类已创建：") + name); loadCategoryManage(); refreshPhotoFilters(); }
+  else { $("catMsg").textContent = (body.message || T("创建失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function renameCategory(id, oldName) {
-  const name = prompt("重命名分类：", oldName || "");
+  const name = prompt(T("重命名分类："), oldName || "");
   if (name == null) return;
   const trimmed = name.trim();
-  if (!trimmed) { toast("分类名不能为空"); return; }
+  if (!trimmed) { toast(T("分类名不能为空")); return; }
   const { resp, body } = await api("/api/vision/categories/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ name: trimmed }) });
-  if (resp.ok) { toast("已重命名：" + trimmed); loadCategoryManage(); refreshPhotoFilters(); }
-  else { $("catMsg").textContent = (body.message || "重命名失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok) { toast(T("已重命名：") + trimmed); loadCategoryManage(); refreshPhotoFilters(); }
+  else { $("catMsg").textContent = (body.message || T("重命名失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function deleteCategory(id, name) {
-  if (!confirm("删除分类「" + (name || id) + "」？该分类下的照片将失去该分类标记。")) return;
+  if (!confirm(T("删除分类「") + (name || id) + T("」？该分类下的照片将失去该分类标记。"))) return;
   const { resp, body } = await api("/api/vision/categories/" + encodeURIComponent(id), { method: "DELETE" });
-  if (resp.ok || resp.status === 204) { toast("分类已删除：" + (name || id)); loadCategoryManage(); refreshPhotoFilters(); }
-  else { $("catMsg").textContent = (body.message || "删除失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok || resp.status === 204) { toast(T("分类已删除：") + (name || id)); loadCategoryManage(); refreshPhotoFilters(); }
+  else { $("catMsg").textContent = (body.message || T("删除失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function markPhotoSub(sub) {
   document.querySelectorAll("#photoSubnav button").forEach(b =>
@@ -2084,7 +2097,7 @@ async function refreshPhotoFilters() {
   const d = $("dateSel");
   const keepD = d.value; // keepC 随 catSel 移除而废止：树选中态由 photoCategoryId 驱动（markCategoryActive 恢复）
   const rd = await api("/api/vision/dates");
-  d.innerHTML = '<option value="">全部日期</option>';
+  d.innerHTML = '<option value="">' + T("全部日期") + '</option>';
   if (rd.resp.ok) (rd.body.data || []).forEach(x => {
     const o = document.createElement("option"); o.value = x; o.textContent = x; d.appendChild(o);
   });
@@ -2130,7 +2143,7 @@ async function showDetail(id) {
   const { resp, body } = await api("/api/vision/photo/" + id);
   const el = $("modalBody");
   el.innerHTML = "";
-  if (!resp.ok) { el.textContent = "加载失败 (HTTP " + resp.status + ")"; openModal(); return; }
+  if (!resp.ok) { el.textContent = T("加载失败 (HTTP ") + resp.status + ")"; openModal(); return; }
   const d = body.data || {};
   const img = document.createElement("img");
   img.alt = d.photo ? d.photo.objectKey : "";
@@ -2144,16 +2157,16 @@ async function showDetail(id) {
   el.appendChild(img);
   const cats = (d.categories || []).map(c => c.name).join("、") || "无";
   const meta = document.createElement("div");
-  meta.textContent = "文件：" + (d.photo ? d.photo.objectKey : "") + "  ·  分类：" + cats;
+  meta.textContent = T("文件：") + (d.photo ? d.photo.objectKey : "") + T("  ·  分类：") + cats;
   el.appendChild(meta);
   const annos = d.annotations || [];
   const title = document.createElement("div");
   title.style.cssText = "margin-top:8px;font-weight:600;color:var(--color-ink)";
-  title.textContent = "批注（" + annos.length + " 条）";
+  title.textContent = T("批注（") + annos.length + T(" 条）");
   el.appendChild(title);
   if (!annos.length) {
     const none = document.createElement("div");
-    none.textContent = "暂无批注";
+    none.textContent = T("暂无批注");
     none.style.cssText = "color:var(--color-ink3)";
     el.appendChild(none);
   }
@@ -2161,7 +2174,7 @@ async function showDetail(id) {
     const row = document.createElement("div");
     const pos = (a.regionX != null && a.regionY != null)
       ? " @(" + Math.round(a.regionX * 100) + "%," + Math.round(a.regionY * 100) + "%)" : "";
-    row.textContent = "• " + (a.regionX != null ? "[区域" + pos + "] " : "[整图] ") + a.body;
+    row.textContent = "• " + (a.regionX != null ? T("[区域") + pos + "] " : T("[整图] ")) + a.body;
     el.appendChild(row);
   });
   openModal();
@@ -2170,15 +2183,15 @@ async function uploadPhotos(input) {
   const files = Array.from(input.files || []);
   if (!files.length) return;
   if (!photoCategoryId) {
-    $("photoMsg").textContent = "请先在左侧选择一个分类，再上传";
-    toast("请先在左侧选择一个分类，再上传", false);
+    $("photoMsg").textContent = T("请先在左侧选择一个分类，再上传");
+    toast(T("请先在左侧选择一个分类，再上传"), false);
     input.value = "";
     return;
   }
   let ok = 0, fail = 0;
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
-    $("photoMsg").textContent = "上传中 " + (i + 1) + "/" + files.length + "：" + f.name;
+    $("photoMsg").textContent = T("上传中 ") + (i + 1) + "/" + files.length + "：" + f.name;
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
       const resp = await fetch("/api/vision/upload?filename=" + encodeURIComponent(f.name) + "&categoryId=" + encodeURIComponent(photoCategoryId), {
@@ -2188,29 +2201,29 @@ async function uploadPhotos(input) {
       });
       if (resp.status === 401) {
         expireSession();
-        $("uploadMsg").textContent = "登录已过期，请重新登录后重试";
+        $("uploadMsg").textContent = T("登录已过期，请重新登录后重试");
         return;
       }
       resp.ok ? ok++ : fail++;
     } catch (e) { fail++; }
   }
-  $("uploadMsg").textContent = "上传完成：成功 " + ok + " 失败 " + fail;
-  toast("图片上传完成：成功 " + ok + " 失败 " + fail, fail === 0);
+  $("uploadMsg").textContent = T("上传完成：成功 ") + ok + T(" 失败 ") + fail;
+  toast(T("图片上传完成：成功 ") + ok + T(" 失败 ") + fail, fail === 0);
   $("photoMsg").textContent = "";
   input.value = "";
   loadPhotos();
 }
 async function scanPhotos() {
-  $("photoMsg").textContent = "扫描中…";
+  $("photoMsg").textContent = T("扫描中…");
   const { resp, body } = await api("/api/vision/scan", { method: "POST" });
   if (resp.ok) {
     const added = body.data && body.data.added || 0, refreshed = body.data && body.data.refreshed || 0;
-    $("photoMsg").textContent = "扫描完成：新增 " + added + " / 刷新 " + refreshed;
-    toast("照片库扫描完成：新增 " + added);
+    $("photoMsg").textContent = T("扫描完成：新增 ") + added + T(" / 刷新 ") + refreshed;
+    toast(T("照片库扫描完成：新增 ") + added);
     loadPhotos();
   } else {
-    $("photoMsg").textContent = "扫描失败 (HTTP " + resp.status + ")";
-    toast("照片库扫描失败", false);
+    $("photoMsg").textContent = T("扫描失败 (HTTP ") + resp.status + ")";
+    toast(T("照片库扫描失败"), false);
   }
 }
 let ALBUMS_CACHE = [];
@@ -2220,7 +2233,7 @@ async function loadAlbums() {
   list.innerHTML = "";
   if (!resp.ok) {
     failMsg($("photoMsg"), "相册加载失败 (HTTP " + resp.status + ")", loadAlbums);
-    list.innerHTML = "<div class='empty'>相册加载失败，请重试</div>";
+    list.innerHTML = T("<div class='empty'>相册加载失败，请重试</div>");
     return;
   }
   ALBUMS_CACHE = body.data || [];
@@ -2228,7 +2241,7 @@ async function loadAlbums() {
   renderAlbumSidebar(ALBUMS_CACHE);
   const sel = $("albumFilter");
   const keep = sel.value;
-  sel.innerHTML = '<option value="">全部相册</option>';
+  sel.innerHTML = '<option value="">' + T("全部相册") + '</option>';
   ALBUMS_CACHE.forEach(a => {
     const o = document.createElement("option"); o.value = a.id; o.textContent = a.name; sel.appendChild(o);
   });
@@ -2243,25 +2256,25 @@ async function loadAlbums() {
     cnt.className = "cat-cnt";
     let count = 0;
     try { const r2 = await albumPhotosApi(a.id); if (r2.resp.ok) count = Array.isArray(r2.body.data) ? r2.body.data.length : 0; } catch (e) {}
-    cnt.textContent = " (" + count + " 张)";
+    cnt.textContent = " (" + count + T(" 张)");
     name.appendChild(cnt);
     // 第238轮：已加锁相册行内显示 🔒
     if (a.passwordEnabled) {
       const lock = document.createElement("span");
-      lock.className = "cat-cnt"; lock.title = "已设置口令"; lock.textContent = " \ud83d\udd12";
+      lock.className = "cat-cnt"; lock.title = T("已设置口令"); lock.textContent = " \ud83d\udd12";
       name.appendChild(lock);
     }
     const ops = document.createElement("span");
     ops.className = "cm-ops";
-    ops.appendChild(mkGhostSm("查看", () => viewAlbum(a.id)));
-    ops.appendChild(mkGhostSm("改名", () => renameAlbumUi(a.id, a.name)));
-    ops.appendChild(mkGhostSm(a.passwordEnabled ? "改密" : "设密", () => openAlbumPw("set", a.id, a.name)));
-    if (a.passwordEnabled) ops.appendChild(mkGhostSm("取消密码", () => openAlbumPw("clear", a.id, a.name)));
-    ops.appendChild(mkGhostSm("删除", () => deleteAlbumUi(a.id, a.name)));
+    ops.appendChild(mkGhostSm(T("查看"), () => viewAlbum(a.id)));
+    ops.appendChild(mkGhostSm(T("改名"), () => renameAlbumUi(a.id, a.name)));
+    ops.appendChild(mkGhostSm(a.passwordEnabled ? T("改密") : T("设密"), () => openAlbumPw("set", a.id, a.name)));
+    if (a.passwordEnabled) ops.appendChild(mkGhostSm(T("取消密码"), () => openAlbumPw("clear", a.id, a.name)));
+    ops.appendChild(mkGhostSm(T("删除"), () => deleteAlbumUi(a.id, a.name)));
     row.appendChild(name); row.appendChild(ops);
     list.appendChild(row);
   }
-  if (!ALBUMS_CACHE.length) list.innerHTML = "<div class='empty'>暂无相册，先创建一个</div>";
+  if (!ALBUMS_CACHE.length) list.innerHTML = T("<div class='empty'>暂无相册，先创建一个</div>");
 }
 
 // 第238轮：模态按钮与回车提交绑定 + 启动时载入已存解锁令牌
@@ -2288,7 +2301,7 @@ function openAlbumPw(mode, id, name) {
   if (hint) hint.textContent = mode === "unlock"
     ? ("相册「" + (name || id) + "」已加锁，输入口令解锁后查看（本次会话内有效 8 小时）")
     : (mode === "set" ? ("为相册「" + (name || id) + "」设置口令（6-128 位；设密后查看需先解锁）") : ("取消相册「" + (name || id) + "」的口令？取消后无需解锁即可查看"));
-  if (title) title.textContent = mode === "unlock" ? "解锁相册" : (mode === "set" ? "设置相册口令" : "取消相册口令");
+  if (title) title.textContent = mode === "unlock" ? T("解锁相册") : (mode === "set" ? T("设置相册口令") : T("取消相册口令"));
   $("albumPwModal").classList.remove("hide");
   input.focus();
 }
@@ -2303,34 +2316,34 @@ async function submitAlbumPw() {
   const input = $("albumPwInput"), msg = $("albumPwMsg");
   const pw = input ? input.value : "";
   if (ALBUM_PW_MODE === "set" && (pw.length < 6 || pw.length > 128)) {
-    if (msg) msg.textContent = "口令长度须 6-128 位"; return;
+    if (msg) msg.textContent = T("口令长度须 6-128 位"); return;
   }
-  if (ALBUM_PW_MODE !== "clear" && !pw) { if (msg) msg.textContent = "请输入口令"; return; }
+  if (ALBUM_PW_MODE !== "clear" && !pw) { if (msg) msg.textContent = T("请输入口令"); return; }
   const id = ALBUM_PW_TARGET;
   try {
     if (ALBUM_PW_MODE === "unlock") {
       const { resp, body } = await api("/api/vision/albums/" + id + "/unlock", { method: "POST", body: JSON.stringify({ password: pw }) });
       if (resp.ok && body.data && body.data.token) {
         ALBUM_TOKENS[id] = body.data.token; saveAlbumTokens();
-        closeAlbumPw(); toast("已解锁");
+        closeAlbumPw(); toast(T("已解锁"));
         const hit = (window.__ALBUMS || []).find(a => String(a.id) === String(id));
         const ctx = $("photoCtxName");
-        if (ctx) ctx.textContent = hit ? ("相册 · " + hit.name) : "相册";
+        if (ctx) ctx.textContent = hit ? (T("相册 · ") + hit.name) : T("相册");
         loadPhotos(); loadAlbums();
       } else {
-        if (msg) msg.textContent = (body && body.message) || "口令不正确";
+        if (msg) msg.textContent = (body && body.message) || T("口令不正确");
       }
     } else if (ALBUM_PW_MODE === "set") {
       const { resp, body } = await api("/api/vision/albums/" + id + "/password", { method: "PUT", body: JSON.stringify({ password: pw }) });
-      if (resp.ok) { closeAlbumPw(); toast("已设置口令（查看需解锁）"); delete ALBUM_TOKENS[id]; saveAlbumTokens(); loadAlbums(); }
-      else if (msg) msg.textContent = (body && body.message) || "设置失败";
+      if (resp.ok) { closeAlbumPw(); toast(T("已设置口令（查看需解锁）")); delete ALBUM_TOKENS[id]; saveAlbumTokens(); loadAlbums(); }
+      else if (msg) msg.textContent = (body && body.message) || T("设置失败");
     } else if (ALBUM_PW_MODE === "clear") {
       const { resp } = await api("/api/vision/albums/" + id + "/password", { method: "DELETE" });
-      if (resp.ok) { closeAlbumPw(); delete ALBUM_TOKENS[id]; saveAlbumTokens(); toast("已取消口令"); loadPhotos(); loadAlbums(); }
-      else if (msg) msg.textContent = "取消失败";
+      if (resp.ok) { closeAlbumPw(); delete ALBUM_TOKENS[id]; saveAlbumTokens(); toast(T("已取消口令")); loadPhotos(); loadAlbums(); }
+      else if (msg) msg.textContent = T("取消失败");
     }
   } catch (e) {
-    if (msg) msg.textContent = "网络错误，请重试";
+    if (msg) msg.textContent = T("网络错误，请重试");
   }
 }
 
@@ -2376,19 +2389,19 @@ function viewAlbum(id) {
   loadPhotos();
 }
 async function renameAlbumUi(id, oldName) {
-  const name = prompt("重命名相册：", oldName || "");
+  const name = prompt(T("重命名相册："), oldName || "");
   if (name == null) return;
   const t = name.trim();
-  if (!t) { toast("相册名不能为空", false); return; }
+  if (!t) { toast(T("相册名不能为空"), false); return; }
   const { resp, body } = await api("/api/vision/albums/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ name: t }) });
-  if (resp.ok) { toast("相册已重命名：" + t); loadAlbums(); }
-  else { $("uploadMsg").textContent = (body.message || "重命名失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok) { toast(T("相册已重命名：") + t); loadAlbums(); }
+  else { $("uploadMsg").textContent = (body.message || T("重命名失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function deleteAlbumUi(id, name) {
-  if (!confirm("删除相册「" + (name || id) + "」？照片本身不会被删除。")) return;
+  if (!confirm(T("删除相册「") + (name || id) + T("」？照片本身不会被删除。"))) return;
   const { resp, body } = await api("/api/vision/albums/" + encodeURIComponent(id), { method: "DELETE" });
-  if (resp.ok || resp.status === 204) { toast("相册已删除：" + (name || id)); loadAlbums(); }
-  else { $("uploadMsg").textContent = (body.message || "删除失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok || resp.status === 204) { toast(T("相册已删除：") + (name || id)); loadAlbums(); }
+  else { $("uploadMsg").textContent = (body.message || T("删除失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function createAlbum() {
   const name = $("albumName").value;
@@ -2398,8 +2411,8 @@ async function createAlbum() {
   if (spEl && spEl.value) body.storageProfileId = spEl.value;
   if (pfEl && pfEl.value.trim()) body.storagePrefix = pfEl.value.trim();
   const { resp } = await api("/api/vision/albums", { method: "POST", body: JSON.stringify(body) });
-  if (resp.ok) { $("albumName").value = ""; if (pfEl) pfEl.value = ""; toast("相册已创建：" + name); loadAlbums(); }
-  else toast("创建相册失败", false);
+  if (resp.ok) { $("albumName").value = ""; if (pfEl) pfEl.value = ""; toast(T("相册已创建：") + name); loadAlbums(); }
+  else toast(T("创建相册失败"), false);
 }
 
 // 第233轮：把存储配置填进相册创建表单（non-admin 时静默不可用，不阻塞相册创建）
@@ -2408,14 +2421,14 @@ async function fillStorageSelect(selId) {
   const sel = $(selId);
   if (!sel) return;
   const keep = sel.value;
-  sel.innerHTML = '<option value="">默认存储（继承全局/域配置）</option>';
+  sel.innerHTML = '<option value="">' + T("默认存储（继承全局/域配置）") + '</option>';
   try {
     const res = await api("/api/storage/profiles");
     for (const p of (res.body && res.body.profiles) || []) {
       if (!p.enabled) continue;
       const o = document.createElement("option");
       o.value = p.id;
-      o.textContent = p.name + "（" + (p.scope === "global" ? "全局" : (p.scope || "").replace("domain:", "") + "域") + " · " + (p.bucket || "") + "）";
+      o.textContent = p.name + "（" + (p.scope === "global" ? T("全局") : (p.scope || "").replace("domain:", "") + T("域")) + " · " + (p.bucket || "") + "）";
       sel.appendChild(o);
     }
     if (keep) sel.value = keep;
@@ -2425,7 +2438,7 @@ async function loadAlbumStorageOptions() {
   const sel = $("albumStorage");
   if (!sel) return;
   const keep = sel.value;
-  sel.innerHTML = '<option value="">默认存储（继承全局/域配置）</option>';
+  sel.innerHTML = '<option value="">' + T("默认存储（继承全局/域配置）") + '</option>';
   try {
     const res = await api("/api/storage/profiles");
     const list = (res.body && res.body.profiles) || [];
@@ -2433,22 +2446,22 @@ async function loadAlbumStorageOptions() {
       if (!p.enabled) continue;
       const o = document.createElement("option");
       o.value = p.id;
-      o.textContent = p.name + "（" + (p.scope === "global" ? "全局" : (p.scope || "").replace("domain:", "") + "域") + " · " + (p.bucket || "") + "）";
+      o.textContent = p.name + "（" + (p.scope === "global" ? T("全局") : (p.scope || "").replace("domain:", "") + T("域")) + " · " + (p.bucket || "") + "）";
       sel.appendChild(o);
     }
     if (keep) sel.value = keep;
   } catch (e) { /* 非管理员：仅默认项，相册仍可创建 */ }
 }
 async function addToAlbum(photoId) {
-  const name = prompt("加入相册（输入相册名）：", "");
+  const name = prompt(T("加入相册（输入相册名）："), "");
   if (name == null) return;
   const trimmed = name.trim();
-  if (!trimmed) { toast("相册名不能为空", false); return; }
+  if (!trimmed) { toast(T("相册名不能为空"), false); return; }
   const hit = ALBUMS_CACHE.find(a => (a.name || "").trim() === trimmed);
-  if (!hit) { $("photoMsg").textContent = "没有叫「" + trimmed + "」的相册（可在「管理」页创建）"; toast("相册不存在", false); return; }
+  if (!hit) { $("photoMsg").textContent = T("没有叫「") + trimmed + T("」的相册（可在「管理」页创建）"); toast(T("相册不存在"), false); return; }
   const { resp } = await api("/api/vision/albums/" + hit.id + "/photos", { method: "POST", body: JSON.stringify({ photoId }) });
-  if (resp.ok) { $("photoMsg").textContent = "已加入相册「" + hit.name + "」"; toast("已加入相册「" + hit.name + "」"); }
-  else { $("photoMsg").textContent = "加入失败 (HTTP " + resp.status + ")"; toast("加入相册失败", false); }
+  if (resp.ok) { $("photoMsg").textContent = T("已加入相册「") + hit.name + "」"; toast(T("已加入相册「") + hit.name + "」"); }
+  else { $("photoMsg").textContent = T("加入失败 (HTTP ") + resp.status + ")"; toast(T("加入相册失败"), false); }
 }
 
 let bookCatFilterId = "";
@@ -2477,20 +2490,20 @@ async function loadBookCatManage() {
   const { resp, body } = await api("/api/books/categories/tree");
   const tbody = $("bookCatTable").querySelector("tbody");
   tbody.innerHTML = "";
-  if (!resp.ok) { $("bookCatMsg").textContent = "分类加载失败 (HTTP " + resp.status + ")"; return; }
+  if (!resp.ok) { $("bookCatMsg").textContent = T("分类加载失败 (HTTP ") + resp.status + ")"; return; }
   const roots = body.data || [];
   bookCatFlat = flattenBookCats(roots, 0, []);
   bookCatFlat.forEach(c => {
     const tr = document.createElement("tr");
     const tdName = document.createElement("td");
-    tdName.textContent = (c.depth > 0 ? "(子) " : "") + c.name;
+    tdName.textContent = (c.depth > 0 ? T("(子) ") : "") + c.name;
     const tdDepth = document.createElement("td"); tdDepth.textContent = String(c.depth + 1);
     const tdOp = document.createElement("td");
     const ren = document.createElement("button");
-    ren.className = "btn btn-sm ghost"; ren.textContent = "重命名";
+    ren.className = "btn btn-sm ghost"; ren.textContent = T("重命名");
     ren.onclick = () => renameBookCat(c.id, c.name);
     const del = document.createElement("button");
-    del.className = "btn btn-sm ghost"; del.style.marginLeft = "6px"; del.textContent = "删除";
+    del.className = "btn btn-sm ghost"; del.style.marginLeft = "6px"; del.textContent = T("删除");
     del.onclick = () => deleteBookCat(c.id, c.name);
     tdOp.appendChild(ren); tdOp.appendChild(del);
     tr.appendChild(tdName); tr.appendChild(tdDepth); tr.appendChild(tdOp);
@@ -2498,40 +2511,40 @@ async function loadBookCatManage() {
   });
   if (!bookCatFlat.length) tbody.innerHTML = '<tr><td colspan="3" class="empty">暂无分类，请先创建</td></tr>';
   const ps = $("bookCatParent");
-  ps.innerHTML = '<option value="">顶级分类</option>';
+  ps.innerHTML = '<option value="">' + T("顶级分类") + '</option>';
   bookCatFlat.forEach(c => {
     const o = document.createElement("option");
     o.value = c.id;
-    o.textContent = (c.depth > 0 ? "(子) " : "") + c.name;
+    o.textContent = (c.depth > 0 ? T("(子) ") : "") + c.name;
     ps.appendChild(o);
   });
 }
 async function createBookCat() {
   const name = $("bookCatName").value.trim();
-  if (!name) { $("bookCatMsg").textContent = "请填写分类名"; return; }
+  if (!name) { $("bookCatMsg").textContent = T("请填写分类名"); return; }
   const parentId = $("bookCatParent").value;
   const spEl = $("catStorage"), pfEl = $("catPrefix");
   const payload = { name: name, parentId: parentId || null };
   if (spEl && spEl.value) payload.storageProfileId = spEl.value;
   if (pfEl && pfEl.value.trim()) payload.storagePrefix = pfEl.value.trim();
   const { resp, body } = await api("/api/books/categories/tree", { method: "POST", body: JSON.stringify(payload) });
-  if (resp.ok) { $("bookCatName").value = ""; toast("分类已创建：" + name); loadBookCatManage(); renderBookCatFilter(); }
-  else { $("bookCatMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok) { $("bookCatName").value = ""; toast(T("分类已创建：") + name); loadBookCatManage(); renderBookCatFilter(); }
+  else { $("bookCatMsg").textContent = (body.message || T("创建失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function renameBookCat(id, oldName) {
-  const name = prompt("重命名分类：", oldName || "");
+  const name = prompt(T("重命名分类："), oldName || "");
   if (name == null) return;
   const trimmed = name.trim();
-  if (!trimmed) { toast("分类名不能为空"); return; }
+  if (!trimmed) { toast(T("分类名不能为空")); return; }
   const { resp, body } = await api("/api/books/categories/tree/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ name: trimmed }) });
-  if (resp.ok) { toast("已重命名：" + trimmed); loadBookCatManage(); renderBookCatFilter(); }
-  else { $("bookCatMsg").textContent = (body.message || "重命名失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok) { toast(T("已重命名：") + trimmed); loadBookCatManage(); renderBookCatFilter(); }
+  else { $("bookCatMsg").textContent = (body.message || T("重命名失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function deleteBookCat(id, name) {
-  if (!confirm("删除分类「" + (name || id) + "」？该分类下的书籍将失去该分类标记。")) return;
+  if (!confirm(T("删除分类「") + (name || id) + T("」？该分类下的书籍将失去该分类标记。"))) return;
   const { resp, body } = await api("/api/books/categories/tree/" + encodeURIComponent(id), { method: "DELETE" });
-  if (resp.ok) { toast("分类已删除：" + (name || id)); loadBookCatManage(); renderBookCatFilter(); }
-  else { $("bookCatMsg").textContent = (body.message || "删除失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok) { toast(T("分类已删除：") + (name || id)); loadBookCatManage(); renderBookCatFilter(); }
+  else { $("bookCatMsg").textContent = (body.message || T("删除失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function renderBookCatFilter() {
   const box = $("bookCatTreeBody");
@@ -2568,10 +2581,10 @@ const shelfPager = makePager({
     const td = document.createElement("td");
     const btn = document.createElement("button");
     btn.className = "btn btn-sm";
-    btn.textContent = "阅读";
+    btn.textContent = T("阅读");
     btn.onclick = () => openReader(b);
     td.appendChild(btn);
-    const taxBtn = mkGhostSm("属性…", () => openTaxPanel("book", b.id));
+    const taxBtn = mkGhostSm(T("属性…"), () => openTaxPanel("book", b.id));
     taxBtn.style.marginLeft = "6px";
     td.appendChild(taxBtn);
     const csel = document.createElement("select");
@@ -2579,7 +2592,7 @@ const shelfPager = makePager({
     csel.style.marginLeft = "6px";
     const def = document.createElement("option");
     def.value = "";
-    def.textContent = "挂分类…";
+    def.textContent = T("挂分类…");
     csel.appendChild(def);
     bookCatFlat.forEach(c => {
       const o = document.createElement("option");
@@ -2591,8 +2604,8 @@ const shelfPager = makePager({
       const v = csel.value;
       if (!v) return;
       api("/api/books/" + b.id + "/categories/" + encodeURIComponent(v), { method: "POST" }).then(({ resp }) => {
-        if (resp.ok) toast("已挂入分类：" + (bookCatFlat.find(x => x.id === v) || {}).name);
-        else toast("挂分类失败 (HTTP " + resp.status + ")", false);
+        if (resp.ok) toast(T("已挂入分类：") + (bookCatFlat.find(x => x.id === v) || {}).name);
+        else toast(T("挂分类失败 (HTTP ") + resp.status + ")", false);
         csel.value = "";
       });
     };
@@ -2620,7 +2633,7 @@ function progressBar(pct) {
   fill.style.width = Math.max(0, Math.min(100, pct)) + "%";
   track.appendChild(fill);
   const txt = document.createElement("span"); txt.className = "txt";
-  txt.textContent = pct > 0 ? pct + "%" : "未读";
+  txt.textContent = pct > 0 ? pct + "%" : T("未读");
   box.appendChild(track); box.appendChild(txt);
   return box;
 }
@@ -2647,7 +2660,7 @@ async function loadBookFacets() {
   const sel = $("bookFacetSel");
   if (sel) {
     const keep = sel.value;
-    sel.innerHTML = '<option value="">全部属性</option>';
+    sel.innerHTML = '<option value="">' + T("全部属性") + '</option>';
     BOOK_FACETS.forEach(f => {
       if (!f.nodes.length) return;
       const og = document.createElement("optgroup");
@@ -2675,38 +2688,38 @@ function renderBookFacetManage() {
     name.textContent = f.name + "（" + f.nodes.length + "）";
     const ops = document.createElement("span");
     ops.className = "cm-ops";
-    ops.appendChild(mkGhostSm("＋值", () => {
-      const name2 = prompt("在「" + f.name + "」下新增属性值：", "");
+    ops.appendChild(mkGhostSm(T("＋值"), () => {
+      const name2 = prompt(T("在「") + f.name + T("」下新增属性值："), "");
       if (name2 == null) return;
       const t = name2.trim();
-      if (!t) { toast("名称不能为空", false); return; }
+      if (!t) { toast(T("名称不能为空"), false); return; }
       api("/api/tax/book/dimensions/" + f.id + "/nodes", { method: "POST", body: JSON.stringify({ name: t }) })
         .then(({ resp, body }) => {
-          if (resp.ok) { toast("已新增：" + t); loadBookFacets(); }
-          else toast((body.message || "创建失败") + " (HTTP " + resp.status + ")", false);
+          if (resp.ok) { toast(T("已新增：") + t); loadBookFacets(); }
+          else toast((body.message || T("创建失败")) + " (HTTP " + resp.status + ")", false);
         });
     }));
     f.nodes.forEach(n => {
       ops.appendChild(mkGhostSm(n.name + " ×", () => {
-        if (!confirm("删除属性值「" + n.name + "」？关联不删除书籍本身。")) return;
+        if (!confirm(T("删除属性值「") + n.name + T("」？关联不删除书籍本身。"))) return;
         api("/api/tax/book/dimensions/" + f.id + "/nodes/" + n.id, { method: "DELETE" })
           .then(({ resp, body }) => {
-            if (resp.ok || resp.status === 204) { toast("已删除：" + n.name); loadBookFacets(); }
-            else toast((body.message || "删除失败") + " (HTTP " + resp.status + ")", false);
+            if (resp.ok || resp.status === 204) { toast(T("已删除：") + n.name); loadBookFacets(); }
+            else toast((body.message || T("删除失败")) + " (HTTP " + resp.status + ")", false);
           });
       }));
     });
     row.appendChild(name); row.appendChild(ops);
     box.appendChild(row);
   });
-  if (!BOOK_FACETS.length) box.innerHTML = "<div class='empty'>暂无属性维度，先创建一个（如：系列 / 出版社 / 语言）</div>";
+  if (!BOOK_FACETS.length) box.innerHTML = T("<div class='empty'>暂无属性维度，先创建一个（如：系列 / 出版社 / 语言）</div>");
 }
 async function createBookDimension() {
   const name = ($("bookDimName") ? $("bookDimName").value : "").trim();
-  if (!name) { toast("请填写维度名", false); return; }
+  if (!name) { toast(T("请填写维度名"), false); return; }
   const { resp, body } = await api("/api/tax/book/dimensions", { method: "POST", body: JSON.stringify({ name: name }) });
-  if (resp.ok) { if ($("bookDimName")) $("bookDimName").value = ""; toast("维度已创建：" + name); loadBookFacets(); }
-  else toast((body.message || "创建失败") + " (HTTP " + resp.status + ")", false);
+  if (resp.ok) { if ($("bookDimName")) $("bookDimName").value = ""; toast(T("维度已创建：") + name); loadBookFacets(); }
+  else toast((body.message || T("创建失败")) + " (HTTP " + resp.status + ")", false);
 }
   markBooksSub("browse");
   renderBookCatFilter();
@@ -2719,15 +2732,15 @@ async function uploadBook() {
   const fileInput = $("bookFile");
   const f = fileInput.files && fileInput.files[0];
   const title = $("bookTitle").value;
-  if (!f || !title) { $("bookMsg").textContent = "需要书名与文件"; return; }
+  if (!f || !title) { $("bookMsg").textContent = T("需要书名与文件"); return; }
   const fmt = f.name.toLowerCase().endsWith(".epub") ? "epub" : "pdf";
-  $("bookMsg").textContent = "上传中…";
+  $("bookMsg").textContent = T("上传中…");
   const buf = await f.arrayBuffer();
   const { resp, body } = await api("/api/books/upload?title=" + encodeURIComponent(title) +
     "&author=" + encodeURIComponent($("bookAuthor").value || "") + "&format=" + fmt,
     { method: "POST", body: buf, headers: { "Content-Type": "application/octet-stream" } });
-  $("bookMsg").textContent = resp.ok ? "入库成功" : (body.message || "上传失败") + " (HTTP " + resp.status + ")";
-  toast(resp.ok ? "书籍入库成功：" + title : "书籍上传失败", resp.ok);
+  $("bookMsg").textContent = resp.ok ? T("入库成功") : (body.message || T("上传失败")) + " (HTTP " + resp.status + ")";
+  toast(resp.ok ? T("书籍入库成功：") + title : T("书籍上传失败"), resp.ok);
   if (resp.ok) { fileInput.value = ""; loadShelf(); }
 }
 async function openReader(b) {
@@ -2739,7 +2752,7 @@ async function openReader(b) {
   show("reader");
   $("readerTitle").textContent = b.title + (b.author ? " · " + b.author : "");
   const { resp, body } = await api("/api/books/" + b.id + "/read");
-  if (!resp.ok || !body.data || !body.data.url) { $("readerMsg").textContent = "取阅读直链失败"; return; }
+  if (!resp.ok || !body.data || !body.data.url) { $("readerMsg").textContent = T("取阅读直链失败"); return; }
   const url = body.data.url;
   const prog = await api("/api/books/" + b.id + "/progress");
   const saved = prog.body.data || {};
@@ -2762,7 +2775,7 @@ function renderEpub(url, cfi, percent) {
     const s = document.createElement("script");
     s.src = "/console/epub.min.js";
     s.onload = () => renderEpub(url, cfi, percent);
-    s.onerror = () => { $("readerMsg").textContent = "阅读器组件加载失败，请刷新重试"; };
+    s.onerror = () => { $("readerMsg").textContent = T("阅读器组件加载失败，请刷新重试"); };
     document.head.appendChild(s);
     return;
   }
@@ -2776,7 +2789,7 @@ function renderEpub(url, cfi, percent) {
   if (cfi) rendition.display(cfi); else rendition.display();
   rendition.on("relocated", loc => {
     const pct = Math.round((loc.start.percentage || 0) * 100);
-    $("readerMsg").textContent = "进度 " + pct + "%";
+    $("readerMsg").textContent = T("进度 ") + pct + "%";
     reportProgress(loc.start.cfi, pct);
   });
 }
@@ -2804,7 +2817,7 @@ function renderDeckSidebar(decks, dueByDeck) {
     const cnt = document.createElement("span");
     cnt.className = "cat-cnt";
     const due = dueByDeck && dueByDeck[d.id] ? dueByDeck[d.id] : 0;
-    cnt.textContent = " (" + due + " 待复习)";
+    cnt.textContent = " (" + due + T(" 待复习)");
     b.appendChild(cnt);
     if (String(d.id) === String(deckFilterId)) b.classList.add("active");
     box.appendChild(b);
@@ -2812,7 +2825,7 @@ function renderDeckSidebar(decks, dueByDeck) {
   if (!(decks || []).length) {
     const e = document.createElement("div");
     e.className = "msg"; e.style.padding = "4px 6px";
-    e.textContent = "暂无卡组（管理页可建）";
+    e.textContent = T("暂无卡组（管理页可建）");
     box.appendChild(e);
   }
 }
@@ -2835,7 +2848,7 @@ function pickDeck(id) {
 function renderDue() {
   const list = deckFilterId ? dueCards.filter(c => String(c.deckId) === String(deckFilterId)) : dueCards;
   const box = $("dueBox");
-  if (box) box.textContent = "到期卡片：" + list.length + " 张";
+  if (box) box.textContent = T("到期卡片：") + list.length + T(" 张");
   dueIndex = 0;
   revealBack = false;
   nextDueCard();
@@ -2863,12 +2876,12 @@ async function loadLearn() {
     const td = document.createElement("td");
     const del = document.createElement("button");
     del.className = "btn danger btn-sm";
-    del.textContent = "删除";
+    del.textContent = T("删除");
     del.onclick = async () => {
-      if (!confirm("确认删除卡组「" + d.name + "」？其下卡片将一并删除。")) return;
+      if (!confirm(T("确认删除卡组「") + d.name + T("」？其下卡片将一并删除。"))) return;
       const { resp } = await api("/api/learn/decks/" + d.id, { method: "DELETE" });
-      if (resp.ok) { toast("卡组已删除：" + d.name); loadLearn(); }
-      else { toast("删除卡组失败 (HTTP " + resp.status + ")", false); }
+      if (resp.ok) { toast(T("卡组已删除：") + d.name); loadLearn(); }
+      else { toast(T("删除卡组失败 (HTTP ") + resp.status + ")", false); }
     };
     td.appendChild(del);
     tr.appendChild(td);
@@ -2905,23 +2918,23 @@ async function loadLearn() {
         "</td><td>" + row.correct + "</td>";
       st.appendChild(tr);
     });
-    if (!rows.length) st.innerHTML = "<tr><td colspan='3' class='empty'>近 7 天暂无学习记录</td></tr>";
+    if (!rows.length) st.innerHTML = T("<tr><td colspan='3' class='empty'>近 7 天暂无学习记录</td></tr>");
   }
 }
 function nextDueCard() {
   if (dueIndex >= dueCards.length) {
     $("reviewArea").classList.add("hide");
-    $("dueBox").textContent = dueCards.length ? "到期卡片：0 张（全部完成）" : "到期卡片：0 张";
+    $("dueBox").textContent = dueCards.length ? T("到期卡片：0 张（全部完成）") : T("到期卡片：0 张");
     return;
   }
   const card = dueCards[dueIndex];
   $("reviewArea").classList.remove("hide");
   $("cardFront").textContent = card.front;
-  $("cardBack").textContent = revealBack ? card.back : "（点评级后显示背面）";
+  $("cardBack").textContent = revealBack ? card.back : T("（点评级后显示背面）");
   const hint = $("reviewHint");
   if (hint) hint.textContent = revealBack
-    ? "答案已显示——按 1-4 评分（空格=正确）"
-    : "先回想答案：空格显示背面，或点任一级评";
+    ? T("答案已显示——按 1-4 评分（空格=正确）")
+    : T("先回想答案：空格显示背面，或点任一级评");
 }
 async function gradeCard(grade) {
   if (dueIndex >= dueCards.length) return;
@@ -2933,21 +2946,21 @@ async function gradeCard(grade) {
     dueIndex++; revealBack = false;
     nextDueCard();
   const days = body.data && body.data.intervalDays != null ? body.data.intervalDays : "-";
-  $("dueBox").textContent = "剩余 " + (dueCards.length - dueIndex) + " 张 · 下次间隔 " + days + " 天";
+  $("dueBox").textContent = T("剩余 ") + (dueCards.length - dueIndex) + T(" 张 · 下次间隔 ") + days + T(" 天");
   }
 }
 /* ===== 第235轮：歌单（music 域补 UI；后端 API 早有而界面缺失）===== */
 async function createPlaylist() {
   const nameEl = $("playlistName");
   const name = nameEl ? nameEl.value.trim() : "";
-  if (!name) { toast("请填写歌单名", false); return; }
+  if (!name) { toast(T("请填写歌单名"), false); return; }
   const spEl = $("playlistStorage"), pfEl = $("playlistPrefix");
   const payload = { name };
   if (spEl && spEl.value) payload.storageProfileId = spEl.value;
   if (pfEl && pfEl.value.trim()) payload.storagePrefix = pfEl.value.trim();
   const { resp, body } = await api("/api/music/playlists", { method: "POST", body: JSON.stringify(payload) });
-  if (resp.ok) { nameEl.value = ""; if (pfEl) pfEl.value = ""; toast("歌单已创建：" + name); loadPlaylistManage(); }
-  else toast("创建歌单失败：" + (body.message || resp.status), false);
+  if (resp.ok) { nameEl.value = ""; if (pfEl) pfEl.value = ""; toast(T("歌单已创建：") + name); loadPlaylistManage(); }
+  else toast(T("创建歌单失败：") + (body.message || resp.status), false);
 }
 
 async function loadPlaylistManage() {
@@ -2968,21 +2981,21 @@ async function loadPlaylistManage() {
     if (p.storageProfileId) {
       const st = document.createElement("span");
       st.className = "cat-cnt"; st.title = "存储配置 ID：" + p.storageProfileId;
-      st.textContent = " · 已指定存储";
+      st.textContent = T(" · 已指定存储");
       nm.appendChild(st);
     }
     const ops = document.createElement("span");
     ops.className = "cm-ops";
-    ops.appendChild(mkGhostSm("删除", () => deletePlaylistUi(p.id, p.name)));
+    ops.appendChild(mkGhostSm(T("删除"), () => deletePlaylistUi(p.id, p.name)));
     row.appendChild(nm); row.appendChild(ops);
     list.appendChild(row);
   }
 }
 
 async function deletePlaylistUi(id, name) {
-  if (!confirm("确认删除歌单「" + (name || id) + "」？（曲目不会被删）")) return;
+  if (!confirm(T("确认删除歌单「") + (name || id) + T("」？（曲目不会被删）"))) return;
   const { resp } = await api("/api/music/playlists/" + id, { method: "DELETE" });
-  toast(resp.ok ? "歌单已删除" : "删除失败", resp.ok);
+  toast(resp.ok ? T("歌单已删除") : T("删除失败"), resp.ok);
   if (resp.ok) loadPlaylistManage();
 }
 async function createDeck() {
@@ -2993,8 +3006,8 @@ async function createDeck() {
   if (spEl && spEl.value) payload.storageProfileId = spEl.value;
   if (pfEl && pfEl.value.trim()) payload.storagePrefix = pfEl.value.trim();
   const { resp } = await api("/api/learn/decks", { method: "POST", body: JSON.stringify(payload) });
-  if (resp.ok) { $("deckName").value = ""; toast("卡组已创建：" + name); loadLearn(); }
-  else toast("创建卡组失败", false);
+  if (resp.ok) { $("deckName").value = ""; toast(T("卡组已创建：") + name); loadLearn(); }
+  else toast(T("创建卡组失败"), false);
 }
 
 /* ===== 文档（DC）===== */
@@ -3023,7 +3036,7 @@ async function loadDocTagManage() {
   const { resp, body } = await api("/api/docs/tags/tree");
   const tbody = $("docTagTable").querySelector("tbody");
   tbody.innerHTML = "";
-  if (!resp.ok) { $("docTagMsg").textContent = "标签加载失败 (HTTP " + resp.status + ")"; return; }
+  if (!resp.ok) { $("docTagMsg").textContent = T("标签加载失败 (HTTP ") + resp.status + ")"; return; }
   const roots = body.data || [];
   const flat = [];
   const walk = (nodes, depth) => {
@@ -3036,14 +3049,14 @@ async function loadDocTagManage() {
   flat.forEach(({ t, d }) => {
     const tr = document.createElement("tr");
     const tdName = document.createElement("td");
-    tdName.textContent = (d > 0 ? "(子) " : "") + (t.name || "-");
+    tdName.textContent = (d > 0 ? T("(子) ") : "") + (t.name || "-");
     const tdDepth = document.createElement("td"); tdDepth.textContent = String(d + 1);
     const tdOp = document.createElement("td");
     const ren = document.createElement("button");
-    ren.className = "btn btn-sm ghost"; ren.textContent = "重命名";
+    ren.className = "btn btn-sm ghost"; ren.textContent = T("重命名");
     ren.onclick = () => renameDocTag(t.id, t.name);
     const del = document.createElement("button");
-    del.className = "btn btn-sm ghost"; del.style.marginLeft = "6px"; del.textContent = "删除";
+    del.className = "btn btn-sm ghost"; del.style.marginLeft = "6px"; del.textContent = T("删除");
     del.onclick = () => deleteDocTag(t.id, t.name);
     tdOp.appendChild(ren); tdOp.appendChild(del);
     tr.appendChild(tdName); tr.appendChild(tdDepth); tr.appendChild(tdOp);
@@ -3051,39 +3064,39 @@ async function loadDocTagManage() {
   });
   if (!flat.length) tbody.innerHTML = '<tr><td colspan="3" class="empty">暂无标签，请先创建</td></tr>';
   const ps = $("docTagParent");
-  ps.innerHTML = '<option value="">顶级标签</option>';
+  ps.innerHTML = '<option value="">' + T("顶级标签") + '</option>';
   flat.forEach(({ t, d }) => {
     const o = document.createElement("option");
-    o.value = t.id; o.textContent = (d > 0 ? "(子) " : "") + (t.name || t.id);
+    o.value = t.id; o.textContent = (d > 0 ? T("(子) ") : "") + (t.name || t.id);
     ps.appendChild(o);
   });
 }
 async function createDocTag() {
   const name = $("docTagName").value.trim();
-  if (!name) { $("docTagMsg").textContent = "请填写标签名"; return; }
+  if (!name) { $("docTagMsg").textContent = T("请填写标签名"); return; }
   const parentId = $("docTagParent").value;
   const spEl = $("tagStorage"), pfEl = $("tagPrefix");
   const payload = { name: name, parentId: parentId || null };
   if (spEl && spEl.value) payload.storageProfileId = spEl.value;
   if (pfEl && pfEl.value.trim()) payload.storagePrefix = pfEl.value.trim();
   const { resp, body } = await api("/api/docs/tags/tree", { method: "POST", body: JSON.stringify(payload) });
-  if (resp.ok) { $("docTagName").value = ""; toast("标签已创建：" + name); loadDocTagManage(); renderDocTagFilter(); }
-  else { $("docTagMsg").textContent = (body.message || "创建失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok) { $("docTagName").value = ""; toast(T("标签已创建：") + name); loadDocTagManage(); renderDocTagFilter(); }
+  else { $("docTagMsg").textContent = (body.message || T("创建失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function renameDocTag(id, oldName) {
-  const name = prompt("重命名标签：", oldName || "");
+  const name = prompt(T("重命名标签："), oldName || "");
   if (name == null) return;
   const trimmed = name.trim();
-  if (!trimmed) { toast("标签名不能为空"); return; }
+  if (!trimmed) { toast(T("标签名不能为空")); return; }
   const { resp, body } = await api("/api/docs/tags/tree/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ name: trimmed }) });
-  if (resp.ok) { toast("已重命名：" + trimmed); loadDocTagManage(); renderDocTagFilter(); }
-  else { $("docTagMsg").textContent = (body.message || "重命名失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok) { toast(T("已重命名：") + trimmed); loadDocTagManage(); renderDocTagFilter(); }
+  else { $("docTagMsg").textContent = (body.message || T("重命名失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function deleteDocTag(id, name) {
-  if (!confirm("删除标签「" + (name || id) + "」？")) return;
+  if (!confirm(T("删除标签「") + (name || id) + "」？")) return;
   const { resp, body } = await api("/api/docs/tags/tree/" + encodeURIComponent(id), { method: "DELETE" });
-  if (resp.ok) { toast("标签已删除：" + (name || id)); loadDocTagManage(); renderDocTagFilter(); }
-  else { $("docTagMsg").textContent = (body.message || "删除失败") + " (HTTP " + resp.status + ")"; }
+  if (resp.ok) { toast(T("标签已删除：") + (name || id)); loadDocTagManage(); renderDocTagFilter(); }
+  else { $("docTagMsg").textContent = (body.message || T("删除失败")) + " (HTTP " + resp.status + ")"; }
 }
 async function renderDocTagFilter() {
   const box = $("docTagTreeBody");
@@ -3112,7 +3125,7 @@ async function loadDocs() {
     const td = document.createElement("td");
     const btn = document.createElement("button");
     btn.className = "btn btn-sm";
-    btn.textContent = d.format === "pdf" ? "预览" : "阅读";
+    btn.textContent = d.format === "pdf" ? T("预览") : T("阅读");
     btn.onclick = () => previewDoc(d);
     td.appendChild(btn);
     tr.appendChild(td);
@@ -3126,19 +3139,19 @@ async function uploadDoc() {
   const fileInput = $("docFile");
   const f = fileInput.files && fileInput.files[0];
   const title = $("docTitle").value;
-  if (!f || !title) { $("docMsg").textContent = "需要标题与文件"; return; }
+  if (!f || !title) { $("docMsg").textContent = T("需要标题与文件"); return; }
   const fmt = f.name.toLowerCase().endsWith(".pdf") ? "pdf" : "md";
   const buf = await f.arrayBuffer();
   const { resp, body } = await api("/api/docs/upload?title=" + encodeURIComponent(title) +
     "&tags=" + encodeURIComponent($("docTags").value || "") + "&format=" + fmt,
     { method: "POST", body: buf, headers: { "Content-Type": "application/octet-stream" } });
-  $("docMsg").textContent = resp.ok ? "入库成功" : (body.message || "上传失败") + " (HTTP " + resp.status + ")";
-  toast(resp.ok ? "文档入库成功：" + title : "文档上传失败", resp.ok);
+  $("docMsg").textContent = resp.ok ? T("入库成功") : (body.message || T("上传失败")) + " (HTTP " + resp.status + ")";
+  toast(resp.ok ? T("文档入库成功：") + title : T("文档上传失败"), resp.ok);
   if (resp.ok) { fileInput.value = ""; $("docTitle").value = ""; $("docTags").value = ""; loadDocs(); }
 }
 async function previewDoc(d) {
   const { resp, body } = await api("/api/docs/" + d.id + "/preview");
-  if (!resp.ok || !body.data || !body.data.url) { $("docMsg").textContent = "取预览直链失败"; return; }
+  if (!resp.ok || !body.data || !body.data.url) { $("docMsg").textContent = T("取预览直链失败"); return; }
   if (d.format === "pdf") { window.open(body.data.url, "_blank"); return; }
   const { resp: r2, body: b2 } = await api("/api/docs/" + d.id + "/content");
   if (r2.ok) {
@@ -3195,11 +3208,11 @@ async function openTaxPanel(domain, itemId) {
   if (!any) {
     const none = document.createElement("div");
     none.style.cssText = "color:var(--color-ink3)";
-    none.textContent = "该域暂无属性维度（在对应域「管理」页创建）";
+    none.textContent = T("该域暂无属性维度（在对应域「管理」页创建）");
     el.appendChild(none);
   }
   const save = document.createElement("button");
-  save.type = "button"; save.className = "btn btn-sm"; save.textContent = "保存"; save.style.marginTop = "10px";
+  save.type = "button"; save.className = "btn btn-sm"; save.textContent = T("保存"); save.style.marginTop = "10px";
   save.onclick = () => saveTaxPanel();
   el.appendChild(save);
   openModal();
@@ -3222,5 +3235,5 @@ async function saveTaxPanel() {
     } catch (e) { fail++; }
   }
   closeModal();
-  toast("属性已保存（+" + ok + (fail ? " 失败 " + fail : "") + "）", fail === 0);
+  toast(T("属性已保存（+") + ok + (fail ? T(" 失败 ") + fail : "") + "）", fail === 0);
 }

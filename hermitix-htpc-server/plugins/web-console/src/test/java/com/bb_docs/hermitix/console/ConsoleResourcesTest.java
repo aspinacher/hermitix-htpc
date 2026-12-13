@@ -238,7 +238,7 @@ class ConsoleResourcesTest {
         // 第 175 轮 视觉打磨：视频条目海报列 + 首页业务卡图标。
         assertTrue(s.contains("class=\"vpost\"") || appJs.contains("vpost"), "视频海报列存在（占位禁假图）");
         assertTrue(s.contains("class=\"ico\""), "首页业务卡图标存在");
-        assertTrue(s.contains("<th>海报</th>"), "视频条目表头含海报列");
+        assertTrue(s.contains("<th data-i18n=\"海报\">海报</th>"), "视频条目表头含海报列（第243轮 i18n 后带 data-i18n）");
         // 第 167 轮 IA 四批推广：视频域加「管理」tab（新建库/媒体库表/上传沉降），条目留浏览。
         assertTrue(s.contains("id=\"videoManage\""), "视频管理面板存在（新建库/上传沉降）");
         assertTrue(s.contains("id=\"videoItems\""), "视频条目浏览面板存在");
@@ -310,13 +310,14 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"historyMsg\""), "P1: historyMsg 元素必须在（整视图 TypeError 根因）");
         assertTrue(appJs.contains("if (!el) return;"), "failMsg 空值护栏存在（P1 同款族防崩）");
         // LE1: 删除成功反馈须校验 resp.ok（第 95 轮高危；主脚本外置后查 app.js）
-        assertTrue(appJs.contains("if (resp.ok) { toast(\"卡组已删除：\""), "删除卡组禁假成功（LE1）");
+        assertTrue(appJs.contains("if (resp.ok) { toast(T(\"卡组已删除：\""),
+                "删除卡组禁假成功（LE1）；第243轮 i18n 后原文包 T()");
         // BK1/DC1/loadAlbums: 加载失败禁静默（第 95 + 129 轮，129 轮抓出漏网）
-        assertTrue(appJs.contains("书架加载失败"), "书架加载失败可见可重试（BK1）");
-        assertTrue(appJs.contains("文档库加载失败"), "文档库加载失败可见可重试（DC1）");
-        assertTrue(appJs.contains("相册加载失败，请重试"), "相册加载失败禁伪装空态（129 轮漏网修复）");
+        assertTrue(appJs.contains("T(\"书架加载失败") || appJs.contains("书架加载失败"), "书架加载失败可见可重试（BK1）");
+        assertTrue(appJs.contains("T(\"文档库加载失败") || appJs.contains("文档库加载失败"), "文档库加载失败可见可重试（DC1）");
+        assertTrue(appJs.contains("T(\"相册加载失败，请重试\"") || appJs.contains("相册加载失败，请重试"), "相册加载失败禁伪装空态（129 轮漏网修复）");
         // LE6: 卡组统计列（第 122 轮，推翻契约限制误判；th 在 HTML、c-count 列类在 app.js）
-        assertTrue(s.contains("<th>卡片数</th>"), "卡组统计列表头存在（LE6）");
+        assertTrue(s.contains("<th data-i18n=\"卡片数\">卡片数</th>"), "卡组统计列表头存在（LE6；i18n 后带 data-i18n）");
         assertTrue(appJs.contains("class='c-count'"), "卡片数列渲染存在（LE6）");
         assertTrue(appJs.contains("dueByDeck"), "待复习按 deckId 分组计算（LE6）");
         // BK3: PDF 禁猜页 + 明示（第 122 轮）
@@ -406,6 +407,6 @@ class ConsoleResourcesTest {
         assertFalse(appJs.contains("(0, eval)"), "app.js 禁 eval 调用（CSP unsafe-eval 未授权）");
         assertTrue(appJs.contains("\"/console/epub.min.js\""), "epub 阅读器资产经 app.js 动态加载（DC3 死依赖治理后的设计形态）");
         // V1：视频条目「所属库」列（usability-audit Compare 任务）。
-        assertTrue(s.contains("<th>所属库</th>"), "视频条目应有所属库列（usability-audit V1）");
+        assertTrue(s.contains("<th data-i18n=\"所属库\">所属库</th>"), "视频条目应有所属库列（usability-audit V1；i18n 后带 data-i18n）");
     }
 }
