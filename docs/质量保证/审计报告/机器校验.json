@@ -1,5 +1,5 @@
 {
-  "total_docs": 478,
+  "total_docs": 479,
   "feature_cards": 107,
   "domain_counts": {
     "通用基础": 15,
@@ -9,6 +9,12 @@
     "书籍领域": 16,
     "游戏领域": 15
   },
-  "issues": [],
-  "verdict": "PASS"
+  "issues": [
+    {
+      "rule": "R-ref",
+      "where": "交付成果\\交接文档-2026-12-13.md",
+      "msg": "引用目标不存在: ~/.dsh/rule-anchor.md"
+    }
+  ],
+  "verdict": "FAIL"
 }
