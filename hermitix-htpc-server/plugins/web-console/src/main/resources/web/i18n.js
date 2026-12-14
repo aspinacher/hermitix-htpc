@@ -493,7 +493,7 @@
       "Hermitix 融合媒体平台（服务端 + 网页控制台 + 媒体播放器）": "Hermitix media platform (server + web console + media player)",
       "产品": "Product",
       "关于": "About",
-      "内置媒体播放器（/），与控制台同源共享会话": "Built-in player (/), same-origin session with the console",
+      "内置媒体播放器（/player），与控制台同源共享会话": "Built-in player (/player), same-origin session with the console",
       "切换域": "Switch domain",
       "单页应用（/console）， bearer token 会话， CSP 合规": "Single-page app (/console) with bearer-token session, CSP compliant",
       "右上角域下拉按钮": "Domain dropdown at top right",

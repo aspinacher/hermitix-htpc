@@ -918,6 +918,16 @@ async function renderDomainTiles() {
     const pill = $("svcStatus");
     pill.textContent = up ? T("服务正常") : T("服务异常");
     pill.className = "pill " + (up ? "ok" : "down");
+    // 第254轮·终评判定：首页状态条的「检测中」是 HTML 里的静态文案，JS 从不更新 → 永久停留。
+    // 这里与 svcStatus 同源刷新，并补时间戳（homeStamp 本来就空着）。
+    const hp = $("homePill");
+    if (hp) {
+      hp.textContent = up ? T("服务正常") : T("服务异常");
+      hp.className = "pill " + (up ? "ok" : "down");
+      hp.removeAttribute("data-i18n");
+    }
+    const hs = $("homeStamp");
+    if (hs) hs.textContent = stamp;
     const tbody = $("pluginTable").querySelector("tbody");
     tbody.innerHTML = "";
     (d.plugins || []).forEach(p => {
