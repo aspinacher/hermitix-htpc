@@ -1,0 +1,74 @@
+{
+  "created": "2026-12-14T17:50:09.902Z",
+  "goal": "依次审核所有页面（第250轮批次1）",
+  "shots": [
+    {
+      "id": "2026-12-14-about",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-about.png"
+    },
+    {
+      "id": "2026-12-14-audit",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-audit.png"
+    },
+    {
+      "id": "2026-12-14-books-manage",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-books-manage.png"
+    },
+    {
+      "id": "2026-12-14-books",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-books.png"
+    },
+    {
+      "id": "2026-12-14-docs-manage",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-docs-manage.png"
+    },
+    {
+      "id": "2026-12-14-docs",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-docs.png"
+    },
+    {
+      "id": "2026-12-14-home",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-home.png"
+    },
+    {
+      "id": "2026-12-14-learn",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-learn.png"
+    },
+    {
+      "id": "2026-12-14-music-manage",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-music-manage.png"
+    },
+    {
+      "id": "2026-12-14-music",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-music.png"
+    },
+    {
+      "id": "2026-12-14-photos-manage",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-photos-manage.png"
+    },
+    {
+      "id": "2026-12-14-photos",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-photos.png"
+    },
+    {
+      "id": "2026-12-14-player-fixed",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-player-fixed.png"
+    },
+    {
+      "id": "2026-12-14-settings-lang",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-settings-lang.png"
+    },
+    {
+      "id": "2026-12-14-settings",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-settings.png"
+    },
+    {
+      "id": "2026-12-14-video-manage",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-video-manage.png"
+    },
+    {
+      "id": "2026-12-14-video",
+      "file": "D:\\WorkSpace\\hermitix-htPC\\assets\\inputs\\2026-12-14-video.png"
+    }
+  ]
+}
