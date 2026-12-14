@@ -25,6 +25,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -229,5 +230,37 @@ class MusicOwnershipTest {
         ApiException missing = assertThrows(ApiException.class,
                 () -> invoke("DELETE", "/api/music/tracks/{id}", Map.of("id", "no-such-track"), null, null, "u1"));
         assertEquals(ErrorCode.NOT_FOUND, missing.code(), "不存在的曲目=404（不泄露存在性）");
+    }
+    // ---------- 第253轮：上传音乐文件（审核发现的出口缺口） ----------
+
+    @Test
+    @DisplayName("第253轮：上传端点已注册；参数校验先于存储访问（缺 filename/路径穿越均被拒）")
+    void uploadEndpointValidatesBeforeStorage() {
+        // 本测试环境无 S3（localhost:9000 未监听）→ 只验契约层：
+        // 参数校验必须先生效，不能让请求带着坏路径打到存储。
+        ApiException noName = assertThrows(ApiException.class, () -> invoke("POST", "/api/music/upload",
+                Map.of(), "artist=x", "body", "u1"));
+        assertEquals(ErrorCode.BAD_REQUEST, noName.code(), "缺 filename 必须 400");
+
+        ApiException badArtist = assertThrows(ApiException.class, () -> invoke("POST", "/api/music/upload",
+                Map.of(), "filename=a.mp3&artist=../evil", "body", "u1"));
+        assertEquals(ErrorCode.VALIDATION, badArtist.code(), "artist 带 .. 必须被拒");
+
+        ApiException badAlbum = assertThrows(ApiException.class, () -> invoke("POST", "/api/music/upload",
+                Map.of(), "filename=a.mp3&album=x/y", "body", "u1"));
+        assertEquals(ErrorCode.VALIDATION, badAlbum.code(), "album 带 / 必须被拒");
+
+        // 合法参数 + 空 body → 400（校验链完整）
+        ApiException empty = assertThrows(ApiException.class, () -> invoke("POST", "/api/music/upload",
+                Map.of(), "filename=a.mp3", null, "u1"));
+        assertEquals(ErrorCode.BAD_REQUEST, empty.code(), "空 body 必须 400");
+
+        // 合法参数 + 非空 body → 命中存储（无 S3 时抛 IllegalStateException，端点应转明确错误而非 500 崩溃）
+        RuntimeException storage = assertThrows(RuntimeException.class, () -> invoke("POST", "/api/music/upload",
+                Map.of(), "filename=a.mp3", "ID3-sample", "u1"));
+        assertTrue(storage instanceof ApiException,
+                "存储不可用时端点应转 ApiException(EXTERNAL)，不得默默成功");
+        assertEquals(ErrorCode.EXTERNAL, ((ApiException) storage).code(),
+                "存储不可用必须是 EXTERNAL 明确错误");
     }
 }

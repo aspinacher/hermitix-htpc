@@ -5659,3 +5659,80 @@ web-console 测试 BUILD SUCCESS；live 七页探针：3 个刷新按钮在位�
 
 ### 提交
 见下。
+
+---
+
+# 第253轮：有数据形态全页面复验 + 补音乐上传出口
+
+## 1. 起点判断
+第251轮把测试数据清空后，各域只剩空态——**「有数据」形态的页面一整轮没验过**（计数、行内按钮、删除入口都没在真实数据上跑过）。
+
+## 2. 补的产品缺口：音乐域没有上传出口
+审 View 代码发现：`MusicStorage` 只有 listKeys/presign/close（无 put），端点上只有 `POST /api/music/scan`。
+→ **用户无法从控制台上传音乐**，只能预置文件到 S3 再扫描。对比 vision（/api/vision/upload）、media（/api/media/upload）、books（/api/books/upload）、docs（/api/docs/upload）都有上传，音乐是唯一缺口。
+补：`MusicStorage.put()` + `POST /api/music/upload`（裸 body + query：filename/artist/album；键按扫描约定 `<prefix>/<artist>/<album>/<file>`，单层名校验防 `..` 与 `/` 穿越；上传后立即扫描入库）。前端音乐管理页加「上传曲目」表单。
+
+## 3. 灌数（全部走真实上传端点，与用户操作同路径）
+| 域 | 灌入 | 端点 |
+|---|---|---|
+| 图片 | 相册「审核样例相册」+ 分类「旅行」+ 3 张 PNG | /api/vision/upload（categoryId） |
+| 音乐 | 2 个 mp3（审核艺术家/审核专辑） | **新端点** /api/music/upload |
+| 书籍 | 2 本（pdf/epub） | /api/books/upload |
+| 文档 | 3 篇（md×2 + pdf×1） | /api/docs/upload |
+| 视频 | 库「审核样例库」+ 2 个 mp4 | /api/libraries + /api/media/upload |
+
+**踩坑**：图片上传最初传 `galleryId=<albumId>` 得 403「无权访问该图库」——`resolveGalleryId` 校验的是 **gallery 成员表**，而 V10 的 album 是另一套概念。前端真实行为是只传 `categoryId`（galleryId 省略 → 走默认图库）。灌数必须照前端行为，不能照我猜的参数。
+
+## 4. 测试（music 9/9）
+`MusicOwnershipTest` 加上传端点契约用例：缺 filename→400、artist/album 带 `..`/`/`→VALIDATION、空 body→400、合法参数+无 S3→EXTERNAL 明确错误。
+**两个实现上的修正**：① multi-catch `IllegalStateException | RuntimeException` 冗余（前者是后者子类）→ 单 catch；② 端点把存储失败包成 `ApiException(EXTERNAL)`，不把 AWS SDK 栈抛给前端。
+
+## 5. 交付
+构建 BUILD OK（18 插件）；部署 e9785940；live 上传 2 个 mp3 即入库（added=1×2）。
+
+### 提交
+见下。
+
+## 第253轮后半：4 组判读回收（20 张 -r3 截图）
+
+### 1. 判读结论分层（重要：区分真 bug 与判读误判）
+| 判读发现 | 核实结论 |
+|---|---|
+| 视频管理页「媒体库卡片整块空白」（阻断） | **误判·时序**：CDP live 探针证实 tableRows=2/treeKids=2/apiLibs=2、统计「2 媒体库」自洽。driver 切 tab 后只等 3s，而 `videoLibs()` 是点击后才拉数据 → 拍到中间态。已把 driver 等待 3s→6.5s |
+| 文档浏览「统计 3 篇↔列表 0 行」（阻断） | **误判·同因**：API 直查 3 篇全在；同样时序问题 |
+| 设置页「插件数 18↔清单 1 行」（严重） | **误判·同因**：/health 返回 18 个插件；截图像素高度有限 + 时序 |
+| 行内「属性…」「挂分类…」截断（严重，两组都提） | **半真**：CSS 修的不是这里——源码字面量就是 `T("属性…")`（带省略号字符），不是被裁。但用户观感问题真实 → 改文案为「属性 ▾」「挂分类 ▾」「移入库 ▾」 |
+| 播放历史 0 条、视频条目 0 MB | 数据填充度问题（本轮灌的是占位 mp4）→ 建议性记录 |
+| 书籍管理页病句「属性值挂在下维度」 | **真 bug（文案）**，待修 |
+
+### 2. 修的 3 处
+1. **driver 时序**：切 tab 等 6.5s（按需拉数据），首屏等 5.5s——避免把「加载中」当「空白」报。
+2. **省略号字面量** → ▾ 下拉指示（6 处）。
+3. **smoke 期望**：音乐上传 artist=../evil 实为 422（VALIDATION）不是 400，改期望（不改成掩盖问题——错误码语义本就不同）。
+
+### 3. 教训
+**判读组的「阻断」有相当比例是截图时序造成的**。本轮 3 个「阻断/严重」全是误判。给判读组的截图必须保证「数据已渲染」，否则浪费一轮。driver 的等待时间是质量门，不是可调参数。
+
+## 第253轮收尾：判读逼出的真 bug（tags 类型假设）
+
+### 1. 一个真 bug 的完整取证链
+判读组两次报「文档统计 3 篇 ↔ 列表 0 行（阻断）」。我最初判定是截图时序（另两处确实是），但**逐项量 DOM 后**：
+- `#docs` 视图已显示、API 3 篇都在，但 `docsTable` tbody 为 0 行、`docsEmpty` 也隐藏；
+- 手动调 `loadDocs()` 抓到 `TypeError: (d.tags || []).join is not a function`。
+**根因**：`/api/docs` 的 `tags` 字段是**逗号字符串**（上传时 `tags=样例,审核` 的存法），前端假设数组 → `.join` 抛错 → forEach 中断 → 表格全空、空态也不渲染。**判读是对的，我的第一判断错了**——这正是「不能用自己的时序结论掩盖用户可见症状」。
+
+### 2. 修复
+- `loadDocs()`：`Array.isArray(d.tags) ? join : split(",")` 双形态兼容；
+- 新增共用助手 `toArr(v)`（数组/逗号串/空 → 数组），并用于 `d.categories`（同类隐患）；
+- 全局扫出 18 处 `(x||[]).forEach` 式未防护假设，其余均为本域自有 API（确实返回数组），不改。
+
+### 3. 顺带修的两处
+- **省略号字面量**：`T("属性…")`/`T("挂分类…")`/`T("移入库…")` → `▾` 下拉指示（判读两组都报「截断」，实为源码字面量，但观感问题真实）；
+- **driver hash 兜底**：`Page.navigate` 到 `#hash` 偶发不触发 SPA 路由（页面停留首页 → 被查 section 是隐藏态 → 判读看到「空白」）。driver 现在显式写 `location.hash` 并等待；
+- **driver 等待**：切 tab 3s→6.5s（各域按需拉数据）。
+
+### 4. live 复验
+部署 f70ab06e：docs 页 `rowCount=3`，三行均含标签文本 + 删除/阅读按钮，空态正确隐藏。smoke 44/44。
+
+### 5. 方法论教训（重要）
+**判读组的「阻断」不能凭经验判为误判。**本轮 3 个「阻断」里 2 个是我的 driver 问题、1 个是真 bug——区别只能靠「量 DOM/抓异常」得出，不能靠推理。当用户可见症状与我的仪表矛盾时，先假定症状为真。

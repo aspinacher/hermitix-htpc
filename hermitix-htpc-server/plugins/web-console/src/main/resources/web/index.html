@@ -844,9 +844,13 @@ td .btn-sm { margin: 0 2px; }
         <div class="card">
           <h2 data-i18n="曲库">曲库</h2>
           <div class="form-row">
+            <input type="file" id="musicFile" accept="audio/*,.mp3,.flac,.m4a,.ogg,.wav,.aac,.opus,.wma,.ape" multiple>
+            <input id="musicArtist" placeholder="艺术家（可选）" aria-label="艺术家" style="width:150px">
+            <input id="musicAlbum" placeholder="专辑（可选）" aria-label="专辑" style="width:150px">
+            <button class="btn ghost btn-sm" data-act="music-upload" data-i18n="上传曲目">上传曲目</button>
             <button class="btn ghost btn-sm" data-act="scanMusic" data-i18n="扫描音乐库">扫描音乐库</button>
           </div>
-          <div class="msg" style="margin-top:8px" data-i18n="扫描已配置的音乐目录">扫描已配置的音乐目录</div>
+          <div class="msg" style="margin-top:8px" id="musicUpMsg" data-i18n="上传后自动入库（按 艺术家/专辑 归层）；也可直接扫描已配置的音乐目录">上传后自动入库（按 艺术家/专辑 归层）；也可直接扫描已配置的音乐目录</div>
         </div>
         <div class="card">
           <h2 data-i18n="歌单">歌单</h2>

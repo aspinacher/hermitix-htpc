@@ -444,6 +444,8 @@ renderDomainMenu(); },
     "photo-more": () => photoPager.loadMore(),
     "create-album": () => createAlbum(),
     scanMusic: () => scanMusic(),
+  // 第253轮：上传曲目（审核发现的音乐域上传出口缺口）
+  "music-upload": () => uploadMusic(),
     "music-search": () => { musicPager.reset(); musicPager.loadMore(); },
   // 第252轮：浏览页补刷新入口（审核缺口）
   "music-refresh": () => { musicPager.reset(); musicPager.loadMore(); loadArtists(); loadMusicFacets(); renderDomainStats("musicStats", DOMAIN_STATS.music.specs, DOMAIN_STATS.music.extras); },
@@ -670,6 +672,12 @@ document.addEventListener("keydown", e => {
   if (fn) { e.preventDefault(); fn(); }
   else if (id === "videoTitle") { e.preventDefault(); document.getElementById("videoFile").click(); }
 });
+// 第253轮：把「数组或逗号串」统一成数组（入库侧字段两种形态都可能出现）
+function toArr(v) {
+  if (Array.isArray(v)) return v.filter(Boolean);
+  if (typeof v === "string") return v.split(",").map(s => s.trim()).filter(Boolean);
+  return [];
+}
 function esc(s) {
   return String(s == null ? "" : s)
     .replace(/&/g, "&" + "amp;")
@@ -1134,7 +1142,7 @@ const musicPager = makePager({
       playTrack(t.id);
       };
       tdOp.appendChild(btn);
-      tdOp.appendChild(mkGhostSm(T("属性…"), () => openTaxPanel("music", t.id)));
+      tdOp.appendChild(mkGhostSm(T("属性 ▾"), () => openTaxPanel("music", t.id)));
     const mdel = mkGhostSm(T("删除"), () => window.__delTrack(t.id, t.title));
     mdel.style.marginLeft = "6px";
     tdOp.appendChild(mdel);
@@ -1306,6 +1314,30 @@ async function playTrack(id, quiet) {
     $("musicMsg").textContent = T("取播放地址失败 (HTTP ") + resp.status + ")";
   }
 }
+async function uploadMusic() {
+  const input = $("musicFile");
+  const files = Array.from((input && input.files) || []);
+  if (!files.length) { $("musicUpMsg").textContent = T("请先选择音频文件"); return; }
+  const artist = $("musicArtist").value.trim();
+  const album = $("musicAlbum").value.trim();
+  let ok = 0, fail = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    $("musicUpMsg").textContent = T("上传中 ") + (i + 1) + "/" + files.length + "：" + f.name;
+    try {
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const resp = await fetch("/api/music/upload?filename=" + encodeURIComponent(f.name)
+        + (artist ? "&artist=" + encodeURIComponent(artist) : "")
+        + (album ? "&album=" + encodeURIComponent(album) : ""),
+        { method: "POST", headers: { "Content-Type": "application/octet-stream", "Authorization": "Bearer " + token }, body: bytes });
+      resp.ok ? ok++ : fail++;
+    } catch (e) { fail++; }
+  }
+  $("musicUpMsg").textContent = T("上传完成：") + ok + T(" 成功") + (fail ? "，" + fail + T(" 失败") : "");
+  toast(T("曲目上传完成：") + ok + T(" 个成功"), fail === 0);
+  if (ok) { input.value = ""; loadMusic(); }
+}
+
 async function scanMusic() {
   $("musicMsg").textContent = T("扫描中…");
   const { resp, body } = await api("/api/music/scan", { method: "POST" });
@@ -1541,12 +1573,12 @@ function loadVideoItems() {
       const tdSize = document.createElement("td"); tdSize.textContent = m.fileSize ? (Math.round(m.fileSize / 1048576 * 10) / 10 + " MB") : "-";
       const tdOp = document.createElement("td");
       const a = document.createElement("a"); a.href = "/?item=" + encodeURIComponent(m.id); a.target = "_blank"; a.rel = "noopener";
-      const tbtn = mkGhostSm(T("属性…"), () => openTaxPanel("video", m.id));
+      const tbtn = mkGhostSm(T("属性 ▾"), () => openTaxPanel("video", m.id));
       tdOp.appendChild(tbtn);
       a.textContent = T("播放");
       const sel = document.createElement("select");
       sel.className = "btn-sm"; sel.style.marginLeft = "6px";
-      const def = document.createElement("option"); def.value = ""; def.textContent = T("移入库…");
+      const def = document.createElement("option"); def.value = ""; def.textContent = T("移入库 ▾");
       sel.appendChild(def);
       const libs = videoLibCache || [];
       libs.forEach(lib => {
@@ -1556,7 +1588,7 @@ function loadVideoItems() {
       });
       sel.onchange = () => { if (sel.value) assignMediaItem(m.id, sel.value); };
       tdOp.appendChild(a);
-      tdOp.appendChild(mkGhostSm(T("属性…"), () => openTaxPanel("video", m.id))); tdOp.appendChild(sel);
+      tdOp.appendChild(mkGhostSm(T("属性 ▾"), () => openTaxPanel("video", m.id))); tdOp.appendChild(sel);
       tr.appendChild(tdPoster); tr.appendChild(tdTitle); tr.appendChild(tdLib); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
     });
@@ -2322,7 +2354,7 @@ async function showDetail(id) {
     .then(u => { img.src = u; })
     .catch(() => { img.alt = "图片加载失败"; });
   el.appendChild(img);
-  const cats = (d.categories || []).map(c => c.name).join("、") || "无";
+  const cats = toArr(d.categories).map(c => (c && c.name) || String(c)).join("、") || "无";
   const meta = document.createElement("div");
   meta.textContent = T("文件：") + (d.photo ? d.photo.objectKey : "") + T("  ·  分类：") + cats;
   el.appendChild(meta);
@@ -2751,7 +2783,7 @@ const shelfPager = makePager({
     btn.textContent = T("阅读");
     btn.onclick = () => openReader(b);
     td.appendChild(btn);
-    const taxBtn = mkGhostSm(T("属性…"), () => openTaxPanel("book", b.id));
+    const taxBtn = mkGhostSm(T("属性 ▾"), () => openTaxPanel("book", b.id));
     taxBtn.style.marginLeft = "6px";
     td.appendChild(taxBtn);
     const csel = document.createElement("select");
@@ -2759,7 +2791,7 @@ const shelfPager = makePager({
     csel.style.marginLeft = "6px";
     const def = document.createElement("option");
     def.value = "";
-    def.textContent = T("挂分类…");
+    def.textContent = T("挂分类 ▾");
     csel.appendChild(def);
     bookCatFlat.forEach(c => {
       const o = document.createElement("option");
@@ -3302,7 +3334,12 @@ async function loadDocs() {
   const items = body.data && body.data.items || [];
   items.forEach(d => {
     const tr = document.createElement("tr");
-    tr.innerHTML = "<td>" + esc(d.title || d.id || "-") + "</td><td>" + esc((d.format || "-").toUpperCase()) + "</td><td>" + esc((d.tags || []).join(" / ")) + "</td>";
+        // 第253轮·判读实证 bug：后端 /api/docs 的 tags 可能是**字符串**（逗号分隔）而非数组，
+    // 原代码 (d.tags||[]).join 直接抛 TypeError → forEach 中断 → 表格全空、连空态都不渲染
+    // （用户看到「统计 3 篇 ↔ 列表 0 行」的矛盾）。两种形态都兼容。
+    const tagText = Array.isArray(d.tags) ? d.tags.join(" / ")
+      : (typeof d.tags === "string" ? d.tags.split(",").filter(Boolean).join(" / ") : "");
+    tr.innerHTML = "<td>" + esc(d.title || d.id || "-") + "</td><td>" + esc((d.format || "-").toUpperCase()) + "</td><td>" + esc(tagText) + "</td>";
     const td = document.createElement("td");
     const btn = document.createElement("button");
     btn.className = "btn btn-sm";

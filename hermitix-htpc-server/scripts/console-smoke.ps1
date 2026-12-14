@@ -163,6 +163,15 @@ CheckCode "neg.del.library.404"  404 "DELETE" "/api/libraries/nope-probe-id" $h 
 CheckCode "neg.del.track.404"    404 "DELETE" "/api/music/tracks/nope-probe-id" $h $null
 CheckCode "neg.del.book.404"     404 "DELETE" "/api/books/nope-probe-id" $h $null
 CheckCode "neg.del.doc.404"      404 "DELETE" "/api/docs/nope-probe-id" $h $null
+# --- 7c. 第253轮：音乐上传端点（审核发现的出口缺口）——参数校验负面用例 ---
+$upNoName = [System.IO.Path]::GetTempFileName()
+[System.IO.File]::WriteAllText($upNoName, 'ID3', (New-Object System.Text.UTF8Encoding($false)))
+CheckCode "neg.music.up.noname"   400 "POST" "/api/music/upload" $h $upNoName
+$upBadPath = [System.IO.Path]::GetTempFileName()
+[System.IO.File]::WriteAllText($upBadPath, 'ID3', (New-Object System.Text.UTF8Encoding($false)))
+# artist=../evil 属参数校验失败（VALIDATION→422），与「缺少参数」的 400 区分
+CheckCode "neg.music.up.badpath"  422 "POST" "/api/music/upload?filename=a.mp3&artist=../evil" $h $upBadPath
+Remove-Item $upNoName, $upBadPath -Force
 Remove-Item $badPass, $badBody, $badRefresh -Force
 
 Write-Host ("SUMMARY pass=" + $pass + " fail=" + $fail)

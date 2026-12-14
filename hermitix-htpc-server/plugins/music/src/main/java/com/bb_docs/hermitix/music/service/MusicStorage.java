@@ -145,6 +145,17 @@ public final class MusicStorage {
         }
     }
 
+    /** 第253轮：上传对象（控制台上传音乐文件的出口；此前音乐域只有 listKeys/presign，
+     *  用户无法从页面上传，只能预置文件到 S3 再扫描）。 */
+    public void put(String key, byte[] content, String contentType) {
+        if (degraded || client == null) {
+            throw new IllegalStateException("对象存储不可用，无法上传");
+        }
+        client.putObject(b -> b.bucket(cfg.s3Bucket()).key(key)
+                        .contentType(contentType == null || contentType.isBlank() ? "application/octet-stream" : contentType),
+                software.amazon.awssdk.core.sync.RequestBody.fromBytes(content));
+    }
+
     public void close() {
         try {
             if (client != null) {

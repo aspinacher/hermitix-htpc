@@ -47,6 +47,8 @@ final class MusicEndpoints {
     static void register(Router router, Ctx c) {
         Middleware guard = MusicGuard.guard(c.auth());
 
+        // 第253轮：上传音乐文件（审核发现的上传出口缺口）
+        router.post("/api/music/upload", guard, e -> uploadTrack(e, c));
         router.post("/api/music/scan", guard, e -> scan(e, c));
         router.get("/api/music/artists", guard, e -> artists(e, c));
         router.get("/api/music/artists/{id}/albums", guard, e -> albumsOfArtist(e, c));
@@ -72,6 +74,47 @@ final class MusicEndpoints {
     }
 
     // ---------- 扫描（MU-1） ----------
+
+    /** 第253轮：上传音乐文件（审核发现音乐域此前无上传出口，只能预置 S3 再扫描）。
+     *  裸 body + query（对齐 vision/books 口径）；键按扫描约定 <prefix>/<artist>/<album>/<file>。 */
+    /** 第253轮：上传音乐文件（审核发现音乐域此前无上传出口，只能预置 S3 再扫描）。
+     *  裸 body + query（对齐 vision/books 口径）；键按扫描约定 <prefix>/<artist>/<album>/<file>。 */
+    private static void uploadTrack(HttpExchange e, Ctx c) {
+        Map<String, String> q = e.request().queryParams();
+        String filename = q.get("filename");
+        requireNonBlank(filename, "filename（query 参数）");
+        byte[] body = e.request().body();
+        if (body == null || body.length == 0) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "请求体为空（需 octet-stream 音频文件）");
+        }
+        String artist = q.get("artist");
+        String album = q.get("album");
+        // 单层名字（防 ../ 穿越与多级混乱）；空 → 扫描约定的「未知」兜底
+        if (artist != null && !artist.isBlank() && (artist.contains("/") || artist.contains(".."))) {
+            throw new ApiException(ErrorCode.VALIDATION, "artist 不能含 / 或 ..");
+        }
+        if (album != null && !album.isBlank() && (album.contains("/") || album.contains(".."))) {
+            throw new ApiException(ErrorCode.VALIDATION, "album 不能含 / 或 ..");
+        }
+        String prefix = c.cfg().musicPrefix();
+        if (!prefix.endsWith("/")) prefix = prefix + "/";
+        String objectKey = prefix
+                + ((artist == null || artist.isBlank()) ? "未知艺术家" : artist.trim()) + "/"
+                + ((album == null || album.isBlank()) ? "未知专辑" : album.trim()) + "/"
+                + filename.trim();
+        try {
+            c.storage().put(objectKey, body, "application/octet-stream");
+        } catch (RuntimeException failure) {
+            // 存储不可用（降级/连不上）→ 明确外部错误，不把栈抛给前端
+            throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，上传失败: " + failure.getMessage());
+        }
+        // 上传后立即按前缀扫描入库（与 media 域「上传即可见」体验一致）
+        MusicScanService.Result r = c.scan().scan(prefix, MusicGuard.userIdOf(e, c.auth()));
+        e.response().json(200, Map.of("objectKey", objectKey, "added", r.added()));
+    }
+
+
+
 
     private static void scan(HttpExchange e, Ctx c) {
         String prefix = textBody(e).pathOptional("prefix").orElse(null);
