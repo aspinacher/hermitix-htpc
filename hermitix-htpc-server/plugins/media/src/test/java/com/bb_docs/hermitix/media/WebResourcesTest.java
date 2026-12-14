@@ -19,10 +19,17 @@ class WebResourcesTest {
         assertTrue(html.length > 0, "index() 不得为空");
         String text = new String(html, StandardCharsets.UTF_8);
         assertTrue(text.toLowerCase(Locale.ROOT).contains("<html"), "首页应为 HTML 文档");
-        assertTrue(text.contains("URLSearchParams"), "播放器页应支持 ?item= 深链定位（网页版闭环）");
-        assertTrue(text.contains("tryRefreshToken") && text.contains("/api/auth/refresh"),
+        // 第248轮·CSP 修复：播放器页逻辑从内联脚本外置为 web/player.js（内联脚本被
+        // script-src 'self' 全拦，整页不工作）。能力断言随之改为对准 player() 资源。
+        byte[] js = WebResources.player();
+        assertNotNull(js, "player() 不得为 null（CSP 修复：播放器逻辑必须外置）");
+        assertTrue(js.length > 0, "player() 不得为空");
+        String jtext = new String(js, StandardCharsets.UTF_8);
+        assertTrue(jtext.contains("URLSearchParams"), "播放器页应支持 ?item= 深链定位（网页版闭环）");
+        assertTrue(jtext.contains("tryRefreshToken") && jtext.contains("/api/auth/refresh"),
             "播放器页应有 token 自动刷新（30 分钟过期续期）");
-        assertTrue(text.contains("function esc(s)"), "播放器页应有 esc()（titleRaw 用户可控，禁直拼 innerHTML）");
+        assertTrue(jtext.contains("function esc(s)"), "播放器页应有 esc()（titleRaw 用户可控，禁直拼 innerHTML）");
+        assertTrue(jtext.contains("window.T = function"), "player.js 应自带 i18n T() 包装（i18n.js 只暴露 I18N）");
     }
 
     @Test

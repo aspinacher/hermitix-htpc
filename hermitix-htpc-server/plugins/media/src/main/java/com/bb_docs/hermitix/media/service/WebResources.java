@@ -18,6 +18,9 @@ public final class WebResources {
     /** classpath 下可选的 hls.js（离线托管）。缺失为 null，页面自动回落 CDN */
     private static final byte[] HLS = loadResource("web/hls.min.js");
 
+    /** 第248轮·CSP 修复：播放器页内联脚本外置为 web/player.js（内联脚本被 script-src 'self' 全拦） */
+    private static final byte[] PLAYER = loadResource("web/player.js");
+
     private static final byte[] INDEX = withHlsHint(load());
 
     private WebResources() {
@@ -33,19 +36,33 @@ public final class WebResources {
         return HLS;
     }
 
-    /** 存在 hls.js 时向页面注入离线地址；不存在则原样返回（页面走 CDN） */
+    /** 第248轮：播放器页逻辑（原为内联脚本，被 CSP script-src 'self' 拦截，整页不工作） */
+    public static byte[] player() {
+        return PLAYER;
+    }
+
+    /**
+     * 存在 hls.js 时向页面注入离线地址（第248轮改为 meta 标签）。
+     *
+     * <p>旧实现注入的是 <script>window.__HERMITIX_HLS_URL__=...</script>，而本插件 CSP 为
+     * script-src 'self'（无 unsafe-inline），该内联脚本被浏览器直接拦下——这也是播放器页
+     * 三段内联脚本全部失效、health 恒显「未连接」的根因之一。meta 标签不受 CSP 限制，
+     * 由 player.js 读取（见 web/player.js 顶部）。
+     */
     private static byte[] withHlsHint(byte[] html) {
         if (HLS == null) {
             return html;
         }
         String s = new String(html, StandardCharsets.UTF_8);
-        int at = s.indexOf("<script>");
+        int at = s.indexOf("</head>");
+        if (at < 0) {
+            at = s.indexOf("<script");
+        }
         if (at < 0) {
             return html;
         }
-        String hint = "<script>window.__HERMITIX_HLS_URL__='/static/hls.min.js';</script>";
-        String lineSeparator = System.lineSeparator();
-        String merged = s.substring(0, at) + hint + lineSeparator + s.substring(at);
+        String hint = "<meta name=\"x-hermitix-hls\" content=\"/static/hls.min.js\">";
+        String merged = s.substring(0, at) + hint + s.substring(at);
         return merged.getBytes(StandardCharsets.UTF_8);
     }
 

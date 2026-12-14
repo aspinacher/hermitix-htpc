@@ -72,9 +72,14 @@ final class MediaEndpoints {
 
     static void register(Router router, Ctx c) {
         // 公开（无需鉴权）：内置页 + 静态资源 + 服务发现 + 健康（04 §2.1 auth.required=false）
-        router.get("/", e -> index(e));
-        router.get("/index.html", e -> index(e));
+        // 第248轮·用户口径：「默认页面不对」——根地址应是控制台（平台入口），
+        // 媒体播放器是二级页面。改为 / 与 /index.html 302 跳转 /console，播放器搬到 /player。
+        router.get("/", e -> redirectToConsole(e));
+        router.get("/index.html", e -> redirectToConsole(e));
+        router.get("/player", e -> index(e));
         router.get("/static/hls.min.js", e -> hls(e));
+        // 第248轮·CSP 修复：播放器页逻辑外置（内联脚本被 script-src 'self' 全拦）
+        router.get("/static/player.js", e -> player(e));
         router.get("/api/discover", e -> discover(e, c));
         router.get("/api/health", e -> health(e, c));
         router.get("/favicon.svg", e -> MediaReply.notFound(e.response(), "favicon"));
@@ -138,9 +143,34 @@ final class MediaEndpoints {
 
     // ---------------------------------------------------------------- 内置页 / 公开端点
 
+    /**
+     * 根地址跳控制台（第248轮：用户反馈「默认页面不对」）。
+     *
+     * <p>用户口径优先（规则24）：根地址是平台入口，应是控制台；媒体播放器是二级页面。
+     * 实现用 raw(302, Location) —— HttpResponse 无 redirect()，而
+     * raw(status, contentType, body, extraHeaders) 的真实实现（HttpResponseImpl）
+     * 会把 extraHeaders 合并进响应头，Location 因此能真正送达浏览器。
+     */
+    private static void redirectToConsole(HttpExchange e) {
+        byte[] body = ("<!DOCTYPE html><html lang=\"zh-CN\"><meta charset=\"utf-8\">"
+                + "<title>正在打开控制台</title>"
+                + "<body style=\"font:14px system-ui;background:#0b1220;color:#e2e8f0;padding:24px\">"
+                + "正在打开控制台… <a href=\"/console\" style=\"color:#7dd3fc\">/console</a>"
+                + "<script>location.replace(\"/console\")</script></body></html>")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        e.response().raw(302, "text/html; charset=utf-8", body,
+                java.util.Map.of("Location", "/console"));
+    }
+
     private static void index(HttpExchange e) {
         byte[] body = com.bb_docs.hermitix.media.service.WebResources.index();
         MediaReply.raw(e.response(), body == null || body.length == 0 ? 404 : 200, "text/html; charset=utf-8",
+                body == null ? new byte[0] : body, new LinkedHashMap<>());
+    }
+
+    private static void player(HttpExchange e) {
+        byte[] body = com.bb_docs.hermitix.media.service.WebResources.player();
+        MediaReply.raw(e.response(), body == null || body.length == 0 ? 404 : 200, "application/javascript",
                 body == null ? new byte[0] : body, new LinkedHashMap<>());
     }
 

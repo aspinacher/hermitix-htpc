@@ -513,6 +513,11 @@
   .player-entry { text-decoration: none; white-space: nowrap;
     border-color: var(--color-accent, #0ea5e9); color: var(--color-accent, #0ea5e9); }
   .player-entry:hover { background: rgba(14, 165, 233, .14); }
+
+  /* ===== 第248轮·用户反馈「相册与分类的关系不明确」：侧栏常驻关系说明 ===== */
+  .side-rel-hint { font-size: 12px; line-height: 1.5; color: var(--color-ink3, #c3cedd);
+    background: rgba(14, 165, 233, .08); border: 1px solid rgba(14, 165, 233, .22);
+    border-radius: var(--r-ctl, 8px); padding: 8px 10px; margin: 0 0 10px 0; }
 </style>
 </head>
 <body>
@@ -522,7 +527,6 @@
 
     <span class="grow"></span>
     <span id="svcStatus" class="pill down" data-i18n="top.serviceDown">离线</span>
-    <span class="lang-switch" id="langSwitch" role="group" aria-label="语言切换"></span>
     <div class="picker">
       <button id="domainBtn" class="picker-btn" data-act="domain-menu" aria-haspopup="menu" aria-expanded="false" title="切换域" data-i18n="top.domain" data-i18n-attr="title:top.domain">
         <span id="domainCurrent" data-i18n="首页">首页</span><i class="caret"></i>
@@ -576,7 +580,7 @@
         <div class="page-head">
           <h1 data-i18n="首页">首页</h1>
           <div class="desc" data-i18n="平台健康、插件运行态与业务入口一览">平台健康、插件运行态与业务入口一览</div>
-          <div class="page-actions"><a class="btn player-entry" href="/" target="_blank" rel="noopener" data-i18n="打开播放器" title="打开媒体播放器（TV 场景）">▶ 打开播放器</a><button class="btn ghost" data-act="refresh" data-i18n="刷新">刷新</button></div>
+          <div class="page-actions"><a class="btn player-entry" href="/player" target="_blank" rel="noopener" data-i18n="打开播放器" title="打开媒体播放器（TV 场景）">▶ 打开播放器</a><button class="btn ghost" data-act="refresh" data-i18n="刷新">刷新</button></div>
         </div>
         <div class="card">
           <h2 data-i18n="平台健康">平台健康</h2>
@@ -595,7 +599,7 @@
           <div class="card">
             <h2 data-i18n="业务入口">业务入口</h2>
             <div class="link-cards">
-              <a class="link-card" href="/" target="_blank" rel="noopener"><span class="ico">▶</span><b data-i18n="视频播放页">视频播放页</b><span data-i18n="media 域内置播放器">media 域内置播放器</span></a>
+              <a class="link-card" href="/player" target="_blank" rel="noopener"><span class="ico">▶</span><b data-i18n="视频播放页">视频播放页</b><span data-i18n="media 域内置播放器">media 域内置播放器</span></a>
               <a class="link-card" href="/api/emulators/templates" target="_blank" rel="noopener"><span class="ico">🕹</span><b data-i18n="游戏目录模板">游戏目录模板</b><span data-i18n="lobby 模拟器模板 API">lobby 模拟器模板 API</span></a>
               <a class="link-card" href="/metrics" target="_blank" rel="noopener"><span class="ico">📈</span><b data-i18n="Prometheus 指标">Prometheus 指标</b><span data-i18n="/metrics 端点">/metrics 端点</span></a>
             </div>
@@ -626,9 +630,10 @@
               <button type="button" class="btn btn-sm" data-act="cat-create-quick" data-i18n="创建">创建</button>
             </div>
             <div id="catTree" class="cat-tree cat-tree-side" role="group" aria-label="按图库的相册与分类浏览">
-              <div class="side-group-title" id="albumGroupTitle" data-i18n="相册 · 精选集合">相册 · 精选集合</div>
+              <div class="side-rel-hint" id="sideRelHint" data-i18n="分类=照片的存放位置（每张照片只属一个，决定存在哪个目录）；相册=跨分类的精选集合（同一张照片可进多个）。选中项同时生效（取交集）。">分类=照片的存放位置（每张照片只属一个，决定存在哪个目录）；相册=跨分类的精选集合（同一张照片可进多个）。选中项同时生效（取交集）。</div>
+              <div class="side-group-title" id="albumGroupTitle" data-i18n="相册 · 精选集合（一张照片可进多个）">相册 · 精选集合（一张照片可进多个）</div>
               <div id="albumTreeBody"></div>
-              <div class="side-group-title" id="catGroupTitle" data-i18n="分类 · 归属地（存哪里）">分类 · 归属地（存哪里）</div>
+              <div class="side-group-title" id="catGroupTitle" data-i18n="分类 · 归属地（每张照片只属一个）">分类 · 归属地（每张照片只属一个）</div>
               <div id="catTreeBody"></div>
             </div>
           </aside>
@@ -798,7 +803,7 @@
           <div class="desc" data-i18n="媒体库管理、扫描与条目浏览；播放跳转内置播放器">媒体库管理、扫描与条目浏览；播放跳转内置播放器</div>
           <div class="stat-strip" id="videoStats"></div>
           <div class="page-actions">
-            <a class="btn ghost" href="/" target="_blank" rel="noopener" data-i18n="打开播放器">打开播放器</a>
+            <a class="btn ghost" href="/player" target="_blank" rel="noopener" data-i18n="打开播放器">打开播放器</a>
             <span class="msg" id="videoMsg"></span>
           </div>
         </div>
@@ -1170,6 +1175,13 @@
           <div class="card">
             <h2 data-i18n="settings.account">账户</h2>
             <dl class="kv" id="settingsAccount"></dl>
+          </div>
+          <div class="card">
+            <h2 data-i18n="settings.language">语言 / Language</h2>
+            <div class="msg" style="margin-bottom:8px" data-i18n="settings.language.hint">界面显示语言。切换后立即生效，并记住在此浏览器上的选择。</div>
+            <div class="form-row" style="flex-wrap:wrap; gap:8px">
+              <span class="lang-switch" id="settingsLangSwitch" role="group" aria-label="语言切换"></span>
+            </div>
           </div>
           <div class="card">
             <h2 data-i18n="settings.session">会话</h2>

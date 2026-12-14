@@ -5418,3 +5418,37 @@ web-console 6/0；harness 双相 OK；部署 HEALTH_OK + ffmpeg 幂等；重截�
 **全链证据**：22 模块 BUILD SUCCESS/0 失败 · smoke 38/38 · 六域密码逐操作全 true · §5 十视口 ≥93% · i18n 零遗漏 · 三张终验截图判读通过。
 
 **明确遗留（不谎称可做）**：docs 编辑器（第三方 milkdown 打包产物）无法安全纳入 i18n；github 远端持续网络不可达（本地领先 gitee，恢复后补推）。
+
+## 第248轮：用户三连反馈的修复（默认页面 / 语言切换位置 / 相册与分类关系）+ 播放器 CSP 根因（2026-12-14 20:45）
+
+### 1. 「默认页面不对」——根因与修复（用户口径优先）
+- **用户口径**（规则24）：打开 `http://10.110.120.10:18082/` 看到的是媒体播放器，不对。
+- **修复**：`/` 与 `/index.html` 改为 **302 → /console**（根地址=平台入口=控制台）；播放器搬到 `/player`；控制台首页「▶ 打开播放器」按钮与业务入口链接同步改指 `/player`。
+- **live 复验**：浏览器打开 `/` 最终 `location.href = http://10.110.120.10:18082/console`、title=「Hermitix 控制台」、`#view-home` 在手；`/player` 200 且含 player.js 引用与控制台链接。
+- **实现要点**：HttpResponse 没有 `redirect()`；用 `raw(302, "text/html", body, Map.of("Location", "/console"))` —— HttpResponseImpl 的真实实现会把 extraHeaders 合并进响应头（接口里的 default 方法会丢头，差点被误导）。
+
+### 2. 播放器页整页不工作的真正根因：CSP 拦全部内联脚本
+- 排查路径：用户报「页面不对」→ 我一度以为只是缺 `T` 包装 → 加了 shim 仍无效 → 逐项探针发现 `T/api/state/checkHealth` **全部 undefined**（说明主脚本也没跑）→ 抓 CDP 响应头才见 **`script-src 'self'`（无 unsafe-inline）**。
+- **结论**：media 插件的 CSP 把**三段内联脚本**（服务端注入的 hls 地址、i18n T 包装、播放器主逻辑）全拦了，健康检查/媒体库/播放/转码整页不工作（health 恒显「未连接」）。这不是我 245 轮引入的（内联脚本从加上 CSP 起就没跑过），但 245 轮我加的 T() 让它更看不出真相。
+- **修复（不削弱 CSP）**：内联全部外置为 `web/player.js`（新路由 `/static/player.js` + `WebResources.player()`）；hls 离线地址改由服务端注入 `<meta name="x-hermitix-hls">`（meta 不受 CSP 限制，player.js 读取）。
+- **守卫测试同步**：`WebResourcesTest` 原断言 index() 的 HTML 含 URLSearchParams/tryRefreshToken/esc() —— 这些能力搬去了 player.js，改为断言 `player()`（能力未丢，只是位置变）。
+- **live 复验**：`T=function / api=function / state=object / checkHealth=function`、health=「已连接 · 媒体…」、who=「已登录」、媒体库 2 条、hls meta 生效、无 console 错误。
+- **附带修**：health 标题里的 `undefined`（/api/health 实际返回 {status,service,storage}，不含 media/activeTranscodeJobs/tmdbConfigured）→ 按字段缺失优雅降级。
+
+### 3. 「中英文应该是在设置里切换」
+- 顶栏 `#langSwitch` **移除**；设置页新增「语言 / Language」卡片（含说明 + 切换按钮）。
+- `renderSwitcher()` 改为渲染到页面上所有 `.lang-switch` 宿主（以后再加宿主不用改 i18n.js）。
+- 修了语义 key 只进 en 词典导致设置页卡片标题显示裸 key `settings.language` 的问题（补 zh-CN 词条）。
+- **live 复验**：设置页出现「语言 / Language」卡片 + 中文/English 两按钮。
+
+### 4. 「相册与分类的关系不明确」
+- 侧栏顶部加**常驻关系说明**：「分类=照片的存放位置（每张照片只属一个，决定存在哪个目录）；相册=跨分类的精选集合（同一张照片可进多个）。选中项同时生效（取交集）。」
+- 组标题标出基数：「相册 · 精选集合（一张照片可进多个）」「分类 · 归属地（每张照片只属一个）」。
+- 修了 ctx 标题互相覆盖：点完相册再点分类，相册标题被抹掉（筛选其实还在）→ 新增 `photoCtxCompose()` 同时显示「相册 · X + 分类 · Y」。
+- **第一版 helper 用了不存在的变量名**（photoAlbumId/photoCategoryName），靠回读 + `grep` 抓到并改为从 `#albumFilter.value` 与 `photoCatFlat` 取真值。
+
+### 验证
+media 70/0（含新 player() 断言）、web-console 6/0；smoke **38/38 全绿**（含 CSP 头）；四项反馈全部 live 复验通过；截图归档 5 张（root-console / settings-lang / photos-relhint / player-fixed / album-cat）。
+
+### 提交
+见下。

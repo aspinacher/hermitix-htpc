@@ -85,7 +85,9 @@
       "media.type.movie": "电影",
       "media.type.tv": "剧集",
       "empty.noPhotos": "暂无照片，可先扫描或上传",
-      "empty.noMatch": "没有匹配该条件的照片，请调整日期或分类"
+      "empty.noMatch": "没有匹配该条件的照片，请调整日期或分类",
+      "settings.language": "语言 / Language",
+      "settings.language.hint": "界面显示语言。切换后立即生效，并记住在此浏览器上的选择。",
     },
     "en": {
       "app.title": "Hermitix Console",
@@ -790,6 +792,8 @@
       "已删除 profile：": "Profile deleted: ",
       "网络缓冲不足（stalled），等待恢复…": "Network buffer low (stalled) — waiting to recover…",
       "服务已就绪。扫码配对或粘贴 access_token 登录。": "Service ready. Pair via QR or paste an access_token.",
+      "settings.language": "语言 / Language",
+      "settings.language.hint": "界面显示语言。切换后立即生效，并记住在此浏览器上的选择。",
     }
   };
 
@@ -866,21 +870,25 @@
 
   function supported() { return SUPPORTED.slice(); }
 
-  /* 语言切换器：注入顶栏（第242轮）。两个按钮，当前语言高亮。 */
+  /* 语言切换器（第248轮：按用户反馈从顶栏移到「设置」页）。
+     渲染到页面上所有 .lang-switch 宿主（设置页 #settingsLangSwitch；顶栏 #langSwitch 已移除）。
+     这样以后若再加宿主（如播放器页），无需改 i18n.js。 */
   function renderSwitcher() {
-    var host = document.getElementById("langSwitch");
-    if (!host) return;
-    host.innerHTML = "";
-    SUPPORTED.forEach(function (lang) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "btn ghost btn-sm" + (lang === current ? " active" : "");
-      b.setAttribute("data-lang", lang);
-      b.textContent = lang === "zh-CN" ? "中文" : "English";
-      b.title = lang === "zh-CN" ? "切换到中文" : "Switch to English";
-      b.onclick = function () { setLang(lang); };
-      host.appendChild(b);
-    });
+    var hosts = document.querySelectorAll(".lang-switch");
+    for (var h = 0; h < hosts.length; h++) {
+      var host = hosts[h];
+      host.innerHTML = "";
+      SUPPORTED.forEach(function (lang) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn ghost btn-sm" + (lang === current ? " active" : "");
+        b.setAttribute("data-lang", lang);
+        b.textContent = lang === "zh-CN" ? "中文" : "English";
+        b.title = lang === "zh-CN" ? "切换到中文" : "Switch to English";
+        b.onclick = function () { setLang(lang); };
+        host.appendChild(b);
+      });
+    }
   }
 
   function init() {

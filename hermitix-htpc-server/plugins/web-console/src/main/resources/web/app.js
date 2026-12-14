@@ -1799,7 +1799,7 @@ function syncPhotoSide() {
 }
 function syncPhotoCtx() {
   const hit = photoCatFlat.find(c => String(c.id) === photoCategoryId);
-  $("photoCtxName").textContent = hit ? (hit.name || T("分类")) : T("全部照片");
+  photoCtxRefresh();
   const btn = $("photoUploadBtn");
   if (btn) btn.title = photoCategoryId ? "上传到「" + (hit ? hit.name : "") + "」" : "请先在左侧选择一个分类";
   const nf = $("catNewForm");
@@ -2003,16 +2003,33 @@ function markAlbumActive() {
   });
 }
 
+// 第248轮·用户反馈「相册与分类的关系不明确」：ctx 标题同时显示已选中的相册与分类，
+// 之前点完相册再点分类会把相册标题覆盖掉（筛选条件其实还在生效，但用户看不见）。
+// 相册筛选态在 #albumFilter.value，分类名从 photoCatFlat 取（与 syncPhotoCtx 同源）。
+function photoCtxCompose() {
+  const parts = [];
+  const albId = ($("albumFilter") && $("albumFilter").value) || "";
+  if (albId) {
+    const hit = (window.__ALBUMS || []).find(x => String(x.id) === String(albId));
+    parts.push(T("相册 · ") + (hit ? (hit.name || albId) : albId));
+  }
+  if (photoCategoryId) {
+    const c = photoCatFlat.find(x => String(x.id) === String(photoCategoryId));
+    parts.push(T("分类 · ") + (c ? (c.name || photoCategoryId) : photoCategoryId));
+  }
+  if (!parts.length) return T("全部照片");
+  return parts.join("  +  ");
+}
+function photoCtxRefresh() {
+  const ctx = $("photoCtxName");
+  if (ctx) ctx.textContent = photoCtxCompose();
+}
 function pickAlbum(id) {
   const sel = $("albumFilter");
   if (sel) { sel.value = id || ""; }
   if (!id && $("dateSel")) { /* keep date filter; album cleared only */ }
   markAlbumActive();
-  const ctx = $("photoCtxName");
-  if (ctx) {
-    const hit = (window.__ALBUMS || []).find(a => String(a.id) === String(id));
-    ctx.textContent = id ? (hit ? (T("相册 · ") + hit.name) : T("相册")) : T("全部照片");
-  }
+  photoCtxRefresh();
   loadPhotos();
 }
 function markCategoryActive() {

@@ -184,8 +184,8 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("loadPlaylistManage"), "第235轮：歌单管理列表渲染存在");
         // 第236轮：侧栏两级树（相册/分类并列 + 分组标题），消灭「分类属于谁」
         assertTrue(s.contains("id=\"albumTreeBody\""), "第236轮：相册渲染进侧栏（albumTreeBody）");
-        assertTrue(s.contains("相册 · 精选集合"), "第236轮：相册分组标题存在");
-        assertTrue(s.contains("分类 · 归属地（存哪里）"), "第236轮：分类分组标题存在");
+        assertTrue(s.contains("相册 · 精选集合（一张照片可进多个）"), "第236轮：相册分组标题存在");
+        assertTrue(s.contains("分类 · 归属地（每张照片只属一个）"), "第236轮：分类分组标题存在");
         assertTrue(appJs.contains("function pickAlbum"), "第236轮：侧栏点相册筛选函数存在");
         // 第236轮增补（判读反馈修复）：三条标题→一条、双高亮、空态占格
         assertTrue(s.contains("side-group-title-main"), "第236轮：侧栏头部合并为单一标题（消除三条标题并存）");
@@ -212,7 +212,8 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("data-i18n=\"打开播放器\""), "第244轮：播放器入口纳入 i18n");
         // 第242轮：多语言（i18n）
         assertTrue(s.contains("src=\"/console/i18n.js\""), "第242轮：i18n.js 在 app.js 之前加载（非 defer）");
-        assertTrue(s.contains("id=\"langSwitch\""), "第242轮：顶栏语言切换器宿主存在");
+        assertTrue(s.contains("id=\"settingsLangSwitch\""), "第248轮：语言切换器已按用户要求移到设置页宿主（顶栏 langSwitch 移除）");
+        assertTrue(s.contains("data-i18n=\"settings.language\""), "第248轮：设置页语言卡片存在");
         assertTrue(i18n != null && i18n.contains("\"zh-CN\"") && i18n.contains("\"en\""), "第242轮：词典含中英两套");
         assertTrue(appJs.contains("function mediaTypeLabel"), "第242轮：媒体库类型本地化（movie/tv → 电影/剧集）");
         assertTrue(appJs.contains("function T(k)"), "第242轮：JS 侧取文案助手存在");
