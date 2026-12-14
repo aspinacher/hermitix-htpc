@@ -245,7 +245,6 @@ async function saveAdminConfig() {
     if (msg) msg.textContent = T("已保存 ") + ((res.body && res.body.count) || 1) + T(" 项(重启失效;密钥不回显)");
     if (vEl) vEl.value = "";
     loadAdminConfig();
-  loadStorageProfiles();
   } catch (e) {
     if (msg) msg.textContent = T("保存失败：") + (e.message || "");
   }
@@ -282,6 +281,9 @@ async function renderSettings() {
     kvRow(srv, T("插件数"), String(plugins.length));
     kvRow(srv, T("settings.pluginStarted"), String(plugins.filter(p => p.state === "STARTED").length));
     loadAdminConfig();
+    // 第251轮·审计实证：原 renderSettings 从不调 loadStorageProfiles → 打开设置页时
+    // 对象存储表只有表头、空态也隐藏（两者都没渲染），用户看到「光板表头」。
+    loadStorageProfiles();
   const pt = $("settingsPluginTable");
     if (pt) {
       const tb = pt.querySelector("tbody");
@@ -938,6 +940,13 @@ const auditPager = makePager({
     if (resp.status === 403) {
       $("auditTable").querySelector("tbody").innerHTML =
         '<tr><td colspan="4" class="empty">审计查询需要管理员权限（当前账号无 audit:read）</td></tr>';
+      // 第251轮·审计实证：原代码只写空态行就返回，paint() 随后的 btn.disabled = st.done||st.busy
+      // 会把 HTML 上的 disabled 摘掉 → 无权限时「加载更多」仍可点，每点一次再发一次 403。
+      const more = $("auditMore");
+      if (more) { more.disabled = true; more.textContent = T("无权限"); }
+      const raw = $("auditRaw");
+      const rawBox = raw ? raw.closest("details") : null;
+      if (rawBox) rawBox.classList.add("hide");
       return;
     }
     $("auditRaw").classList.remove("hide");
@@ -2874,6 +2883,9 @@ async function openReader(b) {
   const url = body.data.url;
   const prog = await api("/api/books/" + b.id + "/progress");
   const saved = prog.body.data || {};
+  // 第251轮：有书打开时隐藏空态引导
+  const rEmpty = $("readerEmpty");
+  if (rEmpty) rEmpty.classList.add("hide");
   $("pdfArea").classList.toggle("hide", b.format !== "pdf");
   $("epubArea").classList.toggle("hide", b.format !== "epub");
   if (b.format === "pdf") {
@@ -3010,8 +3022,10 @@ async function loadLearn() {
   dueCards = r2.ok ? (b2.data && b2.data.items || []) : [];
   dueIndex = 0;
   const dueByDeck = {};
-  renderDeckSidebar(learnDecks, dueByDeck);
+  // 第251轮·审计实证：原代码先 renderDeckSidebar 再填 dueByDeck → 侧栏「待复习」恒为 0，
+  // 与主区「到期卡片：N 张」矛盾。调整顺序：先统计再渲染。
   dueCards.forEach(c => { if (c.deckId) dueByDeck[c.deckId] = (dueByDeck[c.deckId] || 0) + 1; });
+  renderDeckSidebar(learnDecks, dueByDeck);
   const deckRows = $("deckTable").querySelectorAll("tbody tr");
   for (let i = 0; i < learnDecks.length; i++) {
     const tr = deckRows[i];

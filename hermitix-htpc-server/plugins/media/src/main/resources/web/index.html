@@ -59,7 +59,7 @@
     <div class="card">
       <h2 data-i18n="登录">登录</h2>
       <div class="row">
-        <input id="token" placeholder="access_token（可留空，用下方配对登录）">
+        <input id="token" type="password" placeholder="access_token（可留空，用下方配对登录）" autocomplete="off">
         <button id="btnUseToken" class="ghost" data-i18n="使用">使用</button>
       </div>
       <div class="row">
@@ -87,7 +87,7 @@
         <button id="btnTranscode" disabled data-i18n="转码选中">转码选中</button>
       </div>
       <div class="row" style="margin-top:8px">
-        <input id="profileArgs" placeholder="所选 profile 的 ffmpeg 参数（内置 profile 亦可调参）" disabled style="flex:1" />
+        <input id="profileArgs" placeholder="所选 profile 的 ffmpeg 参数" title="所选 profile 的 ffmpeg 参数（内置 profile 亦可调参）" disabled style="flex:1" />
         <button id="btnSaveArgs" class="ghost" disabled data-i18n="保存参数">保存参数</button>
         <button id="btnNewProfile" class="ghost" disabled data-i18n="新建">新建</button>
         <button id="btnDelProfile" class="ghost" disabled data-i18n="删除">删除</button>

@@ -883,7 +883,7 @@
           <div class="form-row">
             <input id="videoDimName" placeholder="新维度名（如：类型）" aria-label="新属性维度名" style="width:220px">
             <button class="btn ghost btn-sm" data-act="video-dim-create" data-i18n="创建维度">创建维度</button>
-            <span class="msg" data-i18n="曲目、专辑与转码">曲目、专辑与转码</span>
+            <span class="msg" data-i18n="条目、媒体库与转码">条目、媒体库与转码</span>
           </div>
           <div id="videoFacetManage" class="cat-manage-tree"></div>
         </div>
@@ -1086,8 +1086,9 @@
           <div class="desc" id="readerMsg"></div>
           <div class="page-actions"><span id="epubCtl" class="hide"><button class="btn ghost btn-sm" data-act="epub-prev" data-i18n="上一页">上一页</button><button class="btn ghost btn-sm" data-act="epub-next" data-i18n="下一页">下一页</button><button class="btn ghost btn-sm" data-act="epub-font-dec" title="减小字号">A−</button><button class="btn ghost btn-sm" data-act="epub-font-inc" title="增大字号">A+</button><span class="msg" id="epubFontInfo"></span></span><button class="btn ghost" data-act="goto-books" data-i18n="返回书架">返回书架</button></div>
         </div>
-        <div id="pdfArea"><iframe id="pdfFrame" title="PDF 阅读"></iframe></div>
-        <div id="epubArea"><div id="epubViewer"></div></div>
+        <div id="readerEmpty" class="empty" data-i18n="请从书籍域选择一本书开始阅读">请从书籍域选择一本书开始阅读</div>
+        <div id="pdfArea" class="hide"><iframe id="pdfFrame" title="PDF 阅读"></iframe></div>
+        <div id="epubArea" class="hide"><div id="epubViewer"></div></div>
       </section>
 
       <section id="view-learn" class="hide">
