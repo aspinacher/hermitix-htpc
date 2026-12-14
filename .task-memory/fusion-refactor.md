@@ -5634,3 +5634,6 @@ media `MediaLibraryDeleteTest`（3 例：空库可删/非空计数/不波及其�
 
 ## 6. 提交
 见下。
+
+### 第252轮补记：smoke 扩到 42/42
+新增 4 个删除端点负面用例（不存在 id → 404，不造脏数据）：`neg.del.library/track/book/doc.404` 全过；冒烟从 38 → 42 项。

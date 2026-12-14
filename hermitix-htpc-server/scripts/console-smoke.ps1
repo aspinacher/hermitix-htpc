@@ -158,6 +158,11 @@ CheckCode 'tax.dims.ok'        200 'GET'  '/api/tax/music/dimensions' $h $null
 CheckCode 'tax.dims.noauth'    401 'GET'  '/api/tax/music/dimensions' $null $null
 CheckCode 'tax.domain.invalid' 422 'POST' '/api/tax/UPPER/dimensions' $h $taxBody
 Remove-Item $taxBody -Force
+# --- 7b. 第252轮：四域删除端点（不存在 id -> 404，属主隔离口径；不造脏数据） ---
+CheckCode "neg.del.library.404"  404 "DELETE" "/api/libraries/nope-probe-id" $h $null
+CheckCode "neg.del.track.404"    404 "DELETE" "/api/music/tracks/nope-probe-id" $h $null
+CheckCode "neg.del.book.404"     404 "DELETE" "/api/books/nope-probe-id" $h $null
+CheckCode "neg.del.doc.404"      404 "DELETE" "/api/docs/nope-probe-id" $h $null
 Remove-Item $badPass, $badBody, $badRefresh -Force
 
 Write-Host ("SUMMARY pass=" + $pass + " fail=" + $fail)
