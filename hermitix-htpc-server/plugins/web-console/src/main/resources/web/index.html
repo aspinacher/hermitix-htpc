@@ -532,9 +532,12 @@
   /* 第249轮：首页域卡填满视口（判读反馈「下半 43% 空白」）。
      .tiles 被排除在「section > div」flex 规则外以保住 display:grid，
      故此处单独给 flex 尺寸 + grid-auto-rows:1fr 让两行卡纵向拉伸填满。 */
-  section[id^="view-"]:not(#view-login) > .tiles { flex: 1 1 auto; min-height: 0; }
+  /* 第250轮·审计反馈两难：卡片拉伸→内部 2/3 空白；不拉伸→下半 43% 空白。
+     取中：卡片保持自然高度（108px）、磁贴块整体垂直居中、运维详情用 margin-top:auto 贴底。 */
+  section[id^="view-"]:not(#view-login) > .tiles { flex: 0 0 auto; align-content: center; }
   .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: minmax(84px, 1fr); gap: 12px; }
+    grid-auto-rows: 108px; gap: 12px; align-content: center; }
+  section[id^="view-"]:not(#view-login) > .ops { margin-top: auto; }
   .tile { display: flex; flex-direction: column; gap: 6px;
     text-align: left; padding: 14px 16px; min-height: 84px; cursor: pointer;
     background: var(--color-surface, #131d33); border: 1px solid var(--color-border, #1e293b);
@@ -900,7 +903,7 @@
         </div>
         <div class="card">
           <h2 data-i18n="媒体库">媒体库</h2>
-          <div class="table-wrap"><table id="videoLibTable"><thead><tr><th data-i18n="库名">库名</th><th data-i18n="类型">类型</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+            <div class="table-wrap hide"><table id="videoLibTable"><thead><tr><th data-i18n="库名">库名</th><th data-i18n="类型">类型</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
           <div id="videoLibEmpty" class="empty hide" data-i18n="尚无媒体库，请先创建">尚无媒体库，请先创建</div>
         </div>
         <div class="card">
@@ -1071,6 +1074,7 @@
             <span class="msg" data-i18n="该分类下书籍的文件放在所选存储的对应路径下">该分类下书籍的文件放在所选存储的对应路径下</span>
           </div>
           <div class="table-wrap"><table id="bookCatTable"><thead><tr><th data-i18n="分类">分类</th><th data-i18n="层级">层级</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+            <div id="bookCatEmpty" class="empty hide" data-i18n="暂无分类，请先创建顶级分类">暂无分类，请先创建顶级分类</div>
         </div>
         </div>
         </div>
@@ -1222,6 +1226,7 @@
             <span class="msg" data-i18n="该标签下文档的文件放在所选存储的对应路径下">该标签下文档的文件放在所选存储的对应路径下</span>
           </div>
           <div class="table-wrap"><table id="docTagTable"><thead><tr><th data-i18n="标签">标签</th><th data-i18n="层级">层级</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+            <div id="docTagEmpty" class="empty hide" data-i18n="暂无标签，请先创建顶级标签">暂无标签，请先创建顶级标签</div>
         </div>
         </div>
         </div>
@@ -1328,7 +1333,7 @@
           <div class="table-wrap"><table id="auditTable"><thead><tr><th data-i18n="时间">时间</th><th data-i18n="类型">类型</th><th data-i18n="用户">用户</th><th data-i18n="详情">详情</th></tr></thead><tbody></tbody></table></div>
           <details class="raw"><summary data-i18n="原始响应">原始响应</summary><pre id="auditRaw" class="code hide"></pre></details>
           <div class="form-row" style="margin-top:10px; align-items:center">
-            <button class="btn ghost btn-sm" id="auditMore" data-act="audit-more" data-i18n="加载更多">加载更多</button>
+            <button class="btn ghost btn-sm" id="auditMore" data-act="audit-more" data-i18n="加载更多" disabled>加载更多</button>
             <span class="msg" id="auditPageInfo"></span>
           </div>
         </div>

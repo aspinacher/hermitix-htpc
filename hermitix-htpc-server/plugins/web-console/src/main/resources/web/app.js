@@ -264,16 +264,21 @@ async function renderSettings() {
   kvRow(ses, T("settings.accessToken"), tok);
   kvRow(ses, T("settings.refreshToken"), ref);
   try {
+    // 第250轮·审计发现「插件数=0」：/health 的响应是 {code,data,traceId} 信封，
+    // 原代码直接读 body.status/body.plugins 全落在信封层 → 整体状态/就绪/插件数/已启动全显示 "-"/0。
+    // 这里统一解包（同时兼容裸对象，防止其他插件端点不带信封）。
     const { body } = await api("/health");
-    kvRow(srv, T("health.status"), body.status || "-");
+    const hd = (body && body.data) ? body.data : (body || {});
+    kvRow(srv, T("health.status"), hd.status || "-");
     try {
       const st = await api("/api/health");
-      kvRow(srv, T("对象存储端点"), st.ok && st.body && st.body.storage ? st.body.storage : T("不可用"));
+      const sd = (st.body && st.body.data) ? st.body.data : (st.body || {});
+      kvRow(srv, T("对象存储端点"), sd && sd.storage ? sd.storage : T("不可用"));
     } catch (e) {
       kvRow(srv, T("对象存储端点"), T("不可用"));
     }
-    kvRow(srv, T("health.readiness"), body.readiness || "-");
-    const plugins = body.plugins || [];
+    kvRow(srv, T("health.readiness"), hd.readiness || "-");
+    const plugins = hd.plugins || [];
     kvRow(srv, T("插件数"), String(plugins.length));
     kvRow(srv, T("settings.pluginStarted"), String(plugins.filter(p => p.state === "STARTED").length));
     loadAdminConfig();
@@ -617,9 +622,14 @@ function makePager(cfg) {
     else if (cfg.mode === "offset") { items = body.data && body.data.items || []; }
     else { items = Array.isArray(body) ? body : body.data || []; }
     if (cfg.mode === "limit" && st.loaded > 0) items = items.slice(st.loaded); // 累加形态只渲染新增尾段
-    const rendered = cfg.render(items, st.loaded === 0);
+    // 第250轮·审计实证 bug：原顺序是先 render 再 st.loaded += items.length，
+    // 导致首屏 render 时 st.loaded 仍是 0 —— 凡是「render 里读 st.loaded===0 判空态」的
+    // 页面（音乐/书籍/文档…）都会在有数据的情况下照样显示「曲库为空」这类矛盾空态。
+    // 修正：先把 loaded 累加好，再调 render（reset 语义用 firstLoad 标志保留）。
+    const firstLoad = st.loaded === 0;
     st.loaded += items.length;
     if (cfg.mode === "page") st.page += 1;
+    const rendered = cfg.render(items, firstLoad);
     st.done = items.length < cfg.size || (total != null && st.loaded >= total);
     paint(total);
   }
@@ -965,7 +975,17 @@ async function loadArtists() {
     box.appendChild(e);
     return;
   }
-  (body.data || []).forEach(a => {
+  const artists = body.data || [];
+  if (!artists.length) {
+    // 第250轮·审计实证：原实现无空态 → 侧栏整块空白，用户以为页面坏了
+    const e = document.createElement("div");
+    e.className = "msg";
+    e.style.padding = "4px 6px";
+    e.textContent = T("暂无艺术家（管理页可扫描音乐库）");
+    box.appendChild(e);
+    return;
+  }
+  artists.forEach(a => {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "cat-node";
@@ -2739,7 +2759,8 @@ function markBooksSub(sub) {
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
   $("booksBrowse").classList.toggle("hide", sub !== "browse");
   $("booksManage").classList.toggle("hide", sub !== "manage");
-  if (sub === "manage") fillStorageSelect("catStorage");
+  // 第250轮·审计实证：原代码只填存储下拉，从不调 loadBookCatManage → 分类管理表永远空板
+  if (sub === "manage") { fillStorageSelect("catStorage"); loadBookCatManage(); loadBookFacets(); }
 }
 async function loadShelf() {
 let BOOK_FACETS = [];
@@ -3019,11 +3040,15 @@ async function loadLearn() {
   }
 }
 function nextDueCard() {
+  const dueBox = $("dueBox");
+  // 第250轮·审计实证 bug：原代码只在「无到期卡片」分支更新 dueBox，
+  // 有卡片时直接渲染复习区 → 标题下的「加载中…」永远不消失（判读实测残留）。
   if (dueIndex >= dueCards.length) {
     $("reviewArea").classList.add("hide");
-    $("dueBox").textContent = dueCards.length ? T("到期卡片：0 张（全部完成）") : T("到期卡片：0 张");
+    if (dueBox) dueBox.textContent = dueCards.length ? T("到期卡片：0 张（全部完成）") : T("到期卡片：0 张");
     return;
   }
+  if (dueBox) dueBox.textContent = T("到期卡片：") + dueCards.length + T(" 张");
   const card = dueCards[dueIndex];
   $("reviewArea").classList.remove("hide");
   $("cardFront").textContent = card.front;
@@ -3113,7 +3138,8 @@ function markDocsSub(sub) {
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
   $("docsBrowse").classList.toggle("hide", sub !== "browse");
   $("docsManage").classList.toggle("hide", sub !== "manage");
-  if (sub === "manage") fillStorageSelect("tagStorage");
+  // 第250轮·审计实证：同上，标签管理表永远空板
+  if (sub === "manage") { fillStorageSelect("tagStorage"); loadDocTagManage(); }
 }
 let docTagFilterId = "";
 function renderDocTagTree(box, nodes, depth) {
@@ -3334,3 +3360,5 @@ async function saveTaxPanel() {
   closeModal();
   toast(T("属性已保存（+") + ok + (fail ? T(" 失败 ") + fail : "") + "）", fail === 0);
 }
+
+function toggleTableEmpty(tableId, emptyId) { const tb = document.getElementById(tableId); const em = document.getElementById(emptyId); if (!tb || !em) return; const rows = tb.querySelectorAll("tbody tr").length; em.classList.toggle("hide", rows > 0); }
