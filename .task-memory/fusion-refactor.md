@@ -5637,3 +5637,25 @@ media `MediaLibraryDeleteTest`（3 例：空库可删/非空计数/不波及其�
 
 ### 第252轮补记：smoke 扩到 42/42
 新增 4 个删除端点负面用例（不存在 id → 404，不造脏数据）：`neg.del.library/track/book/doc.404` 全过；冒烟从 38 → 42 项。
+
+---
+
+# 第252轮后半：审核缺口 2/3 修复（刷新入口 + 按钮截断）
+
+## 1. 缺口2：浏览页补刷新入口
+图片/音乐/文档三个浏览页原来**没有刷新按钮**，而空态文案却提示「可先扫描或上传」——动作不在本页。
+三页各加「刷新」按钮并绑定真实刷新动作（photoPager+侧栏树、musicPager+艺术家树+维度、loadDocs）。视频/书籍/学习页刷新语义弱（数据由扫描/上传驱动），未加。
+
+## 2. 缺口3：行内按钮文字截断
+判读两次拍到「属性…」「挂分类…」「移入库…」带省略号。根因：表格单元格是 flex 行，多个小按钮被**父级压缩**（flex-shrink 默认 1），文字被裁。
+修法（纯 CSS，零 JS）：`td .btn, td .btn-sm, td .link-like, td select { flex: 0 0 auto; white-space: nowrap; }`，横向溢出交给 table-wrap 的滚动兜底。
+live 复验：photos/music/docs/books/video/learn/settings 七页 `truncCount` 全为 0。
+
+## 3. 验证
+web-console 测试 BUILD SUCCESS；live 七页探针：3 个刷新按钮在位、0 处文字截断；部署 ebd2ea13。
+
+## 4. 遗留（缺口4）
+管理页双栏空白失衡（音乐/书籍/文档管理页右侧或下半空白）——纯视觉调优，需逐页截图对比后定方案，留待下轮。
+
+### 提交
+见下。

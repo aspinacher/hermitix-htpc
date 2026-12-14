@@ -438,11 +438,15 @@ renderDomainMenu(); },
       localStorage.setItem("hermitix_photo_side", photoSideHidden ? "0" : "1");
       syncPhotoSide();
     },
-    "photo-upload": (el) => uploadPhotos(el),
+    // 第252轮：图片浏览页补刷新入口（侧栏树由 loadPhotos 内部渲染，无独立 loadCatTree）
+  "photos-refresh": () => { loadPhotos(); },
+  "photo-upload": (el) => uploadPhotos(el),
     "photo-more": () => photoPager.loadMore(),
     "create-album": () => createAlbum(),
     scanMusic: () => scanMusic(),
     "music-search": () => { musicPager.reset(); musicPager.loadMore(); },
+  // 第252轮：浏览页补刷新入口（审核缺口）
+  "music-refresh": () => { musicPager.reset(); musicPager.loadMore(); loadArtists(); loadMusicFacets(); renderDomainStats("musicStats", DOMAIN_STATS.music.specs, DOMAIN_STATS.music.extras); },
     "music-facet-change": () => { musicPager.reset(); musicPager.loadMore(); },
     "music-dim-create": () => createMusicDimension(),
     "book-facet-change": () => { shelfPager.reset(); shelfPager.loadMore(); },
@@ -471,6 +475,8 @@ renderDomainMenu(); },
     grade: (n) => gradeCard(Number(n)),
     "doc-upload": () => uploadDoc(),
     "docs-load": () => loadDocs(),
+  // 第252轮：文档浏览页补刷新入口
+  "docs-refresh": () => loadDocs(),
     "audit-load": () => loadAudit(),
     "audit-more": () => auditPager.loadMore(),
     "close-modal": () => closeModal()

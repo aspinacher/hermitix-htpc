@@ -99,6 +99,10 @@
   .btn.danger { background: transparent; color: var(--err); border-color: var(--err); }
   .btn.danger:hover { background: rgba(239,68,68,.12); color: var(--err); }
   .btn-sm { padding: 4px 10px; font-size: 13px; }
+/* 第252轮·审核缺口：表格行内多个小按钮曾被父级 flex 压缩，文字裁成「属性…」。
+   行内按钮禁止收缩（flex-shrink:0 + 文字不换行），由 table-wrap 横向滚动兜底。 */
+td .btn, td .btn-sm, td .link-like, td select { flex: 0 0 auto; white-space: nowrap; }
+td .btn-sm { margin: 0 2px; }
 
   /* ===== 表格 ===== */
   .table-wrap { overflow: auto; border: 1px solid var(--color-border); border-radius: var(--r-ctl); max-height: 60vh; }
@@ -682,6 +686,7 @@
           <div class="desc" data-i18n="上传前先选相册与分类">上传前先选相册与分类</div>
           <div class="stat-strip" id="photoStats"></div>
         </div>
+        <button class="btn ghost btn-sm" data-act="photos-refresh" data-i18n="刷新">刷新</button>
         <span class="msg" id="photoMsg"></span>
         <div class="photo-cols">
           <aside class="cat-side" id="catSide">
@@ -792,6 +797,7 @@
             <input id="musicQuery" placeholder="检索曲目/艺术家" aria-label="检索曲目或艺术家" style="width:200px">
             <button class="btn ghost btn-sm" data-act="music-search" data-i18n="检索">检索</button>
             <select id="musicFacetSel" aria-label="按属性筛选曲目" data-act="music-facet-change"><option value="" data-i18n="全部属性">全部属性</option></select>
+            <button class="btn ghost btn-sm" data-act="music-refresh" data-i18n="刷新">刷新</button>
             <span class="msg" id="musicMsg"></span>
           </div>
         </div>
@@ -1186,6 +1192,7 @@
           <div class="form-row" style="margin-bottom:10px">
             <input id="docQuery" placeholder="检索标题/内容/标签" aria-label="检索文档标题内容或标签" style="width:260px">
             <button class="btn ghost" data-act="docs-load" data-i18n="检索">检索</button>
+            <button class="btn ghost" data-act="docs-refresh" data-i18n="刷新">刷新</button>
           </div>
           <div class="table-wrap"><table id="docsTable"><thead><tr><th data-i18n="标题">标题</th><th data-i18n="格式">格式</th><th data-i18n="标签">标签</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
           <div id="docsEmpty" class="empty hide" data-i18n="暂无文档，请先上传">暂无文档，请先上传</div>
