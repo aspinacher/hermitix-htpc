@@ -100,4 +100,8 @@
             album_id = COALESCE(album_id, #{albumId})
         WHERE object_key = #{objectKey}
     </update>
+    <!-- 第252轮：删除曲目（审核暴露的缺口） -->
+    <delete id="delete">
+        DELETE FROM music_track WHERE id = #{id}
+    </delete>
 </mapper>

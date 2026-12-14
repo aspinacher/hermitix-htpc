@@ -5601,3 +5601,36 @@ web-console 6/0（含新增 section 一一对应守卫）；live 复验 6 项全
 2. **管理页双栏空白失衡**：音乐/书籍/文档管理页右侧或下半大片空白。
 3. **按钮文字截断**：「属性…」「挂分类…」带省略号。
 4. **浏览页普遍缺「刷新」入口**（图片/音乐/文档）。
+
+---
+
+# 第252轮：补齐四域删除端点（审核暴露的缺口 #1）
+
+## 1. 背景
+第251轮审核报告把「删除端点缺失」列为 4 项产品缺口的第 1 条：音乐曲目/书籍/文档/媒体库都没有 DELETE，测试数据只能走 DB 清。本轮补齐。
+
+## 2. 后端（4 个端点）
+| 端点 | 校验 | 关联清理 |
+|---|---|---|
+| `DELETE /api/libraries/{id}` | `ownedLibrary` 属主 + **空库才可删**（非空 409） | 无 |
+| `DELETE /api/music/tracks/{id}` | `findByIdVisible` 属主（SEC-02） | 无 |
+| `DELETE /api/books/{id}` | `findByIdVisible` 属主（SEC-04） | 解绑全部分类（`deleteLink`） |
+| `DELETE /api/docs/{id}` | `userId` 属主 | 先 `deleteTags` 解绑标签 |
+
+MongoDB 风格论：一律「非属主=不可见=404」，与各域既有口径一致；不新增 403。
+
+## 3. 前端入口
+视频管理页媒体库行（扫描旁）、音乐浏览行（属性旁）、书籍书架行（挂分类旁）、文档列表行（阅读旁）各加「删除」按钮，统一 `confirm` + toast + 局部刷新。
+
+## 4. 测试
+media `MediaLibraryDeleteTest`（3 例：空库可删/非空计数/不波及其他库）；music `MusicOwnershipTest` +3 例（属主可删/他人 404/不存在 404）；book `BookOwnershipTest` +3 例（属主可删/他人 404/删后无孤儿链接）；docs `DocsDeleteTest`（2 例：真删+标签清/幂等边界）。
+**踩坑**：新写的 404 用例最初断言 `CapturedResponse.status()==404`，但 music/book 的 handler 是 `throw ApiException`（非写响应），测试直接跑 handler 不经错误映射 → 必抛异常。改为 `assertThrows(ApiException)` + `ErrorCode.NOT_FOUND`（本两个测试类既有惯例）。
+
+## 5. live 复验（dev01）
+- 媒体库：建→删（204）→再删（404）✓；他人库（user_id=2 的电影库）删除得 404 = 属主隔离正确 ✓
+- 文档：DB 造一条（user 3）→ 删（200，本插件用 json(200) 而非 noContent）→ 再删（404）✓
+- 音乐/书籍：库内当前 0 条，HTTP 层由单测覆盖（真实 H2 + router）
+- smoke 38/38
+
+## 6. 提交
+见下。

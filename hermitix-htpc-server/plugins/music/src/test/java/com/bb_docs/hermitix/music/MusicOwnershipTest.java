@@ -203,4 +203,31 @@ class MusicOwnershipTest {
         assertEquals(200, r.status());
         return ((Playlist) r.body()).getId();
     }
+    // ---------- 第252轮：删除曲目（审核暴露的缺口） ----------
+
+    @Test
+    @DisplayName("第252轮：属主可删自己的曲目；删后不可见（204 + 列表归零）")
+    void ownerCanDeleteOwnTrack() throws Exception {
+        MusicTestExchange e = invoke("DELETE", "/api/music/tracks/{id}", Map.of("id", trackId), null, null, "u1");
+        assertEquals(204, ((MusicTestExchange.CapturedResponse) e.response()).status(), "删除成功应为 204");
+        assertNull(data.mapper(TrackMapper.class).findById(trackId), "删除后 DB 必须查不到");
+        assertEquals(0, trackItems("u1", "爱情悬崖"), "删后检索不到");
+    }
+
+    @Test
+    @DisplayName("第252轮：不得删他人曲目（SEC-02：404 且行仍在）")
+    void cannotDeleteForeignTrack() throws Exception {
+        ApiException foreign = assertThrows(ApiException.class,
+                () -> invoke("DELETE", "/api/music/tracks/{id}", Map.of("id", trackId), null, null, "u2"));
+        assertEquals(ErrorCode.NOT_FOUND, foreign.code(), "非属主=不可见=404");
+        assertNotNull(data.mapper(TrackMapper.class).findById(trackId), "他人曲目不得被删");
+    }
+
+    @Test
+    @DisplayName("第252轮：删不存在的 id 也走 404（不泄露存在性）")
+    void deleteMissingTrackIsNotFound() throws Exception {
+        ApiException missing = assertThrows(ApiException.class,
+                () -> invoke("DELETE", "/api/music/tracks/{id}", Map.of("id", "no-such-track"), null, null, "u1"));
+        assertEquals(ErrorCode.NOT_FOUND, missing.code(), "不存在的曲目=404（不泄露存在性）");
+    }
 }

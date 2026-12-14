@@ -1,5 +1,6 @@
 package com.bb_docs.hermitix.book;
 
+import com.bb_docs.hermitix.book.mapper.BookCategoryMapper;
 import com.bb_docs.hermitix.book.mapper.BookMapper;
 import com.bb_docs.hermitix.book.mapper.ProgressMapper;
 import com.bb_docs.hermitix.book.model.Book;
@@ -24,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -202,5 +204,32 @@ class BookOwnershipTest {
     }
 
     private record PresignProbe(int status, String bookId, String url) {
+    }
+    // ---------- 第252轮：删除书籍（审核暴露的缺口） ----------
+
+    @Test
+    @DisplayName("第252轮：属主可删自己的书；删后书架不可见（204 + DB 无行）")
+    void ownerCanDeleteOwnBook() throws Exception {
+        assertEquals(204, statusOf("DELETE", "/api/books/{id}", Map.of("id", pdfId), null, null, "u1"),
+                "删除成功应为 204");
+        assertNull(data.mapper(BookMapper.class).findById(pdfId), "删除后 DB 必须查不到");
+    }
+
+    @Test
+    @DisplayName("第252轮：不得删他人的书（SEC-04：404 且行仍在）")
+    void cannotDeleteForeignBook() throws Exception {
+        ApiException foreign = assertThrows(ApiException.class,
+                () -> invoke("DELETE", "/api/books/{id}", Map.of("id", pdfId), null, null, "u2"));
+        assertEquals(ErrorCode.NOT_FOUND, foreign.code(), "非属主=不可见=404");
+        assertNotNull(data.mapper(BookMapper.class).findById(pdfId), "他人书籍不得被删");
+    }
+
+    @Test
+    @DisplayName("第252轮：删书顺带解绑分类关联（不留孤儿链接）")
+    void deleteBookUnlinksCategories() throws Exception {
+        assertEquals(204, statusOf("DELETE", "/api/books/{id}", Map.of("id", pdfId), null, null, "u1"),
+                "删除成功应为 204");
+        assertTrue(data.mapper(BookCategoryMapper.class).linksByBook(pdfId).isEmpty(),
+                "删除后该书不得残留分类链接");
     }
 }

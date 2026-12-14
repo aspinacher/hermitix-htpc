@@ -25,5 +25,8 @@ public interface BookMapper {
 
     long count();
 
+    /** 第252轮：删除书籍（审核暴露的缺口；属主校验在端点层用 findByIdVisible）。 */
+    int delete(@Param("id") String id);
+
     int insert(Book book);
 }

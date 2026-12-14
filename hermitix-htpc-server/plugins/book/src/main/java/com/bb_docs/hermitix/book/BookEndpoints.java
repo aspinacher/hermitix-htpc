@@ -66,6 +66,8 @@ final class BookEndpoints {
         router.put("/api/books/categories/tree/{id}", guard, e -> updateCategory(e, c));
         router.delete("/api/books/categories/tree/{id}", guard, e -> deleteCategory(e, c));
         router.post("/api/books/{id}/categories/{catId}", guard, e -> linkBookCategory(e, c));
+        // 第252轮：删除书籍（审核暴露的缺口）
+        router.delete("/api/books/{id}", guard, e -> deleteBook(e, c));
         router.delete("/api/books/{id}/categories/{catId}", guard, e -> unlinkBookCategory(e, c));
         router.get("/api/books/{id}/categories", guard, e -> bookCategories(e, c));
     }
@@ -316,6 +318,23 @@ final class BookEndpoints {
         requireNonBlank(catId, "category id");
         c.data().mapper(BookCategoryMapper.class).deleteLink(bookId, catId);
         e.response().json(200, Map.of("unlinked", catId));
+    }
+
+    /** 第252轮·审核暴露的缺口：删除书籍（此前无 DELETE 端点，数据只能走 DB）。
+     *  SEC-04：属主校验走 findByIdVisible；删前解绑全部分类关联（禁孤儿链接）。 */
+    private static void deleteBook(HttpExchange e, Ctx c) {
+        String userId = BookGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "book id");
+        Book book = c.data().mapper(BookMapper.class).findByIdVisible(id, userId);
+        if (book == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "书籍不存在: " + id);
+        }
+        for (BookCategoryLink link : c.data().mapper(BookCategoryMapper.class).linksByBook(id)) {
+            c.data().mapper(BookCategoryMapper.class).deleteLink(id, link.getCategoryId());
+        }
+        c.data().mapper(BookMapper.class).delete(id);
+        e.response().noContent();
     }
 
     private static void bookCategories(HttpExchange e, Ctx c) {

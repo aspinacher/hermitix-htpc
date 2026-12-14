@@ -67,6 +67,8 @@ final class DocsEndpoints {
         router.get("/docs-editor/assets/{file}", e -> editorAsset(e, c));
         router.get("/docs-editor/{path}", e -> editorAsset(e, c));
         router.put("/api/docs/block/{id}", guard, e -> updateBlockDoc(e, c));
+        // 第252轮：删除文档（审核暴露的缺口）
+        router.delete("/api/docs/{id}", guard, e -> deleteDoc(e, c));
         router.delete("/api/docs/block/{id}", guard, e -> deleteBlockDoc(e, c));
         router.get("/api/docs/{id}", guard, e -> getDoc(e, c));
         router.get("/api/docs/{id}/preview", guard, e -> preview(e, c));
@@ -485,6 +487,21 @@ final class DocsEndpoints {
             throw new ApiException(ErrorCode.CONFLICT, "版本冲突（提交 version=" + version + "，服务端已更新），请刷新后重试");
         }
         e.response().json(200, blockApi(mapper.findById(existing.getId()), true));
+    }
+
+    /** 第252轮·审核暴露的缺口：删除文档（此前无 DELETE 端点，数据只能走 DB）。
+     *  属主校验（禁删他人文档）+ 先解绑标签。 */
+    private static void deleteDoc(HttpExchange e, Ctx c) {
+        String userId = DocsGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "doc id");
+        DocItem doc = c.data().mapper(DocMapper.class).findById(id);
+        if (doc == null || doc.getUserId() == null || !doc.getUserId().equals(userId)) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "文档不存在: " + id);
+        }
+        c.data().mapper(DocMapper.class).deleteTags(id);
+        c.data().mapper(DocMapper.class).delete(id);
+        e.response().json(200, Map.of("id", id, "deleted", true));
     }
 
     private static void deleteBlockDoc(HttpExchange e, Ctx c) {

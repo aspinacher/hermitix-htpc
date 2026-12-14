@@ -28,12 +28,20 @@
         SELECT COUNT(*) FROM media_library WHERE id = #{id}
     </select>
 
+    <select id="countByLibrary" resultType="int">
+        SELECT COUNT(*) FROM media_item WHERE library_id = #{libraryId}
+    </select>
+
     <update id="setPassword">
         UPDATE media_library SET password_hash = #{passwordHash} WHERE id = #{id}
     </update>
     <update id="clearPassword">
         UPDATE media_library SET password_hash = NULL WHERE id = #{id}
     </update>
+    <delete id="delete">
+        DELETE FROM media_library WHERE id = #{id}
+    </delete>
+
     <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.MediaLibrary">
         INSERT INTO media_library (id, user_id, name, type, storage_path, scan_cron, created_at, parent_id, storage_profile_id)
         VALUES (#{id}, #{userId}, #{name}, #{type}, #{storagePath}, #{scanCron}, #{createdAt}, #{parentId}, #{storageProfileId})

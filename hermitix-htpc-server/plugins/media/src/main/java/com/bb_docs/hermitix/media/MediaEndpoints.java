@@ -94,6 +94,8 @@ final class MediaEndpoints {
         // 第239轮·§3 空间密码（媒体库）
         router.put("/api/libraries/{id}/password", guard, e -> setLibraryPassword(e, c));
         router.delete("/api/libraries/{id}/password", guard, e -> clearLibraryPassword(e, c));
+        // 第252轮：删除媒体库（审核暴露的缺口）
+        router.delete("/api/libraries/{id}", guard, e -> deleteLibrary(e, c));
         router.get("/api/libraries/{id}/password", guard, e -> libraryPasswordState(e, c));
         router.post("/api/libraries/{id}/unlock", guard, e -> unlockLibrary(e, c));
         // 条目
@@ -206,6 +208,22 @@ final class MediaEndpoints {
     private static void libraries(HttpExchange e, Ctx c) {
         MediaReply.json(e.response(), c.data().mapper(MediaLibraryMapper.class).findAll());
     }
+
+    /** 第252轮·审核暴露的缺口：媒体库删除（此前无 DELETE 端点，数据只能走 DB）。
+     *  属主校验走 ownedLibrary；**空库才可删**（非空 409，防误删条目）。 */
+    private static void deleteLibrary(HttpExchange e, Ctx c) {
+        MediaLibrary lib = ownedLibrary(e, c);
+        long items = c.data().mapper(MediaItemMapper.class).countByLibrary(lib.getId());
+        if (items > 0) {
+            MediaReply.conflict(e.response(), "库内还有 " + items + " 个条目，请先删除或移走条目");
+            return;
+        }
+        c.data().mapper(MediaLibraryMapper.class).delete(lib.getId());
+        e.response().noContent();
+    }
+
+
+
 
     private static void createLibrary(HttpExchange e, Ctx c) {
         Map<String, Object> body = readJson(e);

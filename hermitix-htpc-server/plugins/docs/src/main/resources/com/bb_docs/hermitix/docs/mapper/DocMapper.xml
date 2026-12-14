@@ -63,4 +63,8 @@
     <delete id="deleteTags">
         DELETE FROM docs_doc_tag WHERE doc_id = #{docId}
     </delete>
+    <!-- 第252轮：删除文档（审核暴露的缺口） -->
+    <delete id="delete">
+        DELETE FROM docs_document WHERE id = #{id}
+    </delete>
 </mapper>

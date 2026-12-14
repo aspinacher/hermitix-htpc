@@ -39,5 +39,8 @@ public interface TrackMapper {
     int insertBatch(@Param("list") List<Track> tracks);
 
     /** 扫描刷新：对象已存在时补齐缺失元信息（title/album_id），不重复插入 */
+    /** 第252轮：删除曲目（审核暴露的缺口；属主校验在端点层用 findByIdVisible）。 */
+    int delete(@Param("id") String id);
+
     int refresh(Track track);
 }

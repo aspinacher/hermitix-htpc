@@ -25,4 +25,7 @@ public interface DocMapper {
     int insertTag(@Param("id") String id, @Param("docId") String docId, @Param("tag") String tag);
 
     int deleteTags(@Param("docId") String docId);
+
+    /** 第252轮：删除文档（审核暴露的缺口）。 */
+    int delete(@Param("id") String id);
 }

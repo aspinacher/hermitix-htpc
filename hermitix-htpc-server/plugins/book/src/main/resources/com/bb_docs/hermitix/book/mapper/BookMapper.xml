@@ -56,4 +56,8 @@
         INSERT INTO book (id, user_id, title, author, format, object_key, file_size, created_at)
         VALUES (#{id}, #{userId}, #{title}, #{author}, #{format}, #{objectKey}, #{fileSize}, #{createdAt})
     </insert>
+    <!-- 第252轮：删除书籍（审核暴露的缺口） -->
+    <delete id="delete">
+        DELETE FROM book WHERE id = #{id}
+    </delete>
 </mapper>

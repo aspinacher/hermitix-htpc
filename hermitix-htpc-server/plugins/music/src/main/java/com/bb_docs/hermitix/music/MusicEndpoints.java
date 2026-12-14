@@ -58,6 +58,8 @@ final class MusicEndpoints {
         router.delete("/api/music/favorites/{trackId}", guard, e -> removeFavorite(e, c));
         router.get("/api/music/playlists", guard, e -> playlists(e, c));
         router.post("/api/music/playlists", guard, e -> createPlaylist(e, c));
+        // 第252轮：删除曲目（审核暴露的缺口）
+        router.delete("/api/music/tracks/{id}", guard, e -> deleteTrack(e, c));
         router.delete("/api/music/playlists/{id}", guard, e -> deletePlaylist(e, c));
         router.post("/api/music/playlists/{id}/tracks", guard, e -> addPlaylistTrack(e, c));
         router.delete("/api/music/playlists/{id}/tracks/{trackId}", guard, e -> removePlaylistTrack(e, c));
@@ -288,6 +290,20 @@ final class MusicEndpoints {
     }
 
     /** SEC-03：删前校验 playlist 归属；非属主与不存在同样 404（不可见=不存在）。 */
+    /** 第252轮·审核暴露的缺口：删除曲目（此前无 DELETE 端点）。SEC-02：属主校验走 findByIdVisible。 */
+    private static void deleteTrack(HttpExchange e, Ctx c) {
+        String userId = MusicGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "track id");
+        Track track = c.data().mapper(TrackMapper.class).findByIdVisible(id, userId);
+        if (track == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "曲目不存在: " + id);
+        }
+        c.data().mapper(TrackMapper.class).delete(id);
+        e.response().noContent();
+    }
+
+
     private static void deletePlaylist(HttpExchange e, Ctx c) {
         String userId = MusicGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");

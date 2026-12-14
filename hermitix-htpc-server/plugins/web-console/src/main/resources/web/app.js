@@ -1129,6 +1129,9 @@ const musicPager = makePager({
       };
       tdOp.appendChild(btn);
       tdOp.appendChild(mkGhostSm(T("属性…"), () => openTaxPanel("music", t.id)));
+    const mdel = mkGhostSm(T("删除"), () => window.__delTrack(t.id, t.title));
+    mdel.style.marginLeft = "6px";
+    tdOp.appendChild(mdel);
       tr.appendChild(tdOp);
       tbody.appendChild(tr);
     });
@@ -1342,6 +1345,34 @@ function markLibraryActive() {
     b.classList.toggle("active", b.getAttribute("data-id") === videoLibFilterId));
 }
 /* ===== 视频库（M1 ME；端点为裸结构：库=数组，条目={page,total,items}）===== */
+    // 第252轮：删除媒体库（后端空库校验 409 时 toast 说明）
+    // 第252轮：删除曲目 / 书籍 / 文档（后端新增 DELETE 端点）
+    window.__delTrack = async function (id, title) {
+      if (!confirm(T("确认删除曲目「") + (title || id) + T("」？"))) return;
+      const r = await api("/api/music/tracks/" + encodeURIComponent(id), { method: "DELETE" });
+      if (r.resp.ok) { toast(T("已删除曲目：") + (title || id)); loadMusic(); }
+      else toast(T("删除失败 (HTTP ") + r.resp.status + ")", false);
+    };
+    window.__delBook = async function (id, title) {
+      if (!confirm(T("确认删除书籍「") + (title || id) + T("」？"))) return;
+      const r = await api("/api/books/" + encodeURIComponent(id), { method: "DELETE" });
+      if (r.resp.ok) { toast(T("已删除书籍：") + (title || id)); loadShelf(); }
+      else toast(T("删除失败 (HTTP ") + r.resp.status + ")", false);
+    };
+    window.__delDoc = async function (id, title) {
+      if (!confirm(T("确认删除文档「") + (title || id) + T("」？"))) return;
+      const r = await api("/api/docs/" + encodeURIComponent(id), { method: "DELETE" });
+      if (r.resp.ok) { toast(T("已删除文档：") + (title || id)); loadDocs(); }
+      else toast(T("删除失败 (HTTP ") + r.resp.status + ")", false);
+    };
+
+    window.__delLibrary = async function (id, name) {
+      if (!confirm(T("确认删除媒体库「") + (name || id) + T("」？库内有条目时会被拒绝。"))) return;
+      const r = await api("/api/libraries/" + encodeURIComponent(id), { method: "DELETE" });
+      if (r.resp.ok) { toast(T("已删除媒体库：") + (name || id)); videoLibs(); }
+      else { toast(T("删除失败 (HTTP ") + r.resp.status + ")" + ((r.body && r.body.message) ? T("：") + r.body.message : ""), false); }
+    };
+
 let videoLibCache = [];
 function videoLibs() {
   const t = $("videoLibTable");
@@ -1359,6 +1390,10 @@ function videoLibs() {
       const scan = document.createElement("button");
       scan.className = "btn btn-sm ghost"; scan.textContent = T("扫描");
       scan.onclick = () => scanVideoLibrary(lib.id, lib.name);
+      const del = document.createElement("button");
+      del.className = "btn btn-sm ghost"; del.textContent = T("删除");
+      del.onclick = () => window.__delLibrary(lib.id, lib.name);
+      tdOp.appendChild(del);
       tdOp.appendChild(scan);
       tr.appendChild(tdName); tr.appendChild(tdType); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
@@ -2736,6 +2771,9 @@ const shelfPager = makePager({
       });
     };
     td.appendChild(csel);
+    const bdel = mkGhostSm(T("删除"), () => window.__delBook(b.id, b.title));
+    bdel.style.marginLeft = "6px";
+    td.appendChild(bdel);
     tr.appendChild(td);
     tbody.appendChild(tr);
     api("/api/books/" + b.id + "/progress").then(({ body: pb }) => {
@@ -3264,6 +3302,9 @@ async function loadDocs() {
     btn.className = "btn btn-sm";
     btn.textContent = d.format === "pdf" ? T("预览") : T("阅读");
     btn.onclick = () => previewDoc(d);
+    const ddel = mkGhostSm(T("删除"), () => window.__delDoc(d.id, d.title));
+    ddel.style.marginLeft = "6px";
+    td.appendChild(ddel);
     td.appendChild(btn);
     tr.appendChild(td);
     tbody.appendChild(tr);
