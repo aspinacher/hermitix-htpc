@@ -5559,3 +5559,7 @@ web-console 6/0（含新增 section 一一对应守卫）；live 复验 6 项全
 
 ### 提交
 见下。
+
+### 6. 第251轮补记：smoke 冒烟的 needle 与数据量解耦
+清理测试数据后 smoke 报 `docs (missing: "title")`——冒烟原本要求 `/api/docs` 响应里出现 `"title"`（数据依赖）。改为结构 needle（`"items"`/`"id"`）：冒烟该验证 API 可用，而非特定数据存在。改后 38/38 恢复。
+（另：PowerShell 数组字面量里不能写 `//` 行内注释——本次误写导致 smoke 整体解析失败，已改为数组上方注释。）

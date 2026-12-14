@@ -45,16 +45,17 @@ $script:pass++; Write-Host "PASS login"
 $h = "Authorization: Bearer " + $m.Groups[1].Value
 
 # --- 2. cross-domain endpoints (needle = stable field in each real response shape) ---
+# 第251轮：needle 一律用结构字段（items/id），不再依赖具体数据（清理测试数据后 smoke 不应误报）
 $eps = @(
     @("health",    "/health",                              "`"status`""),
-    @("libs",      "/api/libraries",                       "`"name`""),
-    @("media",     "/api/media?size=5",                    "`"titleRaw`""),
+    @("libs",      "/api/libraries",                       "`"id`""),
+    @("media",     "/api/media?size=5",                    "`"items`""),
     @("transcode", "/api/transcode?limit=20",              "`"status`""),
     @("history",   "/api/playback/history?limit=50",       "]"),
     @("music",     "/api/music/tracks?limit=3",            "`"code`""),
     @("books",     "/api/books?limit=3",                   "`"code`""),
     @("photos",    "/api/vision/photos?limit=24",          "`"code`""),
-    @("docs",      "/api/docs?limit=3",                    "`"title`""),
+    @("docs",      "/api/docs?limit=3",                    "`"items`""),
     @("learn",     "/api/learn/decks",                     "`"code`""),
     @("audit",     "/api/audit/events?page=1&size=20",     "FORBIDDEN")
 )
