@@ -210,7 +210,7 @@
     .kv { grid-template-columns: 120px 1fr; max-width: 100%; }
     .table-wrap { max-height: none; }
     .photo-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
-    .tiles { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  /* 第249轮：.tiles 规则统一下沉到首页区块（3 列网格），此处旧的 auto-fit 声明已移除，避免多层覆盖互相打脸。 */
   }
 
   /* ===== 第 171 轮 视觉打磨（全局共享层；用户：界面太丑了——全站统一令牌内提升）
@@ -316,7 +316,7 @@
   .badge.bad { color: var(--color-anno); border-color: var(--color-border); background: var(--color-surface); }
   .prof { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--color-ink2); background: var(--color-surface); border: 1px solid var(--color-border); }
   /* ===== 第 196 轮：首页六域磁贴（实时计数+点击进域）===== */
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+
   .tile { display: block; text-align: left; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 14px 16px; cursor: pointer; transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s var(--ease); }
   .tile:hover { transform: translateY(-2px); box-shadow: var(--sh-2); border-color: var(--color-primary); }
   .tile .t-num { font-size: 24px; font-weight: 700; color: var(--color-ink); font-variant-numeric: tabular-nums; }
@@ -396,7 +396,7 @@
   .side-group-title-main { font-size: 15px; font-weight: 600; color: var(--color-ink); }
   .side-group-title { font-size: 12px; color: var(--color-ink3); padding: 10px 4px 4px;
     border-bottom: 1px solid var(--color-border); margin-bottom: 4px; }
-  #albumTreeBody, #catTreeBody { padding-left: 6px; border-left: 2px solid var(--color-border); margin-left: 2px; }
+  #albumTreeBody { padding-left: 6px; margin-left: 2px; }
   /* 相册组根节点（全部相册）永久禁高亮：guard + CSS 双保险，杜绝与侧栏头「全部照片」双高亮 */
   #albumTreeBody .cat-root,
   #albumTreeBody .cat-root.active { color: var(--color-ink2) !important; background: transparent !important; }
@@ -437,7 +437,9 @@
      第241轮修正：原写法 > div:not(.hide) 把 .subnav/.page-head/.player-bar 也变成了
      flex 增长项（实测 subnav 被撑到 120px、内容整体下移）——改为排除这些非 tab 子元素，
      只让真正的 tab 容器（photoBrowse/videoItems/… 这些无 class 的 div）增长。 */
-  section[id^="view-"]:not(#view-login) > div:not(.hide):not(.subnav):not(.page-head):not(.player-bar):not(.grid2):not(.card):not(.brand-mark) {
+  /* 第249轮：排除 .tiles（首页域大卡网格）与 .ops（运维详情折叠）——
+     它们有自己的 display:grid，被这条「内容区吃满视口」的 flex 规则覆盖后会变成单列纵排。 */
+  section[id^="view-"]:not(#view-login) > div:not(.hide):not(.subnav):not(.page-head):not(.player-bar):not(.grid2):not(.card):not(.brand-mark):not(.tiles):not(.ops) {
     flex: 1 1 auto;
     min-height: 0;
     display: flex;
@@ -510,14 +512,73 @@
   .lang-switch .btn.active { background: var(--color-sel); color: var(--color-ink); }
 
   /* ===== 第244轮·§6 首页/播放器边界：控制台首页显著「打开播放器」入口 ===== */
-  .player-entry { text-decoration: none; white-space: nowrap;
-    border-color: var(--color-accent, #0ea5e9); color: var(--color-accent, #0ea5e9); }
-  .player-entry:hover { background: rgba(14, 165, 233, .14); }
+  /* 第249轮：实心主按钮（CTA）——原写法 color 与 .btn 的 background 同为 #0ea5e9，
+     导致按钮文字与背景同色完全看不见（判读实测「无标签纯蓝块」）。 */
+  .player-entry { text-decoration: none; white-space: nowrap; color: #ffffff;
+    background: var(--color-primary, #0ea5e9); border-color: var(--color-primary, #0ea5e9); }
+  .player-entry:hover { background: var(--color-accent-soft, #7dd3fc); color: #0b1220; }
 
   /* ===== 第248轮·用户反馈「相册与分类的关系不明确」：侧栏常驻关系说明 ===== */
   .side-rel-hint { font-size: 12px; line-height: 1.5; color: var(--color-ink3, #c3cedd);
     background: rgba(14, 165, 233, .08); border: 1px solid rgba(14, 165, 233, .22);
     border-radius: var(--r-ctl, 8px); padding: 8px 10px; margin: 0 0 10px 0; }
+
+  /* ===== 第249轮·首页重设计（用户：「首页整个页面重新设计，看着奇奇怪怪的」）=====
+     结构：状态条 → 六个域大卡（视觉主体）→ 运维详情折叠。
+     原结构是「健康卡 + 概览卡 + 插件表/业务入口双栏」，技术细节压在内容前面。 */
+  .home-status { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+  .home-stamp { color: var(--color-ink3, #c3cedd); font-size: 12px; }
+  /* 域大卡（第249轮·二轮调整：3×2 网格 + 头部行布局） */
+  /* 第249轮：首页域卡填满视口（判读反馈「下半 43% 空白」）。
+     .tiles 被排除在「section > div」flex 规则外以保住 display:grid，
+     故此处单独给 flex 尺寸 + grid-auto-rows:1fr 让两行卡纵向拉伸填满。 */
+  section[id^="view-"]:not(#view-login) > .tiles { flex: 1 1 auto; min-height: 0; }
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(84px, 1fr); gap: 12px; }
+  .tile { display: flex; flex-direction: column; gap: 6px;
+    text-align: left; padding: 14px 16px; min-height: 84px; cursor: pointer;
+    background: var(--color-surface, #131d33); border: 1px solid var(--color-border, #1e293b);
+    border-radius: var(--r-card, 12px); color: inherit; font: inherit;
+    transition: border-color .15s, background .15s; }
+  .tile:hover { border-color: rgba(14, 165, 233, .55); background: var(--color-surface-hover, #1a2740); }
+  .tile .t-head { display: flex; align-items: center; gap: 8px; }
+  .tile .t-ico { font-size: 20px; line-height: 1; }
+  .tile .t-name { font-size: 15px; font-weight: 650; color: var(--color-ink, #fff); }
+  .tile .t-num { margin-left: auto; font-size: 20px; font-weight: 700;
+    color: var(--color-primary, #0ea5e9); font-variant-numeric: tabular-nums; }
+  .tile .t-hint { font-size: 12.5px; color: var(--color-ink3, #c3cedd); }
+  /* 运维详情：默认折叠，不占首页注意力 */
+  .ops { margin-top: 12px; border: 1px solid var(--color-border, #1e293b);
+    border-radius: var(--r-card, 12px); background: var(--color-surface, #131d33); }
+  .ops > summary { cursor: pointer; padding: 10px 14px; font-weight: 600;
+    color: var(--color-ink2, #e2e8f0); list-style: none; }
+  .ops > summary::-webkit-details-marker { display: none; }
+  .ops > summary::before { content: "▸ "; color: var(--color-ink3, #c3cedd); }
+  .ops[open] > summary::before { content: "▾ "; }
+  .ops-body { display: grid; gap: 12px; padding: 0 14px 14px; }
+
+  /* ===== 第249轮·侧栏一棵树（相册=一级，分类=相册内二三级）===== */
+  .cat-album { font-weight: 600; }
+  .cat-subtree { margin-left: 10px; border-left: 1px dashed var(--color-border, #1e293b); padding-left: 4px; }
+  .cat-node.cat-sub { font-size: 13px; color: var(--color-ink3, #c3cedd); }
+  .cat-node.cat-sub.active { color: var(--color-ink, #fff); }
+
+  /* ===== 第249轮：相册行「＋」建分类 + 分类节点改名/删除（悬停显示）===== */
+  .cat-node { position: relative; display: flex; align-items: center; gap: 4px; width: 100%;
+    background: none; border: 0; color: inherit; font: inherit; text-align: left;
+    padding: 5px 8px; border-radius: var(--r-ctl); cursor: pointer; }
+  .cat-node:hover { background: var(--color-surface-hover); }
+  .cat-node-add { margin-left: auto; flex: 0 0 auto; width: 20px; height: 20px; line-height: 1;
+    border: 1px solid var(--color-border); border-radius: 5px; background: var(--color-pane);
+    color: var(--color-ink3); cursor: pointer; font-size: 12px; padding: 0; }
+  .cat-node-add:hover { color: #fff; background: var(--color-primary); border-color: var(--color-primary); }
+  .cat-node-ops { margin-left: auto; display: none; gap: 2px; flex: 0 0 auto; }
+  .cat-node:hover .cat-node-ops { display: inline-flex; }
+  .cat-node:hover .cat-cnt { display: none; }
+  .cat-node-op { width: 22px; height: 20px; padding: 0; line-height: 1; font-size: 11px;
+    border: 1px solid var(--color-border); border-radius: 5px; background: var(--color-pane);
+    color: var(--color-ink3); cursor: pointer; }
+  .cat-node-op:hover { color: #fff; background: var(--color-primary); border-color: var(--color-primary); }
 </style>
 </head>
 <body>
@@ -579,32 +640,32 @@
       <section id="view-home" class="hide">
         <div class="page-head">
           <h1 data-i18n="首页">首页</h1>
-          <div class="desc" data-i18n="平台健康、插件运行态与业务入口一览">平台健康、插件运行态与业务入口一览</div>
-          <div class="page-actions"><a class="btn player-entry" href="/player" target="_blank" rel="noopener" data-i18n="打开播放器" title="打开媒体播放器（TV 场景）">▶ 打开播放器</a><button class="btn ghost" data-act="refresh" data-i18n="刷新">刷新</button></div>
+          <div class="home-status" id="homeStatus"><span class="pill" id="homePill" data-i18n="检测中">检测中</span><span class="home-stamp" id="homeStamp"></span></div>
+          <div class="page-actions"><a class="btn player-entry" href="/player" target="_blank" rel="noopener" data-i18n="打开播放器" title="打开媒体播放器">▶ 打开播放器</a><button class="btn ghost" data-act="refresh" data-i18n="刷新">刷新</button></div>
         </div>
-        <div class="card">
-          <h2 data-i18n="平台健康">平台健康</h2>
-          <div id="healthBox" data-i18n="加载中…">加载中…</div>
-          <div id="metricChips" class="chips"></div>
-        </div>
-        <div class="card">
-          <h2 data-i18n="内容概览">内容概览</h2>
-          <div class="tiles" id="domainTiles"></div>
-        </div>
-        <div class="grid2">
-          <div class="card">
-            <h2 data-i18n="插件状态">插件状态</h2>
-            <div class="table-wrap"><table id="pluginTable"><thead><tr><th data-i18n="tbl.plugin">插件</th><th data-i18n="tbl.version">版本</th><th data-i18n="tbl.state">状态</th></tr></thead><tbody></tbody></table></div>
-          </div>
-          <div class="card">
-            <h2 data-i18n="业务入口">业务入口</h2>
-            <div class="link-cards">
-              <a class="link-card" href="/player" target="_blank" rel="noopener"><span class="ico">▶</span><b data-i18n="视频播放页">视频播放页</b><span data-i18n="media 域内置播放器">media 域内置播放器</span></a>
-              <a class="link-card" href="/api/emulators/templates" target="_blank" rel="noopener"><span class="ico">🕹</span><b data-i18n="游戏目录模板">游戏目录模板</b><span data-i18n="lobby 模拟器模板 API">lobby 模拟器模板 API</span></a>
-              <a class="link-card" href="/metrics" target="_blank" rel="noopener"><span class="ico">📈</span><b data-i18n="Prometheus 指标">Prometheus 指标</b><span data-i18n="/metrics 端点">/metrics 端点</span></a>
+        <div class="tiles" id="domainTiles"></div>
+        <details class="ops">
+          <summary data-i18n="运维详情">运维详情</summary>
+          <div class="ops-body">
+            <div class="card">
+              <h2 data-i18n="平台健康">平台健康</h2>
+              <div id="healthBox" data-i18n="加载中…">加载中…</div>
+              <div id="metricChips" class="chips"></div>
+            </div>
+            <div class="card">
+              <h2 data-i18n="插件状态">插件状态</h2>
+              <div class="table-wrap"><table id="pluginTable"><thead><tr><th data-i18n="tbl.plugin">插件</th><th data-i18n="tbl.version">版本</th><th data-i18n="tbl.state">状态</th></tr></thead><tbody></tbody></table></div>
+            </div>
+            <div class="card">
+              <h2 data-i18n="业务入口">业务入口</h2>
+              <div class="link-cards">
+                <a class="link-card" href="/player" target="_blank" rel="noopener"><span class="ico">▶</span><b data-i18n="视频播放页">视频播放页</b><span data-i18n="媒体播放器">媒体播放器</span></a>
+                <a class="link-card" href="/api/emulators/templates" target="_blank" rel="noopener"><span class="ico">🕹</span><b data-i18n="游戏目录模板">游戏目录模板</b><span data-i18n="lobby 模板 API">lobby 模板 API</span></a>
+                <a class="link-card" href="/metrics" target="_blank" rel="noopener"><span class="ico">📈</span><b data-i18n="Prometheus 指标">Prometheus 指标</b><span data-i18n="指标端点">指标端点</span></a>
+              </div>
             </div>
           </div>
-        </div>
+        </details>
       </section>
 
       <section id="view-photos" class="hide">
@@ -615,26 +676,25 @@
         <div id="photoBrowse">
         <div class="page-head">
           <h1 data-i18n="nav.photos">图片</h1>
-          <div class="desc" data-i18n="分类是照片的归属地（先进分类再上传）；相册是精选集合（在照片上加入）">分类是照片的归属地（先进分类再上传）；相册是精选集合（在照片上加入）</div>
+          <div class="desc" data-i18n="上传前先选相册与分类">上传前先选相册与分类</div>
           <div class="stat-strip" id="photoStats"></div>
         </div>
         <span class="msg" id="photoMsg"></span>
         <div class="photo-cols">
           <aside class="cat-side" id="catSide">
+            <!-- 第249轮：创建分类按钮从侧栏头部移到「相册行的 ＋」（分类是相册内的下级目录，
+             放在「全部照片」旁语义模糊）。快速新建表单仍复用 catNewForm（按当前选中相册建）。 -->
             <div class="cat-side-head">
               <span class="cat-side-title" data-i18n="全部照片">全部照片</span>
-              <button type="button" class="btn ghost btn-sm" data-act="cat-new-toggle" aria-label="新建分类" data-i18n="＋ 分类">＋ 分类</button>
             </div>
             <div id="catNewForm" class="cat-new-form hide">
               <input id="catNameQuick" placeholder="新分类名" aria-label="新分类名">
               <button type="button" class="btn btn-sm" data-act="cat-create-quick" data-i18n="创建">创建</button>
             </div>
             <div id="catTree" class="cat-tree cat-tree-side" role="group" aria-label="按图库的相册与分类浏览">
-              <div class="side-rel-hint" id="sideRelHint" data-i18n="分类=照片的存放位置（每张照片只属一个，决定存在哪个目录）；相册=跨分类的精选集合（同一张照片可进多个）。选中项同时生效（取交集）。">分类=照片的存放位置（每张照片只属一个，决定存在哪个目录）；相册=跨分类的精选集合（同一张照片可进多个）。选中项同时生效（取交集）。</div>
-              <div class="side-group-title" id="albumGroupTitle" data-i18n="相册 · 精选集合（一张照片可进多个）">相册 · 精选集合（一张照片可进多个）</div>
+              <div class="side-rel-hint" id="sideRelHint" data-i18n="相册是一级目录，分类是其下级目录">相册是一级目录，分类是其下级目录</div>
+              <div class="side-group-title" id="albumGroupTitle" data-i18n="相册">相册</div>
               <div id="albumTreeBody"></div>
-              <div class="side-group-title" id="catGroupTitle" data-i18n="分类 · 归属地（每张照片只属一个）">分类 · 归属地（每张照片只属一个）</div>
-              <div id="catTreeBody"></div>
             </div>
           </aside>
           <div class="photo-main">
@@ -671,7 +731,7 @@
         <div id="photoManage" class="hide">
         <div class="page-head">
           <h1 data-i18n="图片 · 管理">图片 · 管理</h1>
-          <div class="desc" data-i18n="相册=精选集合（挑出来一起看，不动文件）；分类=照片归属（决定存放目录）；上传在「浏览」页选中分类后进行">相册=精选集合（挑出来一起看，不动文件）；分类=照片归属（决定存放目录）；上传在「浏览」页选中分类后进行</div>
+          <div class="desc" data-i18n="相册是一级目录，分类是其下的多级目录">相册是一级目录，分类是其下的多级目录</div>
         </div>
         <span class="msg" id="uploadMsg"></span>
         <div class="grid2">
@@ -760,7 +820,7 @@
         <div id="musicManage" class="hide">
         <div class="page-head">
           <h1 data-i18n="音乐 · 管理">音乐 · 管理</h1>
-          <div class="desc" data-i18n="属性维度（曲风/语言/年代…）可自由增删，作为曲目的逻辑分类；扫描用于索引音乐目录">属性维度（曲风/语言/年代…）可自由增删，作为曲目的逻辑分类；扫描用于索引音乐目录</div>
+          <div class="desc" data-i18n="曲目、歌单与曲风维度">曲目、歌单与曲风维度</div>
         </div>
         <div class="grid2">
         <div class="card">
@@ -777,7 +837,7 @@
           <div class="form-row">
             <button class="btn ghost btn-sm" data-act="scanMusic" data-i18n="扫描音乐库">扫描音乐库</button>
           </div>
-          <div class="msg" style="margin-top:8px" data-i18n="扫描会索引已配置音乐目录；扫描进度与结果在按钮点击后的提示中反馈。">扫描会索引已配置音乐目录；扫描进度与结果在按钮点击后的提示中反馈。</div>
+          <div class="msg" style="margin-top:8px" data-i18n="扫描已配置的音乐目录">扫描已配置的音乐目录</div>
         </div>
         <div class="card">
           <h2 data-i18n="歌单">歌单</h2>
@@ -820,7 +880,7 @@
           <div class="form-row">
             <input id="videoDimName" placeholder="新维度名（如：类型）" aria-label="新属性维度名" style="width:220px">
             <button class="btn ghost btn-sm" data-act="video-dim-create" data-i18n="创建维度">创建维度</button>
-            <span class="msg" data-i18n="属性值挂在维度下；在「媒体库」tab 用「全部属性」下拉筛选">属性值挂在维度下；在「媒体库」tab 用「全部属性」下拉筛选</span>
+            <span class="msg" data-i18n="曲目、专辑与转码">曲目、专辑与转码</span>
           </div>
           <div id="videoFacetManage" class="cat-manage-tree"></div>
         </div>
@@ -851,7 +911,7 @@
             <button class="btn" data-act="video-upload videoFile" data-i18n="上传">上传</button>
             <span class="msg" id="videoUpMsg"></span>
           </div>
-          <div class="msg" data-i18n="说明：上传后条目先归入「全部库」；库归属分配为服务端待补能力。">说明：上传后条目先归入「全部库」；库归属分配为服务端待补能力。</div>
+          <div class="msg" data-i18n="上传、转码与播放">上传、转码与播放</div>
         </div>
         </div>
         </div>
@@ -1190,7 +1250,7 @@
           <div class="card">
             <h2 data-i18n="settings.server">服务端</h2>
             <dl class="kv" id="settingsServer"></dl>
-            <div class="msg" style="margin-top:10px" data-i18n="对象存储端点为只读展示（取自媒体插件健康检查，免鉴权）；凭据与修改能力属服务端部署配置（管理端配置 API 为后续批次）。">对象存储端点为只读展示（取自媒体插件健康检查，免鉴权）；凭据与修改能力属服务端部署配置（管理端配置 API 为后续批次）。</div>
+            <div class="msg" style="margin-top:10px" data-i18n="凭据在服务端保存，密钥只写不读。">凭据在服务端保存，密钥只写不读。</div>
           </div>
           <div class="card">
             <h2 data-i18n="settings.plugins">已安装插件</h2>
@@ -1198,7 +1258,7 @@
           </div>
           <div class="card" id="storageCard">
             <h2 data-i18n="对象存储">对象存储</h2>
-            <div class="msg" style="margin-bottom:8px" data-i18n="各域共用/独享的对象存储配置。全局配置一份；域级配置按域覆盖。密钥只写不读（永不回显）。新建相册/媒体库等空间时可指定使用哪个存储。">各域共用/独享的对象存储配置。全局配置一份；域级配置按域覆盖。密钥只写不读（永不回显）。新建相册/媒体库等空间时可指定使用哪个存储。</div>
+            <div class="msg" style="margin-bottom:8px" data-i18n="各域共用的存储配置；密钥只写不读。">各域共用的存储配置；密钥只写不读。</div>
             <div class="table-wrap" style="margin-bottom:10px">
               <table id="storageTable">
                 <thead><tr><th data-i18n="名称">名称</th><th data-i18n="作用域">作用域</th><th data-i18n="端点">端点</th><th data-i18n="存储桶">存储桶</th><th data-i18n="凭据">凭据</th><th data-i18n="状态">状态</th><th data-i18n="操作">操作</th></tr></thead>
@@ -1218,11 +1278,11 @@
               <button class="btn btn-sm" data-act="sp-create" data-i18n="新建配置">新建配置</button>
               <span class="msg" id="spMsg"></span>
             </div>
-            <div class="msg" style="margin-top:8px" data-i18n="修改已有配置：点表格行「编辑」载入上方表单后点「保存修改」；删除需先解绑占用它的空间。">修改已有配置：点表格行「编辑」载入上方表单后点「保存修改」；删除需先解绑占用它的空间。</div>
+            <div class="msg" style="margin-top:8px" data-i18n="点表格行「编辑」可修改，删除前需先解绑。">点表格行「编辑」可修改，删除前需先解绑。</div>
           </div>
           <div class="card" id="adminConfigCard">
             <h2 data-i18n="高级配置（管理员·调试用）">高级配置（管理员·调试用）</h2>
-            <div class="msg" style="margin-bottom:8px" data-i18n="原始配置键值（运维调试用，日常请用上方「对象存储」分区）。密钥类字段只写不读。">原始配置键值（运维调试用，日常请用上方「对象存储」分区）。密钥类字段只写不读。</div>
+            <div class="msg" style="margin-bottom:8px" data-i18n="运维调试用。密钥只写不读。">运维调试用。密钥只写不读。</div>
             <div id="adminConfigList" class="kv" style="max-height:220px;overflow:auto;margin-bottom:10px"></div>
             <div class="form-row" style="margin-bottom:8px">
               <input id="cfgKey" placeholder="配置键，如 plugins.media.s3.endpoint" aria-label="配置键" style="width:320px">
@@ -1242,8 +1302,8 @@
           <div class="card">
             <h2 data-i18n="关于">关于</h2>
             <dl class="kv">
-              <dt data-i18n="产品">产品</dt><dd data-i18n="Hermitix 融合媒体平台（服务端 + 网页控制台 + 媒体播放器）">Hermitix 融合媒体平台（服务端 + 网页控制台 + 媒体播放器）</dd>
-              <dt data-i18n="控制台">控制台</dt><dd data-i18n="单页应用（/console）， bearer token 会话， CSP 合规">单页应用（/console）， bearer token 会话， CSP 合规</dd>
+              <dt data-i18n="产品">产品</dt><dd data-i18n="融合媒体平台">融合媒体平台</dd>
+              <dt data-i18n="控制台">控制台</dt><dd data-i18n="网页控制台">网页控制台</dd>
               <dt data-i18n="播放器">播放器</dt><dd data-i18n="内置媒体播放器（/），与控制台同源共享会话">内置媒体播放器（/），与控制台同源共享会话</dd>
             </dl>
           </div>

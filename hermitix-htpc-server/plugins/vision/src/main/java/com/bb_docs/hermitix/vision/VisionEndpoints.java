@@ -85,6 +85,9 @@ final class VisionEndpoints {
         router.get("/api/vision/categories", guard, e -> categories(e, c));
     // V7 多级树：平面全量（含 parent_id）由前端 buildTree 渲染；服务端只保数据契约。
     router.get("/api/vision/categories/tree", guard, e -> categoryTree(e, c));
+        // 第249轮·用户口径「相册是一级目录，分类是相册内的二三级目录」：分类归属相册
+        router.get("/api/vision/albums/{id}/categories", guard, e -> albumCategories(e, c));
+        router.post("/api/vision/albums/{id}/categories", guard, e -> createAlbumCategory(e, c));
         router.post("/api/vision/categories", guard, e -> createCategory(e, c));
         router.put("/api/vision/categories/{id}", guard, e -> updateCategory(e, c));
         router.delete("/api/vision/categories/{id}", guard, e -> deleteCategory(e, c));
@@ -935,6 +938,53 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
 
     /** 分类树：平面全量（含 parent_id）原样返回，前端 buildTree 渲染；
      *  服务端只保数据契约，禁在 JSON 层重复建树（children 不进响应，避免两份真源）。 */
+    /** 第249轮：相册内分类树（album_id 匹配；前端 buildTree 渲染「相册→分类→子分类」）。 */
+    private static void albumCategories(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "album id");
+        Album album = c.data().mapper(AlbumMapper.class).findById(id);
+        if (album == null || !userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在: " + id);
+        }
+        e.response().json(200, c.data().mapper(CategoryMapper.class).listByAlbum(id));
+    }
+
+    /** 第249轮：在相册内建分类；parentId 可选（给了就是三级目录，必须同相册）。 */
+    private static void createAlbumCategory(HttpExchange e, Ctx c) {
+        String userId = VisionGuard.userIdOf(e, c.auth());
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "album id");
+        Album album = c.data().mapper(AlbumMapper.class).findById(id);
+        if (album == null || !userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在: " + id);
+        }
+        Body b = textBody(e);
+        String name = b.pathOptional("name").orElse(null);
+        requireNonBlank(name, "name");
+        requireNameLen(name, "分类名", 255);
+        String parentId = b.pathOptional("parentId").orElse(null);
+        if (parentId != null && !parentId.isEmpty()) {
+            Category parent = c.data().mapper(CategoryMapper.class).findById(parentId);
+            if (parent == null) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "父分类不存在: " + parentId);
+            }
+            // 同相册校验：父分类必须属于同一相册（否则会跨相册成树）
+            if (!id.equals(parent.getAlbumId())) {
+                throw new ApiException(ErrorCode.BAD_REQUEST, "父分类不属于该相册");
+            }
+        }
+        Category cat = new Category();
+        cat.setId(UUID.randomUUID().toString());
+        cat.setUserId(userId);
+        cat.setName(name);
+        cat.setColor(b.pathOptional("color").orElse(null));
+        cat.setAlbumId(id);
+        cat.setParentId(parentId);
+        cat.setCreatedAt(LocalDateTime.now());
+        c.data().mapper(CategoryMapper.class).insert(cat);
+        e.response().json(200, cat);
+    }
     private static void categoryTree(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());
         e.response().json(200, c.data().mapper(CategoryMapper.class).listByUser(userId));

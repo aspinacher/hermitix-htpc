@@ -160,7 +160,9 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"docTagTree\" class=\"cat-tree cat-tree-side\""), "第227轮：文档浏览页标签树迁入 cat-side 侧栏");
         assertFalse(s.contains("class=\"music-cols\""), "第227轮：music-cols 容器不得残留（已统一为 photo-cols）");
         int grid2Count = s.split("class=\"grid2\"", -1).length - 1;
-        assertTrue(grid2Count >= 8, "第227轮：grid2 双栏至少覆盖 首页/设置/关于/五个管理页（实际 " + grid2Count + "）");
+        // 第249轮·首页重设计：首页不再用 grid2（改为「域大卡 + 运维详情折叠」），双栏网格回收为 7 处（设置/关于/五个管理页）。
+        assertTrue(grid2Count >= 6, "第227轮：grid2 双栏至少覆盖 设置/关于/五个管理页（第249轮首页重设计后实际 " + grid2Count + "）");
+        assertTrue(s.contains("id=\"domainTiles\"") && s.contains("class=\"ops\""), "第249轮：首页重设计后应为「域大卡 + 运维详情折叠」结构");
         int photoColsCount = s.split("class=\"photo-cols\"", -1).length - 1;
         assertTrue(photoColsCount >= 5, "第227轮：photo-cols 两栏至少覆盖 图片/视频/书籍/音乐/文档浏览页（实际 " + photoColsCount + "）");
         // 第228轮：统计条改为自适应网格填满卡片宽度（修复首页健康卡片右侧大片空白）。
@@ -184,13 +186,15 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("loadPlaylistManage"), "第235轮：歌单管理列表渲染存在");
         // 第236轮：侧栏两级树（相册/分类并列 + 分组标题），消灭「分类属于谁」
         assertTrue(s.contains("id=\"albumTreeBody\""), "第236轮：相册渲染进侧栏（albumTreeBody）");
-        assertTrue(s.contains("相册 · 精选集合（一张照片可进多个）"), "第236轮：相册分组标题存在");
-        assertTrue(s.contains("分类 · 归属地（每张照片只属一个）"), "第236轮：分类分组标题存在");
+        assertTrue(s.contains("id=\"albumGroupTitle\"") && s.contains("data-i18n=\"相册\""), "第249轮：侧栏改为一棵树，相册为一级标题（原「相册·精选集合/分类·归属地」两组并列已废）");
+        assertTrue(appJs.contains("listByAlbum") || appJs.contains("albums/\" + a.id + \"/categories"), "第249轮：相册内分类经相册作用域端点加载（V10 album_id）");
         assertTrue(appJs.contains("function pickAlbum"), "第236轮：侧栏点相册筛选函数存在");
         // 第236轮增补（判读反馈修复）：三条标题→一条、双高亮、空态占格
         assertTrue(s.contains("side-group-title-main"), "第236轮：侧栏头部合并为单一标题（消除三条标题并存）");
         assertTrue(s.contains("photo-stage"), "第236轮：照片空态覆盖层（不再占网格格与照片并列）");
-        assertTrue(s.contains("＋ 分类"), "第236轮：新建按钮语义明确为分类");
+        assertTrue(appJs.contains("cat-new-under") && appJs.contains("cat-rename") && appJs.contains("cat-delete"),
+            "第249轮：创建分类按钮在相册行（cat-new-under），且分类支持改名/删除（用户反馈）");
+        assertTrue(s.contains("side-rel-hint"), "第249轮：侧栏有相册/分类关系说明");
         assertTrue(appJs.contains("id !== \"\" && id === cur"), "第236轮：相册根节点不参与高亮（双高亮修复）");
         // 第237轮：两级树推广五域（head 语义化 + learn 卡组侧栏）
         assertTrue(s.contains("音乐库 · 曲目浏览"), "第237轮：音乐侧栏标题语义化");
@@ -259,7 +263,14 @@ class ConsoleResourcesTest {
         java.util.regex.Matcher vm = java.util.regex.Pattern.compile("id=\"view-([a-z]+)\"").matcher(s);
         java.util.Set<String> viewIds = new java.util.TreeSet<>();
         while (vm.find()) viewIds.add(vm.group(1));
-        assertTrue(viewIds.size() >= 10, "视图 section 数量应 >=10，实测 " + viewIds.size());
+        assertTrue(viewIds.size() >= 12, "视图 section 数量应 >=12（第249轮：一次 HTML 编辑误删 view-photos 的 id 属性，导致该视图全白而 smoke 未报——故升级为全集核对），实测 " + viewIds.size());
+        // 第249轮加固：VIEWS 路由表与 HTML section 必须一一对应（双向），
+        // 任何一侧缺项都会让某个视图进入后内容区全空（本次事故正是 HTML 侧少了 view-photos）。
+        assertTrue(appJs.contains("const VIEWS = ["), "app.js 应含 const VIEWS = [...] 路由表（第249轮加固）");
+        for (String need : new String[] {"login","home","photos","video","music","books","learn","docs","settings","about","audit","reader"}) {
+            assertTrue(viewIds.contains(need), "HTML 必须有 id=view-" + need + " 的 section（缺=该视图全白）");
+        }
+
         for (String v : viewIds) {
             assertTrue(appJs.contains("\"" + v + "\""), "VIEWS 路由表必须含 " + v + "（漏项=该视图进入后内容区全空）");
         }

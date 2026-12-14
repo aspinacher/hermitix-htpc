@@ -24,6 +24,9 @@ public interface CategoryMapper {
     /** 动态更新：仅覆盖非空字段；parentId 由端点层管控（空串=移到根） */
     int update(@Param("id") String id, @Param("name") String name, @Param("color") String color, @Param("sort") Integer sort, @Param("parentId") String parentId);
 
+    /** 第249轮：相册内分类平面列表（album_id 匹配） */
+    List<Category> listByAlbum(@Param("albumId") String albumId);
+
     /** 多级树：直接子节点（parent_id 匹配） */
     List<Category> listChildren(@Param("parentId") String parentId);
 

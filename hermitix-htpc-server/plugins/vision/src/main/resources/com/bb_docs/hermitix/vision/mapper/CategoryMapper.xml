@@ -15,8 +15,8 @@
     </select>
 
     <insert id="insert">
-        INSERT INTO vision_category (id, user_id, name, color, sort, created_at, gallery_id, parent_id)
-        VALUES (#{id}, #{userId}, #{name}, #{color}, #{sort}, #{createdAt}, #{galleryId}, #{parentId})
+        INSERT INTO vision_category (id, user_id, name, color, sort, created_at, gallery_id, parent_id, album_id)
+        VALUES (#{id}, #{userId}, #{name}, #{color}, #{sort}, #{createdAt}, #{galleryId}, #{parentId}, #{albumId})
     </insert>
 
     <update id="update">
@@ -73,7 +73,15 @@
     </select>
 
     <!-- V7 多级树：直接子节点 -->
-    <select id="listChildren" resultType="com.bb_docs.hermitix.vision.model.Category">
+        <!-- 第249轮：相册内分类（album_id 匹配；photo_count 走 vision_photo_category 关联计数） -->
+            <select id="listByAlbum" resultType="com.bb_docs.hermitix.vision.model.Category">
+                SELECT c.*,
+                       (SELECT COUNT(*) FROM vision_photo_category pc WHERE pc.category_id = c.id) AS photo_count
+                FROM vision_category c
+                WHERE c.album_id = #{albumId}
+                ORDER BY c.sort ASC, c.name ASC
+            </select>
+            <select id="listChildren" resultType="com.bb_docs.hermitix.vision.model.Category">
         SELECT c.*,
                (SELECT COUNT(*) FROM vision_photo_category pc WHERE pc.category_id = c.id) AS photo_count
         FROM vision_category c

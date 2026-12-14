@@ -13,6 +13,9 @@ public class Category {
     /** v2：归属图库 */
     private String galleryId;
 
+    /** 第249轮·用户口径「相册是一级目录，分类是相册内的二三级目录」：分类归属相册；null=历史数据。 */
+    private String albumId;
+
     /** v3（V7 迁移）：多级树父节点；null = 根分类（旧数据全部视为根，平面语义向后兼容）。 */
     private String parentId;
 
@@ -30,6 +33,9 @@ public class Category {
     public void setCreatedAt(java.time.LocalDateTime createdAt) { this.createdAt = createdAt; }
     public long getPhotoCount() { return photoCount; }
     public void setPhotoCount(long photoCount) { this.photoCount = photoCount; }
+    public String getAlbumId() { return albumId; }
+    public void setAlbumId(String albumId) { this.albumId = albumId; }
+
     public String getGalleryId() { return galleryId; }
     public void setGalleryId(String galleryId) { this.galleryId = galleryId; }
 
