@@ -1,0 +1,95 @@
+{
+ "batch": "final-r6",
+ "date": "2026-12-15",
+ "note": "终轮复拍（driver 已修 hash 兜底 + tab 等待 6.5s + docs tags 修复）；含 2 张滚动到底补拍",
+ "shots": [
+  {
+   "file": "2026-12-15-about-r6.png",
+   "bytes": 104135
+  },
+  {
+   "file": "2026-12-15-audit-r6.png",
+   "bytes": 69971
+  },
+  {
+   "file": "2026-12-15-books-manage-r6.png",
+   "bytes": 186974
+  },
+  {
+   "file": "2026-12-15-books-r6.png",
+   "bytes": 130209
+  },
+  {
+   "file": "2026-12-15-docs-manage-r6.png",
+   "bytes": 139830
+  },
+  {
+   "file": "2026-12-15-docs-r6.png",
+   "bytes": 125128
+  },
+  {
+   "file": "2026-12-15-home-r6.png",
+   "bytes": 95912
+  },
+  {
+   "file": "2026-12-15-learn-manage-r6.png",
+   "bytes": 98907
+  },
+  {
+   "file": "2026-12-15-learn-r6.png",
+   "bytes": 133712
+  },
+  {
+   "file": "2026-12-15-learn-stats-bottom-r6.png",
+   "bytes": 128421
+  },
+  {
+   "file": "2026-12-15-login-r6.png",
+   "bytes": 95908
+  },
+  {
+   "file": "2026-12-15-music-manage-r6.png",
+   "bytes": 184770
+  },
+  {
+   "file": "2026-12-15-music-r6.png",
+   "bytes": 125223
+  },
+  {
+   "file": "2026-12-15-photos-manage-r6.png",
+   "bytes": 216803
+  },
+  {
+   "file": "2026-12-15-photos-r6.png",
+   "bytes": 110542
+  },
+  {
+   "file": "2026-12-15-reader-r6.png",
+   "bytes": 52044
+  },
+  {
+   "file": "2026-12-15-settings-plugins-bottom-r6.png",
+   "bytes": 175394
+  },
+  {
+   "file": "2026-12-15-settings-r6.png",
+   "bytes": 171574
+  },
+  {
+   "file": "2026-12-15-video-history-r6.png",
+   "bytes": 122795
+  },
+  {
+   "file": "2026-12-15-video-manage-r6.png",
+   "bytes": 185367
+  },
+  {
+   "file": "2026-12-15-video-r6.png",
+   "bytes": 208505
+  },
+  {
+   "file": "2026-12-15-video-transcode-r6.png",
+   "bytes": 159402
+  }
+ ]
+}
