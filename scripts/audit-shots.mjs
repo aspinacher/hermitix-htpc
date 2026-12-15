@@ -55,6 +55,16 @@ for (const spec of views) {
   const view = parts[0];
   const sub = parts[1];
   await cmd("Page.navigate", { url: BASE + "/console#" + view });
+  // 第253轮·判读反馈「统计有数、列表全空」的根因：Page.navigate 到同文档的 #hash
+  // 有时不触发 SPA 路由（hash 仍为空 → 页面停在首页，被查的 section 还是隐藏态）。
+  // 兜底：显式写 location.hash 并等 hashchange。
+  await evaluate("(() => { if (location.hash !== '#" + view + "') { location.hash = '" + view + "'; return 'set'; } return 'same'; })()");
+  await new Promise(r => setTimeout(r, 1200));
+  const curHash = await evaluate("location.hash");
+  if (!curHash || curHash.indexOf(view) < 0) {
+    await evaluate("location.hash = '" + view + "';");
+    await new Promise(r => setTimeout(r, 1500));
+  }
   await new Promise(r => setTimeout(r, 4500));
   if (sub) {
     // 第250轮：tab 点击必须限定在当前可见 section 内。
@@ -63,7 +73,9 @@ for (const spec of views) {
     // 四个「管理页」截图实际都是浏览页（字节只差时间戳噪声）。
     const clickExpr = "(() => { const sec = Array.from(document.querySelectorAll('section')).filter(s => !s.classList.contains('hide')).pop(); const b = Array.from((sec || document).querySelectorAll('button[data-view]')).find(x => x.getAttribute('data-view') === " + JSON.stringify(sub) + "); if (b) b.click(); return !!b; })()";
     const clicked = await evaluate(clickExpr);
-    await new Promise(r => setTimeout(r, 3000));
+    // 第253轮·判读反馈：切 tab 后各域是**按需拉数据**（videoLibs()/loadBookCatManage()…），
+    // 3s 等待常拍到「列表空白」的中间态。拉长到 6.5s，等表格真的出行再截。
+    await new Promise(r => setTimeout(r, 6500));
     if (!clicked) console.log("  (subnav " + sub + " not clicked)");
   }
   const vis = await evaluate(VIS_EXPR);
