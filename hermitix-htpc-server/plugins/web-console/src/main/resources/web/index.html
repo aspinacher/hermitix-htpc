@@ -102,6 +102,12 @@
 /* 第252轮·审核缺口：表格行内多个小按钮曾被父级 flex 压缩，文字裁成「属性…」。
    行内按钮禁止收缩（flex-shrink:0 + 文字不换行），由 table-wrap 横向滚动兜底。 */
 td .btn, td .btn-sm, td .link-like, td select { flex: 0 0 auto; white-space: nowrap; }
+/* 第255轮·复判反馈：卡片内表格只铺约 70% 宽、操作列留白三成。表格撑满 + 操作列右对齐。 */
+.table-wrap > table { width: 100%; }
+td:last-child { text-align: right; }
+td:last-child .btn, td:last-child .btn-sm, td:last-child select { margin-left: 4px; }
+/* 首列（名称/标题）左对齐留呼吸感 */
+td:first-child { text-align: left; }
 td .btn-sm { margin: 0 2px; }
 
   /* ===== 表格 ===== */

@@ -5804,3 +5804,21 @@ web-console 测试 BUILD SUCCESS；live 七页探针：3 个刷新按钮在位�
 ## 4. 方法论教训（本轮最贵的一条）
 **「DOM 有数据」≠「用户看得见」。** 我两轮都用 `tbody.children.length` 自证「列表正常」，但用户（和判读）看到的是布局后的像素。**验证渲染必须量 `getBoundingClientRect()`/offsetHeight，不能只量子节点数。**
 另：判读组做的「ink 占比 0.0000」像素统计，比我的 DOM 计数更接近用户视角——这是判读环节的真正价值。
+
+## 第255轮后半：复判反馈的版面小问题（表格填充率）+ 收口证据
+
+### 修复
+复判指出媒体库卡表格只铺 70% 宽、操作列留白三成（hide 移除后新暴露的版面失衡）。修：`.table-wrap > table { width: 100% }` + `td:last-child { text-align: right }`。
+**live 复验（量布局）**：cardW=604 → tableW=560，填充率 **93%**（原 70%），操作列右对齐生效。
+
+### 全表布局审计（第 255 轮教训的固化）
+逐视图量 `getBoundingClientRect().height` 与「实际渲染行数」（而非 DOM 行数）：
+| 表 | 布局高 | 渲染行 |
+|---|---|---|
+| videoLibTable（管理） | 138 | 2 |
+| settingsPluginTable | 840（60vh 内滚） | 18 |
+| deckTable | 88 | 1 |
+（浏览态各表已由判读在 r6 截图中确认有行；审计脚本切到管理 tab 后它们隐藏属预期。）
+
+### 判读对设置页 18 行的独立佐证
+补拍判读组用行号数学反证：表格内滚到底后表头下第一行正是按插件 id 字典序第 11 的 learn-plugin（audit/auth/book/cache/config/data/discovery/event/health/**learn**/lobby/media/music/storage/taxonomy/vision/web-console）——与我量的 18 行完全吻合。
