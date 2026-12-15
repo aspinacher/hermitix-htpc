@@ -6174,3 +6174,13 @@ CDP 量三页 grid2 高度与卡片高度：
 **关键裁决**：MUS-15 歌词端点保留（Web 唯一通道）；VIS-15 AVIF/JXL store-only（零依赖路径）；FM 墓碑转移（SC-05 优先）；LRN 指定用户共享；OFF-15 PDF 填表客户端 lopdf；spScope 短名数据订正。
 
 **遗留**：fe-batches 9 工作包（计划已备，前置=本轮部署态）；COM-05 实现批（B0-B5 按设计文档）；COM-12 家长控制（L，解锁 MED-08/LRN-20）；LMS 主体（P2，G6 契约未建）；B-16 LOB-27 sync 终裁簇（MUS-24/LRN-19 增量）；T-BOO-07 全局树契约裁决（parentId 观察项）；cbt263-ui E3 探针断言更新（旧 #albumPwModal DOM）；deploy 脚本 needle 维护（app.js loadGameLibrary 语义变化）。
+
+## 第265轮续 · fe-batches 前端功能批收口（提交 bb93f674，26 文件 +7378 行，双推成功）
+
+八域功能 UI+com-shell 收尾全交付：music（歌词时间轴/评分/标签/完整率）·books（书签笔记/有声书/想读/CBZ/元数据+首载加固）·games（房间 WS UI/引导/QR）·photos（回收站/放映/avif-jxl/stat-strip）·video（播放器 8 功能+player.js 拆分 567+667）·learn（导出导入/共享）·fm（域绑定/spScope 修正/管理台 overlay）·docs（批注/回收站/单元格）·com-shell（二维码/COM-04 搜索扇出/COM-11 续播卡/ASSETS 19→22）。
+
+**两修复**：①fe-fm 信封修复——框架级根因（宿主 HttpResponseImpl.json 全响应包 {code,message,data,traceId} 信封，数据在 body.data.X），apiData 助手+17 处（FM 9+既有存储表/管理配置/fillStorageSelect 8，既有区段此前一直静默空态被 200 掩盖），harness v2 真实信封 mock 堵缺口，grep 确证为 fe-fm 独有；②fe-books 首载加固（模块加载期注入）——主会话曾报想读清单首载缺失，fe-books 诊断部署代码正确，主会话所见系探针缺陷（[data-domain] 误配磁贴），加固属 sound 防御。
+
+**验证**：基线回归零失败（cbt263 22/23·games 16/16·sixitems 26/26·smoke 44/44）+CDP live+缓存禁用复验（域绑定 8 行/存储表 7/FM overlay 开启/books 4 行全控件）。
+
+**程序终态**：P0 后端 6 批+P1 后端 12+批+裁决型多批+Track B（设计 3 册/拆分/批2 组件/批3 逐视图）+fe-batches（八域+com-shell）——「所有域功能点补全设计与研发+全部页面重构设计」之 P0/P1 核心与页面重构全收口。遗留（均登记非阻塞）：COM-05 实现/COM-12/LMS/AI 特征/media q 端点/music 最近播放/docs-editor 脱同步/E3 探针/deploy needle/B-16 簇/T-BOO-07。
