@@ -134,7 +134,7 @@ function applyToken(token, remember) {
   $("btnRefresh").disabled = !logged;
   $("btnPair").disabled = !logged;
   $("token").value = logged ? state.token : $("token").value;
-  if (logged) { loadCategories(); loadItems(); loadProfiles(); }
+  if (logged) { loadCategories(); loadItems(); loadProfiles(); loadFavorites(); }
 }
 
 // 把扁平分类数组展开为树形有序条目：同级按 sort、name 排序，子分类缩进（与桌面端一致）
@@ -236,7 +236,7 @@ function renderItems() {
   tb.innerHTML = "";
   if (!state.items.length) {
     tb.innerHTML = '<tr><td colspan="3" class="muted">该分类下暂无条目</td></tr>';
-    $("btnPlay").disabled = true; $("btnTranscode").disabled = true;
+    $("btnPlay").disabled = true; $("btnTranscode").disabled = true; syncPlayerBar();
     return;
   }
   state.items.forEach((it, i) => {
@@ -251,6 +251,7 @@ function renderItems() {
   });
   $("btnPlay").disabled = false;
   $("btnTranscode").disabled = false;
+  syncPlayerBar();
 }
 
 function selected() { return state.items[state.selected] || null; }
@@ -377,6 +378,7 @@ async function playSelected() {
     v.setAttribute("playsinline", "");
     await startPlayback(false);
     setStatus(T("正在播放：") + (it.titleRaw || it.objectKey));
+    loadItemExtras();
   } catch (e) { setStatus(T("获取播放地址失败：") + e.message, true); }
 }
 
@@ -563,4 +565,3 @@ $("video").addEventListener("stalled", () => { if (playState.url) setStatus(T("�
   }
   setInterval(checkHealth, 30000);
 })();
-

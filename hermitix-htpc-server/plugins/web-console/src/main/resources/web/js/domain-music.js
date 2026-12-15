@@ -125,6 +125,7 @@ function renderMusicRows(items) {
       playTrack(t.id);
     };
     tdOp.appendChild(btn);
+    tdOp.appendChild(mkGhostSm(T("更多") + " ▾", () => openTrackMore(t)));
     tr.appendChild(tdOp);
     tbody.appendChild(tr);
   });
@@ -185,6 +186,7 @@ const musicPager = makePager({
     const mdel = mkGhostSm(T("删除"), () => window.__delTrack(t.id, t.title));
     mdel.style.marginLeft = "6px";
     tdOp.appendChild(mdel);
+    tdOp.appendChild(mkGhostSm(T("更多") + " ▾", () => openTrackMore(t)));
       tr.appendChild(tdOp);
       tbody.appendChild(tr);
     });
@@ -220,7 +222,7 @@ async function loadTrackManage() {
 const musicSub = makeSubnav({
   domain: "music", subnavId: "musicSubnav",
   panels: [["musicBrowse", "browse"], ["musicManage", "manage"]],
-  onShow: (key) => { if (key === "manage") { fillStorageSelect("playlistStorage"); loadPlaylistManage(); loadTrackManage(); } }
+  onShow: (key) => { if (key === "manage") { fillStorageSelect("playlistStorage"); loadPlaylistManage(); loadTrackManage(); loadMusicMetaCard(); } }
 });
 async function loadMusic() {
   musicSub.select("browse");
@@ -292,6 +294,7 @@ async function playTrack(id, quiet) {
     $("musicMsg").textContent = "";
     musicQueueIdx = musicQueueIds.indexOf(id);
     musicQueueRender();
+    musicCurrentId = id; // 歌词面板同步定位（music-lyrics 批增量：仅本曲目播放时高亮歌词行）
     if (!quiet) highlightTrackRow(id);
   } else {
     $("musicMsg").textContent = T("取播放地址失败 (HTTP ") + resp.status + ")";
@@ -408,6 +411,345 @@ async function deletePlaylistUi(id, name) {
   if (resp.ok) loadPlaylistManage();
 }
 
+/* ===== fe-batches/music-lyrics 批（2026-12-16）：歌词时间轴面板 + 曲目评分 + 曲目标签 + 元数据完整率 =====
+ * 后端契约（plugins/music live）：lyrics GET/PUT/DELETE /api/music/tracks/{id}/lyrics（+POST .../lyrics/upload；
+ * 404=无歌词=EmptyState 兜底）；rating GET/PUT（0-5，0=清除）；tags POST/DELETE（MusicTagEndpoints 实测无读面
+ * → 盲加+凭名称删除最小形态，读面缺口已回报主会话）；stats GET /api/music/metadata/stats + enrich POST
+ * （权限=任何登录用户可见集，无 admin 门槛，MusicMetadataEndpoints 实测）。
+ * 全部收编本文件：index.html script 表与 ConsoleResources.ASSETS 均为固定白名单，子模块无从接线（写范围铁律）。
+ * 既有逻辑零回归，增量触点仅三处：playTrack 记 musicCurrentId（歌词同步定位）；两处曲目行渲染加「更多 ▾」入口；
+ * DOMAIN_STATS.music.extras 加一枚完整率 chip（renderDomainStats 单项失败不阻断）。 */
+let musicCurrentId = ""; // 当前播放曲目 id（歌词面板同步高亮仅在该曲目播放时生效）
+let lyricSyncId = ""; // 歌词面板归属曲目（空=面板未开）
+let lyricLines = []; // [{timeMs, el}]（服务端 lines[] 解析结果）
+let lyricOffsetMs = 0; // 校准偏移（正值=歌词延后显示；行命中条件 timeMs+offset<=now）
+let lyricActiveIdx = -1;
+const LYRICS_FOLLOW_KEY = "hermitix_lyrics_follow";
+
+/* —— 更多入口（曲目行共享）：歌词 / 评分 / 标签 —— */
+function openTrackMore(t) {
+  const id = t && t.id;
+  if (!id) return;
+  const title = (t && t.title) || "";
+  const body = document.createElement("div");
+  const mk = (label, fn) => {
+    const row = document.createElement("div");
+    row.className = "form-row"; row.style.marginBottom = "6px";
+    row.appendChild(mkGhostSm(label, fn));
+    body.appendChild(row);
+  };
+  mk(T("歌词"), () => openLyrics(id, title));
+  mk(T("曲目评分"), () => openRating(id, title));
+  mk(T("标签"), () => openTags(id, title));
+  Modal.open({ title: title || String(id), bodyEl: body,
+    actions: [{ label: T("关闭"), kind: "ghost", onClick: () => Modal.close() }] });
+}
+
+/* —— 歌词面板（MUS-15）—— */
+function lyricFollowOn() {
+  try { return localStorage.getItem(LYRICS_FOLLOW_KEY) !== "0"; } catch (e) { return true; }
+}
+function lyricTimeUpdate() {
+  if (!lyricSyncId || !lyricLines.length || lyricSyncId !== musicCurrentId) return; // 仅本曲目播放时同步
+  const pl = $("player");
+  if (!pl) return;
+  const nowMs = Math.round((Number(pl.currentTime) || 0) * 1000);
+  let idx = -1;
+  for (let i = 0; i < lyricLines.length; i++) { if (lyricLines[i].timeMs + lyricOffsetMs <= nowMs) idx = i; }
+  if (idx === lyricActiveIdx) return;
+  const prev = lyricActiveIdx >= 0 ? lyricLines[lyricActiveIdx] : null;
+  if (prev && prev.el) { prev.el.style.fontWeight = ""; prev.el.style.color = ""; }
+  lyricActiveIdx = idx;
+  if (idx < 0) return;
+  const el = lyricLines[idx].el;
+  el.style.fontWeight = "700"; el.style.color = "var(--color-ink1, #16181d)";
+  if (lyricFollowOn() && typeof el.scrollIntoView === "function") {
+    try { el.scrollIntoView({ block: "center" }); } catch (e) { /* 无滚动容器时忽略 */ }
+  }
+}
+async function openLyrics(trackId, title) {
+  const box = document.createElement("div");
+  Modal.open({ title: T("歌词") + (title ? " · " + title : ""), bodyEl: box,
+    onClose: () => { lyricSyncId = ""; lyricLines = []; lyricActiveIdx = -1; } });
+  const loading = document.createElement("div");
+  loading.className = "msg"; loading.textContent = T("加载中…");
+  box.appendChild(loading);
+  const { resp, body } = await api("/api/music/tracks/" + encodeURIComponent(trackId) + "/lyrics");
+  if (resp.status === 404) { // 无歌词=兜底信号：EmptyState + 粘贴/上传/删除动作
+    EmptyState.show(box, { text: T("暂无歌词") });
+    appendLyricsActions(box, trackId, title, null);
+    return;
+  }
+  if (!resp.ok) {
+    box.innerHTML = "";
+    failMsg(box, T("歌词加载失败") + " (HTTP " + resp.status + ")", () => openLyrics(trackId, title));
+    return;
+  }
+  renderLyricsPanel(box, trackId, title, body.data || {});
+}
+function renderLyricsPanel(box, trackId, title, data) {
+  box.innerHTML = "";
+  const isLrc = (data.format || "lrc") === "lrc";
+  const lines = isLrc && Array.isArray(data.lines) ? data.lines : [];
+  lyricSyncId = trackId; lyricOffsetMs = Number(data.offsetMs) || 0; lyricLines = []; lyricActiveIdx = -1;
+  if (lines.length) {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "max-height:46vh;overflow:auto;border:1px solid var(--color-line, #ddd);border-radius:6px;padding:8px 10px";
+    lines.forEach(ln => {
+      const ms = Number(ln && ln.timeMs) || 0;
+      const d = document.createElement("div");
+      d.style.cssText = "padding:3px 4px;border-radius:4px;cursor:pointer";
+      d.textContent = ln && ln.text != null ? String(ln.text) : "";
+      d.title = Math.floor(ms / 60000) + ":" + String(Math.floor((ms % 60000) / 1000)).padStart(2, "0");
+      d.onclick = () => { const pl = $("player"); if (pl) pl.currentTime = Math.max(0, (ms + lyricOffsetMs) / 1000); };
+      wrap.appendChild(d);
+      lyricLines.push({ timeMs: ms, el: d });
+    });
+    box.appendChild(wrap);
+    const fr = document.createElement("label");
+    fr.className = "msg"; fr.style.cssText = "display:flex;gap:6px;align-items:center;margin-top:6px";
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.checked = lyricFollowOn();
+    cb.onchange = () => { try { localStorage.setItem(LYRICS_FOLLOW_KEY, cb.checked ? "1" : "0"); } catch (e) { /* 忽略 */ } };
+    fr.appendChild(cb); fr.appendChild(document.createTextNode(T("跟随滚动")));
+    box.appendChild(fr);
+    box.appendChild(buildLyricOffsetRow(trackId));
+    const pl = $("player");
+    if (pl) pl.addEventListener("timeupdate", lyricTimeUpdate);
+  } else {
+    const pre = document.createElement("pre");
+    pre.style.cssText = "white-space:pre-wrap;max-height:46vh;overflow:auto;margin:0";
+    pre.textContent = data.lyrics != null ? String(data.lyrics) : "";
+    box.appendChild(pre);
+  }
+  appendLyricsActions(box, trackId, title, data);
+}
+function buildLyricOffsetRow(trackId) {
+  const row = document.createElement("div");
+  row.className = "form-row"; row.style.cssText = "margin-top:6px;gap:8px;align-items:center";
+  const lab = document.createElement("span");
+  lab.className = "msg"; lab.textContent = T("校准偏移"); lab.title = T("正值=歌词延后显示");
+  const rng = document.createElement("input");
+  rng.type = "range"; rng.min = "-3600000"; rng.max = "3600000"; rng.step = "100";
+  rng.value = String(lyricOffsetMs); rng.style.flex = "1";
+  const num = document.createElement("input");
+  num.type = "number"; num.min = "-3600000"; num.max = "3600000"; num.step = "10";
+  num.value = String(lyricOffsetMs); num.style.width = "110px";
+  num.setAttribute("aria-label", T("校准偏移") + " ms");
+  const val = document.createElement("span");
+  val.className = "msg"; val.textContent = lyricOffsetMs + " ms";
+  const apply = async (v) => {
+    const n = Math.max(-3600000, Math.min(3600000, Math.round(Number(v) || 0)));
+    const { resp, body } = await api("/api/music/tracks/" + encodeURIComponent(trackId) + "/lyrics", { method: "PUT", body: JSON.stringify({ offsetMs: n }) });
+    if (!resp.ok) { toast(T("操作失败 (HTTP ") + resp.status + ")", false); return; }
+    const d = (body && body.data) || {};
+    lyricOffsetMs = d.offsetMs != null ? Number(d.offsetMs) || 0 : n;
+    rng.value = String(lyricOffsetMs); num.value = String(lyricOffsetMs); val.textContent = lyricOffsetMs + " ms";
+    lyricActiveIdx = -1; lyricTimeUpdate();
+  };
+  rng.onchange = () => apply(rng.value);
+  num.onchange = () => apply(num.value);
+  row.appendChild(lab); row.appendChild(rng); row.appendChild(num); row.appendChild(val);
+  return row;
+}
+function appendLyricsActions(box, trackId, title, data) {
+  const row = document.createElement("div");
+  row.className = "form-row"; row.style.cssText = "margin-top:8px;gap:6px";
+  row.appendChild(mkGhostSm(T("粘贴歌词"), () => openLyricsEdit(trackId, title, data)));
+  row.appendChild(mkGhostSm(T("上传歌词"), () => pickLyricsFile(trackId, title)));
+  row.appendChild(mkGhostSm(T("删除歌词"), () => deleteLyricsUi(trackId, title)));
+  box.appendChild(row);
+}
+function openLyricsEdit(trackId, title, data) {
+  const body = document.createElement("div");
+  const ta = document.createElement("textarea");
+  ta.rows = 12; ta.style.width = "100%";
+  ta.value = data && data.lyrics != null ? String(data.lyrics) : "";
+  ta.setAttribute("aria-label", T("歌词"));
+  body.appendChild(ta);
+  Modal.open({ title: T("粘贴歌词"), bodyEl: body, actions: [
+    { label: T("保存"), onClick: async () => {
+      const payload = { content: ta.value };
+      if (data && data.format === "plain") payload.format = "plain";
+      const { resp, body: b2 } = await api("/api/music/tracks/" + encodeURIComponent(trackId) + "/lyrics", { method: "PUT", body: JSON.stringify(payload) });
+      if (resp.ok) { toast(T("歌词已保存")); openLyrics(trackId, title); }
+      else { const em = (b2 && b2.message) || ""; toast((em ? em + " " : "") + T("操作失败 (HTTP ") + resp.status + ")", false); }
+    } },
+    { label: T("取消"), kind: "ghost", onClick: () => Modal.close() } ] });
+}
+function pickLyricsFile(trackId, title) {
+  const input = document.createElement("input");
+  input.type = "file"; input.accept = ".lrc,.txt"; input.style.display = "none";
+  document.body.appendChild(input);
+  input.onchange = async () => {
+    const f = input.files && input.files[0];
+    if (f) {
+      try {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const resp = await fetch("/api/music/tracks/" + encodeURIComponent(trackId) + "/lyrics/upload?filename=" + encodeURIComponent(f.name),
+          { method: "POST", headers: { "Content-Type": "application/octet-stream", "Authorization": "Bearer " + token }, body: bytes });
+        if (resp.ok) { toast(T("歌词已保存")); openLyrics(trackId, title); }
+        else toast(T("操作失败 (HTTP ") + resp.status + ")", false);
+      } catch (e) { toast(T("操作失败"), false); }
+    }
+    input.remove();
+  };
+  input.click();
+}
+async function deleteLyricsUi(trackId, title) {
+  if (!(await Dialog.confirm({ message: T("确认删除该曲目的歌词？"), danger: true }))) return;
+  const { resp } = await api("/api/music/tracks/" + encodeURIComponent(trackId) + "/lyrics", { method: "DELETE" });
+  toast(resp.ok ? T("歌词已删除") : T("操作失败 (HTTP ") + resp.status + ")", resp.ok);
+  if (resp.ok) openLyrics(trackId, title);
+}
+
+/* —— 曲目评分（MUS-04）：PUT 即存；0=清除（删行幂等）—— */
+async function openRating(trackId, title) {
+  const box = document.createElement("div");
+  Modal.open({ title: T("曲目评分") + (title ? " · " + title : ""), bodyEl: box });
+  const loading = document.createElement("div");
+  loading.className = "msg"; loading.textContent = T("加载中…");
+  box.appendChild(loading);
+  const { resp, body } = await api("/api/music/tracks/" + encodeURIComponent(trackId) + "/rating");
+  if (!resp.ok) {
+    box.innerHTML = "";
+    failMsg(box, T("操作失败 (HTTP ") + resp.status + ")", () => openRating(trackId, title));
+    return;
+  }
+  renderRatingBox(box, trackId, title, Number((body.data || {}).rating) || 0);
+}
+function renderRatingBox(box, trackId, title, rating) {
+  box.innerHTML = "";
+  const stars = document.createElement("div");
+  stars.style.cssText = "display:flex;gap:4px;align-items:center;flex-wrap:wrap";
+  for (let k = 1; k <= 5; k++) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn ghost btn-sm";
+    b.style.cssText = "font-size:18px;line-height:1.2;padding:2px 7px";
+    b.textContent = k <= rating ? "★" : "☆"; b.title = k + "/5";
+    b.onclick = () => setRating(trackId, title, k, box);
+    stars.appendChild(b);
+  }
+  const val = document.createElement("span");
+  val.className = "msg"; val.textContent = rating > 0 ? rating + "/5" : T("未评分");
+  stars.appendChild(val);
+  box.appendChild(stars);
+  const clr = mkGhostSm(T("清除评分"), () => setRating(trackId, title, 0, box));
+  clr.style.marginTop = "8px";
+  box.appendChild(clr);
+}
+async function setRating(trackId, title, rating, box) {
+  const { resp, body } = await api("/api/music/tracks/" + encodeURIComponent(trackId) + "/rating", { method: "PUT", body: JSON.stringify({ rating: rating }) });
+  if (!resp.ok) { toast(T("操作失败 (HTTP ") + resp.status + ")", false); return; }
+  renderRatingBox(box, trackId, title, Number((body.data || {}).rating) || 0);
+}
+
+/* —— 曲目标签（T-MUS-05 最小形态）：契约无读面（无 GET 列表/无 Track.tags 字段）→ 盲加+凭名称删除 —— */
+function openTags(trackId, title) {
+  const box = document.createElement("div");
+  const note = document.createElement("div");
+  note.className = "msg"; note.style.marginBottom = "8px";
+  note.textContent = T("契约未提供标签列表读取面：添加后需凭名称删除");
+  box.appendChild(note);
+  const mkRow = (btnLabel, onGo) => {
+    const row = document.createElement("div");
+    row.className = "form-row"; row.style.cssText = "gap:6px;margin-bottom:8px";
+    const inp = document.createElement("input");
+    inp.type = "text"; inp.maxLength = 64; inp.style.width = "220px";
+    inp.setAttribute("aria-label", T("标签"));
+    const btn = mkGhostSm(btnLabel, () => onGo(inp));
+    inp.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); btn.click(); } });
+    row.appendChild(inp); row.appendChild(btn);
+    box.appendChild(row);
+    return inp;
+  };
+  mkRow(T("添加"), async (inp) => {
+    const tag = (inp.value || "").trim();
+    if (!tag) { toast(T("标签不能为空"), false); return; }
+    const { resp, body } = await api("/api/music/tracks/" + encodeURIComponent(trackId) + "/tags", { method: "POST", body: JSON.stringify({ tag: tag }) });
+    if (resp.ok) { toast(T("已新增：") + tag); inp.value = ""; }
+    else { const em = (body && body.message) || ""; toast((em ? em + " " : "") + T("操作失败 (HTTP ") + resp.status + ")", false); }
+  });
+  mkRow(T("删除"), async (inp) => {
+    const tag = (inp.value || "").trim();
+    if (!tag) { toast(T("标签不能为空"), false); return; }
+    const { resp } = await api("/api/music/tracks/" + encodeURIComponent(trackId) + "/tags?tag=" + encodeURIComponent(tag), { method: "DELETE" });
+    if (resp.ok) { toast(T("已删除：") + tag); inp.value = ""; }
+    else toast(T("操作失败 (HTTP ") + resp.status + ")", false);
+  });
+  Modal.open({ title: T("标签") + (title ? " · " + title : ""), bodyEl: box,
+    actions: [{ label: T("关闭"), kind: "ghost", onClick: () => Modal.close() }] });
+}
+
+/* —— 元数据完整率（MUS-02）：统计条 chip + 管理页卡（含补全时长运维入口）—— */
+function metaRatePct(r) { return (Math.round((Number(r) || 0) * 1000) / 10) + "%"; }
+if (DOMAIN_STATS && DOMAIN_STATS.music && !DOMAIN_STATS.music.metaChipAdded) {
+  DOMAIN_STATS.music.metaChipAdded = true;
+  DOMAIN_STATS.music.extras.push({ label: T("完整率"), load: async () => {
+    const { resp, body } = await api("/api/music/metadata/stats");
+    if (!resp.ok) return null;
+    const tr = (body.data || {}).tracks;
+    if (!tr || tr.total == null) return null;
+    return metaRatePct(tr.headlineRate);
+  } });
+}
+function loadMusicMetaCard() {
+  const panel = $("musicManage");
+  const grid = panel && panel.querySelector ? panel.querySelector(".grid2") : null;
+  if (!grid) return;
+  let card = $("musicMetaCard");
+  if (!card) {
+    card = document.createElement("div");
+    card.className = "card"; card.id = "musicMetaCard";
+    if (grid.insertBefore) grid.insertBefore(card, grid.firstChild); else grid.appendChild(card);
+  }
+  card.innerHTML = "";
+  const h = document.createElement("h2"); h.textContent = T("元数据完整率");
+  card.appendChild(h);
+  const bodyBox = document.createElement("div");
+  card.appendChild(bodyBox);
+  const btn = mkGhostSm(T("补全时长"), async () => { btn.disabled = true; await enrichMusicDurations(); btn.disabled = false; });
+  btn.style.marginTop = "8px";
+  card.appendChild(btn);
+  (async () => {
+    const { resp, body } = await api("/api/music/metadata/stats");
+    if (!resp.ok) {
+      bodyBox.innerHTML = "";
+      const em = document.createElement("div");
+      em.className = "msg"; em.textContent = T("完整率统计加载失败") + " (HTTP " + resp.status + ")";
+      bodyBox.appendChild(em);
+      return;
+    }
+    const d = (body && body.data) || {};
+    const tr = d.tracks || {};
+    const fields = tr.fields || {};
+    const total = tr.total != null ? Number(tr.total) || 0 : 0;
+    bodyBox.innerHTML = "";
+    const head = document.createElement("div");
+    head.style.cssText = "font-weight:600;margin:4px 0";
+    head.textContent = T("完整率") + " " + metaRatePct(tr.headlineRate) + "（" + T("曲目") + " " + total + "）";
+    bodyBox.appendChild(head);
+    [["title", T("标题")], ["album", T("专辑")], ["artist", T("艺术家")], ["trackNo", T("曲目号")],
+     ["format", T("格式")], ["fileSize", T("文件大小")], ["duration", T("时长")]].forEach(pair => {
+      const f = fields[pair[0]] || {};
+      const row = document.createElement("div");
+      row.className = "msg";
+      row.textContent = pair[1] + " " + (f.filled != null ? Number(f.filled) || 0 : 0) + "/" + total + " · " + metaRatePct(f.rate);
+      bodyBox.appendChild(row);
+    });
+  })();
+}
+async function enrichMusicDurations() {
+  const { resp, body } = await api("/api/music/metadata/enrich", { method: "POST", body: JSON.stringify({ limit: 20 }) });
+  if (!resp.ok) { toast(T("操作失败 (HTTP ") + resp.status + ")", false); return; }
+  const d = (body && body.data) || {};
+  const scanned = d.scanned != null ? Number(d.scanned) || 0 : 0;
+  const updated = d.updated != null ? Number(d.updated) || 0 : 0;
+  const failed = d.failed != null ? Number(d.failed) || 0 : 0;
+  toast(T("时长补全完成") + "：" + updated + "/" + scanned + (failed ? T("，失败 ") + failed : ""), failed === 0);
+  loadMusicMetaCard();
+}
+
   HX.music = Object.assign(HX.music || {}, {
     loadArtists, toggleArtistAlbums, scopeAlbumTracks, renderMusicRows,
     musicScopeAll, loadTrackManage, musicSub, musicFacet, loadMusic,
@@ -416,5 +758,7 @@ async function deletePlaylistUi(id, name) {
     playTrack, toggleFavorite, addToPlaylist, uploadMusic,
     scanMusic, createPlaylist, loadPlaylistManage, deletePlaylistUi,
     musicPager,
+    openTrackMore, openLyrics, openRating, openTags,
+    loadMusicMetaCard, enrichMusicDurations,
   });
 })();

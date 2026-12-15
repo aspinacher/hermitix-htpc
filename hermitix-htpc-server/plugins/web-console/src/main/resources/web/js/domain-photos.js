@@ -1,6 +1,9 @@
 /* ===== js/domain-photos.js — 图片域（浏览/网格/灯箱/批量选择/上传/扫描）
  * 2026-12-16 批1：自 app.js（4693 行）拆分——机械移动 + 指定修复（主册 §3/§6；归属见批1 manifest）。
  * 2026-12-16 批2：markPhotoSub→makeSubnav；原生 prompt/confirm×7→Dialog.prompt/Dialog.confirm（消息文案键不变）。
+ * 2026-12-16 fe-batches photos-trash-slideshow：VIS-15 avif/jxl/heic 预览适配（photoMediaNode/photoPreviewNode 回落块）；
+ *   VIS-35 删除行为变更提示（软删入回收站 toast）；分册2 §4.3 photos stat-strip 补齐（ensurePhotosStatsStrip）；
+ *   photoSub 增 trash 子视图位（面板/按钮由 domain-photos-albums.js 动态生成——index.html 本批冻结）。
  * IIFE + window.HX 命名空间（vm/render-harness 不支持 ESM，故不选 ES modules）；全局别名由 app.js 引导层暴露。
  */
 (function () {
@@ -17,6 +20,73 @@ function loadThumb(img, photoId) {
     .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
     .then(b => { img.src = URL.createObjectURL(b); })
     .catch(() => { img.alt = "缩略图加载失败"; });
+}
+
+/* ===== fe-batches photos-trash-slideshow（VIS-15 avif/jxl 预览适配，store-only 格式口径）=====
+ * 上传白名单已扩 11 格式，avif/jxl/heic 为 store-only（无服务端缩略图/宽高；/thumb 无缩略图时回落原图字节+原 Content-Type）：
+ * - avif：浏览器原生渲染（Chrome 85+/Firefox 93+/Safari 16.4+）→ img 直开原图，零特殊处理；
+ * - jxl：无浏览器解码器（已知限制）→ 不发缩略图请求，直接放「格式提示+下载」回落块；
+ * - heic/heif：Safari 原生渲染、其余浏览器不渲染 → 尝试渲染，onerror 回落同提示+下载；
+ * - 其余 onerror/取流失败 → photoPreviewNode（提示+下载按钮），替代原裸 alt 文案。
+ * index.html/shell.js/app.js 本批冻结 → 回落 DOM 全动态生成（style.cssText + 按钮 onclick，CSP 合规同批2 动态构建先例）。
+ */
+function photoPreviewFormat(p) { return String((p && p.format) || "").toLowerCase(); }
+function photoPreviewBlocked(p) { return photoPreviewFormat(p) === "jxl"; }
+function photoDownloadOriginal(id, p) {
+  const name = ((p && p.objectKey) || "").split("/").pop() || String(id || "photo");
+  fetch("/api/vision/photo/" + id + "/original", { headers: { "Authorization": "Bearer " + token } })
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+    .then(b => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(b);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    })
+    .catch(() => toast(T("原图下载失败"), false));
+}
+/* 预览回落块三形态：grid（1/1 与格图同尺寸）/ row（48px 与行图同尺寸，点击进灯箱看提示+下载）/ modal（灯箱/放映宽区）。 */
+function photoPreviewNode(p, msg, mode) {
+  const box = document.createElement("div");
+  const base = "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:var(--color-pane);color:var(--color-ink3);font-size:12px;text-align:center;box-sizing:border-box;padding:8px;";
+  if (mode === "row") box.style.cssText = base + "width:48px;height:48px;padding:2px;font-size:11px;border-radius:6px;border:1px solid var(--color-border);cursor:pointer;";
+  else if (mode === "modal") box.style.cssText = base + "width:100%;min-height:160px;border:1px solid var(--color-border);border-radius:var(--r-ctl);";
+  else box.style.cssText = base + "width:100%;aspect-ratio:1/1;cursor:pointer;";
+  const t1 = document.createElement("div");
+  t1.textContent = msg != null ? msg : T("预览加载失败");
+  box.appendChild(t1);
+  if (mode !== "row") {
+    const dl = document.createElement("button");
+    dl.type = "button"; dl.className = "btn ghost btn-sm";
+    dl.textContent = T("下载");
+    dl.onclick = (ev) => { ev.stopPropagation(); photoDownloadOriginal(p && p.id, p); };
+    box.appendChild(dl);
+  }
+  return box;
+}
+/* 网格/列表媒体节点：jxl store-only → 不发缩略图请求，直接放回落块；其余格式仍走缩略图→blob，
+ * 失败原位替换为同回落块（heic/heif Safari 原生渲染成功，其余浏览器 onerror 回落）。compact=列表行形态。 */
+function photoMediaNode(p, idx, compact) {
+  if (photoPreviewBlocked(p)) {
+    const fb = photoPreviewNode(p, T("JXL 格式：浏览器暂不支持预览，可下载查看"), compact ? "row" : "grid");
+    fb.onclick = () => showDetail(p.id);
+    return fb;
+  }
+  const img = document.createElement("img");
+  img.alt = p.objectKey;
+  img.style.cssText = "background:var(--color-pane)";
+  if (!compact) img.title = (p.takenAt || "").replace("T", " ").slice(0, 16);
+  img.onclick = () => { lbOpen(photoViewIds, idx); showDetail(p.id); };
+  img.onerror = () => {
+    const fmt = photoPreviewFormat(p);
+    const msg = (fmt === "heic" || fmt === "heif") ? T("HEIC 格式：浏览器暂不支持内联预览，可下载查看") : T("预览加载失败");
+    const fb = photoPreviewNode(p, msg, compact ? "row" : "grid");
+    if (img.parentNode) img.replaceWith(fb);
+  };
+  loadThumb(img, p.id);
+  return img;
 }
 let photoCatFlat = [];
 let photoLayout = localStorage.getItem("hermitix_photo_layout") === "list" ? "list" : "grid";
@@ -113,7 +183,6 @@ const photoPager = makePager({
     if (reset) { grid.innerHTML = ""; list.innerHTML = ""; }
     const seenMonth = reset ? {} : (grid._seenMonth || {});
     items.forEach(p => {
-      const thumbLoader = (img) => loadThumb(img, p.id);
       if (gridMode) {
         const month = (p.takenAt || "").slice(0, 7);
         const mlabel = month ? month.slice(0, 4) + " 年 " + parseInt(month.slice(5, 7), 10) + " 月" : "未知时间";
@@ -134,14 +203,8 @@ const photoPager = makePager({
           cell.classList.toggle("sel-on", sb.checked);
           cell.appendChild(sb);
         }
-        const img = document.createElement("img");
-        img.alt = p.objectKey;
-        img.style.cssText = "background:var(--color-pane)";
-        img.title = (p.takenAt || "").replace("T", " ").slice(0, 16);
         const idx = photoViewIds.indexOf(p.id);
-        img.onclick = () => { lbOpen(photoViewIds, idx); showDetail(p.id); };
-        img.onerror = () => { img.alt = "缩略图加载失败"; };
-        thumbLoader(img);
+        const media = photoMediaNode(p, idx, false);
         const ops = document.createElement("div");
         ops.className = "ops";
         const add = document.createElement("button");
@@ -149,7 +212,7 @@ const photoPager = makePager({
         add.textContent = T("加相册");
         add.onclick = () => addToAlbum(p.id);
         ops.appendChild(add);
-        cell.appendChild(img); cell.appendChild(ops);
+        cell.appendChild(media); cell.appendChild(ops);
         grid.appendChild(cell);
       } else {
         const row = document.createElement("div");
@@ -162,13 +225,8 @@ const photoPager = makePager({
           row.classList.toggle("sel-on", sb.checked);
           row.appendChild(sb);
         }
-        const img = document.createElement("img");
-        img.alt = p.objectKey;
-        img.style.cssText = "background:var(--color-pane)";
         const idx = photoViewIds.indexOf(p.id);
-        img.onclick = () => { lbOpen(photoViewIds, idx); showDetail(p.id); };
-        img.onerror = () => { img.alt = "缩略图加载失败"; };
-        thumbLoader(img);
+        const media = photoMediaNode(p, idx, true);
         const name = document.createElement("div");
         name.className = "pr-name";
         name.textContent = (p.objectKey || "").split("/").pop() || T("(未命名)");
@@ -179,7 +237,7 @@ const photoPager = makePager({
         add.className = "btn ghost btn-sm";
         add.textContent = T("加相册");
         add.onclick = () => addToAlbum(p.id);
-        row.appendChild(img); row.appendChild(name); row.appendChild(time); row.appendChild(add);
+        row.appendChild(media); row.appendChild(name); row.appendChild(time); row.appendChild(add);
         list.appendChild(row);
       }
     });
@@ -210,6 +268,22 @@ function renderPhotoStatusBar() {
     if (!inPhotos || !$("photoStatusBar")) return;
     el.innerHTML = T("照片") + " <b>" + (ph ?? "-") + "</b> · " + T("相册") + " <b>" + (al ?? "-") + "</b> · " + T("分类") + " <b>" + (ca ?? "-") + "</b>";
   });
+}
+
+/* ===== fe-batches（分册2 §4.3）：photos stat-strip 动态补齐 =====
+ * 盘点 3.2「stat-strip 六域唯一缺失」；分册2 §4.3 建议补（复用 renderDomainStats，与其余 6 域一致）。
+ * 其余六域形态 = page-head 内 <div class="stat-strip" id="xxxStats">（music L835 同位：h1/desc 之后）；
+ * index.html 本批冻结 → 动态生成插入；规格复用 DOMAIN_STATS.photos（core.js 既有 specs/extras）。
+ * 披露：photoStatusBar 底部状态栏（第259轮口径）原样保留——两处并存，是否合并归后续 UX 裁决。 */
+function ensurePhotosStatsStrip() {
+  const browse = $("photoBrowse");
+  if (!browse || $("photosStats")) return;
+  const head = browse.querySelector ? browse.querySelector(".page-head") : null;
+  if (!head) return;
+  const strip = document.createElement("div");
+  strip.className = "stat-strip";
+  strip.id = "photosStats";
+  head.appendChild(strip);
 }
 
 /* ===== 相册页：批量选择（选择模式 + 全选本页 + 批量加相册/移动/删除）===== */
@@ -266,13 +340,16 @@ async function photoSelPromptMove() {
 }
 async function photoSelDelete() {
   if (!photoSelSet.size) { toast(T("请先选择照片"), false); return; }
-  if (!(await Dialog.confirm({ message: T("确认删除所选 ") + photoSelSet.size + T(" 张照片？此操作不可恢复。"), danger: true }))) return;
+  /* fe-batches（VIS-35 行为变更）：DELETE /photo/{id} 硬删 → 软删入回收站（30 天保留、可还原；响应含
+     deletedAt/purgeAfter/retentionDays）。确认文案与完成 toast 随新契约（「已移入回收站（30 天）」）。 */
+  if (!(await Dialog.confirm({ message: T("确认删除所选 ") + photoSelSet.size + T(" 张照片？将移入回收站，30 天后彻底删除。"), danger: true }))) return;
   let ok = 0, fail = 0;
   for (const pid of photoSelSet) {
     const { resp } = await api("/api/vision/photo/" + pid, { method: "DELETE" });
     resp.ok ? ok++ : fail++;
   }
-  toast(T("批量删除完成：成功 ") + ok + T(" 失败 ") + fail, fail === 0);
+  if (ok > 0) toast(T("已移入回收站（30 天）：成功 ") + ok + (fail ? T(" 失败 ") + fail : ""), fail === 0);
+  else toast(T("批量删除完成：成功 ") + ok + T(" 失败 ") + fail, fail === 0);
   $("photoMsg").textContent = T("批量删除完成：") + ok + " / " + photoSelSet.size;
   photoSelSet.clear(); photoSelSyncBar(); loadPhotos(); renderPhotoStatusBar();
 }
@@ -280,6 +357,10 @@ async function photoSelDelete() {
 async function loadPhotos() {
   photoSub.select("browse");
   renderPhotoStatusBar();
+  /* fe-batches（分册2 §4.3）：stat-strip 补齐——ensurePhotosStatsStrip 动态建 #photosStats（index.html 冻结）；
+     规格=DOMAIN_STATS.photos（core.js 既有；label 经 T(sp.label) 渲染期求值，langchange 安全）。 */
+  ensurePhotosStatsStrip();
+  try { renderDomainStats("photosStats", DOMAIN_STATS.photos.specs, DOMAIN_STATS.photos.extras).catch(() => {}); } catch (e) {}
   syncLayoutToggle();
   syncPhotoSide();
   if (!(await refreshPhotoFilters())) return;
@@ -511,11 +592,17 @@ async function deleteCategory(id, name) {
   if (resp.ok || resp.status === 204) { toast(T("分类已删除：") + (name || id)); loadCategoryManage(); refreshPhotoFilters(); }
   else { $("catMsg").textContent = (body.message || T("删除失败")) + " (HTTP " + resp.status + ")"; }
 }
-/* 批2（分册1 §1）：markPhotoSub 收编为 makeSubnav 工厂实例（原函数内加载钩子→onShow，语义不变）。 */
+/* 批2（分册1 §1）：markPhotoSub 收编为 makeSubnav 工厂实例（原函数内加载钩子→onShow，语义不变）。
+   fe-batches photos-trash-slideshow：增 trash 子视图位（VIS-35）——#photoTrash 面板与「回收站」子导航按钮
+   由 domain-photos-albums.js 动态生成（index.html 本批冻结）；panels 在 select() 时解析 $(id)，生成顺序安全。 */
 const photoSub = makeSubnav({
   domain: "photos", subnavId: "photoSubnav",
-  panels: [["photoBrowse", "browse"], ["photoManage", "manage"]],
-  onShow: (key) => { if (key === "manage") { loadCategoryManage(); loadAlbumStorageOptions(); loadAlbums(); } else { loadAlbums(); } }
+  panels: [["photoBrowse", "browse"], ["photoManage", "manage"], ["photoTrash", "trash"]],
+  onShow: (key) => {
+    if (key === "manage") { loadCategoryManage(); loadAlbumStorageOptions(); loadAlbums(); }
+    else if (key === "trash") { if (typeof HX.photos.loadTrash === "function") HX.photos.loadTrash(); }
+    else { loadAlbums(); }
+  }
 });
 async function refreshPhotoFilters() {
   const d = $("dateSel");
@@ -565,16 +652,27 @@ async function showDetail(id) {
   el.innerHTML = "";
   if (!resp.ok) { el.textContent = T("加载失败 (HTTP ") + resp.status + ")"; openModal(); return; }
   const d = body.data || {};
-  const img = document.createElement("img");
-  img.alt = d.photo ? d.photo.objectKey : "";
-  const blobSrc = (url) => fetch(url, { headers: { "Authorization": "Bearer " + token } })
-    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
-    .then(b => URL.createObjectURL(b));
-  blobSrc("/api/vision/photo/" + id + "/original")
-    .catch(() => blobSrc("/api/vision/photo/" + id + "/thumb"))
-    .then(u => { img.src = u; })
-    .catch(() => { img.alt = "图片加载失败"; });
-  el.appendChild(img);
+  const ph = d.photo || {};
+  /* fe-batches（VIS-15）：灯箱预览适配——jxl store-only → 直接「提示+下载」；heic/heif 等尝试原图→缩略图，
+     失败原位替换为同提示+下载（Safari HEIC 原生渲染成功不受影响）。 */
+  if (photoPreviewBlocked(ph)) {
+    el.appendChild(photoPreviewNode({ id, objectKey: ph.objectKey, format: ph.format }, T("JXL 格式：浏览器暂不支持预览，可下载查看"), "modal"));
+  } else {
+    const img = document.createElement("img");
+    img.alt = ph.objectKey || "";
+    const blobSrc = (url) => fetch(url, { headers: { "Authorization": "Bearer " + token } })
+      .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+      .then(b => URL.createObjectURL(b));
+    const fmt = photoPreviewFormat(ph);
+    const failNode = () => photoPreviewNode({ id, objectKey: ph.objectKey, format: ph.format },
+      (fmt === "heic" || fmt === "heif") ? T("HEIC 格式：浏览器暂不支持内联预览，可下载查看") : T("预览加载失败"), "modal");
+    img.onerror = () => { if (img.parentNode) img.replaceWith(failNode()); };
+    blobSrc("/api/vision/photo/" + id + "/original")
+      .catch(() => blobSrc("/api/vision/photo/" + id + "/thumb"))
+      .then(u => { img.src = u; })
+      .catch(() => { if (img.parentNode) img.replaceWith(failNode()); });
+    el.appendChild(img);
+  }
   const cats = toArr(d.categories).map(c => (c && c.name) || String(c)).join("、") || "无";
   const meta = document.createElement("div");
   meta.textContent = T("文件：") + (d.photo ? d.photo.objectKey : "") + T("  ·  分类：") + cats;
@@ -658,6 +756,9 @@ async function scanPhotos() {
     photoSub, refreshPhotoFilters, lbOpen, lbUpdatePos,
     lbGo, showDetail, uploadPhotos, scanPhotos,
     photoPager, photoSelSet,
+    /* fe-batches photos-trash-slideshow：预览适配与 stat-strip 导出（图片域内跨文件复用——domain-photos-albums.js 放映用） */
+    photoPreviewFormat, photoPreviewBlocked, photoPreviewNode, photoDownloadOriginal,
+    photoMediaNode, ensurePhotosStatsStrip,
     __live: {
       photoCategoryId: { get: () => photoCategoryId, set: (x) => { photoCategoryId = x; } },
       photoLayout: { get: () => photoLayout, set: (x) => { photoLayout = x; } },

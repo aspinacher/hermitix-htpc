@@ -187,7 +187,7 @@ const videoPager = makePager({
       const tdType = document.createElement("td"); tdType.textContent = ext && ext !== (m.objectKey || "") ? ext : "-";
       const tdSize = document.createElement("td"); tdSize.textContent = m.fileSize ? (Math.round(m.fileSize / 1048576 * 10) / 10 + " MB") : "-";
       const tdOp = document.createElement("td");
-      const a = document.createElement("a"); a.href = "/?item=" + encodeURIComponent(m.id); a.target = "_blank"; a.rel = "noopener";
+      const a = document.createElement("a"); a.href = "/player?item=" + encodeURIComponent(m.id); a.target = "_blank"; a.rel = "noopener";
       const tbtn = mkGhostSm(T("属性 ▾"), () => openTaxPanel("video", m.id));
       tdOp.appendChild(tbtn);
       a.textContent = T("播放");
@@ -202,8 +202,16 @@ const videoPager = makePager({
         sel.appendChild(o);
       });
       sel.onchange = () => { if (sel.value) assignMediaItem(m.id, sel.value); };
+      /* fe-batches·video-player：库行收藏（MED-05；契约=POST /api/media/favorites {item_id} / DELETE /api/media/favorites/{itemId}） */
+      const fav = document.createElement("button");
+      fav.className = "btn btn-sm ghost";
+      fav.setAttribute("data-fav", m.id);
+      fav.textContent = videoFavSet.has(m.id) ? "★" : "☆";
+      fav.title = videoFavSet.has(m.id) ? T("取消收藏") : T("收藏");
+      fav.onclick = () => toggleVideoFavorite(m.id, fav);
+      tdOp.appendChild(fav);
       tdOp.appendChild(a);
-      tdOp.appendChild(mkGhostSm(T("属性 ▾"), () => openTaxPanel("video", m.id))); tdOp.appendChild(sel);
+      tdOp.appendChild(sel);
       tr.appendChild(tdPoster); tr.appendChild(tdTitle); tr.appendChild(tdLib); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
     });
@@ -218,10 +226,46 @@ async function assignMediaItem(id, libraryId) {
   if (resp.ok) { toast(T("已移入库")); loadVideoItems(); }
   else { toast(T("移入库失败：") + (body.message || "HTTP " + resp.status), false); loadVideoItems(); }
 }
+/* ===== fe-batches·video-player：视频库行收藏（MED-05）===== */
+let videoFavSet = new Set();
+async function loadVideoFavorites() {
+  try {
+    const { resp, body } = await api("/api/media/favorites");
+    if (resp.ok) {
+      /* 裸数组（media 平铺契约）与信封两形态兼容；字段名 id（MediaFavoriteItem 继承 MediaItem，camelCase） */
+      const rows = Array.isArray(body) ? body : (Array.isArray(body.data) ? body.data : []);
+      videoFavSet = new Set(rows.map(r => r && r.id).filter(Boolean));
+      syncVideoFavStars();
+    }
+  } catch (e) { /* 收藏加载失败不阻断库列表 */ }
+}
+function syncVideoFavStars() {
+  document.querySelectorAll("#videoItemTable button[data-fav]").forEach(b => {
+    const id = b.getAttribute("data-fav");
+    const on = videoFavSet.has(id);
+    b.textContent = on ? "★" : "☆";
+    b.title = on ? T("取消收藏") : T("收藏");
+  });
+}
+async function toggleVideoFavorite(id, btn) {
+  const was = videoFavSet.has(id);
+  const path = was ? "/api/media/favorites/" + encodeURIComponent(id) : "/api/media/favorites";
+  const { resp } = await api(path, was ? { method: "DELETE" } : { method: "POST", body: JSON.stringify({ item_id: id }) });
+  if (resp.ok || resp.status === 204) {
+    if (was) videoFavSet.delete(id); else videoFavSet.add(id);
+    btn.textContent = was ? "☆" : "★";
+    btn.title = was ? T("收藏") : T("取消收藏");
+    toast(was ? T("已取消收藏") : T("已收藏"));
+  } else {
+    toast(T("收藏操作失败 (HTTP ") + resp.status + ")", false);
+  }
+}
+
 function loadVideo() {
   videoSub.select("items");
   renderDomainStats("videoStats", DOMAIN_STATS.video.specs, DOMAIN_STATS.video.extras);
   loadVideoFacets();
+  loadVideoFavorites();
   videoLibs().then(() => loadVideoItems());
 }
 async function createVideoLibrary() {
@@ -511,6 +555,7 @@ async function loadPlaybackHistory() {
     scanVideoLibrary, uploadVideos, loadTranscode, pollTranscodeTask,
     submitTranscode, renderTranscodeStatus, queryTranscode, cancelTranscodeTask,
     historyProgress, loadPlaybackHistory, statusBadge, loadMyTranscodeTasks,
+    loadVideoFavorites, syncVideoFavStars, toggleVideoFavorite,
     historyPager,
     __live: {
       videoLibFilterId: { get: () => videoLibFilterId, set: (x) => { videoLibFilterId = x; } }

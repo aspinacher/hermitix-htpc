@@ -80,6 +80,8 @@ final class MediaEndpoints {
         router.get("/static/hls.min.js", e -> hls(e));
         // 第248轮·CSP 修复：播放器页逻辑外置（内联脚本被 script-src 'self' 全拦）
         router.get("/static/player.js", e -> player(e));
+        // fe-batches·video-player：播放器增强特性拆分（player.js 800 行铁律；index.html 加载序在 player.js 之后）
+        router.get("/static/player-features.js", e -> playerFeatures(e));
         router.get("/api/discover", e -> discover(e, c));
         router.get("/api/health", e -> health(e, c));
         router.get("/favicon.svg", e -> MediaReply.notFound(e.response(), "favicon"));
@@ -167,6 +169,12 @@ final class MediaEndpoints {
     private static void index(HttpExchange e) {
         byte[] body = com.bb_docs.hermitix.media.service.WebResources.index();
         MediaReply.raw(e.response(), body == null || body.length == 0 ? 404 : 200, "text/html; charset=utf-8",
+                body == null ? new byte[0] : body, new LinkedHashMap<>());
+    }
+
+    private static void playerFeatures(HttpExchange e) {
+        byte[] body = com.bb_docs.hermitix.media.service.WebResources.playerFeatures();
+        MediaReply.raw(e.response(), body == null || body.length == 0 ? 404 : 200, "application/javascript",
                 body == null ? new byte[0] : body, new LinkedHashMap<>());
     }
 

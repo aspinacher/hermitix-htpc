@@ -618,6 +618,17 @@ td .btn-sm { margin: 0 2px; }
     .game-tpl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 4px; border-bottom: 1px dashed var(--color-line, #eee); }
     .game-detail-grid { display: grid; grid-template-columns: 180px 1fr; gap: 16px; align-items: start; }
     @media (max-width: 720px) { .game-detail-grid { grid-template-columns: 1fr; } }
+    /* ===== com-shell 收尾批（COM-04 全局搜索 / COM-11 续播卡 / C6 邀请二维码） ===== */
+    .gs-group { margin-top: 10px; }
+    .gs-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .gs-row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-bottom: 1px dashed var(--color-line, #eee); }
+    .gs-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cont-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px dashed var(--color-line, #eee); }
+    .cont-badge { flex: none; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--color-pane, #f2f2f2); }
+    .cont-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cont-meta { flex: none; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-ink3, #777); }
+    .qr-box { text-align: center; margin: 10px 0; }
+    .qr-box img { width: 168px; height: 168px; image-rendering: pixelated; }
 </style>
 </head>
 <body>
@@ -683,6 +694,19 @@ td .btn-sm { margin: 0 2px; }
           <div class="page-actions"><button class="btn ghost" data-act="refresh" data-i18n="刷新">刷新</button></div>
         </div>
         <div class="tiles" id="domainTiles"></div>
+        <!-- com-shell 收尾批（COM-04 全局搜索 / COM-11 续播卡）：逻辑在 js/view-home-search.js / js/view-home-continue.js（前端扇出，无后端聚合层）。
+             视频域不在搜索扇出内——/api/media 实读无 q 参数（后端缺口已披露）；音乐域不在续播源内——后端无最近播放端点。 -->
+        <div class="card">
+          <h2 data-i18n="全局搜索">全局搜索</h2>
+          <div class="form-row">
+            <input id="globalQuery" type="search" style="flex:1" placeholder="搜索音乐、书籍、文档、照片…" aria-label="全局搜索" data-i18n-attr="placeholder:搜索音乐、书籍、文档、照片…">
+          </div>
+          <div id="globalSearchResults" class="hide"></div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="续播">续播</h2>
+          <div id="homeContinueList"></div>
+        </div>
         <details class="ops">
           <summary data-i18n="运维详情">运维详情</summary>
           <div class="ops-body">
@@ -1555,6 +1579,9 @@ td .btn-sm { margin: 0 2px; }
 </div>
 
 <script src="/console/i18n.js"></script>
+<!-- com-shell 收尾批（C6 扫码即入）：qrcode-generator（MIT，npm qrcode-generator@2.0.4 dist 单文件）——
+     vendor 落点对齐 epub.min.js/jszip.min.js（web/ 根）；npm 包无官方 min 构建，保留官方未压缩形态（56KB，MIT 头完整）。 -->
+<script src="/console/qrcode.js" defer></script>
 <!-- 2026-12-16 批1：app.js 模块化拆分（主册 §3.4 依赖序 core → shell → domain-* → view-* → app 引导；全 defer） -->
 <script src="/console/js/core.js" defer></script>
 <script src="/console/js/shell.js" defer></script>
@@ -1568,6 +1595,8 @@ td .btn-sm { margin: 0 2px; }
 <script src="/console/js/domain-games.js" defer></script>
 <script src="/console/js/domain-games-rooms.js" defer></script>
 <script src="/console/js/view-home.js" defer></script>
+<script src="/console/js/view-home-search.js" defer></script>
+<script src="/console/js/view-home-continue.js" defer></script>
 <script src="/console/js/view-settings.js" defer></script>
 <script src="/console/js/view-reader.js" defer></script>
 <script src="/console/js/view-sys.js" defer></script>

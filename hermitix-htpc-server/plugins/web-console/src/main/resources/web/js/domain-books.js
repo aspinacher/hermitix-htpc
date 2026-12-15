@@ -155,6 +155,22 @@ const shelfPager = makePager({
     const bdel = mkGhostSm(T("删除"), () => window.__delBook(b.id, b.title));
     bdel.style.marginLeft = "6px";
     td.appendChild(bdel);
+    // 2026-12-16 books-reader 批（BOO-24/BOO-02）：阅读状态徽标 + 状态切换 + 想读 + 元数据（增量控件；既有操作按钮与进度列不动）。
+    const chip = document.createElement("span");
+    chip.className = "badge";
+    chip.style.marginLeft = "6px";
+    applyBookStatusChip(chip, b.readStatus);
+    const titleTd = tr.querySelector("td");
+    if (titleTd) titleTd.appendChild(chip);
+    const stBtn = mkGhostSm(bookStatusText(b.readStatus), () => bookStatusCycle(b, stBtn, chip));
+    stBtn.style.marginLeft = "6px";
+    td.appendChild(stBtn);
+    const wantBtn = mkGhostSm(bookWantLabel(b), () => bookWantToggle(b, wantBtn, chip));
+    wantBtn.style.marginLeft = "6px";
+    td.appendChild(wantBtn);
+    const metaBtn = mkGhostSm(T("元数据"), () => openBookMetaDialog(b));
+    metaBtn.style.marginLeft = "6px";
+    td.appendChild(metaBtn);
     tr.appendChild(td);
     tbody.appendChild(tr);
     api("/api/books/" + b.id + "/progress").then(({ body: pb }) => {
@@ -212,9 +228,13 @@ async function createBookDimension() {
 }
 async function loadShelf() {
   booksSub.select("browse");
+  // 2026-12-16 books-reader 批：想读面板为动态注入的第三视图——导航/语言切换重载一律回到浏览（面板不在 booksSub panels 内）。
+  hideWantsView();
+  ensureBooksExtras();
   renderBookCatFilter();
   renderDomainStats("booksStats", DOMAIN_STATS.books.specs, DOMAIN_STATS.books.extras);
   loadBookFacets();
+  loadBookStatsBadge();
   shelfPager.reset();
   shelfPager.loadMore();
 }
@@ -223,7 +243,11 @@ async function uploadBook() {
   const f = fileInput.files && fileInput.files[0];
   const title = $("bookTitle").value;
   if (!f || !title) { $("bookMsg").textContent = T("需要书名与文件"); return; }
-  const fmt = f.name.toLowerCase().endsWith(".epub") ? "epub" : "pdf";
+  // 2026-12-16 books-reader 批：扩展名→格式覆盖后端双白名单（电子书 6 + 有声 3，BookFormats ∪ BookAudioFormats）；
+  // 未知扩展名客户端拒（旧「非 epub 即 pdf」口径对非 pdf 文件必因服务端字节嗅探 422，见 BOO-11/BOO-21 上传双判）。
+  const ext = (f.name.split(".").pop() || "").toLowerCase();
+  const fmt = BOOK_UPLOAD_FORMATS.indexOf(ext) >= 0 ? ext : "";
+  if (!fmt) { $("bookMsg").textContent = T("不支持的文件格式（支持 epub/pdf/cbz/txt/html/md/mp3/m4a/m4b）"); return; }
   $("bookMsg").textContent = T("上传中…");
   const buf = await f.arrayBuffer();
   const { resp, body } = await api("/api/books/upload?title=" + encodeURIComponent(title) +
@@ -234,13 +258,282 @@ async function uploadBook() {
   if (resp.ok) { fileInput.value = ""; loadShelf(); }
 }
 
+/* ===== 2026-12-16 books-reader 批（fe-batches 工作包）：BOO-24 想读清单+阅读状态切换 / BOO-02 元数据录入 / 上传格式扩围 =====
+ * 动态生成 DOM 先例=批2 #albumPwModal（index.html/shell.js/app.js 冻结，新 UI 一律 JS 注入）；
+ * 行为冻结：既有书架分页/分类/属性逻辑不动，只在书架行加增量控件、在 #view-books 尾挂想读面板。 */
+const BOOK_UPLOAD_FORMATS = ["epub", "pdf", "cbz", "txt", "html", "md", "mp3", "m4a", "m4b"];
+const BOOK_STATUS_TEXT = { want: "想读", reading: "在读", finished: "读完" };
+function bookStatusText(st) { return st ? T(BOOK_STATUS_TEXT[st] || st) : T("未标记"); }
+function bookWantLabel(b) { return b.readStatus === "want" ? T("移出想读") : T("想读"); }
+function applyBookStatusChip(chip, st) {
+  if (!chip) return;
+  if (!st) { chip.textContent = ""; chip.style.display = "none"; return; }
+  chip.style.display = "";
+  chip.textContent = BOOK_STATUS_TEXT[st] ? T(BOOK_STATUS_TEXT[st]) : String(st);
+}
+async function bookStatusCycle(b, btn, chip) {
+  const cur = b.readStatus || null;
+  if (cur === "finished") { toast(T("状态闭集 want|reading|finished；想读可在想读清单移出"), false); return; }
+  const next = cur === null ? "want" : (cur === "want" ? "reading" : "finished");
+  const { resp, body } = await api("/api/books/" + b.id + "/status", { method: "PUT", body: JSON.stringify({ status: next }) });
+  if (resp.ok) {
+    b.readStatus = next;
+    if (btn) btn.textContent = bookStatusText(next);
+    applyBookStatusChip(chip, next);
+    toast(T("状态已更新：") + bookStatusText(next));
+    loadBookStatsBadge();
+  } else {
+    toast((body.message || T("状态更新失败")) + " (HTTP " + resp.status + ")", false);
+  }
+}
+async function bookWantToggle(b, btn, chip) {
+  let ok = false, msg = "";
+  if (b.readStatus === "want") {
+    const r = await api("/api/books/wants/" + encodeURIComponent(b.id), { method: "DELETE" });
+    ok = r.resp.ok || r.resp.status === 204;
+    if (ok) { b.readStatus = null; msg = T("已移出想读"); }
+    else msg = (r.body.message || T("移出失败")) + " (HTTP " + r.resp.status + ")";
+  } else {
+    const r = await api("/api/books/wants", { method: "POST", body: JSON.stringify({ bookId: b.id }) });
+    ok = r.resp.ok || r.resp.status === 201;
+    if (ok) { b.readStatus = "want"; msg = T("已加入想读"); }
+    else msg = (r.body.message || T("加入失败")) + " (HTTP " + r.resp.status + ")";
+  }
+  if (btn) btn.textContent = bookWantLabel(b);
+  applyBookStatusChip(chip, b.readStatus);
+  toast(msg, ok);
+  if (ok) loadBookStatsBadge();
+}
+/* BOO-02 元数据录入：Modal 表单 +「从 OPF 提取」建议值（建议不自动落库，用户确认后经 PUT 提交）。 */
+async function openBookMetaDialog(b) {
+  const bodyEl = document.createElement("div");
+  const mkField = (labelText, input) => {
+    const row = document.createElement("div");
+    row.style.marginBottom = "8px";
+    const l = document.createElement("label");
+    l.style.cssText = "display:block;margin-bottom:2px;color:var(--color-ink3)";
+    l.textContent = labelText;
+    row.appendChild(l); row.appendChild(input);
+    bodyEl.appendChild(row);
+  };
+  const isbnIn = document.createElement("input");
+  isbnIn.type = "text"; isbnIn.value = b.isbn || ""; isbnIn.placeholder = T("10/13 位，可带连字符；留空=清除");
+  isbnIn.style.width = "100%";
+  const pubIn = document.createElement("input");
+  pubIn.type = "text"; pubIn.value = b.publisher || ""; pubIn.placeholder = T("留空=清除");
+  pubIn.style.width = "100%";
+  const yearIn = document.createElement("input");
+  yearIn.type = "text"; yearIn.value = b.publishedYear != null ? String(b.publishedYear) : ""; yearIn.placeholder = "1..2200";
+  const sumIn = document.createElement("textarea");
+  sumIn.rows = 4; sumIn.value = b.summary || ""; sumIn.placeholder = T("留空=清除");
+  sumIn.style.width = "100%";
+  mkField(T("ISBN"), isbnIn);
+  mkField(T("出版社"), pubIn);
+  mkField(T("出版年"), yearIn);
+  mkField(T("简介"), sumIn);
+  const err = document.createElement("div");
+  err.className = "msg";
+  bodyEl.appendChild(err);
+  const refs = { isbn: isbnIn, publisher: pubIn, year: yearIn, summary: sumIn, err: err };
+  Modal.open({
+    title: T("元数据 · ") + (b.title || b.id || ""),
+    bodyEl: bodyEl,
+    actions: [
+      { label: T("从 OPF 提取"), kind: "ghost", onClick: () => extractBookMetaToForm(b, refs) },
+      { label: T("保存"), kind: "primary", onClick: () => saveBookMeta(b, refs) },
+      { label: T("取消"), kind: "ghost", onClick: () => Modal.close() }
+    ]
+  });
+}
+async function extractBookMetaToForm(b, refs) {
+  if ((b.format || "").toLowerCase() !== "epub") { refs.err.textContent = T("仅 EPUB 支持 OPF 自提取"); return; }
+  refs.err.textContent = "";
+  const { resp, body } = await api("/api/books/" + b.id + "/metadata/extract");
+  if (!resp.ok) { refs.err.textContent = (body.message || T("提取失败")) + " (HTTP " + resp.status + ")"; return; }
+  const d = body.data || {};
+  let filled = 0;
+  if (d.isbn) { refs.isbn.value = d.isbn; filled++; }
+  if (d.publisher) { refs.publisher.value = d.publisher; filled++; }
+  if (d.publishedYear != null) { refs.year.value = String(d.publishedYear); filled++; }
+  if (d.summary) { refs.summary.value = d.summary; filled++; }
+  toast(filled > 0 ? T("已提取建议值；确认后再保存") : T("OPF 未提取到元数据"), filled > 0);
+}
+async function saveBookMeta(b, refs) {
+  const isbn = refs.isbn.value.trim();
+  const publisher = refs.publisher.value.trim();
+  const yearRaw = refs.year.value.trim();
+  const summary = refs.summary.value.trim();
+  if (isbn) {
+    const norm = isbn.replace(/[-\s]/g, "").toUpperCase();
+    if (!/^(\d{9}[\dX]|\d{12}[\dX])$/.test(norm)) { refs.err.textContent = T("ISBN 非法（需 10/13 位数字，末位可 X）"); return; }
+  }
+  let year = null;
+  if (yearRaw) {
+    year = Number(yearRaw);
+    if (!Number.isInteger(year) || year < 1 || year > 2200) { refs.err.textContent = T("出版年需为 1..2200 的整数"); return; }
+  }
+  refs.err.textContent = "";
+  // 部分更新口径：未提供=不动、显式 null=清除 → 四字段全量提交（空=清除）
+  const payload = { isbn: isbn || null, publisher: publisher || null, publishedYear: year, summary: summary || null };
+  const { resp, body } = await api("/api/books/" + b.id + "/metadata", { method: "PUT", body: JSON.stringify(payload) });
+  if (resp.ok) {
+    const d = body.data || {};
+    b.isbn = d.isbn; b.publisher = d.publisher; b.publishedYear = d.publishedYear; b.summary = d.summary;
+    Modal.close();
+    toast(T("元数据已保存"));
+  } else {
+    refs.err.textContent = (body.message || T("保存失败")) + " (HTTP " + resp.status + ")";
+  }
+}
+/* BOO-24 想读清单：子导航入口按钮 + 第三面板（动态注入 #view-books）+ /api/books/stats 统计条。 */
+let booksExtrasBuilt = false;
+function ensureBooksExtras() {
+  if (booksExtrasBuilt) return;
+  const sub = $("booksSubnav");
+  if (!sub) return;
+  booksExtrasBuilt = true;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "booksWantsSubBtn";
+  btn.textContent = T("想读清单");
+  btn.onclick = () => openWantsView();
+  sub.appendChild(btn);
+  const panel = document.createElement("div");
+  panel.id = "booksWants";
+  panel.classList.add("hide");
+  const head = document.createElement("div");
+  head.className = "page-head";
+  const h1 = document.createElement("h1");
+  h1.textContent = T("想读清单");
+  const desc = document.createElement("div");
+  desc.className = "desc";
+  desc.textContent = T("标记为想读的书；开始阅读 / 标记读完 / 移出清单");
+  head.appendChild(h1); head.appendChild(desc);
+  const strip = document.createElement("div");
+  strip.className = "stat-strip";
+  strip.id = "booksWantsStats";
+  const row = document.createElement("div");
+  row.className = "form-row";
+  row.style.marginTop = "10px";
+  row.appendChild(mkGhostSm(T("返回浏览"), () => hideWantsView()));
+  row.appendChild(mkGhostSm(T("刷新"), () => renderWantsList()));
+  const list = document.createElement("div");
+  list.id = "booksWantsList";
+  list.className = "cat-manage-tree";
+  panel.appendChild(head); panel.appendChild(strip); panel.appendChild(row); panel.appendChild(list);
+  const vb = $("view-books");
+  if (vb) vb.appendChild(panel);
+}
+function hideWantsView() {
+  const p = $("booksWants");
+  if (p) p.classList.add("hide");
+  const btn = $("booksWantsSubBtn");
+  if (btn) btn.classList.remove("active");
+  const browse = $("booksBrowse");
+  if (browse) browse.classList.remove("hide");
+  const manage = $("booksManage");
+  if (manage) manage.classList.add("hide");
+}
+function openWantsView() {
+  ensureBooksExtras();
+  const p = $("booksWants");
+  if (p) p.classList.remove("hide");
+  const btn = $("booksWantsSubBtn");
+  if (btn) btn.classList.add("active");
+  const browse = $("booksBrowse");
+  if (browse) browse.classList.add("hide");
+  const manage = $("booksManage");
+  if (manage) manage.classList.add("hide");
+  renderWantsList();
+  loadBookStatsBadge();
+}
+async function putBookStatus(bk, status) {
+  const { resp, body } = await api("/api/books/" + bk.id + "/status", { method: "PUT", body: JSON.stringify({ status: status }) });
+  if (resp.ok) {
+    bk.readStatus = status;
+    toast(T("状态已更新：") + bookStatusText(status));
+    renderWantsList();
+    loadBookStatsBadge();
+  } else {
+    toast((body.message || T("状态更新失败")) + " (HTTP " + resp.status + ")", false);
+  }
+}
+async function renderWantsList() {
+  const list = $("booksWantsList");
+  if (!list) return;
+  list.innerHTML = "";
+  list.textContent = T("加载中…");
+  const { resp, body } = await api("/api/books/wants?limit=200");
+  if (!resp.ok) {
+    EmptyState.show(list, { text: T("想读清单加载失败 (HTTP ") + resp.status + ")" });
+    return;
+  }
+  const d = body.data || {};
+  const items = d.items || [];
+  if (!items.length) {
+    EmptyState.show(list, { text: T("想读清单为空，在书架点「想读」加入") });
+    return;
+  }
+  renderManageRows(list, items, {
+    label: (bk) => {
+      const wrap = document.createElement("span");
+      wrap.textContent = (bk.title || bk.id || "-") + (bk.author ? " · " + bk.author : "") + " [" + String(bk.format || "-").toUpperCase() + "]";
+      return wrap;
+    },
+    ops: (bk) => {
+      const out = [];
+      out.push(mkGhostSm(T("阅读"), () => openReader(bk)));
+      out.push(mkGhostSm(T("开始阅读"), () => putBookStatus(bk, "reading")));
+      out.push(mkGhostSm(T("标记读完"), () => putBookStatus(bk, "finished")));
+      out.push(mkGhostSm(T("移出想读"), async () => {
+        const r = await api("/api/books/wants/" + encodeURIComponent(bk.id), { method: "DELETE" });
+        if (r.resp.ok || r.resp.status === 204) { bk.readStatus = null; toast(T("已移出想读")); renderWantsList(); loadBookStatsBadge(); }
+        else toast((r.body.message || T("移出失败")) + " (HTTP " + r.resp.status + ")", false);
+      }));
+      return out;
+    },
+    empty: "想读清单为空，在书架点「想读」加入"
+  });
+}
+async function loadBookStatsBadge() {
+  try {
+    const { resp, body } = await api("/api/books/stats");
+    if (!resp.ok) return;
+    const d = body.data || {};
+    const rs = d.byReadStatus || {};
+    const btn = $("booksWantsSubBtn");
+    if (btn) btn.textContent = T("想读清单") + " (" + (rs.want || 0) + ")";
+    const strip = $("booksWantsStats");
+    if (strip) {
+      strip.innerHTML = "";
+      statChip(strip, T("总册数"), d.totalBooks);
+      statChip(strip, T("想读"), rs.want);
+      statChip(strip, T("在读"), rs.reading);
+      statChip(strip, T("读完"), rs.finished);
+      statChip(strip, T("书签"), d.bookmarks);
+      statChip(strip, T("笔记"), d.notes);
+    }
+  } catch (e) { /* 单项失败不阻断书架 */ }
+}
+
   HX.books = Object.assign(HX.books || {}, {
     renderBookCatTree, flattenBookCats, loadBookCatManage, createBookCat,
     renameBookCat, deleteBookCat, renderBookCatFilter, progressBar,
     booksSub, bookFacet, uploadBook, loadBookFacets, renderBookFacetManage,
     createBookDimension, loadShelf, shelfPager,
+    BOOK_UPLOAD_FORMATS, bookStatusText, bookStatusCycle, bookWantToggle, openBookMetaDialog,
+    loadBookStatsBadge, ensureBooksExtras, openWantsView, hideWantsView, renderWantsList, putBookStatus,
     __live: {
       bookCatFilterId: { get: () => bookCatFilterId, set: (x) => { bookCatFilterId = x; } }
     }
   });
+
+  /* 2026-12-16 首载注入加固（fe-books 修复回报）：想读入口不再单靠 loadShelf 调用时序——
+   * 模块加载期即注入一次（defer 脚本执行时 DOM 已解析），未就绪则 DOMContentLoaded 兜底；
+   * loadShelf 内的 ensureBooksExtras 调用保留（booksExtrasBuilt 守卫幂等）——双保险，任何首载路径均可靠。 */
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", ensureBooksExtras);
+  } else {
+    ensureBooksExtras();
+  }
 })();

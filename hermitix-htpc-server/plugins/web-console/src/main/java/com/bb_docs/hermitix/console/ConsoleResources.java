@@ -10,7 +10,7 @@ import com.bb_docs.hermitix.server.api.http.ApiException;
 /**
  * 控制台静态资源（CP-10 FP-C104 资源挂载规范）：jar 内 classpath 单文件 SPA（web/index.html）。
  * 资源随插件 jar 分发；路由层把 /console/ 与 /console/{path}（SPA 回退）都指向 index()，
- * 白名单内的脚本资产（app.js 及 js/ 拆分模块、epub.min.js/jszip.min.js 等）经 asset() 按 MIME text/javascript 直出。
+ * 白名单内的脚本资产（app.js 及 js/ 拆分模块、epub.min.js/jszip.min.js/qrcode.js 等）经 asset() 按 MIME text/javascript 直出。
  */
 public final class ConsoleResources {
 
@@ -21,13 +21,16 @@ public final class ConsoleResources {
      */
     // 2026-12-16 批1：app.js 模块化拆分扩容（主册 §3.4）——4 项 → 19 项（i18n + js/15 拆分模块 + app + epub + jszip）。
     // Set.of 变参上限 10，超限必须 Set.copyOf(List.of(…))。marked.min.js 死资产已删（主册 6.1，javadoc 同步修正）。
+    // 2026-12-16 收尾批（com-shell）：C6 二维码库 qrcode.js（MIT qrcode-generator@2.0.4，vendor 落点同 epub/jszip）
+    // + COM-04/COM-11 首页新模块 js/view-home-search.js / js/view-home-continue.js——19 项 → 22 项。
     public static final Set<String> ASSETS = Set.copyOf(List.of(
-        "app.js", "epub.min.js", "i18n.js", "jszip.min.js",
+        "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
         "js/domain-video.js", "js/domain-photos.js", "js/domain-photos-albums.js",
         "js/domain-music.js", "js/domain-books.js", "js/domain-learn.js",
         "js/domain-docs.js", "js/domain-games.js", "js/domain-games-rooms.js",
-        "js/view-home.js", "js/view-settings.js", "js/view-reader.js", "js/view-sys.js"));
+        "js/view-home.js", "js/view-home-search.js", "js/view-home-continue.js",
+        "js/view-settings.js", "js/view-reader.js", "js/view-sys.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

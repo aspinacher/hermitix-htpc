@@ -1,6 +1,7 @@
 /* ===== js/domain-games.js — 游戏域（库/模板/模拟器/Steam/ROM/设备/同步）
  * 2026-12-16 批1：自 app.js（4693 行）拆分——机械移动 + 指定修复（主册 §3/§6；归属见批1 manifest）。
  * 2026-12-16 批2：markGamesSub→makeSubnav（261轮「可见性与加载分离」铁律保持：加载钩子走 onAction）；原生 prompt/confirm×10→Dialog。
+ * 2026-12-16 games-C-live：A10 首启引导（轻量形态，一次性引导卡；分册2 §4.5 无 A10 专项设计→按任务书空态+入口指引口径）。
  * IIFE + window.HX 命名空间（vm/render-harness 不支持 ESM，故不选 ES modules）；全局别名由 app.js 引导层暴露。
  */
 (function () {
@@ -30,6 +31,7 @@ function clientOsArch() {
 async function loadGames() {
   if (!$("gamesManage").classList.contains("hide")) { await loadGameManageAll(); return; }
   gamesSub.select("browse");
+  gamesOnboardingMaybe();
   renderDomainStats("gamesStats", DOMAIN_STATS.games.specs, DOMAIN_STATS.games.extras);
   await Promise.all([loadGameLibrary(), loadGameTemplates(), fillRomGameSelect()]);
 }
@@ -674,6 +676,42 @@ async function gameSyncPush() {
   toast(r.resp.ok ? T("已推送") : T("推送失败"), r.resp.ok);
 }
 
+/* ---------- A10 首启引导（games-C-live 批）：一次性引导卡，动态插入浏览面板顶部 ----------
+ * 纪律：不改 index.html（动态 DOM）；动态元素不分配 id（smoke id-refs 机校只认 HTML 静态声明）；
+ * localStorage 守卫「知道了，不再提示」；harness stub 无 insertBefore→typeof 守卫整体跳过。 */
+const GAMES_ONBOARD_KEY = "hermitix_games_onboard_v1";
+function gamesOnboardingMaybe() {
+  try { if (localStorage.getItem(GAMES_ONBOARD_KEY)) return; } catch (e) { return; }
+  const browse = $("gamesBrowse");
+  if (!browse || typeof browse.insertBefore !== "function") return;
+  const first = browse.firstChild;
+  if (first && first.getAttribute && first.getAttribute("data-games-onboard")) return;
+  const card = document.createElement("div");
+  card.className = "card";
+  card.setAttribute("data-games-onboard", "1");
+  card.style.cssText = "border-left:3px solid var(--color-accent, #4a90d9)";
+  const h = document.createElement("h2");
+  h.textContent = T("游戏域快速上手");
+  card.appendChild(h);
+  const ol = document.createElement("ol");
+  ol.style.cssText = "margin:6px 0 8px 18px;padding:0";
+  [T("浏览页「模拟器中心」：按本机平台选模板一键启用（A3/A11）。"),
+   T("管理页「ROM 托管」：上传 ROM，或用 Steam 导入批量建档（B2/B10）。"),
+   T("游戏详情：收藏、标签与游玩时长记录（B6/B8）。"),
+   T("联机对战：管理页创建房间 → 复制邀请链接 → 信令连接后互发输入/状态帧（C3-C6）。")].forEach(txt => {
+    const li = document.createElement("li");
+    li.textContent = txt;
+    ol.appendChild(li);
+  });
+  card.appendChild(ol);
+  card.appendChild(mkGhostSm(T("知道了，不再提示"), () => {
+    try { localStorage.setItem(GAMES_ONBOARD_KEY, "1"); } catch (e) {}
+    if (card.parentNode && typeof card.parentNode.removeChild === "function") card.parentNode.removeChild(card);
+  }));
+  if (first) browse.insertBefore(card, first);
+  else browse.appendChild(card);
+}
+
   HX.games = Object.assign(HX.games || {}, {
     gamesSub, clientOsArch, loadGames, loadGameManageAll,
     unwrapList, gameStatusText, loadGameLibrary, gameCard,
@@ -687,5 +725,7 @@ async function gameSyncPush() {
     romVerifyFor, romVerifyUi, romDeleteFor, romDeleteUi,
     loadGameDevices, registerMyDevice, revokeGameDevice, gameSyncPull,
     gameSyncPush,
+    /* games-C-live 扩展导出（A10 首启引导） */
+    gamesOnboardingMaybe,
   });
 })();

@@ -33,6 +33,14 @@ class WebResourcesTest {
     }
 
     @Test
+    void playerFeaturesReturnsNonEmptyScript() {
+        byte[] js = WebResources.playerFeatures();
+        assertNotNull(js, "playerFeatures() 不得为 null（播放器特性外置文件必须在 jar 内）");
+        assertTrue(js.length > 0, "playerFeatures() 不得为空");
+        String jtext = new String(js, StandardCharsets.UTF_8);
+        assertTrue(jtext.contains("function loadFavorites"), "特性文件应含 loadFavorites（player.js 挂载点运行时调用）");
+    }
+    @Test
     void hlsReturnsNonEmptyScript() {
         byte[] js = WebResources.hls();
         assertNotNull(js, "hls() 不得为 null（jar 内应带离线 hls.js）");

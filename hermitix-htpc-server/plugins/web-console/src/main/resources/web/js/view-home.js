@@ -42,6 +42,11 @@ async function renderDomainTiles() {
 }
 async function refresh() {
   renderDomainTiles();
+  /* com-shell 收尾批（COM-04/COM-11）：全局搜索扇出 + 续播卡（新模块 js/view-home-search.js / js/view-home-continue.js；
+   * typeof 守卫=模块缺失不影响首页基线行为；fire-and-forget 与 renderDomainTiles 同口径）。 */
+  if (typeof mountGlobalSearch === "function") mountGlobalSearch();
+  if (typeof runGlobalSearch === "function") runGlobalSearch();
+  if (typeof renderHomeContinue === "function") renderHomeContinue();
   try {
     const { body } = await api("/health");
     if (body.code !== "ok") { failMsg($("healthBox"), "健康数据加载失败", refresh); return; }

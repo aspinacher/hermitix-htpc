@@ -21,6 +21,9 @@ public final class WebResources {
     /** 第248轮·CSP 修复：播放器页内联脚本外置为 web/player.js（内联脚本被 script-src 'self' 全拦） */
     private static final byte[] PLAYER = loadResource("web/player.js");
 
+    /** fe-batches·video-player：播放器增强特性外置（player.js 800 行铁律拆分；经 /static/player-features.js 路由服务） */
+    private static final byte[] PLAYER_FEATURES = loadResource("web/player-features.js");
+
     private static final byte[] INDEX = withHlsHint(load());
 
     private WebResources() {
@@ -39,6 +42,11 @@ public final class WebResources {
     /** 第248轮：播放器页逻辑（原为内联脚本，被 CSP script-src 'self' 拦截，整页不工作） */
     public static byte[] player() {
         return PLAYER;
+    }
+
+    /** fe-batches·video-player：播放器增强特性 JS（index.html 中加载序在 player.js 之后） */
+    public static byte[] playerFeatures() {
+        return PLAYER_FEATURES;
     }
 
     /**

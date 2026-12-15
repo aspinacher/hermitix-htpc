@@ -3,6 +3,9 @@
  * 2026-12-16 批2：#albumPwModal 并入统一 #modal 体系（分册1 §4）——openAlbumPw/closeAlbumPw/submitAlbumPw 语义、
  * X-Space-Unlock 令牌、hermitix_album_tokens 存储、8h 有效期提示文案逐字保持；423 重试链（loadPhotos 预检 +
  * 解锁成功 loadPhotos/loadAlbums 自动重试 + readAlbumPhotos 423→解锁）环节不变。原生 prompt/confirm×3→Dialog。
+ * 2026-12-16 fe-batches photos-trash-slideshow：VIS-35 回收站子视图（ensureTrashView/loadTrash/还原/彻底删/清空——
+ *   面板与子导航按钮动态生成，index.html 本批冻结）；VIS-16 相册放映（Q7 终签=客户端兜底：相册源+批注解说不放幻灯片）；
+ *   相册管理行增「放映」入口。800 行铁律：图片域新增逻辑由本文件与 domain-photos.js 分载（两文件均 <800）。
  * IIFE + window.HX 命名空间（vm/render-harness 不支持 ESM，故不选 ES modules）；全局别名由 app.js 引导层暴露。
  */
 (function () {
@@ -60,6 +63,8 @@ async function loadAlbums() {
       const a = r.album;
       const out = [
         mkGhostSm(T("查看"), () => viewAlbum(a.id)),
+        /* fe-batches photos-trash-slideshow（VIS-16，Q7 终签=客户端兜底）：相册放映入口——相册照片序列全屏播放。 */
+        mkGhostSm(T("放映"), () => startAlbumSlideshow(a.id)),
         mkGhostSm(T("改名"), () => renameAlbumUi(a.id, a.name)),
         mkGhostSm(a.passwordEnabled ? T("改密") : T("设密"), () => openAlbumPw("set", a.id, a.name))
       ];
@@ -262,10 +267,323 @@ async function addToAlbum(photoId) {
   else { $("photoMsg").textContent = T("加入失败 (HTTP ") + resp.status + ")"; toast(T("加入相册失败"), false); }
 }
 
+/* ===== fe-batches photos-trash-slideshow：回收站子视图（VIS-35）=====
+ * index.html/shell.js/app.js 本批冻结 → #photoTrash 面板与 #photoSubnav「回收站」按钮于 DOM ready 动态生成
+ * （批2 #albumPwModal 动态构建先例）；子导航入口走既有通用 sub 委托（data-act="sub" data-domain="photos"
+ * data-view="trash"），面板显隐由 photoSub.makeSubnav panels 承接（domain-photos.js 侧已加 ["photoTrash","trash"]）。
+ * 契约（VisionTrashEndpoints，live）：GET /api/vision/trash?limit&offset → {items,total}（item=photoId/format/
+ * fileSize/takenAt/deletedAt/purgeAfter/daysLeft/galleryId；daysLeft 向上取整、0=已到期）；POST /api/vision/trash/
+ * restore {photoIds:[...]}（单张/批量，部分成功语义 restored/unknown）；DELETE /api/vision/trash/{photoId} → 204；
+ * DELETE /api/vision/trash → {purgedCount,photoIds}。到期清理=服务端读路径惰性任务（30 天，UI 只展示倒计时）。
+ */
+let TRASH_PAGER = null;
+function trashSizeText(n) {
+  if (n == null) return "";
+  return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+}
+function ensureTrashView() {
+  const view = $("view-photos");
+  const subnav = $("photoSubnav");
+  if (!view || !subnav) return;
+  if (!$("photoTrash")) {
+    const panel = document.createElement("div");
+    panel.id = "photoTrash";
+    panel.className = "hide";
+    const head = document.createElement("div");
+    head.className = "page-head";
+    const h1 = document.createElement("h1");
+    h1.setAttribute("data-i18n", "回收站"); h1.textContent = T("回收站");
+    const desc = document.createElement("div");
+    desc.className = "desc";
+    desc.setAttribute("data-i18n", "回收站中的照片保留 30 天，到期自动彻底删除");
+    desc.textContent = T("回收站中的照片保留 30 天，到期自动彻底删除");
+    head.appendChild(h1); head.appendChild(desc);
+    panel.appendChild(head);
+    const toolbar = document.createElement("div");
+    toolbar.className = "form-row";
+    toolbar.style.marginBottom = "8px";
+    const emptyBtn = document.createElement("button");
+    emptyBtn.type = "button"; emptyBtn.id = "trashEmptyBtn"; emptyBtn.className = "btn ghost btn-sm";
+    emptyBtn.setAttribute("data-i18n", "清空回收站"); emptyBtn.textContent = T("清空回收站");
+    emptyBtn.onclick = () => trashEmpty();
+    const msg = document.createElement("span");
+    msg.className = "msg"; msg.id = "trashMsg";
+    toolbar.appendChild(emptyBtn); toolbar.appendChild(msg);
+    panel.appendChild(toolbar);
+    const listBox = document.createElement("div");
+    listBox.id = "trashList";
+    panel.appendChild(listBox);
+    const pagerRow = document.createElement("div");
+    pagerRow.className = "form-row";
+    pagerRow.style.marginTop = "10px";
+    pagerRow.style.alignItems = "center";
+    const more = document.createElement("button");
+    more.type = "button"; more.id = "trashMore"; more.className = "btn ghost btn-sm";
+    more.setAttribute("data-i18n", "加载更多"); more.textContent = T("加载更多");
+    const info = document.createElement("span");
+    info.className = "msg"; info.id = "trashPageInfo";
+    pagerRow.appendChild(more); pagerRow.appendChild(info);
+    panel.appendChild(pagerRow);
+    view.appendChild(panel);
+  }
+  const hasTrashTab = subnav.querySelector ? subnav.querySelector('[data-view="trash"]') : null;
+  if (!hasTrashTab) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("data-act", "sub");
+    btn.setAttribute("data-domain", "photos");
+    btn.setAttribute("data-view", "trash");
+    btn.setAttribute("data-i18n", "回收站");
+    btn.textContent = T("回收站");
+    subnav.appendChild(btn);
+  }
+  if (!TRASH_PAGER) {
+    TRASH_PAGER = makePager({
+      url: () => "/api/vision/trash",
+      size: 60, mode: "offset", button: "trashMore", info: "trashPageInfo",
+      onError: (resp) => { failMsg($("trashMsg"), T("回收站加载失败") + " (HTTP " + resp.status + ")", loadTrash); },
+      render: (items) => { renderTrashRows(items); }
+    });
+    const more = $("trashMore");
+    if (more) more.onclick = () => TRASH_PAGER.loadMore();
+  }
+}
+function renderTrashRows(items) {
+  const box = $("trashList");
+  const msg = $("trashMsg");
+  if (msg) msg.textContent = "";
+  if (!box) return;
+  renderManageRows(box, items || [], {
+    label: (it) => {
+      const fmt = String((it && it.format) || "-").toUpperCase();
+      const size = trashSizeText(it && it.fileSize);
+      const taken = it && it.takenAt ? " · " + String(it.takenAt).replace("T", " ").slice(0, 16) : "";
+      return fmt + (size ? " · " + size : "") + taken;
+    },
+    extras: (it) => {
+      const badge = document.createElement("span");
+      badge.className = "cat-cnt";
+      const dl = Number(it && it.daysLeft);
+      badge.textContent = (it && it.daysLeft != null && dl > 0) ? (T("剩余 ") + dl + T(" 天")) : T("已到期");
+      badge.title = T("到期后自动彻底删除");
+      return [badge];
+    },
+    ops: (it) => [
+      mkGhostSm(T("还原"), () => trashRestore(it && it.photoId)),
+      mkGhostSm(T("彻底删除"), () => trashPurge(it && it.photoId))
+    ],
+    empty: "回收站为空：删除的照片会在此保留 30 天"
+  });
+}
+function loadTrash() {
+  if (!TRASH_PAGER) ensureTrashView();
+  if (!TRASH_PAGER) return;
+  TRASH_PAGER.reset();
+  TRASH_PAGER.loadMore();
+}
+async function trashRestore(photoId) {
+  if (!photoId) return;
+  const { resp, body } = await api("/api/vision/trash/restore", { method: "POST", body: JSON.stringify({ photoIds: [photoId] }) });
+  if (resp.ok && body && body.data && (body.data.restored || []).length) {
+    toast(T("已还原"));
+    loadTrash();
+  } else if (resp.ok) {
+    toast(T("还原失败"), false);
+    loadTrash();
+  } else {
+    toast(((body && body.message) || T("还原失败")) + " (HTTP " + resp.status + ")", false);
+  }
+}
+async function trashPurge(photoId) {
+  if (!photoId) return;
+  if (!(await Dialog.confirm({ message: T("确认彻底删除该照片？对象与关联记录将被永久移除，无法恢复。"), danger: true }))) return;
+  const { resp, body } = await api("/api/vision/trash/" + encodeURIComponent(photoId), { method: "DELETE" });
+  if (resp.ok || resp.status === 204) { toast(T("已彻底删除")); loadTrash(); }
+  else toast(((body && body.message) || T("删除失败")) + " (HTTP " + resp.status + ")", false);
+}
+async function trashEmpty() {
+  if (!(await Dialog.confirm({ message: T("确认清空回收站？回收站内所有照片将被彻底删除，无法恢复。"), danger: true }))) return;
+  const { resp, body } = await api("/api/vision/trash", { method: "DELETE" });
+  if (resp.ok) {
+    const n = (body && body.data && body.data.purgedCount) || 0;
+    toast(T("回收站已清空") + T("：") + n + T(" 张"));
+    loadTrash();
+  } else {
+    toast(((body && body.message) || T("删除失败")) + " (HTTP " + resp.status + ")", false);
+  }
+}
+
+/* ===== fe-batches photos-trash-slideshow：相册放映（VIS-16，Q7 终签=客户端兜底口径）=====
+ * 服务端 M3 只保契约链（VisionSlideshowChainTest.java:37-144）：① 锁相册放映取数先解锁（423+X-Space-Unlock
+ * 复用——readAlbumPhotos 链复用，解锁成功后 loadPhotos/loadAlbums 自动重试语义不变）；② 解说兜底源=photoDetail
+ * annotations 全文（T-VIS-05：服务端无 description，客户端按批注拼接）；③ 源洁净（回收站照片不进放映源）。
+ * captions/slideshow-config 端点=M4+（01-R3a Q7 终签）；本 UI=客户端兜底：相册照片序列+固定间隔自动播放+
+ * EXIF/批注信息层+键盘导航。形态（轻量——分册2 view-photos 节无放映页设计）：「管理」页相册行「放映」按钮 →
+ * fixed 全视口序列播放。键盘合同（SC-05 步5 客户端子集）：空格=暂停/继续 · ←/→=切图（重置计时）· C=解说开关 · Esc=退出。
+ * 放映键盘监听仅放映期注册（capture 阶段 + stopPropagation，与灯箱/模态既有监听零交叠）。
+ */
+let SS = null;
+const SS_INTERVAL_MS = 5000;
+function ssBlobSrc(url) {
+  return fetch(url, { headers: { "Authorization": "Bearer " + token } })
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+    .then(b => URL.createObjectURL(b));
+}
+async function startAlbumSlideshow(albumId) {
+  if (!albumId) return;
+  const hit = (window.__ALBUMS || []).find(a => String(a.id) === String(albumId));
+  const albumName = hit ? (hit.name || albumId) : String(albumId);
+  const r = await readAlbumPhotos(albumId); // 423 → openAlbumPw("unlock") 链复用；返回 null=等解锁
+  if (!r) return;
+  if (!r.resp.ok) { toast(((r.body && r.body.message) || T("相册加载失败，请重试")) + " (HTTP " + r.resp.status + ")", false); return; }
+  const list = (r.body.data || []).filter(x => x && x.id);
+  if (!list.length) { toast(T("该相册暂无照片，无法放映"), false); return; }
+  openSlideshow(list, albumName);
+}
+function openSlideshow(list, albumName) {
+  closeSlideshow(); // 幂等：防重复打开
+  const overlay = document.createElement("div");
+  overlay.id = "photoSlideshow";
+  overlay.style.cssText = "position:fixed;inset:0;z-index:55;background:#000;display:flex;flex-direction:column;color:#e8e8e8";
+  const bar = document.createElement("div");
+  bar.style.cssText = "display:flex;align-items:center;gap:8px;padding:10px 14px;background:rgba(0,0,0,.55);flex-wrap:wrap";
+  const title = document.createElement("span");
+  title.style.cssText = "font-weight:600;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+  title.textContent = T("放映") + " · " + albumName;
+  const pos = document.createElement("span");
+  pos.style.cssText = "flex:1 1 auto;text-align:center;opacity:.85;min-width:120px";
+  bar.appendChild(title); bar.appendChild(pos);
+  const stage = document.createElement("div");
+  stage.style.cssText = "flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;padding:8px";
+  const caption = document.createElement("div");
+  caption.style.cssText = "padding:10px 16px;background:rgba(0,0,0,.55);font-size:15px;line-height:1.5;max-height:26vh;overflow:auto;white-space:pre-line";
+  const help = document.createElement("div");
+  help.style.cssText = "padding:4px 14px 8px;font-size:12px;opacity:.6;text-align:center";
+  help.setAttribute("data-i18n", "放映：空格=暂停/继续 · ←/→=切图 · C=解说 · Esc=退出");
+  help.textContent = T("放映：空格=暂停/继续 · ←/→=切图 · C=解说 · Esc=退出");
+  overlay.appendChild(bar); overlay.appendChild(stage); overlay.appendChild(caption); overlay.appendChild(help);
+  document.body.appendChild(overlay);
+  SS = { list, idx: 0, timer: null, paused: false, captionsOn: true, overlay, stage, caption, pos, title, pauseBtn: null, reqToken: 0 };
+  const mk = (label, fn) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "btn ghost btn-sm"; b.textContent = label;
+    b.onclick = fn;
+    bar.appendChild(b);
+    return b;
+  };
+  mk("‹", () => slideshowGo(-1));
+  SS.pauseBtn = mk("⏸", () => slideshowTogglePause());
+  mk("›", () => slideshowGo(1));
+  mk(T("解说"), () => slideshowToggleCaptions());
+  mk("✕ " + T("关闭"), () => closeSlideshow());
+  SS.onKey = (ev) => slideshowKey(ev);
+  document.addEventListener("keydown", SS.onKey, true);
+  slideshowRender();
+  slideshowPlay();
+}
+function slideshowKey(ev) {
+  if (!SS) return;
+  const k = ev.key;
+  if (k === "Escape") { ev.preventDefault(); ev.stopPropagation(); closeSlideshow(); }
+  else if (k === "ArrowLeft") { ev.preventDefault(); ev.stopPropagation(); slideshowGo(-1); }
+  else if (k === "ArrowRight") { ev.preventDefault(); ev.stopPropagation(); slideshowGo(1); }
+  else if (k === " ") { ev.preventDefault(); ev.stopPropagation(); slideshowTogglePause(); }
+  else if (k === "c" || k === "C") { ev.preventDefault(); ev.stopPropagation(); slideshowToggleCaptions(); }
+}
+function slideshowPosText() {
+  if (!SS) return;
+  SS.pos.textContent = T("第 ") + (SS.idx + 1) + " / " + SS.list.length + T(" 张") + (SS.paused ? " · " + T("已暂停") : "");
+}
+function slideshowRender() {
+  if (!SS) return;
+  const p = SS.list[SS.idx] || {};
+  const token = ++SS.reqToken;
+  slideshowPosText();
+  SS.stage.innerHTML = "";
+  const fmt = HX.photos.photoPreviewFormat(p);
+  if (fmt === "jxl") {
+    const fb = HX.photos.photoPreviewNode(p, T("JXL 格式：浏览器暂不支持预览，可下载查看"), "modal");
+    fb.style.background = "#111"; fb.style.color = "#bbb"; fb.style.borderColor = "#333";
+    SS.stage.appendChild(fb);
+  } else {
+    const img = document.createElement("img");
+    img.alt = p.objectKey || "";
+    img.style.cssText = "max-width:100%;max-height:100%;object-fit:contain;cursor:pointer";
+    const failNode = () => HX.photos.photoPreviewNode(p,
+      (fmt === "heic" || fmt === "heif") ? T("HEIC 格式：浏览器暂不支持内联预览，可下载查看") : T("预览加载失败"), "modal");
+    img.onerror = () => { if (SS && SS.reqToken === token && img.parentNode) img.replaceWith(failNode()); };
+    SS.stage.appendChild(img);
+    ssBlobSrc("/api/vision/photo/" + p.id + "/original")
+      .catch(() => ssBlobSrc("/api/vision/photo/" + p.id + "/thumb"))
+      .then(u => { if (SS && SS.reqToken === token) img.src = u; })
+      .catch(() => { if (SS && SS.reqToken === token && img.parentNode) img.replaceWith(failNode()); });
+  }
+  /* 解说/EXIF 信息层：兜底源=photoDetail annotations 全文（T-VIS-05）+ photo 元数据（takenAt/format/宽高）。 */
+  SS.caption.textContent = T("加载中…");
+  api("/api/vision/photo/" + p.id).then(({ resp, body }) => {
+    if (!SS || SS.reqToken !== token) return;
+    const d = (resp.ok && body && body.data) || {};
+    const ph = d.photo || {};
+    const annos = toArr(d.annotations).map(a => (a && a.body) || "").filter(Boolean);
+    const metaBits = [];
+    if (ph.takenAt) metaBits.push(T("拍摄于 ") + String(ph.takenAt).replace("T", " ").slice(0, 16));
+    if (ph.format) metaBits.push(String(ph.format).toUpperCase());
+    if (ph.width && ph.height) metaBits.push(ph.width + "×" + ph.height);
+    const lines = metaBits.slice();
+    if (annos.length) lines.push(annos.join("\n"));
+    SS.caption.textContent = lines.length ? lines.join("\n") : T("暂无批注");
+  }).catch(() => { if (SS && SS.reqToken === token) SS.caption.textContent = "-"; });
+}
+function slideshowPlay() {
+  if (!SS) return;
+  if (SS.timer) { clearInterval(SS.timer); SS.timer = null; }
+  if (!SS.paused) SS.timer = setInterval(() => slideshowGo(1), SS_INTERVAL_MS);
+}
+function slideshowGo(delta) {
+  if (!SS || SS.list.length < 1) return;
+  SS.idx = (SS.idx + delta + SS.list.length) % SS.list.length;
+  slideshowPlay(); // 切图重置计时（SC-05 口径）
+  slideshowRender();
+}
+function slideshowTogglePause() {
+  if (!SS) return;
+  SS.paused = !SS.paused;
+  if (SS.pauseBtn) SS.pauseBtn.textContent = SS.paused ? "▶" : "⏸";
+  slideshowPlay();
+  slideshowPosText(); // 暂停/继续只更新位置行，不重拉当前图（防闪）
+}
+function slideshowToggleCaptions() {
+  if (!SS) return;
+  SS.captionsOn = !SS.captionsOn;
+  SS.caption.style.display = SS.captionsOn ? "" : "none";
+}
+function closeSlideshow() {
+  if (!SS) return;
+  if (SS.timer) clearInterval(SS.timer);
+  if (SS.onKey) document.removeEventListener("keydown", SS.onKey, true);
+  if (SS.overlay && SS.overlay.parentNode) SS.overlay.remove();
+  SS = null;
+}
+
+/* fe-batches：回收站面板/子导航按钮 DOM ready 生成（同 bindAlbumPwModal 的 ready() 模式）。 */
+(function bindTrashView() {
+  function ready(fn) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
+    else fn();
+  }
+  ready(function () { ensureTrashView(); });
+})();
+/* 语言切换：当前停在回收站子视图时重渲染（行文本渲染期 T() 求值）；放映 overlay 不随语言切换重渲（边缘场景，披露）。 */
+document.addEventListener("hermitix:langchange", function () {
+  try { if (typeof SUBNAV !== "undefined" && SUBNAV.photos && SUBNAV.photos.current() === "trash") loadTrash(); } catch (e) {}
+});
+
   HX.photos = Object.assign(HX.photos || {}, {
     loadAlbums, loadAlbumTokens, saveAlbumTokens, albumToken,
     openAlbumPw, closeAlbumPw, submitAlbumPw, albumPhotosApi,
     readAlbumPhotos, viewAlbum, renameAlbumUi, deleteAlbumUi,
     createAlbum, loadAlbumStorageOptions, addToAlbum,
+    /* fe-batches photos-trash-slideshow：回收站（VIS-35）与放映（VIS-16）导出 */
+    loadTrash, trashRestore, trashPurge, trashEmpty, startAlbumSlideshow, closeSlideshow,
   });
 })();

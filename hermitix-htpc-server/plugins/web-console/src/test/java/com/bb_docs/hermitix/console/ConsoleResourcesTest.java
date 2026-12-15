@@ -450,8 +450,11 @@ class ConsoleResourcesTest {
         // （同样被 CSP 阻断）与 eval 调用（unsafe-eval 未授权）。
         assertTrue(s.contains("<script src=\"/console/app.js\" defer></script>"), "主脚本必须外置为 app.js（CSP script-src self 合规）");
         // 2026-12-16 批1：模块化拆分组构守卫（主册 §3.4）。
-        assertTrue(ConsoleResources.ASSETS.size() >= 17, "ASSETS 白名单 >=17 项（批1 扩容：i18n + js/15 拆分模块 + app + epub + jszip = 19）");
+        assertTrue(ConsoleResources.ASSETS.size() >= 22, "ASSETS 白名单 >=22 项（批1 扩容 19 + com-shell 收尾批：qrcode.js + js/view-home-search.js + js/view-home-continue.js = 22）");
         assertTrue(ConsoleResources.ASSETS.contains("js/core.js") && ConsoleResources.ASSETS.contains("js/shell.js") && ConsoleResources.ASSETS.contains("js/view-sys.js"), "js/ 拆分模块必须在白名单内（否则走 SPA 回退拿不到脚本）");
+        // com-shell 收尾批：C6 二维码库 + 首页新模块入白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）。
+        assertTrue(ConsoleResources.ASSETS.contains("qrcode.js"), "qrcode.js（C6 二维码库）须在资产白名单内（/console/qrcode.js 可直出）");
+        assertTrue(ConsoleResources.ASSETS.contains("js/view-home-search.js") && ConsoleResources.ASSETS.contains("js/view-home-continue.js"), "com-shell 收尾批首页新模块须在白名单内");
         assertTrue(s.contains("<script src=\"/console/js/core.js\" defer></script>"), "index.html 必须外置拆分模块（js/core.js defer，依赖链首）");
         int coreJsIdx = s.indexOf("/console/js/core.js");
         int appJsIdx = s.indexOf("/console/app.js");
@@ -467,6 +470,10 @@ class ConsoleResourcesTest {
         // 2026-12-16 EPUB 白屏修复固化：epub.js 为 UMD 构建依赖外部 JSZip 解包，缺失时静默解包失败（白屏）。
         assertTrue(readerJs.contains("\"/console/jszip.min.js\""), "epub.js 依赖外部 JSZip 解包，须经 view-reader.js 先行动态加载（批1 归属；2026-12-16 EPUB 白屏修复）");
         assertTrue(ConsoleResources.ASSETS.contains("jszip.min.js"), "jszip.min.js 须在资产白名单内（/console/jszip.min.js 可直出）");
+        // com-shell 收尾批：三新资产须 index.html 外链引用（CSP script-src self 合规形态，同既有族）。
+        assertTrue(s.contains("<script src=\"/console/qrcode.js\" defer></script>"), "C6 二维码库须外引（defer）");
+        assertTrue(s.contains("<script src=\"/console/js/view-home-search.js\" defer></script>")
+            && s.contains("<script src=\"/console/js/view-home-continue.js\" defer></script>"), "com-shell 收尾批首页两新模块须外引");
         // 2026-12-16 EPUB CSP 修复固化：CSP connect-src 'self' 拦 blob: 的 fetch/XHR（对照实证：
         // 同一 blob 在 about:blank 可 fetch、/console 被拒），blob URL 交给 ePub() 解包永不完成
         //（book 不 archived、无 iframe、无报错）。EPUB 改直传 Blob（非字符串→openEpub 分支）。

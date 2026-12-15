@@ -43,6 +43,39 @@
     padding: 4px 10px; border: 1px solid rgba(125, 211, 252, .35); border-radius: 999px;
     white-space: nowrap; }
   .console-link:hover { background: rgba(125, 211, 252, .12); }
+  /* ===== fe-batches·video-player：播放器增强 UI（控制条/字幕音轨面板/跳过 OSD/影院模式）=====
+  /* 铁律：只加控件不改播链——以下样式与 DOM 均为新增，既有 #video 规则不变。 */
+  #theaterWrap { position:relative; }
+  #theaterWrap:fullscreen { background:#000; display:flex; align-items:center; justify-content:center; }
+  #theaterWrap:fullscreen #video { max-height:100vh; width:100%; }
+  /* MED-18 影院模式字幕自动增强（::cue 伪元素；不支持的浏览器静默忽略） */
+  #theaterWrap:fullscreen video::cue { font-size:1.6em; }
+  #theaterExit { position:absolute; top:12px; right:12px; z-index:6; display:none; opacity:.55; }
+  #theaterExit:hover { opacity:1; }
+  #theaterWrap:fullscreen #theaterExit { display:block; }
+  .skip-osd { position:absolute; right:16px; bottom:70px; z-index:5; }
+  .player-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  .player-bar .queue-info { color:var(--muted); font-size:13px; min-width:56px; text-align:center; }
+  .player-toggles { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .player-toggles label { display:flex; gap:5px; align-items:center; color:var(--muted); font-size:13px; cursor:pointer; }
+  .player-toggles input { width:auto; }
+  .player-panel { margin-top:10px; border:1px solid var(--line); border-radius:8px; padding:10px; display:none; }
+  .player-panel.open { display:block; }
+  .player-panel h3 { font-size:12px; margin:0 0 8px; color:var(--muted); font-weight:600; }
+  .sub-row, .audio-row { display:flex; gap:8px; align-items:center; padding:4px 0; border-bottom:1px dashed var(--line); flex-wrap:wrap; }
+  .sub-row:last-child, .audio-row:last-child { border-bottom:0; }
+  .sub-row .grow, .audio-row .grow { flex:1 1 auto; min-width:120px; }
+  .sub-row.active { background:rgba(14,165,233,.12); }
+  .tag { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; color:var(--muted); }
+  .hint { color:var(--muted); font-size:12px; margin-top:6px; }
+  /* 登记音轨 Modal（fe-batches·video-player 跟进任务 2；播放器页自包含，不依赖 shell.js Modal） */
+  .pv-modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:50; display:flex; align-items:center; justify-content:center; }
+  .pv-modal { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; width:min(440px, 92vw); max-height:88vh; overflow:auto; }
+  .pv-modal h3 { margin:0 0 10px; font-size:14px; }
+  .pv-modal label { display:flex; flex-direction:column; gap:3px; flex:1 1 180px; font-size:12px; color:var(--muted); margin-bottom:8px; }
+  .pv-modal label.inline { flex-direction:row; align-items:center; flex:0 0 auto; }
+  .pv-modal label.inline input { width:auto; }
+  .pv-modal .ops { display:flex; gap:8px; justify-content:flex-end; margin-top:6px; }
 </style>
 </head>
 <body>
@@ -99,13 +132,79 @@
   <div id="right">
     <div class="card">
       <h2 data-i18n="播放">播放</h2>
-      <video id="video" controls></video>
+      <div id="theaterWrap">
+        <video id="video" controls></video>
+        <button id="theaterExit" class="ghost" type="button" data-i18n="退出影院 (Esc)">退出影院 (Esc)</button>
+        <button id="skipOsdBtn" class="skip-osd" type="button" style="display:none"></button>
+      </div>
       <div id="playInfo" class="muted" style="margin-top:8px" data-i18n="默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。">默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。</div>
+
+      <!-- fe-batches·video-player 工作包：播放器控制条（收藏/队列/倍速/影院/下载/字幕/音轨/片头片尾） -->
+      <div class="player-bar">
+        <button id="btnFav" class="ghost" type="button" disabled>☆</button>
+        <button id="btnPrev" class="ghost" type="button" disabled data-i18n="⏮ 上一个">⏮ 上一个</button>
+        <span id="queueInfo" class="queue-info">-</span>
+        <button id="btnNext" class="ghost" type="button" disabled data-i18n="下一个 ⏭">下一个 ⏭</button>
+        <select id="selRate" title="播放速度（倍速）">
+          <option value="0.5">0.5x</option>
+          <option value="0.75">0.75x</option>
+          <option value="1" selected>1.0x</option>
+          <option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option>
+          <option value="2">2.0x</option>
+        </select>
+        <button id="btnTheater" class="ghost" type="button" data-i18n="🎬 影院模式">🎬 影院模式</button>
+        <button id="btnDownload" class="ghost" type="button" disabled data-i18n="⬇ 下载">⬇ 下载</button>
+      </div>
+      <div class="player-bar">
+        <button id="btnSubs" class="ghost" type="button" data-i18n="字幕 ▾">字幕 ▾</button>
+        <button id="btnAudio" class="ghost" type="button" data-i18n="音轨 ▾">音轨 ▾</button>
+        <button id="btnSkipMark" class="ghost" type="button" data-i18n="片头片尾 ▾">片头片尾 ▾</button>
+      </div>
+      <div class="player-toggles">
+        <label><input type="checkbox" id="chkAutoNext" checked><span data-i18n="播完自动连播下一个">播完自动连播下一个</span></label>
+        <label><input type="checkbox" id="chkAutoSkip"><span data-i18n="到点自动跳过片头片尾">到点自动跳过片头片尾</span></label>
+      </div>
+
+      <div id="subPanel" class="player-panel">
+        <h3 data-i18n="字幕">字幕</h3>
+        <div id="subList"><div class="hint">选中条目并播放后加载字幕列表</div></div>
+        <div class="row" style="margin-top:8px">
+          <input type="file" id="subFile" accept=".srt,.vtt,.ass" style="flex:1">
+          <button id="btnSubUpload" class="ghost" type="button" data-i18n="上传字幕">上传字幕</button>
+          <button id="btnSubExtract" class="ghost" type="button" data-i18n="提取内嵌字幕">提取内嵌字幕</button>
+        </div>
+        <div class="hint">支持 .srt/.vtt/.ass（≤2MiB）；srt 由服务端自动转 vtt 供浏览器渲染；ass 不支持浏览器渲染。</div>
+      </div>
+
+      <div id="audioPanel" class="player-panel">
+        <h3 data-i18n="音轨">音轨</h3>
+        <div id="audioList"><div class="hint">选中条目并播放后加载音轨列表</div></div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnAudioClear" class="ghost" type="button" data-i18n="清除偏好">清除偏好</button>
+          <button id="btnAudioAdd" class="ghost" type="button" data-i18n="登记音轨">登记音轨</button>
+        </div>
+        <div class="hint">可登记音轨并保存偏好（服务端按用户记忆）；Web 浏览器暂不支持容器内实时切轨，单音轨产物需转码派生或走桌面客户端。</div>
+      </div>
+
+      <div id="skipPanel" class="player-panel">
+        <h3 data-i18n="跳片头 / 片尾">跳片头 / 片尾</h3>
+        <div id="skipInfo" class="hint">-</div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnMarkIntroStart" class="ghost" type="button" data-i18n="记片头起点">记片头起点</button>
+          <button id="btnMarkIntroEnd" class="ghost" type="button" data-i18n="记片头终点">记片头终点</button>
+          <button id="btnMarkOutroStart" class="ghost" type="button" data-i18n="记片尾起点">记片尾起点</button>
+          <button id="btnMarkOutroEnd" class="ghost" type="button" data-i18n="记片尾终点">记片尾终点</button>
+          <button id="btnSkipClear" class="ghost" type="button" data-i18n="清除标记">清除标记</button>
+        </div>
+        <div class="hint">以当前播放时间记录（秒）；自动跳过受上方开关控制；只记起点不记终点时不自动跳。</div>
+      </div>
     </div>
   </div>
 </main>
 
 <script src="/console/i18n.js"></script>
 <script src="/static/player.js"></script>
+<script src="/static/player-features.js"></script>
 </body>
 </html>

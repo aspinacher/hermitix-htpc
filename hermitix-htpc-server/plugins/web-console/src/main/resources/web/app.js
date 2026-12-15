@@ -249,6 +249,10 @@
   // HX.home (js/view-home.js)
   A.renderDomainTiles = HX.home.renderDomainTiles;
   A.refresh = HX.home.refresh;
+  // com-shell 收尾批（COM-04 全局搜索 / COM-11 续播卡；js/view-home-search.js / js/view-home-continue.js）
+  A.mountGlobalSearch = HX.homeSearch.mountGlobalSearch;
+  A.runGlobalSearch = HX.homeSearch.runGlobalSearch;
+  A.renderHomeContinue = HX.homeContinue.renderHomeContinue;
   // HX.settings (js/view-settings.js)
   A.loadStorageProfiles = HX.settings.loadStorageProfiles;
   A.storageFormValues = HX.settings.storageFormValues;
