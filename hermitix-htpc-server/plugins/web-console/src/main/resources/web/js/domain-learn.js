@@ -2,6 +2,8 @@
  * 2026-12-16 批1：自 app.js（4693 行）拆分——机械移动 + 指定修复（主册 §3/§6；归属见批1 manifest）。
  * 2026-12-16 批2：markLearnSub→makeSubnav；原生 confirm×1→Dialog.confirm。
  * 2026-12-16 learn-share 批（fe-batches）：LRN-16 卡组导入导出（导出含 423 解锁链/导入文件选择）+ LRN-17 共享卡组（第三子导航/共享列表/只读详情/共享管理面板）。
+ * 2026-12-16 G6 B5（LMS 课程前端批）：第四子导航「课程」接线——LEARN_SUB_CFG.onShow lms 分支 + LEARN_SUB_CFG 导出
+ * （view-lms.js 动态面板注册与懒加载据此挂接；本文件其余行为冻结零回归）。
  * 写范围约束：index.html/shell.js/app.js 禁改——新增 UI（子导航按钮/共享面板/导入入口/行内导出·共享按钮）全部动态 DOM 生成并直连事件；
  * 既有卡组列表/复习/统计/删除口令链行为冻结（B1-B6 live 验证态零回归）。
  * IIFE + window.HX 命名空间（vm/render-harness 不支持 ESM，故不选 ES modules）；全局别名由 app.js 引导层暴露。
@@ -75,6 +77,9 @@ const LEARN_SUB_CFG = {
   onShow: (key) => {
     if (key === "manage") fillStorageSelect("deckStorage");
     if (key === "shared") loadSharedDecks();
+    /* G6 B5（LMS 课程前端批）：第四子导航「课程」分支——面板/按钮由 view-lms.js 经 HX.learn.LEARN_SUB_CFG 动态注册，
+     * 数据懒加载（HX.lms.onShow）；仅 key="lms" 触发，既有 browse/manage/shared 零影响。 */
+    if (key === "lms" && HX.lms && typeof HX.lms.onShow === "function") HX.lms.onShow();
   }
 };
 const learnSub = makeSubnav(LEARN_SUB_CFG);
@@ -216,6 +221,8 @@ async function createDeck() {
 
   HX.learn = Object.assign(HX.learn || {}, {
     renderDeckSidebar, pickDeck, renderDue, learnSub,
+    /* G6 B5：LEARN_SUB_CFG 导出——view-lms.js push(["learnLms","lms"]) 面板注册（同 ensureLearnShareUI 形态）。 */
+    LEARN_SUB_CFG,
     loadLearn, nextDueCard, gradeCard, createDeck,
     /* learn-share 批（LRN-16/17）导出面：共享列表/详情/导出/导入/共享管理（行内直连，不经 ACTIONS 表）。 */
     ensureLearnShareUI, loadSharedDecks, openSharedDeck,

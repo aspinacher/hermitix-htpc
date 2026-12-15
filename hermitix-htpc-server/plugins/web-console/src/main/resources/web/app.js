@@ -258,6 +258,11 @@
   A.refreshNotifBadge = HX.notif.refreshNotifBadge;
   A.openNotifPanel = HX.notif.openNotifPanel;
   A.startNotifPolling = HX.notif.startNotifPolling;
+  // G6 B5（LMS 课程子导航；js/view-lms.js）——harness fns/probes 解析经别名表（同 COM-05 B4 形态）
+  A.loadLmsCourses = HX.lms.loadLmsCourses;
+  A.openLmsCourse = HX.lms.openLmsCourse;
+  A.renderLmsCourseCard = HX.lms.renderLmsCourseCard;
+  A.renderLmsOutline = HX.lms.renderLmsOutline;
   // HX.settings (js/view-settings.js)
   A.loadStorageProfiles = HX.settings.loadStorageProfiles;
   A.storageFormValues = HX.settings.storageFormValues;
