@@ -95,7 +95,7 @@ class VisionTrashServiceTest {
     }
 
     @Test
-    @DisplayName("软删不发事件（ServerEvent sealed 无法新增 PhotoTrashed——仅硬删可追溯）")
+    @DisplayName("软删（无 actor 旧路径）不发事件（COM-05 口径：端点软删经 trash(pid, actor) 发 TrashCreated）")
     void softDeleteNoEvent() {
         String gid = VisionGuard.resolveGalleryId(data, null, "u1", "photos/");
         String pid = seedPhoto(gid, "u1", "photos/u1/s.jpg", null);
@@ -224,6 +224,115 @@ class VisionTrashServiceTest {
         assertEquals(List.of(a), restored.get("restored"));
         assertEquals(1, restored.get("restoredCount"));
         assertEquals(List.of(b, "ghost"), restored.get("unknown"));
+    }
+
+    // ---------- COM-05 B3：回收站事件接线（TrashCreated/TrashPurgeSoon/PurgeCompleted） ----------
+
+    @Test
+    @DisplayName("软删发 TrashCreated：domain=vision/ownerId=属主/actor=操作者/purgeAfter=+30d；重复软删不重发")
+    void trashEmitsTrashCreated() {
+        String gid = VisionGuard.resolveGalleryId(data, null, "u1", "photos/");
+        String pid = seedPhoto(gid, "u1", "photos/u1/tc.jpg", null);
+        svc.trash(pid, "u2");
+        ServerEvent.TrashCreated created = (ServerEvent.TrashCreated) events.stream()
+                .filter(x -> x instanceof ServerEvent.TrashCreated).findFirst().orElseThrow();
+        assertEquals("vision", created.domain());
+        assertEquals(pid, created.itemId());
+        assertEquals("u1", created.ownerId(), "路由目标=照片属主");
+        assertEquals("u2", created.actorUserId(), "actor=实际删除操作者");
+        assertEquals(30, VisionTrashService.daysLeft(
+                LocalDateTime.ofInstant(created.purgeAfter(), java.time.ZoneId.systemDefault()),
+                LocalDateTime.ofInstant(created.occurredAt(), java.time.ZoneId.systemDefault())),
+                "purgeAfter=软删时刻+30 天（向上取整口径，容忍亚秒漂移）");
+        // 幂等：重复软删不发第二个事件
+        int before = (int) events.stream().filter(x -> x instanceof ServerEvent.TrashCreated).count();
+        svc.trash(pid, "u2");
+        assertEquals(before, events.stream().filter(x -> x instanceof ServerEvent.TrashCreated).count(),
+                "重复软删不重发（G5 起点=首次入站）");
+    }
+
+    @Test
+    @DisplayName("旧路径 trash(pid) 无 actor → 不发事件（向后兼容，既有测试口径不变）")
+    void trashWithoutActorEmitsNothing() {
+        String gid = VisionGuard.resolveGalleryId(data, null, "u1", "photos/");
+        String pid = seedPhoto(gid, "u1", "photos/u1/noactor.jpg", null);
+        svc.trash(pid);
+        assertTrue(events.stream().noneMatch(x -> x instanceof ServerEvent.TrashCreated),
+                "无 actor 不发（事件需可路由用户）");
+    }
+
+    @Test
+    @DisplayName("清空回收站：逐条 PhotoDeleted 之外按本人补发 PurgeCompleted")
+    void purgeAllEmitsPurgeCompleted() {
+        String gid = VisionGuard.resolveGalleryId(data, null, "u1", "photos/");
+        String a = seedPhoto(gid, "u1", "photos/u1/pa1.jpg", null);
+        String b = seedPhoto(gid, "u1", "photos/u1/pa2.jpg", null);
+        svc.trash(a);
+        svc.trash(b);
+        svc.purgeAll("u1");
+        ServerEvent.PurgeCompleted completed = (ServerEvent.PurgeCompleted) events.stream()
+                .filter(x -> x instanceof ServerEvent.PurgeCompleted).findFirst().orElseThrow();
+        assertEquals("vision", completed.domain());
+        assertEquals(2, completed.purgedCount());
+        assertEquals(2, completed.itemIds().size());
+        assertTrue(completed.itemIds().containsAll(List.of(a, b)), "id 集完整（同秒软删时序不稳定，只断集合）");
+        assertEquals("u1", completed.actorUserId(), "用户显式清空 → 本人路由");
+    }
+
+    @Test
+    @DisplayName("到期清理：跨属主按属主分组补发 PurgeCompleted（actor=属主，非 system）")
+    void purgeExpiredGroupsPurgeCompletedByOwner() {
+        String g1 = VisionGuard.resolveGalleryId(data, null, "u1", "photos/");
+        String g2 = VisionGuard.resolveGalleryId(data, null, "u2", "photos/");
+        String p1 = seedPhoto(g1, "u1", "photos/u1/pe1.jpg", null);
+        String p2 = seedPhoto(g1, "u1", "photos/u1/pe2.jpg", null);
+        String p3 = seedPhoto(g2, "u2", "photos/u2/pe3.jpg", null);
+        svc.trash(p1);
+        svc.trash(p2);
+        svc.trash(p3);
+        LocalDateTime past = LocalDateTime.now().minusHours(1);
+        setPurge(p1, past);
+        setPurge(p2, past);
+        setPurge(p3, past);
+        events.clear();
+        Map<String, Object> result = svc.purgeExpired();
+        assertEquals(3, ((Number) result.get("purgedCount")).intValue());
+        // 逐条 PhotoDeleted（audit 口径）保留 actor=system
+        assertEquals(3, events.stream().filter(x -> x instanceof ServerEvent.PhotoDeleted).count(),
+                "既有逐条事件口径不变");
+        List<ServerEvent.PurgeCompleted> completed = events.stream()
+                .filter(x -> x instanceof ServerEvent.PurgeCompleted).map(x -> (ServerEvent.PurgeCompleted) x).toList();
+        assertEquals(2, completed.size(), "按属主分组（u1 两张 + u2 一张）");
+        ServerEvent.PurgeCompleted u1Batch = completed.stream().filter(x -> x.actorUserId().equals("u1")).findFirst().orElseThrow();
+        assertEquals(2, u1Batch.purgedCount());
+        assertTrue(u1Batch.itemIds().containsAll(List.of(p1, p2)));
+        ServerEvent.PurgeCompleted u2Batch = completed.stream().filter(x -> x.actorUserId().equals("u2")).findFirst().orElseThrow();
+        assertEquals(List.of(p3), u2Batch.itemIds());
+    }
+
+    @Test
+    @DisplayName("T-1 预警：窗口内（未来 24h 到期）逐条 TrashPurgeSoon；窗口外不发；无总线=0")
+    void emitPurgeSoonWarningsWindow() {
+        String gid = VisionGuard.resolveGalleryId(data, null, "u1", "photos/");
+        String soon = seedPhoto(gid, "u1", "photos/u1/soon.jpg", null);
+        String later = seedPhoto(gid, "u1", "photos/u1/later.jpg", null);
+        svc.trash(soon);
+        svc.trash(later);
+        setPurge(soon, LocalDateTime.now().plusHours(12));
+        setPurge(later, LocalDateTime.now().plusHours(48));
+        events.clear();
+        int warned = svc.emitPurgeSoonWarnings();
+        assertEquals(1, warned, "仅窗口内一项");
+        ServerEvent.TrashPurgeSoon warning = (ServerEvent.TrashPurgeSoon) events.get(0);
+        assertEquals("vision", warning.domain());
+        assertEquals(soon, warning.itemId());
+        assertEquals("u1", warning.ownerId(), "G5 路由目标=属主");
+        long warnSeconds = java.time.Duration.between(LocalDateTime.now(),
+                LocalDateTime.ofInstant(warning.purgeAfter(), java.time.ZoneId.systemDefault())).toSeconds();
+        assertTrue(Math.abs(warnSeconds - 12L * 3600) <= 2, "purgeAfter 携带原到期时点（±2s 容差）: " + warnSeconds);
+        // 无总线场景
+        VisionTrashService silent = new VisionTrashService(data, deletedKeys::add, null);
+        assertEquals(0, silent.emitPurgeSoonWarnings());
     }
 
     /** 亚秒级相等（H2 微秒舍入容忍）：|差| < 1ms 视为同一时点。 */

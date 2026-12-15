@@ -284,6 +284,12 @@ function highlightTrackRow(id) {
   const rows = document.querySelectorAll("#musicTable tbody tr");
   rows.forEach(r => { if (r.getAttribute("data-tid") === id) { r.classList.add("playing"); r.setAttribute("aria-current", "true"); } });
 }
+/* COM-11 续播卡：播放上报（fire-and-forget，失败静默不阻断播放；对齐 media player.js recordPosition 形态——
+ * music 于播放发起时上报，位置/时长省略；端点 POST /api/music/playback/record，user 作用域 upsert）。 */
+function reportMusicPlay(trackId) {
+  api("/api/music/playback/record", { method: "POST", body: JSON.stringify({ trackId: trackId }) })
+    .catch(() => { /* 上报失败不阻断播放 */ });
+}
 async function playTrack(id, quiet) {
   const { resp, body } = await api("/api/music/track/" + id + "/stream");
   if (resp.ok && body.data && body.data.url) {
@@ -296,6 +302,7 @@ async function playTrack(id, quiet) {
     musicQueueRender();
     musicCurrentId = id; // 歌词面板同步定位（music-lyrics 批增量：仅本曲目播放时高亮歌词行）
     if (!quiet) highlightTrackRow(id);
+    reportMusicPlay(id); // COM-11 续播卡：播放上报（fire-and-forget）
   } else {
     $("musicMsg").textContent = T("取播放地址失败 (HTTP ") + resp.status + ")";
   }

@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,8 +30,11 @@ import java.util.Objects;
  * （D-VIS-01 处置：服务端补 soft delete + 延迟清理）。「到期才彻底删」约束自动清理；用户显式清空/彻底删
  * 不受保留期限制。回收站操作权限=属主（photo.user_id；不可见=不存在，同 SEC-01 隐私口径）。
  *
- * <p>事件口径：ServerEvent 为 sealed（新增事件须改 server-api，越出本插件范围）——软删不发事件；
- * 仅真实硬删（彻底删/清空/到期清理）发布既有 PhotoDeleted（audit 消费）。</p>
+ * <p>事件口径（COM-05 B3 更新：sealed 已扩 TrashCreated/TrashPurgeSoon/PurgeCompleted——server-api
+ * 一处扩展，总线按类型分发零改动）：软删发 TrashCreated（G5 起点，actor 可路由时，幂等口径=仅首次软删发）；
+ * T-1 预警由域侧调度器经 {@link #emitPurgeSoonWarnings()} 发 TrashPurgeSoon（G5「清理前 100% 通知」主路径）；
+ * 清空/到期清理在既有逐条 PhotoDeleted（audit 口径不变：本人/system）之外按属主补发 PurgeCompleted
+ * （通知侧路由目标=属主；与逐条事件共享 dedup 键收编，不重复计数）。</p>
  */
 public final class VisionTrashService {
 
@@ -72,6 +76,14 @@ public final class VisionTrashService {
      * 不触碰对象存储与关联行（还原回原位的前提）。
      */
     public Map<String, Object> trash(String photoId) {
+        return trash(photoId, null);
+    }
+
+    /**
+     * 软删（COM-05 B3：actor 可路由时发布 TrashCreated——G5 起点）。幂等口径不变：仅<b>首次</b>软删
+     * 发事件（重复软删返回原元数据，不重复通知）。actorUserId=null（旧调用路径）→ 不发事件。
+     */
+    public Map<String, Object> trash(String photoId, String actorUserId) {
         PhotoMapper pm = data.mapper(PhotoMapper.class);
         Photo p = pm.findById(photoId);
         if (p == null) {
@@ -83,6 +95,7 @@ public final class VisionTrashService {
             deletedAt = LocalDateTime.now();
             purgeAfter = deletedAt.plusDays(RETENTION_DAYS);
             data.mapper(PhotoTrashMapper.class).trash(photoId, deletedAt, purgeAfter);
+            publishTrashCreated(photoId, p, purgeAfter, actorUserId);
         } else if (purgeAfter == null) {
             // 脏数据兜底（历史行只有 deleted_at）：按保留期补算，不阻断
             purgeAfter = deletedAt.plusDays(RETENTION_DAYS);
@@ -154,6 +167,8 @@ public final class VisionTrashService {
         for (String id : purged) {
             publishPhotoDeleted(id, userId);
         }
+        // COM-05 B3：清空=用户显式动作 → 按本人补发 PurgeCompleted（与逐条 PhotoDeleted 同 dedup 键收编）
+        publishPurgeCompleted(userId, purged);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("purgedCount", purged.size());
         out.put("photoIds", purged);
@@ -177,10 +192,15 @@ public final class VisionTrashService {
             early.put("photoIds", purged);
             return early;
         }
+        // COM-05 B3：到期清理为系统动作且跨属主——按属主分组补发 PurgeCompleted（通知路由目标=属主）
+        Map<String, List<String>> purgedByOwner = new LinkedHashMap<>();
         for (Photo p : expired) {
             try {
                 hardDelete(p);
                 purged.add(p.getId());
+                if (p.getUserId() != null && !p.getUserId().isBlank()) {
+                    purgedByOwner.computeIfAbsent(p.getUserId(), k -> new ArrayList<>()).add(p.getId());
+                }
             } catch (RuntimeException failure) {
                 failed++;
                 LOG.warn("vision 回收站：到期清理失败 photoId={}（{}）", p.getId(), String.valueOf(failure.getMessage()));
@@ -188,6 +208,9 @@ public final class VisionTrashService {
         }
         for (String id : purged) {
             publishPhotoDeleted(id, "system");
+        }
+        for (Map.Entry<String, List<String>> ownerEntry : purgedByOwner.entrySet()) {
+            publishPurgeCompleted(ownerEntry.getKey(), ownerEntry.getValue());
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("purgedCount", purged.size());
@@ -248,5 +271,51 @@ public final class VisionTrashService {
         if (events != null) {
             events.publish(new ServerEvent.PhotoDeleted(photoId, actorUserId, Instant.now()));
         }
+    }
+
+    /**
+     * COM-05 B3：软删入站事件（G5 起点）。ownerId=照片属主（通知路由目标）；actor=实际删除操作者。
+     * actorUserId 空（旧调用路径，无请求用户语义）→ 不发——事件须可追溯操作者才落通知。
+     */
+    private void publishTrashCreated(String photoId, Photo owner, LocalDateTime purgeAfter, String actorUserId) {
+        if (events == null || actorUserId == null || actorUserId.isBlank()
+                || owner.getUserId() == null || owner.getUserId().isBlank()) {
+            return;
+        }
+        events.publish(new ServerEvent.TrashCreated("vision", photoId, owner.getUserId(),
+                toInstant(purgeAfter), actorUserId, Instant.now()));
+    }
+
+    /** COM-05 B3：清理完成事件（actorUserId=通知路由目标=属主；系统清理的 "system" 语义由逐条 PhotoDeleted 保留）。 */
+    private void publishPurgeCompleted(String ownerId, List<String> itemIds) {
+        if (events == null || ownerId == null || ownerId.isBlank() || itemIds == null || itemIds.isEmpty()) {
+            return;
+        }
+        events.publish(new ServerEvent.PurgeCompleted("vision", itemIds.size(), List.copyOf(itemIds), ownerId, Instant.now()));
+    }
+
+    /**
+     * T-1「明日清理」预警（G5「清理前 100% 通知」主路径）：purge_after 落在未来 24h 窗口内的
+     * 回收站项逐条发 TrashPurgeSoon（ownerId=照片属主，通知侧不跨域读表即可路由）。
+     * 由域侧清理调度器在 purgeExpired 之前调用（VisionPlugin.startTrashPurge）；无事件总线 → 0。
+     */
+    public int emitPurgeSoonWarnings() {
+        if (events == null) {
+            return 0;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        List<Photo> soon = data.mapper(PhotoTrashMapper.class).listPurgeSoon(now, now.plusDays(1));
+        for (Photo p : soon) {
+            if (p.getUserId() == null || p.getUserId().isBlank() || p.getPurgeAfter() == null) {
+                continue;
+            }
+            events.publish(new ServerEvent.TrashPurgeSoon("vision", p.getId(), p.getUserId(),
+                    toInstant(p.getPurgeAfter()), Instant.now()));
+        }
+        return soon.size();
+    }
+
+    private static Instant toInstant(LocalDateTime local) {
+        return local == null ? null : local.atZone(ZoneId.systemDefault()).toInstant();
     }
 }

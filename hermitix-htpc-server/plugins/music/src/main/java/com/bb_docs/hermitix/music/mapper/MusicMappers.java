@@ -17,7 +17,8 @@ public final class MusicMappers {
             TrackLyricMapper.class,
             TrackRatingMapper.class,
             TrackTagMapper.class,
-            MusicMetadataMapper.class);
+            MusicMetadataMapper.class,
+            MusicPlayHistoryMapper.class);
 
     private MusicMappers() {
     }

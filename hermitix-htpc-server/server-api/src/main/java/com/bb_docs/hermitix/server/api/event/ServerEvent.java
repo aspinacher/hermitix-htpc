@@ -7,7 +7,8 @@ public sealed interface ServerEvent
         permits ServerEvent.UserLoggedIn, ServerEvent.PluginStarted, ServerEvent.PluginStopped,
         ServerEvent.ConfigChanged, ServerEvent.MediaUploaded, ServerEvent.PhotoDeleted,
         ServerEvent.GalleryDeleted, ServerEvent.TagDeleted, ServerEvent.AlbumDeleted,
-        ServerEvent.AlbumPasswordChanged {
+        ServerEvent.AlbumPasswordChanged, ServerEvent.TrashCreated, ServerEvent.TrashPurgeSoon,
+        ServerEvent.PurgeCompleted {
 
     Instant occurredAt();
 
@@ -50,5 +51,17 @@ public sealed interface ServerEvent
 
     /** 第238轮·§3 空间密码：设/改/取消相册口令（不含明文/散列——audit 只记动作与开关态）。 */
     record AlbumPasswordChanged(String albumId, String actorUserId, boolean passwordEnabled, Instant occurredAt) implements ServerEvent {
+    }
+
+    /** COM-05：软删入站时刻（G5 起点；vision/docs/storage 三回收站同构，domain 区分 vision|docs|storage）。 */
+    record TrashCreated(String domain, String itemId, String ownerId, Instant purgeAfter, String actorUserId, Instant occurredAt) implements ServerEvent {
+    }
+
+    /** COM-05：T-1「明日清理」预警（G5「清理前 100% 通知」主路径；域侧清理调度器在到期前发射，ownerId=通知路由目标）。 */
+    record TrashPurgeSoon(String domain, String itemId, String ownerId, Instant purgeAfter, Instant occurredAt) implements ServerEvent {
+    }
+
+    /** COM-05：清理完成（三域 purgeExpired/purgeAll/彻底删；actorUserId=通知路由目标——域侧已解析到可通知用户）。 */
+    record PurgeCompleted(String domain, int purgedCount, java.util.List<String> itemIds, String actorUserId, Instant occurredAt) implements ServerEvent {
     }
 }

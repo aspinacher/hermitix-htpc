@@ -32,7 +32,9 @@ import com.bb_docs.hermitix.server.api.http.Names;
 final class DocsEndpoints {
 
     record Ctx(DataAccess data, DocsConfig cfg, DocsStorage storage, AuthService auth, boolean mysqlFulltext,
-               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
+               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles,
+               /** COM-05 B3：事件总线（可空=测试/无事件场景）；回收站软删/清理发 TrashCreated/PurgeCompleted。 */
+               com.bb_docs.hermitix.server.api.event.EventBus events) {
     }
 
     private DocsEndpoints() {
@@ -509,7 +511,8 @@ final class DocsEndpoints {
         if (doc == null || doc.getUserId() == null || !doc.getUserId().equals(userId)) {
             throw new ApiException(ErrorCode.NOT_FOUND, "文档不存在: " + id);
         }
-        e.response().json(200, com.bb_docs.hermitix.docs.service.DocsTrashService.of(c.data(), c.storage(), c.cfg()).trashDoc(id));
+        // COM-05 B3：软删经 (id, actor) 重载发 TrashCreated（G5 起点；幂等=仅首次软删发）
+        e.response().json(200, com.bb_docs.hermitix.docs.service.DocsTrashService.of(c.data(), c.storage(), c.cfg(), c.events()).trashDoc(id, userId));
     }
 
     /** OFF-25 行为变更：硬删 → 软删进回收站；并补属主校验（此前 requireBlockDoc 不查属主——
@@ -522,7 +525,8 @@ final class DocsEndpoints {
         if (d == null || d.getUserId() == null || !d.getUserId().equals(userId)) {
             throw new ApiException(ErrorCode.NOT_FOUND, "块式文档不存在: " + id);
         }
-        e.response().json(200, com.bb_docs.hermitix.docs.service.DocsTrashService.of(c.data(), c.storage(), c.cfg()).trashBlock(id));
+        // COM-05 B3：块文档软删同口径（id, actor）重载
+        e.response().json(200, com.bb_docs.hermitix.docs.service.DocsTrashService.of(c.data(), c.storage(), c.cfg(), c.events()).trashBlock(id, userId));
     }
 
     /** SEC docs 收口批（缺口3）：块文档 GET/PUT 按请求者作用域——此前 requireBlockDoc 不查属主，

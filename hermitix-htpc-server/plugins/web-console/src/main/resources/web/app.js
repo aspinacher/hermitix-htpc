@@ -253,6 +253,11 @@
   A.mountGlobalSearch = HX.homeSearch.mountGlobalSearch;
   A.runGlobalSearch = HX.homeSearch.runGlobalSearch;
   A.renderHomeContinue = HX.homeContinue.renderHomeContinue;
+  // COM-05 B4（通知中心；js/view-notifications.js）
+  A.loadNotifications = HX.notif.loadNotifications;
+  A.refreshNotifBadge = HX.notif.refreshNotifBadge;
+  A.openNotifPanel = HX.notif.openNotifPanel;
+  A.startNotifPolling = HX.notif.startNotifPolling;
   // HX.settings (js/view-settings.js)
   A.loadStorageProfiles = HX.settings.loadStorageProfiles;
   A.storageFormValues = HX.settings.storageFormValues;
@@ -390,5 +395,7 @@ wireGlobalListeners();
 if (HX.shell.EmptyState && HX.shell.EmptyState.mountStatic) HX.shell.EmptyState.mountStatic();
 renderDomainMenu();
 syncUserMenu();
+/* COM-05 B4（通知中心）：30s unread-count 轮询（独立 setInterval，设计 §6.2；typeof 守卫=模块缺失不影响基线）。 */
+if (typeof startNotifPolling === "function") startNotifPolling();
 route();
 })();

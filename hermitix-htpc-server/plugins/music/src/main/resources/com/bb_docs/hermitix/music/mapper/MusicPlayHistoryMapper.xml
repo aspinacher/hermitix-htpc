@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.music.mapper.MusicPlayHistoryMapper">
+
+    <resultMap id="playHistoryResult" type="com.bb_docs.hermitix.music.model.MusicPlayHistory">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="trackId" column="track_id"/>
+        <result property="positionSeconds" column="position_seconds"/>
+        <result property="durationSeconds" column="duration_seconds"/>
+        <result property="lastPlayedAt" column="last_played_at"/>
+    </resultMap>
+
+    <!-- recentWithTrack 联查附加列（媒体 PlaybackMapper.history 形态 + 曲目信息；TrackMapper.xml trackWithMeta 联查先例） -->
+    <resultMap id="playHistoryWithTrackResult" type="com.bb_docs.hermitix.music.model.MusicPlayHistory" extends="playHistoryResult">
+        <result property="title" column="title"/>
+        <result property="artistName" column="artist_name"/>
+        <result property="albumName" column="album_name"/>
+        <result property="durationSecondsOfTrack" column="duration_seconds_of_track"/>
+    </resultMap>
+
+    <select id="find" resultMap="playHistoryResult">
+        SELECT * FROM music_play_history WHERE user_id = #{userId} AND track_id = #{trackId} LIMIT 1
+    </select>
+
+    <select id="countByUser" resultType="int">
+        SELECT COUNT(*) FROM music_play_history WHERE user_id = #{userId}
+    </select>
+
+    <!-- COM-11 续播卡：最近播放 top N（last_played_at DESC）；inner join music_track——已删曲目孤儿行自然脱落 -->
+    <select id="recentWithTrack" resultMap="playHistoryWithTrackResult">
+        SELECT h.id, h.user_id, h.track_id, h.position_seconds, h.duration_seconds, h.last_played_at,
+               t.title, a.name AS artist_name, b.name AS album_name,
+               t.duration_seconds AS duration_seconds_of_track
+        FROM music_play_history h
+        JOIN music_track t ON t.id = h.track_id
+        LEFT JOIN music_album b ON t.album_id = b.id
+        LEFT JOIN music_artist a ON b.artist_id = a.id
+        WHERE h.user_id = #{userId}
+        ORDER BY h.last_played_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <insert id="insert" parameterType="com.bb_docs.hermitix.music.model.MusicPlayHistory">
+        INSERT INTO music_play_history (id, user_id, track_id, position_seconds, duration_seconds, last_played_at)
+        VALUES (#{id}, #{userId}, #{trackId}, #{positionSeconds}, #{durationSeconds}, #{lastPlayedAt})
+    </insert>
+
+    <update id="update" parameterType="com.bb_docs.hermitix.music.model.MusicPlayHistory">
+        UPDATE music_play_history SET position_seconds = #{positionSeconds}, duration_seconds = #{durationSeconds},
+            last_played_at = #{lastPlayedAt} WHERE id = #{id}
+    </update>
+
+    <delete id="deleteByTrackId">
+        DELETE FROM music_play_history WHERE track_id = #{trackId}
+    </delete>
+</mapper>

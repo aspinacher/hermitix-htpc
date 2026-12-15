@@ -69,6 +69,8 @@ public final class StoragePlugin implements Plugin {
         // FM-19 integration closure (storage-p1 handoff): delete protection + rename/move ref sync
         // + meta ref list. Additive hook on fmService; existing fm-console routes untouched.
         fmService.attachRefService(fmRefs);
+        // COM-05 B3：FM 回收站事件总线（宿主单例总线，ctx.events() 惰性解析——无启动顺序依赖）
+        fmService.attachEventBus(ctx.events());
         FmTransferService fmTransfer = new FmTransferService(profiles, ctx);
         FmRefEndpoints.register(ctx.router(), ctx, fmRefs);
         FmTransferEndpoints.register(ctx.router(), ctx, fmTransfer);

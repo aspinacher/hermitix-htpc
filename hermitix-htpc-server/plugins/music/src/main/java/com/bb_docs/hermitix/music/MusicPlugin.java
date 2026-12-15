@@ -68,6 +68,9 @@ public final class MusicPlugin implements Plugin {
         MusicTagEndpoints.register(ctx.router(), mctx);
         MusicMetadataEndpoints.register(ctx.router(), mctx,
                 new MusicEnrichService(data, storage::read));
+        // COM-11 续播卡 music 域数据面（对齐 media /api/playback 形态）：同一注册顺序纪律——
+        // /api/music/playback/* 静态段族先于 MusicEndpoints 注册（回归守护见 MusicPlaybackEndpointsTest）。
+        MusicPlaybackEndpoints.register(ctx.router(), mctx);
         MusicEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new MusicHealthCheck(data, cfg, storage));

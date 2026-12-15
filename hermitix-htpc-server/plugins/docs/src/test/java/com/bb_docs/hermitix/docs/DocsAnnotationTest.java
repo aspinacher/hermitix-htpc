@@ -53,7 +53,7 @@ class DocsAnnotationTest {
         data.registerMappers(com.bb_docs.hermitix.docs.mapper.DocsMappers.all());
         router = new DocsTestRouter();
         DocsEndpoints.register(router, new DocsEndpoints.Ctx(data, DocsConfig.empty(),
-                DocsStorage.degraded(DocsConfig.empty()), new DocsTestAuthService(), false, null));
+                DocsStorage.degraded(DocsConfig.empty()), new DocsTestAuthService(), false, null, null));
     }
 
     // ---------- 工具 ----------

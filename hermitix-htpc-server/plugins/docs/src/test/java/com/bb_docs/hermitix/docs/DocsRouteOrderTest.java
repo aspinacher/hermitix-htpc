@@ -24,7 +24,7 @@ class DocsRouteOrderTest {
     @BeforeEach
     void setUp() {
         router = new DocsTestRouter();
-        DocsEndpoints.register(router, new DocsEndpoints.Ctx(null, null, null, new DocsTestAuthService(), false, null));
+        DocsEndpoints.register(router, new DocsEndpoints.Ctx(null, null, null, new DocsTestAuthService(), false, null, null));
     }
 
     /** 模拟宿主 RouterImpl：按注册顺序首个 RoutePath 命中。 */

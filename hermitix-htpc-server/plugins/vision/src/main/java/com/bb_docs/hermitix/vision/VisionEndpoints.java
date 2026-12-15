@@ -1376,7 +1376,8 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
     /**
      * VC-18→VIS-35 行为变更：删除照片=软删进回收站（30 天保留、可还原；owner/editor 权限不变）。
      * 原硬删级联（对象+批注/分类/标签/相册链接+行）移入彻底删路径 DELETE /api/vision/trash/{photoId}；
-     * 软删不触碰存储/关联/事件（ServerEvent sealed 无法新增 PhotoTrashed——见 VisionTrashService 类注）。
+     * 软删不触碰存储/关联。COM-05 B3：ServerEvent 已扩 TrashCreated（sealed 扩展一批完成）——
+     * 软删经 trash(pid, actor) 发布入站事件（G5 起点；幂等=仅首次软删发）。
      */
     private static void deletePhoto(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());
@@ -1389,7 +1390,7 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
         }
         GalleryMapper gm = c.data().mapper(GalleryMapper.class);
         requireRole(gm, p.getGalleryId(), userId, "owner", "editor");
-        e.response().json(200, com.bb_docs.hermitix.vision.service.VisionTrashService.of(c.data(), c.storage(), c.events()).trash(pid));
+        e.response().json(200, com.bb_docs.hermitix.vision.service.VisionTrashService.of(c.data(), c.storage(), c.events()).trash(pid, userId));
     }
     /** VC-17：客户端上传 HEIC 预览 JPEG（WIC 转码），登记为该照片的缩略图源。 */
     private static void thumbSource(HttpExchange e, Ctx c) {

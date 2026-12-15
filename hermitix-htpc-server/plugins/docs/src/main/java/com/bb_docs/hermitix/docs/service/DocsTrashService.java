@@ -6,6 +6,8 @@ import com.bb_docs.hermitix.docs.mapper.DocMapper;
 import com.bb_docs.hermitix.docs.mapper.DocTrashMapper;
 import com.bb_docs.hermitix.docs.model.BlockDoc;
 import com.bb_docs.hermitix.docs.model.DocItem;
+import com.bb_docs.hermitix.server.api.event.EventBus;
+import com.bb_docs.hermitix.server.api.event.ServerEvent;
 import com.bb_docs.hermitix.server.api.http.ApiException;
 import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
@@ -13,7 +15,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,23 +52,42 @@ public final class DocsTrashService {
     private final DataAccess data;
     private final ObjectDeleter deleter;
     private final int retentionDays;
+    /** COM-05 B3：事件总线（可空=测试/无事件场景）；软删/清理发 TrashCreated/PurgeCompleted。 */
+    private final EventBus events;
 
     public DocsTrashService(DataAccess data, ObjectDeleter deleter, int retentionDays) {
+        this(data, deleter, retentionDays, null);
+    }
+
+    public DocsTrashService(DataAccess data, ObjectDeleter deleter, int retentionDays, EventBus events) {
         this.data = Objects.requireNonNull(data, "data");
         this.deleter = deleter;
         this.retentionDays = retentionDays > 0 ? retentionDays : 30;
+        this.events = events;
     }
 
     /** 生产工厂：storage 为 null 或降级 → 无删除缝（文档彻底删路径将失败，块文档/软删/还原不受影响）。 */
     public static DocsTrashService of(DataAccess data, DocsStorage storage, DocsConfig cfg) {
+        return of(data, storage, cfg, null);
+    }
+
+    /** COM-05 B3 工厂：带事件总线（端点经 Ctx.events() 注入）。 */
+    public static DocsTrashService of(DataAccess data, DocsStorage storage, DocsConfig cfg, EventBus events) {
         ObjectDeleter deleter = (storage == null || storage.isDegraded()) ? null : storage::deleteObject;
-        return new DocsTrashService(data, deleter, cfg == null ? 30 : cfg.trashRetentionDays());
+        return new DocsTrashService(data, deleter, cfg == null ? 30 : cfg.trashRetentionDays(), events);
     }
 
     // ---------- 软删（DELETE /api/docs/{id} 与 /api/docs/block/{id} 改造：硬删 → 进回收站） ----------
 
     /** 软删上传文档 → 回收站元数据。幂等：对已删文档重复软删返回原元数据。属主校验由调用端点负责。 */
     public Map<String, Object> trashDoc(String docId) {
+        return trashDoc(docId, null);
+    }
+
+    /**
+     * 软删上传文档（COM-05 B3：actor 可路由时发 TrashCreated——G5 起点；仅首次软删发，幂等口径同 vision）。
+     */
+    public Map<String, Object> trashDoc(String docId, String actorUserId) {
         DocItem d = data.mapper(DocTrashMapper.class).findDoc(docId);
         if (d == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "文档不存在: " + docId);
@@ -75,6 +98,7 @@ public final class DocsTrashService {
             deletedAt = LocalDateTime.now();
             purgeAfter = deletedAt.plusDays(retentionDays);
             data.mapper(DocTrashMapper.class).trashDoc(docId, deletedAt, purgeAfter);
+            publishTrashCreated(docId, d.getUserId(), purgeAfter, actorUserId);
         } else if (purgeAfter == null) {
             // 脏数据兜底（历史行只有 deleted_at）：按保留期补算，不阻断
             purgeAfter = deletedAt.plusDays(retentionDays);
@@ -84,6 +108,11 @@ public final class DocsTrashService {
 
     /** 软删块文档 → 回收站元数据。幂等同上。属主校验由调用端点负责。 */
     public Map<String, Object> trashBlock(String blockDocId) {
+        return trashBlock(blockDocId, null);
+    }
+
+    /** 软删块文档（COM-05 B3：actor 可路由时发 TrashCreated，同 trashDoc 口径）。 */
+    public Map<String, Object> trashBlock(String blockDocId, String actorUserId) {
         BlockDoc b = data.mapper(DocTrashMapper.class).findBlock(blockDocId);
         if (b == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "块式文档不存在: " + blockDocId);
@@ -94,6 +123,7 @@ public final class DocsTrashService {
             deletedAt = LocalDateTime.now();
             purgeAfter = deletedAt.plusDays(retentionDays);
             data.mapper(DocTrashMapper.class).trashBlock(blockDocId, deletedAt, purgeAfter);
+            publishTrashCreated(blockDocId, b.getUserId(), purgeAfter, actorUserId);
         } else if (purgeAfter == null) {
             purgeAfter = deletedAt.plusDays(retentionDays);
         }
@@ -152,6 +182,7 @@ public final class DocsTrashService {
                 throw new ApiException(ErrorCode.NOT_FOUND, "回收站中无此项: " + id);
             }
             purgeBlock(b);
+            publishPurgeCompleted(userId, List.of(id));
             return;
         }
         DocItem d = tm.findDoc(id);
@@ -160,6 +191,7 @@ public final class DocsTrashService {
                 throw new ApiException(ErrorCode.NOT_FOUND, "回收站中无此项: " + id);
             }
             purgeDoc(d);
+            publishPurgeCompleted(userId, List.of(id));
             return;
         }
         throw new ApiException(ErrorCode.NOT_FOUND, "回收站中无此项: " + id);
@@ -183,6 +215,8 @@ public final class DocsTrashService {
             purgeDoc(d);
             purged.add(d.getId());
         }
+        // COM-05 B3：用户显式清空 → 按本人发 PurgeCompleted
+        publishPurgeCompleted(userId, purged);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("purgedCount", purged.size());
         out.put("purgedIds", purged);
@@ -198,11 +232,14 @@ public final class DocsTrashService {
         LocalDateTime deadline = LocalDateTime.now().minusDays(retentionDays);
         List<String> purged = new ArrayList<>();
         int failed = 0;
+        // COM-05 B3：到期清理为系统动作且跨属主——按属主分组发 PurgeCompleted（通知路由目标=属主）
+        Map<String, List<String>> purgedByOwner = new LinkedHashMap<>();
         DocTrashMapper tm = data.mapper(DocTrashMapper.class);
         for (BlockDoc b : tm.listExpiredBlocks(deadline)) {
             try {
                 purgeBlock(b);
                 purged.add(b.getId());
+                trackOwner(purgedByOwner, b.getUserId(), b.getId());
             } catch (RuntimeException failure) {
                 failed++;
                 LOG.warn("docs 回收站：到期清理块文档失败 id={}（{}）", b.getId(), String.valueOf(failure.getMessage()));
@@ -217,6 +254,7 @@ public final class DocsTrashService {
                     try {
                         purgeDoc(d);
                         purged.add(d.getId());
+                        trackOwner(purgedByOwner, d.getUserId(), d.getId());
                     } catch (RuntimeException failure) {
                         failed++;
                         LOG.warn("docs 回收站：到期清理文档失败 id={}（{}）", d.getId(), String.valueOf(failure.getMessage()));
@@ -233,6 +271,10 @@ public final class DocsTrashService {
                 failed++;
                 LOG.warn("docs 回收站：到期清理批注失败 id={}（{}）", annotation.getId(), String.valueOf(failure.getMessage()));
             }
+        }
+        // COM-05 B3：按属主补发 PurgeCompleted（到期批注不属用户资源，不发）
+        for (Map.Entry<String, List<String>> ownerEntry : purgedByOwner.entrySet()) {
+            publishPurgeCompleted(ownerEntry.getKey(), ownerEntry.getValue());
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("purgedCount", purged.size());
@@ -297,5 +339,35 @@ public final class DocsTrashService {
     private void purgeBlock(BlockDoc b) {
         data.mapper(DocAnnotationMapper.class).deleteByBlockDocId(b.getId());
         data.mapper(BlockDocMapper.class).delete(b.getId());
+    }
+
+    // ---------- COM-05 B3 事件发布 ----------
+
+    /** 软删入站事件（G5 起点）。ownerId=文档属主；actor 空（旧路径）→ 不发。 */
+    private void publishTrashCreated(String itemId, String ownerId, LocalDateTime purgeAfter, String actorUserId) {
+        if (events == null || actorUserId == null || actorUserId.isBlank()
+                || ownerId == null || ownerId.isBlank()) {
+            return;
+        }
+        events.publish(new ServerEvent.TrashCreated("docs", itemId, ownerId,
+                toInstant(purgeAfter), actorUserId, Instant.now()));
+    }
+
+    /** 清理完成事件（actorUserId=通知路由目标：用户动作=本人；系统到期清理=属主）。 */
+    private void publishPurgeCompleted(String ownerId, List<String> itemIds) {
+        if (events == null || ownerId == null || ownerId.isBlank() || itemIds == null || itemIds.isEmpty()) {
+            return;
+        }
+        events.publish(new ServerEvent.PurgeCompleted("docs", itemIds.size(), List.copyOf(itemIds), ownerId, Instant.now()));
+    }
+
+    private static void trackOwner(Map<String, List<String>> byOwner, String ownerId, String itemId) {
+        if (ownerId != null && !ownerId.isBlank()) {
+            byOwner.computeIfAbsent(ownerId, k -> new ArrayList<>()).add(itemId);
+        }
+    }
+
+    private static Instant toInstant(LocalDateTime local) {
+        return local == null ? null : local.atZone(ZoneId.systemDefault()).toInstant();
     }
 }

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.notification.mapper.NotificationMapper">
+
+  <sql id="cols">
+    id AS id, user_id AS userId, severity AS severity, category AS category,
+    event_type AS eventType, title AS title, body AS body,
+    payload_json AS payloadJson, dedup_key AS dedupKey,
+    read_at AS readAt, occurred_at AS occurredAt, expires_at AS expiresAt
+  </sql>
+
+  <!-- 记录型模型无 setter：不回填自增 id（useGeneratedKeys 需要 setter）；调用方经查询接口取 id -->
+  <insert id="insert" parameterType="com.bb_docs.hermitix.notification.model.Notification">
+    INSERT INTO notification (user_id, severity, category, event_type, title, body,
+                             payload_json, dedup_key, read_at, occurred_at, expires_at)
+    VALUES (#{userId}, #{severity}, #{category}, #{eventType}, #{title}, #{body},
+            #{payloadJson}, #{dedupKey}, #{readAt}, #{occurredAt}, #{expiresAt})
+  </insert>
+
+  <select id="findById" resultType="com.bb_docs.hermitix.notification.model.Notification">
+    SELECT <include refid="cols"/> FROM notification
+    WHERE id = #{id} AND user_id = #{userId}
+  </select>
+
+  <select id="selectPage" resultType="com.bb_docs.hermitix.notification.model.Notification">
+    SELECT <include refid="cols"/> FROM notification
+    WHERE user_id = #{userId}
+    <if test="unreadOnly">AND read_at IS NULL</if>
+    ORDER BY occurred_at DESC, id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countAll" resultType="long">
+    SELECT COUNT(*) FROM notification WHERE user_id = #{userId}
+  </select>
+
+  <select id="countUnread" resultType="long">
+    SELECT COUNT(*) FROM notification WHERE user_id = #{userId} AND read_at IS NULL
+  </select>
+
+  <select id="countTotal" resultType="long">
+    SELECT COUNT(*) FROM notification
+  </select>
+
+  <select id="findDedupCandidate" resultType="com.bb_docs.hermitix.notification.model.Notification">
+    SELECT <include refid="cols"/> FROM notification
+    WHERE user_id = #{userId} AND dedup_key = #{dedupKey} AND occurred_at &gt;= #{windowStart}
+    ORDER BY occurred_at DESC, id DESC
+    LIMIT 1
+  </select>
+
+  <update id="updateAggregated">
+    UPDATE notification
+    SET title = #{title}, body = #{body}, payload_json = #{payloadJson},
+        occurred_at = #{occurredAt}, expires_at = #{expiresAt}, read_at = NULL
+    WHERE id = #{id}
+  </update>
+
+  <update id="markRead">
+    UPDATE notification SET read_at = #{readAt}
+    WHERE id = #{id} AND user_id = #{userId} AND read_at IS NULL
+  </update>
+
+  <update id="markAllRead">
+    UPDATE notification SET read_at = #{readAt}
+    WHERE user_id = #{userId} AND read_at IS NULL
+  </update>
+
+  <delete id="deleteById">
+    DELETE FROM notification WHERE id = #{id} AND user_id = #{userId}
+  </delete>
+
+  <delete id="deleteAll">
+    DELETE FROM notification WHERE user_id = #{userId}
+  </delete>
+
+  <select id="selectExpired" resultType="com.bb_docs.hermitix.notification.model.Notification">
+    SELECT <include refid="cols"/> FROM notification
+    WHERE expires_at IS NOT NULL AND expires_at &lt;= #{now}
+    ORDER BY expires_at ASC, id ASC
+    LIMIT #{limit}
+  </select>
+
+  <delete id="deleteRow">
+    DELETE FROM notification WHERE id = #{id}
+  </delete>
+
+  <select id="countByUser" resultType="long">
+    SELECT COUNT(*) FROM notification WHERE user_id = #{userId}
+  </select>
+
+  <!-- 派生表包装 LIMIT：MySQL 不支持 IN/ALL/ANY/SOME 子查询内 LIMIT（错误 1235），派生表内合法（H2 同式） -->
+  <delete id="deleteOldestRead">
+    DELETE FROM notification WHERE id IN (
+      SELECT id FROM (
+        SELECT id FROM notification
+        WHERE user_id = #{userId} AND read_at IS NOT NULL
+        ORDER BY occurred_at ASC, id ASC
+        LIMIT #{limit}
+      ) notif_cap_read
+    )
+  </delete>
+
+  <delete id="deleteOldestUnread">
+    DELETE FROM notification WHERE id IN (
+      SELECT id FROM (
+        SELECT id FROM notification
+        WHERE user_id = #{userId} AND read_at IS NULL
+        ORDER BY occurred_at ASC, id ASC
+        LIMIT #{limit}
+      ) notif_cap_unread
+    )
+  </delete>
+
+</mapper>

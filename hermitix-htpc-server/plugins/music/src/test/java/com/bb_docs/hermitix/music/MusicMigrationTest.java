@@ -25,9 +25,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 迁移冒烟（对齐 MediaMigrationTest 模式）：V1~V6 必须在 H2（MODE=MySQL）上全部成功执行。
+ * 迁移冒烟（对齐 MediaMigrationTest 模式）：V1~V7 必须在 H2（MODE=MySQL）上全部成功执行。
  *
- * <p>重点：V4（MUS-15 曲目歌词表）/V5（MUS-04 曲目评分表）/V6（MUS-04 曲目标签表）history 里 success=true +
+ * <p>重点：V4（MUS-15 曲目歌词表）/V5（MUS-04 曲目评分表）/V6（MUS-04 曲目标签表）/V7（COM-11 播放记录表）history 里 success=true +
  * 表结构（列/唯一键）与读写实证；若 H2 不兼容，history 里就不会出现对应版本，
  * 测试直接失败，而不是悄悄跳过。
  *
@@ -53,7 +53,7 @@ class MusicMigrationTest {
     }
 
     @Test
-    @DisplayName("V1~V6 迁移全部在 H2 成功执行（含 MUS-15 歌词 V4 / MUS-04 评分 V5 / 标签 V6）")
+    @DisplayName("V1~V7 迁移全部在 H2 成功执行（含 MUS-15 歌词 V4 / MUS-04 评分 V5 / 标签 V6 / COM-11 播放记录 V7）")
     void allMigrationsAppliedIncludingTrackLyricsV4() throws Exception {
         List<String> versions = new ArrayList<>();
         String sql = "SELECT \"version\", \"success\" FROM \"" + MusicH2DataAccess.HISTORY_TABLE
@@ -71,9 +71,9 @@ class MusicMigrationTest {
                 }
             }
         }
-        assertEquals(List.of("1", "2", "3", "4", "5", "6"), versions,
-                "V1~V6 must all run on H2 (schema V1, playlist-storage V2, playlist-password V3,"
-                        + " track-lyrics V4, track-rating V5, track-tag V6)");
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7"), versions,
+                "V1~V7 must all run on H2 (schema V1, playlist-storage V2, playlist-password V3,"
+                        + " track-lyrics V4, track-rating V5, track-tag V6, play-history V7)");
     }
 
     @Test
@@ -133,6 +133,36 @@ class MusicMigrationTest {
         }
         assertTrue(uniqueColumns.containsAll(List.of("USER_ID", "TRACK_ID", "TAG")),
                 "(user_id, track_id, tag) 唯一键必须存在: " + uniqueColumns);
+    }
+
+    @Test
+    @DisplayName("V7 表结构：music_play_history 六列 + (user_id, track_id) 唯一键")
+    void playHistoryTableStructureAndUniqueIndex() throws Exception {
+        List<String> columns = new ArrayList<>();
+        try (Connection connection = data.dataSource().getConnection();
+             ResultSet rs = connection.getMetaData().getColumns(connection.getCatalog(), null,
+                     "MUSIC_PLAY_HISTORY", null)) {
+            while (rs.next()) {
+                columns.add(rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
+            }
+        }
+        assertTrue(columns.containsAll(List.of("ID", "USER_ID", "TRACK_ID", "POSITION_SECONDS",
+                        "DURATION_SECONDS", "LAST_PLAYED_AT")),
+                "music_play_history 列缺失: " + columns);
+
+        // (user_id, track_id) 复合唯一键（用户级播放记录 upsert 去重；H2 复合索引逐列各出一行）
+        Set<String> uniqueColumns = new HashSet<>();
+        try (Connection connection = data.dataSource().getConnection();
+             ResultSet rs = connection.getMetaData().getIndexInfo(connection.getCatalog(), null,
+                     "MUSIC_PLAY_HISTORY", true, false)) {
+            while (rs.next()) {
+                if (!rs.getBoolean("NON_UNIQUE")) {
+                    uniqueColumns.add(rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
+                }
+            }
+        }
+        assertTrue(uniqueColumns.containsAll(List.of("USER_ID", "TRACK_ID")),
+                "(user_id, track_id) 唯一键必须存在: " + uniqueColumns);
     }
 
     @Test

@@ -67,7 +67,9 @@ final class MediaEndpoints {
     record Ctx(DataAccess data, MediaPluginConfig cfg, MediaStorage storage, TranscodeProfileService profiles,
                MediaScanService scan, PlaybackService playback, MetadataService metadata,
                MediaTranscodeService transcode, AuthService auth, PosterService poster,
-               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
+               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles,
+               /** COM-05：事件总线（可空=测试/无事件场景）；upload 成功后发布 MediaUploaded。 */
+               com.bb_docs.hermitix.server.api.event.EventBus events) {
     }
 
     static void register(Router router, Ctx c) {
@@ -349,7 +351,8 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
     // ---------------------------------------------------------------- 条目
 
     private static void listMedia(HttpExchange e, Ctx c) {
-        int limit = num(e, "size", 50);
+        // size 口径不变（既有客户端）；limit 为别名兜底（COM-04 前端扇出 SEARCH_LIMIT 口径，size 缺省时生效）。
+        int limit = num(e, "size", num(e, "limit", 50));
         int page = Math.max(1, num(e, "page", 1));
         int offset = (page - 1) * limit;
         String library = e.request().queryParams().get("library_id");
@@ -367,9 +370,16 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
         }
         String category = e.request().queryParams().get("category_id");
         String facetNode = e.request().queryParams().get("node");
+        // COM-04 全局搜索 video 域：q 文本检索（title_raw/object_key LIKE，转义 #/%/_ 通配——docs 轮233/vision 轮192 同款）。
+        // q 优先于 facet（facet 不参与 q 检索——现状契约注记；前端扇出仅发 q+limit）。权限=对齐 listMedia 现状（guard+现有行集）。
+        String query = e.request().queryParams().get("q");
         List<MediaItem> items;
         long total;
-        if (facetNode != null && !facetNode.isBlank()) {
+        if (query != null && !query.isBlank()) {
+            String kw = query.trim().replace("#", "##").replace("%", "#%").replace("_", "#_");
+            items = c.data().mapper(MediaItemMapper.class).search(kw, limit, offset);
+            total = c.data().mapper(MediaItemMapper.class).countSearch(kw);
+        } else if (facetNode != null && !facetNode.isBlank()) {
             items = c.data().mapper(MediaItemMapper.class).listByTaxNode(facetNode.trim(), limit, offset);
             total = c.data().mapper(MediaItemMapper.class).countByTaxNode(facetNode.trim());
         } else if (library != null && !library.isBlank()) {
@@ -465,6 +475,11 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
         item.setFileSize((long) body.length);
         item.setCreatedAt(java.time.LocalDateTime.now());
         c.data().mapper(com.bb_docs.hermitix.media.mapper.MediaItemMapper.class).insert(item);
+        // COM-05 B0：MediaUploaded 补发布点（上传成功处；audit 死订阅复活 + notification 消费）。
+        if (c.events() != null) {
+            c.events().publish(new com.bb_docs.hermitix.server.api.event.ServerEvent.MediaUploaded(
+                    objectKey, body.length, userId(e, c), Instant.now()));
+        }
         MediaReply.json(e.response(), 201, item);
     }
 

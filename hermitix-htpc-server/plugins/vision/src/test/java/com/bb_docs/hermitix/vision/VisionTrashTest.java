@@ -1,5 +1,7 @@
 package com.bb_docs.hermitix.vision;
 
+import com.bb_docs.hermitix.server.api.event.EventBus;
+import com.bb_docs.hermitix.server.api.event.ServerEvent;
 import com.bb_docs.hermitix.server.api.http.ApiException;
 import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.http.HttpExchange;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -349,6 +352,37 @@ class VisionTrashTest {
             assertTrue(rs.next());
             assertEquals(1, rs.getInt(1), "Flyway 历史含 V11");
         }
+    }
+
+    @Test
+    @DisplayName("COM-05 B3：软删端点经 Ctx 事件总线发 TrashCreated（actor=请求用户，ownerId=属主）")
+    void softDeleteEndpointEmitsTrashCreated() throws Exception {
+        List<ServerEvent> busEvents = new ArrayList<>();
+        EventBus fakeBus = new EventBus() {
+            @Override
+            public <E extends ServerEvent> void publish(E event) {
+                busEvents.add(event);
+            }
+
+            @Override
+            public <E extends ServerEvent> AutoCloseable subscribe(Class<E> type, java.util.function.Consumer<E> listener) {
+                return () -> { };
+            }
+        };
+        // 同一路由表重登记（events 总线注入）：VisionTestRouter 按 method+path 覆盖，无重复路由副作用
+        VisionEndpoints.register(router, new VisionEndpoints.Ctx(data, VisionConfig.empty(),
+                VisionStorage.degraded(VisionConfig.empty()), null, null, null,
+                new VisionTestAuthService(), fakeBus, null));
+        String pid = seedPhoto("u1", "photos/u1/evt.jpg", null);
+        invoke("DELETE", "/api/vision/photo/{photoId}", Map.of("photoId", pid), null, "u1");
+        ServerEvent.TrashCreated created = busEvents.stream()
+                .filter(x -> x instanceof ServerEvent.TrashCreated)
+                .map(x -> (ServerEvent.TrashCreated) x).findFirst().orElseThrow();
+        assertEquals("vision", created.domain());
+        assertEquals(pid, created.itemId());
+        assertEquals("u1", created.ownerId());
+        assertEquals("u1", created.actorUserId(), "actor=DELETE 请求者");
+        assertNotNull(created.purgeAfter());
     }
 
     /** 批量还原请求体构造（避免手写转义）：{"photoIds":["id1","id2",...]}。 */

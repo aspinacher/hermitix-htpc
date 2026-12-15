@@ -54,7 +54,7 @@ public final class DocsPlugin implements Plugin {
         } catch (IllegalStateException notYet) {
             // storage-plugin 可能后加载：拿不到不阻断启动（依赖声明已保证顺序，双保险）
         }
-        DocsEndpoints.Ctx mctx = new DocsEndpoints.Ctx(data, cfg, storage, auth, mysqlFulltext, storageProfiles);
+        DocsEndpoints.Ctx mctx = new DocsEndpoints.Ctx(data, cfg, storage, auth, mysqlFulltext, storageProfiles, ctx.events());
         DocsEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new DocsHealthCheck(data, cfg, storage));

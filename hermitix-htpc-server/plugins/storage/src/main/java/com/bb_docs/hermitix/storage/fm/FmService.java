@@ -1,5 +1,7 @@
 package com.bb_docs.hermitix.storage.fm;
 
+import com.bb_docs.hermitix.server.api.event.EventBus;
+import com.bb_docs.hermitix.server.api.event.ServerEvent;
 import com.bb_docs.hermitix.server.api.http.ApiException;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
 import com.bb_docs.hermitix.storage.StorageProfile;
@@ -11,6 +13,7 @@ import com.bb_docs.hermitix.storage.fm.mapper.FmRecycleMapper;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -81,6 +84,17 @@ public final class FmService {
     /** Attach the FM-19 ref registry (additive hook; call once at plugin wiring). */
     public void attachRefService(FmRefService refs) {
         this.refs = refs;
+    }
+
+    /**
+     * COM-05 B3：事件总线（可空=测试/无事件场景；StoragePlugin 接线时注入）。
+     * 软删发 TrashCreated、彻底删/清空/到期清理发 PurgeCompleted（回收站三事件同构 vision/docs）。
+     */
+    private EventBus events;
+
+    /** Attach the COM-05 event bus (additive hook; call once at plugin wiring). */
+    public void attachEventBus(EventBus events) {
+        this.events = events;
     }
 
     private FmRecycleMapper recycleMapper() {
@@ -431,6 +445,15 @@ public final class FmService {
      * releases every ref and then soft-deletes ("100% intercepted or explicit cascade confirm").
      */
     public Map<String, Object> softDelete(String actor, String profileId, String bucketRaw, String rawKey, boolean confirmed) {
+        return softDelete(actor, profileId, bucketRaw, rawKey, confirmed, null);
+    }
+
+    /**
+     * COM-05 B3 重载：eventOwner=通知路由目标（Principal.userId()，由端点解析）。空 → 不发事件
+     * （旧调用路径/测试兼容）；其余口径与 5 参版本完全一致。
+     */
+    public Map<String, Object> softDelete(String actor, String profileId, String bucketRaw, String rawKey,
+                                          boolean confirmed, String eventOwner) {
         Scope scope = scope(profileId, bucketRaw);
         String key = FmKeys.requireKey(rawKey, "key");
         FmStore store = storeFor(scope);
@@ -507,6 +530,8 @@ public final class FmService {
             }
         }
         audit("softDelete", actor, scope, key, entry.getTrashKey());
+        // COM-05 B3：软删入站事件（G5 起点；FM 无属主概念，通知路由=删除操作者本人）
+        publishTrashCreated(entry, actor, eventOwner);
         return trashView(entry);
     }
 
@@ -583,6 +608,12 @@ public final class FmService {
 
     /** FM-15 hard delete of one trashed object (explicit double confirmation via confirmed flag). */
     public Map<String, Object> purge(String actor, String profileId, String bucketRaw, String recycleId, boolean confirmed) {
+        return purge(actor, profileId, bucketRaw, recycleId, confirmed, null);
+    }
+
+    /** COM-05 B3 重载：eventOwner=通知路由目标（空 → 不发事件；口径同 softDelete 重载）。 */
+    public Map<String, Object> purge(String actor, String profileId, String bucketRaw, String recycleId,
+                                     boolean confirmed, String eventOwner) {
         if (!confirmed) {
             throw ApiException.badRequest("purge requires explicit confirmation (confirmed=true)");
         }
@@ -593,6 +624,8 @@ public final class FmService {
         deleteTombstone(storeFor(scope), scope, entry);
         recycleMapper().markPurged(entry.getId(), LocalDateTime.now());
         audit("purge", actor, scope, entry.getObjectKey(), null);
+        // COM-05 B3：单项彻底删 → PurgeCompleted（FM 无逐条删除事件，清理完成即通知本体）
+        publishPurgeCompleted(eventOwner, List.of(entry.getId()));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("purged", true);
         out.put("id", entry.getId());
@@ -602,6 +635,12 @@ public final class FmService {
 
     /** Empty the trash: purge every active entry (explicit action, not bound by retention — vision precedent). */
     public Map<String, Object> emptyTrash(String actor, String profileId, String bucketRaw, boolean confirmed) {
+        return emptyTrash(actor, profileId, bucketRaw, confirmed, null);
+    }
+
+    /** COM-05 B3 重载：eventOwner=通知路由目标（空 → 不发事件）。 */
+    public Map<String, Object> emptyTrash(String actor, String profileId, String bucketRaw, boolean confirmed,
+                                          String eventOwner) {
         if (!confirmed) {
             throw ApiException.badRequest("empty trash requires explicit confirmation (confirmed=true)");
         }
@@ -610,13 +649,19 @@ public final class FmService {
         List<FmRecycleEntry> rows = recycleMapper().listActiveAll(scope.profile().getId(), scope.bucket());
         LocalDateTime now = LocalDateTime.now();
         int purged = 0;
+        List<String> purgedIds = new ArrayList<>();
         for (FmRecycleEntry entry : rows) {
             deleteTombstone(store, scope, entry);
             recycleMapper().markPurged(entry.getId(), now);
             purged++;
+            purgedIds.add(entry.getId());
         }
         if (purged > 0) {
             audit("emptyTrash", actor, scope, null, null);
+        }
+        // COM-05 B3：清空 → PurgeCompleted（按操作者路由）
+        if (purged > 0) {
+            publishPurgeCompleted(eventOwner, purgedIds);
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("purgedCount", purged);
@@ -628,6 +673,10 @@ public final class FmService {
         List<FmRecycleEntry> expired = recycleMapper().findExpired(LocalDateTime.now(), PURGE_BATCH);
         LocalDateTime now = LocalDateTime.now();
         int purged = 0;
+        // COM-05 B3：到期清理为系统动作——按 deletedBy（软删时记录的操作者）分组发 PurgeCompleted。
+        // 口径注记：FM actor 为 username（FmEndpoints.actor），通知路由按该键；与 vision/docs 的
+        // Principal.userId() 口径差异登记于 COM-05 回报（FM 为 admin-only 域，单管理员场景语义等价）。
+        Map<String, List<String>> purgedByOwner = new LinkedHashMap<>();
         for (FmRecycleEntry entry : expired) {
             try {
                 StorageProfile p = profiles.find(entry.getProfileId()).orElse(null);
@@ -638,10 +687,16 @@ public final class FmService {
                 deleteTombstone(store, new Scope(p, entry.getBucket()), entry);
                 recycleMapper().markPurged(entry.getId(), now);
                 purged++;
+                if (entry.getDeletedBy() != null && !entry.getDeletedBy().isBlank()) {
+                    purgedByOwner.computeIfAbsent(entry.getDeletedBy(), k -> new ArrayList<>()).add(entry.getId());
+                }
             } catch (RuntimeException rowFailure) {
                 System.getLogger("storage-plugin").log(System.Logger.Level.WARNING,
                         "fm purgeExpired: row " + entry.getId() + " failed: " + rowFailure.getMessage());
             }
+        }
+        for (Map.Entry<String, List<String>> ownerEntry : purgedByOwner.entrySet()) {
+            publishPurgeCompleted(ownerEntry.getKey(), ownerEntry.getValue());
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("purgedCount", purged);
@@ -726,5 +781,28 @@ public final class FmService {
         System.getLogger("storage-plugin").log(System.Logger.Level.INFO,
                 "FM " + op + " actor=" + actor + " profile=" + scope.profile().getId()
                         + " bucket=" + scope.bucket() + " from=" + from + " to=" + to);
+    }
+
+    // ---------------------------------------------------------------- COM-05 B3 event publishing
+
+    /** 软删入站事件（G5 起点）。ownerId=通知路由目标（操作者）；actor=FM 审计口径的操作者标识。 */
+    private void publishTrashCreated(FmRecycleEntry entry, String actor, String eventOwner) {
+        if (events == null || eventOwner == null || eventOwner.isBlank()) {
+            return;
+        }
+        events.publish(new ServerEvent.TrashCreated("storage", entry.getId(), eventOwner,
+                toInstant(entry.getPurgeAfter()), actor, Instant.now()));
+    }
+
+    /** 清理完成事件（ownerId=通知路由目标：用户动作=操作者；系统到期清理=deletedBy）。 */
+    private void publishPurgeCompleted(String ownerId, List<String> itemIds) {
+        if (events == null || ownerId == null || ownerId.isBlank() || itemIds == null || itemIds.isEmpty()) {
+            return;
+        }
+        events.publish(new ServerEvent.PurgeCompleted("storage", itemIds.size(), List.copyOf(itemIds), ownerId, Instant.now()));
+    }
+
+    private static Instant toInstant(LocalDateTime local) {
+        return local == null ? null : local.atZone(ZoneId.systemDefault()).toInstant();
     }
 }

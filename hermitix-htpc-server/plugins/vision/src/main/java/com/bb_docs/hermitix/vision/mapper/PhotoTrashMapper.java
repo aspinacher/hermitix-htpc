@@ -32,4 +32,7 @@ public interface PhotoTrashMapper {
 
     /** 到期照片（purge_after <= now，全局；自动清理/手动触发共用）。 */
     List<Photo> listExpired(@Param("now") LocalDateTime now);
+
+    /** COM-05 B3：T-1 预警窗口项（from < purge_after <= to，全局；域侧清理调度器发 TrashPurgeSoon 用）。 */
+    List<Photo> listPurgeSoon(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

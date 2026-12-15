@@ -58,8 +58,8 @@ const DOMAINS = [
     liveCount: async () => (await api("/api/learn/decks")).body.data.length }
 ];
 const DOM_BY_ID = Object.fromEntries(DOMAINS.map(d => [d.id, d]));
-/* VIEWS=视图全集（13 项与原表一致；顺序不再承载语义——show() 按集合显隐） */
-const VIEWS = ["login", "home", ...DOMAINS.map(d => d.id), "reader", "settings", "about", "audit"];
+/* VIEWS=视图全集（14 项；顺序不再承载语义——show() 按集合显隐；notifications=COM-05 通知中心全视图）。 */
+const VIEWS = ["login", "home", ...DOMAINS.map(d => d.id), "reader", "settings", "about", "audit", "notifications"];
 function show(view) {
   for (const v of VIEWS) {
     const el = $("view-" + v);
@@ -78,6 +78,7 @@ function show(view) {
     badge.title = u;
   }
   document.body.classList.toggle("authed", logged);
+  if (typeof refreshNotifBadge === "function") refreshNotifBadge();
 }
 /* ===== 第 162 轮 IA：单按钮域选择器 + 用户头像菜单 ===== */
 /* 域标签表（派生自 DOMAINS 注册表，主册 §6.4）。原 7 域字面量顺序为 photos,music,games,books,video,learn,docs，
@@ -97,12 +98,12 @@ function renderDomainMenu() {
   });
 }
 function closePickers(except) {
-  ["domainMenu", "userMenu"].forEach(id => {
+  ["domainMenu", "userMenu", "notifMenu"].forEach(id => {
     if (id === except) return;
     const el = $(id);
     if (el) el.classList.add("hide");
   });
-  ["domainBtn", "userBtn"].forEach(id => {
+  ["domainBtn", "userBtn", "notifBtn"].forEach(id => {
     const el = $(id);
     if (el) el.setAttribute("aria-expanded", "false");
   });
@@ -129,6 +130,7 @@ function route() {
   if (h === "#transcode") { show("video"); if (SUBNAV.video) SUBNAV.video.select("transcode"); loadTranscode(); }
   else if (h === "#history") { show("video"); if (SUBNAV.video) SUBNAV.video.select("history"); loadPlaybackHistory(); }
   else if (h === "#audit") { show("audit"); loadAudit(); }
+  else if (h === "#notifications") { show("notifications"); loadNotifications(); }
   else if (h === "#settings") { show("settings"); renderSettings(); }
   else if (h === "#about") { show("about"); }
   else if (h === "#reader") { show("reader"); }

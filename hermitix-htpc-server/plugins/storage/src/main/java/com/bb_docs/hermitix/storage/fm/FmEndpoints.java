@@ -148,7 +148,8 @@ public final class FmEndpoints {
         // FM-19 SC-FM-07: confirmed=true is the explicit cascade gate for referenced objects
         // (same confirmed-flag convention as purge/empty; DELETE carries it as a query param).
         boolean confirmed = "true".equalsIgnoreCase(q.get("confirmed"));
-        e.response().json(200, fm.softDelete(actor(e), opt(q, "profile"), opt(q, "bucket"), req(q, "key"), confirmed));
+        // COM-05 B3：eventOwner=Principal.userId()（通知路由目标；无 Principal → null 不发事件）
+        e.response().json(200, fm.softDelete(actor(e), opt(q, "profile"), opt(q, "bucket"), req(q, "key"), confirmed, actorId(e)));
     }
 
     private void recycleList(HttpExchange e) {
@@ -165,14 +166,16 @@ public final class FmEndpoints {
 
     private void purge(HttpExchange e) {
         JsonNode body = body(e);
+        // COM-05 B3：eventOwner=Principal.userId()（同 softDelete 口径）
         e.response().json(200, fm.purge(actor(e),
-                text(body, "profile"), text(body, "bucket"), req(body, "recycleId"), confirmed(body)));
+                text(body, "profile"), text(body, "bucket"), req(body, "recycleId"), confirmed(body), actorId(e)));
     }
 
     private void emptyTrash(HttpExchange e) {
         JsonNode body = body(e);
+        // COM-05 B3：eventOwner=Principal.userId()（同 softDelete 口径）
         e.response().json(200, fm.emptyTrash(actor(e),
-                text(body, "profile"), text(body, "bucket"), confirmed(body)));
+                text(body, "profile"), text(body, "bucket"), confirmed(body), actorId(e)));
     }
 
     private void usage(HttpExchange e) {
@@ -280,6 +283,21 @@ public final class FmEndpoints {
             return p == null ? "admin" : p.username();
         } catch (Exception ex) {
             return "admin";
+        }
+    }
+
+    /**
+     * COM-05 B3：事件路由目标（Principal.userId()，通知中心 user_id 口径=Principal.userId()）。
+     * 无 Principal/异常 → null（FmService 侧跳过事件——宁缺勿错投）。与 actor() 的 username
+     * 口径并存：actor 供 FM 审计/展示（deletedBy），actorId 供事件通知路由。
+     */
+    private String actorId(HttpExchange e) {
+        try {
+            AuthService auth = ctx.service(AuthService.class);
+            Principal p = auth == null ? null : auth.current();
+            return p == null ? null : p.userId();
+        } catch (Exception ex) {
+            return null;
         }
     }
 }

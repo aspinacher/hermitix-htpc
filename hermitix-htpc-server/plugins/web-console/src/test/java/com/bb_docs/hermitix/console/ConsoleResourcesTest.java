@@ -450,7 +450,7 @@ class ConsoleResourcesTest {
         // （同样被 CSP 阻断）与 eval 调用（unsafe-eval 未授权）。
         assertTrue(s.contains("<script src=\"/console/app.js\" defer></script>"), "主脚本必须外置为 app.js（CSP script-src self 合规）");
         // 2026-12-16 批1：模块化拆分组构守卫（主册 §3.4）。
-        assertTrue(ConsoleResources.ASSETS.size() >= 22, "ASSETS 白名单 >=22 项（批1 扩容 19 + com-shell 收尾批：qrcode.js + js/view-home-search.js + js/view-home-continue.js = 22）");
+        assertTrue(ConsoleResources.ASSETS.size() >= 23, "ASSETS 白名单 >=23 项（批1 扩容 19 + com-shell 收尾批 22 + COM-05 B4 通知中心 js/view-notifications.js = 23）");
         assertTrue(ConsoleResources.ASSETS.contains("js/core.js") && ConsoleResources.ASSETS.contains("js/shell.js") && ConsoleResources.ASSETS.contains("js/view-sys.js"), "js/ 拆分模块必须在白名单内（否则走 SPA 回退拿不到脚本）");
         // com-shell 收尾批：C6 二维码库 + 首页新模块入白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）。
         assertTrue(ConsoleResources.ASSETS.contains("qrcode.js"), "qrcode.js（C6 二维码库）须在资产白名单内（/console/qrcode.js 可直出）");
@@ -548,5 +548,41 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("wireGlobalListeners"), "app.js 一次性全局接线存在（尾 init 去重，主册 §7 批3）");
         assertFalse(allJs.contains("if (open && !m.hasChildNodes()) // 第 177 轮"), "domain-menu 内困入的尾 init 块已移除（批3 去重）");
         assertTrue(allJs.contains("isModalArrowBlocked"), "批2 isModalArrowBlocked 守卫保留（去重不改模态语义）");
+    }
+
+    /** 2026-12-16 COM-05 B4（通知中心前端批）：铃铛+面板+30s 轮询+全视图+ASSETS 白名单守卫（设计 §6 前端契约）。 */
+    @Test
+    void com05NotificationCenterLanded() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String allJs = allConsoleJs();
+        // 1. 铃铛落点：#svcStatus 与域选择器之间（设计 §6.1）
+        int svcAt = s.indexOf("id=\"svcStatus\"");
+        int notifAt = s.indexOf("id=\"notifBtn\"");
+        int domainAt = s.indexOf("id=\"domainBtn\"");
+        assertTrue(svcAt > 0 && notifAt > svcAt && domainAt > notifAt,
+                "铃铛须落 #svcStatus 与域选择器之间（设计 §6.1 落点；svc=" + svcAt + " notif=" + notifAt + " domain=" + domainAt + "）");
+        assertTrue(s.contains("data-act=\"notif-toggle\""), "铃铛开合委托存在（ACTIONS notif-toggle 在 js/shell.js）");
+        assertTrue(s.contains("id=\"notifBadge\""), "未读徽标容器存在（unreadCount>0 显示）");
+        assertTrue(s.contains("id=\"notifMenu\""), "通知面板容器存在（.dropdown 范式）");
+        // 2. 全视图与路由
+        assertTrue(s.contains("id=\"view-notifications\""), "通知中心全视图存在（面板「查看全部」落点）");
+        assertTrue(allJs.contains("\"notifications\""), "VIEWS 路由表含 notifications（漏项=进入该视图白屏）");
+        assertTrue(allJs.contains("#notifications") && allJs.contains("loadNotifications"), "route 分支与 loadNotifications 存在");
+        // 3. 六端点契约（信封纪律 body.data.X；com05-impl 定稿）
+        assertTrue(allJs.contains("/api/notifications/unread-count"), "unread-count 轮询端点存在（30s 徽标轻量端点）");
+        assertTrue(allJs.contains("/api/notifications/read-all"), "read-all 端点存在");
+        assertTrue(allJs.contains("confirmed=true"), "清空带 confirmed=true 确认门（后端未确认 400 契约）");
+        assertTrue(allJs.contains("/read\"") && allJs.contains("method: \"POST\""), "单条已读 POST 存在（幂等）");
+        // 4. 30s 轮询与可见性优化
+        assertTrue(allJs.contains("POLL_MS = 30000"), "30s 轮询间隔存在（设计 §6.2 首版轮询）");
+        assertTrue(allJs.contains("document.hidden"), "页面隐藏暂停轮询（visibility 优化）");
+        // 5. 模块与白名单
+        assertTrue(ConsoleResources.ASSETS.contains("js/view-notifications.js"), "通知模块须在资产白名单内（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）");
+        assertTrue(s.contains("<script src=\"/console/js/view-notifications.js\" defer></script>"), "通知模块须外引（defer，CSP script-src self 合规形态）");
+        // 6. i18n 键（设计 §6.3：zh-CN/en 双块；en 经 scripts/i18n-dict-append.js 追加）
+        String i18n = assetText("i18n.js");
+        for (String k : new String[] {"top.notif", "notif.title", "notif.readAll", "notif.unreadOnly", "notif.severity.critical", "notif.category.vision"}) {
+            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
+        }
     }
 }

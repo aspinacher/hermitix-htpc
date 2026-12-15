@@ -35,7 +35,7 @@ final class MediaPlayerTestFixture implements AutoCloseable {
         this.data.migrate(List.of(MediaH2DataAccess.MIGRATION_LOCATION), MediaH2DataAccess.HISTORY_TABLE);
         this.storage = new InMemoryMediaStorage();
         this.auth = new MediaTestAuthService();
-        this.ctx = new MediaEndpoints.Ctx(data, MediaPluginConfig.empty(), storage, null, null, null, null, null, auth, null, null);
+        this.ctx = new MediaEndpoints.Ctx(data, MediaPluginConfig.empty(), storage, null, null, null, null, null, auth, null, null, null);
         this.router = new MediaTestRouter();
         MediaPlayerFeatures.register(router, ctx);
     }

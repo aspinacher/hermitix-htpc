@@ -629,6 +629,30 @@ td .btn-sm { margin: 0 2px; }
     .cont-meta { flex: none; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-ink3, #777); }
     .qr-box { text-align: center; margin: 10px 0; }
     .qr-box img { width: 168px; height: 168px; image-rendering: pixelated; }
+    /* ===== COM-05 通知中心（B4 前端批）：铃铛+未读徽标+下拉面板+全视图 ===== */
+    .notif-btn { position: relative; font-size: 16px; padding: 7px 10px; }
+    .notif-badge { position: absolute; top: -3px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
+      border-radius: 999px; background: #ef4444; color: #fff; font-size: 10px; font-weight: 700; line-height: 1;
+      display: inline-flex; align-items: center; justify-content: center; }
+    .notif-panel { min-width: 340px; width: 384px; max-width: calc(100vw - 24px); padding: 8px; }
+    .notif-toolbar { display: flex; align-items: center; gap: 6px; padding: 2px 4px 8px; border-bottom: 1px solid var(--color-border); }
+    .notif-toolbar .btn { white-space: nowrap; }
+    .notif-toolbar .grow { flex: 1; }
+    .notif-unread { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--color-ink3); cursor: pointer; white-space: nowrap; }
+    .notif-list { max-height: 336px; overflow-y: auto; margin-top: 6px; }
+    #view-notifications .notif-list { max-height: none; }
+    .notif-row { display: flex; align-items: flex-start; gap: 8px; padding: 8px 6px; border-bottom: 1px dashed var(--color-line, #eee); }
+    .notif-row.unread { background: rgba(56, 189, 248, .05); }
+    .notif-sev { flex: none; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--color-border); color: var(--color-ink3); margin-top: 1px; }
+    .notif-sev.sev-critical { color: #ef4444; border-color: #ef4444; background: rgba(239, 68, 68, .08); }
+    .notif-sev.sev-normal { color: var(--color-accent-soft, #38bdf8); border-color: var(--color-primary, #38bdf8); background: rgba(56, 189, 248, .08); }
+    .notif-main { flex: 1; min-width: 0; cursor: pointer; }
+    .notif-title { font-size: 13px; font-weight: 600; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .notif-cat { display: inline-block; font-size: 11px; font-weight: 400; color: var(--color-ink3); margin-left: 6px; }
+    .notif-body { font-size: 12px; color: var(--color-ink2); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .notif-meta { font-size: 11px; color: var(--color-ink3); margin-top: 2px; }
+    .notif-ops { flex: none; display: flex; gap: 4px; }
+    .notif-pager { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
 </style>
 </head>
 <body>
@@ -638,6 +662,13 @@ td .btn-sm { margin: 0 2px; }
 
     <span class="grow"></span>
     <span id="svcStatus" class="pill down" data-i18n="top.serviceDown">离线</span>
+    <!-- COM-05 通知中心（B4 前端批）：铃铛落 #svcStatus 与域选择器之间（设计 §6.1）；面板复用 .dropdown 范式 -->
+    <div class="picker">
+      <button id="notifBtn" class="picker-btn notif-btn" data-act="notif-toggle" aria-haspopup="menu" aria-expanded="false" title="通知中心" data-i18n-attr="title:top.notif">
+        <span aria-hidden="true">🔔</span><span id="notifBadge" class="notif-badge hide">0</span>
+      </button>
+      <div id="notifMenu" class="dropdown dropdown-right notif-panel hide" role="menu" aria-label="通知面板" data-i18n-attr="aria-label:top.notif"></div>
+    </div>
     <div class="picker">
       <button id="domainBtn" class="picker-btn" data-act="domain-menu" aria-haspopup="menu" aria-expanded="false" title="切换域" data-i18n="top.domain" data-i18n-attr="title:top.domain">
         <span id="domainCurrent" data-i18n="首页">首页</span><i class="caret"></i>
@@ -1560,6 +1591,20 @@ td .btn-sm { margin: 0 2px; }
           </div>
         </div>
       </section>
+
+      <!-- COM-05 通知中心全视图（面板「查看全部」落点；hash #notifications；shell.js VIEWS/route 接线） -->
+      <section id="view-notifications" class="hide">
+        <div class="page-head">
+          <h1 data-i18n="notif.title">通知中心</h1>
+          <div class="desc" data-i18n="notif.desc">系统通知与回收站提醒（30 秒轮询未读徽标）</div>
+          <div class="page-actions"><button class="btn ghost" data-act="notif-view-reload" data-i18n="act.reload">刷新</button><span class="msg" id="notifViewMsg"></span></div>
+        </div>
+        <div class="card">
+          <div id="notifViewToolbar"></div>
+          <div id="notifViewList" class="notif-list"></div>
+          <div class="form-row" id="notifViewPagerBar" style="margin-top:10px; align-items:center"></div>
+        </div>
+      </section>
     </div>
   </main>
 </div>
@@ -1597,6 +1642,8 @@ td .btn-sm { margin: 0 2px; }
 <script src="/console/js/view-home.js" defer></script>
 <script src="/console/js/view-home-search.js" defer></script>
 <script src="/console/js/view-home-continue.js" defer></script>
+<!-- COM-05 通知中心（B4 前端批）：铃铛+面板+30s 轮询+全视图（view-* 组；依赖 core/shell 已先行加载） -->
+<script src="/console/js/view-notifications.js" defer></script>
 <script src="/console/js/view-settings.js" defer></script>
 <script src="/console/js/view-reader.js" defer></script>
 <script src="/console/js/view-sys.js" defer></script>

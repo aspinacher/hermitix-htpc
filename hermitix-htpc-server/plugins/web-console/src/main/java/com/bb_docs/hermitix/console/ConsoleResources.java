@@ -23,6 +23,7 @@ public final class ConsoleResources {
     // Set.of 变参上限 10，超限必须 Set.copyOf(List.of(…))。marked.min.js 死资产已删（主册 6.1，javadoc 同步修正）。
     // 2026-12-16 收尾批（com-shell）：C6 二维码库 qrcode.js（MIT qrcode-generator@2.0.4，vendor 落点同 epub/jszip）
     // + COM-04/COM-11 首页新模块 js/view-home-search.js / js/view-home-continue.js——19 项 → 22 项。
+    // 2026-12-16 COM-05 B4（通知中心前端批）：js/view-notifications.js（铃铛+面板+30s 轮询+全视图）——22 项 → 23 项。
     public static final Set<String> ASSETS = Set.copyOf(List.of(
         "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
@@ -30,7 +31,8 @@ public final class ConsoleResources {
         "js/domain-music.js", "js/domain-books.js", "js/domain-learn.js",
         "js/domain-docs.js", "js/domain-games.js", "js/domain-games-rooms.js",
         "js/view-home.js", "js/view-home-search.js", "js/view-home-continue.js",
-        "js/view-settings.js", "js/view-reader.js", "js/view-sys.js"));
+        "js/view-settings.js", "js/view-reader.js", "js/view-sys.js",
+        "js/view-notifications.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

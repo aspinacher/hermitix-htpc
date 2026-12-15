@@ -116,7 +116,7 @@ final class DocsTrashEndpoints {
     }
 
     private static DocsTrashService service(DocsEndpoints.Ctx c) {
-        return DocsTrashService.of(c.data(), c.storage(), c.cfg());
+        return DocsTrashService.of(c.data(), c.storage(), c.cfg(), c.events());
     }
 
     // ---------- 工具（与 DocsAnnotationEndpoints 私有工具同口径；独立成类避免跨文件可见性扩散） ----------

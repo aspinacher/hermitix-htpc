@@ -8,7 +8,10 @@
  *    前端筛 readStatus==="reading" 取 top N；进度 GET /api/books/{id}/progress（percent/updatedAt）；
  *    继续 = openReader(书目对象)（书架「阅读」按钮同款口径，view-reader.js 实读 openReader(b) 签名）。
  *  - docs: GET /api/docs?limit=N — DocMapper ORDER BY created_at DESC；继续 = #docs（无单文档深链，预览在页内）。
- *  - music: 未纳入——后端无最近播放源（MusicEndpoints 实读无播放记录端点；Track 模型无 lastPlayed/playCount 字段；缺口已披露）。
+ *  - music: GET /api/music/playback/history?limit=N — MusicPlaybackEndpoints（COM-11 数据面，V7 music_play_history，
+ *    (user_id, track_id) upsert 对齐 media playback_record）；行自带曲目信息（title/artistName/albumName，无需逐条补查）；
+ *    lastPlayedAt 时间序倒序；继续 = 跳 #music 并 HX.music.playTrack(trackId, quiet) 续播
+ *    （播放上报=domain-music.js reportMusicPlay 同源，music-recent 批 2026-12-16 接入）。
  * IIFE + window.HX 命名空间（vm/render-harness 不支持 ESM，故不选 ES modules）；全局别名由 app.js 引导层暴露。
  */
 (function () {
@@ -94,6 +97,28 @@
     return out;
   }
 
+  /* music 域：播放历史（lastPlayedAt 倒序，行自带曲目信息）→ top N；继续 = 跳 #music 并续播该曲目。 */
+  async function fetchMusicContinue() {
+    const out = [];
+    try {
+      const { resp, body } = await api("/api/music/playback/history?limit=10");
+      const rows = (resp.ok && (Array.isArray(body) ? body : (body && body.data))) || [];
+      (Array.isArray(rows) ? rows : []).filter(r => r && r.trackId).slice(0, CONTINUE_TOP_N).forEach(r => {
+        const title = [r.artistName, r.title].filter(Boolean).join(" - ") || String(r.trackId).slice(0, 16) + "…";
+        out.push({
+          domainId: "music", ts: r.lastPlayedAt, title,
+          progress: null,
+          timeText: relTime(r.lastPlayedAt),
+          go: () => {
+            location.hash = "#music";
+            if (HX.music && typeof HX.music.playTrack === "function") HX.music.playTrack(String(r.trackId), true);
+          }
+        });
+      });
+    } catch (e) { /* 单域失败不阻断其他域 */ }
+    return out;
+  }
+
   function continueRowNode(e) {
     const d = DOM_BY_ID[e.domainId] || { label: e.domainId, icon: "" };
     const row = document.createElement("div");
@@ -131,7 +156,7 @@
     box.appendChild(loading);
     let groups = [];
     try {
-      groups = await Promise.all([fetchVideoContinue(), fetchBookContinue(), fetchDocContinue()]);
+      groups = await Promise.all([fetchVideoContinue(), fetchBookContinue(), fetchDocContinue(), fetchMusicContinue()]);
     } catch (e) { groups = []; }
     const all = groups.reduce((acc, g) => acc.concat(g || []), []);
     all.sort((a, b) => tsOf(b.ts) - tsOf(a.ts));
@@ -140,7 +165,8 @@
       EmptyState.show(box, { text: T("暂无最近活动：播放视频、阅读书籍或上传文档后，这里会出现续播入口") });
       return;
     }
-    all.slice(0, CONTINUE_TOP_N * 3).forEach(e => box.appendChild(continueRowNode(e)));
+    // 四域各 top CONTINUE_TOP_N（music-recent 批：原 *3 为三域口径，扩为 *4 保每域配额完整）
+    all.slice(0, CONTINUE_TOP_N * 4).forEach(e => box.appendChild(continueRowNode(e)));
   }
 
   HX.homeContinue = Object.assign(HX.homeContinue || {}, {

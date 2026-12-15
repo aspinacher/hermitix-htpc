@@ -3,8 +3,8 @@
  * q 参数口径（后端实读 2026-12-16）：music /api/music/tracks（MusicEndpoints.listTracks）、books /api/books
  * （BookEndpoints.shelf）、docs /api/docs（DocsEndpoints.search，MySQL fulltext 配置时走 searchFulltext）、
  * photos /api/vision/photos（VisionEndpoints.timeline Filters.q）；响应统一 {code,data:{items}}（offset 形态）。
- * 视频域未纳入扇出——/api/media（MediaEndpoints.listMedia）实读仅收 size/page/library_id/category_id/node，
- * 无 q 参数（MediaItemMapper 亦无文本检索方法；后端缺口已随回报披露）。
+ * 视频域已接入（media-q 批）：/api/media 增补 q（MediaEndpoints.listMedia + MediaItemMapper.search，
+ * title_raw/object_key LIKE ESCAPE '#'）；响应为 media 契约平铺 {page,size,total,items}（raw 直出无宿主信封——fetchDomainSearch 双形态兼容读取）。
  * 交互：防抖 300ms + Enter 即时；加载态/空态 EmptyState/部分失败注记；XSS 安全（条目名 textContent 渲染）。
  * IIFE + window.HX 命名空间（vm/render-harness 不支持 ESM，故不选 ES modules）；全局别名由 app.js 引导层暴露。
  */
@@ -16,7 +16,8 @@
     photos: "/api/vision/photos",
     music: "/api/music/tracks",
     books: "/api/books",
-    docs: "/api/docs"
+    docs: "/api/docs",
+    video: "/api/media"
   };
   /* 条目名口径（各域 list 条目的用户可控字段；textContent 渲染防 XSS）。 */
   const SEARCH_NAMES = {
@@ -27,7 +28,9 @@
     },
     music: (t) => (t.title || "(untitled)") + (t.artistName ? " · " + t.artistName : ""),
     books: (b) => (b.title || b.id || "-") + (b.author ? " · " + b.author : ""),
-    docs: (d) => (d.title || d.id || "-")
+    docs: (d) => (d.title || d.id || "-"),
+    /* media 域条目名口径对齐 domain-video.js（titleRaw || objectKey || id；textContent 渲染防 XSS）。 */
+    video: (m) => (m.titleRaw || m.objectKey || m.id || "-")
   };
   const SEARCH_LIMIT = 8;
   let searchTimer = null;
@@ -58,7 +61,9 @@
     const out = { domainId, items: [], failed: false };
     try {
       const { resp, body } = await api(SEARCH_ENDPOINTS[domainId] + "?q=" + encodeURIComponent(q) + "&limit=" + SEARCH_LIMIT);
-      const items = (resp.ok && body && body.data && body.data.items) || [];
+      /* 信封纪律：宿主信封域取 body.data.items；media 域 raw 直出平铺形态回落 body.items（domain-video.js 同款兼容读取）。 */
+      const dd = (body && body.data) || body;
+      const items = (resp.ok && dd && dd.items) || [];
       out.items = Array.isArray(items) ? items : [];
     } catch (e) { out.failed = true; }
     return out;

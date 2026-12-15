@@ -41,6 +41,7 @@
     <module>plugins/lobby</module>
     <module>plugins/storage</module>
     <module>plugins/taxonomy</module>
+    <module>plugins/notification</module>
   </modules>
 
   <properties>

@@ -84,6 +84,16 @@ public final class VisionPlugin implements Plugin {
         });
         this.purgeScheduler.scheduleWithFixedDelay(() -> {
             try {
+                // COM-05 B3（G5 主路径）：先对「未来 24h 到期」项发 T-1 预警，再清理已到期项
+                // （预警失败不阻断清理——通知缺失可容忍，清理误删不可容忍）
+                try {
+                    int warned = trash.emitPurgeSoonWarnings();
+                    if (warned > 0) {
+                        LOG.info("vision trash: T-1 清理预警发出 {} 条", warned);
+                    }
+                } catch (RuntimeException warningFailure) {
+                    LOG.warn("vision trash: T-1 预警失败（{}）", String.valueOf(warningFailure.getMessage()));
+                }
                 java.util.Map<String, Object> result = trash.purgeExpired();
                 Object purged = result.get("purgedCount");
                 if (purged instanceof Integer count && count > 0) {

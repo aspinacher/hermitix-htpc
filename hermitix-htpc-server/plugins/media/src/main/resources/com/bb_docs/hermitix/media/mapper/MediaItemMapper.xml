@@ -60,6 +60,21 @@
         SELECT * FROM media_item ORDER BY created_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}
     </select>
 
+    <!-- COM-04 全局搜索 video 域：q 文本检索（title_raw/object_key；# 为 ESCAPE 字符——端点层已转义 #/%/_，
+         docs 轮233/vision 轮192 同款）。q 由调用方保证非空；若空值误入，CONCAT 结果为 NULL → 无行命中（不泄全量）。 -->
+    <select id="search" resultMap="MediaItemResult">
+        SELECT * FROM media_item
+        WHERE (title_raw LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
+           OR object_key LIKE CONCAT('%', #{q}, '%') ESCAPE '#')
+        ORDER BY created_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countSearch" resultType="long">
+        SELECT COUNT(*) FROM media_item
+        WHERE (title_raw LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
+           OR object_key LIKE CONCAT('%', #{q}, '%') ESCAPE '#')
+    </select>
+
     <!-- taxonomy Phase2（设计文档 2026-12-13）：按属性维度值筛选条目（tax_link 归 taxonomy-plugin 建表管护） -->
     <select id="listByTaxNode" resultMap="MediaItemResult">
         SELECT mi.* FROM media_item mi

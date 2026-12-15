@@ -37,6 +37,12 @@ public interface MediaItemMapper {
 
     List<MediaItem> listRecent(@Param("limit") int limit, @Param("offset") int offset);
 
+    /** COM-04 全局搜索 video 域：q 文本检索（title_raw/object_key LIKE ESCAPE '#'；调用方已转义通配符，q 非空）。 */
+    List<MediaItem> search(@Param("q") String q, @Param("limit") int limit, @Param("offset") int offset);
+
+    /** COM-04 全局搜索 video 域：q 命中计数（与 search 同口径）。 */
+    long countSearch(@Param("q") String q);
+
     List<MediaItem> listByTaxNode(@Param("nodeId") String nodeId, @Param("limit") int limit, @Param("offset") int offset);
 
     long countByTaxNode(@Param("nodeId") String nodeId);

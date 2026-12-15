@@ -50,7 +50,7 @@ class DocsOwnershipTest {
         router = new DocsTestRouter();
         // 真实 DocsStorage：presign 本地签名照常（preview 属主路径可测）；bucket 探测失败仅告警（对齐 BookOwnershipTest）。
         DocsEndpoints.register(router, new DocsEndpoints.Ctx(data, DocsConfig.empty(),
-                new DocsStorage(DocsConfig.empty()), new DocsTestAuthService(), false, null));
+                new DocsStorage(DocsConfig.empty()), new DocsTestAuthService(), false, null, null));
         mdId = seedDoc("u1", "网络配置手册", "md", "# 网络\nWiFi 密码说明");
         pdfId = seedDoc("u1", "贷款合同", "pdf", null);
         foreignMdId = seedDoc("u2", "沙丘笔记", "md", "arrakis 沙漠行星");
