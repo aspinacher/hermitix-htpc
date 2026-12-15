@@ -5889,3 +5889,21 @@ smoke 44/44；web-console/media/music/book/docs 单测全过；22 张 -r6 终验
 - 管理页双栏空白失衡（音乐/书籍/文档）——需用户目视后定方案；
 - 播放历史 0 条、视频条目 0 MB——需真实文件；
 - 转码页查询/取消入口在页面下方——**建议把「任务查询/取消」卡提到「我的任务」之前**（让入口首屏可见），这项我先记下，等你定。
+
+---
+
+# 第257轮：首屏入口与续播数据补齐（2 项遗留）
+
+## 1. 转码页卡片重排（判读两次提到的首屏入口问题）
+判读报告「副标题承诺『按任务 ID 查询进度与取消』，但可见区域内没有任务 ID 输入框、行内也无取消按钮」。
+我读源码定案：**入口都存在**（`#tcTaskId` + `transcode-query` + `transcode-cancel`，在「任务查询 / 取消」卡），只是排在「我的任务」之后、落在首屏外。
+修：卡片重排为 **提交转码 → 任务查询/取消 → 我的任务**。
+live 复验：`transcodeCards:[提交转码, 任务查询/取消, 我的任务]`、`tcInputVisibleInFirstScreen: true`。
+
+## 2. 播放历史补数据（我此前从没产生过续播记录）
+走**真实播放记录端点** `POST /api/playback/record`（media_id + position_seconds + duration_seconds）灌 2 条：样例影片-乙 372s/5400s、样例影片-甲 95s/1800s。
+复验：`/api/playback/history` 返回 2 条，含 positionSeconds/durationSeconds/lastPlayedAt。
+→ 播放历史页从「0 条空态」变为「有数据形态」，可被审核。
+
+## 3. 提交
+见下。
