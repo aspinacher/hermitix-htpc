@@ -24,7 +24,11 @@ import java.util.UUID;
  * 原图读出 → ImageIO 解码 → 可选降采样（保比例，只缩不放）→ 编码目标格式 → 写回对象存储为新派生对象并入库。
  * 幂等：派生 object_key 确定性命名（原 key 去扩展名 + -conv[-qNN] + .目标扩展名），已存在即复用不重复生成。
  * 目标格式 v1：jpg/png/bmp/gif（JDK ImageIO 原生，零新依赖）；jpeg 别名 jpg。
- * webp/heic 源解码与 webp 目标待容器 ffmpeg 管线（SE-9 同款依赖）后扩展。
+ * 源解码覆盖：jpg/png/gif/bmp（JDK 原生）+ tiff/psd/webp（TwelveMonkeys imageio-tiff/psd/webp 既有依赖，
+ * 零新依赖；VIS-15 批实测 webp 源可解码转换）。heic/avif/jxl 源服务端不可解码——客户端经
+ * thumb-source 登记预览 JPEG（VC-17 链路）；AVIF/JXL 裁决已定（2026-12-16）：store-only，
+ * 服务端解码不做（无 Central 成熟纯 Java 方案；ffmpeg 管线列 backlog）。
+ * webp 目标不变：TwelveMonkeys webp 插件只读无 writer。
  */
 public final class VisionConvertService {
 
@@ -90,7 +94,7 @@ public final class VisionConvertService {
             throw new IllegalStateException("原图读取失败: " + src.getObjectKey(), failure);
         }
         if (image == null) {
-            throw new IllegalArgumentException("无法解码的图片源（webp/heic 待 ffmpeg 管线）: " + src.getObjectKey());
+            throw new IllegalArgumentException("无法解码的图片源（heic/avif/jxl 等服务端不支持格式）: " + src.getObjectKey());
         }
         BufferedImage scaled = downscale(image, maxWidth, maxHeight);
         BufferedImage finalImage = "jpg".equals(target) ? flatten(scaled) : scaled;

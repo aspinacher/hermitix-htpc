@@ -2,6 +2,7 @@ package com.bb_docs.hermitix.music;
 
 import com.bb_docs.hermitix.music.mapper.MusicMappers;
 import com.bb_docs.hermitix.music.service.MusicConfig;
+import com.bb_docs.hermitix.music.service.MusicEnrichService;
 import com.bb_docs.hermitix.music.service.MusicHealthCheck;
 import com.bb_docs.hermitix.music.service.MusicScanService;
 import com.bb_docs.hermitix.music.service.MusicStorage;
@@ -55,6 +56,18 @@ public final class MusicPlugin implements Plugin {
             // storage-plugin 可能后加载：拿不到不阻断启动（依赖声明已保证顺序，双保险）
         }
         MusicEndpoints.Ctx mctx = new MusicEndpoints.Ctx(data, cfg, storage, scan, auth, storageProfiles);
+        // MUS-15 歌词同步（第264轮）：必须先于 MusicEndpoints 注册——宿主路由 first-match-wins（RouterImpl.invokeRoute），
+        // /api/music/tracks/{id}/lyrics 静态段族不得被后注册动态段吞掉（media MediaPlayerFeatures 同纪律，
+        // 回归守护见 MusicLyricsRouteOrderTest）。
+        MusicLyricsEndpoints.register(ctx.router(), mctx);
+        // MUS-04 评分 + MUS-02 完整率（P1/P2 小项批）：同一注册顺序纪律——/api/music/tracks/{id}/rating
+        // 静态段族与 /api/music/metadata/* 先于 MusicEndpoints 注册（回归守护见 MusicRatingEndpointsTest）。
+        MusicRatingEndpoints.register(ctx.router(), mctx);
+        // MUS-04 曲目标签（T-MUS-05 planned POST/DELETE /tracks/{id}/tags）：同一注册顺序纪律——
+        // /api/music/tracks/{id}/tags 静态段族先于 MusicEndpoints 注册（回归守护见 MusicTagEndpointsTest）。
+        MusicTagEndpoints.register(ctx.router(), mctx);
+        MusicMetadataEndpoints.register(ctx.router(), mctx,
+                new MusicEnrichService(data, storage::read));
         MusicEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new MusicHealthCheck(data, cfg, storage));

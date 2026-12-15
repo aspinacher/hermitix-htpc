@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.music.mapper.TrackLyricMapper">
+
+    <select id="findByTrackId" resultType="com.bb_docs.hermitix.music.model.TrackLyric">
+        SELECT * FROM music_track_lyric WHERE track_id = #{trackId} LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO music_track_lyric (id, track_id, format, content, source, lang, offset_ms, created_at, updated_at)
+        VALUES (#{id}, #{trackId}, #{format}, #{content}, #{source}, #{lang}, #{offsetMs}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="update">
+        UPDATE music_track_lyric
+        SET format = #{format},
+            content = #{content},
+            source = #{source},
+            lang = #{lang},
+            offset_ms = #{offsetMs},
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteByTrackId">
+        DELETE FROM music_track_lyric WHERE track_id = #{trackId}
+    </delete>
+</mapper>

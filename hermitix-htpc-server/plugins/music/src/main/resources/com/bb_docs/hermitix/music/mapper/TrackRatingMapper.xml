@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.music.mapper.TrackRatingMapper">
+
+    <select id="findByUserAndTrack" resultType="com.bb_docs.hermitix.music.model.TrackRating">
+        SELECT * FROM music_track_rating WHERE user_id = #{userId} AND track_id = #{trackId} LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO music_track_rating (id, user_id, track_id, rating, created_at, updated_at)
+        VALUES (#{id}, #{userId}, #{trackId}, #{rating}, #{createdAt}, #{updatedAt})
+    </insert>
+
+    <update id="updateRating">
+        UPDATE music_track_rating SET rating = #{rating}, updated_at = #{updatedAt} WHERE id = #{id}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM music_track_rating WHERE user_id = #{userId} AND track_id = #{trackId}
+    </delete>
+
+    <select id="countByUser" resultType="long">
+        SELECT COUNT(*) FROM music_track_rating WHERE user_id = #{userId}
+    </select>
+</mapper>

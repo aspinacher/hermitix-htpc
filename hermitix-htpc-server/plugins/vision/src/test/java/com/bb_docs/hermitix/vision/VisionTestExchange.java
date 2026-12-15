@@ -19,6 +19,22 @@ final class VisionTestExchange implements HttpExchange {
         this(method, path, pathVars, bodyJson, Map.of());
     }
 
+    /** VIS-35 批：带 query 串（回收站列表分页/时间线筛选的测试注入；HttpRequest.query 独立于 path）。 */
+    VisionTestExchange(String method, String path, String query, Map<String, String> pathVars, String bodyJson) {
+        this(method, path, query, pathVars, bodyJson, Map.of());
+    }
+
+    private VisionTestExchange(String method, String path, String query, Map<String, String> pathVars,
+                               String bodyJson, Map<String, String> extraHeaders) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Type", "application/json");
+        if (extraHeaders != null) {
+            headers.putAll(extraHeaders);
+        }
+        byte[] body = bodyJson == null ? new byte[0] : bodyJson.getBytes(StandardCharsets.UTF_8);
+        this.request = new HttpRequest(method, path, query == null ? "" : query, headers, pathVars, body);
+    }
+
     /** 第238轮：带自定义请求头（解锁令牌 X-Album-Unlock 的测试注入）。 */
     VisionTestExchange(String method, String path, Map<String, String> pathVars, String bodyJson, Map<String, String> extraHeaders) {
         Map<String, String> headers = new LinkedHashMap<>();

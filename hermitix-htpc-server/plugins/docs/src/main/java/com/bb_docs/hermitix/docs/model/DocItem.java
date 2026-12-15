@@ -13,6 +13,9 @@ public class DocItem {
     private String contentText;
     private java.time.LocalDateTime createdAt;
     private String tags;
+    /** OFF-25 回收站（V7）：软删起点/到期清理时点（NULL=未删）。 */
+    private java.time.LocalDateTime deletedAt;
+    private java.time.LocalDateTime purgeAfter;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -32,4 +35,8 @@ public class DocItem {
     public void setCreatedAt(java.time.LocalDateTime createdAt) { this.createdAt = createdAt; }
     public String getTags() { return tags; }
     public void setTags(String tags) { this.tags = tags; }
+    public java.time.LocalDateTime getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(java.time.LocalDateTime deletedAt) { this.deletedAt = deletedAt; }
+    public java.time.LocalDateTime getPurgeAfter() { return purgeAfter; }
+    public void setPurgeAfter(java.time.LocalDateTime purgeAfter) { this.purgeAfter = purgeAfter; }
 }

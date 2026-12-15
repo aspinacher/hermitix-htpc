@@ -6,7 +6,8 @@ import java.util.List;
 public final class BookMappers {
 
     public static final List<Class<?>> ALL = List.of(BookMapper.class, ProgressMapper.class,
-            BookCategoryMapper.class);
+            BookCategoryMapper.class, BookBookmarkMapper.class, BookNoteMapper.class,
+            BookStatusMapper.class);
 
     private BookMappers() {
     }

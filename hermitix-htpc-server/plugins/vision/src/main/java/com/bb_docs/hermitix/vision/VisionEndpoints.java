@@ -128,6 +128,9 @@ final class VisionEndpoints {
         router.post("/api/vision/gallery/{id}/members", guard, e -> addGalleryMember(e, c));
         router.delete("/api/vision/gallery/{id}/members/{userId}", guard, e -> removeGalleryMember(e, c));
         router.delete("/api/vision/annotation/{id}", guard, e -> deleteAnnotation(e, c));
+
+        // ---------- 回收站（VIS-35，M3）：新逻辑全部在 VisionTrashEndpoints/VisionTrashService ----------
+        VisionTrashEndpoints.register(router, c);
     }
 
     // ---------- 扫描（VI-1） ----------
@@ -708,6 +711,8 @@ final class VisionEndpoints {
             case "heic" -> "image/heic";
             case "heif" -> "image/heif";
             case "tiff" -> "image/tiff";
+            case "avif" -> "image/avif";
+            case "jxl" -> "image/jxl";
             default -> "application/octet-stream";
         };
     }
@@ -1368,7 +1373,11 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
         }
     }
 
-    /** VC-18：删除照片（原图/缩略图对象 + annotations/分类链接/标签/相册链接级联；owner/editor）。 */
+    /**
+     * VC-18→VIS-35 行为变更：删除照片=软删进回收站（30 天保留、可还原；owner/editor 权限不变）。
+     * 原硬删级联（对象+批注/分类/标签/相册链接+行）移入彻底删路径 DELETE /api/vision/trash/{photoId}；
+     * 软删不触碰存储/关联/事件（ServerEvent sealed 无法新增 PhotoTrashed——见 VisionTrashService 类注）。
+     */
     private static void deletePhoto(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());
         String pid = e.request().pathVar("photoId");
@@ -1380,20 +1389,7 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
         }
         GalleryMapper gm = c.data().mapper(GalleryMapper.class);
         requireRole(gm, p.getGalleryId(), userId, "owner", "editor");
-        if (c.storage().isDegraded()) {
-            throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法删除");
-        }
-        c.storage().deleteObject(p.getObjectKey());
-        if (p.getThumbKey() != null && !p.getThumbKey().isBlank()) {
-            c.storage().deleteObject(p.getThumbKey());
-        }
-        pm.deleteAnnotationsByPhoto(pid);
-        pm.deletePhotoLinksByPhoto(pid);
-        pm.deletePhotoTagLinksByPhoto(pid);
-        c.data().mapper(AlbumMapper.class).deleteAlbumLinksByPhoto(pid);
-        pm.deleteRow(pid);
-        c.publish(new com.bb_docs.hermitix.server.api.event.ServerEvent.PhotoDeleted(pid, userId, java.time.Instant.now()));
-        e.response().json(200, java.util.Map.of("deleted", true));
+        e.response().json(200, com.bb_docs.hermitix.vision.service.VisionTrashService.of(c.data(), c.storage(), c.events()).trash(pid));
     }
     /** VC-17：客户端上传 HEIC 预览 JPEG（WIC 转码），登记为该照片的缩略图源。 */
     private static void thumbSource(HttpExchange e, Ctx c) {

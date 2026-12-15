@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.docs.mapper.DocAnnotationMapper">
+
+    <insert id="insert">
+        INSERT INTO docs_annotation (id, user_id, doc_id, block_doc_id, anchor_kind, anchor, body, color, resolved, created_at, updated_at, rev)
+        VALUES (#{id}, #{userId}, #{docId}, #{blockDocId}, #{anchorKind}, #{anchor}, #{body}, #{color}, #{resolved}, #{createdAt}, #{updatedAt}, #{rev})
+    </insert>
+
+    <select id="findById" resultType="com.bb_docs.hermitix.docs.model.DocAnnotation">
+        SELECT * FROM docs_annotation WHERE id = #{id} LIMIT 1
+    </select>
+
+    <!-- 重复创建检测：目标二选一（恰一非空）→ 按非空侧定位；锚按规范串精确比较 -->
+    <select id="findExisting" resultType="com.bb_docs.hermitix.docs.model.DocAnnotation">
+        SELECT * FROM docs_annotation
+        WHERE user_id = #{userId} AND deleted_at IS NULL
+          AND anchor_kind = #{anchorKind} AND anchor = #{anchor}
+        <choose>
+            <when test="docId != null">AND doc_id = #{docId} AND block_doc_id IS NULL</when>
+            <otherwise>AND block_doc_id = #{blockDocId} AND doc_id IS NULL</otherwise>
+        </choose>
+        LIMIT 1
+    </select>
+
+    <!-- 键集分页：updated_at DESC, id DESC 全序；cursor=(updated_at,id) 上页末行 -->
+    <select id="listByUser" resultType="com.bb_docs.hermitix.docs.model.DocAnnotation">
+        SELECT * FROM docs_annotation
+        WHERE user_id = #{userId} AND deleted_at IS NULL
+        <if test="docId != null and docId != ''">AND doc_id = #{docId}</if>
+        <if test="blockDocId != null and blockDocId != ''">AND block_doc_id = #{blockDocId}</if>
+        <if test="cursorTs != null and cursorId != null">
+            AND (updated_at &lt; #{cursorTs} OR (updated_at = #{cursorTs} AND id &lt; #{cursorId}))
+        </if>
+        ORDER BY updated_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- LWW 更新：无版本锁（§O5.4）；user_id+未删双守卫，0 行=已被删/竞争 -->
+    <update id="update">
+        UPDATE docs_annotation
+        SET anchor     = #{anchor},
+            body       = #{body},
+            color      = #{color},
+            resolved   = #{resolved},
+            updated_at = #{updatedAt},
+            rev        = rev + 1
+        WHERE id = #{id} AND user_id = #{userId} AND deleted_at IS NULL
+    </update>
+
+    <update id="softDelete">
+        UPDATE docs_annotation SET deleted_at = #{deletedAt}
+        WHERE id = #{id} AND deleted_at IS NULL
+    </update>
+
+    <select id="listExpired" resultType="com.bb_docs.hermitix.docs.model.DocAnnotation">
+        SELECT * FROM docs_annotation
+        WHERE deleted_at IS NOT NULL AND deleted_at &lt;= #{deadline}
+        ORDER BY deleted_at
+    </select>
+
+    <delete id="deleteRow">
+        DELETE FROM docs_annotation WHERE id = #{id}
+    </delete>
+
+    <delete id="deleteByDocId">
+        DELETE FROM docs_annotation WHERE doc_id = #{docId}
+    </delete>
+
+    <delete id="deleteByBlockDocId">
+        DELETE FROM docs_annotation WHERE block_doc_id = #{blockDocId}
+    </delete>
+</mapper>

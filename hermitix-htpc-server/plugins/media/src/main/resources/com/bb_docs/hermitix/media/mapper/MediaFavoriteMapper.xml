@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.MediaFavoriteMapper">
+
+    <resultMap id="FavoriteItemResult" type="com.bb_docs.hermitix.media.model.MediaFavoriteItem"
+               extends="com.bb_docs.hermitix.media.mapper.MediaItemMapper.MediaItemResult">
+        <result property="favoriteTime" column="favorite_time"/>
+    </resultMap>
+
+    <select id="listByUser" resultMap="FavoriteItemResult">
+        SELECT i.*, f.created_at AS favorite_time
+        FROM media_favorite f
+        JOIN media_item i ON i.id = f.item_id
+        WHERE f.user_id = #{userId}
+        ORDER BY f.created_at DESC, f.id DESC
+    </select>
+
+    <select id="countByUser" resultType="long">
+        SELECT COUNT(*) FROM media_favorite WHERE user_id = #{userId} AND item_id = #{itemId}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO media_favorite (id, user_id, item_id, created_at)
+        VALUES (#{id}, #{userId}, #{itemId}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM media_favorite WHERE user_id = #{userId} AND item_id = #{itemId}
+    </delete>
+</mapper>

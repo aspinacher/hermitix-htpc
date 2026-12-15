@@ -207,6 +207,8 @@ final class LearnEndpoints {
         requireNonBlank(id, "deck id");
         requireDeck(c, userId, id);
         c.data().mapper(DeckMapper.class).deleteCards(id, userId);
+        // LRN-17/G2：级联删除共享成员行（属主删卡组=收回可见性的兜底路径）
+        c.data().mapper(com.bb_docs.hermitix.learn.mapper.DeckShareMapper.class).deleteByDeck(id);
         c.data().mapper(DeckMapper.class).delete(id, userId);
         e.response().noContent();
     }

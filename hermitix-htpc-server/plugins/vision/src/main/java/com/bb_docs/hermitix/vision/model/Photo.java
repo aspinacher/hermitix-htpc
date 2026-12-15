@@ -52,6 +52,13 @@ public class Photo {
     /** v2：标签名聚合列（;; 分隔，时间线查询填充） */
     private String tagsCsv;
 
+    /** VIS-35：软删起点（NULL=未删）。@JsonIgnore——既有端点 Photo 形状零漂移，回收站 API 专用 DTO 暴露。 */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.time.LocalDateTime deletedAt;
+    /** VIS-35：到期清理时点（=deletedAt+30 天）。 */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.time.LocalDateTime purgeAfter;
+
     public String getCategoriesCsv() { return categoriesCsv; }
     public void setCategoriesCsv(String categoriesCsv) { this.categoriesCsv = categoriesCsv; }
     public Long getAnnoCount() { return annoCount; }
@@ -62,4 +69,9 @@ public class Photo {
     public void setContentHash(String contentHash) { this.contentHash = contentHash; }
     public String getTagsCsv() { return tagsCsv; }
     public void setTagsCsv(String tagsCsv) { this.tagsCsv = tagsCsv; }
+
+    public java.time.LocalDateTime getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(java.time.LocalDateTime deletedAt) { this.deletedAt = deletedAt; }
+    public java.time.LocalDateTime getPurgeAfter() { return purgeAfter; }
+    public void setPurgeAfter(java.time.LocalDateTime purgeAfter) { this.purgeAfter = purgeAfter; }
 }

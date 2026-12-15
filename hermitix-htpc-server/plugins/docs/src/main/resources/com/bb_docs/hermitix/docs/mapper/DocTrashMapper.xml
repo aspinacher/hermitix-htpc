@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.docs.mapper.DocTrashMapper">
+
+    <!-- 区段：docs_document（上传文档族） -->
+
+    <update id="trashDoc">
+        UPDATE docs_document SET deleted_at = #{deletedAt}, purge_after = #{purgeAfter}
+        WHERE id = #{id} AND deleted_at IS NULL
+    </update>
+
+    <update id="restoreDoc">
+        UPDATE docs_document SET deleted_at = NULL, purge_after = NULL
+        WHERE id = #{id} AND deleted_at IS NOT NULL
+    </update>
+
+    <select id="findDoc" resultType="com.bb_docs.hermitix.docs.model.DocItem">
+        SELECT * FROM docs_document WHERE id = #{id} LIMIT 1
+    </select>
+
+    <select id="listTrashedDocs" resultType="com.bb_docs.hermitix.docs.model.DocItem">
+        SELECT * FROM docs_document
+        WHERE user_id = #{userId} AND deleted_at IS NOT NULL
+        ORDER BY deleted_at DESC, id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countTrashedDocs" resultType="long">
+        SELECT COUNT(*) FROM docs_document WHERE user_id = #{userId} AND deleted_at IS NOT NULL
+    </select>
+
+    <select id="listTrashedDocsByUser" resultType="com.bb_docs.hermitix.docs.model.DocItem">
+        SELECT * FROM docs_document
+        WHERE user_id = #{userId} AND deleted_at IS NOT NULL
+        ORDER BY deleted_at DESC
+    </select>
+
+    <select id="listExpiredDocs" resultType="com.bb_docs.hermitix.docs.model.DocItem">
+        SELECT * FROM docs_document
+        WHERE deleted_at IS NOT NULL AND deleted_at &lt;= #{deadline}
+        ORDER BY deleted_at
+    </select>
+
+    <!-- 区段：docs_block_doc（块文档族） -->
+
+    <update id="trashBlock">
+        UPDATE docs_block_doc SET deleted_at = #{deletedAt}, purge_after = #{purgeAfter}
+        WHERE id = #{id} AND deleted_at IS NULL
+    </update>
+
+    <update id="restoreBlock">
+        UPDATE docs_block_doc SET deleted_at = NULL, purge_after = NULL
+        WHERE id = #{id} AND deleted_at IS NOT NULL
+    </update>
+
+    <select id="findBlock" resultType="com.bb_docs.hermitix.docs.model.BlockDoc">
+        SELECT * FROM docs_block_doc WHERE id = #{id} LIMIT 1
+    </select>
+
+    <select id="listTrashedBlocks" resultType="com.bb_docs.hermitix.docs.model.BlockDoc">
+        SELECT * FROM docs_block_doc
+        WHERE user_id = #{userId} AND deleted_at IS NOT NULL
+        ORDER BY deleted_at DESC, id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countTrashedBlocks" resultType="long">
+        SELECT COUNT(*) FROM docs_block_doc WHERE user_id = #{userId} AND deleted_at IS NOT NULL
+    </select>
+
+    <select id="listTrashedBlocksByUser" resultType="com.bb_docs.hermitix.docs.model.BlockDoc">
+        SELECT * FROM docs_block_doc
+        WHERE user_id = #{userId} AND deleted_at IS NOT NULL
+        ORDER BY deleted_at DESC
+    </select>
+
+    <select id="listExpiredBlocks" resultType="com.bb_docs.hermitix.docs.model.BlockDoc">
+        SELECT * FROM docs_block_doc
+        WHERE deleted_at IS NOT NULL AND deleted_at &lt;= #{deadline}
+        ORDER BY deleted_at
+    </select>
+</mapper>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.MediaSubtitleMapper">
+
+    <resultMap id="SubtitleResult" type="com.bb_docs.hermitix.media.model.MediaSubtitle">
+        <id property="id" column="id"/>
+        <result property="itemId" column="item_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="objectKey" column="object_key"/>
+        <result property="format" column="format"/>
+        <result property="label" column="label"/>
+        <result property="lang" column="lang"/>
+        <result property="embedded" column="embedded"/>
+        <result property="sourceTrackIndex" column="source_track_index"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="listByItem" resultMap="SubtitleResult">
+        SELECT * FROM media_subtitle WHERE item_id = #{itemId} ORDER BY created_at ASC, id ASC
+    </select>
+
+    <select id="findById" resultMap="SubtitleResult">
+        SELECT * FROM media_subtitle WHERE id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.MediaSubtitle">
+        INSERT INTO media_subtitle (id, item_id, user_id, object_key, format, label, lang, embedded, source_track_index, created_at)
+        VALUES (#{id}, #{itemId}, #{userId}, #{objectKey}, #{format}, #{label}, #{lang},
+                COALESCE(#{embedded}, FALSE), #{sourceTrackIndex}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <update id="updateMeta">
+        UPDATE media_subtitle SET label = #{label}, lang = #{lang} WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM media_subtitle WHERE id = #{id}
+    </delete>
+</mapper>

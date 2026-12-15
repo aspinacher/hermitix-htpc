@@ -11,13 +11,20 @@
         SELECT * FROM docs_block_doc WHERE id = #{id} LIMIT 1
     </select>
 
+    <!-- SEC docs 收口批（缺口3）：端点读口按请求者作用域（非属主=不可见=不存在）。
+         OFF-25 纪律维持：回收站/还原路径需读已删行——仍走 findById，不走本查询。 -->
+    <select id="findByIdVisible" resultType="com.bb_docs.hermitix.docs.model.BlockDoc">
+        SELECT * FROM docs_block_doc WHERE id = #{id} AND user_id = #{userId} LIMIT 1
+    </select>
+
+    <!-- OFF-25：回收站内块文档列表不可见（findById 保持原样——回收站/还原路径需读已删行） -->
     <select id="listByUser" resultType="com.bb_docs.hermitix.docs.model.BlockDoc">
-        SELECT * FROM docs_block_doc WHERE user_id = #{userId} ORDER BY updated_at DESC
+        SELECT * FROM docs_block_doc WHERE user_id = #{userId} AND deleted_at IS NULL ORDER BY updated_at DESC
     </select>
 
     <select id="searchByUser" resultType="com.bb_docs.hermitix.docs.model.BlockDoc">
         SELECT * FROM docs_block_doc
-        WHERE user_id = #{userId}
+        WHERE user_id = #{userId} AND deleted_at IS NULL
         <if test="q != null and q != ''">
             AND title LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
         </if>

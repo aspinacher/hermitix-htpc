@@ -22,6 +22,16 @@ import java.util.Map;
  *   <li>健康检查：报告配置数（不含密钥）。</li>
  * </ul>
  */
+import com.bb_docs.hermitix.storage.fm.FmEndpoints;
+import com.bb_docs.hermitix.storage.fm.FmRefEndpoints;
+import com.bb_docs.hermitix.storage.fm.FmRefService;
+import com.bb_docs.hermitix.storage.fm.FmService;
+import com.bb_docs.hermitix.storage.fm.FmStore;
+import com.bb_docs.hermitix.storage.fm.FmTransferEndpoints;
+import com.bb_docs.hermitix.storage.fm.FmTransferService;
+import com.bb_docs.hermitix.storage.fm.FmUsageService;
+import com.bb_docs.hermitix.storage.fm.mapper.FmRecycleMapper;
+import com.bb_docs.hermitix.storage.fm.mapper.FmRefMapper;
 import com.bb_docs.hermitix.storage.mapper.StorageProfileMapper;
 
 public final class StoragePlugin implements Plugin {
@@ -30,6 +40,9 @@ public final class StoragePlugin implements Plugin {
 
     private StorageProfiles profiles;
     private PluginContext hostCtx;
+    /** FM P1 批：文件管理域服务与到期清理调度（守护线程；stop 时关闭）。 */
+    private FmService fmService;
+    private java.util.concurrent.ScheduledExecutorService fmPurgeScheduler;
 
     @Override
     public void start(PluginContext ctx) {
@@ -38,11 +51,28 @@ public final class StoragePlugin implements Plugin {
         if (data == null) {
             throw new IllegalStateException("data-plugin 未就绪（Plugin-Dependencies 应为 data-plugin）");
         }
-        data.registerMappers(List.of(StorageProfileMapper.class));
-        data.assertMappersRegistered(List.of(StorageProfileMapper.class));
+        data.registerMappers(List.of(StorageProfileMapper.class, FmRecycleMapper.class, FmRefMapper.class));
+        data.assertMappersRegistered(List.of(StorageProfileMapper.class, FmRecycleMapper.class, FmRefMapper.class));
         data.migrate(List.of("classpath:db/migration"), "flyway_schema_history_storage");
         profiles = new StorageProfiles(data, ctx);
         StorageEndpoints.register(ctx.router(), ctx, profiles);
+        // COM-03 (IA §9.6 域绑定分区)：各域当前生效配置反查端点（admin-only，追加式；profiles 管理 API 不变）。
+        StorageBindingEndpoints.register(ctx.router(), ctx, profiles);
+        // FM P1 批：文件管理域 /api/file/**（admin-only）；S3 操作缝按 profile 缓存客户端构建。
+        fmService = new FmService(profiles, data, profileId -> FmStore.of(profiles.client(profileId)));
+        FmUsageService fmUsage = new FmUsageService(fmService);
+        FmEndpoints.register(ctx.router(), ctx, fmService, fmUsage);
+        // Storage-domain batch (FM-07/19): presign unified-management transfer credentials (via the
+        // storage S3 SPI) + cross-domain reference registry (file_ref, V3 migration). Additive only;
+        // fm-console batch routes/files untouched.
+        FmRefService fmRefs = new FmRefService(data, profiles);
+        // FM-19 integration closure (storage-p1 handoff): delete protection + rename/move ref sync
+        // + meta ref list. Additive hook on fmService; existing fm-console routes untouched.
+        fmService.attachRefService(fmRefs);
+        FmTransferService fmTransfer = new FmTransferService(profiles, ctx);
+        FmRefEndpoints.register(ctx.router(), ctx, fmRefs);
+        FmTransferEndpoints.register(ctx.router(), ctx, fmTransfer);
+        startFmPurge(ctx);
         // 第233轮：注册只读 SPI 供各业务插件经 ctx.service(StorageProfiles.class) 消费
         ctx.registerService(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class,
                 new StorageProfilesService(profiles));
@@ -62,8 +92,43 @@ public final class StoragePlugin implements Plugin {
         log.info("storage-plugin started (pluginId={}, profiles={})", ctx.pluginId(), profiles.list().size());
     }
 
+    /** FM-14：回收站到期清理——启动 5 分钟后首跑，随后按间隔（fm.purge-interval-hours，默认 24h）固定延迟循环；
+     * <=0 禁用；异常只记日志不杀线程（vision VIS-35 同款调度形态）。 */
+    private void startFmPurge(PluginContext ctx) {
+        int intervalHours = 24;
+        try {
+            String configured = ctx.config().get(ctx.pluginId(), "fm.purge-interval-hours", "24");
+            intervalHours = Integer.parseInt(configured.trim());
+        } catch (Exception ignored) {
+            // 配置缺失或非法保持默认 24h
+        }
+        if (intervalHours <= 0) {
+            log.info("fm trash purge scheduled task disabled (fm.purge-interval-hours={})", intervalHours);
+            return;
+        }
+        this.fmPurgeScheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "fm-trash-purge");
+            t.setDaemon(true);
+            return t;
+        });
+        this.fmPurgeScheduler.scheduleWithFixedDelay(() -> {
+            try {
+                java.util.Map<String, Object> result = fmService.purgeExpired();
+                Object purged = result.get("purgedCount");
+                if (purged instanceof Integer count && count > 0) {
+                    log.info("fm trash: 到期清理 {} 条", count);
+                }
+            } catch (RuntimeException failure) {
+                log.warn("fm trash purge failed: {}", String.valueOf(failure.getMessage()));
+            }
+        }, 5, Math.max(1, intervalHours) * 60L, java.util.concurrent.TimeUnit.MINUTES);
+    }
+
     @Override
     public void stop() {
+        if (fmPurgeScheduler != null) {
+            fmPurgeScheduler.shutdownNow();
+        }
         log.info("storage-plugin stopped");
     }
 

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.MediaAudioTrackMapper">
+
+    <resultMap id="AudioTrackResult" type="com.bb_docs.hermitix.media.model.MediaAudioTrack">
+        <id property="id" column="id"/>
+        <result property="itemId" column="item_id"/>
+        <result property="trackIndex" column="track_index"/>
+        <result property="codec" column="codec"/>
+        <result property="language" column="language"/>
+        <result property="label" column="label"/>
+        <result property="channels" column="channels"/>
+        <result property="isDefault" column="is_default"/>
+        <result property="source" column="source"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="listByItem" resultMap="AudioTrackResult">
+        SELECT * FROM media_audio_track WHERE item_id = #{itemId} ORDER BY track_index ASC, id ASC
+    </select>
+
+    <select id="findById" resultMap="AudioTrackResult">
+        SELECT * FROM media_audio_track WHERE id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.MediaAudioTrack">
+        INSERT INTO media_audio_track (id, item_id, track_index, codec, language, label, channels, is_default, source, created_at)
+        VALUES (#{id}, #{itemId}, #{trackIndex}, #{codec}, #{language}, #{label}, #{channels},
+                COALESCE(#{isDefault}, FALSE), COALESCE(#{source}, 'manual'), CURRENT_TIMESTAMP)
+    </insert>
+
+    <update id="updateMeta">
+        UPDATE media_audio_track SET label = #{label}, is_default = #{isDefault} WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM media_audio_track WHERE id = #{id}
+    </delete>
+</mapper>

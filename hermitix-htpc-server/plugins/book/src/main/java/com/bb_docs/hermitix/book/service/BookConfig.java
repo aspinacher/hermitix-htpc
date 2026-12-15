@@ -52,4 +52,10 @@ public final class BookConfig {
     public String s3SecretKey() { return str("s3.secret-key", "minioadmin"); }
     public boolean s3PathStyle() { return Boolean.parseBoolean(str("s3.path-style", "true")); }
     public long s3PresignTtl() { return l("s3.presign-ttl-seconds", 900L); }
+
+    /** BOO-21 有声书章节探测：ffprobe 路径（media 域 Q-P17c 同口径：配置项 + PATH 查找，不安装任何东西）。 */
+    public String ffprobePath() { return str("probe.ffprobe", "ffprobe"); }
+
+    /** 探测结果进程内缓存 TTL（秒；0=关闭，默认 300，对齐 media 的 probe.cache-ttl-seconds）。 */
+    public long probeCacheTtlSeconds() { return l("probe.cache-ttl-seconds", 300L); }
 }

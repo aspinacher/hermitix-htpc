@@ -2,10 +2,12 @@ package com.bb_docs.hermitix.music.service;
 
 import com.bb_docs.hermitix.music.mapper.AlbumMapper;
 import com.bb_docs.hermitix.music.mapper.ArtistMapper;
+import com.bb_docs.hermitix.music.mapper.TrackLyricMapper;
 import com.bb_docs.hermitix.music.mapper.TrackMapper;
 import com.bb_docs.hermitix.music.model.Album;
 import com.bb_docs.hermitix.music.model.Artist;
 import com.bb_docs.hermitix.music.model.Track;
+import com.bb_docs.hermitix.music.model.TrackLyric;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -14,9 +16,11 @@ import software.amazon.awssdk.services.s3.model.S3Object;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -24,6 +28,9 @@ import java.util.UUID;
  * <p>路径约定：&lt;prefix&gt;/&lt;artist&gt;/&lt;album&gt;/&lt;nn-title&gt;.&lt;ext&gt;；层级不足回落「未知艺术家/未知专辑」。
  * <p>幂等：按 object_key 分块 IN 判重（media 容量压测惯例），新曲目单语句多值 INSERT；
  * 已存在曲目仅补齐缺失字段（title/album 归属）。艺术家/专辑按名 upsert（先查后插，扫描单线程）。
+ * <p>MUS-15（第264轮）：sidecar 歌词捡取——同目录同名 .lrc（{@link SidecarReader} 缝；旧构造默认禁用）
+ * 读取→解码→严格校验后仅在无歌词行时插入 music_track_lyric（source=sidecar）；不覆盖 manual/upload 歌词，
+ * 单个 sidecar 失败仅记日志不阻断曲目入库；重扫幂等。
  */
 public final class MusicScanService {
 
@@ -39,22 +46,36 @@ public final class MusicScanService {
         List<S3Object> list(String prefix, int limit);
     }
 
-    /** 扫描结果 */
-    public record Result(String prefix, int objects, int added, int refreshed, int skipped) {
+    /**
+     * MUS-15 sidecar 歌词读取缝：生产由 MusicStorage.read（S3 getObjectAsBytes）提供；测试用内存替身驱动。
+     * null=禁用（旧 KeyLister 构造默认，保持既有测试行为）；读取失败按键降级跳过，绝不阻断曲目入库。
+     */
+    public interface SidecarReader {
+        byte[] read(String key);
+    }
+
+    /** 扫描结果（lyrics=MUS-15 sidecar 歌词挂载数，第264轮新增） */
+    public record Result(String prefix, int objects, int added, int refreshed, int skipped, int lyrics) {
     }
 
     private final MusicConfig cfg;
     private final DataAccess data;
     private final KeyLister lister;
+    private final SidecarReader sidecar;
 
     public MusicScanService(MusicConfig cfg, DataAccess data, MusicStorage storage) {
-        this(cfg, data, storage::listKeys);
+        this(cfg, data, storage::listKeys, storage::read);
     }
 
     public MusicScanService(MusicConfig cfg, DataAccess data, KeyLister lister) {
+        this(cfg, data, lister, null);
+    }
+
+    public MusicScanService(MusicConfig cfg, DataAccess data, KeyLister lister, SidecarReader sidecar) {
         this.cfg = cfg;
         this.data = data;
         this.lister = lister;
+        this.sidecar = sidecar;
     }
 
     public Result scan(String prefix, String userId) {
@@ -68,6 +89,15 @@ public final class MusicScanService {
                 audios.add(o);
             }
         }
+        // MUS-15 sidecar：同目录同名 .lrc（客户端 sidecar_lrc_path 同规则）；小写键 → 实际键（扩展名大小写容忍）
+        Map<String, String> lrcKeys = new HashMap<>();
+        for (S3Object o : objects) {
+            if (isLrc(o.key())) {
+                lrcKeys.putIfAbsent(o.key().toLowerCase(Locale.ROOT), o.key());
+            }
+        }
+        List<PendingLyric> pendings = new ArrayList<>();
+        Set<String> matchedLrc = new HashSet<>();
 
         // 1. 分块 IN 判重
         Map<String, Track> existing = new HashMap<>();
@@ -93,6 +123,10 @@ public final class MusicScanService {
             String key = o.key();
             Track existingRow = existing.get(key);
             Parsed p = parse(key, effectivePrefix);
+            String lrcKey = matchSidecar(key, lrcKeys);
+            if (lrcKey != null) {
+                matchedLrc.add(lrcKey);
+            }
             if (existingRow == null) {
                 Artist artist = upsertArtist(artists, artistCache, p.artist());
                 Album album = upsertAlbum(albums, albumCache, artist, p.album());
@@ -107,6 +141,9 @@ public final class MusicScanService {
                 t.setFormat(p.format());
                 t.setCreatedAt(LocalDateTime.now());
                 inserts.add(t);
+                if (lrcKey != null) {
+                    pendings.add(new PendingLyric(t.getId(), lrcKey));
+                }
             } else {
                 boolean titleMissing = existingRow.getTitle() == null || existingRow.getTitle().isBlank();
                 boolean albumMissing = existingRow.getAlbumId() == null || existingRow.getAlbumId().isBlank();
@@ -119,6 +156,9 @@ public final class MusicScanService {
                     patch.setAlbumId(albumMissing ? album.getId() : null);
                     refreshes.add(patch);
                 }
+                if (lrcKey != null) {
+                    pendings.add(new PendingLyric(existingRow.getId(), lrcKey));
+                }
             }
         }
 
@@ -130,10 +170,43 @@ public final class MusicScanService {
             tracks.refresh(patch);
         }
 
-        int skipped = objects.size() - audios.size();
-        Result r = new Result(effectivePrefix, objects.size(), inserts.size(), refreshes.size(), skipped);
-        LOG.info("音乐库扫描完成 prefix={} 对象={} 音频={} 新增={} 刷新={} 跳过={}",
-                effectivePrefix, objects.size(), audios.size(), inserts.size(), refreshes.size(), skipped);
+        // 4. MUS-15 sidecar 歌词捡取：读取→解码→严格校验→仅在无歌词行时插入（不覆盖 manual/upload；
+        //    失败仅记日志不阻断曲目入库；重扫幂等——已有歌词行即跳过）
+        int lyricsAttached = 0;
+        if (sidecar != null) {
+            TrackLyricMapper lyricMapper = data.mapper(TrackLyricMapper.class);
+            for (PendingLyric pending : pendings) {
+                if (lyricMapper.findByTrackId(pending.trackId()) != null) {
+                    continue;
+                }
+                String content;
+                try {
+                    content = LrcParser.decode(sidecar.read(pending.lrcKey()));
+                    LrcParser.validate(content);
+                } catch (RuntimeException failure) {
+                    LOG.warn("sidecar 歌词捡取失败，已跳过 track={} key={} detail={}",
+                            pending.trackId(), pending.lrcKey(), String.valueOf(failure.getMessage()));
+                    continue;
+                }
+                TrackLyric lyric = new TrackLyric();
+                lyric.setId(UUID.randomUUID().toString());
+                lyric.setTrackId(pending.trackId());
+                lyric.setFormat(LrcParser.FORMAT_LRC);
+                lyric.setContent(content);
+                lyric.setSource("sidecar");
+                lyric.setLang(null);
+                lyric.setOffsetMs(0L);
+                lyric.setCreatedAt(LocalDateTime.now());
+                lyric.setUpdatedAt(LocalDateTime.now());
+                lyricMapper.insert(lyric);
+                lyricsAttached++;
+            }
+        }
+
+        int skipped = objects.size() - audios.size() - matchedLrc.size();
+        Result r = new Result(effectivePrefix, objects.size(), inserts.size(), refreshes.size(), skipped, lyricsAttached);
+        LOG.info("音乐库扫描完成 prefix={} 对象={} 音频={} 新增={} 刷新={} 跳过={} 歌词={}",
+                effectivePrefix, objects.size(), audios.size(), inserts.size(), refreshes.size(), skipped, lyricsAttached);
         return r;
     }
 
@@ -146,7 +219,31 @@ public final class MusicScanService {
         return AUDIO_EXT.contains(ext);
     }
 
+    private boolean isLrc(String key) {
+        return key.toLowerCase(Locale.ROOT).endsWith(".lrc");
+    }
+
+    /**
+     * 同目录同名 .lrc 匹配（客户端 sidecar_lrc_path 同规则：换扩展名；无扩展名 → 追加 .lrc）；
+     * 命中返回实际 lrc 对象键，未命中 null。
+     */
+    private String matchSidecar(String audioKey, Map<String, String> lrcKeys) {
+        String candidate;
+        int dot = audioKey.lastIndexOf('.');
+        int slash = audioKey.lastIndexOf('/');
+        if (dot > slash && dot < audioKey.length() - 1) {
+            candidate = audioKey.substring(0, dot) + ".lrc";
+        } else {
+            candidate = audioKey + ".lrc";
+        }
+        return lrcKeys.get(candidate.toLowerCase(Locale.ROOT));
+    }
+
     record Parsed(String artist, String album, String title, Integer trackNo, String format) {
+    }
+
+    /** MUS-15：待挂载 sidecar 歌词（trackId ← 音频对象键匹配结果）。 */
+    record PendingLyric(String trackId, String lrcKey) {
     }
 
     /** 解析对象键：剥前缀 → [artist]/[album]/文件名（nn-title.ext）；层级不足回落未知。 */

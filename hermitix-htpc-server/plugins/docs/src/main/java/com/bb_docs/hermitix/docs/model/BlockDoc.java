@@ -12,6 +12,9 @@ public class BlockDoc {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private Long version;
+    /** OFF-25 回收站（V7）：软删起点/到期清理时点（NULL=未删）。 */
+    private LocalDateTime deletedAt;
+    private LocalDateTime purgeAfter;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -29,4 +32,8 @@ public class BlockDoc {
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
     public Long getVersion() { return version; }
     public void setVersion(Long version) { this.version = version; }
+    public LocalDateTime getDeletedAt() { return deletedAt; }
+    public void setDeletedAt(LocalDateTime deletedAt) { this.deletedAt = deletedAt; }
+    public LocalDateTime getPurgeAfter() { return purgeAfter; }
+    public void setPurgeAfter(LocalDateTime purgeAfter) { this.purgeAfter = purgeAfter; }
 }

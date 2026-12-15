@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.MediaSkipMarkMapper">
+
+    <resultMap id="SkipMarkResult" type="com.bb_docs.hermitix.media.model.MediaSkipMark">
+        <id property="itemId" column="item_id"/>
+        <result property="introStart" column="intro_start"/>
+        <result property="introEnd" column="intro_end"/>
+        <result property="outroStart" column="outro_start"/>
+        <result property="outroEnd" column="outro_end"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findByItem" resultMap="SkipMarkResult">
+        SELECT * FROM media_skip_mark WHERE item_id = #{itemId}
+    </select>
+
+    <insert id="upsert" parameterType="com.bb_docs.hermitix.media.model.MediaSkipMark">
+        INSERT INTO media_skip_mark (item_id, intro_start, intro_end, outro_start, outro_end, updated_at)
+        VALUES (#{itemId}, #{introStart}, #{introEnd}, #{outroStart}, #{outroEnd}, CURRENT_TIMESTAMP)
+        ON DUPLICATE KEY UPDATE intro_start = #{introStart}, intro_end = #{introEnd},
+            outro_start = #{outroStart}, outro_end = #{outroEnd}, updated_at = CURRENT_TIMESTAMP
+    </insert>
+
+    <delete id="deleteByItem">
+        DELETE FROM media_skip_mark WHERE item_id = #{itemId}
+    </delete>
+</mapper>

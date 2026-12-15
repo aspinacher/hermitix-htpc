@@ -24,6 +24,7 @@ public final class DocsPlugin implements Plugin {
     private static final String MIGRATION_HISTORY = "flyway_schema_history_docs_plugin";
 
     private DocsStorage storage;
+    private java.util.concurrent.ScheduledExecutorService purgeScheduler;
 
     @Override
     public void start(PluginContext ctx) {
@@ -57,7 +58,37 @@ public final class DocsPlugin implements Plugin {
         DocsEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new DocsHealthCheck(data, cfg, storage));
+        startTrashPurge(cfg, data, storage);
         LOG.info("docs-plugin started (id={}, routes registered)", ctx.pluginId());
+    }
+
+    /** OFF-25：回收站到期自动清理——启动 5 分钟后首跑，随后按配置间隔（默认 24h）固定延迟循环；
+     *  异常只记日志不杀线程（形态对齐 vision VisionPlugin.startTrashPurge）。 */
+    private void startTrashPurge(DocsConfig cfg, DataAccess data, DocsStorage storage) {
+        int intervalHours = cfg.trashPurgeIntervalHours();
+        if (intervalHours <= 0) {
+            LOG.info("docs trash purge scheduled task disabled (trash.purge-interval-hours={})", intervalHours);
+            return;
+        }
+        com.bb_docs.hermitix.docs.service.DocsTrashService trash =
+                com.bb_docs.hermitix.docs.service.DocsTrashService.of(data, storage, cfg);
+        this.purgeScheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "docs-trash-purge");
+            t.setDaemon(true);
+            return t;
+        });
+        this.purgeScheduler.scheduleWithFixedDelay(() -> {
+            try {
+                java.util.Map<String, Object> result = trash.purgeExpired();
+                Object purged = result.get("purgedCount");
+                if (purged instanceof Integer count && count > 0) {
+                    LOG.info("docs trash: 到期清理 {} 项", count);
+                }
+            } catch (RuntimeException failure) {
+                LOG.warn("docs trash: 到期清理任务异常（{}）", String.valueOf(failure.getMessage()));
+            }
+        }, 300L, java.util.concurrent.TimeUnit.HOURS.toSeconds(intervalHours),
+                java.util.concurrent.TimeUnit.SECONDS);
     }
 
     /** EN-1：MySQL 上创建 ngram FULLTEXT 索引（幂等，已存在/失败均不阻断启动）。 */
@@ -83,6 +114,10 @@ public final class DocsPlugin implements Plugin {
 
     @Override
     public void stop() {
+        if (purgeScheduler != null) {
+            purgeScheduler.shutdownNow();
+            purgeScheduler = null;
+        }
         if (storage != null) {
             storage.close();
             storage = null;

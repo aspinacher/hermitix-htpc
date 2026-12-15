@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.storage.fm.mapper.FmRefMapper">
+
+    <sql id="cols">
+        id, profile_id, bucket, object_key, ref_domain, ref_entity_id, ref_role, created_by, created_at
+    </sql>
+
+    <insert id="insert">
+        INSERT INTO fm_ref (<include refid="cols"/>)
+        VALUES (#{id}, #{profileId}, #{bucket}, #{objectKey}, #{refDomain}, #{refEntityId},
+                #{refRole}, #{createdBy}, #{createdAt})
+    </insert>
+
+    <select id="findByLocator" resultType="com.bb_docs.hermitix.storage.fm.FmRefEntry">
+        SELECT <include refid="cols"/> FROM fm_ref
+        WHERE bucket = #{bucket} AND object_key = #{objectKey}
+          AND ref_domain = #{refDomain} AND ref_entity_id = #{refEntityId}
+    </select>
+
+    <select id="listByKey" resultType="com.bb_docs.hermitix.storage.fm.FmRefEntry">
+        SELECT <include refid="cols"/> FROM fm_ref
+        WHERE bucket = #{bucket} AND object_key = #{objectKey}
+        ORDER BY created_at, id
+    </select>
+
+    <select id="listByEntity" resultType="com.bb_docs.hermitix.storage.fm.FmRefEntry">
+        SELECT <include refid="cols"/> FROM fm_ref
+        WHERE ref_domain = #{refDomain} AND ref_entity_id = #{refEntityId}
+        ORDER BY created_at, id
+    </select>
+
+    <delete id="deleteByLocator">
+        DELETE FROM fm_ref
+        WHERE bucket = #{bucket} AND object_key = #{objectKey}
+          AND ref_domain = #{refDomain} AND ref_entity_id = #{refEntityId}
+    </delete>
+
+    <select id="countByKey" resultType="long">
+        SELECT COUNT(*) FROM fm_ref
+        WHERE bucket = #{bucket} AND object_key = #{objectKey}
+    </select>
+
+    <delete id="deleteByKey">
+        DELETE FROM fm_ref
+        WHERE bucket = #{bucket} AND object_key = #{objectKey}
+    </delete>
+
+    <update id="updateKey">
+        UPDATE fm_ref SET object_key = #{newKey}
+        WHERE bucket = #{bucket} AND object_key = #{oldKey}
+    </update>
+</mapper>

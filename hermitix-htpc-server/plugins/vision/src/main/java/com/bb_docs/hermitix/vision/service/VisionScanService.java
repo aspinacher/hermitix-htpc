@@ -27,7 +27,8 @@ import java.util.UUID;
  * - 子目录自动建分类（分类名=目录名，物理联动）；
  * - 外部移动检测：消失 key 与新 key 按 content_hash 匹配，判定为移动（UPDATE key，保 id/批注/标签/缩略图）；
  * - content_hash 回填（老照片 NULL 时补算，流式 sha256 排干全量）；
- * - 缩略图派生物（*.thumb.jpg）不入库；真删除文件则删行+关联。
+ * - 派生对象不入库（*.thumb.jpg 服务端缩略图 / *.preview.jpg 客户端登记预览，VC-17 链路）；
+ *   真删除文件则删行+关联（预览对象若曾误入库，下一次扫描按消失行自愈清除）。
  * 幂等：object_key 判重 + 批量 INSERT + COALESCE 补齐。
  */
 public final class VisionScanService {
@@ -36,8 +37,12 @@ public final class VisionScanService {
 
     public static final int DEFAULT_LIMIT = 2000;
     private static final int CHUNK = 500;
+    // VIS-15 格式链路：与 VisionUploadService 上传白名单对齐（11 种）——
+    // heif 此前仅上传侧收录，库内 .heif 文件被扫描跳过而上传却接受（同容器家族两入口不一致）。
+    // avif/jxl 随 VIS-15 裁决（2026-12-16）两入口同步收录：store-only 入库（无 thumb——
+    // VisionThumbService 对二者返回 empty，与 HEIC 先例同链路；客户端经 thumb-source 登记预览）。
     private static final List<String> IMAGE_EXT = List.of(
-            "jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "tiff");
+            "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff", "avif", "jxl");
 
     /** 对象列举缝：生产由 VisionStorage.listKeys 提供；测试用内存替身。 */
     public interface KeyLister {
@@ -94,7 +99,7 @@ public final class VisionScanService {
         List<S3Object> objects = lister.list(effectivePrefix, max);
         List<S3Object> images = new ArrayList<>();
         for (S3Object o : objects) {
-            if (isImage(o.key()) && !o.key().endsWith(".thumb.jpg")) {
+            if (isImage(o.key()) && !isDerived(o.key())) {
                 images.add(o);
             }
         }
@@ -323,5 +328,11 @@ public final class VisionScanService {
         }
         String ext = key.substring(dot + 1).toLowerCase(Locale.ROOT);
         return IMAGE_EXT.contains(ext);
+    }
+
+    /** 派生对象判定：服务端缩略图（*.thumb.jpg）与客户端登记预览（*.preview.jpg，VC-17 HEIC 预览链）——
+     *  均非原图，扫描不得作为独立照片入库（防幻影照片：预览 JPEG 与原图内容哈希不同，不会被去重拦截）。 */
+    private static boolean isDerived(String key) {
+        return key.endsWith(".thumb.jpg") || key.endsWith(".preview.jpg");
     }
 }

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.MediaAudioPrefMapper">
+
+    <resultMap id="AudioPrefResult" type="com.bb_docs.hermitix.media.model.MediaAudioPref">
+        <id property="userId" column="user_id"/>
+        <id property="itemId" column="item_id"/>
+        <result property="trackId" column="track_id"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findByUserItem" resultMap="AudioPrefResult">
+        SELECT * FROM media_audio_pref WHERE user_id = #{userId} AND item_id = #{itemId}
+    </select>
+
+    <insert id="upsert">
+        INSERT INTO media_audio_pref (user_id, item_id, track_id, updated_at)
+        VALUES (#{userId}, #{itemId}, #{trackId}, CURRENT_TIMESTAMP)
+        ON DUPLICATE KEY UPDATE track_id = #{trackId}, updated_at = CURRENT_TIMESTAMP
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM media_audio_pref WHERE user_id = #{userId} AND item_id = #{itemId}
+    </delete>
+
+    <delete id="deleteByTrack">
+        DELETE FROM media_audio_pref WHERE track_id = #{trackId}
+    </delete>
+</mapper>

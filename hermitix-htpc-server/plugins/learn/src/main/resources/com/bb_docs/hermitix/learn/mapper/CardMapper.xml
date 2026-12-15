@@ -7,6 +7,12 @@
         SELECT * FROM learn_card WHERE deck_id = #{deckId} AND user_id = #{userId} ORDER BY created_at
     </select>
 
+    <!-- LRN-17/G2：共享卡组卡片内容读取（唯一跨用户读取点；端点层先经 DeckShareService 校验共享范围，
+         G16 例外必须走该服务，禁止端点直调） -->
+    <select id="listByDeckShared" resultType="com.bb_docs.hermitix.learn.model.Card">
+        SELECT * FROM learn_card WHERE deck_id = #{deckId} ORDER BY created_at
+    </select>
+
     <!-- G16：按 id 查询必须带 user_id 过滤，非属主视为不存在（统一 404，不泄露存在性） -->
     <select id="findById" resultType="com.bb_docs.hermitix.learn.model.Card">
         SELECT * FROM learn_card WHERE id = #{id} AND user_id = #{userId} LIMIT 1

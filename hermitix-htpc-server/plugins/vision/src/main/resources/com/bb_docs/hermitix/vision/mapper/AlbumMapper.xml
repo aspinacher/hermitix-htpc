@@ -12,6 +12,8 @@
             LEFT JOIN vision_photo_category pc ON pc.photo_id = p.id
             LEFT JOIN vision_category vc ON vc.id = pc.category_id
             WHERE (ap.album_id = a.id OR vc.album_id = a.id)
+            <!-- VIS-35：相册计数排除回收站照片（与列表口径一致，防「相册(0) 却含 N 张」同类观感矛盾） -->
+            AND p.deleted_at IS NULL
         ), 0) AS photo_count
         FROM vision_album a WHERE a.user_id = #{userId} ORDER BY a.created_at DESC
     </select>
@@ -60,10 +62,11 @@
         DELETE FROM vision_album_photo WHERE album_id = #{albumId} AND photo_id = #{photoId}
     </delete>
 
+    <!-- VIS-35：相册照片清单排除回收站照片（放映源洁净；链接保留，还原即回列） -->
     <select id="listPhotos" resultType="com.bb_docs.hermitix.vision.model.Photo">
         SELECT p.* FROM vision_album_photo ap
         JOIN vision_photo p ON ap.photo_id = p.id
-        WHERE ap.album_id = #{albumId}
+        WHERE ap.album_id = #{albumId} AND p.deleted_at IS NULL
         ORDER BY ap.created_at DESC
     </select>
 </mapper>

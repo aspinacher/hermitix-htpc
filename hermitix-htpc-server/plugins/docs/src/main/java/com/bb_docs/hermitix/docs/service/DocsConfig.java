@@ -36,6 +36,16 @@ public final class DocsConfig {
 
     public long uploadMaxBytes() { return l("upload.max-bytes", 52428800L); }
 
+    /** OFF-25 回收站保留天数（默认 30=PM Q-OFF-1 客户端口径/任务回落先例；架构卷 60 天数字待终裁后可配置切换）。 */
+    public int trashRetentionDays() {
+        return (int) l("trash.retention-days", 30L);
+    }
+
+    /** 回收站到期自动清理间隔（小时；<=0 停用定时任务）。对齐 vision trash.purge-interval-hours。 */
+    public int trashPurgeIntervalHours() {
+        return (int) l("trash.purge-interval-hours", 24L);
+    }
+
     public String docsPrefix() { return str("docs.prefix", "docs/"); }
 
     public String s3Endpoint() { return str("s3.endpoint", "http://localhost:9000"); }

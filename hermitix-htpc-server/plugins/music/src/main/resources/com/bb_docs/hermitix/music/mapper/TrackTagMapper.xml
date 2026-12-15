@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.music.mapper.TrackTagMapper">
+
+    <select id="findByUserAndTrackAndTag" resultType="com.bb_docs.hermitix.music.model.TrackTag">
+        SELECT * FROM music_track_tag WHERE user_id = #{userId} AND track_id = #{trackId} AND tag = #{tag} LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO music_track_tag (id, user_id, track_id, tag, created_at)
+        VALUES (#{id}, #{userId}, #{trackId}, #{tag}, #{createdAt})
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM music_track_tag WHERE user_id = #{userId} AND track_id = #{trackId} AND tag = #{tag}
+    </delete>
+
+    <select id="countByUserAndTrack" resultType="long">
+        SELECT COUNT(*) FROM music_track_tag WHERE user_id = #{userId} AND track_id = #{trackId}
+    </select>
+</mapper>

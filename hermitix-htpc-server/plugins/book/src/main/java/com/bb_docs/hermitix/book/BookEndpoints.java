@@ -7,7 +7,10 @@ import com.bb_docs.hermitix.book.model.Book;
 import com.bb_docs.hermitix.book.model.BookCategory;
 import com.bb_docs.hermitix.book.model.BookCategoryLink;
 import com.bb_docs.hermitix.book.model.ReadingProgress;
+import com.bb_docs.hermitix.book.service.BookAudioFormats;
+import com.bb_docs.hermitix.book.service.BookAudioProbeService;
 import com.bb_docs.hermitix.book.service.BookConfig;
+import com.bb_docs.hermitix.book.service.BookFormats;
 import com.bb_docs.hermitix.book.service.BookGuard;
 import com.bb_docs.hermitix.book.service.BookStorage;
 import com.bb_docs.hermitix.server.api.http.ApiException;
@@ -197,6 +200,17 @@ final class BookEndpoints {
         return cat;
     }
 
+    /** book-sec2 批（SEC-04 同族收口）：分类链接端点的分类从属校验——路径变量为 catId，
+     * ownedCategory 取 id 无法直用；口径一致：非属主/不存在=404（book 契约表无 403）。 */
+    private static void requireOwnedCategory(HttpExchange e, Ctx c) {
+        String userId = BookGuard.userIdOf(e, c.auth());
+        String catId = e.request().pathVar("catId");
+        BookCategory cat = c.data().mapper(BookCategoryMapper.class).findById(catId);
+        if (cat == null || !userId.equals(cat.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在或无权操作");
+        }
+    }
+
     /** 第240轮：口令强度 6..128。 */
     private static void requirePwStrength(String raw) {
         try {
@@ -229,13 +243,12 @@ final class BookEndpoints {
     }
 
     private static void updateCategory(HttpExchange e, Ctx c) {
-        String id = e.request().pathVar("id");
-        requireNonBlank(id, "category id");
+        // 安全收口（SEC-04 同型，docs-security 批基线，boo-audio 批顺带）：PUT 原无属主校验
+        // （任何认证用户可改他人分类）→ 对齐四密码路由走 ownedCategory（非属主/不存在=404，
+        // book 契约表无 403）。
+        BookCategory cur = ownedCategory(e, c);
+        String id = cur.getId();
         BookCategoryMapper cm = c.data().mapper(BookCategoryMapper.class);
-        BookCategory cur = cm.findById(id);
-        if (cur == null) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
-        }
         JsonNode body = jsonBody(e);
         String name = body.path("name").asText(null);
         if (name != null && !name.isEmpty()) {
@@ -266,13 +279,11 @@ final class BookEndpoints {
     }
 
     private static void deleteCategory(HttpExchange e, Ctx c) {
-        String id = e.request().pathVar("id");
-        requireNonBlank(id, "category id");
+        // 安全收口（SEC-04 同型）：DELETE 原无属主校验（任何认证用户可删他人分类）→
+        // ownedCategory（非属主=404）；关联清理与子分类闸门语义不变。
+        BookCategory cur = ownedCategory(e, c);
+        String id = cur.getId();
         BookCategoryMapper cm = c.data().mapper(BookCategoryMapper.class);
-        BookCategory cur = cm.findById(id);
-        if (cur == null) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + id);
-        }
         if (cm.countChildren(id) > 0) {
             throw new ApiException(ErrorCode.VALIDATION, "该分类下有子分类，请先删除或移动子分类");
         }
@@ -297,9 +308,9 @@ final class BookEndpoints {
         if (c.data().mapper(BookMapper.class).findByIdVisible(bookId, userId) == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "书不存在: " + bookId);
         }
-        if (cm.findById(catId) == null) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "分类不存在: " + catId);
-        }
+        // 安全收口（SEC-04 同族，book-sec2 批）：原仅查分类存在未查属主（A 可把书链入 B 的分类=引用注入）
+        // → ownedCategory 口径：非属主/不存在=404；书从属校验保持不变。
+        requireOwnedCategory(e, c);
         boolean exists = cm.linksByBook(bookId).stream()
                 .anyMatch(l -> catId.equals(l.getCategoryId()));
         if (!exists) {
@@ -317,6 +328,13 @@ final class BookEndpoints {
         String catId = e.request().pathVar("catId");
         requireNonBlank(bookId, "book id");
         requireNonBlank(catId, "category id");
+        // 安全收口（SEC-04 同族，book-sec2 批）：原零校验（任何认证用户可摘除任意书/分类链接）→
+        // 与 link 端点对称双侧从属：书可见（findByIdVisible）+ 分类属主，非属主/不存在=404。
+        String userId = BookGuard.userIdOf(e, c.auth());
+        if (c.data().mapper(BookMapper.class).findByIdVisible(bookId, userId) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "书不存在: " + bookId);
+        }
+        requireOwnedCategory(e, c);
         c.data().mapper(BookCategoryMapper.class).deleteLink(bookId, catId);
         e.response().json(200, Map.of("unlinked", catId));
     }
@@ -331,9 +349,14 @@ final class BookEndpoints {
         if (book == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "书籍不存在: " + id);
         }
+        // BOO-21：删书同时失效章节探测缓存（media deleteMedia purge 同例：对象 gone → 陈旧章节不得继续服务）。
+        BookAudioProbeService.invalidate(book.getObjectKey());
         for (BookCategoryLink link : c.data().mapper(BookCategoryMapper.class).linksByBook(id)) {
             c.data().mapper(BookCategoryMapper.class).deleteLink(id, link.getCategoryId());
         }
+        // BOO-04：书签/笔记级联清理（防孤儿行，对齐上方解绑分类链接的既有惯例）。
+        c.data().mapper(com.bb_docs.hermitix.book.mapper.BookBookmarkMapper.class).deleteByBook(id);
+        c.data().mapper(com.bb_docs.hermitix.book.mapper.BookNoteMapper.class).deleteByBook(id);
         c.data().mapper(BookMapper.class).delete(id);
         e.response().noContent();
     }
@@ -341,6 +364,12 @@ final class BookEndpoints {
     private static void bookCategories(HttpExchange e, Ctx c) {
         String bookId = e.request().pathVar("id");
         requireNonBlank(bookId, "book id");
+        // 安全收口（SEC-04 同族，book-sec2 批）：原零校验（任何认证用户可枚举任意书的分类链接）→
+        // book 域惯例书可见校验：非属主/不存在=404（与其余 /api/books/{id}/* 端点同口径）。
+        String userId = BookGuard.userIdOf(e, c.auth());
+        if (c.data().mapper(BookMapper.class).findByIdVisible(bookId, userId) == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "书不存在: " + bookId);
+        }
         e.response().json(200, c.data().mapper(BookCategoryMapper.class).linksByBook(bookId));
     }
 
@@ -351,8 +380,14 @@ final class BookEndpoints {
         String title = q.get("title");
         requireNonBlank(title, "title");
         String author = q.get("author");
-        String format = normalizeFormat(q.get("format"));
-        requireNonBlank(format, "format（pdf/epub）");
+        // BOO-11/BOO-21：电子书白名单（BookFormats，冻结文件）与有声书白名单（BookAudioFormats）互不隶属——
+        // 声明音频族走音频侧，否则走电子书侧；两侧皆否 → 400（准入文本合并列出）。Won' MOBI/AZW3 两侧皆不在列 = 400。
+        String declared = q.get("format") == null ? null : q.get("format").trim().toLowerCase(Locale.ROOT);
+        boolean audio = BookAudioFormats.isAudio(declared);
+        String format = audio ? declared : BookFormats.normalize(declared);
+        if (format == null) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "缺少 format（" + BookAudioFormats.acceptanceText() + "）");
+        }
         byte[] body = e.request().body();
         if (body == null || body.length == 0) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "请求体为空（需 octet-stream 书本文件）");
@@ -372,7 +407,19 @@ final class BookEndpoints {
                 throw new ApiException(ErrorCode.CONFLICT, "同名同大小的书已存在: " + b.getId());
             }
         }
-        c.storage().put(key, body, "pdf".equals(format) ? "application/pdf" : "application/epub+zip");
+        // BOO-11/BOO-21 双判：扩展名声明 vs 字节内容嗅探——二进制族不符 422
+        // （电子书文本族 txt/html/md 宽容；音频族两侧严格、无宽容面）。
+        // 顺序纪律：dedup 409 在前（幂等优先，既有语义不破），嗅探在存储写入前（坏内容不落库）。
+        String sniffed = audio ? BookAudioFormats.sniff(body) : BookFormats.sniff(body);
+        boolean consistent = audio
+                ? BookAudioFormats.consistent(format, sniffed)
+                : BookFormats.consistent(format, sniffed);
+        if (!consistent) {
+            throw new ApiException(ErrorCode.VALIDATION,
+                    "文件内容与声明格式不符: format=" + format + "，实测=" + sniffed);
+        }
+        c.storage().put(key, body,
+                audio ? BookAudioFormats.contentTypeFor(format) : BookFormats.contentTypeFor(format));
 
         Book b = new Book();
         b.setId(UUID.randomUUID().toString());
@@ -459,9 +506,11 @@ final class BookEndpoints {
             throw new ApiException(ErrorCode.INTERNAL, "书本内容读取失败: " + failure.getMessage());
         }
         String format = b.getFormat() == null ? "" : b.getFormat().toLowerCase(Locale.ROOT);
-        String contentType = "pdf".equals(format) ? "application/pdf"
-                : "epub".equals(format) ? "application/epub+zip"
-                : "application/octet-stream";
+        // BOO-11/BOO-21：内容类型 = 电子书白名单（BookFormats 六格式）∪ 有声书白名单（BookAudioFormats mp3/m4a/m4b）；
+        // 白名单外兜底 octet-stream
+        String contentType = BookAudioFormats.isAudio(format)
+                ? BookAudioFormats.contentTypeFor(format)
+                : BookFormats.contentTypeFor(format);
         e.response().raw(200, contentType, body);
     }
 
@@ -508,14 +557,6 @@ final class BookEndpoints {
     }
 
     // ---------- 工具 ----------
-
-    private static String normalizeFormat(String v) {
-        if (v == null) {
-            return null;
-        }
-        String s = v.trim().toLowerCase(Locale.ROOT);
-        return ("pdf".equals(s) || "epub".equals(s)) ? s : null;
-    }
 
     private static JsonNode jsonBody(HttpExchange e) {
         String raw = e.request().bodyText();

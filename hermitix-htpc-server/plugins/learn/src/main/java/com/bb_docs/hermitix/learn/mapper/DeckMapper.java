@@ -13,6 +13,10 @@ public interface DeckMapper {
     /** 按 id + 属主查询；非属主（或不存在）返回 null，调用方统一 404，不泄露存在性。 */
     Deck findByOwner(@Param("id") String id, @Param("userId") String userId);
 
+    /** LRN-17/G2：共享范围校验通过后的跨用户读取（成员读卡组元数据）——G16 口径的唯一无 user_id
+     *  过滤查询，仅允许 DeckShareService.requireVisible/visibleDecks 调用；其余场景一律 findByOwner。 */
+    Deck findByIdPublic(@Param("id") String id);
+
     /** 第240轮：设/改空间密码（Argon2id 散列由服务层算好）。 */
     int setPassword(@Param("id") String id, @Param("passwordHash") String passwordHash);
 

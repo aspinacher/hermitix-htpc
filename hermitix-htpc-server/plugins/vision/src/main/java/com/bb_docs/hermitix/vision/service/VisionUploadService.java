@@ -13,11 +13,16 @@ import java.util.UUID;
  * 图片上传入库（VI-11，用户 2026-11-21 需求「拖拽上传进 v1」）：
  * raw body 字节 → S3 photos/upload/&lt;uuid&gt;-&lt;文件名&gt; → EXIF/宽高解析 → vision_photo 入库 → 生成缩略图。
  * 校验：扩展名在 IMAGE_EXT；大小 ≤ uploadMaxBytes（默认 50MB）；文件名去路径分隔符。
+ * store-only 形态（heic/heif/avif/jxl）：服务端不可解码 → 不生成缩略图；宽高仅 HEIC/HEIF 经
+ * metadata-extractor HeifDirectory（ispe）零依赖回填（AVIF 走 QuickTime 路径/JXL 无 handler，不回填）；
+ * 客户端预览经 thumb-source 登记（VC-17 链路，HEIC 先例）。
  */
 public final class VisionUploadService {
 
+    // VIS-15 裁决（2026-12-16，主会话已定）：+avif/jxl = 11 种——store-only 入库语义
+    // （无服务端缩略图/宽高/转换；浏览器原生渲染 AVIF，JXL 无浏览器解码=已知限制）。
     private static final List<String> IMAGE_EXT = List.of(
-            "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff");
+            "jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tiff", "avif", "jxl");
 
     private final com.bb_docs.hermitix.server.api.spi.DataAccess data;
     private final PhotoMapper photos;
@@ -187,6 +192,8 @@ public final class VisionUploadService {
             case "heic" -> "image/heic";
             case "heif" -> "image/heif";
             case "tiff" -> "image/tiff";
+            case "avif" -> "image/avif";
+            case "jxl" -> "image/jxl";
             default -> "application/octet-stream";
         };
     }

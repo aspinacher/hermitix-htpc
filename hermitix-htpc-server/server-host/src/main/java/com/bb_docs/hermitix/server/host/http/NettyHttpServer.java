@@ -20,6 +20,7 @@ import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.stream.ChunkedWriteHandler;
 import io.netty.handler.codec.http.websocketx.extensions.compression.WebSocketServerCompressionHandler;
+import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolConfig;
 import io.netty.handler.codec.http.websocketx.WebSocketServerProtocolHandler;
 import io.netty.handler.codec.http.HttpServerCodec;
 import io.netty.handler.codec.http.HttpUtil;
@@ -30,6 +31,7 @@ import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.bootstrap.ServerBootstrap;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -39,6 +41,9 @@ import java.util.concurrent.TimeUnit;
 public final class NettyHttpServer {
 
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(NettyHttpServer.class);
+
+    /** WS 升级握手默认单帧负载上限（与旧 3 参构造默认一致，65536）。 */
+    private static final int WS_MAX_FRAME_PAYLOAD = 65536;
 
     private final int port;
     private final RouterImpl router;
@@ -74,13 +79,21 @@ public final class NettyHttpServer {
                                 // 上限值与 BodyReads.MAX_RAW_BYTES 同源（07 §3.4 P1-4 收敛单一常量）。
                                 new HttpObjectAggregator((int) BodyReads.MAX_RAW_BYTES),
                                 new ChunkedWriteHandler());
-                        if (!router.wsRoutes().isEmpty()) {
+                        List<RouterImpl.Route> wsRoutes = router.wsRoutes();
+                        if (!wsRoutes.isEmpty()) {
                             ch.pipeline().addLast(new WebSocketServerCompressionHandler());
-                            for (RouterImpl.Route ws : router.wsRoutes()) {
-                                ch.pipeline().addLast(
-                                        new WebSocketServerProtocolHandler(ws.template(), null, true),
-                                        new WsRouteAdapter(ws.wsHandler()));
-                            }
+                            // 单一升级 handler：全部 WS 路由公共前缀 + checkStartsWith
+                            //（前缀边界校验认前缀后一个字符为 / 或 ?，?query 握手天然放行）；
+                            // 多路由分派交给 WsDispatcher 按握手 URI 路径匹配 WsHandler。
+                            WebSocketServerProtocolConfig wsConfig = WebSocketServerProtocolConfig.newBuilder()
+                                    .websocketPath(wsUpgradePrefix(wsRoutes))
+                                    .subprotocols(null)
+                                    .allowExtensions(true)
+                                    .maxFramePayloadLength(WS_MAX_FRAME_PAYLOAD)
+                                    .checkStartsWith(true)
+                                    .build();
+                            ch.pipeline().addLast(new WebSocketServerProtocolHandler(wsConfig));
+                            ch.pipeline().addLast(new WsDispatcher(router));
                         }
                         ch.pipeline().addLast(new HttpServerHandler());
                     }
@@ -96,6 +109,56 @@ public final class NettyHttpServer {
         if (worker != null) {
             worker.shutdownGracefully(0, 2, TimeUnit.SECONDS);
         }
+    }
+
+    /**
+     * 计算全部 WS 路由模板的公共前缀（裁到最后一个 '/' 段边界），作为单一升级 handler 的 websocketPath。
+     *
+     * <p>checkStartsWith 的边界校验要求前缀后一个字符是 '/' 或 '?'，故前缀自身不得以 '/' 结尾
+     *（否则子路径误判）。路由无共享目录段（退化）时回退首个路由完整模板——绝不用 "/" 前缀，
+     * 避免劫持全部普通 HTTP。
+     */
+    static String wsUpgradePrefix(List<RouterImpl.Route> wsRoutes) {
+        String common = null;
+        for (RouterImpl.Route route : wsRoutes) {
+            String template = route.template();
+            common = (common == null) ? template : longestCommonPrefix(common, template);
+        }
+        if (common == null) {
+            common = "";
+        }
+        int lastSlash = common.lastIndexOf('/');
+        String prefix = lastSlash > 0 ? common.substring(0, lastSlash) : common;
+        if (prefix.length() < 2 || !allUnderPrefix(wsRoutes, prefix)) {
+            prefix = wsRoutes.get(0).template();
+        }
+        return prefix;
+    }
+
+    private static boolean allUnderPrefix(List<RouterImpl.Route> wsRoutes, String prefix) {
+        for (RouterImpl.Route route : wsRoutes) {
+            if (!underPrefix(route.template(), prefix)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 与 Netty checkNextUri 同口径的边界语义：模板等于前缀，或前缀后一个字符是 '/'。 */
+    private static boolean underPrefix(String template, String prefix) {
+        if (!template.startsWith(prefix)) {
+            return false;
+        }
+        return template.length() == prefix.length() || template.charAt(prefix.length()) == '/';
+    }
+
+    private static String longestCommonPrefix(String a, String b) {
+        int n = Math.min(a.length(), b.length());
+        int i = 0;
+        while (i < n && a.charAt(i) == b.charAt(i)) {
+            i++;
+        }
+        return a.substring(0, i);
     }
 
     private final class HttpServerHandler extends SimpleChannelInboundHandler<FullHttpRequest> {

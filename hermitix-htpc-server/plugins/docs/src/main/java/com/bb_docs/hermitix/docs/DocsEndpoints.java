@@ -67,7 +67,12 @@ final class DocsEndpoints {
         router.get("/docs-editor/assets/{file}", e -> editorAsset(e, c));
         router.get("/docs-editor/{path}", e -> editorAsset(e, c));
         router.put("/api/docs/block/{id}", guard, e -> updateBlockDoc(e, c));
-        // 第252轮：删除文档（审核暴露的缺口）
+        // 第265轮 OFF P1 批：批注（OFF-14）/单元格编辑（OFF-16）/回收站（OFF-25）——
+        // 静态段 annotation/trash 与 block 子路径必须先于 /api/docs/{id} 注册（RouterImpl first-match-wins）。
+        DocsAnnotationEndpoints.register(router, c);
+        DocsCellEndpoints.register(router, c);
+        DocsTrashEndpoints.register(router, c);
+        // 第252轮：删除文档（审核暴露的缺口；OFF-25 起=软删进回收站）
         router.delete("/api/docs/{id}", guard, e -> deleteDoc(e, c));
         router.delete("/api/docs/block/{id}", guard, e -> deleteBlockDoc(e, c));
         router.get("/api/docs/{id}", guard, e -> getDoc(e, c));
@@ -130,7 +135,7 @@ final class DocsEndpoints {
         e.response().json(200, withTags(mapper.findById(d.getId())));
     }
 
-    // ---------- 检索（DC-2：标题/内容/标签） ----------
+    // ---------- 检索（DC-2：标题/内容/标签；SEC docs 收口批·缺口1：按请求者作用域） ----------
 
     private static void search(HttpExchange e, Ctx c) {
         Map<String, String> q = e.request().queryParams();
@@ -145,13 +150,17 @@ final class DocsEndpoints {
         String qLike = query == null || query.isBlank()
                 ? null
                 : query.trim().replace("#", "##").replace("%", "#%").replace("_", "#_");
+        // SEC docs 收口批（缺口1）：检索按请求者作用域——此前无 user_id 过滤，多用户交叉可见
+        String userId = DocsGuard.userIdOf(e, c.auth());
         List<DocItem> items = c.mysqlFulltext()
-                ? mapper.searchFulltext(
+                ? mapper.searchFulltextVisible(
+                        userId,
                         query == null || query.isBlank() ? null : query.trim(),
                         qLike,
                         tag == null || tag.isBlank() ? null : tag.trim(),
                         limit, offset)
-                : mapper.search(
+                : mapper.searchVisible(
+                        userId,
                         // 自审：LIKE 路径需转义通配符（fulltext 的 MATCH 不需——两路径语义差异）
                         query == null || query.isBlank()
                                 ? null
@@ -322,8 +331,9 @@ final class DocsEndpoints {
         requireNonBlank(id, "tag id");
         DocTagMapper tm = c.data().mapper(DocTagMapper.class);
         DocTag cur = tm.findById(id);
-        if (cur == null) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "标签不存在: " + id);
+        // SEC docs 收口批（域内审计·新缺口）：标签写=属主——非属主/不存在一律 404（对齐 ownedTag 口径）
+        if (cur == null || !DocsGuard.userIdOf(e, c.auth()).equals(cur.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "标签不存在或无权操作: " + id);
         }
         Map<String, Object> body = readJsonBody(e);
         String name = stringOf(body.get("name"));
@@ -359,8 +369,9 @@ final class DocsEndpoints {
         requireNonBlank(id, "tag id");
         DocTagMapper tm = c.data().mapper(DocTagMapper.class);
         DocTag cur = tm.findById(id);
-        if (cur == null) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "标签不存在: " + id);
+        // SEC docs 收口批（域内审计·新缺口）：标签写=属主——非属主/不存在一律 404（对齐 ownedTag 口径）
+        if (cur == null || !DocsGuard.userIdOf(e, c.auth()).equals(cur.getUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "标签不存在或无权操作: " + id);
         }
         if (tm.countChildren(id) > 0) {
             throw new ApiException(ErrorCode.VALIDATION, "该标签下有子标签，请先删除或移动子标签");
@@ -375,24 +386,28 @@ final class DocsEndpoints {
 
 
     private static void getDoc(HttpExchange e, Ctx c) {
+        DocItem d = requireActiveDoc(e, c);
+        e.response().json(200, withTags(d));
+    }
+
+    /** OFF-25：回收站内文档浏览面不可见（不可见=不存在）。
+     *  SEC docs 收口批（缺口2）：详情/preview/content 统一按请求者作用域——findByIdVisible
+     *  （非属主=不可见=404，对齐 book SEC-04 口径；单用户场景行为零变化）。 */
+    private static DocItem requireActiveDoc(HttpExchange e, Ctx c) {
         String id = e.request().pathVar("id");
         requireNonBlank(id, "doc id");
-        DocItem d = c.data().mapper(DocMapper.class).findById(id);
-        if (d == null) {
+        String userId = DocsGuard.userIdOf(e, c.auth());
+        DocItem d = c.data().mapper(DocMapper.class).findByIdVisible(id, userId);
+        if (d == null || d.getDeletedAt() != null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "文档不存在: " + id);
         }
-        e.response().json(200, withTags(d));
+        return d;
     }
 
     // ---------- 在线预览（DC-3）：预签名直链（PDF iframe/MD 前端 fetch 渲染） ----------
 
     private static void preview(HttpExchange e, Ctx c) {
-        String id = e.request().pathVar("id");
-        requireNonBlank(id, "doc id");
-        DocItem d = c.data().mapper(DocMapper.class).findById(id);
-        if (d == null) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "文档不存在: " + id);
-        }
+        DocItem d = requireActiveDoc(e, c);
         var presigned = c.storage().presign(d.getObjectKey());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("docId", d.getId());
@@ -404,12 +419,7 @@ final class DocsEndpoints {
 
     /** MD 正文（前端 marked.js 渲染）；PDF 走 preview 直链 */
     private static void content(HttpExchange e, Ctx c) {
-        String id = e.request().pathVar("id");
-        requireNonBlank(id, "doc id");
-        DocItem d = c.data().mapper(DocMapper.class).findById(id);
-        if (d == null) {
-            throw new ApiException(ErrorCode.NOT_FOUND, "文档不存在: " + id);
-        }
+        DocItem d = requireActiveDoc(e, c);
         if (!"md".equals(d.getFormat())) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "仅 MD 文档提供 content（PDF 请用 preview）");
         }
@@ -489,8 +499,8 @@ final class DocsEndpoints {
         e.response().json(200, blockApi(mapper.findById(existing.getId()), true));
     }
 
-    /** 第252轮·审核暴露的缺口：删除文档（此前无 DELETE 端点，数据只能走 DB）。
-     *  属主校验（禁删他人文档）+ 先解绑标签。 */
+    /** 第252轮·审核暴露的缺口：删除文档。OFF-25 行为变更：硬删 → 软删进回收站（保留期内可还原；
+     *  标签不再即时解绑——还原回原位的前提；彻底删在回收站路径）。属主校验不变（禁删他人文档）。 */
     private static void deleteDoc(HttpExchange e, Ctx c) {
         String userId = DocsGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
@@ -499,22 +509,30 @@ final class DocsEndpoints {
         if (doc == null || doc.getUserId() == null || !doc.getUserId().equals(userId)) {
             throw new ApiException(ErrorCode.NOT_FOUND, "文档不存在: " + id);
         }
-        c.data().mapper(DocMapper.class).deleteTags(id);
-        c.data().mapper(DocMapper.class).delete(id);
-        e.response().json(200, Map.of("id", id, "deleted", true));
+        e.response().json(200, com.bb_docs.hermitix.docs.service.DocsTrashService.of(c.data(), c.storage(), c.cfg()).trashDoc(id));
     }
 
+    /** OFF-25 行为变更：硬删 → 软删进回收站；并补属主校验（此前 requireBlockDoc 不查属主——
+     *  知 id 即可删他人块文档的越权面，与 deleteDoc 属主口径对齐；行为变更已列清单回报）。 */
     private static void deleteBlockDoc(HttpExchange e, Ctx c) {
-        BlockDoc d = requireBlockDoc(e, c);
-        c.data().mapper(BlockDocMapper.class).delete(d.getId());
-        e.response().json(200, Map.of("id", d.getId(), "deleted", true));
-    }
-
-    private static BlockDoc requireBlockDoc(HttpExchange e, Ctx c) {
+        String userId = DocsGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
         requireNonBlank(id, "doc id");
         BlockDoc d = c.data().mapper(BlockDocMapper.class).findById(id);
-        if (d == null) {
+        if (d == null || d.getUserId() == null || !d.getUserId().equals(userId)) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "块式文档不存在: " + id);
+        }
+        e.response().json(200, com.bb_docs.hermitix.docs.service.DocsTrashService.of(c.data(), c.storage(), c.cfg()).trashBlock(id));
+    }
+
+    /** SEC docs 收口批（缺口3）：块文档 GET/PUT 按请求者作用域——此前 requireBlockDoc 不查属主，
+     *  知 id 即可读/改他人块文档（delete 路径 off-p1 批已封）；对齐 deleteBlockDoc/DocsCellEndpoints 属主口径。 */
+    private static BlockDoc requireBlockDoc(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "doc id");
+        String userId = DocsGuard.userIdOf(e, c.auth());
+        BlockDoc d = c.data().mapper(BlockDocMapper.class).findByIdVisible(id, userId);
+        if (d == null || d.getDeletedAt() != null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "块式文档不存在: " + id);
         }
         return d;

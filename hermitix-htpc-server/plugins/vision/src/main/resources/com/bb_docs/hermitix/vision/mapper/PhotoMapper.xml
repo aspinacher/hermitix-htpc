@@ -21,11 +21,13 @@
             WHERE pt.photo_id = p.id) AS tags_csv
     </sql>
 
+    <!-- VIS-35：时间线排除回收站照片（放映/浏览源洁净；软删只隐藏不销毁） -->
     <select id="timeline" resultType="com.bb_docs.hermitix.vision.model.Photo">
         SELECT p.*, <include refid="aggColumns"/>
         FROM vision_photo p
         <where>
             p.gallery_id = #{galleryId}
+            AND p.deleted_at IS NULL
             <if test="date != null and date != ''"> AND DATE(p.taken_at) = #{date} </if>
         </where>
         ORDER BY p.taken_at DESC
@@ -33,13 +35,14 @@
     </select>
 
     <select id="dates" resultType="string">
-        SELECT DISTINCT DATE(taken_at) FROM vision_photo WHERE gallery_id = #{galleryId} AND taken_at IS NOT NULL ORDER BY 1 DESC
+        SELECT DISTINCT DATE(taken_at) FROM vision_photo WHERE gallery_id = #{galleryId} AND taken_at IS NOT NULL AND deleted_at IS NULL ORDER BY 1 DESC
     </select>
 
+    <!-- VIS-35 行为变更：上传去重不再被回收站照片遮蔽（误删后重传同文件应新建而非返回已删行） -->
     <select id="findByGalleryAndHash" resultType="com.bb_docs.hermitix.vision.model.Photo">
         SELECT p.*, <include refid="aggColumns"/>
         FROM vision_photo p
-        WHERE p.gallery_id = #{galleryId} AND p.content_hash = #{hash}
+        WHERE p.gallery_id = #{galleryId} AND p.content_hash = #{hash} AND p.deleted_at IS NULL
         ORDER BY p.created_at DESC
         LIMIT 1
     </select>
@@ -71,6 +74,7 @@
         FROM vision_photo p
         <where>
             p.gallery_id = #{galleryId}
+            AND p.deleted_at IS NULL
             <if test="date != null and date != ''"> AND DATE(p.taken_at) = #{date} </if>
             <include refid="visionFilters"/>
         </where>
@@ -81,7 +85,7 @@
     <select id="datesFiltered" resultType="string">
         SELECT DISTINCT DATE(p.taken_at) FROM vision_photo p
         <where>
-            p.gallery_id = #{galleryId} AND p.taken_at IS NOT NULL
+            p.gallery_id = #{galleryId} AND p.taken_at IS NOT NULL AND p.deleted_at IS NULL
             <include refid="visionFilters"/>
         </where>
         ORDER BY 1 DESC

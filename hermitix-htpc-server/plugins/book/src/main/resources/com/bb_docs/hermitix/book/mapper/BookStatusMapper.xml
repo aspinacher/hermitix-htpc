@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.book.mapper.BookStatusMapper">
+
+    <!-- BOO-24：阅读状态写入（status=null → 置 NULL=取消想读；jdbcType 显式声明防 null 参数驱动差异） -->
+    <update id="updateStatus">
+        UPDATE book SET read_status = #{status, jdbcType=VARCHAR}
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <select id="listByStatus" resultType="com.bb_docs.hermitix.book.model.Book">
+        SELECT * FROM book
+        WHERE user_id = #{userId} AND read_status = #{status}
+        ORDER BY created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countByStatus" resultType="long">
+        SELECT COUNT(*) FROM book
+        <where>
+            user_id = #{userId}
+            <choose>
+                <when test="status == null">AND read_status IS NULL</when>
+                <otherwise>AND read_status = #{status}</otherwise>
+            </choose>
+        </where>
+    </select>
+
+    <select id="countTotal" resultType="long">
+        SELECT COUNT(*) FROM book WHERE user_id = #{userId}
+    </select>
+
+    <select id="sumFileSize" resultType="long">
+        SELECT COALESCE(SUM(file_size), 0) FROM book WHERE user_id = #{userId}
+    </select>
+
+    <select id="countWithProgress" resultType="long">
+        SELECT COUNT(*) FROM book b
+        WHERE b.user_id = #{userId}
+          AND EXISTS (SELECT 1 FROM book_progress p WHERE p.book_id = b.id AND p.user_id = b.user_id)
+    </select>
+
+    <select id="countBookmarks" resultType="long">
+        SELECT COUNT(*) FROM book_bookmark WHERE user_id = #{userId}
+    </select>
+
+    <select id="countNotes" resultType="long">
+        SELECT COUNT(*) FROM book_note WHERE user_id = #{userId}
+    </select>
+
+    <select id="countByFormat" resultType="long">
+        SELECT COUNT(*) FROM book WHERE user_id = #{userId} AND format = #{format}
+    </select>
+
+    <!-- BOO-02：元数据四列整组更新（读改写语义在端点层；未提供字段由端点层回填原值） -->
+    <update id="updateMetadata">
+        UPDATE book SET isbn = #{isbn, jdbcType=VARCHAR},
+            publisher = #{publisher, jdbcType=VARCHAR},
+            published_year = #{publishedYear, jdbcType=INTEGER},
+            summary = #{summary, jdbcType=VARCHAR}
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+</mapper>

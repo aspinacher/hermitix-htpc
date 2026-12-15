@@ -11,6 +11,11 @@
         SELECT * FROM learn_deck WHERE id = #{id} AND user_id = #{userId} LIMIT 1
     </select>
 
+    <!-- LRN-17/G2：共享成员读卡组元数据（唯一跨用户读取点；端点层先经 DeckShareService 校验共享范围） -->
+    <select id="findByIdPublic" resultType="com.bb_docs.hermitix.learn.model.Deck">
+        SELECT * FROM learn_deck WHERE id = #{id} LIMIT 1
+    </select>
+
         <update id="setPassword">
         UPDATE learn_deck SET password_hash = #{passwordHash} WHERE id = #{id}
     </update>

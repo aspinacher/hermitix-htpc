@@ -51,7 +51,19 @@ public final class BookPlugin implements Plugin {
             // storage-plugin 可能后加载：拿不到不阻断启动（依赖声明已保证顺序，双保险）
         }
         BookEndpoints.Ctx mctx = new BookEndpoints.Ctx(data, cfg, storage, auth, storageProfiles);
+        // BOO-24 统计与想读：/api/books/wants|stats 为 3 段静态，与在役 /api/books/{id} 同段数——
+        // 宿主 first-match-wins（RouterImpl.invokeRoute 注册序扫描）下必须先于 BookEndpoints 注册
+        // （机制先例 /api/transcode/profiles 先于 {taskId}；回归防护见 BookShelfRouteOrderTest）。
+        BookReadingStatusEndpoints.register(ctx.router(), mctx);
         BookEndpoints.register(ctx.router(), mctx);
+        // BOO-04 书签/笔记（T-BOO-04 服务端实现）：嵌套路由形态（/api/books/{id}/bookmarks|notes）
+        // 与 /api/books/{id} 段数不同，first-match-wins 下互不遮蔽；回归防护见 BookMarksRouteOrderTest。
+        BookMarksEndpoints.register(ctx.router(), mctx);
+        // BOO-11 CBZ 页面清单 + BOO-02 元数据（嵌套路由形态，段数与 {id} 不同，无遮蔽风险）
+        BookFormatEndpoints.register(ctx.router(), mctx);
+        BookMetadataEndpoints.register(ctx.router(), mctx);
+        // BOO-21 有声书章节清单（嵌套路由形态，尾段字面量 "chapters" 唯一，无遮蔽风险；回归防护见 BookAudioRouteOrderTest）
+        BookAudioEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new BookHealthCheck(data, cfg, storage));
         LOG.info("book-plugin started (id={}, routes registered)", ctx.pluginId());

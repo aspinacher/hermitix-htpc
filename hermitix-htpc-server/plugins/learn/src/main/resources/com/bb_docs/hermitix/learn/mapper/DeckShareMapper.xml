@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.learn.mapper.DeckShareMapper">
+
+    <!-- G2/LRN-17：幂等 upsert——唯一键 (deck_id,user_id)；取消共享为硬删，重新共享即重插；
+         命中已有行（曾取消前仍 active 的重复共享）时复活并刷新 updated_at。 -->
+    <insert id="upsert">
+        INSERT INTO learn_deck_share (id, deck_id, owner_id, user_id, role, status, created_at, updated_at)
+        VALUES (#{id}, #{deckId}, #{ownerId}, #{userId}, #{role}, #{status}, #{createdAt}, #{updatedAt})
+        ON DUPLICATE KEY UPDATE role = #{role}, status = 'active', updated_at = #{updatedAt}
+    </insert>
+
+    <select id="findByDeckAndUser" resultType="com.bb_docs.hermitix.learn.model.DeckShare">
+        SELECT * FROM learn_deck_share WHERE deck_id = #{deckId} AND user_id = #{userId} LIMIT 1
+    </select>
+
+    <select id="listByDeck" resultType="com.bb_docs.hermitix.learn.model.DeckShare">
+        SELECT * FROM learn_deck_share WHERE deck_id = #{deckId} AND status = 'active' ORDER BY created_at
+    </select>
+
+    <select id="listActiveByUser" resultType="com.bb_docs.hermitix.learn.model.DeckShare">
+        SELECT * FROM learn_deck_share WHERE user_id = #{userId} AND status = 'active' ORDER BY created_at
+    </select>
+
+    <delete id="deleteByDeckAndUser">
+        DELETE FROM learn_deck_share WHERE deck_id = #{deckId} AND user_id = #{userId}
+    </delete>
+
+    <delete id="deleteByDeck">
+        DELETE FROM learn_deck_share WHERE deck_id = #{deckId}
+    </delete>
+</mapper>

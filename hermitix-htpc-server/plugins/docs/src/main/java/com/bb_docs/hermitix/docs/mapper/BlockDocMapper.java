@@ -12,6 +12,9 @@ public interface BlockDocMapper {
 
     BlockDoc findById(@Param("id") String id);
 
+    /** SEC docs 收口批（缺口3）：端点读口按请求者作用域（非属主=不可见=不存在）；回收站/还原路径仍用 findById */
+    BlockDoc findByIdVisible(@Param("id") String id, @Param("userId") String userId);
+
     /** 当前用户全部块式文档，updated_at 倒序（最近编辑在前） */
     List<BlockDoc> listByUser(@Param("userId") String userId);
 

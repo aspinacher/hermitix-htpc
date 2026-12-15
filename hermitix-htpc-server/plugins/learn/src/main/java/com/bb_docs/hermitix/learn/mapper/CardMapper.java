@@ -11,6 +11,11 @@ public interface CardMapper {
     /** 卡组内卡片列表：同时校验 deck 归属与卡片归属（deck_id + user_id 双过滤）。 */
     List<Card> listByDeck(@Param("deckId") String deckId, @Param("userId") String userId);
 
+    /** LRN-17/G2 共享读取：卡组卡片内容（无 user_id 过滤）——仅允许在端点层已校验
+     *  「调用者是属主或 active 成员」之后调用（DeckShareService.requireVisible）；
+     *  这是 G16「全部按 userId 过滤」口径的唯一例外点，共享不改复习归属。 */
+    List<Card> listByDeckShared(@Param("deckId") String deckId);
+
     /** 按 id + 属主查询；非属主（或不存在）返回 null，调用方统一 404，不泄露存在性。 */
     Card findById(@Param("id") String id, @Param("userId") String userId);
 

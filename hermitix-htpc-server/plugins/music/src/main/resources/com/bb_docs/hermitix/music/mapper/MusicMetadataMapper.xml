@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.music.mapper.MusicMetadataMapper">
+
+    <!-- MUS-02：曲目字段填充统计（请求者可见集；核心=title+专辑+艺术家+format 全齐；duration 为 T-MUS-08 增强项单列） -->
+    <select id="trackFieldStats" resultType="com.bb_docs.hermitix.music.model.TrackFieldStats">
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN t.title IS NOT NULL AND t.title &lt;&gt; ''
+                         AND b.id IS NOT NULL AND a.id IS NOT NULL
+                         AND t.format IS NOT NULL AND t.format &lt;&gt; '' THEN 1 ELSE 0 END) AS coreFilled,
+               SUM(CASE WHEN t.title IS NOT NULL AND t.title &lt;&gt; '' THEN 1 ELSE 0 END) AS titleFilled,
+               SUM(CASE WHEN b.id IS NOT NULL THEN 1 ELSE 0 END) AS albumFilled,
+               SUM(CASE WHEN b.id IS NOT NULL AND a.id IS NOT NULL THEN 1 ELSE 0 END) AS artistFilled,
+               SUM(CASE WHEN t.track_no IS NOT NULL THEN 1 ELSE 0 END) AS trackNoFilled,
+               SUM(CASE WHEN t.format IS NOT NULL AND t.format &lt;&gt; '' THEN 1 ELSE 0 END) AS formatFilled,
+               SUM(CASE WHEN t.duration_seconds IS NOT NULL THEN 1 ELSE 0 END) AS durationFilled,
+               SUM(CASE WHEN t.file_size IS NOT NULL THEN 1 ELSE 0 END) AS fileSizeFilled
+        FROM music_track t
+        LEFT JOIN music_album b ON t.album_id = b.id
+        LEFT JOIN music_artist a ON b.artist_id = a.id
+        WHERE t.user_id = #{userId}
+    </select>
+
+    <!-- MUS-02：艺术家可见集（SEC-02 EXISTS 派生，与 ArtistMapper.findAllVisible 同口径）名称填充统计 -->
+    <select id="artistStats" resultType="com.bb_docs.hermitix.music.model.EntityLinkStats">
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN a.name IS NOT NULL AND a.name &lt;&gt; '' THEN 1 ELSE 0 END) AS nameFilled,
+               SUM(CASE WHEN a.name IS NOT NULL AND a.name &lt;&gt; '' THEN 1 ELSE 0 END) AS completeFilled
+        FROM music_artist a
+        WHERE EXISTS (
+            SELECT 1 FROM music_track t JOIN music_album b ON t.album_id = b.id
+            WHERE b.artist_id = a.id AND t.user_id = #{userId}
+        )
+    </select>
+
+    <!-- MUS-02：专辑可见集（SEC-02 EXISTS 派生，与 AlbumMapper.findByArtistVisible 同口径）填充统计 -->
+    <select id="albumStats" resultType="com.bb_docs.hermitix.music.model.EntityLinkStats">
+        SELECT COUNT(*) AS total,
+               SUM(CASE WHEN b.name IS NOT NULL AND b.name &lt;&gt; '' THEN 1 ELSE 0 END) AS nameFilled,
+               SUM(CASE WHEN a.id IS NOT NULL THEN 1 ELSE 0 END) AS parentLinked,
+               SUM(CASE WHEN b.name IS NOT NULL AND b.name &lt;&gt; '' AND a.id IS NOT NULL THEN 1 ELSE 0 END) AS completeFilled
+        FROM music_album b
+        LEFT JOIN music_artist a ON b.artist_id = a.id
+        WHERE EXISTS (SELECT 1 FROM music_track t WHERE t.album_id = b.id AND t.user_id = #{userId})
+    </select>
+
+    <!-- MUS-02 enrich：待补全曲目（请求者可见 + duration 缺失；只取探测所需最小列集） -->
+    <select id="findMissingDurationVisible" resultType="com.bb_docs.hermitix.music.model.Track">
+        SELECT t.id, t.object_key, t.format
+        FROM music_track t
+        WHERE t.user_id = #{userId} AND t.duration_seconds IS NULL
+        ORDER BY t.created_at, t.id
+        LIMIT #{limit}
+    </select>
+
+    <!-- MUS-02 enrich：写入时长（IS NULL 守卫=不覆盖既有值） -->
+    <update id="updateDuration">
+        UPDATE music_track SET duration_seconds = #{durationSeconds}
+        WHERE id = #{id} AND duration_seconds IS NULL
+    </update>
+</mapper>

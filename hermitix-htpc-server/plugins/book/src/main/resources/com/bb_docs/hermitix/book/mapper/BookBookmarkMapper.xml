@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.book.mapper.BookBookmarkMapper">
+
+    <select id="listByBook" resultType="com.bb_docs.hermitix.book.model.BookBookmark">
+        SELECT * FROM book_bookmark WHERE user_id = #{userId} AND book_id = #{bookId}
+        ORDER BY created_at ASC, id ASC
+    </select>
+
+    <select id="findByPosition" resultType="com.bb_docs.hermitix.book.model.BookBookmark">
+        SELECT * FROM book_bookmark
+        WHERE user_id = #{userId} AND book_id = #{bookId} AND position = #{position} LIMIT 1
+    </select>
+
+    <select id="find" resultType="com.bb_docs.hermitix.book.model.BookBookmark">
+        SELECT * FROM book_bookmark
+        WHERE id = #{id} AND user_id = #{userId} AND book_id = #{bookId} LIMIT 1
+    </select>
+
+    <insert id="insert">
+        INSERT INTO book_bookmark (id, user_id, book_id, position, label, created_at)
+        VALUES (#{id}, #{userId}, #{bookId}, #{position}, #{label}, #{createdAt})
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM book_bookmark WHERE id = #{id} AND user_id = #{userId} AND book_id = #{bookId}
+    </delete>
+
+    <delete id="deleteByBook">
+        DELETE FROM book_bookmark WHERE book_id = #{bookId}
+    </delete>
+</mapper>

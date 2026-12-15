@@ -13,7 +13,11 @@ public final class MusicMappers {
             AlbumMapper.class,
             TrackMapper.class,
             FavoriteMapper.class,
-            PlaylistMapper.class);
+            PlaylistMapper.class,
+            TrackLyricMapper.class,
+            TrackRatingMapper.class,
+            TrackTagMapper.class,
+            MusicMetadataMapper.class);
 
     private MusicMappers() {
     }

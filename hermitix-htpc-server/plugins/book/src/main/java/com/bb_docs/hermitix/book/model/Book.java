@@ -12,6 +12,13 @@ public class Book {
     private String objectKey;
     private Long fileSize;
     private java.time.LocalDateTime createdAt;
+    // BOO-24（V6）：阅读状态闭集 want|reading|finished；NULL=未标记
+    private String readStatus;
+    // BOO-02（V7）：元数据四列（可空；PUT /api/books/{id}/metadata 录入）
+    private String isbn;
+    private String publisher;
+    private Integer publishedYear;
+    private String summary;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -29,4 +36,14 @@ public class Book {
     public void setFileSize(Long fileSize) { this.fileSize = fileSize; }
     public java.time.LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(java.time.LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public String getReadStatus() { return readStatus; }
+    public void setReadStatus(String readStatus) { this.readStatus = readStatus; }
+    public String getIsbn() { return isbn; }
+    public void setIsbn(String isbn) { this.isbn = isbn; }
+    public String getPublisher() { return publisher; }
+    public void setPublisher(String publisher) { this.publisher = publisher; }
+    public Integer getPublishedYear() { return publishedYear; }
+    public void setPublishedYear(Integer publishedYear) { this.publishedYear = publishedYear; }
+    public String getSummary() { return summary; }
+    public void setSummary(String summary) { this.summary = summary; }
 }

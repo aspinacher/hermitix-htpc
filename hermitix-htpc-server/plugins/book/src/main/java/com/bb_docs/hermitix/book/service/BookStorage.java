@@ -25,6 +25,7 @@ public final class BookStorage {
     private final BookConfig cfg;
     private final S3Client client;
     private final S3Presigner presigner;
+    private final S3Presigner internalPresigner;
     private final boolean degraded;
 
     public BookStorage(BookConfig cfg) {
@@ -32,6 +33,7 @@ public final class BookStorage {
         this.degraded = false;
         this.client = buildClient();
         this.presigner = buildPresigner();
+        this.internalPresigner = buildInternalPresigner();
         ensureBucket();
     }
 
@@ -40,6 +42,7 @@ public final class BookStorage {
         this.degraded = true;
         this.client = null;
         this.presigner = null;
+        this.internalPresigner = null;
     }
 
     public static BookStorage degraded(BookConfig cfg) {
@@ -56,12 +59,22 @@ public final class BookStorage {
                 .build();
     }
 
+    /** 客户端可达预签名器（阅读直链；media StorageService 同口径）。 */
     private S3Presigner buildPresigner() {
+        return buildPresigner(cfg.s3PublicEndpoint());
+    }
+
+    /** 内网预签名器（服务端自用，如 BOO-21 ffprobe 探测输入；走 s3.endpoint 容器内地址）。 */
+    private S3Presigner buildInternalPresigner() {
+        return buildPresigner(cfg.s3Endpoint());
+    }
+
+    private S3Presigner buildPresigner(String endpointOverride) {
         return S3Presigner.builder()
                 .serviceConfiguration(software.amazon.awssdk.services.s3.S3Configuration.builder()
                         .pathStyleAccessEnabled(cfg.s3PathStyle())
                         .build())
-                .endpointOverride(URI.create(cfg.s3PublicEndpoint()))
+                .endpointOverride(URI.create(endpointOverride))
                 .region(Region.of(cfg.s3Region()))
                 .credentialsProvider(StaticCredentialsProvider.create(
                         AwsBasicCredentials.create(cfg.s3AccessKey(), cfg.s3SecretKey())))
@@ -132,6 +145,23 @@ public final class BookStorage {
                 .build());
     }
 
+    /**
+     * 服务端自用内网预签名直链（BOO-21 ffprobe 探测输入；media StorageService.presignGetInternal
+     * 同口径——ffprobe 在服务端进程内执行，不得走对外 endpoint）。
+     */
+    public String presignGetInternal(String key, long ttlSeconds) {
+        ensureAvailable();
+        GetObjectRequest get = GetObjectRequest.builder()
+                .bucket(cfg.s3Bucket())
+                .key(key)
+                .build();
+        PresignedGetObjectRequest pre = internalPresigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(Duration.ofSeconds(ttlSeconds))
+                .getObjectRequest(get)
+                .build());
+        return pre.url().toString();
+    }
+
     public void close() {
         try {
             if (client != null) {
@@ -143,6 +173,13 @@ public final class BookStorage {
         try {
             if (presigner != null) {
                 presigner.close();
+            }
+        } catch (RuntimeException ignored) {
+            // 同上
+        }
+        try {
+            if (internalPresigner != null) {
+                internalPresigner.close();
             }
         } catch (RuntimeException ignored) {
             // 同上

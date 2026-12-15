@@ -78,6 +78,10 @@ public final class MediaPlugin implements Plugin {
             // storage-plugin 可能后加载：拿不到不阻断启动，请求期校验自然降级
         }
         MediaEndpoints.Ctx mctx = new MediaEndpoints.Ctx(data, cfg, storage, profiles, scan, playback, metadata, transcode, auth, poster, storageProfiles);
+        // 播放器侧功能点（MED-05 收藏 / MED-13 字幕 / MED-14 音轨 / MED-25 跳片头片尾）：
+        // 必须先于 MediaEndpoints.register —— /api/media/favorites 静态段若晚于 /api/media/{id} 注册会被吞掉
+        //（宿主路由 first-match-wins，RouterImpl.invokeRoute；同机制先例 /api/transcode/profiles 先于 {taskId}）。
+        MediaPlayerFeatures.register(ctx.router(), mctx);
         MediaEndpoints.register(ctx.router(), mctx);
         // SE-9：自动转码定时任务（transcode.auto-enabled 控制，默认开）
         this.transcode.startAutoScan();

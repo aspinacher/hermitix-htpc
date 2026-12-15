@@ -6,7 +6,7 @@ import java.util.List;
 public final class DocsMappers {
 
     public static final List<Class<?>> ALL = List.of(DocMapper.class, TagMapper.class, BlockDocMapper.class,
-            DocTagMapper.class);
+            DocTagMapper.class, DocAnnotationMapper.class, DocTrashMapper.class);
 
     private DocsMappers() {
     }

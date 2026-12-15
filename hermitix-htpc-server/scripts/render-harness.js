@@ -219,17 +219,35 @@ sandbox.window.document = documentStub;
 const ctx = vm.createContext(sandbox);
 const html = fs.readFileSync(HTML, "utf8");
 // 第 155 轮：CSP 合规外置后主脚本是 app.js（HTML 只剩 script src 引用）→ 拼装执行体。
-const m = html.match(/<script src="\/console\/(app\.js)"[^>]*>/);
-let spa = "";
-if (html.indexOf("<script>") >= 0) {
-  const s = html.indexOf("<script>");
-  const e = html.lastIndexOf("</script>");
-  spa = html.slice(s + 8, e);
-} else if (m) {
-  const jsPath = HTML.replace(/index\.html$/, m[1]);
-  if (!fs.existsSync(jsPath)) { console.log("MISSING_APP_JS " + jsPath); process.exit(1); }
-  spa = fs.readFileSync(jsPath, "utf8");
-} else {
+// 2026-12-16 批1（主册 §3.6）：app.js 模块化拆分后，按文档顺序收集全部 /console/*.js 外链脚本拼接执行
+//（i18n → core → shell → domain-* → view-* → app 引导；IIFE 命名空间，vm 不支持 ESM 故不选 ES modules）。
+const parts = [];
+// 仅控制台主页（以 /console/app.js 引用为标识）走多脚本收集；media 播放器页（引 /static/player.js，
+// 拆分前 harness 即 NO_SCRIPT_FOUND）保持旧路径零回归。
+if (html.indexOf('<script src="/console/app.js"') >= 0) {
+  const scriptRe = /<script src="(\/console\/[^"]+\.js)"[^>]*>/g;
+  let sm;
+  while ((sm = scriptRe.exec(html)) !== null) {
+    const rel = sm[1].replace(/^\/console\//, "");
+    const jsPath = path.join(path.dirname(HTML), rel);
+    if (!fs.existsSync(jsPath)) { console.log("MISSING_SCRIPT " + jsPath); process.exit(1); }
+    parts.push(fs.readFileSync(jsPath, "utf8"));
+  }
+}
+let spa = parts.join("\n;\n");
+if (!spa) {
+  const m = html.match(/<script src="\/console\/(app\.js)"[^>]*>/);
+  if (html.indexOf("<script>") >= 0) {
+    const s = html.indexOf("<script>");
+    const e = html.lastIndexOf("</script>");
+    spa = html.slice(s + 8, e);
+  } else if (m) {
+    const jsPath = HTML.replace(/index\.html$/, m[1]);
+    if (!fs.existsSync(jsPath)) { console.log("MISSING_APP_JS " + jsPath); process.exit(1); }
+    spa = fs.readFileSync(jsPath, "utf8");
+  }
+}
+if (!spa) {
   console.log("NO_SCRIPT_FOUND in " + HTML);
   process.exit(1);
 }
@@ -244,11 +262,25 @@ try {
 /* Entry points come from the page config above; a new view or renderer is added there. */
 const FNS = PAGE.fns;
 const PROBES = PAGE.probes;
+/* 2026-12-16 批1（主册 §3.6）：fns 两级解析——先全局（app.js 别名表暴露，唯一事实源），
+   ReferenceError 时回退 HX.<ns>.<fn> 查找（兜底保险；28 fns 清单不改名）。 */
+function resolveFn(name) {
+  try { return vm.runInContext("(" + name + ")", ctx); }
+  catch (e) {
+    if (e instanceof ReferenceError && sandbox.HX) {
+      for (const ns of Object.keys(sandbox.HX)) {
+        const f = sandbox.HX[ns] && sandbox.HX[ns][name];
+        if (typeof f === "function") return f;
+      }
+    }
+    throw e;
+  }
+}
 (async () => {
   const errs = [];
   for (const f of FNS) {
     try {
-      const fn = vm.runInContext("(" + f + ")", ctx);
+      const fn = resolveFn(f);
       if (typeof fn !== "function") { errs.push(f + ": NOT_A_FUNCTION"); continue; }
       await fn();
     } catch (err) {
@@ -270,7 +302,7 @@ const PROBES = PAGE.probes;
   const hostileErrs = [];
   for (const f of FNS) {
     try {
-      const fn = vm.runInContext("(" + f + ")", ctx);
+      const fn = resolveFn(f);
       if (typeof fn !== "function") continue;
       await fn();
     } catch (err) {

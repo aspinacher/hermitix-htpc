@@ -37,6 +37,11 @@ public final class LearnPlugin implements Plugin {
             // storage-plugin 可能后加载：拿不到不阻断启动，请求期校验自然降级（§P-234）
         }
         LearnEndpoints.Ctx mctx = new LearnEndpoints.Ctx(data, auth, storageProfiles);
+        // 路由顺序纪律（宿主 RouterImpl first-match-wins）：LRN-16/17 新路由（静态段 /api/learn/shared/**、
+        // /api/learn/decks/import 及 /decks/{id}/export|share）必须先于 LearnEndpoints 的
+        // /api/learn/decks/{id} 动态段族注册；顺序回归测试 = LearnRouteOrderTest（模式同 media MediaPlayerRouteOrderTest）。
+        LearnDeckShareEndpoints.register(ctx.router(), mctx);
+        LearnDeckTransferEndpoints.register(ctx.router(), mctx);
         LearnEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new LearnHealthCheck(data));

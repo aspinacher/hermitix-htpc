@@ -65,4 +65,7 @@ public final class VisionConfig {
     public String s3SecretKey() { return str("s3.secret-key", "minioadmin"); }
     public boolean s3PathStyle() { return Boolean.parseBoolean(str("s3.path-style", "true")); }
     public long s3PresignTtl() { return l("s3.presign-ttl-seconds", 900L); }
+
+    /** VIS-35：到期清理调度间隔（小时；≤0 禁用调度——GET /trash 惰性清理仍生效）。 */
+    public int trashPurgeIntervalHours() { return i("trash.purge-interval-hours", 24); }
 }

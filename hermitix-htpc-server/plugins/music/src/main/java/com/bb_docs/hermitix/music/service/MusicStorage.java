@@ -110,6 +110,19 @@ public final class MusicStorage {
         return out;
     }
 
+    /**
+     * MUS-15：读对象原始字节（sidecar .lrc 歌词捡取用）。对象不存在/存储不可用 → 抛 RuntimeException，
+     * 由调用方（扫描）降级跳过——绝不因单个 sidecar 失败阻断曲目入库。
+     */
+    public byte[] read(String key) {
+        ensureAvailable();
+        GetObjectRequest get = GetObjectRequest.builder()
+                .bucket(cfg.s3Bucket())
+                .key(key)
+                .build();
+        return client.getObjectAsBytes(get).asByteArray();
+    }
+
     /** 播放直链：预签名 GET（客户端可对 S3 发 Range 请求获得 206） */
     public PresignedGetObjectRequest presign(String key) {
         ensureAvailable();

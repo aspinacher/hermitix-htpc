@@ -4,6 +4,7 @@ import com.bb_docs.hermitix.music.mapper.AlbumMapper;
 import com.bb_docs.hermitix.music.mapper.ArtistMapper;
 import com.bb_docs.hermitix.music.mapper.FavoriteMapper;
 import com.bb_docs.hermitix.music.mapper.PlaylistMapper;
+import com.bb_docs.hermitix.music.mapper.TrackLyricMapper;
 import com.bb_docs.hermitix.music.mapper.TrackMapper;
 import com.bb_docs.hermitix.music.model.Album;
 import com.bb_docs.hermitix.music.model.Playlist;
@@ -342,6 +343,8 @@ final class MusicEndpoints {
         if (track == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "曲目不存在: " + id);
         }
+        // MUS-15（第264轮）：歌词随行删除（防孤儿行；track_id 唯一键下曲目重入库也无残留冲突）
+        c.data().mapper(TrackLyricMapper.class).deleteByTrackId(id);
         c.data().mapper(TrackMapper.class).delete(id);
         e.response().noContent();
     }

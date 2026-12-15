@@ -27,6 +27,8 @@ public final class VisionPlugin implements Plugin {
     private static final String MIGRATION_HISTORY = "flyway_schema_history_vision_plugin";
 
     private VisionStorage storage;
+    /** VIS-35：到期自动清理调度（守护线程；平台无调度设施——间隔 ≤0 配置禁用，GET /trash 惰性清理兜底）。 */
+    private java.util.concurrent.ScheduledExecutorService purgeScheduler;
 
     @Override
     public void start(PluginContext ctx) {
@@ -61,11 +63,45 @@ public final class VisionPlugin implements Plugin {
         VisionEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new VisionHealthCheck(data, cfg, storage));
+        startTrashPurge(cfg, data, storage, events);
         LOG.info("vision-plugin started (id={}, routes registered)", ctx.pluginId());
+    }
+
+    /** VIS-35：到期自动清理——启动 5 分钟后首跑，随后按配置间隔（默认 24h）固定延迟循环；异常只记日志不杀线程。 */
+    private void startTrashPurge(VisionConfig cfg, DataAccess data, VisionStorage storage,
+                                 com.bb_docs.hermitix.server.api.event.EventBus events) {
+        int intervalHours = cfg.trashPurgeIntervalHours();
+        if (intervalHours <= 0) {
+            LOG.info("vision trash purge scheduled task disabled (trash.purge-interval-hours={})", intervalHours);
+            return;
+        }
+        com.bb_docs.hermitix.vision.service.VisionTrashService trash =
+                com.bb_docs.hermitix.vision.service.VisionTrashService.of(data, storage, events);
+        this.purgeScheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "vision-trash-purge");
+            t.setDaemon(true);
+            return t;
+        });
+        this.purgeScheduler.scheduleWithFixedDelay(() -> {
+            try {
+                java.util.Map<String, Object> result = trash.purgeExpired();
+                Object purged = result.get("purgedCount");
+                if (purged instanceof Integer count && count > 0) {
+                    LOG.info("vision trash: 到期清理 {} 张", count);
+                }
+            } catch (RuntimeException failure) {
+                LOG.warn("vision trash: 到期清理任务异常（{}）", String.valueOf(failure.getMessage()));
+            }
+        }, 300L, java.util.concurrent.TimeUnit.HOURS.toSeconds(intervalHours),
+                java.util.concurrent.TimeUnit.SECONDS);
     }
 
     @Override
     public void stop() {
+        if (purgeScheduler != null) {
+            purgeScheduler.shutdownNow();
+            purgeScheduler = null;
+        }
         if (storage != null) {
             storage.close();
             storage = null;

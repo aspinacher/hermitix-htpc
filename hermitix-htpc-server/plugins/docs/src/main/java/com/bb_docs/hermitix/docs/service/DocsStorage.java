@@ -7,6 +7,7 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -107,6 +108,15 @@ public final class DocsStorage {
                         .contentType(contentType)
                         .build(),
                 RequestBody.fromBytes(content));
+    }
+
+    /** OFF-25 回收站彻底删：删除对象（S3 deleteObject 幂等——对象不存在亦成功）。 */
+    public void deleteObject(String key) {
+        ensureAvailable();
+        client.deleteObject(DeleteObjectRequest.builder()
+                        .bucket(cfg.s3Bucket())
+                        .key(key)
+                        .build());
     }
 
     public PresignedGetObjectRequest presign(String key) {

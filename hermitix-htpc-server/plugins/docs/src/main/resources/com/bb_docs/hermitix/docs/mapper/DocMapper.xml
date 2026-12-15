@@ -14,13 +14,40 @@
         <include refid="docWithTags"/> WHERE d.id = #{id} LIMIT 1
     </select>
 
+    <!-- SEC docs 收口批（缺口2）：端点读口按请求者作用域（非属主=不可见=不存在；对齐 book findByIdVisible 先例）。
+         软删过滤维持端点层 deletedAt 判定（回收站语义单一来源），此处只加属主作用域。 -->
+    <select id="findByIdVisible" resultType="com.bb_docs.hermitix.docs.model.DocItem">
+        <include refid="docWithTags"/> WHERE d.id = #{id} AND d.user_id = #{userId} LIMIT 1
+    </select>
+
+    <!-- OFF-25：回收站内文档列表不可见；q 链加括号（此前 AND 优先级仅约束末支 OR——tag 过滤泄漏缺陷随软删过滤一并修正） -->
     <select id="search" resultType="com.bb_docs.hermitix.docs.model.DocItem">
         <include refid="docWithTags"/>
         <where>
+            d.deleted_at IS NULL
             <if test="q != null and q != ''">
-                d.title LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
-                OR d.content_text LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
-                OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{q}, '%') ESCAPE '#')
+                AND (d.title LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
+                     OR d.content_text LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
+                     OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{q}, '%') ESCAPE '#'))
+            </if>
+            <if test="tag != null and tag != ''">
+                AND EXISTS (SELECT 1 FROM docs_doc_tag t3 WHERE t3.doc_id = d.id AND t3.tag = #{tag})
+            </if>
+        </where>
+        ORDER BY d.created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- SEC docs 收口批（缺口1）：端点检索按请求者作用域（WHERE 语义与 search 全等，仅加 user_id 支） -->
+    <select id="searchVisible" resultType="com.bb_docs.hermitix.docs.model.DocItem">
+        <include refid="docWithTags"/>
+        <where>
+            d.deleted_at IS NULL
+            AND d.user_id = #{userId}
+            <if test="q != null and q != ''">
+                AND (d.title LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
+                     OR d.content_text LIKE CONCAT('%', #{q}, '%') ESCAPE '#'
+                     OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{q}, '%') ESCAPE '#'))
             </if>
             <if test="tag != null and tag != ''">
                 AND EXISTS (SELECT 1 FROM docs_doc_tag t3 WHERE t3.doc_id = d.id AND t3.tag = #{tag})
@@ -31,13 +58,35 @@
     </select>
 
     <!-- EN-1：ngram 全文检索（MySQL；索引由 DocsPlugin 启动时按方言创建） -->
+    <!-- OFF-25：同上（软删过滤 + q 链括号修正） -->
     <select id="searchFulltext" resultType="com.bb_docs.hermitix.docs.model.DocItem">
         <include refid="docWithTags"/>
         <where>
+            d.deleted_at IS NULL
             <if test="q != null and q != ''">
-                MATCH(d.title, d.content_text) AGAINST(#{q} IN BOOLEAN MODE)
-                OR d.title LIKE CONCAT('%', #{qLike}, '%') ESCAPE '#'
-                OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{qLike}, '%') ESCAPE '#')
+                AND (MATCH(d.title, d.content_text) AGAINST(#{q} IN BOOLEAN MODE)
+                     OR d.title LIKE CONCAT('%', #{qLike}, '%') ESCAPE '#'
+                     OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{qLike}, '%') ESCAPE '#'))
+            </if>
+            <if test="tag != null and tag != ''">
+                AND EXISTS (SELECT 1 FROM docs_doc_tag t3 WHERE t3.doc_id = d.id AND t3.tag = #{tag})
+            </if>
+        </where>
+        ORDER BY d.created_at DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- SEC docs 收口批（缺口1）：ngram 全文检索按请求者作用域（WHERE 语义与 searchFulltext 全等，仅加 user_id 支）。
+         H2 无 MATCH...AGAINST 语法——本查询仅 MySQL 路径执行（H2 测试面覆盖 searchVisible 同构 WHERE）。 -->
+    <select id="searchFulltextVisible" resultType="com.bb_docs.hermitix.docs.model.DocItem">
+        <include refid="docWithTags"/>
+        <where>
+            d.deleted_at IS NULL
+            AND d.user_id = #{userId}
+            <if test="q != null and q != ''">
+                AND (MATCH(d.title, d.content_text) AGAINST(#{q} IN BOOLEAN MODE)
+                     OR d.title LIKE CONCAT('%', #{qLike}, '%') ESCAPE '#'
+                     OR EXISTS (SELECT 1 FROM docs_doc_tag t2 WHERE t2.doc_id = d.id AND t2.tag LIKE CONCAT('%', #{qLike}, '%') ESCAPE '#'))
             </if>
             <if test="tag != null and tag != ''">
                 AND EXISTS (SELECT 1 FROM docs_doc_tag t3 WHERE t3.doc_id = d.id AND t3.tag = #{tag})

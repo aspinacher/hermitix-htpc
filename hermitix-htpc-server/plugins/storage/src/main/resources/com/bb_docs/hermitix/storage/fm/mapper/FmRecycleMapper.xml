@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.storage.fm.mapper.FmRecycleMapper">
+
+    <sql id="cols">
+        id, profile_id, bucket, object_key, trash_key, size_bytes, content_type, etag,
+        deleted_by, deleted_at, purge_after, restored_at, restored_key, purged_at
+    </sql>
+
+    <insert id="insert">
+        INSERT INTO fm_recycle (<include refid="cols"/>)
+        VALUES (#{id}, #{profileId}, #{bucket}, #{objectKey}, #{trashKey}, #{sizeBytes}, #{contentType},
+                #{etag}, #{deletedBy}, #{deletedAt}, #{purgeAfter}, #{restoredAt}, #{restoredKey}, #{purgedAt})
+    </insert>
+
+    <select id="findActiveById" resultType="com.bb_docs.hermitix.storage.fm.FmRecycleEntry">
+        SELECT <include refid="cols"/> FROM fm_recycle
+        WHERE id = #{id} AND restored_at IS NULL AND purged_at IS NULL
+    </select>
+
+    <select id="listActive" resultType="com.bb_docs.hermitix.storage.fm.FmRecycleEntry">
+        SELECT <include refid="cols"/> FROM fm_recycle
+        WHERE profile_id = #{profileId} AND bucket = #{bucket}
+          AND restored_at IS NULL AND purged_at IS NULL
+        <if test="keyPrefix != null and keyPrefix != ''">
+          <bind name="keyLike" value="keyPrefix + '%'"/>
+          AND object_key LIKE #{keyLike}
+        </if>
+        ORDER BY deleted_at DESC, id
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countActive" resultType="long">
+        SELECT COUNT(*) FROM fm_recycle
+        WHERE profile_id = #{profileId} AND bucket = #{bucket}
+          AND restored_at IS NULL AND purged_at IS NULL
+        <if test="keyPrefix != null and keyPrefix != ''">
+          <bind name="keyLike" value="keyPrefix + '%'"/>
+          AND object_key LIKE #{keyLike}
+        </if>
+    </select>
+
+    <select id="listActiveAll" resultType="com.bb_docs.hermitix.storage.fm.FmRecycleEntry">
+        SELECT <include refid="cols"/> FROM fm_recycle
+        WHERE profile_id = #{profileId} AND bucket = #{bucket}
+          AND restored_at IS NULL AND purged_at IS NULL
+        ORDER BY deleted_at DESC, id
+    </select>
+
+    <update id="markRestored">
+        UPDATE fm_recycle SET restored_at = #{restoredAt}, restored_key = #{restoredKey}
+        WHERE id = #{id} AND restored_at IS NULL AND purged_at IS NULL
+    </update>
+
+    <update id="markPurged">
+        UPDATE fm_recycle SET purged_at = #{purgedAt}
+        WHERE id = #{id} AND purged_at IS NULL
+    </update>
+
+    <select id="findExpired" resultType="com.bb_docs.hermitix.storage.fm.FmRecycleEntry">
+        SELECT <include refid="cols"/> FROM fm_recycle
+        WHERE purge_after IS NOT NULL AND purge_after &lt;= #{now}
+          AND restored_at IS NULL AND purged_at IS NULL
+        ORDER BY purge_after
+        LIMIT #{limit}
+    </select>
+</mapper>
