@@ -34,11 +34,13 @@ docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
 JDBC="jdbc:mysql://${MYSQL_HOST}:3306/hermitix_server?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&sslMode=PREFERRED&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true"
 S3_ENDPOINT="http://${RUSTFS_HOST}:9000"
 
+# 第262轮·宿主重启后 app 未自恢复：compose 里的 mysql/redis/rustfs 都有 restart: unless-stopped，
+# 唯独 app 容器没有，重启后一直停在 Exited。补 --restart unless-stopped。
 # 第261轮·实测 bug：presign 域名写死 127.0.0.1 导致局域网内其他机器打不开
 # 音乐/书籍/图片原图。根因：env 映射规则是 点/横线→下划线大写，只有 media 注入
 # 了 PLUGINS_MEDIA_PLUGIN_S3_PUBLIC_ENDPOINT，其余插件全落到 application.yml
 # 里的 http://127.0.0.1:19000 默认值。修：凡有 s3 配置段的插件统一注入。
-docker run -d --name "${CONTAINER}" --network "${NETWORK}" -p "${HOST_PORT}:8080" -e HERMIT_PORT=8080 -e HERMIT_PLUGINS_DIR=/app/plugins -e HERMITIX_TMP_DIR=/tmpdata -e PLUGINS_DATA_PLUGIN_JDBC_USERNAME=hermitix -e PLUGINS_DATA_PLUGIN_JDBC_PASSWORD=hermitix -e "PLUGINS_DATA_PLUGIN_JDBC_URL=${JDBC}" -e "PLUGINS_MEDIA_PLUGIN_S3_ENDPOINT=${S3_ENDPOINT}" -e "PLUGINS_MEDIA_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_MUSIC_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_VISION_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_BOOK_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_DOCS_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_LEARN_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_LOBBY_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_CACHE_PLUGIN_REDIS_HOST=${REDIS_HOST}" -e PLUGINS_DISCOVERY_PLUGIN_ENABLED=false -v "$(pwd)/dist:/app:ro" eclipse-temurin:25-jre-alpine java -XX:MaxRAMPercentage=75 -Dhermitix.config=/app/application.yml -jar /app/app.jar
+docker run -d --restart unless-stopped --name "${CONTAINER}" --network "${NETWORK}" -p "${HOST_PORT}:8080" -e HERMIT_PORT=8080 -e HERMIT_PLUGINS_DIR=/app/plugins -e HERMITIX_TMP_DIR=/tmpdata -e PLUGINS_DATA_PLUGIN_JDBC_USERNAME=hermitix -e PLUGINS_DATA_PLUGIN_JDBC_PASSWORD=hermitix -e "PLUGINS_DATA_PLUGIN_JDBC_URL=${JDBC}" -e "PLUGINS_MEDIA_PLUGIN_S3_ENDPOINT=${S3_ENDPOINT}" -e "PLUGINS_MEDIA_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_MUSIC_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_VISION_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_BOOK_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_DOCS_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_LEARN_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_LOBBY_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}" -e "PLUGINS_CACHE_PLUGIN_REDIS_HOST=${REDIS_HOST}" -e PLUGINS_DISCOVERY_PLUGIN_ENABLED=false -v "$(pwd)/dist:/app:ro" eclipse-temurin:25-jre-alpine java -XX:MaxRAMPercentage=75 -Dhermitix.config=/app/application.yml -jar /app/app.jar
 
 echo "== waiting for health =="
 for _ in $(seq 1 40); do
