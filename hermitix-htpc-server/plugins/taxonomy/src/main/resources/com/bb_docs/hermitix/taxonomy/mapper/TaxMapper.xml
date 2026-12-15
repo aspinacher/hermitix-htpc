@@ -19,7 +19,7 @@
     SELECT id, domain, user_id, name, sort, created_at
     FROM tax_dimension
     WHERE domain = #{domain} AND user_id = #{userId}
-    ORDER BY sort ASC, created_at ASC
+    ORDER BY (sort IS NULL), sort ASC, created_at ASC
   </select>
 
   <select id="findDimension" resultType="com.bb_docs.hermitix.taxonomy.model.TaxDimension">
@@ -49,7 +49,7 @@
     SELECT id, dimension_id, parent_id, name, sort, created_at
     FROM tax_node
     WHERE dimension_id = #{dimensionId}
-    ORDER BY sort ASC, created_at ASC
+    ORDER BY (sort IS NULL), sort ASC, created_at ASC
   </select>
 
   <select id="findNode" resultType="com.bb_docs.hermitix.taxonomy.model.TaxNode">

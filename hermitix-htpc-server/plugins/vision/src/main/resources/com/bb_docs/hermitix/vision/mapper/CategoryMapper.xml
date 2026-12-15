@@ -7,7 +7,7 @@
                (SELECT COUNT(*) FROM vision_photo_category pc WHERE pc.category_id = c.id) AS photo_count
         FROM vision_category c
         WHERE c.user_id = #{userId}
-        ORDER BY c.sort, c.created_at
+        ORDER BY (c.sort IS NULL), c.sort, c.created_at
     </select>
 
     <select id="findById" resultType="com.bb_docs.hermitix.vision.model.Category">
@@ -58,7 +58,7 @@
         SELECT c.* FROM vision_photo_category pc
         JOIN vision_category c ON pc.category_id = c.id
         WHERE pc.photo_id = #{photoId}
-        ORDER BY c.sort, c.created_at
+        ORDER BY (c.sort IS NULL), c.sort, c.created_at
     </select>
 
     <select id="listByGallery" resultType="com.bb_docs.hermitix.vision.model.Category">
@@ -69,7 +69,7 @@
                    AND SUBSTRING(p.object_key, 1, CHAR_LENGTH(g.prefix) + CHAR_LENGTH(c.name) + 1) = CONCAT(g.prefix, c.name, '/')) AS photo_count
         FROM vision_category c
         WHERE c.gallery_id = #{galleryId}
-        ORDER BY c.sort, c.created_at
+        ORDER BY (c.sort IS NULL), c.sort, c.created_at
     </select>
 
     <!-- V7 多级树：直接子节点 -->
@@ -79,14 +79,14 @@
                        (SELECT COUNT(*) FROM vision_photo_category pc WHERE pc.category_id = c.id) AS photo_count
                 FROM vision_category c
                 WHERE c.album_id = #{albumId}
-                ORDER BY c.sort ASC, c.name ASC
+                ORDER BY (c.sort IS NULL), c.sort ASC, c.created_at
             </select>
             <select id="listChildren" resultType="com.bb_docs.hermitix.vision.model.Category">
         SELECT c.*,
                (SELECT COUNT(*) FROM vision_photo_category pc WHERE pc.category_id = c.id) AS photo_count
         FROM vision_category c
         WHERE c.parent_id = #{parentId}
-        ORDER BY c.sort, c.created_at
+        ORDER BY (c.sort IS NULL), c.sort, c.created_at
     </select>
 
     <!-- V7 防环：从 id 沿 parent 链上溯（LIMIT 兜底防脏数据死循环） -->

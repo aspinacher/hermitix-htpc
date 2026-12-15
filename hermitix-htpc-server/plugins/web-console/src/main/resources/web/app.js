@@ -2403,12 +2403,18 @@ function renderCatManageTree(box, nodes, depth) {
     if (c.children && c.children.length) renderCatManageTree(box, c.children, depth + 1);
   });
 }
-async function createSubCategory(parentId, parentName) {
+async function createSubCategory(parentId, parentName, parentAlbumId) {
   const name = prompt(T("在「") + parentName + T("」下新建子分类："), "");
   if (name == null) return;
   const t = name.trim();
   if (!t) { toast(T("分类名不能为空"), false); return; }
-  const { resp, body } = await api("/api/vision/categories", { method: "POST", body: JSON.stringify({ name: t, parentId: parentId }) });
+  // 第259轮·用户反馈「创建分类要在创建的位置显示」：子分类也要带 albumId，
+  // 否则它album_id=NULL → 浏览页相册树里根本不显示（用户以为「没建在我建的位置」）。
+  // 优先继承父分类的相册（真正的「创建位置」），其次用当前选中的相册
+  const albId = parentAlbumId || (($("albumFilter") ? $("albumFilter").value : "")) || "";
+  const payload = { name: t, parentId: parentId };
+  if (albId) payload.albumId = albId;
+  const { resp, body } = await api("/api/vision/categories", { method: "POST", body: JSON.stringify(payload) });
   if (resp.ok) { toast(T("分类已创建：") + t); loadCategoryManage(); refreshPhotoFilters(); }
   else { $("catMsg").textContent = (body.message || T("创建失败")) + " (HTTP " + resp.status + ")"; }
 }

@@ -81,7 +81,10 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"learnSubnav\""), "学习域复习/管理子导航存在");
         assertTrue(appJs.contains("markLearnSub"), "学习子导航函数存在");
         // 第 172 轮 视觉打磨：六域 hero 统计条（health 主计数 + 各域真实端点副计数）。
-        assertTrue(s.contains("id=\"photoStats\""), "图片域统计条存在");
+        // 第259轮：图片域统计条已从 page-head 移到底部状态栏（photoStatusBar），
+        // 断言跟随设计（旧 id=photoStats 已不存在；app.js 侧 renderDomainStats 调用点同步迁移）。
+        assertTrue(s.contains("id=\"photoStatusBar\""), "图片域统计移到底部状态栏");
+        assertTrue(s.contains("id=\"photoSelToggle\""), "图片批量选择入口存在");
         assertTrue(s.contains("id=\"learnStats\""), "学习域统计条存在");
         assertTrue(appJs.contains("DOMAIN_STATS"), "域统计规格表存在（键名 live 核验）");
         assertTrue(appJs.contains("renderDomainStats"), "域统计渲染函数存在");
@@ -211,9 +214,14 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("function readAlbumPhotos"), "第238轮：读相册的 423→弹解锁流程");
         assertTrue(appJs.contains("X-Space-Unlock"), "第238轮：解锁令牌经请求头发送（第246轮统一为 X-Space-Unlock，六域同名）");
         assertTrue(appJs.contains("hermitix_album_tokens"), "第238轮：令牌本地存储（不含明文口令）");
-        // 第244轮·§6 首页/播放器边界
-        assertTrue(s.contains("class=\"btn player-entry\""), "第244轮：控制台首页有显著「打开播放器」入口");
-        assertTrue(s.contains("data-i18n=\"打开播放器\""), "第244轮：播放器入口纳入 i18n");
+        // 第259轮·用户明确口径「首页不需要打开播放器的按钮」：首页 page-actions 里的
+        // CTA 按钮已移除；播放器仍可经 /player 直接访问，视频域页内与首页「业务入口」
+        // 链接卡片保留（那是导航卡不是按钮，用户未要求移除）。用户口径优先（规则24）。
+        String homeSeg = s.substring(s.indexOf("<section id=\"view-home\""),
+                s.indexOf("<section id=\"view-photos\""));
+        assertFalse(homeSeg.contains("player-entry") || homeSeg.contains("data-i18n=\"打开播放器\""),
+                "第259轮：首页不再有「打开播放器」按钮（用户口径）");
+        assertTrue(s.contains("href=\"/player\""), "播放器仍可经 /player 访问（首页业务入口卡/视频域入口）");
         // 第242轮：多语言（i18n）
         assertTrue(s.contains("src=\"/console/i18n.js\""), "第242轮：i18n.js 在 app.js 之前加载（非 defer）");
         assertTrue(s.contains("id=\"settingsLangSwitch\""), "第248轮：语言切换器已按用户要求移到设置页宿主（顶栏 langSwitch 移除）");

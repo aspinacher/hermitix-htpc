@@ -1015,6 +1015,17 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
             }
         }
         cat.setParentId(parentId);
+        // 第259轮·用户反馈「创建分类要在创建的位置显示」：显式 albumId（可选）——
+        //  前端建子分类走本端点，不传 album_id 会让子分类「无家可归」（相册列表里根本不显示，
+        //  用户看到的就是「建了的分类不在我建的位置」）。传了必须存在且同属主。
+        String albumId = b.pathOptional("albumId").orElse(null);
+        if (albumId != null && !albumId.isEmpty()) {
+            com.bb_docs.hermitix.vision.model.Album alb = c.data().mapper(AlbumMapper.class).findById(albumId);
+            if (alb == null || !userId.equals(alb.getUserId())) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在: " + albumId);
+            }
+            cat.setAlbumId(albumId);
+        }
         cat.setCreatedAt(LocalDateTime.now());
         c.data().mapper(CategoryMapper.class).insert(cat);
         e.response().json(200, cat);

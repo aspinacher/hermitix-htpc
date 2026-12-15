@@ -13,7 +13,7 @@
 
     <select id="findAll" resultMap="CategoryResult">
         SELECT c.*, (SELECT COUNT(*) FROM media_item m WHERE m.category_id = c.id) AS item_count
-        FROM category c ORDER BY c.sort ASC, c.id ASC
+        FROM category c ORDER BY (c.sort IS NULL), c.sort ASC, c.id ASC
     </select>
 
     <select id="findById" resultMap="CategoryResult">
@@ -21,7 +21,7 @@
     </select>
 
     <select id="findChildren" resultMap="CategoryResult">
-        SELECT * FROM category WHERE parent_id = #{parentId} ORDER BY sort ASC
+        SELECT * FROM category WHERE parent_id = #{parentId} ORDER BY (sort IS NULL), sort ASC
     </select>
 
     <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.Category">
