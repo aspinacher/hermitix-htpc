@@ -289,6 +289,22 @@ td .btn-sm { margin: 0 2px; }
   .stat span { font-size: 12px; color: var(--color-ink3); }
   .stat.accent b { color: var(--color-accent-soft); }
 
+  /* ===== 相册页：统计移到底部状态栏（紧凑单行，不再占页头空间） ===== */
+  .photo-status-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15;
+    display: flex; align-items: center; gap: 14px; padding: 6px 16px;
+    background: var(--color-surface); border-top: 1px solid var(--color-border);
+    font-size: 12px; color: var(--color-ink2); box-shadow: 0 -2px 8px rgba(0,0,0,.25); }
+  .photo-status-bar b { color: var(--color-accent-soft); font-variant-numeric: tabular-nums; }
+  /* ===== 相册页：批量选择 ===== */
+  .photo-sel-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 6px 10px; margin: 0 0 8px; background: var(--color-sel);
+    border: 1px solid var(--color-border); border-radius: var(--r-ctl); }
+  .photo-sel-bar.hide { display: none; }
+  .photo-cell { position: relative; }
+  .photo-cell .sel-box, .photo-row .sel-box { position: absolute; top: 6px; left: 6px; z-index: 2;
+    width: 18px; height: 18px; cursor: pointer; accent-color: var(--color-primary); }
+  .photo-cell.sel-on, .photo-row.sel-on { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+
   /* ===== 第 173 轮 视觉打磨：音乐三栏（Spotify 式）+ 书籍进度条（进度环/条替代纯文本）===== */
 
   /* 进度条（书架/通用）：替代纯文本百分比 */
@@ -521,12 +537,7 @@ td .btn-sm { margin: 0 2px; }
   .lang-switch { display: inline-flex; gap: 2px; margin-left: 4px; }
   .lang-switch .btn.active { background: var(--color-sel); color: var(--color-ink); }
 
-  /* ===== 第244轮·§6 首页/播放器边界：控制台首页显著「打开播放器」入口 ===== */
-  /* 第249轮：实心主按钮（CTA）——原写法 color 与 .btn 的 background 同为 #0ea5e9，
-     导致按钮文字与背景同色完全看不见（判读实测「无标签纯蓝块」）。 */
-  .player-entry { text-decoration: none; white-space: nowrap; color: #ffffff;
-    background: var(--color-primary, #0ea5e9); border-color: var(--color-primary, #0ea5e9); }
-  .player-entry:hover { background: var(--color-accent-soft, #7dd3fc); color: #0b1220; }
+  /* 第259轮·用户口径：首页不需要「打开播放器」按钮，相关 CSS 一并移除 */
 
   /* ===== 第248轮·用户反馈「相册与分类的关系不明确」：侧栏常驻关系说明 ===== */
   .side-rel-hint { font-size: 12px; line-height: 1.5; color: var(--color-ink3, #c3cedd);
@@ -654,7 +665,7 @@ td .btn-sm { margin: 0 2px; }
         <div class="page-head">
           <h1 data-i18n="首页">首页</h1>
           <div class="home-status" id="homeStatus"><span class="pill" id="homePill" data-i18n="检测中">检测中</span><span class="home-stamp" id="homeStamp"></span></div>
-          <div class="page-actions"><a class="btn player-entry" href="/player" target="_blank" rel="noopener" data-i18n="打开播放器" title="打开媒体播放器">▶ 打开播放器</a><button class="btn ghost" data-act="refresh" data-i18n="刷新">刷新</button></div>
+          <div class="page-actions"><button class="btn ghost" data-act="refresh" data-i18n="刷新">刷新</button></div>
         </div>
         <div class="tiles" id="domainTiles"></div>
         <details class="ops">
@@ -690,10 +701,20 @@ td .btn-sm { margin: 0 2px; }
         <div class="page-head">
           <h1 data-i18n="nav.photos">图片</h1>
           <div class="desc" data-i18n="上传前先选相册与分类">上传前先选相册与分类</div>
-          <div class="stat-strip" id="photoStats"></div>
         </div>
-        <button class="btn ghost btn-sm" data-act="photos-refresh" data-i18n="刷新">刷新</button>
-        <span class="msg" id="photoMsg"></span>
+        <div class="form-row" style="margin-bottom:8px; align-items:center">
+          <button class="btn ghost btn-sm" data-act="photos-refresh" data-i18n="刷新">刷新</button>
+          <button class="btn ghost btn-sm" id="photoSelToggle" data-act="photo-sel-toggle" data-i18n="批量选择">批量选择</button>
+          <span class="msg" id="photoMsg"></span>
+        </div>
+        <div id="photoSelBar" class="photo-sel-bar hide">
+          <span class="msg" id="photoSelCount"></span>
+          <button class="btn ghost btn-sm" data-act="photo-sel-page" data-i18n="全选本页">全选本页</button>
+          <button class="btn ghost btn-sm" data-act="photo-sel-clear" data-i18n="清除选择">清除选择</button>
+          <button class="btn ghost btn-sm" data-act="photo-sel-album" data-i18n="加入相册">加入相册</button>
+          <button class="btn ghost btn-sm" data-act="photo-sel-move" data-i18n="移动到分类">移动到分类</button>
+          <button class="btn ghost btn-sm" data-act="photo-sel-del" data-i18n="删除">删除</button>
+        </div>
         <div class="photo-cols">
           <aside class="cat-side" id="catSide">
             <!-- 第249轮：创建分类按钮从侧栏头部移到「相册行的 ＋」（分类是相册内的下级目录，
@@ -1385,6 +1406,10 @@ td .btn-sm { margin: 0 2px; }
 </div>
 
 <div id="toastBox" class="toast-box"></div>
+
+<div id="photoStatusBar" class="photo-status-bar hide" role="status">
+  <span id="photoStatusText"></span>
+</div>
 
 <script src="/console/i18n.js"></script>
 <script src="/console/app.js" defer></script>

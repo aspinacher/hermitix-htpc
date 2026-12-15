@@ -440,6 +440,13 @@ renderDomainMenu(); },
     },
     // 第252轮：图片浏览页补刷新入口（侧栏树由 loadPhotos 内部渲染，无独立 loadCatTree）
   "photos-refresh": () => { loadPhotos(); },
+  // 第26x轮：相册页批量选择（选择模式/全选本页/清除/批量加相册/批量移动/批量删除）
+  "photo-sel-toggle": () => photoSelSetMode(!photoSelMode),
+  "photo-sel-page": () => { photoViewIds.forEach(id => photoSelSet.add(id)); photoSelSyncBar(); },
+  "photo-sel-clear": () => { photoSelSet.clear(); photoSelSyncBar(); },
+  "photo-sel-album": () => photoSelPromptAlbum(),
+  "photo-sel-move": () => photoSelPromptMove(),
+  "photo-sel-del": () => photoSelDelete(),
   "photo-upload": (el) => uploadPhotos(el),
     "photo-more": () => photoPager.loadMore(),
     "create-album": () => createAlbum(),
@@ -2051,6 +2058,14 @@ const photoPager = makePager({
         }
         const cell = document.createElement("div");
         cell.className = "photo-cell";
+        if (photoSelMode) {
+          const sb = document.createElement("input");
+          sb.type = "checkbox"; sb.className = "sel-box"; sb.setAttribute("data-pid", p.id);
+          sb.checked = photoSelSet.has(p.id);
+          sb.onclick = (ev) => { ev.stopPropagation(); sb.checked ? photoSelSet.add(p.id) : photoSelSet.delete(p.id); photoSelSyncBar(); };
+          cell.classList.toggle("sel-on", sb.checked);
+          cell.appendChild(sb);
+        }
         const img = document.createElement("img");
         img.alt = p.objectKey;
         img.style.cssText = "background:var(--color-pane)";
@@ -2071,6 +2086,14 @@ const photoPager = makePager({
       } else {
         const row = document.createElement("div");
         row.className = "photo-row";
+        if (photoSelMode) {
+          const sb = document.createElement("input");
+          sb.type = "checkbox"; sb.className = "sel-box"; sb.setAttribute("data-pid", p.id);
+          sb.checked = photoSelSet.has(p.id);
+          sb.onclick = (ev) => { ev.stopPropagation(); sb.checked ? photoSelSet.add(p.id) : photoSelSet.delete(p.id); photoSelSyncBar(); };
+          row.classList.toggle("sel-on", sb.checked);
+          row.appendChild(sb);
+        }
         const img = document.createElement("img");
         img.alt = p.objectKey;
         img.style.cssText = "background:var(--color-pane)";
@@ -2093,6 +2116,7 @@ const photoPager = makePager({
       }
     });
     grid._seenMonth = seenMonth;
+    if (photoSelMode) photoSelSyncBar();
     const filtered = !!($("dateSel").value || photoCategoryId || ($("albumFilter") && $("albumFilter").value));
     // 第241轮修正：empty 判据必须看「本批渲染出的条目数」——st.loaded 在 render 之后才累加，
     // 首屏渲染时 loaded 仍是 0，旧判据会把 hide 移除，导致「暂无照片」与真实照片并存（截图可见的怪象）。
@@ -2101,9 +2125,91 @@ const photoPager = makePager({
     $("photoZero").classList.toggle("hide", !empty || !filtered);
   }
 });
+/* ===== 相册页：底部状态栏（统计紧凑单行，替代页头 stat-strip）===== */
+function renderPhotoStatusBar() {
+  const bar = $("photoStatusBar");
+  if (!bar) return;
+  const inPhotos = !$("photoBrowse").classList.contains("hide");
+  bar.classList.toggle("hide", !inPhotos);
+  if (!inPhotos) return;
+  const el = $("photoStatusText");
+  el.innerHTML = T("统计加载中…");
+  Promise.all([
+    api("/api/vision/photos").then(r => (r.body.data || []).length).catch(() => null),
+    api("/api/vision/albums").then(r => (r.body.data || []).length).catch(() => null),
+    api("/api/vision/categories").then(r => (r.body.data || []).length).catch(() => null)
+  ]).then(([ph, al, ca]) => {
+    if (!inPhotos || !$("photoStatusBar")) return;
+    el.innerHTML = T("照片") + " <b>" + (ph ?? "-") + "</b> · " + T("相册") + " <b>" + (al ?? "-") + "</b> · " + T("分类") + " <b>" + (ca ?? "-") + "</b>";
+  });
+}
+
+/* ===== 相册页：批量选择（选择模式 + 全选本页 + 批量加相册/移动/删除）===== */
+let photoSelMode = false;
+const photoSelSet = new Set();
+function photoSelSyncBar() {
+  const bar = $("photoSelBar");
+  if (bar) bar.classList.toggle("hide", !photoSelMode);
+  const cnt = $("photoSelCount");
+  if (cnt) cnt.textContent = T("已选 ") + photoSelSet.size + T(" 张");
+  document.querySelectorAll("#photoGrid .photo-cell, #photoList .photo-row").forEach(cell => {
+    const box = cell.querySelector(".sel-box");
+    if (box) { box.checked = photoSelSet.has(box.getAttribute("data-pid")); cell.classList.toggle("sel-on", box.checked); }
+  });
+}
+function photoSelSetMode(on) {
+  photoSelMode = on;
+  const t = $("photoSelToggle");
+  if (t) { t.classList.toggle("active", on); t.textContent = on ? T("退出选择") : T("批量选择"); }
+  if (!on) { photoSelSet.clear(); }
+  photoSelSyncBar();
+  if (typeof loadPhotos === "function") loadPhotos();
+}
+async function photoSelPromptAlbum() {
+  if (!photoSelSet.size) { toast(T("请先选择照片"), false); return; }
+  const name = prompt(T("把所选 ") + photoSelSet.size + T(" 张加入相册（输入相册名）："), "");
+  if (name == null) return;
+  const hit = ALBUMS_CACHE.find(a => (a.name || "").trim() === name.trim());
+  if (!hit) { toast(T("相册不存在"), false); return; }
+  let ok = 0, skip = 0;
+  for (const pid of photoSelSet) {
+    const { resp } = await api("/api/vision/albums/" + hit.id + "/photos", { method: "POST", body: JSON.stringify({ photoId: pid }) });
+    if (resp.ok) ok++; else skip++;
+  }
+  toast(T("已加入相册「") + hit.name + "」：" + ok + T(" 张") + (skip ? T("（" + skip + T(" 张失败/已在）")) : ""), skip === 0);
+  $("photoMsg").textContent = T("批量加相册完成：") + ok + " / " + photoSelSet.size;
+}
+async function photoSelPromptMove() {
+  if (!photoSelSet.size) { toast(T("请先选择照片"), false); return; }
+  const name = prompt(T("把所选 ") + photoSelSet.size + T(" 张移动到分类（输入分类名）："), "");
+  if (name == null) return;
+  const hit = (photoCatFlat || []).find(c => (c.name || "").trim() === name.trim());
+  if (!hit) { toast(T("分类不存在"), false); return; }
+  let ok = 0, fail = 0;
+  for (const pid of photoSelSet) {
+    const { resp } = await api("/api/vision/photo/" + pid + "/move", { method: "POST", body: JSON.stringify({ categoryId: hit.id }) });
+    resp.ok ? ok++ : fail++;
+  }
+  toast(T("批量移动完成：成功 ") + ok + T(" 失败 ") + fail, fail === 0);
+  $("photoMsg").textContent = T("批量移动完成：") + ok + " / " + photoSelSet.size;
+  photoSelSet.clear(); photoSelSyncBar(); loadPhotos();
+}
+async function photoSelDelete() {
+  if (!photoSelSet.size) { toast(T("请先选择照片"), false); return; }
+  if (!confirm(T("确认删除所选 ") + photoSelSet.size + T(" 张照片？此操作不可恢复。"))) return;
+  let ok = 0, fail = 0;
+  for (const pid of photoSelSet) {
+    const { resp } = await api("/api/vision/photo/" + pid, { method: "DELETE" });
+    resp.ok ? ok++ : fail++;
+  }
+  toast(T("批量删除完成：成功 ") + ok + T(" 失败 ") + fail, fail === 0);
+  $("photoMsg").textContent = T("批量删除完成：") + ok + " / " + photoSelSet.size;
+  photoSelSet.clear(); photoSelSyncBar(); loadPhotos(); renderPhotoStatusBar();
+}
+
 async function loadPhotos() {
   markPhotoSub("browse");
-  renderDomainStats("photoStats", DOMAIN_STATS.photos.specs, DOMAIN_STATS.photos.extras);
+  renderPhotoStatusBar();
   syncLayoutToggle();
   syncPhotoSide();
   if (!(await refreshPhotoFilters())) return;
