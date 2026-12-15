@@ -446,6 +446,8 @@ renderDomainMenu(); },
     scanMusic: () => scanMusic(),
   // 第253轮：上传曲目（审核发现的音乐域上传出口缺口）
   "music-upload": () => uploadMusic(),
+  // 第258轮：音乐管理页曲目列表刷新
+  "music-track-reload": () => loadTrackManage(),
     "music-search": () => { musicPager.reset(); musicPager.loadMore(); },
   // 第252轮：浏览页补刷新入口（审核缺口）
   "music-refresh": () => { musicPager.reset(); musicPager.loadMore(); loadArtists(); loadMusicFacets(); renderDomainStats("musicStats", DOMAIN_STATS.music.specs, DOMAIN_STATS.music.extras); },
@@ -479,6 +481,8 @@ renderDomainMenu(); },
     "docs-load": () => loadDocs(),
   // 第252轮：文档浏览页补刷新入口
   "docs-refresh": () => loadDocs(),
+  // 第258轮：文档管理页刷新（管理卡列表）
+  "docs-reload": () => loadDocManage(),
     "audit-load": () => loadAudit(),
     "audit-more": () => auditPager.loadMore(),
     "close-modal": () => closeModal()
@@ -1169,12 +1173,31 @@ const musicPager = makePager({
     $("musicZero").classList.toggle("hide", !empty || !q);
   }
 });
+// 第258轮：音乐管理页曲目列表（管理页此前只有上传表单+扫描，删除入口只在浏览页——与文档页同款缺口）
+async function loadTrackManage() {
+  const tb = $("trackManageTable"); if (!tb) return;
+  const tbody = tb.querySelector("tbody"); tbody.innerHTML = "";
+  const { resp, body } = await api("/api/music/tracks?limit=100");
+  if (!resp.ok) return;
+  const items = (body.data && body.data.items) || [];
+  items.forEach(t => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + esc(t.title || t.id || "-") + "</td><td>" + esc(t.artistName || "-") + "</td><td>" + esc(t.albumName || "-") + "</td>";
+    const td = document.createElement("td");
+    const del = mkGhostSm(T("删除"), () => window.__delTrack(t.id, t.title));
+    td.appendChild(del);
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  });
+  $("trackManageEmpty").classList.toggle("hide", items.length > 0);
+}
+
 function markMusicSub(sub) {
   document.querySelectorAll("#musicSubnav button").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
   $("musicBrowse").classList.toggle("hide", sub !== "browse");
   $("musicManage").classList.toggle("hide", sub !== "manage");
-  if (sub === "manage") { fillStorageSelect("playlistStorage"); loadPlaylistManage(); }
+  if (sub === "manage") { fillStorageSelect("playlistStorage"); loadPlaylistManage(); loadTrackManage(); }
 }
 async function loadMusic() {
   markMusicSub("browse");
@@ -1414,7 +1437,7 @@ function markLibraryActive() {
     window.__delDoc = async function (id, title) {
       if (!confirm(T("确认删除文档「") + (title || id) + T("」？"))) return;
       const r = await api("/api/docs/" + encodeURIComponent(id), { method: "DELETE" });
-      if (r.resp.ok) { toast(T("已删除文档：") + (title || id)); loadDocs(); }
+      if (r.resp.ok) { toast(T("已删除文档：") + (title || id)); loadDocs(); if (!$("docsManage").classList.contains("hide")) loadDocManage(); }
       else toast(T("删除失败 (HTTP ") + r.resp.status + ")", false);
     };
 
@@ -3243,7 +3266,7 @@ function markDocsSub(sub) {
   $("docsBrowse").classList.toggle("hide", sub !== "browse");
   $("docsManage").classList.toggle("hide", sub !== "manage");
   // 第250轮·审计实证：同上，标签管理表永远空板
-  if (sub === "manage") { fillStorageSelect("tagStorage"); loadDocTagManage(); }
+  if (sub === "manage") { fillStorageSelect("tagStorage"); loadDocTagManage(); loadDocManage(); }
 }
 let docTagFilterId = "";
 function renderDocTagTree(box, nodes, depth) {
@@ -3370,6 +3393,32 @@ async function loadDocs() {
   $("docsEmpty").classList.toggle("hide", items.length > 0 || zero);
   $("docsZero").classList.toggle("hide", !zero);
 }
+// 第258轮：文档管理页的文档列表（此前管理页只有上传+标签，删除入口只在浏览页——判读提的「管理侧缺失」）
+async function loadDocManage() {
+  const tb = $("docManageTable"); if (!tb) return;
+  const tbody = tb.querySelector("tbody"); tbody.innerHTML = "";
+  const { resp, body } = await api("/api/docs?limit=100");
+  if (!resp.ok) return;
+  const items = (body.data && body.data.items) || [];
+  items.forEach(d => {
+    const tr = document.createElement("tr");
+    const tagText = Array.isArray(d.tags) ? d.tags.join(" / ")
+      : (typeof d.tags === "string" ? d.tags.split(",").filter(Boolean).join(" / ") : "");
+    tr.innerHTML = "<td>" + esc(d.title || d.id || "-") + "</td><td>" + esc((d.format || "-").toUpperCase()) + "</td><td>" + esc(tagText) + "</td>";
+    const td = document.createElement("td");
+    const view = document.createElement("button");
+    view.className = "btn btn-sm ghost"; view.textContent = d.format === "pdf" ? T("预览") : T("阅读");
+    view.onclick = () => previewDoc(d);
+    td.appendChild(view);
+    const del = mkGhostSm(T("删除"), () => window.__delDoc(d.id, d.title));
+    del.style.marginLeft = "6px";
+    td.appendChild(del);
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  });
+  $("docManageEmpty").classList.toggle("hide", items.length > 0);
+}
+
 async function uploadDoc() {
   const fileInput = $("docFile");
   const f = fileInput.files && fileInput.files[0];
@@ -3382,7 +3431,7 @@ async function uploadDoc() {
     { method: "POST", body: buf, headers: { "Content-Type": "application/octet-stream" } });
   $("docMsg").textContent = resp.ok ? T("入库成功") : (body.message || T("上传失败")) + " (HTTP " + resp.status + ")";
   toast(resp.ok ? T("文档入库成功：") + title : T("文档上传失败"), resp.ok);
-  if (resp.ok) { fileInput.value = ""; $("docTitle").value = ""; $("docTags").value = ""; loadDocs(); }
+  if (resp.ok) { fileInput.value = ""; $("docTitle").value = ""; $("docTags").value = ""; loadDocs(); if (!$("docsManage").classList.contains("hide")) loadDocManage(); }
 }
 async function previewDoc(d) {
   const { resp, body } = await api("/api/docs/" + d.id + "/preview");
