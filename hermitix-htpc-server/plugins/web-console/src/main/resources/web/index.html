@@ -709,8 +709,8 @@ td .btn-sm { margin: 0 2px; }
 
       <section id="view-photos" class="hide">
         <div class="subnav" id="photoSubnav" role="tablist" aria-label="图片域子导航">
-          <button type="button" data-act="psub" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
-          <button type="button" data-act="psub" data-view="manage" data-i18n="sub.manage">管理</button>
+          <button type="button" data-act="sub" data-domain="photos" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
+          <button type="button" data-act="sub" data-domain="photos" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="photoBrowse">
         <div class="page-head">
@@ -767,8 +767,6 @@ td .btn-sm { margin: 0 2px; }
             <div class="photo-stage">
               <div id="photoGrid" class="photo-grid"></div>
               <div id="photoList" class="photo-list hide"></div>
-              <div id="photoEmpty" class="empty hide" data-i18n="暂无照片，可先扫描或上传">暂无照片，可先扫描或上传</div>
-              <div id="photoZero" class="empty hide" data-i18n="没有匹配该条件的照片，请调整日期或分类">没有匹配该条件的照片，请调整日期或分类</div>
             </div>
             <div class="form-row" style="margin-top:10px; align-items:center">
               <button class="btn ghost btn-sm" id="photoMore" data-act="photo-more" data-i18n="加载更多">加载更多</button>
@@ -827,8 +825,8 @@ td .btn-sm { margin: 0 2px; }
           <button type="button" class="btn ghost btn-sm" data-act="music-next" title="下一首">⏭</button>
         </div>
         <div class="subnav" id="musicSubnav" role="tablist" aria-label="音乐域子导航">
-          <button type="button" data-act="msub" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
-          <button type="button" data-act="msub" data-view="manage" data-i18n="sub.manage">管理</button>
+          <button type="button" data-act="sub" data-domain="music" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
+          <button type="button" data-act="sub" data-domain="music" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="musicBrowse">
         <div class="page-head">
@@ -856,8 +854,6 @@ td .btn-sm { margin: 0 2px; }
         <div class="card">
           <h2 data-i18n="曲目">曲目</h2>
           <div class="table-wrap"><table id="musicTable"><thead><tr><th>#</th><th data-i18n="曲目">曲目</th><th data-i18n="艺术家">艺术家</th><th data-i18n="专辑">专辑</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="musicEmpty" class="empty hide" data-i18n="曲库为空，请先扫描音乐库">曲库为空，请先扫描音乐库</div>
-          <div id="musicZero" class="empty hide" data-i18n="没有匹配的曲目，请调整检索词">没有匹配的曲目，请调整检索词</div>
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="musicMore" data-act="music-more" data-i18n="加载更多">加载更多</button>
             <span class="msg" id="musicPageInfo"></span>
@@ -895,7 +891,6 @@ td .btn-sm { margin: 0 2px; }
           <div class="msg" style="margin-top:8px" id="musicUpMsg" data-i18n="上传后自动入库（按 艺术家/专辑 归层）；也可直接扫描已配置的音乐目录">上传后自动入库（按 艺术家/专辑 归层）；也可直接扫描已配置的音乐目录</div>
           <div class="form-row" style="margin-top:10px"><button class="btn ghost btn-sm" data-act="music-track-reload" data-i18n="刷新">刷新</button></div>
           <div class="table-wrap" style="margin-top:10px"><table id="trackManageTable"><thead><tr><th data-i18n="曲目">曲目</th><th data-i18n="艺术家">艺术家</th><th data-i18n="专辑">专辑</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="trackManageEmpty" class="empty hide" data-i18n="暂无曲目，请上传或扫描">暂无曲目，请上传或扫描</div>
           <div class="msg" id="trackManageCount" style="margin-top:6px"></div>
         </div>
         <div class="card">
@@ -923,8 +918,8 @@ td .btn-sm { margin: 0 2px; }
           <div class="stat-strip" id="gamesStats"></div>
         </div>
         <div class="subnav" id="gamesSubnav" role="tablist" aria-label="游戏域子导航">
-          <button type="button" data-act="gsub" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
-          <button type="button" data-act="gsub" data-view="manage" data-i18n="sub.manage">管理</button>
+          <button type="button" data-act="sub" data-domain="games" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
+          <button type="button" data-act="sub" data-domain="games" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="gamesBrowse">
           <div class="card">
@@ -951,7 +946,6 @@ td .btn-sm { margin: 0 2px; }
               <button class="btn btn-sm" data-act="game-add" data-i18n="添加游戏">添加游戏</button>
             </div>
             <div id="gameLibWall" class="game-wall"></div>
-            <div id="gameLibEmpty" class="empty hide" data-i18n="游戏库为空：点「添加游戏」手动建档，或到管理页从 Steam 导入、上传 ROM">游戏库为空：点「添加游戏」手动建档，或到管理页从 Steam 导入、上传 ROM</div>
             <div class="msg" id="gameLibCount"></div>
             <div id="gameLibDetail" class="hide" style="margin-top:12px;border-top:1px solid var(--color-line, #ddd);padding-top:12px">
               <div class="form-row" style="margin-bottom:8px;flex-wrap:wrap">
@@ -969,7 +963,6 @@ td .btn-sm { margin: 0 2px; }
               <button class="btn ghost btn-sm" data-act="game-tpl-reload" data-i18n="刷新">刷新</button>
             </div>
             <div id="gameTplGroups"></div>
-            <div id="gameTplEmpty" class="empty hide" data-i18n="暂无模拟器模板">暂无模拟器模板</div>
           </div>
         </div>
         <div id="gamesManage" class="hide">
@@ -988,7 +981,6 @@ td .btn-sm { margin: 0 2px; }
                 <button class="btn ghost btn-sm" data-act="game-prof-register" data-i18n="登记">登记</button>
               </div>
               <div class="table-wrap"><table id="gameProfTable"><thead><tr><th data-i18n="名称">名称</th><th data-i18n="系统">系统</th><th data-i18n="平台">平台</th><th data-i18n="可执行路径">可执行路径</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-              <div id="gameProfEmpty" class="empty hide" data-i18n="还没有我的模拟器：从模板一键启用，或直接登记本机模拟器">还没有我的模拟器：从模板一键启用，或直接登记本机模拟器</div>
               <div class="msg" id="gameProfMsg"></div>
             </div>
             <div class="card">
@@ -1031,7 +1023,6 @@ td .btn-sm { margin: 0 2px; }
                 <button class="btn ghost btn-sm" data-act="game-room-reload" data-i18n="刷新">刷新</button>
               </div>
               <div class="table-wrap"><table id="roomTable"><thead><tr><th data-i18n="房间码">房间码</th><th data-i18n="状态">状态</th><th data-i18n="对端">对端</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-              <div id="roomEmpty" class="empty hide" data-i18n="暂无进行中的房间">暂无进行中的房间</div>
               <div id="roomDetail" class="hide" style="margin-top:10px;border-top:1px solid var(--color-line, #ddd);padding-top:10px">
                 <div class="kv" id="roomKv"></div>
                 <div class="form-row" style="margin-top:8px;flex-wrap:wrap">
@@ -1057,7 +1048,6 @@ td .btn-sm { margin: 0 2px; }
                 <button class="btn ghost btn-sm" data-act="games-reload" data-i18n="刷新">刷新</button>
               </div>
               <div class="table-wrap"><table id="gameDevTable"><thead><tr><th data-i18n="设备">设备</th><th data-i18n="系统/架构">系统/架构</th><th data-i18n="已缓存核心">已缓存核心</th><th data-i18n="最近同步">最近同步</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-              <div id="gameDevEmpty" class="empty hide" data-i18n="暂无已授权设备">暂无已授权设备</div>
             </div>
             <div class="card">
               <h2 data-i18n="同步">同步</h2>
@@ -1068,7 +1058,6 @@ td .btn-sm { margin: 0 2px; }
               </div>
               <div class="msg" data-i18n="同步用于多设备间的游戏/收藏/标签一致性；拉取只读，推送会上报本地变更。">同步用于多设备间的游戏/收藏/标签一致性；拉取只读，推送会上报本地变更。</div>
               <div class="table-wrap" style="margin-top:10px"><table id="gameSyncTable"><thead><tr><th data-i18n="实体">实体</th><th data-i18n="变更数">变更数</th></tr></thead><tbody></tbody></table></div>
-              <div id="gameSyncEmpty" class="empty hide" data-i18n="尚未拉取同步数据">尚未拉取同步数据</div>
             </div>
           </div>
         </div>
@@ -1084,10 +1073,10 @@ td .btn-sm { margin: 0 2px; }
           </div>
         </div>
         <div class="subnav" id="videoSubnav" role="tablist" aria-label="视频域子导航">
-          <button type="button" data-act="vsub" data-view="items" class="active" data-i18n="sub.items">媒体库</button>
-          <button type="button" data-act="vsub" data-view="transcode" data-i18n="sub.transcode">转码</button>
-          <button type="button" data-act="vsub" data-view="manage" data-i18n="sub.manage">管理</button>
-          <button type="button" data-act="vsub" data-view="history" data-i18n="sub.history">播放历史</button>
+          <button type="button" data-act="sub" data-domain="video" data-view="items" class="active" data-i18n="sub.items">媒体库</button>
+          <button type="button" data-act="sub" data-domain="video" data-view="transcode" data-i18n="sub.transcode">转码</button>
+          <button type="button" data-act="sub" data-domain="video" data-view="manage" data-i18n="sub.manage">管理</button>
+          <button type="button" data-act="sub" data-domain="video" data-view="history" data-i18n="sub.history">播放历史</button>
         </div>
         <div id="videoManage" class="hide">
         <div class="grid2">
@@ -1117,7 +1106,6 @@ td .btn-sm { margin: 0 2px; }
         <div class="card">
           <h2 data-i18n="媒体库">媒体库</h2>
             <div class="table-wrap"><table id="videoLibTable"><thead><tr><th data-i18n="库名">库名</th><th data-i18n="类型">类型</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="videoLibEmpty" class="empty hide" data-i18n="尚无媒体库，请先创建">尚无媒体库，请先创建</div>
         </div>
         <div class="card">
           <h2 data-i18n="上传视频">上传视频</h2>
@@ -1147,13 +1135,8 @@ td .btn-sm { margin: 0 2px; }
             <select id="videoFacetSel" aria-label="按属性筛选条目" data-act="video-facet-change"><option value="" data-i18n="全部属性">全部属性</option></select>
           </div>
           <div class="table-wrap"><table id="videoItemTable"><thead><tr><th data-i18n="海报">海报</th><th data-i18n="标题">标题</th><th data-i18n="所属库">所属库</th><th data-i18n="类型">类型</th><th data-i18n="大小">大小</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="videoItemEmpty" class="empty hide" data-i18n="无条目，请先创建库并扫描">无条目，请先创建库并扫描</div>
-          <div id="videoItemZero" class="empty hide" data-i18n="没有匹配该库的条目，请调整筛选或先扫描">没有匹配该库的条目，请调整筛选或先扫描</div>
-          <div class="form-row" style="margin-top:10px; align-items:center">
-            <button class="btn ghost btn-sm" id="videoPrev" data-act="video-page-prev" data-i18n="上一页">上一页</button>
-            <span class="msg" id="videoPageInfo"></span>
-            <button class="btn ghost btn-sm" id="videoNext" data-act="video-page-next" data-i18n="下一页">下一页</button>
-          </div>
+          <!-- 批2（分册1 §2）：prev/info/next 三件套由 makePager pageNav 工厂生成（videoPager 挂载点） -->
+          <div class="form-row" id="videoPagerBar" style="margin-top:10px; align-items:center"></div>
         </div>
           </div>
         </div>
@@ -1186,7 +1169,6 @@ td .btn-sm { margin: 0 2px; }
           <div class="card">
           <h2 data-i18n="我的任务（近 20 条，点行填入查询）">我的任务（近 20 条，点行填入查询）</h2>
           <div class="table-wrap"><table id="tcTaskTable"><thead><tr><th data-i18n="任务 ID">任务 ID</th><th data-i18n="档位">档位</th><th data-i18n="状态">状态</th><th data-i18n="进度">进度</th></tr></thead><tbody></tbody></table></div>
-          <div id="tcTaskEmpty" class="empty hide" data-i18n="暂无转码任务">暂无转码任务</div>
         </div>
         </div>
         <div id="videoHistory" class="hide">
@@ -1198,7 +1180,6 @@ td .btn-sm { margin: 0 2px; }
         <div class="card">
           <h2 data-i18n="记录">记录</h2>
           <div class="table-wrap"><table id="historyTable"><thead><tr><th data-i18n="条目（悬停看全量 ID）">条目（悬停看全量 ID）</th><th data-i18n="已播位置">已播位置</th><th data-i18n="总时长">总时长</th><th data-i18n="最后播放">最后播放</th></tr></thead><tbody></tbody></table></div>
-          <div id="historyEmpty" class="empty hide" data-i18n="暂无播放记录，去视频域播放一条即可续播">暂无播放记录，去视频域播放一条即可续播</div>
           <span class="msg" id="historyMsg"></span>
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="historyMore" data-act="history-more" data-i18n="加载更多">加载更多</button>
@@ -1210,8 +1191,8 @@ td .btn-sm { margin: 0 2px; }
 
       <section id="view-books" class="hide">
         <div class="subnav" id="booksSubnav" role="tablist" aria-label="书籍域子导航">
-          <button type="button" data-act="bsub" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
-          <button type="button" data-act="bsub" data-view="manage" data-i18n="sub.manage">管理</button>
+          <button type="button" data-act="sub" data-domain="books" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
+          <button type="button" data-act="sub" data-domain="books" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="booksBrowse">
         <div class="page-head">
@@ -1236,8 +1217,6 @@ td .btn-sm { margin: 0 2px; }
             <select id="bookFacetSel" aria-label="按属性筛选书籍" data-act="book-facet-change"><option value="" data-i18n="全部属性">全部属性</option></select>
           </div>
           <div class="table-wrap"><table id="shelfTable"><thead><tr><th data-i18n="书名">书名</th><th data-i18n="作者">作者</th><th data-i18n="格式">格式</th><th data-i18n="进度">进度</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="shelfEmpty" class="empty hide" data-i18n="书架为空，请先上传书籍">书架为空，请先上传书籍</div>
-          <div id="shelfZero" class="empty hide" data-i18n="没有匹配的书籍，请调整检索词">没有匹配的书籍，请调整检索词</div>
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="shelfMore" data-act="shelf-more" data-i18n="加载更多">加载更多</button>
             <span class="msg" id="shelfPageInfo"></span>
@@ -1287,7 +1266,6 @@ td .btn-sm { margin: 0 2px; }
             <span class="msg" data-i18n="该分类下书籍的文件放在所选存储的对应路径下">该分类下书籍的文件放在所选存储的对应路径下</span>
           </div>
           <div class="table-wrap"><table id="bookCatTable"><thead><tr><th data-i18n="分类">分类</th><th data-i18n="层级">层级</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-            <div id="bookCatEmpty" class="empty hide" data-i18n="暂无分类，请先创建顶级分类">暂无分类，请先创建顶级分类</div>
         </div>
         </div>
         </div>
@@ -1299,15 +1277,14 @@ td .btn-sm { margin: 0 2px; }
           <div class="desc" id="readerMsg"></div>
           <div class="page-actions"><span id="epubCtl" class="hide"><button class="btn ghost btn-sm" data-act="epub-prev" data-i18n="上一页">上一页</button><button class="btn ghost btn-sm" data-act="epub-next" data-i18n="下一页">下一页</button><button class="btn ghost btn-sm" data-act="epub-font-dec" title="减小字号">A−</button><button class="btn ghost btn-sm" data-act="epub-font-inc" title="增大字号">A+</button><span class="msg" id="epubFontInfo"></span></span><button class="btn ghost" data-act="goto-books" data-i18n="返回书架">返回书架</button></div>
         </div>
-        <div id="readerEmpty" class="empty" data-i18n="请从书籍域选择一本书开始阅读">请从书籍域选择一本书开始阅读</div>
         <div id="pdfArea" class="hide"><iframe id="pdfFrame" title="PDF 阅读"></iframe></div>
         <div id="epubArea" class="hide"><div id="epubViewer"></div></div>
       </section>
 
       <section id="view-learn" class="hide">
         <div class="subnav" id="learnSubnav" role="tablist" aria-label="学习域子导航">
-          <button type="button" data-act="lsub" data-view="browse" class="active" data-i18n="复习">复习</button>
-          <button type="button" data-act="lsub" data-view="manage" data-i18n="sub.manage">管理</button>
+          <button type="button" data-act="sub" data-domain="learn" data-view="browse" class="active" data-i18n="复习">复习</button>
+          <button type="button" data-act="sub" data-domain="learn" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="learnBrowse">
         <div class="page-head">
@@ -1369,15 +1346,14 @@ td .btn-sm { margin: 0 2px; }
             <span class="msg" id="learnMsg"></span>
           </div>
           <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th data-i18n="卡组">卡组</th><th data-i18n="卡片数">卡片数</th><th data-i18n="待复习">待复习</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="deckEmpty" class="empty hide" data-i18n="暂无卡组，请先创建卡组">暂无卡组，请先创建卡组</div>
         </div>
         </div>
       </section>
 
       <section id="view-docs" class="hide">
         <div class="subnav" id="docsSubnav" role="tablist" aria-label="文档域子导航">
-          <button type="button" data-act="dsub" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
-          <button type="button" data-act="dsub" data-view="manage" data-i18n="sub.manage">管理</button>
+          <button type="button" data-act="sub" data-domain="docs" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
+          <button type="button" data-act="sub" data-domain="docs" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="docsBrowse">
         <div class="page-head">
@@ -1402,8 +1378,6 @@ td .btn-sm { margin: 0 2px; }
             <button class="btn ghost" data-act="docs-refresh" data-i18n="刷新">刷新</button>
           </div>
           <div class="table-wrap"><table id="docsTable"><thead><tr><th data-i18n="标题">标题</th><th data-i18n="格式">格式</th><th data-i18n="标签">标签</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="docsEmpty" class="empty hide" data-i18n="暂无文档，请先上传">暂无文档，请先上传</div>
-          <div id="docsZero" class="empty hide" data-i18n="没有匹配的文档，请调整检索词">没有匹配的文档，请调整检索词</div>
           <div id="mdView" class="hide" style="margin-top:10px"><pre id="mdRender" class="code" style="white-space:pre-wrap"></pre></div>
         </div>
           </div>
@@ -1433,7 +1407,6 @@ td .btn-sm { margin: 0 2px; }
             <button class="btn ghost btn-sm" data-act="docs-reload" data-i18n="刷新">刷新</button>
           </div>
           <div class="table-wrap"><table id="docManageTable"><thead><tr><th data-i18n="标题">标题</th><th data-i18n="格式">格式</th><th data-i18n="大小">大小</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="docManageEmpty" class="empty hide" data-i18n="暂无文档，请先上传">暂无文档，请先上传</div>
           <div class="msg" id="docManageCount" style="margin-top:6px"></div>
         </div>
         <div class="card">
@@ -1451,7 +1424,6 @@ td .btn-sm { margin: 0 2px; }
             <span class="msg" data-i18n="该标签下文档的文件放在所选存储的对应路径下">该标签下文档的文件放在所选存储的对应路径下</span>
           </div>
           <div class="table-wrap"><table id="docTagTable"><thead><tr><th data-i18n="标签">标签</th><th data-i18n="层级">层级</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-            <div id="docTagEmpty" class="empty hide" data-i18n="暂无标签，请先创建顶级标签">暂无标签，请先创建顶级标签</div>
         </div>
         </div>
         </div>
@@ -1497,7 +1469,6 @@ td .btn-sm { margin: 0 2px; }
                 <tbody></tbody>
               </table>
             </div>
-            <div id="storageEmpty" class="empty hide" data-i18n="暂无存储配置，请先新建（或沿用环境变量注入的默认配置）">暂无存储配置，请先新建（或沿用环境变量注入的默认配置）</div>
             <div class="form-row" style="margin-top:10px; flex-wrap:wrap; gap:8px">
               <input id="spName" placeholder="名称，如「本地 MinIO」" aria-label="配置名称" style="width:180px">
               <select id="spScope" aria-label="作用域"><option value="global" data-i18n="全局（默认）">全局（默认）</option><option value="domain:vision" data-i18n="图片域">图片域</option><option value="domain:media" data-i18n="视频域">视频域</option><option value="domain:music" data-i18n="音乐域">音乐域</option><option value="domain:book" data-i18n="书籍域">书籍域</option><option value="domain:docs" data-i18n="文档域">文档域</option><option value="domain:learn" data-i18n="学习域">学习域</option></select>
@@ -1584,19 +1555,24 @@ td .btn-sm { margin: 0 2px; }
 </div>
 
 <script src="/console/i18n.js"></script>
+<!-- 2026-12-16 批1：app.js 模块化拆分（主册 §3.4 依赖序 core → shell → domain-* → view-* → app 引导；全 defer） -->
+<script src="/console/js/core.js" defer></script>
+<script src="/console/js/shell.js" defer></script>
+<script src="/console/js/domain-video.js" defer></script>
+<script src="/console/js/domain-photos.js" defer></script>
+<script src="/console/js/domain-photos-albums.js" defer></script>
+<script src="/console/js/domain-music.js" defer></script>
+<script src="/console/js/domain-books.js" defer></script>
+<script src="/console/js/domain-learn.js" defer></script>
+<script src="/console/js/domain-docs.js" defer></script>
+<script src="/console/js/domain-games.js" defer></script>
+<script src="/console/js/domain-games-rooms.js" defer></script>
+<script src="/console/js/view-home.js" defer></script>
+<script src="/console/js/view-settings.js" defer></script>
+<script src="/console/js/view-reader.js" defer></script>
+<script src="/console/js/view-sys.js" defer></script>
 <script src="/console/app.js" defer></script>
-<!-- 第238轮·§3 空间密码：相册解锁/设密对话框（密钥只写不读） -->
-<div class="modal-mask hide" id="albumPwModal">
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="albumPwTitle">
-    <h3 id="albumPwTitle" data-i18n="相册密码">相册密码</h3>
-    <div class="msg" id="albumPwHint" style="margin-bottom:8px"></div>
-    <div class="form-row">
-      <input id="albumPwInput" type="password" placeholder="口令（6-128 位）" aria-label="相册口令" style="width:220px">
-      <button type="button" class="btn btn-sm" id="albumPwOk" data-i18n="确定">确定</button>
-      <button type="button" class="btn ghost btn-sm" id="albumPwCancel" data-i18n="取消">取消</button>
-    </div>
-    <div class="msg" id="albumPwMsg" style="margin-top:6px"></div>
-  </div>
-</div>
+<!-- 2026-12-16 批2（分册1 §4）：#albumPwModal 第二模态已并入统一 #modal 体系——口令表单由 openAlbumPw 动态构建
+     （albumPwInput/albumPwOk/albumPwCancel 等 id 在动态构建时保留）；423 解锁链行为不变（密钥只写不读）。 -->
 </body>
 </html>

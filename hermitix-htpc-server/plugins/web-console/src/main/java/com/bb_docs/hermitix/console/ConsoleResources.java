@@ -2,6 +2,7 @@ package com.bb_docs.hermitix.console;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 import java.util.Set;
 
 import com.bb_docs.hermitix.server.api.http.ApiException;
@@ -9,7 +10,7 @@ import com.bb_docs.hermitix.server.api.http.ApiException;
 /**
  * 控制台静态资源（CP-10 FP-C104 资源挂载规范）：jar 内 classpath 单文件 SPA（web/index.html）。
  * 资源随插件 jar 分发；路由层把 /console/ 与 /console/{path}（SPA 回退）都指向 index()，
- * 白名单内的脚本资产（marked.min.js/epub.min.js）经 asset() 按 MIME text/javascript 直出。
+ * 白名单内的脚本资产（app.js 及 js/ 拆分模块、epub.min.js/jszip.min.js 等）经 asset() 按 MIME text/javascript 直出。
  */
 public final class ConsoleResources {
 
@@ -18,7 +19,15 @@ public final class ConsoleResources {
      * app.js=控制台主脚本（第 155 轮从 index.html 内联外置：CSP script-src self 会阻断内联
      * <script>，整页 JS 不执行=页面死壳；外置后同源外链脚本合规）。
      */
-    public static final Set<String> ASSETS = Set.of("app.js", "epub.min.js", "i18n.js", "jszip.min.js");
+    // 2026-12-16 批1：app.js 模块化拆分扩容（主册 §3.4）——4 项 → 19 项（i18n + js/15 拆分模块 + app + epub + jszip）。
+    // Set.of 变参上限 10，超限必须 Set.copyOf(List.of(…))。marked.min.js 死资产已删（主册 6.1，javadoc 同步修正）。
+    public static final Set<String> ASSETS = Set.copyOf(List.of(
+        "app.js", "epub.min.js", "i18n.js", "jszip.min.js",
+        "js/core.js", "js/shell.js",
+        "js/domain-video.js", "js/domain-photos.js", "js/domain-photos-albums.js",
+        "js/domain-music.js", "js/domain-books.js", "js/domain-learn.js",
+        "js/domain-docs.js", "js/domain-games.js", "js/domain-games-rooms.js",
+        "js/view-home.js", "js/view-settings.js", "js/view-reader.js", "js/view-sys.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 
