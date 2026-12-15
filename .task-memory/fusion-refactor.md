@@ -6062,3 +6062,47 @@ CDP 量三页 grid2 高度与卡片高度：
 ## 教训
 - **改动要复验「真的在」**：这条栽了三次——动作没注册、统计放错分支、插到 IIFE 外面的 i18n 行。共同的错都是「以为替换成功了」。以后凡替换必回读关键串。
 - **递归型 UI 状态机**：mark/load 分离后仍要在动作层补一次数据加载，否则切 tab 是空页。
+
+---
+
+# 第261轮后半：游戏域功能设计（用户三轮口径追加）
+
+用户口径演进：①「游戏定位是游戏模拟器」②「Steam 等游戏集成管理、模拟器管理类似小鸡模拟器」③「局域网内两台装了客户端的电脑要联机」④「支持全能模拟器所有游戏、各类街机、PSP 等」。
+
+## 现状盘点（全部实测）
+- lobby 11 张表：games/emulator_profiles/emulator_profile_templates(46)/favorites/tags/game_tags/packages/package_releases/metadata_cache/sync_journal/app_settings；**无房间/信令/联机表**。
+- 46 个内置模板覆盖 18 系统：多系统6、WiiU1、Wii/GC3、DOS3、PS1 3、街机2、NDS2、NES/GB/SMS1、GBA3、PS2 3、PSP3、Dreamcast2、PS3 3、Switch2、Scumm3、PSVita3、Xbox3。
+- SteamProxyService.appDetails(appId) 实测 570 返回 Dota 2 含 headerImage（封面直链可用）。
+- LobbyScrapeService：match/startBatch/batchStatus/cancelBatch，源仅 steam。
+- 游戏实体 GameRow：title/normalizedTitle/summary/releaseDate/coverUrl/rating + LWW 同步 + 软删；userId=NULL 即管理员全局目录。
+
+## 产出
+《docs/方案文档/系统架构/游戏域功能设计-2026-12-15.md》7143B：四模块 24 个功能点（A 模拟器中心 7 / B 游戏库 9 / C 联机 8 / D 前端 IA），分四期，评分排序 1(Steam导入+库+收藏)→3(联机)→2(模拟器中心+ROM扫描)→4(完善项)。
+
+## 四个待确认项（已写进文档）
+1. 联机做「信令+输入转发」还是自研帧同步；2. 是否需要本机 agent（ROM 扫描/启动要读文件系统）；3. ROM 只登记元数据不托管文件；4. 全局目录归 admin 维护、普通用户只能加私有条目。
+
+---
+
+# 第262轮：presign 直链双重根因（用户要求「各域功能点实测」抓到的最大 bug）
+
+## 症状
+音乐播放、书籍阅读、文档预览的直链在**客户端一律超时**。此前 smoke 与我的实测都报「url=present 200」——因为**只验了接口状态，从没真 fetch 过那个 URL**。
+
+## 双重根因
+1. **presign 域名写死本机**：env 映射规则是「点/横线→下划线大写」，deploy 脚本只给 media 注入了 `PLUGINS_MEDIA_PLUGIN_S3_PUBLIC_ENDPOINT`；music/vision/book/docs/learn/lobby 六个插件全落到 application.yml 的 `s3.public-endpoint: http://127.0.0.1:19000` 默认值 → 直链域名只有服务器自己能解析。
+2. **宿主机 19000 从未映射**：`/data/hermitix-run/compose.yml` 的 rustfs 服务没有 `ports:`，容器只监听容器网络内的 9000 → 就算域名改成 LAN IP，端口也不通。
+
+## 修
+1. deploy-dev01-jar.sh：七个有 s3 配置段的插件统一注入 `PLUGINS_<X>_PLUGIN_S3_PUBLIC_ENDPOINT=${RUSTFS_PUBLIC}`（同一行内，勿换行——第一次插成多行把 docker run 截断，已修）。
+2. `/data/hermitix-run/compose.yml` rustfs 加 `19000:9000` 与 `19001:9001` 端口映射（先备份 compose.yml.bak-20261215，数据在命名卷 htpc_rustfs_data 不受影响），重建 rustfs 容器。
+
+## 复验（真 fetch）
+- music stream: 200 / 41 bytes / host=10.110.120.10:19000 ✓
+- book read: 200 / 34 bytes ✓
+- docs preview: 200 / 24 bytes ✓
+- rustfs bucket 数据完好（hermitix-media、mist-assets）、app health 200。
+
+## 教训（重要）
+**presign 类接口的验收必须真 fetch URL**，只看「有 url」等于没验。这是本轮最严重的发现：一个从上线起就没通过的主路径，被 12 轮 smoke 的「200 + url present」放过了。
+另：图片/文档存储走服务端转发（非 presign），所以图片域一直没问题——之前误判「图片也坏」是探针把 Authorization 头覆盖掉了。
