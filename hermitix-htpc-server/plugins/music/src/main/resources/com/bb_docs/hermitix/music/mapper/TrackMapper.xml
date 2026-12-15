@@ -4,7 +4,13 @@
 
     <!-- 列表/详情联查：带艺术家与专辑名（时间线/浏览页直接可用） -->
     <sql id="trackWithMeta">
-        SELECT t.*, a.name AS artist_name, b.name AS album_name
+        SELECT t.*, a.name AS artist_name, b.name AS album_name,
+               <if test="_parameter != null and _parameter.containsKey('userId')">
+                   (SELECT f.created_at FROM music_favorite f WHERE f.user_id = #{userId} AND f.track_id = t.id) AS favorite_time
+               </if>
+               <if test="_parameter == null or !_parameter.containsKey('userId')">
+                   NULL AS favorite_time
+               </if>
         FROM music_track t
         LEFT JOIN music_album b ON t.album_id = b.id
         LEFT JOIN music_artist a ON b.artist_id = a.id

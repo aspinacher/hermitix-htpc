@@ -332,11 +332,24 @@ final class VisionEndpoints {
         Category target = null;
         if (categoryId != null && !categoryId.isBlank()) {
             target = cm.findById(categoryId);
-            if (target == null || !p.getGalleryId().equals(target.getGalleryId())) {
-                throw new ApiException(ErrorCode.NOT_FOUND, "目标分类不存在或不属于该图库");
+            // 第260轮·实测 bug：原校验是 gallery_id 相等，但 V10 起分类建在**相册**下
+            // （album_id 有值、gallery_id 为空）→ 永远不匹配，批量移动整条链路 404 不可用。
+            // 改为按**用户归属**校验（安全属性不变：不能移进他人分类），
+            // 仅当两者都带 gallery_id 时才额外要求同图库（兼容旧图库模型数据）。
+            boolean sameOwner = target != null && userId.equals(target.getUserId());
+            boolean galleryOk = target != null
+                    && (target.getGalleryId() == null || p.getGalleryId() == null
+                        || p.getGalleryId().equals(target.getGalleryId()));
+            if (target == null || !sameOwner || !galleryOk) {
+                throw new ApiException(ErrorCode.NOT_FOUND, "目标分类不存在或无权访问");
             }
         } else if (categoryName != null && !categoryName.isBlank()) {
-            target = cm.findByName(p.getGalleryId(), categoryName);
+            // 原来按 gallery 查名（相册分类 gallery_id 为空 → 查不到）；改为按用户全查后匹配，
+            // 保持「同名取第一个」的历史语义。
+            java.util.List<com.bb_docs.hermitix.vision.model.Category> mine = cm.listByUser(userId);
+            for (com.bb_docs.hermitix.vision.model.Category cc : mine) {
+                if (categoryName.trim().equals(cc.getName())) { target = cc; break; }
+            }
             if (target == null) {
                 throw new ApiException(ErrorCode.NOT_FOUND, "目标分类不存在: " + categoryName);
             }

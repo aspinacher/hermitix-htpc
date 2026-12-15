@@ -1167,6 +1167,14 @@ const musicPager = makePager({
       playTrack(t.id);
       };
       tdOp.appendChild(btn);
+      // 第260轮·功能缺口：后端有 favorites / playlist-tracks 端点，前端从未接入口，
+      // 而管理页文案却写「在浏览页把曲目加入歌单」——承诺了却做不到。补齐。
+      // 初始态来自列表的 favoriteTime（null=未收藏）
+      const fav = mkGhostSm(T("收藏"), () => toggleFavorite(t.id, fav));
+      if (t.favoriteTime) { fav.setAttribute("data-fav", "1"); fav.textContent = T("已收藏"); }
+      tdOp.appendChild(fav);
+      const plBtn = mkGhostSm(T("加入歌单 ▾"), () => addToPlaylist(t.id));
+      tdOp.appendChild(plBtn);
       tdOp.appendChild(mkGhostSm(T("属性 ▾"), () => openTaxPanel("music", t.id)));
     const mdel = mkGhostSm(T("删除"), () => window.__delTrack(t.id, t.title));
     mdel.style.marginLeft = "6px";
@@ -1361,6 +1369,33 @@ async function playTrack(id, quiet) {
     $("musicMsg").textContent = T("取播放地址失败 (HTTP ") + resp.status + ")";
   }
 }
+// 第260轮：收藏/取消收藏（后端 POST/DELETE /api/music/favorites，参数 trackId）
+async function toggleFavorite(trackId, btn) {
+  const isFav = btn && btn.getAttribute("data-fav") === "1";
+  const { resp } = isFav
+    ? await api("/api/music/favorites/" + encodeURIComponent(trackId), { method: "DELETE" })
+    : await api("/api/music/favorites", { method: "POST", body: JSON.stringify({ trackId: trackId }) });
+  if (resp.ok) {
+    if (btn) { btn.setAttribute("data-fav", isFav ? "0" : "1"); btn.textContent = isFav ? T("收藏") : T("已收藏"); }
+    toast(isFav ? T("已取消收藏") : T("已收藏"));
+  } else { toast(T("操作失败 (HTTP ") + resp.status + ")", false); }
+}
+// 第260轮：把曲目加入歌单（列出用户歌单供选择）
+async function addToPlaylist(trackId) {
+  const { resp, body } = await api("/api/music/playlists");
+  if (!resp.ok) { toast(T("歌单加载失败"), false); return; }
+  const pls = (body.data || []);
+  if (!pls.length) { toast(T("还没有歌单，请先到音乐管理页创建"), false); return; }
+  const names = pls.map(p => p.name).join("\n");
+  const pick = prompt(T("选择要加入的歌单（输入名称）：") + "\n" + names, pls[0].name);
+  if (pick == null) return;
+  const hit = pls.find(p => p.name === pick.trim());
+  if (!hit) { toast(T("歌单不存在"), false); return; }
+  const r2 = await api("/api/music/playlists/" + hit.id + "/tracks", { method: "POST", body: JSON.stringify({ trackId: trackId }) });
+  toast(r2.resp.ok ? T("已加入歌单「") + hit.name + T("」") : T("加入失败 (HTTP ") + r2.resp.status + ")", r2.resp.ok);
+  if (r2.resp.ok) loadPlaylistManage();
+}
+
 async function uploadMusic() {
   const input = $("musicFile");
   const files = Array.from((input && input.files) || []);
@@ -2178,6 +2213,8 @@ async function photoSelPromptAlbum() {
   }
   toast(T("已加入相册「") + hit.name + "」：" + ok + T(" 张") + (skip ? T("（" + skip + T(" 张失败/已在）")) : ""), skip === 0);
   $("photoMsg").textContent = T("批量加相册完成：") + ok + " / " + photoSelSet.size;
+  // 第260轮：加完也刷新（相册计数会变），并退出选择态（与移动/删除一致）
+  photoSelSet.clear(); photoSelSyncBar(); loadPhotos(); renderPhotoStatusBar();
 }
 async function photoSelPromptMove() {
   if (!photoSelSet.size) { toast(T("请先选择照片"), false); return; }
@@ -2192,7 +2229,7 @@ async function photoSelPromptMove() {
   }
   toast(T("批量移动完成：成功 ") + ok + T(" 失败 ") + fail, fail === 0);
   $("photoMsg").textContent = T("批量移动完成：") + ok + " / " + photoSelSet.size;
-  photoSelSet.clear(); photoSelSyncBar(); loadPhotos();
+  photoSelSet.clear(); photoSelSyncBar(); loadPhotos(); renderPhotoStatusBar();
 }
 async function photoSelDelete() {
   if (!photoSelSet.size) { toast(T("请先选择照片"), false); return; }
