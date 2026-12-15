@@ -1190,6 +1190,9 @@ async function loadTrackManage() {
     tbody.appendChild(tr);
   });
   $("trackManageEmpty").classList.toggle("hide", items.length > 0);
+  // 第258轮：表底计数——表格行少时卡内留白有语义（不是「坏了」）
+  const foot = $("trackManageCount");
+  if (foot) foot.textContent = items.length ? (T("共 ") + items.length + T(" 首（表内可滚动）")) : "";
 }
 
 function markMusicSub(sub) {
@@ -3417,6 +3420,9 @@ async function loadDocManage() {
     tbody.appendChild(tr);
   });
   $("docManageEmpty").classList.toggle("hide", items.length > 0);
+  // 第258轮：同上，表底计数
+  const dfoot = $("docManageCount");
+  if (dfoot) dfoot.textContent = items.length ? (T("共 ") + items.length + T(" 篇（表内可滚动）")) : "";
 }
 
 async function uploadDoc() {
