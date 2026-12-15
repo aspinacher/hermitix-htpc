@@ -11,7 +11,7 @@
     "diff": 0,
     "gap": 0
   },
-  "planned_endpoint_count": 12,
+  "planned_endpoint_count": 1,
   "endpoints": [
     {
       "id": "BOOK-01",
@@ -144,7 +144,7 @@
     },
     {
       "id": "BOO-G04",
-      "summary": "书签/笔记/标注与想读清单端点族缺失（T-BOO-04，planned 12 条族，BOO-04 Must 的笔记回看由服务端扩展承接）"
+      "summary": "书签/笔记/标注与想读清单端点族缺失（T-BOO-04，planned 12 条族，BOO-04 Must 的笔记回看由服务端扩展承接）【已交付·2026-12-16 第265轮书籍批：书签 3+笔记 4（BookMarksEndpoints.java:53-60）+想读 3（BookReadingStatusEndpoints.java:47-49）+书籍 DELETE（BookEndpoints.java:74）共 11/12 落地；余书籍 PUT /api/books/{id} 无实证（待验证）】"
     },
     {
       "id": "BOO-G05",
@@ -163,5 +163,5 @@
       "summary": "BOO-24 阅读统计与 BOO-05 OCR/全文搜索服务端零承载（T-BOO-08，客户端本地聚合兜底）"
     }
   ],
-  "notes": "绿地声明：book 插件在役 6 条路由（upload/shelf/getBook/read/getProgress/saveProgress，register L44-49）为本批全部端点，与 04 §4.4「book 6 路由，L2 实测；Host 信封；M5 契约基线化」记载一致；功能点预期而服务端未提供的端点不占本批 12 列契约行，planned_endpoint_count=12 = annotations 4（BOO-04 书签/笔记）+ bookmarks 3 + 想读清单 3（BOO-24）+ 书籍 PUT/DELETE 2（BOO-01 契约基线化后），书库主体（BOO-02 刮削/系列/封面）大面积为服务端先行扩展，客户端不做无服务端假闭环。diff 4 行（读路径 3 行 BOO-G01 属主隔离缺失 + 上传 1 行 BOO-G02 dedup 跨用户误冲突，对应 2 个差异条目），开放事项 6 条见 gaps。"
+  "notes": "绿地声明：book 插件在役 6 条路由（upload/shelf/getBook/read/getProgress/saveProgress，register L44-49）为本批全部端点，与 04 §4.4「book 6 路由，L2 实测；Host 信封；M5 契约基线化」记载一致；功能点预期而服务端未提供的端点不占本批 12 列契约行，planned_endpoint_count=12 = annotations 4（BOO-04 书签/笔记）+ bookmarks 3 + 想读清单 3（BOO-24）+ 书籍 PUT/DELETE 2（BOO-01 契约基线化后），书库主体（BOO-02 刮削/系列/封面）大面积为服务端先行扩展，客户端不做无服务端假闭环。diff 4 行（读路径 3 行 BOO-G01 属主隔离缺失 + 上传 1 行 BOO-G02 dedup 跨用户误冲突，对应 2 个差异条目），开放事项 6 条见 gaps。【2026-12-16 冻结基线回填（第264/265轮）】planned 12 条族 11 条已交付（见 BOO-G04 注记）；另新增在役路由未入冻结表：元数据 2（BookMetadataEndpoints.java:42-43 PUT metadata+GET extract，BOO-02 数据面半）、有声书章节 1（BookAudioEndpoints.java:60，BOO-21）、CBZ 页面 1（BookFormatEndpoints.java:34，BOO-11）、阅读统计/状态 2（BookReadingStatusEndpoints.java:50-51，BOO-24）；upload 白名单六格式 epub/pdf/cbz/txt/html/md + 有声书 mp3/m4a/m4b（BookFormats/BookEndpoints.java:485）；planned_endpoint_count 12→1（余书籍 PUT 待验证）；本表 6 行冻结口径不变，12 列补录=独立盘点任务；证据=路由注册实读（grep）。"
 }

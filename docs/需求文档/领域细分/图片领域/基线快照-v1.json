@@ -11,7 +11,7 @@
     "diff": 2,
     "gap": 0
   },
-  "planned_endpoint_count": 8,
+  "planned_endpoint_count": 5,
   "endpoints": [
     {
       "id": "VISION-01",
@@ -790,5 +790,5 @@
     {"id": "T-VIS-08", "summary": "时间语义全链路 LocalDateTime 无时区（客户端按部署时区假设兜底，同 LEARN-G12 型）"},
     {"id": "T-VIS-09", "summary": "scan 同步阻塞 DEFAULT_LIMIT 2000（长任务异步化+进度端点 P1，客户端已有单在飞锁）"}
   ],
-  "notes": "绿地声明：vision 插件现有 45 条路由（VisionEndpoints.java:64-118 register 块实测）为本批全部在役端点；04 卷 §1.2/§4.2 记 46 为多计（疑与 11-23 重复端点 DELETE /gallery/{id}/tags/{tagId} 增删时点交叉，commit aa9db4e→61735bf），差异见 T-VIS-02。功能点需要但服务端未提供的端点预估 planned_endpoint_count=8：回收站三路由（已删照片列表/单张还原/清空回收站，VIS-35）+ captions 1 + slideshow-config 2（GET/PUT，VIS-16）+ 人物 2（persons 列表/人物照片，VIS-33），属服务端先行扩展项，不占本批 45 条契约行。差异条目全文见契约盘点.md「## 差异明细」（D-VIS-01 照片硬删、D-VIS-02 删图库级联硬删；D-VIS-03 相册清单越权读已由 SEC-01/bc3b231 修复降 verified，收敛记录见 2026-12-02 RT-8）。样本 M0 禁网络联调全 pending-live-capture，M1 mockito 回填。"
+  "notes": "绿地声明：vision 插件现有 45 条路由（VisionEndpoints.java:64-118 register 块实测）为本批全部在役端点；04 卷 §1.2/§4.2 记 46 为多计（疑与 11-23 重复端点 DELETE /gallery/{id}/tags/{tagId} 增删时点交叉，commit aa9db4e→61735bf），差异见 T-VIS-02。功能点需要但服务端未提供的端点预估 planned_endpoint_count=8：回收站三路由（已删照片列表/单张还原/清空回收站，VIS-35）+ captions 1 + slideshow-config 2（GET/PUT，VIS-16）+ 人物 2（persons 列表/人物照片，VIS-33），属服务端先行扩展项，不占本批 45 条契约行。差异条目全文见契约盘点.md「## 差异明细」（D-VIS-01 照片硬删、D-VIS-02 删图库级联硬删；D-VIS-03 相册清单越权读已由 SEC-01/bc3b231 修复降 verified，收敛记录见 2026-12-02 RT-8）。样本 M0 禁网络联调全 pending-live-capture，M1 mockito 回填。【2026-12-16 冻结基线回填（第264/265轮）】planned 8 条族处置：回收站三路由已交付且扩至 5 路由（VisionTrashEndpoints.java:34-38 GET trash+POST restore/purge-expired+DELETE trash/trash/{photoId}，第265轮 P0 回收站+放映批；deletePhoto 硬删→软删 VisionEndpoints.java:1378，D-VIS-01 随之收敛，D-VIS-02 删图库级联硬删待 M2 门禁解冻复核）；captions 1+slideshow-config 2=M4+ 延后池（T-VIS-05/裁决补篇 #2，放映源链已交付 VisionSlideshowChainTest.java:37-144）；persons 2=M6（VIS-33）；planned_endpoint_count 8→5；本表 45 行冻结口径不变；证据=路由注册实读（grep）。"
 }

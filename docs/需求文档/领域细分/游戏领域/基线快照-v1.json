@@ -14,6 +14,7 @@
     "diff": 6,
     "gap": 0
   },
+  "backfill_note": "【2026-12-16 冻结基线回填（第264/265轮）】冻结 38 行基线不变；lobby 当前实读 75 路由（LobbyEndpoints.java:62-164，第264轮游戏域 31 功能点：rooms 9+admin scrape/users/packages/devices/emulator-profiles/catalog/steam 等族）。宿主 WS 管线已修复（WsDispatcher.java:30-68 单升级 handler+按路径分派、query 握手兼容；WsSmokeTest.java:88-105 多路由/?token 回归）+ /ws/room 注册（LobbyEndpoints.java:164）→ 差距盘点 C3/C4/C5/C7 升已实现（第265轮 P0 WS 管线批；dev01 live 复验归后续）；C6 邀请二维码仍缺（grep qrcode=0）。新增路由未入冻结表，12 列补录=独立盘点任务；证据=路由注册实读（grep）。",
   "endpoints": [
     {
       "id": "LOBBY-01",

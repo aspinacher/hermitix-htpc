@@ -11,6 +11,7 @@
     "diff": 0,
     "gap": 0
   },
+  "backfill_note": "【2026-12-16 冻结基线回填（第264/265轮）】冻结 11 行基线不变；docs 插件当前实读 34 路由，新增 10：批注 4（DocsAnnotationEndpoints.java:57-60，OFF-14）/单元格 1（DocsCellEndpoints.java:40，OFF-16）/回收站 5（DocsTrashEndpoints.java:43-47，OFF-25）+ deleteDoc/deleteBlockDoc 硬删→软删并补属主校验（DocsEndpoints.java:503/515-516/528，docs 越权收口批）。OFF-14/16/25=已实现（第265轮 P1 批）；OFF-01/02/08/09/11/12/15=改判客户端侧（批回报裁决·lead 任务书 2026-12-16）。新增路由未入冻结表，12 列补录=独立盘点任务；证据=路由注册实读（grep）。",
   "endpoints": [
     {
       "id": "OFFICE-01",

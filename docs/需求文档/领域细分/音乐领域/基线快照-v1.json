@@ -7,11 +7,11 @@
   "envelope": "Host",
   "endpoint_count": 15,
   "status_summary": {
-    "verified": 12,
+    "verified": 13,
     "diff": 2,
-    "gap": 1
+    "gap": 0
   },
-  "planned_endpoint_count": 5,
+  "planned_endpoint_count": 2,
   "endpoints": [
     {
       "id": "MUSIC-01",
@@ -301,16 +301,16 @@
       "method": "GET",
       "path": "/api/music/tracks/{id}/lyrics",
       "response_form": "Host",
-      "entity_naming": "planned（MUS-15 歌词/同步；服务端注册块 MusicEndpoints.java:47-60 不含此路由，04 §4.3 删除行；客户端兜底 LRC 内嵌/同目录文件，04 §1.5 降级矩阵；错误码仅列 guard 可推定的 401，其余以服务端扩展契约为准）",
+      "entity_naming": "planned（MUS-15 歌词/同步；服务端注册块 MusicEndpoints.java:47-60 不含此路由，04 §4.3 删除行；客户端兜底 LRC 内嵌/同目录文件，04 §1.5 降级矩阵；错误码仅列 guard 可推定的 401，其余以服务端扩展契约为准；【已交付·2026-12-16 第265轮 mus-lyrics 批】MusicLyricsEndpoints.java:48-51 GET/PUT/DELETE /api/music/tracks/{id}/lyrics + POST lyrics/upload 落地；服务端 lines[{timeMs,text}] 解析+无歌词 404=客户端兜底信号；写=曲目属主（裁决补篇 #5）；本行状态 gap→verified",
       "error_codes": [
         "401"
       ],
       "auth": "Bearer",
       "pagination": "none",
-      "server_ref": "MusicEndpoints.java:47-60",
+      "server_ref": "MusicLyricsEndpoints.java:48-51",
       "legacy_client_ref": "—",
       "diff_ids": [],
-      "status": "gap",
+      "status": "verified",
       "sample_status": "pending-live-capture",
       "sample_request": null,
       "sample_response": null
@@ -331,7 +331,7 @@
     },
     {
       "id": "MUS-G04",
-      "summary": "歌词端点缺失 planned 1（MUS-15 Must，客户端兜底 LRC，本表 gap 行，T-MUS-02）"
+      "summary": "歌词端点缺失 planned 1（MUS-15 Must，客户端兜底 LRC，本表 gap 行，T-MUS-02）【已交付·2026-12-16 第265轮 mus-lyrics 批：MusicLyricsEndpoints.java:48-51 四路由落地，gap 行转 verified，裁决补篇 #5】"
     },
     {
       "id": "MUS-G05",
@@ -374,5 +374,5 @@
       "summary": "MUS-23 听歌统计/年报零承载（Could P2 M6，不排期，客户端本地聚合，T-MUS-10）"
     }
   ],
-  "notes": "绿地声明：music 插件在役路由 14 条（MusicEndpoints.java:47-60 逐条注册实测）为服务端契约事实证据；endpoint_count=15 = 在役 14 + MUS-15 歌词 planned 1（gap 行，04 §4.3 第 15 行删除行，客户端兜底 LRC 内嵌/同目录），与 04 §4.3「music 15 路由」表格口径及门禁 s15_contract_gate.rs music 条目 min_rows=15/envelope=Host/gate=M4 对齐。planned_endpoint_count=5 = 歌词 1（表内 gap 行）+ 歌单曲目读取 1（GET /playlists/{id}/tracks，mapper 已实现未曝露）+ 歌单重排 1（PUT /playlists/{id}/tracks）+ 评分 1（PUT /tracks/{id}/rating）+ 标签 1（POST/DELETE /tracks/{id}/tags），均按 MUS 功能点逐条比对测算：MUS-22 主体端点不计入（浏览面 2 条已在役，详情增强为字段级挂 04 #17，T-MUS-01/T-MUS-11）；MUS-05 音质版本拟由 stream 端点扩展参数承载不单列；MUS-11/13/14/16/25 为客户端侧能力或运行时态无服务端端点需求；MUS-23 Could P2 不进 planned。status 构成 verified 6/diff 8/gap 1；diff_ids 与 status 互斥（diff ⇔ 非空）。功能点编号以 01 卷 §4.3 为纲（MUS-01~25 终态编号），07 卷测试表编号冲突留证见 T-MUS-01。样本 M0 禁网络联调全 null，M1 mockito 回填。"
+  "notes": "绿地声明：music 插件在役路由 14 条（MusicEndpoints.java:47-60 逐条注册实测）为服务端契约事实证据；endpoint_count=15 = 在役 14 + MUS-15 歌词 planned 1（gap 行，04 §4.3 第 15 行删除行，客户端兜底 LRC 内嵌/同目录），与 04 §4.3「music 15 路由」表格口径及门禁 s15_contract_gate.rs music 条目 min_rows=15/envelope=Host/gate=M4 对齐。planned_endpoint_count=5 = 歌词 1（表内 gap 行）+ 歌单曲目读取 1（GET /playlists/{id}/tracks，mapper 已实现未曝露）+ 歌单重排 1（PUT /playlists/{id}/tracks）+ 评分 1（PUT /tracks/{id}/rating）+ 标签 1（POST/DELETE /tracks/{id}/tags），均按 MUS 功能点逐条比对测算：MUS-22 主体端点不计入（浏览面 2 条已在役，详情增强为字段级挂 04 #17，T-MUS-01/T-MUS-11）；MUS-05 音质版本拟由 stream 端点扩展参数承载不单列；MUS-11/13/14/16/25 为客户端侧能力或运行时态无服务端端点需求；MUS-23 Could P2 不进 planned。status 构成 verified 6/diff 8/gap 1；diff_ids 与 status 互斥（diff ⇔ 非空）。功能点编号以 01 卷 §4.3 为纲（MUS-01~25 终态编号），07 卷测试表编号冲突留证见 T-MUS-01。样本 M0 禁网络联调全 null，M1 mockito 回填。【2026-12-16 冻结基线回填（第264/265轮）】歌词 gap 行已交付（MusicLyricsEndpoints.java:48-51，裁决补篇 #5）：status_summary 12/2/1→13/2/0，planned_endpoint_count 5→2（余：歌单曲目读取 1+歌单重排 1）；本表 15 行冻结口径不变，新增在役路由（评分 2 MusicRatingEndpoints.java:47-48/标签 2 MusicTagEndpoints.java:48-49/元数据 2 MusicMetadataEndpoints.java:47-48）未入表，12 列补录=独立盘点任务；证据=路由注册实读（grep）。"
 }

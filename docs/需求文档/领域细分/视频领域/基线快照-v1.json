@@ -14,6 +14,7 @@
     "diff": 19,
     "gap": 0
   },
+  "backfill_note": "【2026-12-16 冻结基线回填（第264/265轮）】冻结 43 行基线不变；media 插件当前实读 64 路由=主体 47（MediaEndpoints.java:77-143）+ 新增 4 文件 17：收藏 3（MediaFavoriteEndpoints.java:29-31）/skip-mark 3（MediaSkipMarkEndpoints.java:33-35）/字幕 6（MediaSubtitleEndpoints.java:46-51）/音轨 5（MediaAudioEndpoints.java:37-42）+ V12__player_features.sql（MED-05/13/14/25 表）。裁决补篇 #6：MED-05/13/14/25/28=已实现（服务端数据面）、MED-11/12/15/26/27/18=客户端侧/延后池、MED-22=不适用（客户端 net::download）、MED-02=已实现（增量探测）；web 播放器侧缺口归 fe-batches。新增路由未入冻结表，12 列补录=独立盘点任务；证据=路由注册实读（grep）。",
   "endpoints": [
     {
       "id": "MEDIA-01",

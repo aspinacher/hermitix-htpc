@@ -14,6 +14,7 @@
     "gap": 0
   },
   "doc_row_count_note": "04 §3.1 与门禁下限写 16 条，漏 AuthEndpoints.java:40 的 auto_login（与 login_remember 同一 handler）；本快照按源码实测 17 条。",
+  "backfill_note": "【2026-12-16 冻结基线回填（第264/265轮）】冻结 17 行基线不变；auth 插件无新增路由（实读 17 条与基线一致）。COM-04 全局搜索=前端扇出（裁决补篇 #4：web-console 并发调各域检索端点聚合，不建独立后端聚合层，归 fe-batches 批）；COM-05 通知中心/COM-12 家长控制仍缺失（无路由）。证据=路由注册实读（grep）。",
   "endpoints": [
     {
       "id": "AUTH-01",
