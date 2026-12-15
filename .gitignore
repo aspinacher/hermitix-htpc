@@ -139,3 +139,7 @@ System Volume Information/
 
 # UX design tool artifacts (vision-design-system, not for repo)
 designs/
+
+# ---------- 第265轮固化（既有规则） ----------
+.localdata/
+assets/inputs/
