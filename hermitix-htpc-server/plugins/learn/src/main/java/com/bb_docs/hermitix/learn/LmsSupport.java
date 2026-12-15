@@ -1,0 +1,354 @@
+package com.bb_docs.hermitix.learn;
+
+import com.bb_docs.hermitix.learn.mapper.CourseMapper;
+import com.bb_docs.hermitix.learn.mapper.CourseMemberMapper;
+import com.bb_docs.hermitix.learn.model.Chapter;
+import com.bb_docs.hermitix.learn.model.Course;
+import com.bb_docs.hermitix.learn.model.CourseMember;
+import com.bb_docs.hermitix.learn.model.Enrollment;
+import com.bb_docs.hermitix.learn.model.Lesson;
+import com.bb_docs.hermitix.learn.model.LessonProgress;
+import com.bb_docs.hermitix.learn.model.LessonResource;
+import com.bb_docs.hermitix.server.api.http.ApiException;
+import com.bb_docs.hermitix.server.api.http.ErrorCode;
+import com.bb_docs.hermitix.server.api.http.HttpExchange;
+import com.fasterxml.jackson.databind.JsonNode;
+
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/** LMS 端点层共用工具（G6 B2；与 LearnHttpSupport/LearnEndpoints 同口径）：分页 limit/offset、
+ * RFC3339 时间（G12 修订）、rev 乐观锁（G10 修订）、G16 归属 404、枚举校验、实体视图（camelCase）。
+ * <p>信封纪律（fe-fm 批教训）：handler 一律 e.response().json(200, data) 只写 data（宿主统一包
+ * {code,message,data,traceId}）；错误消息经 ApiException → 宿主信封顶层 message；数据字段禁顶层散放，
+ * 误读 body.X 会被 200 掩盖成静默空态。</p> */
+final class LmsSupport {
+
+    /** 枚举集（分册1 §2.1 E01~E06 / V5 DDL 注释口径）。 */
+    static final Set<String> COURSE_STATUS = Set.of("draft", "published", "archived");
+    static final Set<String> VISIBILITY = Set.of("private", "family", "shared");
+    static final Set<String> LESSON_KIND = Set.of("reading", "video", "audio", "quiz", "assignment", "exam", "external");
+    static final Set<String> RESOURCE_DOMAIN = Set.of("media", "vision", "music", "book", "learn", "office", "external");
+    static final Set<String> RESOURCE_ROLE = Set.of("primary", "supplementary", "reference");
+    static final Set<String> ENROLLMENT_STATUS = Set.of("active", "completed", "dropped");
+    static final Set<String> PROGRESS_STATUS = Set.of("not_started", "in_progress", "completed");
+    /** 发布校验（missing[]）必须携带资源引用的课时 kind（video/audio/external 无资源引用无学习意义）。 */
+    static final Set<String> RESOURCE_REQUIRED_KIND = Set.of("video", "audio", "external");
+
+    private LmsSupport() {
+    }
+
+    // ---------- 分页（music/book 新约定：limit 默认 50 clamp 1..500 + offset → {items,limit,offset}） ----------
+
+    record Page(int limit, int offset) {
+    }
+
+    static Page parsePage(HttpExchange e) {
+        Map<String, String> q = e.request().queryParams();
+        int limit = clamp(intOf(q.get("limit"), 50), 1, 500);
+        int offset = Math.max(0, intOf(q.get("offset"), 0));
+        return new Page(limit, offset);
+    }
+
+    static Map<String, Object> pageOf(List<?> items, Page page) {
+        List<?> slice = items.size() <= page.offset()
+                ? List.of()
+                : items.subList(page.offset(), Math.min(items.size(), page.offset() + page.limit()));
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("items", slice);
+        out.put("limit", page.limit());
+        out.put("offset", page.offset());
+        return out;
+    }
+
+    /** 整数查询参解析（DocsEndpoints.intOf 同惯例：非法/缺失回默认，limit 由 clamp 收口）。 */
+    static int intOf(String value, int def) {
+        if (value == null || value.isBlank()) {
+            return def;
+        }
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException malformed) {
+            return def;
+        }
+    }
+
+    static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    // ---------- 时间（G12 修订：新端点一律 RFC3339 带时区；既有 11 路由不动） ----------
+
+    static String rfc3339(LocalDateTime time) {
+        return time == null ? null : time.atZone(ZoneId.systemDefault()).toOffsetDateTime().toString();
+    }
+
+    // ---------- rev 乐观锁（G10 修订；卷4 L5.1：PUT 带 rev 入参，不一致 409） ----------
+
+    /** 结构实体 PUT 强制 rev（course/chapter/lesson）：缺失 400、不一致 409；返回新 rev = 当前+1。 */
+    static int requireRev(JsonNode body, Integer current) {
+        if (body == null || !body.has("rev") || body.get("rev").isNull()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "缺少 rev（乐观锁必填）");
+        }
+        return checkRev(body.get("rev"), current);
+    }
+
+    /** 报名 PUT 可选 rev（卷4 L5.1 该路由错误码表未列 409，从宽：仅带值时校验）；返回新 rev。 */
+    static int optionalRev(JsonNode body, Integer current) {
+        if (body == null || !body.has("rev") || body.get("rev").isNull()) {
+            return current == null ? 1 : current + 1;
+        }
+        return checkRev(body.get("rev"), current);
+    }
+
+    private static int checkRev(JsonNode revNode, Integer current) {
+        if (!revNode.isNumber() || revNode.asInt() < 0) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "rev 须为非负整数");
+        }
+        int expected = current == null ? -1 : current;
+        if (revNode.asInt() != expected) {
+            throw new ApiException(ErrorCode.CONFLICT, "rev 冲突：当前 rev=" + expected + "，请求 rev=" + revNode.asInt());
+        }
+        return expected + 1;
+    }
+
+    // ---------- G16 归属/可见性：非属主/不存在一律 404（LearnEndpoints 类注口径；403 泄露 id 有效性故不采） ----------
+
+    static Course requireCourse(LearnEndpoints.Ctx c, String id) {
+        Course course = c.data().mapper(CourseMapper.class).findById(id);
+        if (course == null || course.getDeletedAt() != null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "课程不存在: " + id);
+        }
+        return course;
+    }
+
+    /** 仅属主（课程结构写/状态迁移）：非属主等价不存在 → 404（消息与不存在同形，不泄露存在性）。 */
+    static Course requireOwnedCourse(LearnEndpoints.Ctx c, String userId, String id) {
+        Course course = requireCourse(c, id);
+        if (!userId.equals(course.getOwnerUserId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "课程不存在: " + id);
+        }
+        return course;
+    }
+
+    /** 读可见性（分册1 §3.3）：owner 全权；非属主 family 开放 / shared 仅 active 成员 / private 404。
+     *  status 不设门槛（draft 对成员可见支撑 teacher 备课工作流；private 才是保密边界）。 */
+    static boolean canReadCourse(LearnEndpoints.Ctx c, String userId, Course course) {
+        if (userId.equals(course.getOwnerUserId())) {
+            return true;
+        }
+        if ("family".equals(course.getVisibility())) {
+            return true;
+        }
+        return "shared".equals(course.getVisibility()) && isCourseMember(c, course.getId(), userId);
+    }
+
+    static Course requireVisibleCourse(LearnEndpoints.Ctx c, String userId, String id) {
+        Course course = requireCourse(c, id);
+        if (!canReadCourse(c, userId, course)) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "课程不存在: " + id);
+        }
+        return course;
+    }
+
+    static boolean isCourseMember(LearnEndpoints.Ctx c, String courseId, String userId) {
+        CourseMember member = c.data().mapper(CourseMemberMapper.class).findByCourseAndUser(courseId, userId);
+        return member != null && member.getDeletedAt() == null && "active".equals(member.getStatus());
+    }
+
+    static boolean isCourseTeacher(LearnEndpoints.Ctx c, String courseId, String userId) {
+        CourseMember member = c.data().mapper(CourseMemberMapper.class).findByCourseAndUser(courseId, userId);
+        return member != null && member.getDeletedAt() == null && "active".equals(member.getStatus())
+                && "teacher".equals(member.getRole());
+    }
+
+    // ---------- 软删过滤谓词（B1 mapper 为通用 CRUD，软删策略在端点层） ----------
+
+    static boolean alive(Course row) { return row.getDeletedAt() == null; }
+    static boolean alive(Chapter row) { return row.getDeletedAt() == null; }
+    static boolean alive(Lesson row) { return row.getDeletedAt() == null; }
+    static boolean alive(LessonResource row) { return row.getDeletedAt() == null; }
+    static boolean alive(Enrollment row) { return row.getDeletedAt() == null; }
+    static boolean alive(LessonProgress row) { return row.getDeletedAt() == null; }
+    static boolean alive(CourseMember row) { return row.getDeletedAt() == null; }
+
+    // ---------- 枚举/字段校验（camelCase 请求体） ----------
+
+    /** 必填枚举：缺失 400、非法 422。 */
+    static String requireEnum(JsonNode body, String field, Set<String> allowed) {
+        JsonNode node = body.path(field);
+        String value = node.isTextual() ? node.asText() : null;
+        if (value == null || value.isBlank()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, "缺少 " + field);
+        }
+        if (!allowed.contains(value)) {
+            throw new ApiException(ErrorCode.VALIDATION, field + " 取值非法: " + value + "（允许 " + String.join("/", allowed) + "）");
+        }
+        return value;
+    }
+
+    /** 可选枚举：缺失回默认；带值非法 422。 */
+    static String optionalEnum(JsonNode body, String field, Set<String> allowed, String def) {
+        JsonNode node = body.path(field);
+        if (node.isMissingNode() || node.isNull()) {
+            return def;
+        }
+        String value = node.isTextual() ? node.asText() : null;
+        if (value == null || !allowed.contains(value)) {
+            throw new ApiException(ErrorCode.VALIDATION, field + " 取值非法（允许 " + String.join("/", allowed) + "）");
+        }
+        return value;
+    }
+
+    /** 可选文本：缺失/显式 null → null（部分更新语义=清空）。 */
+    static String optionalText(JsonNode body, String field) {
+        JsonNode node = body.path(field);
+        if (node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        return node.isTextual() ? node.asText() : null;
+    }
+
+    /** 可选整数：缺失 → null；非数字 400。 */
+    static Integer optionalInt(JsonNode body, String field) {
+        JsonNode node = body.path(field);
+        if (node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        if (!node.isNumber()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, field + " 须为整数");
+        }
+        return node.asInt();
+    }
+
+    /** 可选非负整数（分钟/序号类）：负值 422。 */
+    static Integer optionalNonNegativeInt(JsonNode body, String field) {
+        Integer value = optionalInt(body, field);
+        if (value != null && value < 0) {
+            throw new ApiException(ErrorCode.VALIDATION, field + " 不得为负: " + value);
+        }
+        return value;
+    }
+
+    /** required 标志：接受布尔或 0/1 整数；缺失回默认。 */
+    static int optionalRequired(JsonNode body, int def) {
+        JsonNode node = body.path("required");
+        if (node.isMissingNode() || node.isNull()) {
+            return def;
+        }
+        if (node.isBoolean()) {
+            return node.asBoolean() ? 1 : 0;
+        }
+        if (node.isNumber() && (node.asInt() == 0 || node.asInt() == 1)) {
+            return node.asInt();
+        }
+        throw new ApiException(ErrorCode.VALIDATION, "required 须为布尔或 0/1");
+    }
+
+    /** 关键词匹配（课程列表 q）：title/description/subject 不区分大小写 contains。 */
+    static boolean matchesKeyword(Course course, String keyword) {
+        String needle = keyword.trim().toLowerCase(Locale.ROOT);
+        return contains(course.getTitle(), needle)
+                || contains(course.getDescription(), needle)
+                || contains(course.getSubject(), needle);
+    }
+
+    private static boolean contains(String value, String needle) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(needle);
+    }
+
+    // ---------- 实体视图（camelCase；时间 RFC3339 带时区；软删行不出现在任何视图） ----------
+
+    static Map<String, Object> courseView(Course course) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", course.getId());
+        out.put("ownerUserId", course.getOwnerUserId());
+        out.put("title", course.getTitle());
+        out.put("subtitle", course.getSubtitle());
+        out.put("description", course.getDescription());
+        out.put("coverKey", course.getCoverKey());
+        out.put("subject", course.getSubject());
+        out.put("gradeLevel", course.getGradeLevel());
+        out.put("status", course.getStatus());
+        out.put("visibility", course.getVisibility());
+        out.put("estimatedMinutes", course.getEstimatedMinutes());
+        out.put("publishedAt", rfc3339(course.getPublishedAt()));
+        out.put("createdAt", rfc3339(course.getCreatedAt()));
+        out.put("updatedAt", rfc3339(course.getUpdatedAt()));
+        out.put("rev", course.getRev());
+        return out;
+    }
+
+    static Map<String, Object> chapterView(Chapter chapter) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", chapter.getId());
+        out.put("courseId", chapter.getCourseId());
+        out.put("title", chapter.getTitle());
+        out.put("sortIndex", chapter.getSortIndex());
+        out.put("updatedAt", rfc3339(chapter.getUpdatedAt()));
+        out.put("rev", chapter.getRev());
+        return out;
+    }
+
+    static Map<String, Object> lessonView(Lesson lesson) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", lesson.getId());
+        out.put("chapterId", lesson.getChapterId());
+        out.put("courseId", lesson.getCourseId());
+        out.put("title", lesson.getTitle());
+        out.put("kind", lesson.getKind());
+        out.put("sortIndex", lesson.getSortIndex());
+        out.put("durationMinutes", lesson.getDurationMinutes());
+        out.put("required", lesson.getRequired());
+        out.put("updatedAt", rfc3339(lesson.getUpdatedAt()));
+        out.put("rev", lesson.getRev());
+        return out;
+    }
+
+    static Map<String, Object> resourceView(LessonResource resource) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", resource.getId());
+        out.put("lessonId", resource.getLessonId());
+        out.put("resourceDomain", resource.getResourceDomain());
+        out.put("resourceRef", resource.getResourceRef());
+        out.put("resourceRole", resource.getResourceRole());
+        out.put("sortIndex", resource.getSortIndex());
+        out.put("note", resource.getNote());
+        out.put("updatedAt", rfc3339(resource.getUpdatedAt()));
+        out.put("rev", resource.getRev());
+        return out;
+    }
+
+    static Map<String, Object> enrollmentView(Enrollment enrollment) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", enrollment.getId());
+        out.put("courseId", enrollment.getCourseId());
+        out.put("userId", enrollment.getUserId());
+        out.put("status", enrollment.getStatus());
+        out.put("enrolledAt", rfc3339(enrollment.getEnrolledAt()));
+        out.put("completedAt", rfc3339(enrollment.getCompletedAt()));
+        out.put("updatedAt", rfc3339(enrollment.getUpdatedAt()));
+        out.put("rev", enrollment.getRev());
+        return out;
+    }
+
+    static Map<String, Object> progressView(LessonProgress progress) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", progress.getId());
+        out.put("enrollmentId", progress.getEnrollmentId());
+        out.put("lessonId", progress.getLessonId());
+        out.put("status", progress.getStatus());
+        out.put("progressPercent", progress.getProgressPercent());
+        out.put("positionStr", progress.getPositionStr());
+        out.put("startedAt", rfc3339(progress.getStartedAt()));
+        out.put("completedAt", rfc3339(progress.getCompletedAt()));
+        out.put("updatedAt", rfc3339(progress.getUpdatedAt()));
+        out.put("rev", progress.getRev());
+        return out;
+    }
+}

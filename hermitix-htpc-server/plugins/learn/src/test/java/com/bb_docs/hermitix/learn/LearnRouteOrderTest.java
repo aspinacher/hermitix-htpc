@@ -1,9 +1,12 @@
 package com.bb_docs.hermitix.learn;
 
 import com.bb_docs.hermitix.learn.mapper.CardMapper;
+import com.bb_docs.hermitix.learn.mapper.CourseMapper;
 import com.bb_docs.hermitix.learn.mapper.DeckMapper;
 import com.bb_docs.hermitix.learn.mapper.LearnMappers;
+import com.bb_docs.hermitix.learn.mapper.LmsMappers;
 import com.bb_docs.hermitix.learn.model.Card;
+import com.bb_docs.hermitix.learn.model.Course;
 import com.bb_docs.hermitix.learn.model.Deck;
 import com.bb_docs.hermitix.learn.service.LearnGuard;
 import com.bb_docs.hermitix.server.api.http.ApiException;
@@ -50,22 +53,51 @@ class LearnRouteOrderTest {
             "DELETE /api/learn/decks/{id}/share",
             "GET /api/learn/decks/{id}/export",
             "POST /api/learn/decks/import");
+    // G6 LMS · B2 新增路由（课程结构组 18 方法路由 + 报名/进度组 5 路由；与既有 learn 路由族零交叠）
+    private static final Set<String> LMS_ROUTES = Set.of(
+            "GET /api/learn/courses",
+            "POST /api/learn/courses",
+            "GET /api/learn/courses/{id}",
+            "PUT /api/learn/courses/{id}",
+            "DELETE /api/learn/courses/{id}",
+            "POST /api/learn/courses/{id}/publish",
+            "POST /api/learn/courses/{id}/archive",
+            "GET /api/learn/courses/{id}/chapters",
+            "POST /api/learn/courses/{id}/chapters",
+            "PUT /api/learn/chapters/{id}",
+            "DELETE /api/learn/chapters/{id}",
+            "GET /api/learn/chapters/{id}/lessons",
+            "POST /api/learn/chapters/{id}/lessons",
+            "PUT /api/learn/lessons/{id}",
+            "DELETE /api/learn/lessons/{id}",
+            "GET /api/learn/lessons/{id}/resources",
+            "POST /api/learn/lessons/{id}/resources",
+            "DELETE /api/learn/resources/{id}",
+            "POST /api/learn/courses/{id}/enroll",
+            "GET /api/learn/enrollments",
+            "PUT /api/learn/enrollments/{id}",
+            "PUT /api/learn/lessons/{id}/progress",
+            "GET /api/learn/progress");
 
     private LearnH2DataAccess data;
     private FirstMatchRouter router;
     private String deck1;
     private String card1;
+    private String courseId;
 
     @BeforeEach
     void setUp() {
         data = LearnH2DataAccess.start();
         data.migrate(List.of(LearnH2DataAccess.MIGRATION_LOCATION), LearnH2DataAccess.HISTORY_TABLE);
         data.registerMappers(LearnMappers.all());
+        data.registerMappers(LmsMappers.all());
         router = new FirstMatchRouter();
         LearnEndpoints.Ctx ctx = new LearnEndpoints.Ctx(data, new LearnTestAuthService(), null);
         // 与 LearnPlugin.start 完全一致的注册顺序
         LearnDeckShareEndpoints.register(router, ctx);
         LearnDeckTransferEndpoints.register(router, ctx);
+        LmsCourseEndpoints.register(router, ctx);
+        LmsEnrollmentEndpoints.register(router, ctx);
         LearnEndpoints.register(router, ctx);
 
         DeckMapper decks = data.mapper(DeckMapper.class);
@@ -88,6 +120,18 @@ class LearnRouteOrderTest {
         c.setCreatedAt(LocalDateTime.now());
         data.mapper(CardMapper.class).insert(c);
         card1 = c.getId();
+        // LMS 夹具：一门 family 课程（enroll 可达性用）
+        Course course = new Course();
+        course.setId(UUID.randomUUID().toString());
+        course.setOwnerUserId(U1);
+        course.setTitle("路由顺序课程");
+        course.setStatus("draft");
+        course.setVisibility("family");
+        course.setCreatedAt(LocalDateTime.now());
+        course.setUpdatedAt(LocalDateTime.now());
+        course.setRev(0);
+        data.mapper(CourseMapper.class).insert(course);
+        courseId = course.getId();
     }
 
     @AfterEach
@@ -110,7 +154,9 @@ class LearnRouteOrderTest {
             }
         }
         assertTrue(legacyDynamic >= 0, "对照组：必须存在既有 /api/learn/decks/{id} 动态段路由");
-        for (String route : NEW_ROUTES) {
+        List<String> allNewRoutes = new ArrayList<>(NEW_ROUTES);
+        allNewRoutes.addAll(LMS_ROUTES);
+        for (String route : allNewRoutes) {
             int index = order.indexOf(route);
             assertTrue(index >= 0, "路由必须注册: " + route);
             assertTrue(index < legacyDynamic, route + " 必须先于既有动态段路由注册（first-match-wins 纪律）");
@@ -146,6 +192,36 @@ class LearnRouteOrderTest {
         HttpExchange unshared = dispatch("DELETE", "/api/learn/decks/" + deck1 + "/share", "userId=u2",
                 Map.of(), null);
         assertTrue(((LearnTestExchange.CapturedResponse) unshared.response()).isNoContent());
+    }
+
+    @Test
+    @DisplayName("LMS 分发可达：课程创建/列表/详情、报名、进度/报名列表命中新端点；既有路由族不受影响")
+    @SuppressWarnings("unchecked")
+    void lmsRoutesReachableInProductionOrder() throws Exception {
+        HttpExchange created = dispatch("POST", "/api/learn/courses", null, Map.of(),
+                "{\"title\":\"LMS 路由课\",\"visibility\":\"family\"}");
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) created.response()).status());
+
+        HttpExchange list = dispatch("GET", "/api/learn/courses", null, Map.of(), null);
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) list.response()).status());
+        Map<String, Object> listBody = (Map<String, Object>) ((LearnTestExchange.CapturedResponse) list.response()).body();
+        assertTrue(((List<Object>) listBody.get("items")).size() >= 1, "LMS 列表必须命中新端点而非 404/被吞");
+
+        HttpExchange detail = dispatch("GET", "/api/learn/courses/" + courseId, null, Map.of(), null);
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) detail.response()).status());
+
+        HttpExchange enrolled = dispatch("POST", "/api/learn/courses/" + courseId + "/enroll", null, Map.of(), null);
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) enrolled.response()).status());
+
+        HttpExchange enrollments = dispatch("GET", "/api/learn/enrollments", null, Map.of(), null);
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) enrollments.response()).status());
+
+        HttpExchange progress = dispatch("GET", "/api/learn/progress", "courseId=" + courseId, Map.of(), null);
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) progress.response()).status());
+
+        // 既有路由族不受 LMS 注册影响
+        HttpExchange decks = dispatch("GET", "/api/learn/decks", null, Map.of(), null);
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) decks.response()).status());
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.bb_docs.hermitix.learn;
 
 import com.bb_docs.hermitix.learn.mapper.LearnMappers;
+import com.bb_docs.hermitix.learn.mapper.LmsMappers;
 import com.bb_docs.hermitix.server.api.plugin.Plugin;
 import com.bb_docs.hermitix.server.api.plugin.PluginContext;
 import com.bb_docs.hermitix.server.api.spi.AuthService;
@@ -26,7 +27,9 @@ public final class LearnPlugin implements Plugin {
         DataAccess data = ctx.service(DataAccess.class);
 
         data.registerMappers(LearnMappers.all());
+        data.registerMappers(LmsMappers.all());
         data.assertMappersRegistered(LearnMappers.all());
+        data.assertMappersRegistered(LmsMappers.all());
         data.migrate(List.of("classpath:db/migration"), MIGRATION_HISTORY);
 
         AuthService auth = ctx.service(AuthService.class);
@@ -42,6 +45,10 @@ public final class LearnPlugin implements Plugin {
         // /api/learn/decks/{id} 动态段族注册；顺序回归测试 = LearnRouteOrderTest（模式同 media MediaPlayerRouteOrderTest）。
         LearnDeckShareEndpoints.register(ctx.router(), mctx);
         LearnDeckTransferEndpoints.register(ctx.router(), mctx);
+        // G6 LMS · B2：课程结构组+报名/进度组（/api/learn/{courses,chapters,lessons,resources,enrollments,progress}/**，
+        // 与既有路由族零交叠；仍按惯例先于 LearnEndpoints 注册，回归=LearnRouteOrderTest）
+        LmsCourseEndpoints.register(ctx.router(), mctx);
+        LmsEnrollmentEndpoints.register(ctx.router(), mctx);
         LearnEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new LearnHealthCheck(data));
