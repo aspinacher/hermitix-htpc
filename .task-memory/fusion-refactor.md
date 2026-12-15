@@ -6157,3 +6157,20 @@ CDP 量三页 grid2 高度与卡片高度：
 - **Steam 导入 502**：dev01 出网至 Steam 不可达（store/api 双超时，baidu 200 对照）——环境性；代码路径第 263 轮已验（appDetails 570 返回 Dota 2）。
 - **loadLearn 双调用**：带 hash 新文档加载时 init-route 与 hashchange 叠加（NETLOG 实证两响应相隔 8ms）。截断修复后两次调用均取到数据，竞态危害消除；双调用本身为冗余请求，未修（无害，留观察）。
 - github 推送网络问题（第 263 轮遗留）：本轮重试，结果见提交说明。
+
+## 第265轮（2026-12-16）· 功能点补全与页面重构——P0/P1 后端全收口+Track B 拆分/组件/批3+整合部署
+
+**目标**：「完成所有域的功能点的补全设计与研发，同时对全部页面进行重构设计」（goal-d3dd35fb，树 tree-e24d4984678437bf）。
+
+**交付**（4 提交：406854eb gitignore / 88282eb7 后端 / ee25e51d 前端 / a3c7035e 文档；双推 gitee+github 成功）：
+- **调研**：域功能点差距盘点（221 点全表+裁决补篇八节）；页面重构设计盘点（13 view/16 子视图/app.js 4693 行痛点）；重构设计 3 册（主册+组件分册+逐视图分册）。
+- **P0 后端 6 批**（主会话均独立复跑验收）：ws-fix（server-host 47/47——WsDispatcher 多路由 first-match-wins，live 101×4+join-room 往返+G13 信令连接实证）；med-backend（media 120/120——V12 播放器 Must 17 路由+内嵌软字幕提取）；vis-backend（vision 70/70——V11 回收站+VIS-16 Q7 放映契约链）；book-marks（book 29/29——V5 书签笔记 7 路由）；mus-lyrics（music 58/58——V4 歌词，LRC 与 Rust 客户端 parse_lrc 对齐）；learn-share（learn 43/43——V4 卡组导入导出+指定用户共享+G2 契约）。
+- **P1 后端 12 批**：fm-console（storage 60/60——FM 12 路由+墓碑转移）；mus-p1（music 92/92——评分+完整率/enrich；MUS-24 待 B-16、MUS-25 客户端）；boo-p1（book 66/66——六格式+CBZ 页面清单+想读三端点+OPF 提取）；vis-p1b（vision 75/75——heif 对齐/防幻影/WebP 实证；AVIF/JXL 依赖门）；vis-micro（vision 77/77——avif/jxl store-only 白名单+HEIC ispe 回退）；boo-audio（book 96/96——有声书三件套+TTS 客户端裁决）；off-p1（docs 48/48——批注/单元格/回收站）；docs-security（docs 55/55——越权三缺口+标签树收口）；book-sec2（book 103/103——分类链接族收口）；storage-p1（storage 83/83——传输凭证统管+file_ref）；fm-ref-int（storage 94/94——删保护/引用同步/meta refs）；com03-binding（storage 103/103——bindings 端点+spScope 短名缺陷发现）。
+- **裁决型交付 4 批**（零代码）：vis-p1（VIS-12 客户端/VIS-37 M4+）；lrn-sync（LRN-19 v1 覆盖/LRN-20 待 COM-12）；med-p1b（MED 10 项全裁决——MED-22 net::download 客户端等）；mus-tags 部分（MUS-05 M4 池）。
+- **Track B 前端**：page-split（app.js 4693→363 行引导层+15 模块；批0 live 确证 2 缺陷根治）；fe-components 批2（六组件全落 shell.js 690 行/Dialog 42 处归零/423 链 18/18 静态走查）；fe-batch3 批3（EmptyState 26/26+cm-row 3/3+init 去重单次性+反模式清理）。
+- **整合部署**（runbook 11 步全过）：全树构建 18 插件→部署 health=200→Flyway 七插件全 success（vision V11/media V12/music V4-V6/book V5-V7/learn V4/storage V2-V3/docs V6-V7）→WS live A-E+G13→新路由 20+ 抽测→FM 真 S3 全流程→spScope 数据订正（6 行短名→pluginId，备份 storage_profile_bak_265，bindings 复验 scope=domain 生效）→CDP 回归（cbt263-ui 22/23[E3=探针旧断言，统一模态 423 链定向复验全 PASS]+games 16/16+批0 复验+sixitems 26/26）→smoke 44/44。
+- **文档**：基线回填（221 点：已实现 52→86/部分 49→29/缺失 84→41/不适用 36→54/延后 11）；通知中心设计（独立插件+3 新事件+轮询优先+B0-B5）；fe-batches 计划草案（9 工作包）。
+
+**关键裁决**：MUS-15 歌词端点保留（Web 唯一通道）；VIS-15 AVIF/JXL store-only（零依赖路径）；FM 墓碑转移（SC-05 优先）；LRN 指定用户共享；OFF-15 PDF 填表客户端 lopdf；spScope 短名数据订正。
+
+**遗留**：fe-batches 9 工作包（计划已备，前置=本轮部署态）；COM-05 实现批（B0-B5 按设计文档）；COM-12 家长控制（L，解锁 MED-08/LRN-20）；LMS 主体（P2，G6 契约未建）；B-16 LOB-27 sync 终裁簇（MUS-24/LRN-19 增量）；T-BOO-07 全局树契约裁决（parentId 观察项）；cbt263-ui E3 探针断言更新（旧 #albumPwModal DOM）；deploy 脚本 needle 维护（app.js loadGameLibrary 语义变化）。
