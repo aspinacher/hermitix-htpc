@@ -38,14 +38,23 @@ plugins:
     transcode.ffmpeg: ffmpeg
     transcode.workdir: data/transcode
     tmdb.api-key: ""
-  # lobby-plugin（P1-05~08）：同步域/游戏目录/管理端
+  # lobby-plugin（P1-05~08）：同步域/游戏目录/管理端 + 游戏域 ROM 托管（2026-12-15 契约六节）
   lobby-plugin:
     sync.limit: 200
     catalog.cover.dir: ""
     catalog.cover.base_url: ""
+    upload.max-bytes: 536870912
+    rom.prefix: roms/
+    s3.endpoint: http://rustfs:9000
+    s3.public-endpoint: http://127.0.0.1:19000
+    s3.bucket: hermitix-media
+    s3.access-key: minioadmin
+    s3.secret-key: minioadmin
+    s3.path-style: true
+    s3.presign-ttl-seconds: 900
   # data-plugin（CP-3）：jdbc-url 必填，容器内经 env PLUGINS_DATA_PLUGIN_JDBC_URL 覆盖
   data-plugin:
-    jdbc-url: jdbc:mysql://mysql:3306/hermitix_server?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&sslMode=PREFERRED&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    jdbc-url: jdbc:mysql://mysql:3306/hermitix_server?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&sslMode=PREFERRED&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
     jdbc-username: hermitix
     jdbc-password: hermitix
     pool-maximum-size: 10

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.lobby.mapper.UserGameStateMapper">
+
+  <select id="select" resultType="com.bb_docs.hermitix.lobby.model.UserGameStateRow">
+    SELECT user_id AS userId, game_id AS gameId, status, play_seconds AS playSeconds, last_played_at AS lastPlayedAt, version, updated_at AS updatedAt
+    FROM hermitix_lobby.user_game_state WHERE user_id = #{userId} AND game_id = #{gameId}
+  </select>
+  <select id="selectByUser" resultType="com.bb_docs.hermitix.lobby.model.UserGameStateRow">
+    SELECT user_id AS userId, game_id AS gameId, status, play_seconds AS playSeconds, last_played_at AS lastPlayedAt, version, updated_at AS updatedAt
+    FROM hermitix_lobby.user_game_state WHERE user_id = #{userId}
+  </select>
+  <insert id="insert" parameterType="com.bb_docs.hermitix.lobby.model.UserGameStateRow">
+    INSERT INTO hermitix_lobby.user_game_state (user_id, game_id, status, play_seconds, last_played_at, version, updated_at)
+    VALUES (#{userId}, #{gameId}, #{status}, #{playSeconds}, #{lastPlayedAt}, #{version}, #{updatedAt})
+  </insert>
+  <update id="update" parameterType="com.bb_docs.hermitix.lobby.model.UserGameStateRow">
+    UPDATE hermitix_lobby.user_game_state SET status = #{status}, play_seconds = #{playSeconds},
+      last_played_at = #{lastPlayedAt}, version = #{version}, updated_at = #{updatedAt}
+    WHERE user_id = #{userId} AND game_id = #{gameId}
+  </update>
+  <update id="addPlay">
+    UPDATE hermitix_lobby.user_game_state
+    SET play_seconds = play_seconds + #{seconds}, last_played_at = CURRENT_TIMESTAMP(6),
+      status = CASE WHEN status = 'unplayed' THEN 'playing' ELSE status END,
+      version = version + 1, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE user_id = #{userId} AND game_id = #{gameId}
+  </update>
+</mapper>

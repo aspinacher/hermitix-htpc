@@ -19,4 +19,7 @@ public interface EmulatorProfileMapper {
     int updateTombstone(@Param("id") String id, @Param("userId") long userId, @Param("version") long version);
 
     List<EmulatorProfileRow> selectSnapshotByUser(@Param("userId") long userId, @Param("limit") int limit);
+
+    /** 本人未软删 profiles（GET /api/emulator-profiles）。 */
+    List<EmulatorProfileRow> selectActiveByUser(@Param("userId") long userId);
 }

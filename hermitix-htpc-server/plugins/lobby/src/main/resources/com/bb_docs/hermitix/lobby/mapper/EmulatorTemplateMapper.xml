@@ -14,4 +14,9 @@
   <select id="countAll" resultType="long">
     SELECT COUNT(1) FROM hermitix_lobby.emulator_profile_templates
   </select>
+  <select id="selectFullById" resultType="com.bb_docs.hermitix.lobby.model.EmulatorTemplateFullRow">
+    SELECT id, name, system_name AS systemName, backend, os, arch, args_template AS argsTemplate,
+      rom_extensions AS romExtensions, launch_mode AS launchMode, exe_hints AS exeHints, core_ext AS coreExt
+    FROM hermitix_lobby.emulator_profile_templates WHERE id = #{id} AND deleted = FALSE
+  </select>
 </mapper>

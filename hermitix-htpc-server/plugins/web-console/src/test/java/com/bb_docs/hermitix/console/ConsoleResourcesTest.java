@@ -429,6 +429,19 @@ class ConsoleResourcesTest {
         assertTrue(appJs.contains("bindActions"), "app.js 必须含静态事件委托绑定器");
         assertFalse(appJs.contains("(0, eval)"), "app.js 禁 eval 调用（CSP unsafe-eval 未授权）");
         assertTrue(appJs.contains("\"/console/epub.min.js\""), "epub 阅读器资产经 app.js 动态加载（DC3 死依赖治理后的设计形态）");
+        // 2026-12-16 EPUB 白屏修复固化：epub.js 为 UMD 构建依赖外部 JSZip 解包，缺失时静默解包失败（白屏）。
+        assertTrue(appJs.contains("\"/console/jszip.min.js\""), "epub.js 依赖外部 JSZip 解包，须经 app.js 先行动态加载（2026-12-16 EPUB 白屏修复）");
+        assertTrue(ConsoleResources.ASSETS.contains("jszip.min.js"), "jszip.min.js 须在资产白名单内（/console/jszip.min.js 可直出）");
+        // 2026-12-16 EPUB CSP 修复固化：CSP connect-src 'self' 拦 blob: 的 fetch/XHR（对照实证：
+        // 同一 blob 在 about:blank 可 fetch、/console 被拒），blob URL 交给 ePub() 解包永不完成
+        //（book 不 archived、无 iframe、无报错）。EPUB 改直传 Blob（非字符串→openEpub 分支）。
+        // iframe src=blob 不受该 CSP 拦截（对照实证 onload 正常），PDF 保留 blob URL。
+        assertTrue(appJs.contains("ePub(content)"), "EPUB 须把 Blob 直传 ePub()（CSP connect-src 'self' 拦 blob: URL fetch）");
+        assertFalse(appJs.contains("ePub(url)"), "EPUB 禁把 blob URL 字符串交给 ePub()（解包被 CSP 拦、永不完成）");
+        assertTrue(appJs.contains("renderEpub(epubContent"), "EPUB 内容须以 Blob 变量传入 renderEpub");
+        // 2026-12-16 进度百分比修复固化：locations 未生成时 percentageFromLocation 恒返 0
+        //（实证：跨章翻页 CFI 在变而百分比恒 0%），须在 relocated 后触发生成。
+        assertTrue(appJs.contains("locations.generate(750)"), "进度百分比须生成 locations（未生成时 total=0 恒返 0%）");
         // V1：视频条目「所属库」列（usability-audit Compare 任务）。
         assertTrue(s.contains("<th data-i18n=\"所属库\">所属库</th>"), "视频条目应有所属库列（usability-audit V1；i18n 后带 data-i18n）");
     }

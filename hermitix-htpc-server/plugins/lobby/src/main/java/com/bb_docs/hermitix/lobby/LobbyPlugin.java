@@ -3,7 +3,15 @@ package com.bb_docs.hermitix.lobby;
 import com.bb_docs.hermitix.lobby.mapper.EmulatorTemplateMapper;
 import com.bb_docs.hermitix.lobby.mapper.LobbyMappers;
 import com.bb_docs.hermitix.lobby.service.LobbyCatalogService;
+import com.bb_docs.hermitix.lobby.service.LobbyDeviceService;
+import com.bb_docs.hermitix.lobby.service.LobbyEmulatorProfileService;
+import com.bb_docs.hermitix.lobby.service.LobbyGameLibraryService;
 import com.bb_docs.hermitix.lobby.service.LobbyPackageService;
+import com.bb_docs.hermitix.lobby.service.LobbyRomConfig;
+import com.bb_docs.hermitix.lobby.service.LobbyRomService;
+import com.bb_docs.hermitix.lobby.service.LobbyRomStorage;
+import com.bb_docs.hermitix.lobby.service.LobbyRoomService;
+import com.bb_docs.hermitix.lobby.service.LobbyRoomWsHandler;
 import com.bb_docs.hermitix.lobby.service.LobbyScrapeService;
 import com.bb_docs.hermitix.lobby.service.LobbySettingsService;
 import com.bb_docs.hermitix.lobby.service.SteamProxyService;
@@ -31,6 +39,7 @@ public final class LobbyPlugin implements Plugin {
     private static final String MIGRATION_HISTORY = "flyway_schema_history_lobby_plugin";
 
     private DataAccess data;
+    private LobbyRomStorage romStorage;
 
     @Override
     public void start(PluginContext ctx) {
@@ -53,8 +62,29 @@ public final class LobbyPlugin implements Plugin {
         Optional<String> scrapeKey = ctx.config().get(ctx.pluginId(), "scrape.secret-key");
         LobbyScrapeService scrape = new LobbyScrapeService(data, settings, scrapeKey);
         SteamProxyService steam = new SteamProxyService();
+
+        // ---- 游戏域功能点（2026-12-15 契约）服务装配 ----
+        LobbyGameLibraryService library = new LobbyGameLibraryService(data, steam);
+        LobbyDeviceService devices = new LobbyDeviceService(data);
+        LobbyEmulatorProfileService profiles = new LobbyEmulatorProfileService(data);
+        LobbyRoomService rooms = new LobbyRoomService(data);
+        LobbyRoomWsHandler roomWs = new LobbyRoomWsHandler(auth, rooms);
+        rooms.setEventSink(roomWs);
+        // ROM 对象存储：照 book 模式，不可用降级不阻断启动（上传/下载时报错）
+        LobbyRomConfig romConfig = LobbyRomConfig.load(ctx.config(), ctx.pluginId());
+        LobbyRomStorage created;
+        try {
+            created = new LobbyRomStorage(romConfig);
+        } catch (RuntimeException failure) {
+            LOG.warn("lobby-plugin: ROM 对象存储不可用，以降级模式继续（{}）", String.valueOf(failure.getMessage()));
+            created = LobbyRomStorage.degraded(romConfig);
+        }
+        this.romStorage = created;
+        LobbyRomService roms = new LobbyRomService(data, romConfig, created);
+
         LobbyEndpoints.Ctx ectx = new LobbyEndpoints.Ctx(sync, settings, packages, catalog, templates,
-                auth, ctx.descriptor().version(), scrape, steam);
+                auth, ctx.descriptor().version(), scrape, steam,
+                library, devices, roms, rooms, roomWs, profiles);
         LobbyEndpoints.register(ctx.router(), ectx);
 
         ctx.registerHealth(new LobbyHealthCheck(data));
@@ -63,7 +93,11 @@ public final class LobbyPlugin implements Plugin {
 
     @Override
     public void stop() {
-        LOG.info("lobby-plugin stopped");
+        if (romStorage != null) {
+            romStorage.close();
+            romStorage = null;
+        }
+        LOG.info("lobby-plugin stopped, rom storage closed");
     }
 
     /** lobby 健康探针：数据源可用 + mapper 注册数。 */

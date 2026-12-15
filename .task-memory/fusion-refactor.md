@@ -6106,3 +6106,54 @@ CDP 量三页 grid2 高度与卡片高度：
 ## 教训（重要）
 **presign 类接口的验收必须真 fetch URL**，只看「有 url」等于没验。这是本轮最严重的发现：一个从上线起就没通过的主路径，被 12 轮 smoke 的「200 + url present」放过了。
 另：图片/文档存储走服务端转发（非 presign），所以图片域一直没问题——之前误判「图片也坏」是探针把 Authorization 头覆盖掉了。
+
+---
+
+# 第263轮：交接项目
+
+## 交接文档
+`docs/交付成果/交接记录/七域实测与游戏域建设-2026-12-15.md`（7518B）：八节——当前状态/四轮成果/部署与验证命令/未完成6项/待确认4问/十条坑/环境速查/代码结构备忘。
+
+## 交接时发现的意外：宿主机重启导致 app 失联
+写交接时复验部署状态，发现 `health 000`、容器 `Exited (255)`。排查：**dev01 在 22:23 重启**（uptime 16 分钟），compose 的 mysql/redis/rustfs 都有 `restart: unless-stopped` 全部自恢复，唯独 `hermitix-htpc-latest` **没有重启策略**，一直停着。
+处置：跑 deploy 脚本恢复（新容器 091c1f21，health 200）；并给 deploy 脚本补 `docker run -d --restart unless-stopped`，下次宿主重启不再失联。smoke 44/44 复核通过。
+
+## 遗留
+- **github 推送未成功**（4 次尝试：Connection reset / Empty reply / 无法连接 443）——gitee 已推（`2de6ff4e`）。待网络恢复后 `git push github main`。
+- `assets/inputs/` 下 6 张本轮截图未入库（仓库历史上 assets 从不跟踪，保持惯例）。
+- 七域实测剩 6 项、游戏域第 1 期待开工、联机待定、本机 agent 待用户答——全部写进交接文档第四五节。
+
+---
+
+# 第264轮：游戏域全量开发 + 功能点复盘收口（31 功能点 + 七域收尾 6 项）
+
+## 范围
+游戏域 31 功能点（A 模拟器分发 / B 游戏库 / C 联机 / D 前端 IA）全链路开发 + 七域实测收尾 6 项复测。本轮为第 263 轮交接后的续作，全部变更未提交（见文末提交说明）。
+
+## 开发产出
+- **lobby 后端**：LobbyGameLibraryService / DeviceService / EmulatorProfileService / RomService(+Storage/Config) / RoomService / RoomWsHandler / SteamProxyService 完善；V2__lobby_features.sql + V3__lobby_journal_entity_id_widen.sql 迁移；PackageMapper resultMap 修复；全路由注册（/routes 实证）。
+- **前端 view-games**：游戏库墙（筛选/收藏标签/评分）、模拟器中心（46 模板分组）、设备管理、Steam 导入、ROM 上传、房间面板、同步配置；i18n 293 键 en 覆盖 100%。
+- **契约文档**：.task-memory/游戏域API契约-2026-12-15.md（9 节）。
+
+## 实测发现并修复的缺陷（全部有对照实证）
+1. **EPUB 阅读器白屏（JSZip 缺失）**：epub.min.js 为 UMD 构建，解包依赖外部 JSZip，缺失时静默失败（book.loaded 解析但 archive/package 为 null）。修复：jszip.min.js 入资产白名单，renderEpub 先加载 JSZip。
+2. **CSP 拦 blob:（EPUB 二级根因）**：全站 CSP connect-src 'self' 不含 blob:，Chromium 对 blob: 的 fetch/XHR 一律拦截。对照实证：同一 blob 在 about:blank 可 fetch、/console 被拒；iframe src=blob 不受影响（PDF 无恙）。修复：EPUB 内容直传 Blob 给 ePub()（非字符串输入走 openEpub 分支，JSZip.loadAsync 原生吃 Blob），绕开 blob URL。
+3. **阅读进度百分比恒 0%**：locations 未生成时 percentageFromLocation 因 total=0 恒返 0（实证：跨章翻页 CFI 在变而百分比不动）。修复：首次 relocated 触发 locations.generate(750) + 生成后回填当前页进度。
+4. **复习队列假空态（本轮最深根因）**：新卡创建后最多 ~0.5s 在 /api/learn/review 不可见。根因链：learn_card.due_at 为秒精度 TIMESTAMP → JDBC 会话时区 Asia/Shanghai 写入 → MySQL 对分数秒四舍五入（≥.5 进位到下一秒）→ 队列查询 due_at <= now 在进位边界前漏卡（200 OK + items=[]）。实证：frac=.530 建卡即查不可见 1 例直接捕获；服务端 20 连询 + 6 并发突发全有卡（排除服务端不稳定）。修复：createCard/grade 的 dueAt 截断到整秒（truncatedTo(SECONDS)），截断后恒成立 truncated(now) <= now；回归测试 LearnDeckReviewTest.dueAtTruncatedImmediatelyDue（nano==0 + 即刻可见）。前端 loadLearn 另加失败重试一次（防御性）。
+5. **BookShelfProgressTest 时间戳平票**：两次连续 now() 建书，同刻时 ORDER BY created_at DESC 歧义（H2 小表平票先插在前），3/3 确定性失败。修复：显式拉开 5 分钟间隔（排序 SQL 本身正确）。
+6. **部署脚本 PS 传参吞花括号**：单引号串内嵌双引号 + {} 被吞（%{http_code}/{{.Status}} 丢花括号实证），远端单引号写法（''...''）正常。已修 deploy-263.ps1 验证段。
+7. **CDP 探针 token 时序缺陷**：先导航后 setItem 错过 app.js 模块级 token 捕获；且只注 access 不注 refresh 时，访问令牌过期（TTL 30min）→ tryRefresh 无米下锅 → expireSession 清空会话 → 全程 401（一轮跑批实证：首轮中途死、后两轮全灭）。修复：套件全新登录 + addScriptToEvaluateOnNewDocument 注入 access+refresh 双令牌。
+
+## 验证（最终）
+- 游戏域 API 探针：52/54（2 失败=dev01 出网 Steam 不可达，环境性——baidu 200 对照，代码路径 263 轮已验；C2-10 原为探针顺序伪影——kick 后 leave=403「不是房间成员」属合理显式拒绝，隔离复验 leave=200，探针已改独立房间）。
+- 七域收尾 API 探针：26/26。
+- 六项 CDP：23/23 × 2 连跑（dueAt 截断修复后零重试触发——B1 竞态根除实证）。
+- 游戏域 UI CDP：15/16（G13 WS 信令为宿主 Netty 管线已知问题，用户曾表态实现方式待定，列 fix-ws-pipeline 后续项）。
+- 全模块 mvn test：BUILD SUCCESS（learn 15/15 含新增回归测试）。
+- smoke：44/44。render-harness：RENDER_ALL_OK（28 fns + 5 arg-probes，happy+hostile）。
+
+## 遗留与后续
+- **fix-ws-pipeline**：宿主 Netty 管线 query 匹配 + 多路由 WebSocketServerProtocolHandler——联机 C 模块 live WS 的前置，未在本轮排期。
+- **Steam 导入 502**：dev01 出网至 Steam 不可达（store/api 双超时，baidu 200 对照）——环境性；代码路径第 263 轮已验（appDetails 570 返回 Dota 2）。
+- **loadLearn 双调用**：带 hash 新文档加载时 init-route 与 hashchange 叠加（NETLOG 实证两响应相隔 8ms）。截断修复后两次调用均取到数据，竞态危害消除；双调用本身为冗余请求，未修（无害，留观察）。
+- github 推送网络问题（第 263 轮遗留）：本轮重试，结果见提交说明。

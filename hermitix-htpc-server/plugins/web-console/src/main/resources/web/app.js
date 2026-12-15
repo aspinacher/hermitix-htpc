@@ -14,6 +14,7 @@ document.addEventListener("hermitix:langchange", function () {
     books: function () { try { if (typeof loadShelf === "function") loadShelf(); } catch (e) {} },
     docs: function () { try { if (typeof loadDocs === "function") loadDocs(); } catch (e) {} },
     learn: function () { try { if (typeof loadLearn === "function") loadLearn(); } catch (e) {} },
+    games: function () { try { if (typeof loadGames === "function") loadGames(); } catch (e) {} },
     video: function () { try { if (typeof videoLibs === "function") videoLibs(); if (typeof loadVideoItems === "function") loadVideoItems(); } catch (e) {} },
     audit: function () { try { if (typeof loadAudit === "function") loadAudit(); } catch (e) {} },
     settings: function () { try { if (typeof renderSettings === "function") renderSettings(); } catch (e) {} }
@@ -26,7 +27,7 @@ const $ = id => document.getElementById(id);
 let token = localStorage.getItem("hermitix_token") || localStorage.getItem("hermitix.token") || "";
 
 /* ===== 框架：视图路由（FP-C104 hash 路由，路由表与既有契约一致）===== */
-const VIEWS = ["login", "home", "video", "audit", "music", "photos", "books", "reader", "learn", "docs", "settings", "about"];
+const VIEWS = ["login", "home", "video", "audit", "music", "photos", "books", "reader", "learn", "docs", "settings", "about", "games"];
 function show(view) {
   for (const v of VIEWS) {
     const el = $("view-" + v);
@@ -360,12 +361,36 @@ function route() {
     "gsub": (el) => {
       const v = el.getAttribute("data-view") || "browse";
       markGamesSub(v);
-      if (v === "manage") loadGameDevices();
+      if (v === "manage") loadGameManageAll();
       else loadGames();
     },
-    "games-reload": () => { if ($("gamesManage").classList.contains("hide")) loadGames(); else loadGameDevices(); },
+    "games-reload": () => { if ($("gamesManage").classList.contains("hide")) loadGames(); else loadGameManageAll(); },
     "games-sync-pull": () => gameSyncPull(),
     "games-sync-push": () => gameSyncPush(),
+    "game-lib-reload": () => loadGameLibrary(),
+    "game-add": () => addGameUi(),
+    "game-detail": (el) => openGameDetail(el.getAttribute("data-id")),
+    "game-detail-back": () => closeGameDetail(false),
+    "game-tpl-reload": () => loadGameTemplates(),
+    "game-tpl-enable": (el) => enableTplToProfile(el.getAttribute("data-id")),
+    "game-prof-enable": () => enableTplToProfile(($("gameTplPick") || {}).value),
+    "game-prof-reload": () => loadGameProfiles(),
+    "game-prof-register": () => registerGameProfile(),
+    "game-steam-one": () => steamImportOne(),
+    "game-steam-batch": () => steamImportBatch(),
+    "game-rom-upload": () => uploadRom(),
+    "game-rom-download": () => romDownloadUi(),
+    "game-rom-verify": () => romVerifyUi(),
+    "game-rom-delete": () => romDeleteUi(),
+    "game-room-create": () => roomCreateUi(),
+    "game-room-join": () => roomJoinUi(),
+    "game-room-reload": () => loadRooms(),
+    "game-room-ready": () => roomReadyToggle(),
+    "game-room-input-test": () => roomInputTest(),
+    "game-room-state-beat": () => roomStateBeat(),
+    "game-room-leave": () => roomLeaveUi(),
+    "game-room-copy-invite": () => roomCopyInvite(),
+    "game-dev-register": () => registerMyDevice(),
     "music-prev": () => musicQueuePrev(),
     "music-next": () => musicQueueNext(),
     "epub-prev": () => epubPage(-1),
@@ -526,6 +551,8 @@ renderDomainMenu(); },
     const parts = el.getAttribute("data-act").split(" ");
     const name = parts[0], arg = parts[1];
     if (name === "loadPhotos") { ev.preventDefault(); loadPhotos(); return; }
+    if (name === "game-lib-filter") { ev.preventDefault(); loadGameLibrary(); return; }
+    if (name === "game-tpl-filter") { ev.preventDefault(); loadGameTemplates(); return; }
     if (name === "photo-upload" || name === "video-upload") {
       const fn = ACTIONS[name];
       if (fn) fn(arg === "self" ? el : document.getElementById(arg));
@@ -650,7 +677,13 @@ function makePager(cfg) {
       return;
     }
     let items, total = null;
-    if (cfg.mode === "page") { total = body.total; items = body.events || []; }
+    // 2026-12-15 复盘实证 bug：page 模式原读 body.total/body.events，但 api() 返回整信封 {code,data,traceId}，
+    // events 在 body.data 里 → 审计页恒显「暂无审计事件」假空态（被误读成「非 admin 才见空态」）。
+    if (cfg.mode === "page") {
+      const d = (body && body.data) || body || {};
+      total = d.total != null ? d.total : body.total;
+      items = d.events || body.events || [];
+    }
     else if (cfg.mode === "offset") { items = body.data && body.data.items || []; }
     else { items = Array.isArray(body) ? body : body.data || []; }
     if (cfg.mode === "limit" && st.loaded > 0) items = items.slice(st.loaded); // 累加形态只渲染新增尾段
@@ -689,7 +722,8 @@ document.addEventListener("keydown", e => {
   if (!t || (t.tagName !== "INPUT" && t.tagName !== "SELECT")) return;
   const id = t.id;
   const map = { username: login, password: login, regUsername: register, regPassword: register,
-    bookQuery: loadShelf, docQuery: loadDocs, tcTaskId: queryTranscode, videoLibName: createVideoLibrary };
+    bookQuery: loadShelf, docQuery: loadDocs, tcTaskId: queryTranscode, videoLibName: createVideoLibrary,
+    gameLibQuery: loadGameLibrary, roomCodeJoin: roomJoinUi, steamInput: steamImportOne };
   const fn = map[id];
   if (fn) { e.preventDefault(); fn(); }
   else if (id === "videoTitle") { e.preventDefault(); document.getElementById("videoFile").click(); }
@@ -857,6 +891,7 @@ const DOMAIN_STATS = {
   games: {
     specs: [],
     extras: [
+      { label: "游戏库", accent: true, load: async () => { const r2 = await api("/api/games?limit=500"); const d = r2.body.data; return Array.isArray(d) ? d.length : ((d && d.total != null) ? d.total : (d && Array.isArray(d.items) ? d.items.length : 0)); } },
       { label: "游戏模板", load: async () => { const r2 = await api("/api/emulators/templates"); return (r2.body.data || []).length; } },
       { label: "游戏目录", load: async () => { const r2 = await api("/api/catalog/packages"); return (r2.body.data || []).length; } },
       { label: "我的设备", load: async () => { const r2 = await api("/api/devices"); return (r2.body.data || []).length; } }
@@ -908,7 +943,7 @@ async function renderDomainTiles() {
     { view: "books", name: T("书籍"), ico: "📚", desc: T("书库与在线阅读"), check: "book", key: "books" },
     { view: "video", name: T("视频"), ico: "🎬", desc: T("媒体库与播放"), check: "media", key: "mediaItems" },
     { view: "docs", name: T("文档"), ico: "📄", desc: T("文档检索与预览"), check: "docs", key: "documents" },
-    { view: "games", name: T("游戏"), ico: "🕹", desc: T("模拟器模板与游戏目录"), live: true, count: async () => (await api("/api/emulators/templates")).body.data.length },
+    { view: "games", name: T("游戏"), ico: "🕹", desc: T("游戏库、模拟器与联机"), live: true, count: async () => (await api("/api/emulators/templates")).body.data.length },
     { view: "learn", name: T("学习"), ico: "🧠", desc: T("卡组与间隔复习"), check: "learn", key: "decks", live: true, count: async () => (await api("/api/learn/decks")).body.data.length }
   ];
   for (const sp of specs) {
@@ -3164,9 +3199,27 @@ async function openReader(b) {
   location.hash = "#reader";
   show("reader");
   $("readerTitle").textContent = b.title + (b.author ? " · " + b.author : "");
-  const { resp, body } = await api("/api/books/" + b.id + "/read");
-  if (!resp.ok || !body.data || !body.data.url) { $("readerMsg").textContent = T("取阅读直链失败"); return; }
-  const url = body.data.url;
+  // 2026-12-15：网页侧阅读改走同源转发 /content——dev01 实测 RustFS 对 presign 直链不回 CORS 头，
+  // epub.js 的 XHR 跨源被浏览器拦截（audio/img/iframe 类标签不受限，故其余域无感）。
+  // 2026-12-16：EPUB 不再走 blob URL——全站 CSP connect-src 'self' 不含 blob:，Chromium 对
+  // blob: 的 fetch/XHR 一律拦截（对照实证：同一 blob 在 about:blank 可 fetch、/console 被拒），
+  // epub.js 解包永远不完成（book 不 archived、无 iframe、无报错）。改为把 Blob 直接交给
+  // ePub()：非字符串输入走 openEpub 分支，JSZip.loadAsync 原生吃 Blob，已实测渲染成功。
+  // iframe src=blob 不受该 CSP 拦截（对照实证 onload 正常），PDF 路径保留 blob URL。
+  let url = "";
+  let epubContent = null;
+  try {
+    const cr = await fetch("/api/books/" + b.id + "/content", { headers: { Authorization: "Bearer " + token } });
+    if (!cr.ok) { $("readerMsg").textContent = T("取阅读内容失败 (HTTP ") + cr.status + ")"; return; }
+    const blob = await cr.blob();
+    if (b.format === "pdf") {
+      if (readerBlobUrl) { try { URL.revokeObjectURL(readerBlobUrl); } catch (e) {} }
+      readerBlobUrl = URL.createObjectURL(blob);
+      url = readerBlobUrl;
+    } else {
+      epubContent = blob;
+    }
+  } catch (err) { $("readerMsg").textContent = T("取阅读内容失败"); return; }
   const prog = await api("/api/books/" + b.id + "/progress");
   const saved = prog.body.data || {};
   // 第251轮：有书打开时隐藏空态引导
@@ -3182,31 +3235,60 @@ async function openReader(b) {
       : "";
     reportProgress(String(pct), pct);
   } else {
-    renderEpub(url, saved.position, saved.percent || 0);
+    renderEpub(epubContent, saved.position, saved.percent || 0);
   }
 }
 let epubBook = null;
-function renderEpub(url, cfi, percent) {
+let readerBlobUrl = ""; // PDF blob URL 生命周期（重开时回收）；EPUB 直传 Blob 不建 URL（2026-12-16 CSP 根因）
+function renderEpub(content, cfi, percent) {
+  // 2026-12-16：epub.js 为 UMD 构建，解包 EPUB 依赖外部 JSZip——缺 JSZip 时静默解包失败
+  //（book.loaded 解析但 archive/package 为 null、无 iframe，阅读器白屏）。先加载 JSZip 再加载 epub.js。
+  if (!window.JSZip) {
+    const sj = document.createElement("script");
+    sj.src = "/console/jszip.min.js";
+    sj.onload = () => renderEpub(content, cfi, percent);
+    sj.onerror = () => { $("readerMsg").textContent = T("阅读器组件加载失败，请刷新重试"); };
+    document.head.appendChild(sj);
+    return;
+  }
   if (!window.ePub) {
     const s = document.createElement("script");
     s.src = "/console/epub.min.js";
-    s.onload = () => renderEpub(url, cfi, percent);
+    s.onload = () => renderEpub(content, cfi, percent);
     s.onerror = () => { $("readerMsg").textContent = T("阅读器组件加载失败，请刷新重试"); };
     document.head.appendChild(s);
     return;
   }
   if (epubBook) { try { epubBook.destroy(); } catch (e) {} }
   $("epubViewer").innerHTML = "";
-  epubBook = ePub(url);
+  epubBook = ePub(content); // Blob 直传：非字符串输入走 openEpub，绕开 blob: URL 被 CSP 拦截的问题
   const rendition = epubBook.renderTo("epubViewer", { width: "100%", height: "100%" });
   epubRendition = rendition;
   const ctl = $("epubCtl"); if (ctl) ctl.classList.remove("hide");
   epubFontApply();
   if (cfi) rendition.display(cfi); else rendition.display();
+  // 2026-12-16：进度百分比取自 locations.percentageFromLocation——locations 未生成时 total=0
+  // 恒返 0（实证：跨章翻页百分比仍 0%，而 CFI 位置在变）。首次 relocated 时 spine 已就绪，
+  // 由此触发生成（750 字符/段）；生成完成后回填当前页进度，其后翻页 relocated 自带真实百分比。
+  let locationsReady = false;
+  let lastCfi = "";
   rendition.on("relocated", loc => {
+    lastCfi = loc.start.cfi;
     const pct = Math.round((loc.start.percentage || 0) * 100);
     $("readerMsg").textContent = T("进度 ") + pct + "%";
     reportProgress(loc.start.cfi, pct);
+    if (!locationsReady) {
+      locationsReady = true;
+      try {
+        epubBook.locations.generate(750).then(() => {
+          try {
+            const p2 = Math.round((epubBook.locations.percentageFromCfi(lastCfi) || 0) * 100);
+            $("readerMsg").textContent = T("进度 ") + p2 + "%";
+            reportProgress(lastCfi, p2);
+          } catch (e) {}
+        }).catch(() => {});
+      } catch (e) {}
+    }
   });
 }
 function reportProgress(position, percent) {
@@ -3304,7 +3386,13 @@ async function loadLearn() {
     tbody.appendChild(tr);
   });
   $("deckEmpty").classList.toggle("hide", learnDecks.length > 0);
-  const { resp: r2, body: b2 } = await api("/api/learn/review");
+  // 2026-12-16：瞬时失败重试一次——原先单次失败即静默置空 dueCards（CDP 实证：服务端队列
+  // 有卡而 UI 显示「到期卡片：0 张」，重触发 loadLearn 即恢复），用户会看到假的「无卡可复习」。
+  let { resp: r2, body: b2 } = await api("/api/learn/review");
+  if (!r2.ok) {
+    await new Promise(res => setTimeout(res, 800));
+    ({ resp: r2, body: b2 } = await api("/api/learn/review"));
+  }
   dueCards = r2.ok ? (b2.data && b2.data.items || []) : [];
   dueIndex = 0;
   const dueByDeck = {};
@@ -3433,89 +3521,893 @@ async function createDeck() {
 }
 
 /* ===== 文档（DC）===== */
-/* ===== 游戏域（第261轮：lobby 插件此前无 Web UI，只有裸 API 链接卡） ===== */
-// 第261轮：markGamesSub 只切可见性、不加载数据——
-// 原写成「manage→loadGameDevices / else→loadGames」，而 loadGames 第一行又调 markGamesSub("browse")，
-// 形成无限递归，每轮都往统计条/表格追加（实测 997 个 chip、6.8 万行 DOM 节点）。
+/* ===== 游戏域（2026-12-15 功能点复盘批：游戏库/模拟器中心/ROM 托管/联机房间） ===== */
+/* 铁律（261轮）：markGamesSub 只切可见性，数据加载由动作层负责，杜绝递归。 */
 function markGamesSub(sub) {
   document.querySelectorAll("#gamesSubnav button").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-view") === sub));
   $("gamesBrowse").classList.toggle("hide", sub !== "browse");
   $("gamesManage").classList.toggle("hide", sub !== "manage");
 }
+/* A11：客户端上报 os+arch（win/mac/linux × x64/arm64），模板按此过滤/标注。 */
+function clientOsArch() {
+  const ua = navigator.userAgent || "";
+  let os = "windows";
+  if (/mac/i.test(ua)) os = "macos";
+  else if (/linux|x11/i.test(ua)) os = "linux";
+  let arch = "x64";
+  if (/arm/i.test(ua)) arch = "arm64";
+  return { os: os, arch: arch };
+}
 async function loadGames() {
-  // 在管理 tab 时加载管理数据（不切 tab）
-  if (!$("gamesManage").classList.contains("hide")) { await loadGameDevices(); return; }
+  if (!$("gamesManage").classList.contains("hide")) { await loadGameManageAll(); return; }
   markGamesSub("browse");
   renderDomainStats("gamesStats", DOMAIN_STATS.games.specs, DOMAIN_STATS.games.extras);
-  // 模拟器模板（公开端点）
-  const tb = $("gameTplTable");
-  if (tb) {
-    const tbody = tb.querySelector("tbody"); tbody.innerHTML = "";
-    try {
-      const { resp, body } = await api("/api/emulators/templates");
-      const rows = (resp.ok ? (body.data || []) : []);
-      rows.forEach(t => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = "<td>" + esc(t.name || "-") + "</td><td>" + esc(t.systemName || "-") + "</td><td>"
-          + "<td>" + esc((t.os || "-") + (t.arch ? "/" + t.arch : "")) + "</td>"
-          + "<td>" + esc(t.romExtensions || "-") + "</td>";
-        tbody.appendChild(tr);
-      });
-      $("gameTplEmpty").classList.toggle("hide", rows.length > 0);
-    } catch (e) { /* 模板加载失败不阻断页面 */ }
+  await Promise.all([loadGameLibrary(), loadGameTemplates(), fillRomGameSelect()]);
+}
+async function loadGameManageAll() {
+  renderDomainStats("gamesStats", DOMAIN_STATS.games.specs, DOMAIN_STATS.games.extras);
+  await Promise.all([loadGameProfiles(), loadGameDevices(), loadRooms(), fillRomGameSelect(), loadGameTemplates()]);
+}
+/* ---------- 游戏库（B1/B5/B7） ---------- */
+// 2026-12-15 契约审查实证：GET /api/games 返回 {items,total,limit,offset} 对象形态（分页带 total），
+// 其余列表端点为数组形态——统一用 unwrapList 防御性解包，两种形态都接得住。
+function unwrapList(d) { return Array.isArray(d) ? d : (d && Array.isArray(d.items) ? d.items : []); }
+let GAME_LIB = [];
+const GAME_SYS_SET = new Set();
+let GAME_DETAIL_ID = "";
+function gameStatusText(s) {
+  return ({ unplayed: T("未玩"), playing: T("在玩"), cleared: T("通关"), dropped: T("放弃") })[s] || T("未玩");
+}
+async function loadGameLibrary() {
+  const wall = $("gameLibWall");
+  if (!wall) return;
+  const q = ($("gameLibQuery") || {}).value || "";
+  const sys = ($("gameLibSystem") || {}).value || "";
+  const st = ($("gameLibStatus") || {}).value || "";
+  const src = ($("gameLibSource") || {}).value || "";
+  const fav = $("gameLibFav") && $("gameLibFav").checked ? "true" : "";
+  const ps = new URLSearchParams();
+  if (q) ps.set("q", q);
+  if (sys) ps.set("system", sys);
+  if (st) ps.set("status", st);
+  if (src) ps.set("source", src);
+  if (fav) ps.set("favorite", fav);
+  ps.set("limit", "200");
+  let rows = [];
+  try {
+    const r = await api("/api/games?" + ps.toString());
+    rows = r.resp.ok ? unwrapList(r.body.data) : [];
+  } catch (e) { /* 端点未就绪不阻断页面 */ }
+  GAME_LIB = rows;
+  rows.forEach(g => { if (g.systemName) GAME_SYS_SET.add(g.systemName); });
+  const sysSel = $("gameLibSystem");
+  if (sysSel) {
+    const cur = sysSel.value;
+    sysSel.innerHTML = '<option value="">' + T("全部系统") + "</option>";
+    Array.from(GAME_SYS_SET).sort().forEach(s => {
+      const o = document.createElement("option"); o.value = s; o.textContent = s; sysSel.appendChild(o);
+    });
+    sysSel.value = GAME_SYS_SET.has(cur) ? cur : "";
   }
-  // 游戏目录
-  loadGamePackages();
+  wall.innerHTML = "";
+  rows.forEach(g => wall.appendChild(gameCard(g)));
+  $("gameLibEmpty").classList.toggle("hide", rows.length > 0);
+  const cnt = $("gameLibCount");
+  if (cnt) cnt.textContent = T("共 ") + rows.length + T(" 个条目（全局目录与我的合并）");
+  if (GAME_DETAIL_ID) {
+    const g = rows.find(x => x.id === GAME_DETAIL_ID);
+    if (g) renderGameDetail(g); else closeGameDetail(true);
+  }
 }
-async function loadGamePackages() {
-  const tb = $("gamePkgTable"); if (!tb) return;
-  const tbody = tb.querySelector("tbody"); tbody.innerHTML = "";
+function gameCard(g) {
+  const d = document.createElement("div");
+  d.className = "game-card";
+  d.setAttribute("data-act", "game-detail");
+  d.setAttribute("data-id", g.id || "");
+  d.title = g.title || "";
+  const cover = document.createElement("div");
+  cover.className = "game-cover";
+  if (g.coverUrl) {
+    const im = document.createElement("img");
+    im.src = g.coverUrl; im.loading = "lazy"; im.alt = g.title || "";
+    im.onerror = () => { im.remove(); cover.textContent = "🎮"; };
+    cover.appendChild(im);
+  } else cover.textContent = "🎮";
+  const title = document.createElement("div");
+  title.className = "game-title";
+  title.textContent = (g.favorite ? "⭐ " : "") + (g.title || "-");
+  const meta = document.createElement("div");
+  meta.className = "game-meta";
+  const st = (g.state && g.state.status) || "unplayed";
+  meta.textContent = (g.systemName || T("未分类")) + " · " + gameStatusText(st) + (g.hasRom ? " · ROM" : "");
+  d.appendChild(cover); d.appendChild(title); d.appendChild(meta);
+  return d;
+}
+function gameDetailMsg(text, ok) {
+  const m = $("gameDetailMsg");
+  if (!m) return;
+  m.textContent = text || "";
+  m.style.color = ok === false ? "var(--color-anno, #c33)" : "";
+}
+async function openGameDetail(id) {
+  if (!id) return;
+  let g = GAME_LIB.find(x => x.id === id);
+  if (!g) {
+    try {
+      const r = await api("/api/games/" + encodeURIComponent(id));
+      if (r.resp.ok) g = r.body.data;
+    } catch (e) {}
+  }
+  if (!g) { toast(T("条目不可用"), false); return; }
+  GAME_DETAIL_ID = id;
+  renderGameDetail(g);
+}
+function closeGameDetail(silent) {
+  GAME_DETAIL_ID = "";
+  const detail = $("gameLibDetail");
+  if (detail) detail.classList.add("hide");
+  const wall = $("gameLibWall");
+  if (wall) wall.classList.remove("hide");
+  if (!silent) loadGameLibrary();
+}
+function renderGameDetail(g) {
+  $("gameLibWall").classList.add("hide");
+  const empty = $("gameLibEmpty");
+  if (empty) empty.classList.add("hide");
+  $("gameLibDetail").classList.remove("hide");
+  gameDetailMsg("");
+  const box = $("gameDetailBody");
+  box.innerHTML = "";
+  const grid = document.createElement("div");
+  grid.className = "game-detail-grid";
+  const left = document.createElement("div");
+  const cover = document.createElement("div");
+  cover.className = "game-cover";
+  cover.style.height = "160px";
+  if (g.coverUrl) {
+    const im = document.createElement("img");
+    im.src = g.coverUrl; im.alt = g.title || "";
+    im.onerror = () => { im.remove(); cover.textContent = "🎮"; };
+    cover.appendChild(im);
+  } else cover.textContent = "🎮";
+  left.appendChild(cover);
+  const romLine = document.createElement("div");
+  romLine.className = "msg";
+  romLine.style.marginTop = "8px";
+  romLine.textContent = g.hasRom
+    ? (T("ROM 已托管：") + (g.romSize ? (g.romSize / 1048576).toFixed(1) + " MB · " : "") + (g.romFormat || "-"))
+    : T("未上传 ROM");
+  left.appendChild(romLine);
+  const romOps = document.createElement("div");
+  romOps.className = "form-row";
+  romOps.style.cssText = "margin-top:6px;flex-wrap:wrap";
+  const bDl = document.createElement("button");
+  bDl.className = "btn ghost btn-sm"; bDl.textContent = T("下载直链");
+  bDl.onclick = () => romDownloadFor(g.id);
+  const bVf = document.createElement("button");
+  bVf.className = "btn ghost btn-sm"; bVf.textContent = T("校验");
+  bVf.onclick = () => romVerifyFor(g.id);
+  romOps.appendChild(bDl); romOps.appendChild(bVf);
+  if (g.hasRom) {
+    const bRm = document.createElement("button");
+    bRm.className = "btn ghost btn-sm"; bRm.textContent = T("移除");
+    bRm.onclick = () => romDeleteFor(g.id);
+    romOps.appendChild(bRm);
+  }
+  left.appendChild(romOps);
+  grid.appendChild(left);
+  const right = document.createElement("div");
+  const h3 = document.createElement("h3");
+  h3.style.margin = "0 0 6px";
+  h3.textContent = (g.favorite ? "⭐ " : "") + (g.title || "-");
+  right.appendChild(h3);
+  const srcLabel = ({ manual: T("手动"), steam: "Steam", rom: T("ROM"), admin: T("全局目录") })[g.source || "manual"] || g.source || "-";
+  const meta = document.createElement("div");
+  meta.className = "msg";
+  meta.style.marginBottom = "8px";
+  meta.textContent = [g.systemName || T("未分类"), srcLabel, g.releaseDate || "", g.rating != null ? (T("评分 ") + g.rating) : ""].filter(Boolean).join(" · ");
+  right.appendChild(meta);
+  if (g.summary) {
+    const sm = document.createElement("div");
+    sm.className = "msg";
+    sm.style.cssText = "margin-bottom:10px;white-space:pre-wrap";
+    sm.textContent = g.summary;
+    right.appendChild(sm);
+  }
+  const stRow = document.createElement("div");
+  stRow.className = "form-row";
+  stRow.style.cssText = "margin-bottom:8px;flex-wrap:wrap";
+  const stSel = document.createElement("select");
+  stSel.setAttribute("aria-label", T("游玩状态"));
+  [["unplayed", T("未玩")], ["playing", T("在玩")], ["cleared", T("通关")], ["dropped", T("放弃")]].forEach(pair => {
+    const o = document.createElement("option"); o.value = pair[0]; o.textContent = pair[1]; stSel.appendChild(o);
+  });
+  stSel.value = (g.state && g.state.status) || "unplayed";
+  stSel.onchange = () => setGameStatus(g.id, stSel.value);
+  const favBtn = document.createElement("button");
+  favBtn.className = "btn ghost btn-sm";
+  favBtn.textContent = g.favorite ? T("取消收藏") : T("收藏");
+  favBtn.onclick = () => toggleGameFav(g.id);
+  const playBtn = document.createElement("button");
+  playBtn.className = "btn ghost btn-sm";
+  playBtn.textContent = T("记录游玩时长");
+  playBtn.onclick = () => recordGamePlay(g.id);
+  stRow.appendChild(stSel); stRow.appendChild(favBtn); stRow.appendChild(playBtn);
+  const stt = g.state || {};
+  if (stt.playSeconds) {
+    const pd = document.createElement("span");
+    pd.className = "msg";
+    pd.textContent = T("累计 ") + Math.max(1, Math.round(stt.playSeconds / 60)) + T(" 分钟");
+    stRow.appendChild(pd);
+  }
+  right.appendChild(stRow);
+  const tagRow = document.createElement("div");
+  tagRow.className = "form-row";
+  tagRow.style.cssText = "margin-bottom:10px;flex-wrap:wrap";
+  (g.tags || []).forEach(tg => {
+    const chip = document.createElement("span");
+    chip.className = "badge";
+    chip.style.cursor = "pointer";
+    chip.title = T("点击移除标签");
+    chip.textContent = (tg.name || "-") + " ✕";
+    chip.onclick = () => delGameTag(g.id, tg.id);
+    tagRow.appendChild(chip);
+  });
+  const tagIn = document.createElement("input");
+  tagIn.type = "text";
+  tagIn.id = "gameDetailTagInput";
+  tagIn.placeholder = T("新标签名…");
+  tagIn.style.maxWidth = "120px";
+  const tagAdd = document.createElement("button");
+  tagAdd.className = "btn ghost btn-sm";
+  tagAdd.textContent = T("加标签");
+  tagAdd.onclick = () => addGameTag(g.id);
+  tagRow.appendChild(tagIn); tagRow.appendChild(tagAdd);
+  right.appendChild(tagRow);
+  const delBtn = document.createElement("button");
+  delBtn.className = "btn ghost btn-sm";
+  if (g.global) {
+    delBtn.textContent = T("全局目录条目（仅管理员可删）");
+    delBtn.disabled = true;
+  } else {
+    delBtn.textContent = T("删除此条目");
+    delBtn.onclick = () => delGameUi(g.id);
+  }
+  right.appendChild(delBtn);
+  grid.appendChild(right);
+  box.appendChild(grid);
+}
+async function toggleGameFav(id) {
+  const g = GAME_LIB.find(x => x.id === id);
+  const method = g && g.favorite ? "DELETE" : "POST";
+  const r = await api("/api/games/" + encodeURIComponent(id) + "/favorite", { method: method });
+  toast(r.resp.ok ? T("收藏状态已更新") : T("操作失败"), r.resp.ok);
+  if (r.resp.ok) { loadGameLibrary(); if (GAME_DETAIL_ID === id) openGameDetail(id); }
+}
+async function setGameStatus(id, status) {
+  const r = await api("/api/games/" + encodeURIComponent(id) + "/status", { method: "POST", body: JSON.stringify({ status: status }) });
+  toast(r.resp.ok ? T("状态已更新") : T("状态更新失败"), r.resp.ok);
+  if (r.resp.ok) loadGameLibrary();
+}
+async function recordGamePlay(id) {
+  const input = prompt(T("本次游玩时长（分钟）："), "30");
+  if (input == null) return;
+  const mins = parseFloat(input);
+  if (!isFinite(mins) || mins <= 0) { toast(T("时长须为正数")); return; }
+  const r = await api("/api/games/" + encodeURIComponent(id) + "/play", { method: "POST", body: JSON.stringify({ seconds: Math.round(mins * 60) }) });
+  toast(r.resp.ok ? T("已记录游玩时长") : T("记录失败"), r.resp.ok);
+  if (r.resp.ok) loadGameLibrary();
+}
+async function addGameTag(id) {
+  // 动态创建的元素不用 $()（smoke id-refs 机校只认 HTML 静态声明）——querySelector 取
+  const inp = document.querySelector("#gameDetailTagInput");
+  const name = ((inp && inp.value) || "").trim();
+  if (!name) { gameDetailMsg(T("请填写标签名"), false); return; }
+  let tagId = "";
   try {
-    const { resp, body } = await api("/api/catalog/packages");
-    const rows = (resp.ok ? (body.data || []) : []);
-    rows.forEach(pk => {
-      const tr = document.createElement("tr");
-      const sz = pk.size ? (pk.size / 1048576).toFixed(1) + " MB" : "-";
-      tr.innerHTML = "<td>" + esc(pk.name || "-") + "</td><td>" + esc(pk.version || "-") + "</td><td>" + sz + "</td>";
-      tbody.appendChild(tr);
-    });
-    $("gamePkgEmpty").classList.toggle("hide", rows.length > 0);
-  } catch (e) { /* 目录不可用不阻断 */ }
+    const list = await api("/api/tags");
+    const tags = (list.resp.ok && list.body.data) || [];
+    const hit = tags.find(x => x.name === name);
+    if (hit) tagId = hit.id;
+    else {
+      const made = await api("/api/tags", { method: "POST", body: JSON.stringify({ name: name }) });
+      if (made.resp.ok) tagId = (made.body.data || {}).id;
+    }
+  } catch (e) {}
+  if (!tagId) { gameDetailMsg(T("标签创建失败"), false); return; }
+  const r = await api("/api/games/" + encodeURIComponent(id) + "/tags", { method: "POST", body: JSON.stringify({ tagId: tagId }) });
+  gameDetailMsg(r.resp.ok ? T("标签已添加") : T("标签绑定失败"), r.resp.ok);
+  if (r.resp.ok) { if (inp) inp.value = ""; loadGameLibrary(); if (GAME_DETAIL_ID === id) openGameDetail(id); }
 }
+async function delGameTag(id, tagId) {
+  const r = await api("/api/games/" + encodeURIComponent(id) + "/tags/" + encodeURIComponent(tagId), { method: "DELETE" });
+  if (r.resp.ok) { loadGameLibrary(); if (GAME_DETAIL_ID === id) openGameDetail(id); }
+}
+async function addGameUi() {
+  const title = prompt(T("游戏名称："));
+  if (title == null) return;
+  const trimmed = title.trim();
+  if (!trimmed) { toast(T("名称不能为空")); return; }
+  const system = prompt(T("所属系统（可空，如 PSP/街机）："), "") || "";
+  const r = await api("/api/games", { method: "POST", body: JSON.stringify({ title: trimmed, systemName: system.trim() }) });
+  toast(r.resp.ok ? T("游戏已添加：") + trimmed : T("添加失败"), r.resp.ok);
+  if (r.resp.ok) { loadGameLibrary(); fillRomGameSelect(); }
+}
+async function delGameUi(id) {
+  if (!confirm(T("确认删除此条目？（软删，可恢复）"))) return;
+  const r = await api("/api/games/" + encodeURIComponent(id), { method: "DELETE" });
+  toast(r.resp.ok ? T("条目已删除") : T("删除失败"), r.resp.ok);
+  if (r.resp.ok) { closeGameDetail(true); loadGameLibrary(); fillRomGameSelect(); }
+}
+/* ---------- 模拟器中心（A1/A8/A11） ---------- */
+let GAME_TPLS = [];
+async function loadGameTemplates() {
+  const box = $("gameTplGroups");
+  if (!box) return;
+  const { os, arch } = clientOsArch();
+  const plat = $("gameTplPlatform");
+  if (plat) plat.textContent = T("本机平台：") + os + "/" + arch;
+  let rows = [];
+  try {
+    const r = await api("/api/emulators/templates");
+    rows = r.resp.ok ? (r.body.data || []) : [];
+  } catch (e) {}
+  GAME_TPLS = rows;
+  const mineOnly = $("gameTplMineOnly") && $("gameTplMineOnly").checked;
+  const groups = new Map();
+  rows.forEach(tp => {
+    if (mineOnly && (tp.releaseCount == null || tp.releaseCount <= 0)) return;
+    const key = tp.systemName || T("其他");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(tp);
+  });
+  box.innerHTML = "";
+  Array.from(groups.keys()).sort().forEach(sys => {
+    const list = groups.get(sys);
+    const h = document.createElement("div");
+    h.className = "game-tpl-sys";
+    h.textContent = sys + "（" + list.length + "）";
+    box.appendChild(h);
+    list.forEach(tp => {
+      const row = document.createElement("div");
+      row.className = "game-tpl-row";
+      const rel = tp.releaseCount;
+      let badge = "";
+      if (rel === 0) badge = '<span class="badge bad" title="' + T("无对应平台版本，需手动登记模拟器") + '">' + T("无对应平台版本") + "</span>";
+      else if (rel > 0) badge = '<span class="badge ok">' + T("安装包 ") + rel + "</span>";
+      row.innerHTML = "<b>" + esc(tp.name || "-") + "</b> " +
+        '<span class="msg">' + esc((tp.os || "-") + "/" + (tp.arch || "-")) + "</span> " + badge +
+        '<span class="msg">' + esc(tp.romExtensions || "-") + "</span>";
+      const btn = document.createElement("button");
+      btn.className = "btn ghost btn-sm";
+      btn.textContent = T("启用");
+      btn.setAttribute("data-act", "game-tpl-enable");
+      btn.setAttribute("data-id", tp.id || "");
+      row.appendChild(btn);
+      box.appendChild(row);
+    });
+  });
+  $("gameTplEmpty").classList.toggle("hide", box.children.length > 0);
+  const pick = $("gameTplPick");
+  if (pick) {
+    const cur = pick.value;
+    pick.innerHTML = '<option value="">' + T("从模板一键启用…") + "</option>";
+    rows.forEach(tp => {
+      const o = document.createElement("option");
+      o.value = tp.id || "";
+      o.textContent = (tp.name || "-") + " · " + (tp.systemName || "-") + " · " + (tp.os || "-") + "/" + (tp.arch || "-");
+      pick.appendChild(o);
+    });
+    pick.value = rows.some(tp => tp.id === cur) ? cur : "";
+  }
+}
+/* ---------- 我的模拟器（A2/A3/A4） ---------- */
+async function loadGameProfiles() {
+  const tb = $("gameProfTable");
+  if (!tb) return;
+  const tbody = tb.querySelector("tbody");
+  tbody.innerHTML = "";
+  let rows = [];
+  try {
+    const r = await api("/api/emulator-profiles");
+    rows = r.resp.ok ? (r.body.data || []) : [];
+  } catch (e) {}
+  rows.forEach(p => {
+    const tr = document.createElement("tr");
+    const mk = (txt, title) => { const td = document.createElement("td"); td.textContent = txt; if (title) td.title = title; tr.appendChild(td); };
+    mk(p.name || "-");
+    mk(p.systemName || "-");
+    mk((p.os || "-") + "/" + (p.arch || "-"));
+    mk(p.executablePath || T("未设置"), p.argsTemplate || "");
+    const tdOp = document.createElement("td");
+    tdOp.appendChild(mkGhostSm(T("改路径"), () => editGameProfilePath(p.id)));
+    tdOp.appendChild(mkGhostSm(T("试运行"), () => dryRunGameProfile(p.id)));
+    tdOp.appendChild(mkGhostSm(T("删除"), () => delGameProfile(p.id)));
+    tr.appendChild(tdOp);
+    tbody.appendChild(tr);
+  });
+  const emp = $("gameProfEmpty");
+  if (emp) emp.classList.toggle("hide", rows.length > 0);
+}
+function gameProfMsg(text, ok) {
+  const m = $("gameProfMsg");
+  if (!m) return;
+  m.textContent = text || "";
+  m.style.color = ok === false ? "var(--color-anno, #c33)" : "";
+}
+async function enableTplToProfile(templateId) {
+  if (!templateId) { gameProfMsg(T("请先选择模板"), false); return; }
+  const r = await api("/api/emulator-profiles/from-template", { method: "POST", body: JSON.stringify({ templateId: templateId }) });
+  gameProfMsg(r.resp.ok ? T("已从模板启用：补齐可执行路径后即可试运行") : T("启用失败"), r.resp.ok);
+  if (r.resp.ok) loadGameProfiles();
+}
+async function registerGameProfile() {
+  const name = (($("gameProfName") || {}).value || "").trim();
+  const system = (($("gameProfSystem") || {}).value || "").trim();
+  const path = (($("gameProfPath") || {}).value || "").trim();
+  if (!name || !system || !path) { gameProfMsg(T("名称/系统/可执行路径均必填"), false); return; }
+  const { os, arch } = clientOsArch();
+  const r = await api("/api/emulator-profiles", { method: "POST", body: JSON.stringify({ name: name, systemName: system, os: os, arch: arch, executablePath: path }) });
+  gameProfMsg(r.resp.ok ? T("模拟器已登记") : T("登记失败"), r.resp.ok);
+  if (r.resp.ok) {
+    $("gameProfName").value = ""; $("gameProfSystem").value = ""; $("gameProfPath").value = "";
+    loadGameProfiles();
+  }
+}
+async function editGameProfilePath(id) {
+  const cur = prompt(T("可执行路径："), "");
+  if (cur == null) return;
+  const r = await api("/api/emulator-profiles/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ executablePath: cur.trim() }) });
+  toast(r.resp.ok ? T("路径已更新") : T("更新失败"), r.resp.ok);
+  if (r.resp.ok) loadGameProfiles();
+}
+async function dryRunGameProfile(id) {
+  const rom = prompt(T("ROM 路径（仅渲染命令行，不执行）："), "rom.bin");
+  if (rom == null) return;
+  const r = await api("/api/emulator-profiles/" + encodeURIComponent(id) + "/dry-run", { method: "POST", body: JSON.stringify({ romPath: rom }) });
+  if (r.resp.ok) {
+    const d = r.body.data || {};
+    gameProfMsg(T("试运行命令行：") + (d.command || "-"), true);
+    toast(T("已生成命令行（未执行）"));
+  } else gameProfMsg(T("试运行失败：") + ((r.body && r.body.message) || r.resp.status), false);
+}
+async function delGameProfile(id) {
+  if (!confirm(T("确认删除该模拟器登记？"))) return;
+  const r = await api("/api/emulator-profiles/" + encodeURIComponent(id), { method: "DELETE" });
+  toast(r.resp.ok ? T("已删除") : T("删除失败"), r.resp.ok);
+  if (r.resp.ok) loadGameProfiles();
+}
+/* ---------- Steam 导入（B2/B3） ---------- */
+function steamMsg(text, ok) {
+  const m = $("steamMsg");
+  if (!m) return;
+  m.textContent = text || "";
+  m.style.color = ok === false ? "var(--color-anno, #c33)" : "";
+}
+async function steamImportOne() {
+  const inp = $("steamInput");
+  const v = ((inp && inp.value) || "").trim();
+  if (!v) { steamMsg(T("请填写 appid 或商店链接"), false); return; }
+  steamMsg(T("正在导入…"));
+  const body = /^\d+$/.test(v) ? { appid: v } : { url: v };
+  const r = await api("/api/games/import-steam", { method: "POST", body: JSON.stringify(body) });
+  if (r.resp.ok) {
+    const d = r.body.data || {};
+    const g = d.game || d; // 服务形态 {imported, game:{...}}；防御性兼容裸 game
+    steamMsg(T("已导入：") + (g.title || v) + (d.imported === false || g.imported === false ? T("（条目已存在）") : ""), true);
+    if (inp) inp.value = "";
+    loadGameLibrary(); fillRomGameSelect();
+  } else steamMsg(T("导入失败：") + ((r.body && r.body.message) || r.resp.status), false);
+}
+async function steamImportBatch() {
+  const ta = $("steamBatch");
+  const raw = ((ta && ta.value) || "").trim();
+  if (!raw) { steamMsg(T("请填写批量 appid"), false); return; }
+  const appids = raw.split(/[\s,]+/).map(s => s.replace(/\D+/g, "")).filter(Boolean);
+  if (!appids.length) { steamMsg(T("未解析到 appid"), false); return; }
+  steamMsg(T("批量导入中（") + appids.length + T(" 个）…"));
+  const r = await api("/api/games/import-steam/batch", { method: "POST", body: JSON.stringify({ appids: appids }) });
+  if (r.resp.ok) {
+    const d = r.body.data || {};
+    steamMsg(T("批量完成：成功 ") + (d.imported != null ? d.imported : "?") + T("，失败 ") + (d.failed != null ? d.failed : "?"), true);
+    if (ta) ta.value = "";
+    loadGameLibrary(); fillRomGameSelect();
+  } else steamMsg(T("批量导入失败：") + ((r.body && r.body.message) || r.resp.status), false);
+}
+/* ---------- ROM 托管（B10/B11/B12） ---------- */
+function romMsg(text, ok) {
+  const m = $("romMsg");
+  if (!m) return;
+  m.textContent = text || "";
+  m.style.color = ok === false ? "var(--color-anno, #c33)" : "";
+}
+async function fillRomGameSelect() {
+  const sel = $("romGameSel");
+  if (!sel) return;
+  let rows = [];
+  try {
+    const r = await api("/api/games?limit=500");
+    rows = r.resp.ok ? unwrapList(r.body.data) : [];
+  } catch (e) {}
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">' + T("选择游戏…") + "</option>";
+  rows.forEach(g => {
+    const o = document.createElement("option");
+    o.value = g.id || "";
+    o.textContent = (g.title || "-") + (g.hasRom ? " · " + T("已有ROM") : "");
+    sel.appendChild(o);
+  });
+  if (rows.some(g => g.id === cur)) sel.value = cur;
+}
+async function sha256HexBuf(buf) {
+  if (!window.crypto || !window.crypto.subtle) return null;
+  try {
+    const hash = await window.crypto.subtle.digest("SHA-256", buf);
+    return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, "0")).join("");
+  } catch (e) { return null; }
+}
+async function uploadRom() {
+  const id = (($("romGameSel") || {}).value) || "";
+  const fileEl = $("romFile");
+  const file = fileEl && fileEl.files && fileEl.files[0];
+  if (!id) { romMsg(T("请先选择游戏"), false); return; }
+  if (!file) { romMsg(T("请选择 ROM 文件"), false); return; }
+  romMsg(T("上传中…"));
+  let url = "/api/games/" + encodeURIComponent(id) + "/rom";
+  try {
+    const buf = await file.arrayBuffer();
+    const hex = await sha256HexBuf(buf);
+    if (hex) url += "?sha256=" + hex;
+  } catch (e) { /* 无 crypto.subtle 时服务端自行计算 */ }
+  try {
+    const r = await api(url, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+    if (r.resp.ok) {
+      const d = r.body.data || {};
+      romMsg(T("上传成功：sha256=") + String(d.sha256 || "-").slice(0, 16) + "… " + (d.size ? (d.size / 1048576).toFixed(2) + " MB" : ""), true);
+      if (fileEl) fileEl.value = "";
+      fillRomGameSelect(); loadGameLibrary();
+    } else romMsg(T("上传失败：") + ((r.body && r.body.message) || r.resp.status), false);
+  } catch (e) { romMsg(T("上传异常：") + (e.message || e), false); }
+}
+async function romDownloadFor(id) {
+  const r = await api("/api/games/" + encodeURIComponent(id) + "/rom");
+  if (!r.resp.ok) { romMsg(T("该条目暂无 ROM"), false); return; }
+  const d = r.body.data || {};
+  romMsg(T("直链已生成（") + (d.expiresIn || "?") + T(" 秒内有效）"), true);
+  const info = $("romInfo");
+  if (info) {
+    info.innerHTML = "";
+    const a = document.createElement("a");
+    a.href = d.url || "#"; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = T("下载 ROM（sha256 ") + String(d.sha256 || "-").slice(0, 16) + "…）";
+    info.appendChild(a);
+  }
+  /* 262轮铁律：直链必须真 fetch 验证，不能只给 URL */
+  try {
+    const probe = await fetch(d.url, { method: "GET" });
+    romMsg(T("直链真 fetch 验证：HTTP ") + probe.status, probe.ok);
+  } catch (e) { romMsg(T("直链验证失败（跨域或不可达）：") + (e.message || e), false); }
+}
+async function romDownloadUi() {
+  const id = (($("romGameSel") || {}).value) || "";
+  if (!id) { romMsg(T("请先选择游戏"), false); return; }
+  await romDownloadFor(id);
+}
+async function romVerifyFor(id) {
+  const r = await api("/api/games/" + encodeURIComponent(id) + "/rom/verify");
+  if (!r.resp.ok) { romMsg(T("校验失败：") + r.resp.status, false); return; }
+  const d = r.body.data || {};
+  romMsg(T("服务端 sha256=") + (d.sha256 || "-") + T("，size=") + (d.size != null ? d.size : "-") + T("，exists=") + (d.exists ? "yes" : "no"), d.exists !== false);
+}
+async function romVerifyUi() {
+  const id = (($("romGameSel") || {}).value) || "";
+  if (!id) { romMsg(T("请先选择游戏"), false); return; }
+  await romVerifyFor(id);
+}
+async function romDeleteFor(id) {
+  if (!confirm(T("确认移除该 ROM？（服务端对象一并删除）"))) return;
+  const r = await api("/api/games/" + encodeURIComponent(id) + "/rom", { method: "DELETE" });
+  romMsg(r.resp.ok ? T("ROM 已移除") : T("移除失败"), r.resp.ok);
+  if (r.resp.ok) { fillRomGameSelect(); loadGameLibrary(); }
+}
+async function romDeleteUi() {
+  const id = (($("romGameSel") || {}).value) || "";
+  if (!id) { romMsg(T("请先选择游戏"), false); return; }
+  await romDeleteFor(id);
+}
+/* ---------- 设备（A7/A9） ---------- */
 async function loadGameDevices() {
-  const tb = $("gameDevTable"); if (!tb) return;
-  const tbody = tb.querySelector("tbody"); tbody.innerHTML = "";
+  const tb = $("gameDevTable");
+  if (!tb) return;
+  const tbody = tb.querySelector("tbody");
+  tbody.innerHTML = "";
+  let rows = [];
   try {
-    const { resp, body } = await api("/api/devices");
-    const rows = (resp.ok ? (body.data || []) : []);
-    rows.forEach(d => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = "<td>" + esc(d.name || d.id || "-") + "</td><td>" + esc(d.lastSeenAt || d.lastSyncAt || "-") + "</td>";
-      const td = document.createElement("td");
-      const del = mkGhostSm(T("移除"), () => revokeGameDevice(d.id, d.name));
-      td.appendChild(del); tr.appendChild(td);
-      tbody.appendChild(tr);
-    });
-    $("gameDevEmpty").classList.toggle("hide", rows.length > 0);
-  } catch (e) { /* 设备列表不可用不阻断 */ }
+    const r = await api("/api/devices");
+    rows = r.resp.ok ? (r.body.data || []) : [];
+  } catch (e) {}
+  rows.forEach(d => {
+    const tr = document.createElement("tr");
+    const mk = (txt, title) => { const td = document.createElement("td"); td.textContent = txt; if (title) td.title = title; tr.appendChild(td); };
+    mk(d.name || d.id || "-");
+    mk((d.os || "-") + "/" + (d.arch || "-"));
+    const cores = d.cachedCores || [];
+    mk(cores.length ? cores.map(c => (c && c.templateId) || c).join(", ") : T("无"), T("客户端上报的已缓存核心（A9）"));
+    mk(relTime(d.lastSeenAt));
+    const tdOp = document.createElement("td");
+    tdOp.appendChild(mkGhostSm(T("移除"), () => revokeGameDevice(d.id, d.name)));
+    tr.appendChild(tdOp);
+    tbody.appendChild(tr);
+  });
+  const emp = $("gameDevEmpty");
+  if (emp) emp.classList.toggle("hide", rows.length > 0);
+}
+async function registerMyDevice() {
+  const { os, arch } = clientOsArch();
+  const name = prompt(T("设备名称："), T("网页设备") + "-" + os);
+  if (name == null) return;
+  const r = await api("/api/devices/register", { method: "POST", body: JSON.stringify({ name: (name || "").trim() || ("web-" + os), os: os, arch: arch }) });
+  toast(r.resp.ok ? T("本机已注册为设备") : T("注册失败"), r.resp.ok);
+  if (r.resp.ok) loadGameDevices();
 }
 async function revokeGameDevice(id, name) {
   if (!confirm(T("确认移除设备「") + (name || id) + T("」？"))) return;
-  const { resp } = await api("/api/devices/" + encodeURIComponent(id), { method: "DELETE" });
-  toast(resp.ok ? T("设备已移除") : T("移除失败 (HTTP ") + resp.status + ")", resp.ok);
-  if (resp.ok) loadGameDevices();
+  const r = await api("/api/devices/" + encodeURIComponent(id), { method: "DELETE" });
+  toast(r.resp.ok ? T("设备已移除") : T("移除失败 (HTTP ") + r.resp.status + ")", r.resp.ok);
+  if (r.resp.ok) loadGameDevices();
 }
+/* ---------- 联机房间（C1-C8） ---------- */
+let ROOM_CODE = "", ROOM_ROLE = "", ROOM_WS = null, ROOM_HB = null;
+let ROOM_SEQ = 0, ROOM_FRAME = 0, ROOM_INBOX = 0, ME_ID = "";
+function roleText(role) { return ({ host: T("房主"), guest: T("访客"), observer: T("观战") })[role] || role; }
+function roomStatusText(s) { return ({ waiting: T("等待中"), ready: T("已准备"), playing: T("进行中"), ended: T("已结束") })[s] || s || "-"; }
+async function myUserId() {
+  if (ME_ID) return ME_ID;
+  try {
+    const r = await api("/api/auth/me");
+    if (r.resp.ok) {
+      // /api/auth/me 形态：data.user.{userId,username,...}（tokenPayload 包装）；防御性兼容裸对象
+      const d = r.body.data || r.body || {};
+      const u = d.user || d;
+      ME_ID = String(u.userId != null ? u.userId : (u.id != null ? u.id : ""));
+    }
+  } catch (e) {}
+  return ME_ID;
+}
+async function loadRooms() {
+  const tb = $("roomTable");
+  if (!tb) return;
+  const tbody = tb.querySelector("tbody");
+  tbody.innerHTML = "";
+  let rows = [];
+  try {
+    const r = await api("/api/rooms");
+    rows = r.resp.ok ? (r.body.data || []) : [];
+  } catch (e) {}
+  const me = await myUserId();
+  rows.forEach(rm => {
+    const tr = document.createElement("tr");
+    const role = String(rm.hostId) === me ? T("房主") : (String(rm.guestId) === me ? T("访客") : T("对端"));
+    const tdCode = document.createElement("td"); tdCode.innerHTML = "<b>" + esc(rm.code || "-") + "</b>"; tr.appendChild(tdCode);
+    const tdSt = document.createElement("td"); tdSt.textContent = roomStatusText(rm.status); tr.appendChild(tdSt);
+    const tdRole = document.createElement("td"); tdRole.textContent = role; tr.appendChild(tdRole);
+    const tdOp = document.createElement("td");
+    tdOp.appendChild(mkGhostSm(T("进入"), () => roomEnter(rm.code, "")));
+    tdOp.appendChild(mkGhostSm(T("观战"), () => roomEnter(rm.code, "observer")));
+    tr.appendChild(tdOp);
+    tbody.appendChild(tr);
+  });
+  const emp = $("roomEmpty");
+  if (emp) emp.classList.toggle("hide", rows.length > 0);
+}
+function roomMsg(text, ok) {
+  const m = $("roomMsg");
+  if (!m) return;
+  m.textContent = text || "";
+  m.style.color = ok === false ? "var(--color-anno, #c33)" : "";
+}
+function roomConn(text, ok) {
+  const m = $("roomConn");
+  if (!m) return;
+  m.textContent = text || "";
+  m.style.color = ok === false ? "var(--color-anno, #c33)" : (ok === true ? "var(--color-ok, #2a2)" : "");
+}
+function roomLogAdd(text) {
+  const tb = $("roomLogTable");
+  if (!tb) return;
+  const tbody = tb.querySelector("tbody");
+  const tr = document.createElement("tr");
+  const ts = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const td1 = document.createElement("td");
+  td1.textContent = pad(ts.getHours()) + ":" + pad(ts.getMinutes()) + ":" + pad(ts.getSeconds());
+  const td2 = document.createElement("td");
+  td2.textContent = text;
+  tr.appendChild(td1); tr.appendChild(td2);
+  tbody.insertBefore(tr, tbody.firstChild);
+  while (tbody.children.length > 30) tbody.removeChild(tbody.lastChild);
+}
+function roomKvRender(room) {
+  const box = $("roomKv");
+  if (!box || !room) return;
+  const me = ME_ID;
+  const isHost = String(room.hostId) === me;
+  const pairs = [
+    [T("房间码"), room.code || "-"],
+    [T("状态"), roomStatusText(room.status)],
+    [T("我的身份"), roleText(ROOM_ROLE)],
+    [T("房主"), String(room.hostId || "-")],
+    [T("访客"), room.guestId ? String(room.guestId) : T("空缺")],
+    [T("准备状态"), (room.hostReady ? "host✓" : "host✗") + " / " + (room.guestReady ? "guest✓" : "guest✗")],
+    [T("收到输入帧"), String(ROOM_INBOX)],
+    [T("游戏"), room.gameTitle || room.gameId || T("未指定")]
+  ];
+  box.innerHTML = pairs.map(p => "<dt>" + esc(p[0]) + "</dt><dd>" + esc(p[1]) + "</dd>").join("");
+}
+async function roomCreateUi() {
+  const r = await api("/api/rooms", { method: "POST", body: JSON.stringify({}) });
+  if (!r.resp.ok) { toast(T("建房失败：") + ((r.body && r.body.message) || r.resp.status), false); return; }
+  const d = r.body.data || {};
+  toast(T("房间已创建：") + (d.code || "?"));
+  roomLogAdd(T("创建房间 ") + (d.code || "?"));
+  if (d.code) await roomEnter(String(d.code), "");
+  loadRooms();
+}
+async function roomJoinUi() {
+  const code = ((($("roomCodeJoin") || {}).value) || "").trim();
+  if (!/^\d{6}$/.test(code)) { toast(T("房间码须为 6 位数字")); return; }
+  const r = await api("/api/rooms/" + encodeURIComponent(code) + "/join", { method: "POST" });
+  if (!r.resp.ok) { toast(T("加入失败：") + ((r.body && r.body.message) || r.resp.status), false); return; }
+  toast(T("已加入房间 ") + code);
+  await roomEnter(code, "");
+  loadRooms();
+}
+async function roomEnter(code, asObserve) {
+  if (!code) return;
+  const r = await api("/api/rooms/" + encodeURIComponent(code));
+  if (!r.resp.ok) { toast(T("房间不存在或不可用：HTTP ") + r.resp.status, false); return; }
+  const room = r.body.data || {};
+  ROOM_CODE = String(room.code || code);
+  const me = await myUserId();
+  if (String(room.hostId) === me) ROOM_ROLE = "host";
+  else if (room.guestId != null && String(room.guestId) === me) ROOM_ROLE = "guest";
+  else ROOM_ROLE = "observer";
+  $("roomDetail").classList.remove("hide");
+  const inv = $("roomInvite");
+  if (inv) inv.textContent = T("邀请链接：") + location.origin + "/#games（房间码 " + ROOM_CODE + "）";
+  roomLogAdd(T("进入房间 ") + ROOM_CODE + T("，身份：") + roleText(ROOM_ROLE));
+  roomKvRender(room);
+  roomWsOpen();
+}
+function roomWsOpen() {
+  roomWsClose(true);
+  try {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(proto + "//" + location.host + "/ws/room?token=" + encodeURIComponent(token));
+    ROOM_WS = ws;
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: "join-room", code: ROOM_CODE, role: ROOM_ROLE }));
+      roomConn(T("信令已连接（") + roleText(ROOM_ROLE) + "）", true);
+    };
+    ws.onmessage = (ev) => {
+      let m = null;
+      try { m = JSON.parse(ev.data); } catch (e) { return; }
+      roomWsHandle(m);
+    };
+    ws.onclose = () => { if (ROOM_WS === ws) { ROOM_WS = null; roomConn(T("信令已断开"), false); } };
+    ws.onerror = () => { /* onclose 跟随 */ };
+  } catch (e) { roomConn(T("信令连接失败：") + (e.message || e), false); }
+  roomHbStart();
+}
+function roomWsClose(silent) {
+  if (ROOM_HB) { clearInterval(ROOM_HB); ROOM_HB = null; }
+  if (ROOM_WS) {
+    const ws = ROOM_WS;
+    ROOM_WS = null;
+    try { ws.onclose = null; ws.onmessage = null; ws.onopen = null; ws.onerror = null; ws.close(); } catch (e) {}
+    if (!silent) roomConn(T("信令已断开"), false);
+  }
+}
+function roomHbStart() {
+  if (ROOM_HB) clearInterval(ROOM_HB);
+  ROOM_HB = setInterval(() => {
+    if (ROOM_CODE && ROOM_WS && ROOM_WS.readyState === 1) {
+      api("/api/rooms/" + encodeURIComponent(ROOM_CODE) + "/heartbeat", { method: "POST" }).catch(() => {});
+    }
+  }, 60000);
+}
+function roomWsHandle(m) {
+  if (!m || !m.type) return;
+  if (m.type === "joined") {
+    if (m.room) { ROOM_CODE = String(m.room.code || ROOM_CODE); roomKvRender(m.room); }
+    roomLogAdd(T("已加入信令房间"));
+    return;
+  }
+  if (m.type === "presence") {
+    roomLogAdd(T("成员变动：") + (m.event || "?") + " by " + (m.by || "?") + (m.role ? " (" + roleText(m.role) + ")" : ""));
+    return;
+  }
+  if (m.type === "signal") {
+    roomLogAdd(T("信令转发：") + (m.from || "?") + " → " + (m.to || "?"));
+    return;
+  }
+  if (m.type === "input") {
+    ROOM_INBOX += 1;
+    roomLogAdd(T("输入帧 #") + (m.seq != null ? m.seq : "?") + T(" from ") + (m.from || "?"));
+    roomKvRender(null);
+    api("/api/rooms/" + encodeURIComponent(ROOM_CODE)).then(rr => { if (rr.resp.ok) roomKvRender(rr.body.data || {}); }).catch(() => {});
+    return;
+  }
+  if (m.type === "state") {
+    roomLogAdd(T("状态帧 frame=") + (m.frame != null ? m.frame : "?"));
+    return;
+  }
+  if (m.type === "error") {
+    roomLogAdd(T("服务端错误：") + (m.message || "?"));
+    toast(T("信令错误：") + (m.message || "?"), false);
+    return;
+  }
+  if (m.type === "pong") return;
+  roomLogAdd(String(m.type));
+}
+async function roomReadyToggle() {
+  if (!ROOM_CODE) return;
+  const r = await api("/api/rooms/" + encodeURIComponent(ROOM_CODE));
+  if (!r.resp.ok) return;
+  const room = r.body.data || {};
+  const me = ME_ID;
+  const isHost = String(room.hostId) === me;
+  const cur = isHost ? !!room.hostReady : !!room.guestReady;
+  const r2 = await api("/api/rooms/" + encodeURIComponent(ROOM_CODE) + "/ready", { method: "POST", body: JSON.stringify({ ready: !cur }) });
+  toast(r2.resp.ok ? (!cur ? T("已准备") : T("已取消准备")) : T("操作失败"), r2.resp.ok);
+  const r3 = await api("/api/rooms/" + encodeURIComponent(ROOM_CODE));
+  if (r3.resp.ok) roomKvRender(r3.body.data || {});
+}
+function roomInputTest() {
+  if (!ROOM_WS || ROOM_WS.readyState !== 1) { toast(T("信令未连接"), false); return; }
+  if (ROOM_ROLE === "observer") { toast(T("观战身份不能发送输入"), false); return; }
+  ROOM_SEQ += 1;
+  ROOM_WS.send(JSON.stringify({ type: "input", seq: ROOM_SEQ, buttons: 1, ts: Date.now() }));
+  roomLogAdd(T("已发送测试输入 #") + ROOM_SEQ);
+}
+function roomStateBeat() {
+  if (!ROOM_WS || ROOM_WS.readyState !== 1) { toast(T("信令未连接"), false); return; }
+  if (ROOM_ROLE !== "host") { toast(T("仅房主可广播状态帧"), false); return; }
+  ROOM_SEQ += 1; ROOM_FRAME += 1;
+  ROOM_WS.send(JSON.stringify({ type: "state", frame: ROOM_FRAME, seq: ROOM_SEQ }));
+  roomLogAdd(T("已广播状态帧 frame=") + ROOM_FRAME);
+}
+async function roomLeaveUi() {
+  if (!ROOM_CODE) return;
+  const r = await api("/api/rooms/" + encodeURIComponent(ROOM_CODE) + "/leave", { method: "POST" });
+  roomWsClose(true);
+  roomLogAdd(T("已离开房间"));
+  ROOM_CODE = ""; ROOM_ROLE = "";
+  const detail = $("roomDetail");
+  if (detail) detail.classList.add("hide");
+  loadRooms();
+  toast(r.resp.ok ? T("已离开房间") : T("离开请求失败（可能房间已结束）"), r.resp.ok);
+}
+function roomCopyInvite() {
+  if (!ROOM_CODE) { toast(T("尚未进入房间")); return; }
+  const text = location.origin + "/#games 房间码 " + ROOM_CODE;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast(T("邀请链接已复制"))).catch(() => prompt(T("邀请链接："), text));
+  } else prompt(T("邀请链接："), text);
+}
+/* 同步（既有，保留） */
 async function gameSyncPull() {
-  const { resp, body } = await api("/api/sync/pull");
+  const r = await api("/api/sync/pull");
   const msg = $("gameSyncMsg");
-  if (!resp.ok) { if (msg) msg.textContent = T("拉取失败 (HTTP ") + resp.status + ")"; return; }
-  const ent = (body.data && body.data.entities) || {};
+  if (!r.resp.ok) { if (msg) msg.textContent = T("拉取失败 (HTTP ") + r.resp.status + ")"; return; }
+  const ent = (r.body.data && r.body.data.entities) || {};
   const rows = Object.keys(ent).filter(k => k !== "changes").map(k => ({ name: k, n: (ent[k] || []).length }));
   rows.push({ name: "changes", n: (ent.changes || []).length });
   const tb = $("gameSyncTable");
   if (tb) {
-    const tbody = tb.querySelector("tbody"); tbody.innerHTML = "";
+    const tbody = tb.querySelector("tbody");
+    tbody.innerHTML = "";
     rows.forEach(r2 => {
       const tr = document.createElement("tr");
       tr.innerHTML = "<td>" + esc(r2.name) + "</td><td>" + r2.n + "</td>";
@@ -3523,16 +4415,15 @@ async function gameSyncPull() {
     });
   }
   $("gameSyncEmpty").classList.toggle("hide", rows.length > 0);
-  if (msg) msg.textContent = T("已拉取，游标 ") + ((body.data && body.data.cursor) || 0);
+  if (msg) msg.textContent = T("已拉取，游标 ") + ((r.body.data && r.body.data.cursor) || 0);
   toast(T("同步数据已拉取"));
 }
 async function gameSyncPush() {
-  const { resp, body } = await api("/api/sync/push", { method: "POST", body: JSON.stringify({ changes: [] }) });
+  const r = await api("/api/sync/push", { method: "POST", body: JSON.stringify({ changes: [] }) });
   const msg = $("gameSyncMsg");
-  if (msg) msg.textContent = resp.ok ? T("已推送（本次无变更）") : T("推送失败 (HTTP ") + resp.status + ")";
-  toast(resp.ok ? T("已推送") : T("推送失败"), resp.ok);
+  if (msg) msg.textContent = r.resp.ok ? T("已推送（本次无变更）") : T("推送失败 (HTTP ") + r.resp.status + ")";
+  toast(r.resp.ok ? T("已推送") : T("推送失败"), r.resp.ok);
 }
-
 function markDocsSub(sub) {
   document.querySelectorAll("#docsSubnav button").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-view") === sub));

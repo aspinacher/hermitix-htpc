@@ -21,4 +21,29 @@
     JOIN hermitix_lobby.tags t ON t.id = gt.tag_id
     WHERE t.user_id = #{userId} ORDER BY gt.updated_at DESC LIMIT #{limit}
   </select>
+  <select id="selectActiveViewsByUser" resultType="com.bb_docs.hermitix.lobby.model.GameTagView">
+    SELECT gt.game_id AS gameId, gt.tag_id AS tagId, t.name AS name
+    FROM hermitix_lobby.game_tags gt
+    JOIN hermitix_lobby.tags t ON t.id = gt.tag_id
+    WHERE t.user_id = #{userId} AND gt.deleted = FALSE AND t.deleted = FALSE
+  </select>
+  <select id="selectActiveTagIdsByGame" resultType="string">
+    SELECT tag_id FROM hermitix_lobby.game_tags WHERE game_id = #{gameId} AND deleted = FALSE
+  </select>
+  <select id="selectByGame" resultType="com.bb_docs.hermitix.lobby.model.GameTagRow">
+    SELECT game_id AS gameId, tag_id AS tagId, version, deleted, updated_at AS updatedAt FROM hermitix_lobby.game_tags
+    WHERE game_id = #{gameId}
+  </select>
+  <select id="selectByTag" resultType="com.bb_docs.hermitix.lobby.model.GameTagRow">
+    SELECT game_id AS gameId, tag_id AS tagId, version, deleted, updated_at AS updatedAt FROM hermitix_lobby.game_tags
+    WHERE tag_id = #{tagId}
+  </select>
+  <update id="softDeleteByGame">
+    UPDATE hermitix_lobby.game_tags SET deleted = TRUE, version = version + 1, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE game_id = #{gameId} AND deleted = FALSE
+  </update>
+  <update id="softDeleteByTag">
+    UPDATE hermitix_lobby.game_tags SET deleted = TRUE, version = version + 1, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE tag_id = #{tagId} AND deleted = FALSE
+  </update>
 </mapper>

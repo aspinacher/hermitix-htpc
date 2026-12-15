@@ -52,6 +52,7 @@ final class BookEndpoints {
         router.get("/api/books", guard, e -> shelf(e, c));
         router.get("/api/books/{id}", guard, e -> getBook(e, c));
         router.get("/api/books/{id}/read", guard, e -> read(e, c));
+    router.get("/api/books/{id}/content", guard, e -> content(e, c));
         router.get("/api/books/{id}/progress", guard, e -> getProgress(e, c));
         router.put("/api/books/{id}/progress", guard, e -> saveProgress(e, c));
         // V2（第 187 轮）：书籍多级分类——静态段必须先于 /api/books/{id} 注册。
@@ -436,6 +437,32 @@ final class BookEndpoints {
         out.put("url", presigned.url().toString());
         out.put("expiresInSeconds", c.cfg().s3PresignTtl());
         e.response().json(200, out);
+    }
+
+    /**
+     * 阅读内容服务端转发（2026-12-15 功能点复盘批）：dev01 实测 RustFS 对 presign 直链不回 CORS 头，
+     * 网页 epub.js 的 XHR 跨源被浏览器拦截（audio/img/iframe 类标签不受限，故其余域无感）。
+     * 本端点同源回源 S3，归属校验与 /read 完全一致（findByIdVisible）；/read 保留给原生客户端直链下载。
+     */
+    private static void content(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "book id");
+        String userId = BookGuard.userIdOf(e, c.auth());
+        Book b = c.data().mapper(BookMapper.class).findByIdVisible(id, userId);
+        if (b == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "书不存在: " + id);
+        }
+        byte[] body;
+        try {
+            body = c.storage().get(b.getObjectKey());
+        } catch (RuntimeException failure) {
+            throw new ApiException(ErrorCode.INTERNAL, "书本内容读取失败: " + failure.getMessage());
+        }
+        String format = b.getFormat() == null ? "" : b.getFormat().toLowerCase(Locale.ROOT);
+        String contentType = "pdf".equals(format) ? "application/pdf"
+                : "epub".equals(format) ? "application/epub+zip"
+                : "application/octet-stream";
+        e.response().raw(200, contentType, body);
     }
 
     // ---------- 阅读进度（BK-4）：读写前先验证书本归属（SEC-04，防对任意 bookId 写进度） ----------

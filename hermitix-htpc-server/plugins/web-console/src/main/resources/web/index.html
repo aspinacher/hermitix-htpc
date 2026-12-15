@@ -606,6 +606,18 @@ td .btn-sm { margin: 0 2px; }
     border: 1px solid var(--color-border); border-radius: 5px; background: var(--color-pane);
     color: var(--color-ink3); cursor: pointer; }
   .cat-node-op:hover { color: #fff; background: var(--color-primary); border-color: var(--color-primary); }
+    /* 游戏域（2026-12-15 功能点复盘批）：游戏库卡片墙 + 模拟器中心 */
+    .game-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
+    .game-card { border: 1px solid var(--color-line, #ddd); border-radius: 8px; padding: 8px; cursor: pointer; }
+    .game-card:hover { border-color: var(--color-accent, #999); }
+    .game-cover { height: 84px; display: flex; align-items: center; justify-content: center; font-size: 30px; overflow: hidden; border-radius: 6px; background: var(--color-bg2, rgba(0,0,0,.05)); margin-bottom: 6px; }
+    .game-cover img { width: 100%; height: 100%; object-fit: cover; }
+    .game-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .game-meta { font-size: 12px; color: var(--color-ink3, #777); margin-top: 2px; }
+    .game-tpl-sys { font-weight: 600; margin: 10px 0 4px; }
+    .game-tpl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 4px; border-bottom: 1px dashed var(--color-line, #eee); }
+    .game-detail-grid { display: grid; grid-template-columns: 180px 1fr; gap: 16px; align-items: start; }
+    @media (max-width: 720px) { .game-detail-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -904,60 +916,161 @@ td .btn-sm { margin: 0 2px; }
         </div>
       </section>
 
-            <section id="view-games" class="hide">
+                  <section id="view-games" class="hide">
+        <div class="page-head">
+          <h1 data-i18n="游戏">游戏</h1>
+          <div class="desc" data-i18n="游戏库、模拟器中心与局域网联机">游戏库、模拟器中心与局域网联机</div>
+          <div class="stat-strip" id="gamesStats"></div>
+        </div>
         <div class="subnav" id="gamesSubnav" role="tablist" aria-label="游戏域子导航">
           <button type="button" data-act="gsub" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
           <button type="button" data-act="gsub" data-view="manage" data-i18n="sub.manage">管理</button>
         </div>
         <div id="gamesBrowse">
-        <div class="page-head">
-          <h1 data-i18n="游戏">游戏</h1>
-          <div class="desc" data-i18n="模拟器模板、游戏目录与设备同步">模拟器模板、游戏目录与设备同步</div>
-          <div class="stat-strip" id="gamesStats"></div>
-        </div>
-        <div class="grid2">
-        <div class="card">
-          <h2 data-i18n="模拟器模板">模拟器模板</h2>
-          <div class="form-row" style="margin-bottom:10px">
-            <span class="msg" data-i18n="平台内置的模拟器启动模板（公开数据）">平台内置的模拟器启动模板（公开数据）</span>
-            <button class="btn ghost btn-sm" data-act="games-reload" data-i18n="刷新">刷新</button>
+          <div class="card">
+            <h2 data-i18n="游戏库">游戏库</h2>
+            <div class="form-row" style="margin-bottom:10px;flex-wrap:wrap">
+              <input id="gameLibQuery" type="text" data-i18n-attr="placeholder:搜索游戏标题…" placeholder="搜索游戏标题…" style="max-width:180px">
+              <select id="gameLibSystem" data-act="game-lib-filter" aria-label="按系统筛选"><option value="" data-i18n="全部系统">全部系统</option></select>
+              <select id="gameLibStatus" data-act="game-lib-filter" aria-label="按状态筛选">
+                <option value="" data-i18n="全部状态">全部状态</option>
+                <option value="unplayed" data-i18n="未玩">未玩</option>
+                <option value="playing" data-i18n="在玩">在玩</option>
+                <option value="cleared" data-i18n="通关">通关</option>
+                <option value="dropped" data-i18n="放弃">放弃</option>
+              </select>
+              <select id="gameLibSource" data-act="game-lib-filter" aria-label="按来源筛选">
+                <option value="" data-i18n="全部来源">全部来源</option>
+                <option value="manual" data-i18n="手动">手动</option>
+                <option value="steam" data-i18n="Steam">Steam</option>
+                <option value="rom" data-i18n="ROM">ROM</option>
+                <option value="admin" data-i18n="全局目录">全局目录</option>
+              </select>
+              <label class="msg"><input type="checkbox" id="gameLibFav" data-act="game-lib-filter"> <span data-i18n="只看收藏">只看收藏</span></label>
+              <button class="btn ghost btn-sm" data-act="game-lib-reload" data-i18n="刷新">刷新</button>
+              <button class="btn btn-sm" data-act="game-add" data-i18n="添加游戏">添加游戏</button>
+            </div>
+            <div id="gameLibWall" class="game-wall"></div>
+            <div id="gameLibEmpty" class="empty hide" data-i18n="游戏库为空：点「添加游戏」手动建档，或到管理页从 Steam 导入、上传 ROM">游戏库为空：点「添加游戏」手动建档，或到管理页从 Steam 导入、上传 ROM</div>
+            <div class="msg" id="gameLibCount"></div>
+            <div id="gameLibDetail" class="hide" style="margin-top:12px;border-top:1px solid var(--color-line, #ddd);padding-top:12px">
+              <div class="form-row" style="margin-bottom:8px;flex-wrap:wrap">
+                <button class="btn ghost btn-sm" data-act="game-detail-back" data-i18n="返回游戏库">返回游戏库</button>
+                <span class="msg" id="gameDetailMsg"></span>
+              </div>
+              <div id="gameDetailBody"></div>
+            </div>
           </div>
-          <div class="table-wrap"><table id="gameTplTable"><thead><tr><th data-i18n="名称">名称</th><th data-i18n="系统">系统</th><th data-i18n="平台">平台</th><th data-i18n="支持格式">支持格式</th></tr></thead><tbody></tbody></table></div>
-          <div id="gameTplEmpty" class="empty hide" data-i18n="暂无模拟器模板">暂无模拟器模板</div>
-        </div>
-        <div class="card">
-          <h2 data-i18n="游戏目录">游戏目录</h2>
-          <div class="form-row" style="margin-bottom:10px">
-            <span class="msg" data-i18n="已发布的游戏与安装包">已发布的游戏与安装包</span>
+          <div class="card">
+            <h2 data-i18n="模拟器中心">模拟器中心</h2>
+            <div class="form-row" style="margin-bottom:10px;flex-wrap:wrap">
+              <span class="msg" id="gameTplPlatform"></span>
+              <label class="msg"><input type="checkbox" id="gameTplMineOnly" data-act="game-tpl-filter"> <span data-i18n="只看本机平台有安装包的">只看本机平台有安装包的</span></label>
+              <button class="btn ghost btn-sm" data-act="game-tpl-reload" data-i18n="刷新">刷新</button>
+            </div>
+            <div id="gameTplGroups"></div>
+            <div id="gameTplEmpty" class="empty hide" data-i18n="暂无模拟器模板">暂无模拟器模板</div>
           </div>
-          <div class="table-wrap"><table id="gamePkgTable"><thead><tr><th data-i18n="名称">名称</th><th data-i18n="版本">版本</th><th data-i18n="大小">大小</th></tr></thead><tbody></tbody></table></div>
-          <div id="gamePkgEmpty" class="empty hide" data-i18n="目录为空，请先在管理端发布">目录为空，请先在管理端发布</div>
-        </div>
-        </div>
         </div>
         <div id="gamesManage" class="hide">
-        <div class="grid2">
-        <div class="card">
-          <h2 data-i18n="我的设备">我的设备</h2>
-          <div class="form-row" style="margin-bottom:10px">
-            <span class="msg" data-i18n="已授权的同步设备">已授权的同步设备</span>
-            <button class="btn ghost btn-sm" data-act="games-reload" data-i18n="刷新">刷新</button>
+          <div class="grid2">
+            <div class="card">
+              <h2 data-i18n="我的模拟器">我的模拟器</h2>
+              <div class="form-row" style="margin-bottom:8px;flex-wrap:wrap">
+                <select id="gameTplPick" aria-label="从模板一键启用"><option value="" data-i18n="从模板一键启用…">从模板一键启用…</option></select>
+                <button class="btn btn-sm" data-act="game-prof-enable" data-i18n="启用">启用</button>
+                <button class="btn ghost btn-sm" data-act="game-prof-reload" data-i18n="刷新">刷新</button>
+              </div>
+              <div class="form-row" style="margin-bottom:10px;flex-wrap:wrap">
+                <input id="gameProfName" type="text" data-i18n-attr="placeholder:直接登记：名称…" placeholder="直接登记：名称…" style="max-width:130px">
+                <input id="gameProfSystem" type="text" data-i18n-attr="placeholder:系统…" placeholder="系统…" style="max-width:90px">
+                <input id="gameProfPath" type="text" data-i18n-attr="placeholder:可执行路径…" placeholder="可执行路径…" style="flex:1;min-width:140px">
+                <button class="btn ghost btn-sm" data-act="game-prof-register" data-i18n="登记">登记</button>
+              </div>
+              <div class="table-wrap"><table id="gameProfTable"><thead><tr><th data-i18n="名称">名称</th><th data-i18n="系统">系统</th><th data-i18n="平台">平台</th><th data-i18n="可执行路径">可执行路径</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+              <div id="gameProfEmpty" class="empty hide" data-i18n="还没有我的模拟器：从模板一键启用，或直接登记本机模拟器">还没有我的模拟器：从模板一键启用，或直接登记本机模拟器</div>
+              <div class="msg" id="gameProfMsg"></div>
+            </div>
+            <div class="card">
+              <h2 data-i18n="Steam 导入">Steam 导入</h2>
+              <div class="form-row" style="margin-bottom:8px">
+                <input id="steamInput" type="text" data-i18n-attr="placeholder:Steam appid 或商店链接…" placeholder="Steam appid 或商店链接…" style="flex:1">
+                <button class="btn btn-sm" data-act="game-steam-one" data-i18n="导入">导入</button>
+              </div>
+              <div class="form-row" style="margin-bottom:8px">
+                <textarea id="steamBatch" rows="3" style="flex:1" data-i18n-attr="placeholder:批量 appid（逗号或换行分隔）…" placeholder="批量 appid（逗号或换行分隔）…"></textarea>
+              </div>
+              <div class="form-row">
+                <button class="btn ghost btn-sm" data-act="game-steam-batch" data-i18n="批量导入">批量导入</button>
+                <span class="msg" id="steamMsg"></span>
+              </div>
+            </div>
+            <div class="card">
+              <h2 data-i18n="ROM 托管">ROM 托管</h2>
+              <div class="form-row" style="margin-bottom:8px">
+                <select id="romGameSel" style="flex:1" aria-label="选择游戏"></select>
+              </div>
+              <div class="form-row" style="margin-bottom:8px;flex-wrap:wrap">
+                <input id="romFile" type="file" aria-label="选择 ROM 文件">
+                <button class="btn btn-sm" data-act="game-rom-upload" data-i18n="上传 ROM">上传 ROM</button>
+              </div>
+              <div class="form-row" style="flex-wrap:wrap">
+                <button class="btn ghost btn-sm" data-act="game-rom-download" data-i18n="获取下载直链">获取下载直链</button>
+                <button class="btn ghost btn-sm" data-act="game-rom-verify" data-i18n="校验一致性">校验一致性</button>
+                <button class="btn ghost btn-sm" data-act="game-rom-delete" data-i18n="移除 ROM">移除 ROM</button>
+                <span class="msg" id="romMsg"></span>
+              </div>
+              <div class="msg" id="romInfo" data-i18n="ROM 本体存服务端，本机按需下载；sha256 供联机一致性校验。">ROM 本体存服务端，本机按需下载；sha256 供联机一致性校验。</div>
+            </div>
+            <div class="card">
+              <h2 data-i18n="联机房间">联机房间</h2>
+              <div class="form-row" style="margin-bottom:8px;flex-wrap:wrap">
+                <button class="btn btn-sm" data-act="game-room-create" data-i18n="创建房间">创建房间</button>
+                <input id="roomCodeJoin" type="text" maxlength="6" data-i18n-attr="placeholder:6 位房间码…" placeholder="6 位房间码…" style="max-width:110px">
+                <button class="btn ghost btn-sm" data-act="game-room-join" data-i18n="加入">加入</button>
+                <button class="btn ghost btn-sm" data-act="game-room-reload" data-i18n="刷新">刷新</button>
+              </div>
+              <div class="table-wrap"><table id="roomTable"><thead><tr><th data-i18n="房间码">房间码</th><th data-i18n="状态">状态</th><th data-i18n="对端">对端</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+              <div id="roomEmpty" class="empty hide" data-i18n="暂无进行中的房间">暂无进行中的房间</div>
+              <div id="roomDetail" class="hide" style="margin-top:10px;border-top:1px solid var(--color-line, #ddd);padding-top:10px">
+                <div class="kv" id="roomKv"></div>
+                <div class="form-row" style="margin-top:8px;flex-wrap:wrap">
+                  <button class="btn btn-sm" data-act="game-room-ready" data-i18n="准备/取消准备">准备/取消准备</button>
+                  <button class="btn ghost btn-sm" data-act="game-room-input-test" data-i18n="发送测试输入">发送测试输入</button>
+                  <button class="btn ghost btn-sm" data-act="game-room-state-beat" data-i18n="广播状态帧">广播状态帧</button>
+                  <button class="btn ghost btn-sm" data-act="game-room-leave" data-i18n="离开房间">离开房间</button>
+                  <span class="msg" id="roomMsg"></span>
+                </div>
+                <div class="form-row" style="flex-wrap:wrap">
+                  <span class="msg" id="roomInvite"></span>
+                  <button class="btn ghost btn-sm" data-act="game-room-copy-invite" data-i18n="复制邀请链接">复制邀请链接</button>
+                </div>
+                <div class="msg" id="roomConn" data-i18n="信令未连接">信令未连接</div>
+                <div class="table-wrap" style="margin-top:6px;max-height:160px;overflow:auto"><table id="roomLogTable"><thead><tr><th data-i18n="时间">时间</th><th data-i18n="事件">事件</th></tr></thead><tbody></tbody></table></div>
+              </div>
+            </div>
+            <div class="card">
+              <h2 data-i18n="我的设备">我的设备</h2>
+              <div class="form-row" style="margin-bottom:10px;flex-wrap:wrap">
+                <span class="msg" data-i18n="已授权的同步设备与本机注册">已授权的同步设备与本机注册</span>
+                <button class="btn ghost btn-sm" data-act="game-dev-register" data-i18n="注册本机">注册本机</button>
+                <button class="btn ghost btn-sm" data-act="games-reload" data-i18n="刷新">刷新</button>
+              </div>
+              <div class="table-wrap"><table id="gameDevTable"><thead><tr><th data-i18n="设备">设备</th><th data-i18n="系统/架构">系统/架构</th><th data-i18n="已缓存核心">已缓存核心</th><th data-i18n="最近同步">最近同步</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+              <div id="gameDevEmpty" class="empty hide" data-i18n="暂无已授权设备">暂无已授权设备</div>
+            </div>
+            <div class="card">
+              <h2 data-i18n="同步">同步</h2>
+              <div class="form-row" style="margin-bottom:10px">
+                <button class="btn ghost btn-sm" data-act="games-sync-pull" data-i18n="拉取变更">拉取变更</button>
+                <button class="btn ghost btn-sm" data-act="games-sync-push" data-i18n="推送本地变更">推送本地变更</button>
+                <span class="msg" id="gameSyncMsg"></span>
+              </div>
+              <div class="msg" data-i18n="同步用于多设备间的游戏/收藏/标签一致性；拉取只读，推送会上报本地变更。">同步用于多设备间的游戏/收藏/标签一致性；拉取只读，推送会上报本地变更。</div>
+              <div class="table-wrap" style="margin-top:10px"><table id="gameSyncTable"><thead><tr><th data-i18n="实体">实体</th><th data-i18n="变更数">变更数</th></tr></thead><tbody></tbody></table></div>
+              <div id="gameSyncEmpty" class="empty hide" data-i18n="尚未拉取同步数据">尚未拉取同步数据</div>
+            </div>
           </div>
-          <div class="table-wrap"><table id="gameDevTable"><thead><tr><th data-i18n="设备">设备</th><th data-i18n="最近同步">最近同步</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-          <div id="gameDevEmpty" class="empty hide" data-i18n="暂无已授权设备">暂无已授权设备</div>
-        </div>
-        <div class="card">
-          <h2 data-i18n="同步">同步</h2>
-          <div class="form-row" style="margin-bottom:10px">
-            <button class="btn ghost btn-sm" data-act="games-sync-pull" data-i18n="拉取变更">拉取变更</button>
-            <button class="btn ghost btn-sm" data-act="games-sync-push" data-i18n="推送本地变更">推送本地变更</button>
-            <span class="msg" id="gameSyncMsg"></span>
-          </div>
-          <div class="msg" data-i18n="同步用于多设备间的游戏/收藏/标签一致性；拉取只读，推送会上报本地变更。">同步用于多设备间的游戏/收藏/标签一致性；拉取只读，推送会上报本地变更。</div>
-          <div class="table-wrap" style="margin-top:10px"><table id="gameSyncTable"><thead><tr><th data-i18n="实体">实体</th><th data-i18n="变更数">变更数</th></tr></thead><tbody></tbody></table></div>
-          <div id="gameSyncEmpty" class="empty hide" data-i18n="尚未拉取同步数据">尚未拉取同步数据</div>
-        </div>
-        </div>
         </div>
       </section>
       <section id="view-video" class="hide">

@@ -4,16 +4,21 @@ import com.bb_docs.hermitix.learn.mapper.CardMapper;
 import com.bb_docs.hermitix.learn.mapper.DeckMapper;
 import com.bb_docs.hermitix.learn.model.Card;
 import com.bb_docs.hermitix.learn.model.Deck;
+import com.bb_docs.hermitix.learn.service.LearnGuard;
 import com.bb_docs.hermitix.learn.service.Sm2;
+import com.bb_docs.hermitix.server.api.security.Principal;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** LE-1/LE-2：卡组 CRUD + SM-2 简化调度语义（H2 真实迁移）。 */
@@ -94,5 +99,27 @@ class LearnDeckReviewTest {
         Sm2.Schedule s = Sm2.next(first.getEase(), first.getIntervalDays(), 2, now);
         cards.updateSchedule(first.getId(), "u1", s.ease(), s.intervalDays(), s.dueAt());
         assertEquals(2, cards.dueQueue("u1", now, 10).size());
+    }
+
+    @Test
+    @DisplayName("dueAt 秒截断：新建卡片即刻可见于复习队列（2026-12-16 dev01 MySQL 秒精度进位实证修复）")
+    void dueAtTruncatedImmediatelyDue() throws Exception {
+        LearnTestRouter rt = new LearnTestRouter();
+        LearnEndpoints.register(rt, new LearnEndpoints.Ctx(data, new LearnTestAuthService(), null));
+        LearnTestExchange de = new LearnTestExchange("POST", "/api/learn/decks", Map.of(), "{\"name\":\"truncation-deck\"}");
+        de.attr(LearnGuard.PRINCIPAL_ATTR, new Principal("u1", "u1", Set.of(), Set.of(), "test-device"));
+        rt.route("POST", "/api/learn/decks").handler().handle(de);
+        Deck deck = (Deck) de.captured().body();
+        LearnTestExchange ce = new LearnTestExchange("POST", "/api/learn/decks/" + deck.getId() + "/cards",
+                Map.of("id", deck.getId()), "{\"front\":\"truncation-front\",\"back\":\"truncation-back\"}");
+        ce.attr(LearnGuard.PRINCIPAL_ATTR, new Principal("u1", "u1", Set.of(), Set.of(), "test-device"));
+        rt.route("POST", "/api/learn/decks/{id}/cards").handler().handle(ce);
+        Card created = (Card) ce.captured().body();
+        assertNotNull(created);
+        // 回归锁：dueAt 必须整秒——learn_card.due_at 是秒精度 TIMESTAMP，MySQL 对分数秒
+        // 四舍五入（≥.5 进位），队列查询 due_at <= now 在进位边界前会短暂漏卡（dev01 实证）。
+        assertEquals(0, created.getDueAt().getNano(), "dueAt 须截断到整秒");
+        List<Card> due = data.mapper(CardMapper.class).dueQueue("u1", LocalDateTime.now(), 50);
+        assertTrue(due.stream().anyMatch(c -> c.getId().equals(created.getId())), "新建卡片须即刻可见于复习队列");
     }
 }

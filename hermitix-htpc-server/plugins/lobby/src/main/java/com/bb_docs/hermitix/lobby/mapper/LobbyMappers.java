@@ -20,6 +20,9 @@ public final class LobbyMappers {
                 SyncJournalMapper.class,
                 MetadataCacheMapper.class,
                 PackageMapper.class,
-                AuthUserMapper.class);
+                AuthUserMapper.class,
+                UserGameStateMapper.class,
+                DeviceMapper.class,
+                RoomMapper.class);
     }
 }

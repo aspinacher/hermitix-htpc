@@ -28,11 +28,14 @@ class BookShelfProgressTest {
         data = BookH2DataAccess.start();
         data.migrate(List.of(BookH2DataAccess.MIGRATION_LOCATION), BookH2DataAccess.HISTORY_TABLE);
         data.registerMappers(com.bb_docs.hermitix.book.mapper.BookMappers.all());
-        pdfId = insert("三体", "刘慈欣", "pdf", 1024L);
-        epubId = insert("沙丘", "弗兰克·赫伯特", "epub", 2048L);
+        // 2026-12-16：时间戳显式拉开间隔——原先依赖两次连续 now() 的时差定序，
+        // 同刻时 ORDER BY created_at DESC 出现歧义（实证 H2 小表平票时稳定先插在前，
+        // 3/3 失败「期望沙丘却得三体」）。排序语义本身正确（SQL 为 DESC），是测试数据歧义。
+        pdfId = insert("三体", "刘慈欣", "pdf", 1024L, LocalDateTime.now().minusMinutes(5));
+        epubId = insert("沙丘", "弗兰克·赫伯特", "epub", 2048L, LocalDateTime.now());
     }
 
-    private String insert(String title, String author, String format, long size) {
+    private String insert(String title, String author, String format, long size, LocalDateTime createdAt) {
         Book b = new Book();
         b.setId(UUID.randomUUID().toString());
         b.setUserId("u1");
@@ -41,7 +44,7 @@ class BookShelfProgressTest {
         b.setFormat(format);
         b.setObjectKey("books/u1/" + UUID.randomUUID() + "." + format);
         b.setFileSize(size);
-        b.setCreatedAt(LocalDateTime.now());
+        b.setCreatedAt(createdAt);
         data.mapper(BookMapper.class).insert(b);
         return b.getId();
     }

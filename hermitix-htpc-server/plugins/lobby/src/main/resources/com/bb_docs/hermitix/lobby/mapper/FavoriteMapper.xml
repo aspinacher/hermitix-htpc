@@ -26,4 +26,12 @@
     UPDATE hermitix_lobby.favorites SET version = #{version}, deleted = TRUE, updated_at = CURRENT_TIMESTAMP(6)
     WHERE id = #{id} AND user_id = #{userId}
   </update>
+  <select id="selectByGameAndUser" resultType="com.bb_docs.hermitix.lobby.model.FavoriteRow">
+    SELECT id, user_id AS userId, game_id AS gameId, version, deleted, updated_at AS updatedAt FROM hermitix_lobby.favorites
+    WHERE game_id = #{gameId} AND user_id = #{userId} ORDER BY updated_at DESC LIMIT 1
+  </select>
+  <select id="selectAllByUser" resultType="com.bb_docs.hermitix.lobby.model.FavoriteRow">
+    SELECT id, user_id AS userId, game_id AS gameId, version, deleted, updated_at AS updatedAt FROM hermitix_lobby.favorites
+    WHERE user_id = #{userId} ORDER BY updated_at DESC
+  </select>
 </mapper>

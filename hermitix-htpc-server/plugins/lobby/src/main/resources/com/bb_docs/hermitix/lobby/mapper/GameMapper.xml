@@ -60,4 +60,63 @@
     UPDATE hermitix_lobby.games SET version = #{version}, deleted = TRUE, updated_at = CURRENT_TIMESTAMP(6)
     WHERE id = #{id} AND user_id = #{userId}
   </update>
+  <select id="selectLibraryVisible" resultType="com.bb_docs.hermitix.lobby.model.GameFullRow">
+    SELECT id, user_id AS userId, title, normalized_title AS normalizedTitle, summary, release_date AS releaseDate, cover_url AS coverUrl, rating, version, deleted, updated_at AS updatedAt, system_name AS systemName, source, steam_appid AS steamAppid, rom_object_key AS romObjectKey, rom_sha256 AS romSha256, rom_size AS romSize, rom_format AS romFormat FROM hermitix_lobby.games
+    WHERE deleted = FALSE AND (user_id = #{userId} OR user_id IS NULL)
+    <if test="system != null and system != ''"> AND system_name = #{system}</if>
+    <if test="source != null and source != ''"> AND source = #{source}</if>
+    <if test="like != null and like != ''">
+      AND (LOWER(title) LIKE CONCAT('%', LOWER(#{like}), '%') OR LOWER(normalized_title) LIKE CONCAT('%', LOWER(#{like}), '%'))
+    </if>
+    ORDER BY updated_at DESC
+  </select>
+  <select id="selectFullById" resultType="com.bb_docs.hermitix.lobby.model.GameFullRow">
+    SELECT id, user_id AS userId, title, normalized_title AS normalizedTitle, summary, release_date AS releaseDate, cover_url AS coverUrl, rating, version, deleted, updated_at AS updatedAt, system_name AS systemName, source, steam_appid AS steamAppid, rom_object_key AS romObjectKey, rom_sha256 AS romSha256, rom_size AS romSize, rom_format AS romFormat FROM hermitix_lobby.games WHERE id = #{id}
+  </select>
+  <select id="selectBySteamAppidAndUser" resultType="com.bb_docs.hermitix.lobby.model.GameFullRow">
+    SELECT id, user_id AS userId, title, normalized_title AS normalizedTitle, summary, release_date AS releaseDate, cover_url AS coverUrl, rating, version, deleted, updated_at AS updatedAt, system_name AS systemName, source, steam_appid AS steamAppid, rom_object_key AS romObjectKey, rom_sha256 AS romSha256, rom_size AS romSize, rom_format AS romFormat FROM hermitix_lobby.games WHERE steam_appid = #{appid} AND user_id = #{userId} AND deleted = FALSE
+  </select>
+  <select id="selectBySteamAppidGlobal" resultType="com.bb_docs.hermitix.lobby.model.GameFullRow">
+    SELECT id, user_id AS userId, title, normalized_title AS normalizedTitle, summary, release_date AS releaseDate, cover_url AS coverUrl, rating, version, deleted, updated_at AS updatedAt, system_name AS systemName, source, steam_appid AS steamAppid, rom_object_key AS romObjectKey, rom_sha256 AS romSha256, rom_size AS romSize, rom_format AS romFormat FROM hermitix_lobby.games WHERE steam_appid = #{appid} AND user_id IS NULL AND deleted = FALSE
+  </select>
+  <insert id="insertFull" parameterType="com.bb_docs.hermitix.lobby.model.GameFullRow">
+    INSERT INTO hermitix_lobby.games (id, user_id, title, normalized_title, summary, release_date, cover_url, rating, version, deleted, updated_at,
+      system_name, source, steam_appid, rom_object_key, rom_sha256, rom_size, rom_format)
+    VALUES (#{id}, #{userId}, #{title}, #{normalizedTitle}, #{summary}, #{releaseDate}, #{coverUrl}, #{rating}, #{version}, #{deleted}, #{updatedAt},
+      #{systemName}, #{source}, #{steamAppid}, #{romObjectKey}, #{romSha256}, #{romSize}, #{romFormat})
+  </insert>
+  <update id="updateFullUser" parameterType="com.bb_docs.hermitix.lobby.model.GameFullRow">
+    UPDATE hermitix_lobby.games
+    SET title = #{title}, normalized_title = #{normalizedTitle}, summary = #{summary}, release_date = #{releaseDate},
+        cover_url = #{coverUrl}, rating = #{rating}, version = #{version}, deleted = #{deleted}, updated_at = #{updatedAt},
+        system_name = #{systemName}, source = #{source}, steam_appid = #{steamAppid},
+        rom_object_key = #{romObjectKey}, rom_sha256 = #{romSha256}, rom_size = #{romSize}, rom_format = #{romFormat}
+    WHERE id = #{id} AND user_id = #{userId}
+  </update>
+  <update id="updateFullGlobal" parameterType="com.bb_docs.hermitix.lobby.model.GameFullRow">
+    UPDATE hermitix_lobby.games
+    SET title = #{title}, normalized_title = #{normalizedTitle}, summary = #{summary}, release_date = #{releaseDate},
+        cover_url = #{coverUrl}, rating = #{rating}, version = version + 1, updated_at = CURRENT_TIMESTAMP(6),
+        system_name = #{systemName}, source = #{source}, steam_appid = #{steamAppid},
+        rom_object_key = #{romObjectKey}, rom_sha256 = #{romSha256}, rom_size = #{romSize}, rom_format = #{romFormat}
+    WHERE id = #{id} AND user_id IS NULL
+  </update>
+  <update id="softDeleteUser">
+    UPDATE hermitix_lobby.games SET deleted = TRUE, version = version + 1, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE id = #{id} AND user_id = #{userId}
+  </update>
+  <update id="softDeleteGlobal">
+    UPDATE hermitix_lobby.games SET deleted = TRUE, version = version + 1, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE id = #{id} AND user_id IS NULL
+  </update>
+  <update id="updateRom">
+    UPDATE hermitix_lobby.games
+    SET rom_object_key = #{romObjectKey}, rom_sha256 = #{romSha256}, rom_size = #{romSize}, rom_format = #{romFormat},
+        version = version + 1, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE id = #{id}
+    <choose>
+      <when test="userId != null"> AND user_id = #{userId}</when>
+      <otherwise><if test="global"> AND user_id IS NULL</if></otherwise>
+    </choose>
+  </update>
 </mapper>

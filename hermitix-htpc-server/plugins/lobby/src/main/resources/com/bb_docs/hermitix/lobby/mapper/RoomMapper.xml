@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.lobby.mapper.RoomMapper">
+
+  <insert id="insert" parameterType="com.bb_docs.hermitix.lobby.model.RoomRow">
+    INSERT INTO hermitix_lobby.rooms (id, code, host_id, guest_id, system_name, game_id, status, host_ready, guest_ready, created_at, updated_at, last_heartbeat_at)
+    VALUES (#{id}, #{code}, #{hostId}, #{guestId}, #{systemName}, #{gameId}, #{status}, #{hostReady}, #{guestReady}, #{createdAt}, #{updatedAt}, #{lastHeartbeatAt})
+  </insert>
+  <select id="selectByCode" resultType="com.bb_docs.hermitix.lobby.model.RoomRow">
+    SELECT id, code, host_id AS hostId, guest_id AS guestId, system_name AS systemName, game_id AS gameId, status,
+      host_ready AS hostReady, guest_ready AS guestReady, created_at AS createdAt, updated_at AS updatedAt, last_heartbeat_at AS lastHeartbeatAt
+    FROM hermitix_lobby.rooms WHERE code = #{code}
+  </select>
+  <select id="selectById" resultType="com.bb_docs.hermitix.lobby.model.RoomRow">
+    SELECT id, code, host_id AS hostId, guest_id AS guestId, system_name AS systemName, game_id AS gameId, status,
+      host_ready AS hostReady, guest_ready AS guestReady, created_at AS createdAt, updated_at AS updatedAt, last_heartbeat_at AS lastHeartbeatAt
+    FROM hermitix_lobby.rooms WHERE id = #{id}
+  </select>
+  <select id="selectActiveByUser" resultType="com.bb_docs.hermitix.lobby.model.RoomRow">
+    SELECT id, code, host_id AS hostId, guest_id AS guestId, system_name AS systemName, game_id AS gameId, status,
+      host_ready AS hostReady, guest_ready AS guestReady, created_at AS createdAt, updated_at AS updatedAt, last_heartbeat_at AS lastHeartbeatAt
+    FROM hermitix_lobby.rooms
+    WHERE (host_id = #{userId} OR guest_id = #{userId}) AND status &lt;&gt; 'ended'
+    ORDER BY updated_at DESC
+  </select>
+  <update id="updateGuest">
+    UPDATE hermitix_lobby.rooms SET guest_id = #{guestId}, status = #{status}, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE id = #{id}
+  </update>
+  <update id="updateStatus">
+    UPDATE hermitix_lobby.rooms SET status = #{status}, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE id = #{id}
+  </update>
+  <update id="updateReady">
+    UPDATE hermitix_lobby.rooms SET host_ready = #{hostReady}, guest_ready = #{guestReady}, updated_at = CURRENT_TIMESTAMP(6)
+    WHERE id = #{id}
+  </update>
+  <update id="touchHeartbeat">
+    UPDATE hermitix_lobby.rooms SET last_heartbeat_at = CURRENT_TIMESTAMP(6) WHERE id = #{id}
+  </update>
+  <update id="endStaleRooms">
+    UPDATE hermitix_lobby.rooms SET status = 'ended', updated_at = CURRENT_TIMESTAMP(6)
+    WHERE last_heartbeat_at &lt; #{cutoff} AND status &lt;&gt; 'ended'
+  </update>
+</mapper>

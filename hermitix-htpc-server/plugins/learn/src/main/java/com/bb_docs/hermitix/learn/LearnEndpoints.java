@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -238,7 +239,12 @@ final class LearnEndpoints {
         card.setBack(back);
         card.setEase(Sm2.EASE_INIT);
         card.setIntervalDays(0);
-        card.setDueAt(LocalDateTime.now());
+        // 2026-12-16：dueAt 截断到整秒——dev01 实证新卡创建后最多 ~0.5s 在复习队列不可见：
+        // learn_card.due_at 为秒精度 TIMESTAMP，JDBC（会话时区 Asia/Shanghai）写入时 MySQL 对
+        // 分数秒四舍五入（≥.5 进位到下一秒），而队列查询为 due_at <= now——进位边界前查询
+        // 拿到空队列（200 OK + items=[]，前端「到期卡片：0 张」假空态）。截断后恒成立
+        // truncated(now) <= now，新卡立即可见。评分重排同秒化（「再来」grade=0 间隔 0 天同理）。
+        card.setDueAt(LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
         card.setCreatedAt(LocalDateTime.now());
         c.data().mapper(CardMapper.class).insert(card);
         e.response().json(200, card);
@@ -292,7 +298,8 @@ final class LearnEndpoints {
         if (card == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "卡片不存在: " + cardId);
         }
-        Sm2.Schedule s = Sm2.next(card.getEase(), card.getIntervalDays(), grade, LocalDateTime.now());
+        Sm2.Schedule s = Sm2.next(card.getEase(), card.getIntervalDays(), grade,
+                LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS));
         c.data().mapper(CardMapper.class).updateSchedule(cardId, userId, s.ease(), s.intervalDays(), s.dueAt());
         ReviewLog log = new ReviewLog();
         log.setId(UUID.randomUUID().toString());

@@ -29,4 +29,8 @@
     UPDATE hermitix_lobby.tags SET version = #{version}, deleted = TRUE, updated_at = CURRENT_TIMESTAMP(6)
     WHERE id = #{id} AND user_id = #{userId}
   </update>
+  <select id="selectActiveByUser" resultType="com.bb_docs.hermitix.lobby.model.TagRow">
+    SELECT id, user_id AS userId, name, color, version, deleted, updated_at AS updatedAt FROM hermitix_lobby.tags
+    WHERE user_id = #{userId} AND deleted = FALSE ORDER BY updated_at DESC
+  </select>
 </mapper>

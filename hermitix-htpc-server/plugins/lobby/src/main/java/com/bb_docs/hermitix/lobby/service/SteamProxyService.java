@@ -15,7 +15,7 @@ import java.util.Map;
  * Steam 代理（FP-L08）：GET /api/steam/appdetails/{appid} 转发 Steam Store API。
  * <p>服务端出网、客户端不入公网；超时/失败统一转 ApiException（宿主转错误信封），不抛原始栈。
  */
-public final class SteamProxyService {
+public final class SteamProxyService implements SteamAppDetailsProvider {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String URL_TEMPLATE = "https://store.steampowered.com/api/appdetails?appids=%s&l=schinese";
@@ -23,6 +23,7 @@ public final class SteamProxyService {
             .connectTimeout(Duration.ofSeconds(5))
             .build();
 
+    @Override
     public Map<String, Object> appDetails(String appId) {
         if (appId == null || !appId.matches("\\d{1,10}")) {
             throw new IllegalArgumentException("appid 必须为数字");

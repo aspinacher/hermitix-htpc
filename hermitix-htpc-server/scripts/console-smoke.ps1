@@ -57,7 +57,10 @@ $eps = @(
     @("photos",    "/api/vision/photos?limit=24",          "`"code`""),
     @("docs",      "/api/docs?limit=3",                    "`"items`""),
     @("learn",     "/api/learn/decks",                     "`"code`""),
-    @("audit",     "/api/audit/events?page=1&size=20",     "FORBIDDEN")
+    # 2026-12-15 RBAC 变更：dev01 给 aspinacher 授了 admin 角色（解锁审计页实测，可回滚：
+    # DELETE FROM user_roles WHERE user_id=3 AND role_name='admin'）。needle 从 FORBIDDEN 改为结构字段 events；
+    # 若 RBAC 回滚，此项会重新报缺 events——届时把 needle 改回 FORBIDDEN 即可。
+    @("audit",     "/api/audit/events?page=1&size=20",     "`"events`"")
 )
 foreach ($e in $eps) {
     $r = (& curl.exe -s -m 10 -H $h ($Base + $e[1]) 2>$null) -join ' '

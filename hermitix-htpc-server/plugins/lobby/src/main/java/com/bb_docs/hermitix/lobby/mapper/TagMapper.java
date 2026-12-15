@@ -21,4 +21,7 @@ public interface TagMapper {
     int updateTombstone(@Param("id") String id, @Param("userId") long userId, @Param("version") long version);
 
     List<TagRow> selectSnapshotByUser(@Param("userId") long userId, @Param("limit") int limit);
+
+    /** 本人未软删标签（GET /api/tags）。 */
+    List<TagRow> selectActiveByUser(@Param("userId") long userId);
 }

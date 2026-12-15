@@ -25,6 +25,8 @@ const js = fs.readFileSync(APP, "utf8");
 const html = fs.readFileSync(HTML, "utf8");
 const jk = [...new Set([...js.matchAll(/\bT\("([^"]+)"\)/g)].map((m) => m[1]))];
 const hk = [...new Set([...html.matchAll(/data-i18n="#?([^"]+)"/g)].map((m) => m[1]))];
+// 2026-12-15 加固：data-i18n-attr="placeholder:key,..." 的 key 也纳入覆盖核对（263 轮前漏检，游戏域占位符即漏网）
+const ak = [...new Set([...html.matchAll(/data-i18n-attr="([^"]+)"/g)].flatMap((m) => m[1].split(",").map((p) => p.split(":")[1]).filter(Boolean)))];
 let pk = [];
 let playerTk = [];
 try {
@@ -32,7 +34,7 @@ try {
   pk = [...new Set([...pl.matchAll(/data-i18n="([^"]+)"/g)].map((m) => m[1]))];
   playerTk = [...new Set([...pl.matchAll(/T\("([^"]+)"\)/g)].map((m) => m[1]))];
 } catch (e) {}
-const all = [...jk, ...hk, ...pk, ...playerTk];
+const all = [...jk, ...hk, ...ak, ...pk, ...playerTk];
 const miss = all.filter((k) => !keys.has(k));
 console.log("js=" + jk.length + " html=" + hk.length + " playerHtml=" + pk.length + " playerJs=" + playerTk.length + " en=" + keys.size + " missing=" + miss.length);
 if (miss.length) {

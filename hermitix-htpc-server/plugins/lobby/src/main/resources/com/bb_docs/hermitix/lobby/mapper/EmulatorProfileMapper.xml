@@ -28,4 +28,8 @@
     UPDATE hermitix_lobby.emulator_profiles SET version = #{version}, deleted = TRUE, updated_at = CURRENT_TIMESTAMP(6)
     WHERE id = #{id} AND user_id = #{userId}
   </update>
+  <select id="selectActiveByUser" resultType="com.bb_docs.hermitix.lobby.model.EmulatorProfileRow">
+    SELECT id, user_id AS userId, name, system_name AS systemName, os, arch, executable_path AS executablePath, args_template AS argsTemplate, rom_extensions AS romExtensions, launch_mode AS launchMode, version, deleted, updated_at AS updatedAt FROM hermitix_lobby.emulator_profiles
+    WHERE user_id = #{userId} AND deleted = FALSE ORDER BY updated_at DESC
+  </select>
 </mapper>

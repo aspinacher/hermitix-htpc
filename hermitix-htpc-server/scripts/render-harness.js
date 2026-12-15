@@ -22,11 +22,15 @@ const PAGES = {
     fns: ["refresh", "videoLibs", "loadVideo", "loadVideoItems", "loadMyTranscodeTasks",
       "loadTranscode", "loadPlaybackHistory", "loadMusic", "loadPhotos", "loadAlbums",
       "loadShelf", "loadDocs", "loadLearn", "loadAudit", "scanPhotos", "scanVideoLibrary",
+      "loadGames", "loadGameLibrary", "loadGameTemplates", "loadGameManageAll",
+      "loadGameProfiles", "loadGameDevices", "loadRooms",
       "scanMusic", "showDetail", "renderTranscodeStatus", "queryTranscode", "nextDueCard"],
     probes: [
       ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
       ['showDetail("ph1")', "showDetail(arg)"],
-      ['(function(){ const t = document.getElementById("domainTiles"); const tiles = ((t && t.children) || []).filter(function(c){ return c.className === "tile"; }); if (tiles.length !== 6) throw new Error("tiles=" + tiles.length); const dash = tiles.filter(function(c){ return c.children[0] && c.children[0].textContent === "-"; }); if (dash.length) throw new Error(dash.length + " of 6 tiles show dash (envelope misread)"); })()', "domainTiles counts real (no dash)"]],
+      ['(function(){ const w = document.getElementById("gameLibWall"); if (!w || !w.children.length) throw new Error("gameLibWall empty"); })()', "gameLibWall renders"],
+      ['(function(){ const g = document.getElementById("gameTplGroups"); if (!g || !g.children.length) throw new Error("gameTplGroups empty"); })()', "gameTplGroups renders"],
+      ['(function(){ const t = document.getElementById("domainTiles"); const tiles = ((t && t.children) || []).filter(function(c){ return c.className === "tile"; }); if (tiles.length !== 7) throw new Error("tiles=" + tiles.length); const dash = tiles.filter(function(c){ return c.children[0] && c.children[0].textContent === "-"; }); if (dash.length) throw new Error(dash.length + " of 7 tiles show dash (envelope misread)"); })()', "domainTiles counts real (no dash)"]],
   },
   media: {
     html: path.join(__dirname, "..", "plugins", "media", "src", "main", "resources", "web", "index.html"),
@@ -117,6 +121,13 @@ const CANNED = [
   ["/api/learn/review", { code: "ok", data: { items: [{ id: "c1", deckId: "dk1", front: "F", back: "B", intervalDays: 2 }], count: 1 } }],
   ["/api/learn/review/c1", { code: "ok", data: { intervalDays: 3 } }],
   ["/api/learn/stats", { code: "ok", data: { items: [{ day: "2026-12-12", reviews: 3, correct: 2 }] } }],
+  /* ---- 游戏域（2026-12-15 功能点复盘批；形状以 dev01 实测为准）---- */
+  ["/api/games", { code: "ok", data: [{ id: "g1", title: "G", systemName: "PSP", source: "manual", favorite: false, hasRom: false, tags: [{ id: "tg1", name: "t" }], state: { status: "unplayed", playSeconds: 0 } }] }],
+  ["/api/emulators/templates", { code: "ok", data: [{ id: "tpl-ra-win", name: "RetroArch", systemName: "多系统", os: "windows", arch: "x64", romExtensions: "zip;nes", releaseCount: 1 }] }],
+  ["/api/emulator-profiles", { code: "ok", data: [{ id: "p1", name: "RA", systemName: "多系统", os: "windows", arch: "x64", executablePath: "C:/ra/retroarch.exe" }] }],
+  ["/api/devices", { code: "ok", data: [{ id: "d1", name: "dev", os: "windows", arch: "x64", cachedCores: [{ templateId: "tpl-ra-win", version: "1.0" }], lastSeenAt: "2026-12-15T10:00:00" }] }],
+  ["/api/rooms", { code: "ok", data: [{ code: "123456", status: "waiting", hostId: "3", guestId: null, hostReady: false, guestReady: false }] }],
+  ["/api/auth/me", { code: "ok", data: { id: 3, username: "u" } }],
   ["/api/audit/events", { code: "ok", data: { events: [{ occurredAt: "2026-12-12T09:17:37",
     eventType: "LOGIN", actorUserId: "3", detailJson: "{}" }], total: 1 } }],
   ["/api/vision/photo/ph1", { code: "ok", data: { photo: { objectKey: "k.jpg" }, categories: [{ name: "cat" }], annotations: [{ body: "note", regionX: 0.5, regionY: 0.5 }] } }],
@@ -145,6 +156,11 @@ const HOSTILE = {
   "/api/transcode/null": { id: null, profile: null, status: null, progress: null },
   "/api/playback/history": [{ itemId: null, positionSeconds: null, durationSeconds: null, lastPlayedAt: null }],
   "/api/vision/albums": { code: "ok", data: [{ id: "h7", name: null }] },
+  "/api/games": { code: "ok", data: [{ id: null, title: null, systemName: null, source: null, favorite: null, hasRom: null, tags: null, state: null }] },
+  "/api/emulators/templates": { code: "ok", data: [{ id: null, name: null, systemName: null, os: null, arch: null, romExtensions: null, releaseCount: null }] },
+  "/api/emulator-profiles": { code: "ok", data: [{ id: null, name: null, systemName: null, os: null, arch: null, executablePath: null }] },
+  "/api/devices": { code: "ok", data: [{ id: null, name: null, os: null, arch: null, cachedCores: null, lastSeenAt: null }] },
+  "/api/rooms": { code: "ok", data: [{ code: null, status: null, hostId: null, guestId: null, hostReady: null, guestReady: null }] },
   "/api/categories": { code: "ok", data: [{ id: null, name: null, parent: null }] },
 };
 let HOSTILE_MODE = false;
@@ -172,6 +188,14 @@ const sandbox = {
   navigator: { userAgent: "render-harness" },
   Blob: Blob,
   URL: { createObjectURL: () => "blob:mock-" + Math.random(), revokeObjectURL() {} },
+  /* 2026-12-15：游戏域用了 URLSearchParams 与房间信令用 WebSocket——浏览器原生，stub 补齐 */
+  URLSearchParams: function (init) {
+    const self = this; self._p = [];
+    self.set = (k, v) => { self._p = self._p.filter(x => x[0] !== k); self._p.push([String(k), String(v)]); };
+    self.get = (k) => { const f = self._p.find(x => x[0] === String(k)); return f ? f[1] : null; };
+    self.toString = () => self._p.map(x => encodeURIComponent(x[0]) + "=" + encodeURIComponent(x[1])).join("&");
+  },
+  WebSocket: function () { this.readyState = 0; this.send = () => {}; this.close = () => {}; },
   prompt: () => "",
   alert: () => {},
   fetch: async (url) => ({

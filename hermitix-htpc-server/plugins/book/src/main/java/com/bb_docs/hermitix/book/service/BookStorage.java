@@ -110,6 +110,16 @@ public final class BookStorage {
                 RequestBody.fromBytes(content));
     }
 
+    /** 读书本原文字节（2026-12-15：/api/books/{id}/content 服务端转发用——浏览器对 presign 直链无 CORS 放行，epub.js 的 XHR 取不到）。 */
+    public byte[] get(String key) {
+        ensureAvailable();
+        return client.getObjectAsBytes(GetObjectRequest.builder()
+                        .bucket(cfg.s3Bucket())
+                        .key(key)
+                        .build())
+                .asByteArray();
+    }
+
     public PresignedGetObjectRequest presign(String key) {
         ensureAvailable();
         GetObjectRequest get = GetObjectRequest.builder()

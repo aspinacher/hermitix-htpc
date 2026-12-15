@@ -23,6 +23,11 @@
       <artifactId>slf4j-api</artifactId>
       <scope>provided</scope>
     </dependency>
+    <!-- 游戏域 ROM 托管（契约六节）：S3 客户端，照 book-plugin 模式；宿主父加载器提供运行时 -->
+    <dependency>
+      <groupId>software.amazon.awssdk</groupId>
+      <artifactId>s3</artifactId>
+    </dependency>
     <!-- 测试夹具：复用 data-plugin 的 DataAccess 实现（H2 内存库跑真实 mapper XML） -->
     <dependency>
       <groupId>com.bb_docs.hermitix</groupId>
