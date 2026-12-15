@@ -3,7 +3,16 @@
 <mapper namespace="com.bb_docs.hermitix.vision.mapper.AlbumMapper">
 
     <select id="listByUser" resultType="com.bb_docs.hermitix.vision.model.Album">
-        SELECT a.*, IFNULL((SELECT COUNT(*) FROM vision_album_photo ap WHERE ap.album_id = a.id), 0) AS photo_count
+        <!-- 第256轮·审核反馈「相册(0) 却含 1 张照片」：
+             原口径只数 vision_album_photo（直挂相册），漏掉经分类间接归属的照片，
+             与用户观感矛盾。改为「直挂 + 经本相册分类」去重计数。 -->
+        SELECT a.*, IFNULL((
+            SELECT COUNT(DISTINCT p.id) FROM vision_photo p
+            LEFT JOIN vision_album_photo ap ON ap.photo_id = p.id
+            LEFT JOIN vision_photo_category pc ON pc.photo_id = p.id
+            LEFT JOIN vision_category vc ON vc.id = pc.category_id
+            WHERE (ap.album_id = a.id OR vc.album_id = a.id)
+        ), 0) AS photo_count
         FROM vision_album a WHERE a.user_id = #{userId} ORDER BY a.created_at DESC
     </select>
 

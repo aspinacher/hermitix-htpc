@@ -1277,7 +1277,9 @@ td .btn-sm { margin: 0 2px; }
           </div>
           <div class="card">
             <h2 data-i18n="settings.plugins">已安装插件</h2>
-            <div class="table-wrap" style="margin-top:10px"><table id="settingsPluginTable"><thead><tr><th data-i18n="tbl.plugin">插件</th><th data-i18n="tbl.version">版本</th><th data-i18n="tbl.state">状态</th></tr></thead><tbody></tbody></table></div>
+            <div class="table-wrap" style="margin-top:10px; max-height:74vh"><table id="settingsPluginTable"><thead><tr><th data-i18n="tbl.plugin">插件</th><th data-i18n="tbl.version">版本</th><th data-i18n="tbl.state">状态</th></tr></thead><tbody></tbody></table></div>
+            <!-- 第256轮：表底计数——内滚 + 整页滚双滚动条易让用户以为「只有一行」，给个明确总数。 -->
+            <div class="msg" id="pluginCount" style="margin-top:6px"></div>
           </div>
           <div class="card" id="storageCard">
             <h2 data-i18n="对象存储">对象存储</h2>

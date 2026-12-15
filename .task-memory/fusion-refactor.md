@@ -5862,3 +5862,30 @@ web-console 测试 BUILD SUCCESS；live 七页探针：3 个刷新按钮在位�
 
 ## 六、验证基线
 smoke 44/44；web-console/media/music/book/docs 单测全过；22 张 -r6 终验截图 + manifest 已归档（6ad08e4f）。
+
+---
+
+# 第256轮：剩余遗留项自裁与修复（3 项定案 + 2 项修复）
+
+## 1. 判读标「待验证」的两项——我的定案
+- **转码页「取消入口与 ID 查询框缺失」**：读源码确认**都存在**（在「任务查询 / 取消」卡片：`#tcTaskId` 输入框 + `transcode-query` + `transcode-cancel` 两个按钮）。判读说「可见区域内没有」是因为它们在页面下方、截图只拍到上两屏。→ **非缺失，是截图覆盖**。
+- **设置页「插件数 18 ↔ 可见 1 行」**：已由表格内滚 + 行号数学佐证（18 行确实在）。
+
+## 2. 真修的两项
+### ① 设置页插件表双滚动条（可用性）
+`.table-wrap` 的 60vh 内滚 + 整页滚动叠加，用户滚内层就以为到底。修：插件表内滚高度 60vh→**74vh**，并在表底加计数行 `#pluginCount`（渲染「共 N 个插件（表内可滚动）」）。
+
+### ② 相册 photoCount 口径（真 bug，判读提的「相册(0) 却含 1 张照片」）
+`AlbumMapper.listByUser` 原来只数 `vision_album_photo`（直挂相册），漏掉经分类间接归属的照片。改为「直挂 + 经本相册分类」去重计数（`COUNT(DISTINCT p.id)` + 双路径 OR）。
+**踩坑**：第一版 SQL 我凭印象 join 了 `vision_album_category`——**该表不存在**（真实结构是 `vision_category.album_id`，由 V10 迁移新增）。查 migration 后修正为 `LEFT JOIN vision_category vc ON vc.id = pc.category_id ... WHERE (ap.album_id = a.id OR vc.album_id = a.id)`。
+**教训**：MyBatis XML 里的手写 SQL 必须对 migration 逐列核实，不能凭印象——这次 H2 测试虽过（表同构），但 MySQL 上会是另一回事。
+
+## 3. live 复验
+- 部署 3ec21334；`/api/vision/albums`：审核样例相册 **photoCount=1**（原 0），分类 旅行=1；
+- 另有一次API返回空列表——排查后发现是**探针 token 过期**（非功能问题），重登即恢复；
+- vision 30+ 用例全过（新 SQL 在 H2 + 真实迁移下验证）。
+
+## 4. 遗留（仍需用户目视）
+- 管理页双栏空白失衡（音乐/书籍/文档）——需用户目视后定方案；
+- 播放历史 0 条、视频条目 0 MB——需真实文件；
+- 转码页查询/取消入口在页面下方——**建议把「任务查询/取消」卡提到「我的任务」之前**（让入口首屏可见），这项我先记下，等你定。

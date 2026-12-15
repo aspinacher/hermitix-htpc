@@ -936,6 +936,10 @@ async function renderDomainTiles() {
         (p.state === "STARTED" ? "ok" : "down") + "'>" + esc(p.state) + "</td>";
       tbody.appendChild(tr);
     });
+    // 第256轮：插件表底计数（双滚动条下给明确总数）
+    const pc = $("pluginCount");
+    if (pc) pc.textContent = T("共 ") + (d.plugins || []).length + T(" 个插件（表内可滚动）");
+
     const chips = $("metricChips");
     chips.innerHTML = "";
     METRIC_CHIPS.forEach(c => {
