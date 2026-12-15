@@ -35,7 +35,7 @@ $modules = @{ all = $null; api = 'server-api'; host = 'server-host'; config = 'p
 $args = @('-B')
 if ($modules) { $args += @('-pl', $modules, '-am') }
 if ($SkipTests) { $args += '-DskipTests' }
-$args += 'package'
+$args += @('clean', 'package')  # clean 防陈旧 fat jar：server-host shade 增量重打包不可靠带入新 server-api（第265轮实证——notification-plugin 因 ServerEvent permits 陈旧 IncompatibleClassChangeError 启动失败）
 
 # Build success is judged by exit code only (JDK Unsafe warnings land on stderr).
 $ErrorActionPreference = 'Continue'
