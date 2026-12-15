@@ -2,19 +2,28 @@ package com.bb_docs.hermitix.learn;
 
 import com.bb_docs.hermitix.learn.mapper.CourseMapper;
 import com.bb_docs.hermitix.learn.mapper.CourseMemberMapper;
+import com.bb_docs.hermitix.learn.mapper.EnrollmentMapper;
+import com.bb_docs.hermitix.learn.model.Answer;
+import com.bb_docs.hermitix.learn.model.Assignment;
+import com.bb_docs.hermitix.learn.model.Attempt;
 import com.bb_docs.hermitix.learn.model.Chapter;
 import com.bb_docs.hermitix.learn.model.Course;
 import com.bb_docs.hermitix.learn.model.CourseMember;
 import com.bb_docs.hermitix.learn.model.Enrollment;
+import com.bb_docs.hermitix.learn.model.Exam;
 import com.bb_docs.hermitix.learn.model.Lesson;
 import com.bb_docs.hermitix.learn.model.LessonProgress;
 import com.bb_docs.hermitix.learn.model.LessonResource;
+import com.bb_docs.hermitix.learn.model.Question;
+import com.bb_docs.hermitix.learn.model.Submission;
 import com.bb_docs.hermitix.server.api.http.ApiException;
 import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.http.HttpExchange;
 import com.fasterxml.jackson.databind.JsonNode;
 
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +48,25 @@ final class LmsSupport {
     static final Set<String> PROGRESS_STATUS = Set.of("not_started", "in_progress", "completed");
     /** 发布校验（missing[]）必须携带资源引用的课时 kind（video/audio/external 无资源引用无学习意义）。 */
     static final Set<String> RESOURCE_REQUIRED_KIND = Set.of("video", "audio", "external");
+
+    // ---------- G6 B3 枚举集（V5 DDL 注释口径：E07~E12/E17） ----------
+
+    /** 作业提交形态四值（learn_assignment.submission_type）。 */
+    static final Set<String> SUBMISSION_TYPE = Set.of("text", "file", "url", "none");
+    /** 提交四态（learn_submission.status）：draft/submitted/graded/returned；四态不跳态（LRN-07）。 */
+    static final Set<String> SUBMISSION_STATUS = Set.of("draft", "submitted", "graded", "returned");
+    /** 考题六值（learn_question.kind）：前四值客观题（自动评分），后两值主观题（人工）。 */
+    static final Set<String> QUESTION_KIND = Set.of("single_choice", "multi_choice", "true_false", "fill_blank", "short_answer", "essay");
+    /** 客观题集（交卷自动评分一致率 100% 口径，LRN-08）。 */
+    static final Set<String> QUESTION_OBJECTIVE_KIND = Set.of("single_choice", "multi_choice", "true_false", "fill_blank");
+    /** 尝试四态（learn_attempt.status）：in_progress/submitted/graded/expired。 */
+    static final Set<String> ATTEMPT_STATUS = Set.of("in_progress", "submitted", "graded", "expired");
+    /** 答卷下发集（防泄题，卷4b §L5.3/分册1 §3.3）：answer_json 仅在 attempt.status ∈ 此集后对考生下发。 */
+    static final Set<String> ATTEMPT_REVIEWABLE = Set.of("submitted", "graded", "expired");
+    /** 课程成员角色（learn_course_member.role；owner 为课程隐式角色，不经成员路由指派）。 */
+    static final Set<String> MEMBER_ROLE = Set.of("teacher", "student");
+    /** 课程成员状态三态（learn_course_member.status）。 */
+    static final Set<String> MEMBER_STATUS = Set.of("invited", "active", "removed");
 
     private LmsSupport() {
     }
@@ -86,6 +114,26 @@ final class LmsSupport {
 
     static String rfc3339(LocalDateTime time) {
         return time == null ? null : time.atZone(ZoneId.systemDefault()).toOffsetDateTime().toString();
+    }
+
+    /** RFC3339 入参解析（G12 修订：新端点时间一律带时区）；缺失/null/空白 → null（清空语义）；非法 400。 */
+    static LocalDateTime parseRfc3339(JsonNode body, String field) {
+        JsonNode node = body.path(field);
+        if (node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        if (!node.isTextual()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, field + " 须为 RFC3339 字符串（带时区）");
+        }
+        String text = node.asText().trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(text).atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+        } catch (DateTimeException malformed) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, field + " 须为 RFC3339 带时区格式: " + text);
+        }
     }
 
     // ---------- rev 乐观锁（G10 修订；卷4 L5.1：PUT 带 rev 入参，不一致 409） ----------
@@ -167,6 +215,29 @@ final class LmsSupport {
                 && "teacher".equals(member.getRole());
     }
 
+    /** 内容作者权限（分册1 §3.3）：owner 全权 / teacher 录内容+批改；student 仅学习+提交。 */
+    static boolean isAuthorizable(LearnEndpoints.Ctx c, String userId, Course course) {
+        return userId.equals(course.getOwnerUserId()) || isCourseTeacher(c, course.getId(), userId);
+    }
+
+    /** 作者侧课程校验：非 owner 非 active teacher → 404（G16：消息同形不泄露存在性）。 */
+    static Course requireAuthorizableCourse(LearnEndpoints.Ctx c, String userId, String courseId) {
+        Course course = requireCourse(c, courseId);
+        if (!isAuthorizable(c, userId, course)) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "课程不存在: " + courseId);
+        }
+        return course;
+    }
+
+    /** 学习者报名校验（作业提交/考试尝试前置）：未报名/dropped → 404（G16 口径，同 upsertProgress）。 */
+    static Enrollment requireActiveEnrollment(LearnEndpoints.Ctx c, String courseId, String userId) {
+        Enrollment enrollment = c.data().mapper(EnrollmentMapper.class).findByCourseAndUser(courseId, userId);
+        if (enrollment == null || enrollment.getDeletedAt() != null || "dropped".equals(enrollment.getStatus())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "未报名该课程: " + courseId);
+        }
+        return enrollment;
+    }
+
     // ---------- 软删过滤谓词（B1 mapper 为通用 CRUD，软删策略在端点层） ----------
 
     static boolean alive(Course row) { return row.getDeletedAt() == null; }
@@ -176,6 +247,12 @@ final class LmsSupport {
     static boolean alive(Enrollment row) { return row.getDeletedAt() == null; }
     static boolean alive(LessonProgress row) { return row.getDeletedAt() == null; }
     static boolean alive(CourseMember row) { return row.getDeletedAt() == null; }
+    static boolean alive(Assignment row) { return row.getDeletedAt() == null; }
+    static boolean alive(Submission row) { return row.getDeletedAt() == null; }
+    static boolean alive(Exam row) { return row.getDeletedAt() == null; }
+    static boolean alive(Question row) { return row.getDeletedAt() == null; }
+    static boolean alive(Attempt row) { return row.getDeletedAt() == null; }
+    static boolean alive(Answer row) { return row.getDeletedAt() == null; }
 
     // ---------- 枚举/字段校验（camelCase 请求体） ----------
 
@@ -212,6 +289,25 @@ final class LmsSupport {
             return null;
         }
         return node.isTextual() ? node.asText() : null;
+    }
+
+    /** 可选 JSON 文档文本（optionsJson/answerJson/responseJson 类 TEXT 列承载 JSON 文档）：
+     * 字符串原样；对象/数组紧凑序列化为字符串；数字/布尔转文本；缺失/显式 null → null。 */
+    static String optionalJsonText(JsonNode body, String field) {
+        JsonNode node = body.path(field);
+        if (node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        if (node.isTextual()) {
+            return node.asText();
+        }
+        if (node.isObject() || node.isArray()) {
+            return node.toString();
+        }
+        if (node.isNumber() || node.isBoolean()) {
+            return node.asText();
+        }
+        return null;
     }
 
     /** 可选整数：缺失 → null；非数字 400。 */

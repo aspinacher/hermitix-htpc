@@ -49,6 +49,13 @@ public final class LearnPlugin implements Plugin {
         // 与既有路由族零交叠；仍按惯例先于 LearnEndpoints 注册，回归=LearnRouteOrderTest）
         LmsCourseEndpoints.register(ctx.router(), mctx);
         LmsEnrollmentEndpoints.register(ctx.router(), mctx);
+        // G6 LMS · B3：作业组+考试组（含 attempt/answer/grade）+课程成员组
+        // （/api/learn/{assignments,submissions,exams,questions,attempts}/** 与 /courses/{id}/members、/course-members/{id}，
+        // 与既有路由族零交叠；先于 LearnEndpoints 注册，回归=LearnRouteOrderTest）
+        LmsAssignmentEndpoints.register(ctx.router(), mctx);
+        LmsExamEndpoints.register(ctx.router(), mctx);
+        LmsAttemptEndpoints.register(ctx.router(), mctx);
+        LmsMemberEndpoints.register(ctx.router(), mctx);
         LearnEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new LearnHealthCheck(data));

@@ -78,6 +78,35 @@ class LearnRouteOrderTest {
             "PUT /api/learn/enrollments/{id}",
             "PUT /api/learn/lessons/{id}/progress",
             "GET /api/learn/progress");
+    // G6 LMS · B3 新增路由（作业组 7 + 考试组 9+7 + 课程成员组 4 方法路由；与既有 learn 路由族零交叠）
+    private static final Set<String> LMS_B3_ROUTES = Set.of(
+            "GET /api/learn/assignments",
+            "POST /api/learn/assignments",
+            "PUT /api/learn/assignments/{id}",
+            "DELETE /api/learn/assignments/{id}",
+            "GET /api/learn/assignments/{id}/submissions",
+            "POST /api/learn/assignments/{id}/submissions",
+            "PUT /api/learn/submissions/{id}",
+            "GET /api/learn/exams",
+            "POST /api/learn/exams",
+            "GET /api/learn/exams/{id}",
+            "PUT /api/learn/exams/{id}",
+            "DELETE /api/learn/exams/{id}",
+            "GET /api/learn/exams/{id}/questions",
+            "POST /api/learn/exams/{id}/questions",
+            "PUT /api/learn/questions/{id}",
+            "DELETE /api/learn/questions/{id}",
+            "GET /api/learn/exams/{id}/attempts",
+            "POST /api/learn/exams/{id}/attempts",
+            "GET /api/learn/attempts/{id}",
+            "PUT /api/learn/attempts/{id}",
+            "GET /api/learn/attempts/{id}/answers",
+            "PUT /api/learn/attempts/{id}/answers",
+            "POST /api/learn/attempts/{id}/grade",
+            "GET /api/learn/courses/{id}/members",
+            "POST /api/learn/courses/{id}/members",
+            "PUT /api/learn/course-members/{id}",
+            "DELETE /api/learn/course-members/{id}");
 
     private LearnH2DataAccess data;
     private FirstMatchRouter router;
@@ -98,6 +127,10 @@ class LearnRouteOrderTest {
         LearnDeckTransferEndpoints.register(router, ctx);
         LmsCourseEndpoints.register(router, ctx);
         LmsEnrollmentEndpoints.register(router, ctx);
+        LmsAssignmentEndpoints.register(router, ctx);
+        LmsExamEndpoints.register(router, ctx);
+        LmsAttemptEndpoints.register(router, ctx);
+        LmsMemberEndpoints.register(router, ctx);
         LearnEndpoints.register(router, ctx);
 
         DeckMapper decks = data.mapper(DeckMapper.class);
@@ -156,6 +189,7 @@ class LearnRouteOrderTest {
         assertTrue(legacyDynamic >= 0, "对照组：必须存在既有 /api/learn/decks/{id} 动态段路由");
         List<String> allNewRoutes = new ArrayList<>(NEW_ROUTES);
         allNewRoutes.addAll(LMS_ROUTES);
+        allNewRoutes.addAll(LMS_B3_ROUTES);
         for (String route : allNewRoutes) {
             int index = order.indexOf(route);
             assertTrue(index >= 0, "路由必须注册: " + route);
@@ -220,6 +254,34 @@ class LearnRouteOrderTest {
         assertEquals(200, ((LearnTestExchange.CapturedResponse) progress.response()).status());
 
         // 既有路由族不受 LMS 注册影响
+        HttpExchange decks = dispatch("GET", "/api/learn/decks", null, Map.of(), null);
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) decks.response()).status());
+    }
+
+    @Test
+    @DisplayName("B3 分发可达：作业/考试/成员路由命中新端点（生产装配序）；既有路由族不受影响")
+    @SuppressWarnings("unchecked")
+    void b3RoutesReachableInProductionOrder() throws Exception {
+        HttpExchange assignment = dispatch("POST", "/api/learn/assignments", null, Map.of(),
+                "{\"courseId\":\"" + courseId + "\",\"title\":\"B3 路由作业\",\"submissionType\":\"text\"}");
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) assignment.response()).status());
+
+        HttpExchange assignmentList = dispatch("GET", "/api/learn/assignments", null, Map.of(), null);
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) assignmentList.response()).status());
+        Map<String, Object> listBody = (Map<String, Object>) ((LearnTestExchange.CapturedResponse) assignmentList.response()).body();
+        assertTrue(((List<Object>) listBody.get("items")).size() >= 1, "B3 列表必须命中新端点而非 404/被吞");
+
+        HttpExchange exam = dispatch("POST", "/api/learn/exams", null, Map.of(),
+                "{\"courseId\":\"" + courseId + "\",\"title\":\"B3 路由考试\"}");
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) exam.response()).status());
+
+        HttpExchange examList = dispatch("GET", "/api/learn/exams", null, Map.of(), null);
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) examList.response()).status());
+
+        HttpExchange members = dispatch("GET", "/api/learn/courses/" + courseId + "/members", null, Map.of(), null);
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) members.response()).status());
+
+        // 既有路由族不受 B3 注册影响
         HttpExchange decks = dispatch("GET", "/api/learn/decks", null, Map.of(), null);
         assertEquals(200, ((LearnTestExchange.CapturedResponse) decks.response()).status());
     }
