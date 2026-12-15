@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.learn.mapper.LessonProgressMapper">
+
+    <insert id="insert">
+        INSERT INTO learn_lesson_progress (id, enrollment_id, lesson_id, status, progress_percent, position_str, started_at, completed_at, updated_at, rev, deleted_at)
+        VALUES (#{id}, #{enrollmentId}, #{lessonId}, #{status}, #{progressPercent}, #{positionStr}, #{startedAt}, #{completedAt}, #{updatedAt}, #{rev}, #{deletedAt})
+    </insert>
+
+    <select id="findById" resultType="com.bb_docs.hermitix.learn.model.LessonProgress">
+        SELECT * FROM learn_lesson_progress WHERE id = #{id} LIMIT 1
+    </select>
+
+    <select id="findByEnrollmentAndLesson" resultType="com.bb_docs.hermitix.learn.model.LessonProgress">
+        SELECT * FROM learn_lesson_progress WHERE enrollment_id = #{enrollmentId} AND lesson_id = #{lessonId} LIMIT 1
+    </select>
+
+    <select id="listByEnrollmentId" resultType="com.bb_docs.hermitix.learn.model.LessonProgress">
+        SELECT * FROM learn_lesson_progress WHERE enrollment_id = #{enrollmentId} ORDER BY lesson_id
+    </select>
+
+    <!-- 幂等 upsert：唯一键命中即更新（G2/LRN-17 DeckShareMapper 同型；H2 MODE=MySQL 实证）。 -->
+    <insert id="upsert">
+        INSERT INTO learn_lesson_progress (id, enrollment_id, lesson_id, status, progress_percent, position_str, started_at, completed_at, updated_at, rev, deleted_at)
+        VALUES (#{id}, #{enrollmentId}, #{lessonId}, #{status}, #{progressPercent}, #{positionStr}, #{startedAt}, #{completedAt}, #{updatedAt}, #{rev}, #{deletedAt})
+        ON DUPLICATE KEY UPDATE status = #{status}, progress_percent = #{progressPercent}, position_str = #{positionStr}, completed_at = #{completedAt}, updated_at = #{updatedAt}, rev = #{rev}
+    </insert>
+
+    <update id="update">
+        UPDATE learn_lesson_progress SET enrollment_id = #{enrollmentId}, lesson_id = #{lessonId}, status = #{status}, progress_percent = #{progressPercent}, position_str = #{positionStr}, started_at = #{startedAt}, completed_at = #{completedAt}, updated_at = #{updatedAt}, rev = #{rev}, deleted_at = #{deletedAt}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM learn_lesson_progress WHERE id = #{id}
+    </delete>
+</mapper>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.learn.mapper.QuestionMapper">
+
+    <insert id="insert">
+        INSERT INTO learn_question (id, exam_id, kind, stem, options_json, answer_json, score, sort_index, explanation, updated_at, rev, deleted_at)
+        VALUES (#{id}, #{examId}, #{kind}, #{stem}, #{optionsJson}, #{answerJson}, #{score}, #{sortIndex}, #{explanation}, #{updatedAt}, #{rev}, #{deletedAt})
+    </insert>
+
+    <select id="findById" resultType="com.bb_docs.hermitix.learn.model.Question">
+        SELECT * FROM learn_question WHERE id = #{id} LIMIT 1
+    </select>
+
+    <select id="listByExamId" resultType="com.bb_docs.hermitix.learn.model.Question">
+        SELECT * FROM learn_question WHERE exam_id = #{examId} ORDER BY sort_index
+    </select>
+
+    <update id="update">
+        UPDATE learn_question SET exam_id = #{examId}, kind = #{kind}, stem = #{stem}, options_json = #{optionsJson}, answer_json = #{answerJson}, score = #{score}, sort_index = #{sortIndex}, explanation = #{explanation}, updated_at = #{updatedAt}, rev = #{rev}, deleted_at = #{deletedAt}
+        WHERE id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM learn_question WHERE id = #{id}
+    </delete>
+</mapper>
