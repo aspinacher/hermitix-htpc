@@ -48,7 +48,7 @@ function show(view) {
 }
 /* ===== 第 162 轮 IA：单按钮域选择器 + 用户头像菜单 ===== */
 const DOMAIN_LABEL = {
-  photos: "图片", music: "音乐", books: "书籍", video: "视频",
+  photos: "图片", music: "音乐", games: "游戏", books: "书籍", video: "视频",
   learn: "学习", docs: "文档"
 };
 const VIDEO_SUBS = { items: "媒体库", transcode: "转码", history: "播放历史" };
@@ -328,6 +328,7 @@ function route() {
   else if (h === "#transcode") { show("video"); markVideoSub("transcode"); loadTranscode(); }
   else if (h === "#history") { show("video"); markVideoSub("history"); loadPlaybackHistory(); }
   else if (h === "#music") { show("music"); loadMusic(); }
+  else if (h === "#games") { show("games"); loadGames(); }
   else if (h === "#photos") { show("photos"); loadPhotos(); loadAlbums(); }
   else if (h === "#books") { show("books"); loadShelf(); }
   else if (h === "#learn") { show("learn"); loadLearn(); }
@@ -355,6 +356,16 @@ function route() {
     "doc-tag-create": () => createDocTag(),
     "doc-tag-reload": () => loadDocTagManage(),
     "doc-tag-pick": (el) => { docTagFilterId = el.getAttribute("data-id") || ""; renderDocTagFilter(); loadDocs(); },
+    // 第261轮：切 tab 后由动作负责加载对应数据（markGamesSub 只管可见性，避免递归）
+    "gsub": (el) => {
+      const v = el.getAttribute("data-view") || "browse";
+      markGamesSub(v);
+      if (v === "manage") loadGameDevices();
+      else loadGames();
+    },
+    "games-reload": () => { if ($("gamesManage").classList.contains("hide")) loadGames(); else loadGameDevices(); },
+    "games-sync-pull": () => gameSyncPull(),
+    "games-sync-push": () => gameSyncPush(),
     "music-prev": () => musicQueuePrev(),
     "music-next": () => musicQueueNext(),
     "epub-prev": () => epubPage(-1),
@@ -841,6 +852,16 @@ async function renderDomainStats(boxId, specs, extras) {
   }
 }
 const DOMAIN_STATS = {
+  // 第261轮：renderDomainStats 只对 specs 取 health 指标，load 只在 extras 里被调用——
+  // 游戏域没有 health 探针指标，三个计数必须放 extras。
+  games: {
+    specs: [],
+    extras: [
+      { label: "游戏模板", load: async () => { const r2 = await api("/api/emulators/templates"); return (r2.body.data || []).length; } },
+      { label: "游戏目录", load: async () => { const r2 = await api("/api/catalog/packages"); return (r2.body.data || []).length; } },
+      { label: "我的设备", load: async () => { const r2 = await api("/api/devices"); return (r2.body.data || []).length; } }
+    ]
+  },
   photos: {
     specs: [{ check: "vision", key: "photos", label: T("照片"), accent: true }],
     extras: [
@@ -887,15 +908,15 @@ async function renderDomainTiles() {
     { view: "books", name: T("书籍"), ico: "📚", desc: T("书库与在线阅读"), check: "book", key: "books" },
     { view: "video", name: T("视频"), ico: "🎬", desc: T("媒体库与播放"), check: "media", key: "mediaItems" },
     { view: "docs", name: T("文档"), ico: "📄", desc: T("文档检索与预览"), check: "docs", key: "documents" },
-    { view: "learn", name: T("学习"), ico: "🧠", desc: T("卡组与间隔复习"), check: "learn", key: "decks", live: true }
+    { view: "games", name: T("游戏"), ico: "🕹", desc: T("模拟器模板与游戏目录"), live: true, count: async () => (await api("/api/emulators/templates")).body.data.length },
+    { view: "learn", name: T("学习"), ico: "🧠", desc: T("卡组与间隔复习"), check: "learn", key: "decks", live: true, count: async () => (await api("/api/learn/decks")).body.data.length }
   ];
   for (const sp of specs) {
     let num = metricValue(sp.check, sp.key);
-    if (num == null && sp.live) {
-      try {
-        const { body } = await api("/api/learn/decks");
-        num = (body.data || []).length;
-      } catch (e) { num = null; }
+    // 第261轮：live 磁贴取数改为按卡配置（原来写死 learn/decks，
+    // 第 7 张「游戏」卡会因此显示卡组数）。每张卡自带 count，失败回退 health 指标。
+    if (num == null && sp.live && sp.count) {
+      try { num = await sp.count(); } catch (e) { num = null; }
     }
     const t = document.createElement("button");
     t.type = "button";
@@ -3412,6 +3433,106 @@ async function createDeck() {
 }
 
 /* ===== 文档（DC）===== */
+/* ===== 游戏域（第261轮：lobby 插件此前无 Web UI，只有裸 API 链接卡） ===== */
+// 第261轮：markGamesSub 只切可见性、不加载数据——
+// 原写成「manage→loadGameDevices / else→loadGames」，而 loadGames 第一行又调 markGamesSub("browse")，
+// 形成无限递归，每轮都往统计条/表格追加（实测 997 个 chip、6.8 万行 DOM 节点）。
+function markGamesSub(sub) {
+  document.querySelectorAll("#gamesSubnav button").forEach(b =>
+    b.classList.toggle("active", b.getAttribute("data-view") === sub));
+  $("gamesBrowse").classList.toggle("hide", sub !== "browse");
+  $("gamesManage").classList.toggle("hide", sub !== "manage");
+}
+async function loadGames() {
+  // 在管理 tab 时加载管理数据（不切 tab）
+  if (!$("gamesManage").classList.contains("hide")) { await loadGameDevices(); return; }
+  markGamesSub("browse");
+  renderDomainStats("gamesStats", DOMAIN_STATS.games.specs, DOMAIN_STATS.games.extras);
+  // 模拟器模板（公开端点）
+  const tb = $("gameTplTable");
+  if (tb) {
+    const tbody = tb.querySelector("tbody"); tbody.innerHTML = "";
+    try {
+      const { resp, body } = await api("/api/emulators/templates");
+      const rows = (resp.ok ? (body.data || []) : []);
+      rows.forEach(t => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = "<td>" + esc(t.name || "-") + "</td><td>" + esc(t.systemName || "-") + "</td><td>"
+          + "<td>" + esc((t.os || "-") + (t.arch ? "/" + t.arch : "")) + "</td>"
+          + "<td>" + esc(t.romExtensions || "-") + "</td>";
+        tbody.appendChild(tr);
+      });
+      $("gameTplEmpty").classList.toggle("hide", rows.length > 0);
+    } catch (e) { /* 模板加载失败不阻断页面 */ }
+  }
+  // 游戏目录
+  loadGamePackages();
+}
+async function loadGamePackages() {
+  const tb = $("gamePkgTable"); if (!tb) return;
+  const tbody = tb.querySelector("tbody"); tbody.innerHTML = "";
+  try {
+    const { resp, body } = await api("/api/catalog/packages");
+    const rows = (resp.ok ? (body.data || []) : []);
+    rows.forEach(pk => {
+      const tr = document.createElement("tr");
+      const sz = pk.size ? (pk.size / 1048576).toFixed(1) + " MB" : "-";
+      tr.innerHTML = "<td>" + esc(pk.name || "-") + "</td><td>" + esc(pk.version || "-") + "</td><td>" + sz + "</td>";
+      tbody.appendChild(tr);
+    });
+    $("gamePkgEmpty").classList.toggle("hide", rows.length > 0);
+  } catch (e) { /* 目录不可用不阻断 */ }
+}
+async function loadGameDevices() {
+  const tb = $("gameDevTable"); if (!tb) return;
+  const tbody = tb.querySelector("tbody"); tbody.innerHTML = "";
+  try {
+    const { resp, body } = await api("/api/devices");
+    const rows = (resp.ok ? (body.data || []) : []);
+    rows.forEach(d => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td>" + esc(d.name || d.id || "-") + "</td><td>" + esc(d.lastSeenAt || d.lastSyncAt || "-") + "</td>";
+      const td = document.createElement("td");
+      const del = mkGhostSm(T("移除"), () => revokeGameDevice(d.id, d.name));
+      td.appendChild(del); tr.appendChild(td);
+      tbody.appendChild(tr);
+    });
+    $("gameDevEmpty").classList.toggle("hide", rows.length > 0);
+  } catch (e) { /* 设备列表不可用不阻断 */ }
+}
+async function revokeGameDevice(id, name) {
+  if (!confirm(T("确认移除设备「") + (name || id) + T("」？"))) return;
+  const { resp } = await api("/api/devices/" + encodeURIComponent(id), { method: "DELETE" });
+  toast(resp.ok ? T("设备已移除") : T("移除失败 (HTTP ") + resp.status + ")", resp.ok);
+  if (resp.ok) loadGameDevices();
+}
+async function gameSyncPull() {
+  const { resp, body } = await api("/api/sync/pull");
+  const msg = $("gameSyncMsg");
+  if (!resp.ok) { if (msg) msg.textContent = T("拉取失败 (HTTP ") + resp.status + ")"; return; }
+  const ent = (body.data && body.data.entities) || {};
+  const rows = Object.keys(ent).filter(k => k !== "changes").map(k => ({ name: k, n: (ent[k] || []).length }));
+  rows.push({ name: "changes", n: (ent.changes || []).length });
+  const tb = $("gameSyncTable");
+  if (tb) {
+    const tbody = tb.querySelector("tbody"); tbody.innerHTML = "";
+    rows.forEach(r2 => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = "<td>" + esc(r2.name) + "</td><td>" + r2.n + "</td>";
+      tbody.appendChild(tr);
+    });
+  }
+  $("gameSyncEmpty").classList.toggle("hide", rows.length > 0);
+  if (msg) msg.textContent = T("已拉取，游标 ") + ((body.data && body.data.cursor) || 0);
+  toast(T("同步数据已拉取"));
+}
+async function gameSyncPush() {
+  const { resp, body } = await api("/api/sync/push", { method: "POST", body: JSON.stringify({ changes: [] }) });
+  const msg = $("gameSyncMsg");
+  if (msg) msg.textContent = resp.ok ? T("已推送（本次无变更）") : T("推送失败 (HTTP ") + resp.status + ")";
+  toast(resp.ok ? T("已推送") : T("推送失败"), resp.ok);
+}
+
 function markDocsSub(sub) {
   document.querySelectorAll("#docsSubnav button").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-view") === sub));

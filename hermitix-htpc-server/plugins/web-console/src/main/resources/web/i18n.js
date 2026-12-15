@@ -794,6 +794,39 @@
       "服务已就绪。扫码配对或粘贴 access_token 登录。": "Service ready. Pair via QR or paste an access_token.",
       "settings.language": "语言 / Language",
       "settings.language.hint": "界面显示语言。切换后立即生效，并记住在此浏览器上的选择。",
+      "游戏": "Games",
+      "模拟器模板、游戏目录与设备同步": "Emulator templates, game catalog and device sync",
+      "模拟器模板": "Emulator templates",
+      "平台内置的模拟器启动模板（公开数据）": "Built-in emulator launch templates (public)",
+      "游戏目录": "Game catalog",
+      "已发布的游戏与安装包": "Published games and packages",
+      "目录为空，请先在管理端发布": "Catalog is empty; publish it from the admin side",
+      "我的设备": "My devices",
+      "已授权的同步设备": "Authorized sync devices",
+      "暂无已授权设备": "No authorized devices",
+      "同步": "Sync",
+      "拉取变更": "Pull changes",
+      "推送本地变更": "Push local changes",
+      "同步用于多设备间的游戏/收藏/标签一致性；拉取只读，推送会上报本地变更。": "Sync keeps games, favorites and tags consistent across devices; pull is read-only, push reports local changes.",
+      "尚未拉取同步数据": "No sync data pulled yet",
+      "已拉取，游标 ": "Pulled, cursor ",
+      "同步数据已拉取": "Sync data pulled",
+      "已推送（本次无变更）": "Pushed (no changes this time)",
+      "设备": "Device",
+      "最近同步": "Last sync",
+      "实体": "Entity",
+      "变更数": "Changes",
+      "系统": "System",
+      "平台": "Platform",
+      "支持格式": "ROM formats",
+      "确认移除设备「": "Remove device \"",
+      "设备已移除": "Device removed",
+      "移除失败 (HTTP ": "Remove failed (HTTP ",
+      "拉取失败 (HTTP ": "Pull failed (HTTP ",
+      "推送失败 (HTTP ": "Push failed (HTTP ",
+      "已推送": "Pushed",
+      "推送失败": "Push failed",
+      "模拟器模板与游戏目录": "Emulator templates and game catalog",
     }
   };
 
@@ -906,3 +939,4 @@
     init();
   }
 })();
+
