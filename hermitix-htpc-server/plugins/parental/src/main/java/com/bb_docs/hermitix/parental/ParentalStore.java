@@ -306,6 +306,11 @@ final class ParentalStore {
         return data.mapper(ContentRatingMapper.class).listPaged(domain, offset, limit);
     }
 
+    /** 单域分级全量（LRN-20 SPI ageRatings 数据面；ContentRatingMapper.listByDomain 既有查询，无新 SQL）。 */
+    List<ContentRating> listRatingsByDomain(String domain) {
+        return data.mapper(ContentRatingMapper.class).listByDomain(domain);
+    }
+
     long countRatings(String domain) {
         return data.mapper(ContentRatingMapper.class).countPaged(domain);
     }

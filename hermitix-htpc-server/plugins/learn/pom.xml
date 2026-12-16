@@ -73,7 +73,7 @@
               <Plugin-Class>com.bb_docs.hermitix.learn.LearnPlugin</Plugin-Class>
               <Plugin-Version>0.1.0</Plugin-Version>
               <Plugin-Provider>bb_docs</Plugin-Provider>
-              <Plugin-Dependencies>config-plugin,data-plugin,auth-plugin,health</Plugin-Dependencies>
+              <Plugin-Dependencies>config-plugin,data-plugin,auth-plugin,health,parental-plugin</Plugin-Dependencies>
               <Plugin-Platform-Version>1.0.0</Plugin-Platform-Version>
             </manifestEntries>
           </archive>

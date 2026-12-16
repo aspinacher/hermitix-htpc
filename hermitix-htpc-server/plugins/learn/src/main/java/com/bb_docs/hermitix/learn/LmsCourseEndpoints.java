@@ -103,6 +103,16 @@ final class LmsCourseEndpoints {
                 .filter(x -> status == null || status.isBlank() || status.equals(x.getStatus()))
                 .filter(x -> keyword == null || keyword.isBlank() || LmsSupport.matchesKeyword(x, keyword))
                 .toList();
+        // LRN-20 课程适龄过滤（服务端单源，分册1 §2 案 A/§4）：kid（在管儿童 ∧ 治理生效 ∧ cap 非 null）
+        // 越级课程（ageRating>cap）不出现在 items；其余口径（admin/守护人/普通用户/无策略/不限）全量。
+        // 未分级 fail-open 可见；kid 自有课程同口径不豁免（口径决策登记索引 §6）；静默过滤不泄露治理存在性。
+        Integer kidCap = LmsSupport.kidCourseCap(c, userId);
+        if (kidCap != null) {
+            Map<String, Integer> learnRatings = LmsSupport.kidLearnRatings(c);
+            filtered = filtered.stream()
+                    .filter(x -> LmsSupport.kidCourseVisible(kidCap, learnRatings, x.getId()))
+                    .toList();
+        }
         List<Map<String, Object>> items = new ArrayList<>();
         for (Course course : filtered) {
             Map<String, Object> item = new LinkedHashMap<>(LmsSupport.courseView(course));
@@ -168,6 +178,12 @@ final class LmsCourseEndpoints {
         String id = e.request().pathVar("id");
         LearnHttpSupport.requireNonBlank(id, "course id");
         Course course = LmsSupport.requireVisibleCourse(c, userId, id);
+        // LRN-20 详情门禁（分册1 §4）：kid 越级课程 → 404 与不存在同形（G16 不泄露存在性）；
+        // 与列表过滤同一判定 helper（构造性同源）；深链/直连 API 天然覆盖
+        Integer kidCap = LmsSupport.kidCourseCap(c, userId);
+        if (kidCap != null && !LmsSupport.kidCourseVisible(kidCap, LmsSupport.kidLearnRatings(c), course.getId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "课程不存在: " + id);
+        }
         Map<String, Object> out = new LinkedHashMap<>(LmsSupport.courseView(course));
         List<Map<String, Object>> chapters = new ArrayList<>();
         for (Chapter chapter : aliveChapters(c.data().mapper(ChapterMapper.class).listByCourseId(course.getId()))) {

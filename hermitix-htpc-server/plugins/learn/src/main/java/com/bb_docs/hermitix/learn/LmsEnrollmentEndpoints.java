@@ -55,6 +55,12 @@ final class LmsEnrollmentEndpoints {
         if (!LmsSupport.canReadCourse(c, userId, course)) {
             throw new ApiException(ErrorCode.NOT_FOUND, "课程不存在: " + courseId);
         }
+        // LRN-20 报名门禁（分册1 §4，防深链绕过）：kid 越级课程 → 404 同形（G16）；置于归档检查之前——
+        // 对 kid 隐藏的课程与不存在同形，不泄露归档状态；与列表/详情同一判定 helper（构造性同源）
+        Integer kidCap = LmsSupport.kidCourseCap(c, userId);
+        if (kidCap != null && !LmsSupport.kidCourseVisible(kidCap, LmsSupport.kidLearnRatings(c), course.getId())) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "课程不存在: " + courseId);
+        }
         if ("archived".equals(course.getStatus())) {
             throw new ApiException(ErrorCode.CONFLICT, "课程已归档，停止新报名");
         }

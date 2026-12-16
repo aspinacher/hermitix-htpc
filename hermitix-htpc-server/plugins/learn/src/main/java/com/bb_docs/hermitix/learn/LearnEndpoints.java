@@ -37,7 +37,14 @@ final class LearnEndpoints {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     record Ctx(DataAccess data, AuthService auth,
-               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
+               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles,
+               com.bb_docs.hermitix.server.api.spi.ParentalGovernance parental) {
+
+        /** 三参兼容构造（既有测试夹具/装配）：parental=null → LRN-20 过滤 fail-open（分册1 §6 防御降级）。 */
+        Ctx(DataAccess data, AuthService auth,
+            com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
+            this(data, auth, storageProfiles, null);
+        }
     }
 
     private LearnEndpoints() {

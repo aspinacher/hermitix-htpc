@@ -39,7 +39,12 @@ public final class LearnPlugin implements Plugin {
         } catch (IllegalStateException notYet) {
             // storage-plugin 可能后加载：拿不到不阻断启动，请求期校验自然降级（§P-234）
         }
-        LearnEndpoints.Ctx mctx = new LearnEndpoints.Ctx(data, auth, storageProfiles);
+        // LRN-20（分册1 §6）：ParentalGovernance 硬依赖直取（同 AuthService 先例，不用 try/catch 降级——
+        // 其 stale-null 缺陷于提供器后加载）；learn Plugin-Dependencies 声明 parental-plugin，
+        // PluginManager 拓扑序保证 parental 先 start；依赖缺失=宿主启动报「插件依赖缺失」（部署级约束）
+        com.bb_docs.hermitix.server.api.spi.ParentalGovernance parentalGovernance =
+                ctx.service(com.bb_docs.hermitix.server.api.spi.ParentalGovernance.class);
+        LearnEndpoints.Ctx mctx = new LearnEndpoints.Ctx(data, auth, storageProfiles, parentalGovernance);
         // 路由顺序纪律（宿主 RouterImpl first-match-wins）：LRN-16/17 新路由（静态段 /api/learn/shared/**、
         // /api/learn/decks/import 及 /decks/{id}/export|share）必须先于 LearnEndpoints 的
         // /api/learn/decks/{id} 动态段族注册；顺序回归测试 = LearnRouteOrderTest（模式同 media MediaPlayerRouteOrderTest）。

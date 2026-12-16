@@ -25,7 +25,9 @@ import java.util.concurrent.TimeUnit;
  * 三件套断言 → 端点装配（治理面 guard+权限点；客户端面仅 guard）→ 健康登记（计数指标）→
  * 使用数据保留期清理调度（批准提案①：90 天口径，每日一次，≤0 停用）。停机：关调度器。</p>
  * <p>B0 事件：本批不发事件（COM-12 无通知需求；5 次 PIN 失败 critical 通知链=未来批经 ServerEvent 扩展，
- * 登记不擅扩，lead 任务书 2026-12-16）。边界：服务端只存策略/收报告/验 PIN，不做列表过滤与锁定（分册2 §6.1）。</p>
+ * 登记不擅扩，lead 任务书 2026-12-16）。边界：服务端只存策略/收报告/验 PIN，不做列表过滤与锁定（分册2 §6.1）。
+ * LRN-20 实施批（2026-12-16）：增 ParentalGovernance SPI 注册（分册1 §6）——过滤决策在消费方（learn 侧），
+ * 本插件只供治理数据面（COM-12 未决#4「服务端列表过滤纵深」learn 域实现，偏差披露随实施批回报）。</p>
  */
 public final class ParentalPlugin implements Plugin {
 
@@ -46,6 +48,10 @@ public final class ParentalPlugin implements Plugin {
         data.assertMappersRegistered(ParentalMappers.all());
 
         store = new ParentalStore(data, cfg);
+        // LRN-20（分册1 §6）：治理 SPI 注册——learn 等消费插件经 ctx.service(ParentalGovernance.class) 硬依赖直取；
+        // 启动序由 Plugin-Dependencies 拓扑保证（parental 先 start；PluginManager.java:89-126）
+        ctx.registerService(com.bb_docs.hermitix.server.api.spi.ParentalGovernance.class,
+                new ParentalGovernanceService(store));
 
         ParentalEndpoints.register(ctx.router(), store, ctx.auth());
         // B5 契约冻结批：客户端消费面（ratings/export + POST usage）+ 治理面 audit 查询（分册1 §3.2/§3.3）

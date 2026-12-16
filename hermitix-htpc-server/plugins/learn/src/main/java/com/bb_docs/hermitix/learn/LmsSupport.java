@@ -19,6 +19,7 @@ import com.bb_docs.hermitix.learn.model.Submission;
 import com.bb_docs.hermitix.server.api.http.ApiException;
 import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.http.HttpExchange;
+import com.bb_docs.hermitix.server.api.spi.ParentalGovernance;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.time.DateTimeException;
@@ -236,6 +237,64 @@ final class LmsSupport {
             throw new ApiException(ErrorCode.NOT_FOUND, "未报名该课程: " + courseId);
         }
         return enrollment;
+    }
+
+    // ---------- LRN-20 课程适龄过滤（服务端单源；分册1 §2 案 A/§4，实施批 2026-12-16） ----------
+
+    /** content_rating 域常量（课程分级挂载 itemId=courseId；ParentalEndpoints 域闭集同款口径）。 */
+    static final String PARENTAL_DOMAIN_LEARN = "learn";
+
+    /**
+     * kid 课程过滤 cap（过滤判定单点 helper，分册1 §4）：请求者为在管儿童（family_child active）∧ 治理生效
+     * → effectiveChildAgeCap（策略 maxAgeRating；null=不限）；否则 null=不过滤（admin/守护人/普通用户全量）。
+     *
+     * <p>fail-open 全口径（批准提案②/G6 误拦截 0）：SPI 缺失（Ctx.parental=null，防御降级）/非在管儿童/
+     * 无策略行/enabled=false/maxAgeRating=null 一律 null；SPI 运行期异常防御 fail-open（宁可漏不可误拦）。</p>
+     */
+    static Integer kidCourseCap(LearnEndpoints.Ctx c, String userId) {
+        ParentalGovernance governance = c.parental();
+        if (governance == null || userId == null || userId.isBlank()) {
+            return null;
+        }
+        try {
+            if (!governance.isManagedChild(userId)) {
+                return null;
+            }
+            return governance.effectiveChildAgeCap(userId);
+        } catch (RuntimeException failure) {
+            return null; // 硬依赖下不应发生；防御 fail-open（分册1 §6）
+        }
+    }
+
+    /**
+     * content_rating(domain=learn) 全量小表 → itemId→ageRating（单请求内一次构建复用，分册1 §4；
+     * 家长人工设定规模，COM-12 分册1 §4.2 同口径）。cap=null 路径不触发本查询（非 kid 零开销）。
+     * fail-open：SPI 缺失/异常 → 空映射（未分级口径=全可见）。
+     */
+    static Map<String, Integer> kidLearnRatings(LearnEndpoints.Ctx c) {
+        ParentalGovernance governance = c.parental();
+        if (governance == null) {
+            return Map.of();
+        }
+        try {
+            Map<String, Integer> ratings = governance.ageRatings(PARENTAL_DOMAIN_LEARN);
+            return ratings == null ? Map.of() : ratings;
+        } catch (RuntimeException failure) {
+            return Map.of(); // 防御 fail-open（宁可漏不可误拦）
+        }
+    }
+
+    /**
+     * 越级判定（三门禁共用同一判定=构造性同源）：cap=null 全可见；未分级（无分级行）可见；
+     * ageRating≤cap 可见；ageRating>cap 越级（列表过滤/详情 404/enroll 门禁同口径）。
+     * kid 自有课程不豁免（列表统一可见性规则，口径决策登记索引 §6）。
+     */
+    static boolean kidCourseVisible(Integer cap, Map<String, Integer> learnRatings, String courseId) {
+        if (cap == null) {
+            return true;
+        }
+        Integer rating = learnRatings.get(courseId);
+        return rating == null || rating <= cap;
     }
 
     // ---------- 软删过滤谓词（B1 mapper 为通用 CRUD，软删策略在端点层） ----------
