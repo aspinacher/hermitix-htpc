@@ -687,6 +687,7 @@ td .btn-sm { margin: 0 2px; }
         <button data-act="user-nav" data-view="settings" id="userSettingsItem" data-i18n="设置">设置</button>
         <button data-act="user-nav" data-view="about" id="userAboutItem" data-i18n="帮助与关于">帮助与关于</button>
         <button data-act="user-nav" data-view="audit" id="userAuditItem" data-i18n="审计日志（管理）">审计日志（管理）</button>
+        <button data-act="user-nav" data-view="parental" id="userParentalItem" data-i18n="top.parental">家长控制</button>
         <button data-act="logout" class="hide" id="userLogoutItem" data-i18n="退出登录">退出登录</button>
         <div class="menu-sep"></div>
         <button data-act="home" data-i18n="返回首页">返回首页</button>
@@ -1605,6 +1606,31 @@ td .btn-sm { margin: 0 2px; }
           <div class="form-row" id="notifViewPagerBar" style="margin-top:10px; align-items:center"></div>
         </div>
       </section>
+
+      <!-- COM-12 家长控制治理 UI（B4；分册2 §5 契约；hash #parental；用户菜单入口；四区块动态渲染） -->
+      <section id="view-parental" class="hide">
+        <div class="page-head">
+          <h1 data-i18n="parental.title">家长控制</h1>
+          <div class="desc" data-i18n="parental.desc">儿童使用时长、内容分级与域许可治理（守护人与管理员）</div>
+          <div class="page-actions"><button class="btn ghost" data-act="parental-reload" data-i18n="act.reload">刷新</button><span class="msg" id="parentalMsg"></span></div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="parental.children">在管儿童</h2>
+          <div id="parentalChildrenBox"></div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="parental.policy">策略配置</h2>
+          <div id="parentalPolicyBox"></div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="parental.usage">使用报告</h2>
+          <div id="parentalUsageBox"></div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="parental.ratings">分级管理</h2>
+          <div id="parentalRatingBox"></div>
+        </div>
+      </section>
     </div>
   </main>
 </div>
@@ -1647,6 +1673,8 @@ td .btn-sm { margin: 0 2px; }
 <script src="/console/js/view-lms.js" defer></script>
 <script src="/console/js/view-lms-edit.js" defer></script>
 <script src="/console/js/view-lms-exam.js" defer></script>
+<!-- COM-12 B4（家长控制治理 UI）：在管儿童/策略配置/使用报告/分级管理四区块（view-* 组；依赖 core/shell 已先行加载） -->
+<script src="/console/js/view-parental.js" defer></script>
 <script src="/console/js/view-settings.js" defer></script>
 <script src="/console/js/view-reader.js" defer></script>
 <script src="/console/js/view-sys.js" defer></script>

@@ -32,6 +32,21 @@
     UPDATE family_child SET status = #{status}, updated_at = #{updatedAt} WHERE id = #{id}
   </update>
 
+  <!-- B3 重新关联：revoked → active（守护人可变更；uk=child_user_id 保证行唯一） -->
+  <update id="reactivate">
+    UPDATE family_child SET status = 'active', guardian_user_id = #{guardianUserId},
+      updated_at = #{updatedAt} WHERE id = #{id}
+  </update>
+
+  <select id="listAll" resultType="com.bb_docs.hermitix.parental.model.FamilyChild">
+    SELECT <include refid="cols"/> FROM family_child ORDER BY child_user_id
+  </select>
+
+  <select id="listByGuardian" resultType="com.bb_docs.hermitix.parental.model.FamilyChild">
+    SELECT <include refid="cols"/> FROM family_child
+    WHERE guardian_user_id = #{guardianUserId} ORDER BY child_user_id
+  </select>
+
   <select id="countAll" resultType="long">
     SELECT COUNT(*) FROM family_child
   </select>

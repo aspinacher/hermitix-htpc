@@ -12,15 +12,18 @@
     VALUES (#{childUserId}, #{actorUserId}, #{action}, #{detailJson}, #{occurredAt})
   </insert>
 
+  <!-- childUserId=null=不过滤（B3 分级审计 child_user_id 为 NULL，rating_set/rating_delete 跨儿童注册表事件）；
+       非 null=按儿童过滤（B2 既有语义不变） -->
   <select id="listByChild" resultType="com.bb_docs.hermitix.parental.model.ParentalAuditEvent">
     SELECT <include refid="cols"/> FROM parental_audit
-    WHERE child_user_id = #{childUserId}
+    <where><if test="childUserId != null">child_user_id = #{childUserId}</if></where>
     ORDER BY occurred_at DESC, id DESC
     LIMIT #{limit} OFFSET #{offset}
   </select>
 
   <select id="countByChild" resultType="long">
-    SELECT COUNT(*) FROM parental_audit WHERE child_user_id = #{childUserId}
+    SELECT COUNT(*) FROM parental_audit
+    <where><if test="childUserId != null">child_user_id = #{childUserId}</if></where>
   </select>
 
   <select id="countAll" resultType="long">

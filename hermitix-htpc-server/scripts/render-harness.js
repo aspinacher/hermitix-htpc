@@ -28,7 +28,10 @@ const PAGES = {
       /* 2026-12-16 G6 B5（LMS 课程子导航前端批）：view-lms.js 渲染入口（hostile=降级 /api/learn/courses 列表形状）。 */
       /* 2026-12-16 G6 B5b（LMS 深化批）：view-lms-edit/view-lms-exam 渲染入口（无参回退 HX.lms 状态访问器；
          hostile=降级形状——assignments/exams 无有效 id 时安全空转，render 路径由 probes 覆盖）。 */
-      "loadLmsCourses", "openLmsCourse", "openLmsStructure", "openLmsSubmissions", "openLmsExam"],
+      "loadLmsCourses", "openLmsCourse", "openLmsStructure", "openLmsSubmissions", "openLmsExam",
+      /* 2026-12-16 COM-12 B4（家长控制治理 UI 批）：view-parental.js 渲染入口（hostile=降级 policies/children/usage/ratings 形状；
+         loadParental 总装载四区块，loadParentalUsage 独立重跑覆盖工具条重建路径）。 */
+      "loadParental", "loadParentalUsage"],
     probes: [
       ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
       ['showDetail("ph1")', "showDetail(arg)"],
@@ -41,7 +44,12 @@ const PAGES = {
       ['renderLmsExamQuestions([{id:null,kind:null,stem:null,optionsJson:null,score:null,answerJson:null}],{},{editable:true})', "renderLmsExamQuestions(hostile literal)"],
       ['(function(){ const w = document.getElementById("gameLibWall"); if (!w || !w.children.length) throw new Error("gameLibWall empty"); })()', "gameLibWall renders"],
       ['(function(){ const g = document.getElementById("gameTplGroups"); if (!g || !g.children.length) throw new Error("gameTplGroups empty"); })()', "gameTplGroups renders"],
-      ['(function(){ const t = document.getElementById("domainTiles"); const tiles = ((t && t.children) || []).filter(function(c){ return c.className === "tile"; }); if (tiles.length !== 7) throw new Error("tiles=" + tiles.length); const dash = tiles.filter(function(c){ return c.children[0] && c.children[0].textContent === "-"; }); if (dash.length) throw new Error(dash.length + " of 7 tiles show dash (envelope misread)"); })()', "domainTiles counts real (no dash)"]],
+      ['(function(){ const t = document.getElementById("domainTiles"); const tiles = ((t && t.children) || []).filter(function(c){ return c.className === "tile"; }); if (tiles.length !== 7) throw new Error("tiles=" + tiles.length); const dash = tiles.filter(function(c){ return c.children[0] && c.children[0].textContent === "-"; }); if (dash.length) throw new Error(dash.length + " of 7 tiles show dash (envelope misread)"); })()', "domainTiles counts real (no dash)"],
+      /* 2026-12-16 COM-12 B4（家长控制治理 UI 批）：view-parental 渲染函数 hostile 字面量（使用行/分级行降级）。 */
+      ['renderParentalUsageRows([{date:null,domain:null,seconds:null}], document.createElement("div"))', "renderParentalUsageRows(hostile literal)"],
+      ['renderParentalUsageRows(null, document.createElement("div"))', "renderParentalUsageRows(null)"],
+      ['renderParentalRatingRows([{itemId:null,ageRating:null,updatedAt:null}], document.createElement("div"), "media")', "renderParentalRatingRows(hostile literal)"],
+      ['renderParentalRatingRows(undefined, document.createElement("div"), null)', "renderParentalRatingRows(undefined)"]],
   },
   media: {
     html: path.join(__dirname, "..", "plugins", "media", "src", "main", "resources", "web", "index.html"),
@@ -149,6 +157,11 @@ const CANNED = [
   ["/api/learn/enrollments", { code: "ok", data: { items: [{ id: "e1", courseId: "c1", userId: "3", status: "active", enrolledAt: "2026-12-16T09:00:00+08:00", completedAt: null, updatedAt: "2026-12-16T09:00:00+08:00", rev: 0 }], limit: 50, offset: 0 } }],
   ["/api/learn/assignments", { code: "ok", data: { items: [{ id: "a1", courseId: "c1", lessonId: "l1", title: "作业一", description: null, submissionType: "text", dueAt: "2026-12-31T23:59:59+08:00", maxScore: 100, allowLate: 0, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }], limit: 50, offset: 0 } }],
   ["/api/learn/exams", { code: "ok", data: { items: [{ id: "x1", courseId: "c1", title: "考试一", description: null, durationMinutes: 30, maxScore: 100, passScore: 60, attemptsAllowed: 1, openAt: "2026-12-20T09:00:00+08:00", closeAt: "2026-12-20T10:00:00+08:00", shuffleQuestions: 0, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }], limit: 50, offset: 0 } }],
+  /* ---- COM-12 B4（家长控制治理 UI；形状=B2/B3 端点实读：family-children/policies/usage/ratings。顺序=specific-before-general）---- */
+  ["/api/parental/family-children", { code: "ok", data: { children: [{ childUserId: "kid1", guardianUserId: "dad", status: "active", createdAt: "2026-12-16T10:00:00", updatedAt: "2026-12-16T10:00:00" }] } }],
+  ["/api/parental/policies", { code: "ok", data: { policies: [{ childUserId: "kid1", enabled: true, dailyLimitMinutes: 60, extensionMinutes: 30, windows: [{ days: [6, 7], startMin: 600, endMin: 1260 }], allowedDomains: ["media", "learn"], maxAgeRating: 2, pinSet: false, pinUpdatedAt: null, rev: 0 }] } }],
+  ["/api/parental/usage", { code: "ok", data: { childUserId: "kid1", from: "2026-12-10", to: "2026-12-16", days: [{ date: "2026-12-16", domain: "media", seconds: 120 }, { date: "2026-12-16", domain: "learn", seconds: 60 }] } }],
+  ["/api/parental/ratings", { code: "ok", data: { page: 1, size: 200, total: 1, items: [{ domain: "media", itemId: "i1", ageRating: 2, updatedAt: "2026-12-16T10:00:00" }] } }],
   /* ---- 游戏域（2026-12-15 功能点复盘批；形状以 dev01 实测为准）---- */
   ["/api/games", { code: "ok", data: [{ id: "g1", title: "G", systemName: "PSP", source: "manual", favorite: false, hasRom: false, tags: [{ id: "tg1", name: "t" }], state: { status: "unplayed", playSeconds: 0 } }] }],
   ["/api/emulators/templates", { code: "ok", data: [{ id: "tpl-ra-win", name: "RetroArch", systemName: "多系统", os: "windows", arch: "x64", romExtensions: "zip;nes", releaseCount: 1 }] }],
@@ -197,6 +210,11 @@ const HOSTILE = {
   "/api/learn/enrollments": { code: "ok", data: { items: null } },
   "/api/learn/assignments": { code: "ok", data: { items: [{ id: null, title: null, submissionType: null, dueAt: null, maxScore: null, allowLate: null }] } },
   "/api/learn/exams": { code: "ok", data: { items: null } },
+  /* ---- COM-12 B4 hostile（null/缺字段/空集降级。顺序=specific-before-general，与 CANNED 同纪律）---- */
+  "/api/parental/family-children": { code: "ok", data: { children: [{ childUserId: null, guardianUserId: null, status: null, createdAt: null, updatedAt: null }] } },
+  "/api/parental/policies": { code: "ok", data: { policies: [{ childUserId: null, enabled: null, dailyLimitMinutes: null, extensionMinutes: null, windows: null, allowedDomains: null, maxAgeRating: null, pinSet: null, pinUpdatedAt: null, rev: null }] } },
+  "/api/parental/usage": { code: "ok", data: { days: [{ date: null, domain: null, seconds: null }] } },
+  "/api/parental/ratings": { code: "ok", data: { items: [{ domain: null, itemId: null, ageRating: null, updatedAt: null }], total: null } },
   "/api/audit/events": { code: "ok", data: { events: [{ occurredAt: null, eventType: null, actorUserId: null, detailJson: null }], total: 1 } },
   "/api/transcode?limit=20": [{ id: null, profile: null, status: null, progress: null }],
   "/api/transcode/null": { id: null, profile: null, status: null, progress: null },

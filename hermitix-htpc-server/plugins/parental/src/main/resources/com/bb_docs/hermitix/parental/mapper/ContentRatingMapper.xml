@@ -37,4 +37,17 @@
     SELECT COUNT(*) FROM content_rating
   </select>
 
+  <!-- B3 GET /ratings 分页：domain null=全域（<if> 动态条件）；顺序稳定（domain,item_id） -->
+  <select id="listPaged" resultType="com.bb_docs.hermitix.parental.model.ContentRating">
+    SELECT <include refid="cols"/> FROM content_rating
+    <where><if test="domain != null">domain = #{domain}</if></where>
+    ORDER BY domain, item_id
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countPaged" resultType="long">
+    SELECT COUNT(*) FROM content_rating
+    <where><if test="domain != null">domain = #{domain}</if></where>
+  </select>
+
 </mapper>

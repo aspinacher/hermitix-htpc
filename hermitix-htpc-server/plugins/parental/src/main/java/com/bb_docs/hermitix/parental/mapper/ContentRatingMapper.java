@@ -20,4 +20,10 @@ public interface ContentRatingMapper {
     int deleteByDomainAndItem(@Param("domain") String domain, @Param("itemId") String itemId);
 
     long countAll();
+
+    /** 分页查询（B3 GET /ratings）：domain=null 全域（跨域注册表无 per-child 数据范围；顺序稳定 domain,item_id）。 */
+    List<ContentRating> listPaged(@Param("domain") String domain,
+                                  @Param("offset") long offset, @Param("limit") int limit);
+
+    long countPaged(@Param("domain") String domain);
 }

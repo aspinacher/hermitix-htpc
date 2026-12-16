@@ -22,4 +22,14 @@ public interface FamilyChildMapper {
     int updateStatus(@Param("id") String id, @Param("status") String status, @Param("updatedAt") LocalDateTime updatedAt);
 
     long countAll();
+
+    /** 重新关联（revoked → active + 守护人变更；B3 POST /family-children 再关联语义，uk=child 行必已存在）。 */
+    int reactivate(@Param("id") String id, @Param("guardianUserId") String guardianUserId,
+                   @Param("updatedAt") LocalDateTime updatedAt);
+
+    /** 全部关联（B3 GET /family-children admin 全量；按 child_user_id 序）。 */
+    List<FamilyChild> listAll();
+
+    /** 某守护人全部关联（不限 status；B3 GET /family-children 守护人视图）。 */
+    List<FamilyChild> listByGuardian(@Param("guardianUserId") String guardianUserId);
 }

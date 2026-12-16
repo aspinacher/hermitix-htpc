@@ -27,6 +27,7 @@ public final class ConsoleResources {
     // 2026-12-16 G6 B5（LMS 课程前端批）：js/view-lms.js（学习域第四子导航「课程」：列表/详情/创建/报名/成员）——23 项 → 24 项。
     // 2026-12-16 G6 B5b（LMS 深化批）：js/view-lms-edit.js（章节/课时结构编辑 + 作业提交/批改）+
     // js/view-lms-exam.js（考试尝试流程：开考/答卷/交卷/评分 + 教师主观题批改）——24 项 → 26 项。
+    // 2026-12-16 COM-12 B4（家长控制治理 UI 批）：js/view-parental.js（在管儿童/策略配置/使用报告/分级管理四区块）——26 项 → 27 项。
     public static final Set<String> ASSETS = Set.copyOf(List.of(
         "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
@@ -36,7 +37,7 @@ public final class ConsoleResources {
         "js/view-home.js", "js/view-home-search.js", "js/view-home-continue.js",
         "js/view-settings.js", "js/view-reader.js", "js/view-sys.js",
         "js/view-notifications.js", "js/view-lms.js",
-        "js/view-lms-edit.js", "js/view-lms-exam.js"));
+        "js/view-lms-edit.js", "js/view-lms-exam.js", "js/view-parental.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

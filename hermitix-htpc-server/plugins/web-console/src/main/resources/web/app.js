@@ -270,6 +270,11 @@
   A.renderLmsSubmissionRows = HX.lmsEdit.renderLmsSubmissionRows;
   A.openLmsExam = HX.lmsExam.openLmsExam;
   A.renderLmsExamQuestions = HX.lmsExam.renderLmsExamQuestions;
+  // COM-12 B4（家长控制治理 UI；js/view-parental.js）——harness fns/probes 解析经别名表（同 COM-05 B4 / G6 B5 形态）
+  A.loadParental = HX.parental.loadParental;
+  A.loadParentalUsage = HX.parental.loadParentalUsage;
+  A.renderParentalUsageRows = HX.parental.renderParentalUsageRows;
+  A.renderParentalRatingRows = HX.parental.renderParentalRatingRows;
   // HX.settings (js/view-settings.js)
   A.loadStorageProfiles = HX.settings.loadStorageProfiles;
   A.storageFormValues = HX.settings.storageFormValues;

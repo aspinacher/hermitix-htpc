@@ -1,6 +1,9 @@
 package com.bb_docs.hermitix.parental;
 
+import com.bb_docs.hermitix.parental.model.ContentRating;
+import com.bb_docs.hermitix.parental.model.FamilyChild;
 import com.bb_docs.hermitix.parental.model.ParentalPolicy;
+import com.bb_docs.hermitix.parental.model.ParentalUsageDaily;
 import com.bb_docs.hermitix.server.api.http.ApiException;
 import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.http.HttpExchange;
@@ -11,7 +14,9 @@ import com.bb_docs.hermitix.server.api.spi.AuthService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +31,10 @@ import java.util.Set;
  * 权限不足=403 显式语义）；客户端面=仅 guard。G16：非管理范围的儿童策略一律 404 不泄露
  * （LearnEndpoints:30-33 口径；守护人判定=family_child active，批准提案④）。camelCase 字段。</p>
  * <p>B2 范围：策略 CRUD/PIN + policy/me + pin/verify。分级/使用/audit 查询端点属 B3（表与 mapper 已就位）。</p>
+ * <p>B3 范围（lead 任务书 2026-12-16）：分级端点族（GET/PUT/DELETE ratings，rating:manage）+ 使用报告
+ * （GET usage，usage:read，批准提案①隐私口径：仅域级秒数/守护人+admin）+ family_child 管理端点（设计补强，
+ * B1 偏差#7 可用性缺口：GET/POST family-children + DELETE family-children/{childUserId}，policy:manage）。
+ * 设计分册1 §7.2 B3 原列的 ratings/export、POST usage 上报、audit 查询不在本批任务书范围（登记后续批）。</p>
  */
 final class ParentalEndpoints {
 
@@ -34,6 +43,10 @@ final class ParentalEndpoints {
 
     /** 治理面权限点（V2 种子仅授 admin；命名规范 <plugin>:<resource>:<action>）。 */
     static final String PERMISSION_POLICY_MANAGE = "parental:policy:manage";
+
+    /** B3 权限点（V2 种子 B1 已预置，仅授 admin；守护人数据范围=family_child active，端点层判定）。 */
+    static final String PERMISSION_RATING_MANAGE = "parental:rating:manage";
+    static final String PERMISSION_USAGE_READ = "parental:usage:read";
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -63,12 +76,31 @@ final class ParentalEndpoints {
             auth.requirePermission(PERMISSION_POLICY_MANAGE);
             chain.proceed(authenticated);
         });
+        // B3：分级管理（guard + parental:rating:manage）与使用报告（guard + parental:usage:read）同 audit 范式
+        Middleware ratingManage = (exchange, chain) -> guard.handle(exchange, authenticated -> {
+            auth.requirePermission(PERMISSION_RATING_MANAGE);
+            chain.proceed(authenticated);
+        });
+        Middleware usageRead = (exchange, chain) -> guard.handle(exchange, authenticated -> {
+            auth.requirePermission(PERMISSION_USAGE_READ);
+            chain.proceed(authenticated);
+        });
         // 治理面（家长/管理面；guard + parental:policy:manage）
         router.get("/api/parental/policies", manage, e -> listPolicies(e, store, auth));
         router.get("/api/parental/policies/{childUserId}", manage, e -> getPolicy(e, store, auth));
         router.put("/api/parental/policies/{childUserId}", manage, e -> putPolicy(e, store, auth));
         router.delete("/api/parental/policies/{childUserId}", manage, e -> deletePolicy(e, store, auth));
         router.put("/api/parental/policies/{childUserId}/pin", manage, e -> setPin(e, store, auth));
+        // B3 治理面：内容分级注册表（分册1 §3.2；跨域无 per-child 范围，仅权限点门槛）
+        router.get("/api/parental/ratings", ratingManage, e -> listRatings(e, store, auth));
+        router.put("/api/parental/ratings/{domain}/{itemId}", ratingManage, e -> putRating(e, store, auth));
+        router.delete("/api/parental/ratings/{domain}/{itemId}", ratingManage, e -> deleteRatingRoute(e, store, auth));
+        // B3 治理面：使用报告（批准提案①：仅域级秒数/90 天保留期口径/守护人+admin 可见）
+        router.get("/api/parental/usage", usageRead, e -> getUsage(e, store, auth));
+        // B3 设计补强（B1 偏差#7）：family_child 管理端点（guard + parental:policy:manage）
+        router.get("/api/parental/family-children", manage, e -> listFamilyChildren(e, store, auth));
+        router.post("/api/parental/family-children", manage, e -> createFamilyChild(e, store, auth));
+        router.delete("/api/parental/family-children/{childUserId}", manage, e -> deleteFamilyChild(e, store, auth));
         // 客户端面（guard；儿童本人或守护人代理调用）
         router.get("/api/parental/policy/me", guard, e -> policyMe(e, store, auth));
         router.post("/api/parental/pin/verify", guard, e -> pinVerify(e, store, auth));
@@ -172,6 +204,178 @@ final class ParentalEndpoints {
         out.put("ok", true);
         out.put("pinUpdatedAt", now.toString());
         e.response().json(200, out);
+    }
+    // ---------------------------------------------------------------- B3：内容分级注册表（分册1 §3.2/§4；批准提案②）
+
+    /**
+     * GET /api/parental/ratings?domain=&page=&size= — 分级注册表列表（跨域无 per-child 数据范围；
+     * domain 可选闭集过滤，缺省=全域）。分页钳制同 audit 范式（AuditEndpoints:36-39：size 1~200，非法回落缺省）。
+     */
+    private static void listRatings(HttpExchange e, ParentalStore store, AuthService auth) {
+        principalOf(e, auth); // 登录断言（权限点由中间件保证）
+        String domain = requireClosedDomainOrNull(e.request().queryParams().get("domain"));
+        long page = queryLong(e, "page", 1L);
+        int size = (int) queryLong(e, "size", 50L);
+        int limit = Math.min(Math.max(size, 1), 200);
+        long offset = Math.max(page - 1, 0) * limit;
+        List<ContentRating> rows = store.listRatings(domain, offset, limit);
+        List<Map<String, Object>> items = rows.stream().map(rating -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("domain", rating.getDomain());
+            item.put("itemId", rating.getItemId());
+            item.put("ageRating", rating.getAgeRating());
+            item.put("updatedAt", rating.getUpdatedAt() == null ? null : rating.getUpdatedAt().toString());
+            return item;
+        }).toList();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("page", page);
+        out.put("size", limit);
+        out.put("total", store.countRatings(domain));
+        out.put("items", items);
+        e.response().json(200, out);
+    }
+
+    /**
+     * PUT /api/parental/ratings/{domain}/{itemId} — 设分级（1~3 闭集，422）；新建 rev=0/更新 rev+1；审计 rating_set。
+     * 未分级 fail-open 语义由消费方（客户端过滤）承载：无行=不拦截（批准提案②/G6 误拦截 0）。
+     */
+    private static void putRating(HttpExchange e, ParentalStore store, AuthService auth) {
+        Principal principal = principalOf(e, auth);
+        String domain = requireClosedDomain(pathVar(e, "domain"));
+        String itemId = requireItemId(pathVar(e, "itemId"));
+        JsonNode body = jsonBody(e);
+        int ageRating = requireIntInRange(body.get("ageRating"), "ageRating", 1, 3);
+        int rev = store.setRating(domain, itemId, ageRating, principal.userId(), LocalDateTime.now());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("rev", rev);
+        e.response().json(200, out);
+    }
+
+    /** DELETE /api/parental/ratings/{domain}/{itemId} — 移除分级=回落 fail-open（无行=未分级=不拦截）。幂等；审计 rating_delete。 */
+    private static void deleteRatingRoute(HttpExchange e, ParentalStore store, AuthService auth) {
+        Principal principal = principalOf(e, auth);
+        String domain = requireClosedDomain(pathVar(e, "domain"));
+        String itemId = requireItemId(pathVar(e, "itemId"));
+        store.deleteRating(domain, itemId, principal.userId(), LocalDateTime.now());
+        e.response().json(200, Map.of("ok", true));
+    }
+    // ---------------------------------------------------------------- B3：使用报告（批准提案①隐私口径）
+
+    /**
+     * GET /api/parental/usage?childUserId=&from=&to= — 按域日聚合秒数（仅域级，无 per-item；批准提案①）。
+     * 可见范围：admin 全量任意儿童；守护人仅 family_child active 在管儿童（否则 404 不泄露，G16）。
+     * from/to 缺省近 7 天（含当日；设计「待验证口径」登记）；保留期 90 天=清理 job 口径，查询只读现存行。
+     */
+    private static void getUsage(HttpExchange e, ParentalStore store, AuthService auth) {
+        Principal principal = principalOf(e, auth);
+        String childUserId = e.request().queryParams().get("childUserId");
+        if (childUserId == null || childUserId.isBlank()) {
+            throw ApiException.validation("缺少 childUserId");
+        }
+        childUserId = childUserId.trim();
+        if (!principal.hasRole("admin")) {
+            requireManageScope(principal, store, childUserId);
+        }
+        LocalDate today = LocalDate.now();
+        LocalDate from = requireQueryDate(e, "from", today.minusDays(6));
+        LocalDate to = requireQueryDate(e, "to", today);
+        if (from.isAfter(to)) {
+            throw ApiException.validation("from 不得晚于 to");
+        }
+        List<ParentalUsageDaily> rows = store.listUsage(childUserId, from, to);
+        List<Map<String, Object>> days = rows.stream().map(row -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("date", row.getUsageDate() == null ? null : row.getUsageDate().toString());
+            item.put("domain", row.getDomain());
+            item.put("seconds", row.getSeconds());
+            return item;
+        }).toList();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("childUserId", childUserId);
+        out.put("from", from.toString());
+        out.put("to", to.toString());
+        out.put("days", days);
+        e.response().json(200, out);
+    }
+    // ---------------------------------------------------------------- B3：family_child 管理（设计补强；B1 偏差#7 可用性缺口）
+
+    /**
+     * GET /api/parental/family-children — 在管儿童列表（B4 治理 UI 儿童选择器数据源）。
+     * admin=全量（含 revoked，管理视图）；守护人=本人关联（不限 status）。
+     */
+    private static void listFamilyChildren(HttpExchange e, ParentalStore store, AuthService auth) {
+        Principal principal = principalOf(e, auth);
+        List<FamilyChild> rows = principal.hasRole("admin")
+                ? store.listAllLinks()
+                : store.listLinksByGuardian(principal.userId());
+        List<Map<String, Object>> children = rows.stream().map(link -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("childUserId", link.getChildUserId());
+            item.put("guardianUserId", link.getGuardianUserId());
+            item.put("status", link.getStatus());
+            item.put("createdAt", link.getCreatedAt() == null ? null : link.getCreatedAt().toString());
+            item.put("updatedAt", link.getUpdatedAt() == null ? null : link.getUpdatedAt().toString());
+            return item;
+        }).toList();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("children", children);
+        e.response().json(200, out);
+    }
+
+    /**
+     * POST /api/parental/family-children — {childUserId} 建联（admin/守护人，guard+parental:policy:manage）。
+     * uk=child_user_id（一儿童一守护人，分册1 §2.3）：既有 active 同守护人=幂等 ok；异守护人=409；
+     * revoked=再关联（reactivate，守护人可变更）；无行=新建 active。self-guardianship（childUserId=本人）=422。
+     */
+    private static void createFamilyChild(HttpExchange e, ParentalStore store, AuthService auth) {
+        Principal principal = principalOf(e, auth);
+        String childUserId = requireChildUserId(jsonBody(e).get("childUserId"));
+        if (childUserId.equals(principal.userId())) {
+            throw ApiException.validation("不能将自己设为被管理儿童");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        FamilyChild existing = store.findLinkByChild(childUserId);
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (existing != null && "active".equals(existing.getStatus())) {
+            if (!principal.userId().equals(existing.getGuardianUserId())) {
+                throw ApiException.conflict("该儿童已有守护人（一儿童一守护人）");
+            }
+            out.put("ok", true);
+            out.put("status", "active");
+            out.put("existed", true);
+        } else if (existing != null) {
+            store.reactivateFamilyLink(existing.getId(), childUserId, principal.userId(), now);
+            out.put("ok", true);
+            out.put("status", "active");
+            out.put("existed", true);
+            out.put("reactivated", true);
+        } else {
+            store.addFamilyLink(principal.userId(), childUserId, now);
+            out.put("ok", true);
+            out.put("status", "active");
+        }
+        e.response().json(200, out);
+    }
+
+    /**
+     * DELETE /api/parental/family-children/{childUserId} — 解关联（revoked 语义：软删保留行供审计/再关联）。
+     * admin 任意；守护人仅本人关联（他人关联=404 不泄露）；无关联=404；已 revoked=幂等 ok。
+     */
+    private static void deleteFamilyChild(HttpExchange e, ParentalStore store, AuthService auth) {
+        Principal principal = principalOf(e, auth);
+        String childUserId = pathVar(e, "childUserId");
+        FamilyChild existing = store.findLinkByChild(childUserId);
+        if (existing == null) {
+            throw ApiException.notFound("关联不存在");
+        }
+        if (!principal.hasRole("admin") && !principal.userId().equals(existing.getGuardianUserId())) {
+            throw ApiException.notFound("关联不存在");
+        }
+        if ("active".equals(existing.getStatus())) {
+            store.revokeFamilyLink(existing.getId(), childUserId, principal.userId(), LocalDateTime.now());
+        }
+        e.response().json(200, Map.of("ok", true));
     }
     // ---------------------------------------------------------------- 客户端面（分册1 §3.3）
 
@@ -279,6 +483,73 @@ final class ParentalEndpoints {
         }
         if (!store.isManagedBy(childUserId, principal.userId())) {
             throw ApiException.notFound("策略不存在");
+        }
+    }
+
+    /** 域闭集校验（422；分册1 §2.3 content_rating.domain 同款闭集）。 */
+    private static String requireClosedDomain(String raw) {
+        String domain = raw == null ? "" : raw.trim();
+        if (!DOMAIN_CLOSED_SET.contains(domain)) {
+            throw ApiException.validation("domain 非法（闭集 media/book/music/vision/learn/docs/office/games）");
+        }
+        return domain;
+    }
+
+    /** 域闭集可选（GET /ratings?domain=：缺省/空白=null=全域；非空须闭集否则 422）。 */
+    private static String requireClosedDomainOrNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        return requireClosedDomain(raw);
+    }
+
+    /** itemId 校验：非空且 ≤64（列宽 VARCHAR(64)；越界 422 而非 DB 层崩）。 */
+    private static String requireItemId(String raw) {
+        String itemId = raw == null ? "" : raw.trim();
+        if (itemId.isEmpty()) {
+            throw ApiException.validation("缺少 itemId");
+        }
+        if (itemId.length() > 64) {
+            throw ApiException.validation("itemId 超出长度上限 64");
+        }
+        return itemId;
+    }
+
+    /** childUserId 校验（family_child 建联：非空且 ≤64=列宽）。 */
+    private static String requireChildUserId(JsonNode node) {
+        if (node == null || node.isNull() || !node.isTextual() || node.asText().isBlank()) {
+            throw ApiException.validation("缺少 childUserId");
+        }
+        String value = node.asText().trim();
+        if (value.length() > 64) {
+            throw ApiException.validation("childUserId 超出长度上限 64");
+        }
+        return value;
+    }
+
+    /** 查询日期参数：ISO（yyyy-MM-dd）；缺省=默认值；非法格式 422（分册1 §3.1）。 */
+    private static LocalDate requireQueryDate(HttpExchange e, String name, LocalDate def) {
+        String raw = e.request().queryParams().get(name);
+        if (raw == null || raw.isBlank()) {
+            return def;
+        }
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (DateTimeParseException failure) {
+            throw ApiException.validation(name + " 须为 ISO 日期（yyyy-MM-dd）");
+        }
+    }
+
+    /** 查询整数参数：非法/缺失回落默认值（audit parseLong 同范式，AuditEndpoints:43-52）。 */
+    private static long queryLong(HttpExchange e, String name, long def) {
+        String raw = e.request().queryParams().get(name);
+        if (raw == null || raw.isBlank()) {
+            return def;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException failure) {
+            return def;
         }
     }
 

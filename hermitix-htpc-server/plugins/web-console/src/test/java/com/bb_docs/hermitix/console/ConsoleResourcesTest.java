@@ -450,7 +450,7 @@ class ConsoleResourcesTest {
         // （同样被 CSP 阻断）与 eval 调用（unsafe-eval 未授权）。
         assertTrue(s.contains("<script src=\"/console/app.js\" defer></script>"), "主脚本必须外置为 app.js（CSP script-src self 合规）");
         // 2026-12-16 批1：模块化拆分组构守卫（主册 §3.4）。
-        assertTrue(ConsoleResources.ASSETS.size() >= 26, "ASSETS 白名单 >=26 项（批1 扩容 19 + com-shell 收尾批 22 + COM-05 B4 通知中心 23 + G6 B5 LMS 24 + G6 B5b LMS 深化 26）");
+        assertTrue(ConsoleResources.ASSETS.size() >= 27, "ASSETS 白名单 >=27 项（批1 扩容 19 + com-shell 收尾批 22 + COM-05 B4 通知中心 23 + G6 B5 LMS 24 + G6 B5b LMS 深化 26 + COM-12 B4 家长控制治理 UI 27）");
         assertTrue(ConsoleResources.ASSETS.contains("js/core.js") && ConsoleResources.ASSETS.contains("js/shell.js") && ConsoleResources.ASSETS.contains("js/view-sys.js"), "js/ 拆分模块必须在白名单内（否则走 SPA 回退拿不到脚本）");
         // com-shell 收尾批：C6 二维码库 + 首页新模块入白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）。
         assertTrue(ConsoleResources.ASSETS.contains("qrcode.js"), "qrcode.js（C6 二维码库）须在资产白名单内（/console/qrcode.js 可直出）");
@@ -641,6 +641,34 @@ class ConsoleResourcesTest {
         // 4. i18n 键（zh-CN/en 双块）
         String i18n = assetText("i18n.js");
         for (String k : new String[] {"lms.e.editStructure", "lms.g.submissions", "lms.x.takeExam", "lms.x.qKind.single_choice", "lms.g.status.returned"}) {
+            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
+        }
+    }
+
+    /** 2026-12-16 COM-12 B4（家长控制治理 UI 批）：#view-parental 全视图 + 四区块 + ASSETS 白名单 26→27 + 端点契约 + i18n 键（设计分册2 §5）。 */
+    @Test
+    void com12ParentalGovernanceLanded() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String allJs = allConsoleJs();
+        String parentalJs = assetText("js/view-parental.js");
+        // 1. 模块与白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）
+        assertTrue(ConsoleResources.ASSETS.contains("js/view-parental.js"), "家长控制治理 UI 须在资产白名单内");
+        assertTrue(ConsoleResources.ASSETS.size() >= 27, "ASSETS 白名单 >=27 项（COM-12 B4 家长控制治理 UI 批 27）");
+        assertTrue(s.contains("<script src=\"/console/js/view-parental.js\" defer></script>"), "家长控制治理 UI 须外引（defer，CSP script-src self 合规形态）");
+        // 2. 全视图与路由（用户菜单入口 + shell.js VIEWS/route 接线，#notifications 先例形态）
+        assertTrue(s.contains("id=\"view-parental\""), "家长控制全视图存在");
+        assertTrue(s.contains("data-view=\"parental\""), "用户菜单家长控制入口存在");
+        assertTrue(allJs.contains("\"parental\""), "VIEWS 路由表含 parental（漏项=进入该视图白屏）");
+        assertTrue(allJs.contains("#parental") && allJs.contains("loadParental"), "route 分支与 loadParental 存在");
+        // 3. 四区块与端点契约（信封纪律 body.data.X；B2/B3 端点族实读）
+        assertTrue(parentalJs.contains("/api/parental/family-children"), "family_child 管理端点存在（B3 设计补强）");
+        assertTrue(parentalJs.contains("/api/parental/policies"), "策略 CRUD/PIN 端点存在（B2）");
+        assertTrue(parentalJs.contains("/api/parental/usage"), "使用报告端点存在（B3）");
+        assertTrue(parentalJs.contains("/api/parental/ratings"), "分级管理端点存在（B3）");
+        assertTrue(parentalJs.contains("pinSet"), "PIN 红线：只显 pinSet 布尔（明文/哈希永不回显）");
+        // 4. i18n 键（zh-CN/en 双块；en 经 scripts/i18n-dict-append.js 追加，zh 块手工）
+        String i18n = assetText("i18n.js");
+        for (String k : new String[] {"top.parental", "parental.title", "parental.enabled", "parental.rating.1", "parental.usageEmpty", "parental.ratingsEmpty"}) {
             assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
         }
     }

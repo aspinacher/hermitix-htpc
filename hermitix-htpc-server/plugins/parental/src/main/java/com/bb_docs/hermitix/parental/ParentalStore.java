@@ -5,8 +5,11 @@ import com.bb_docs.hermitix.parental.mapper.FamilyChildMapper;
 import com.bb_docs.hermitix.parental.mapper.ParentalAuditMapper;
 import com.bb_docs.hermitix.parental.mapper.ParentalPolicyMapper;
 import com.bb_docs.hermitix.parental.mapper.ParentalUsageDailyMapper;
+import com.bb_docs.hermitix.parental.model.ContentRating;
+import com.bb_docs.hermitix.parental.model.FamilyChild;
 import com.bb_docs.hermitix.parental.model.ParentalAuditEvent;
 import com.bb_docs.hermitix.parental.model.ParentalPolicy;
+import com.bb_docs.hermitix.parental.model.ParentalUsageDaily;
 import com.bb_docs.hermitix.server.api.http.ApiException;
 import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
@@ -21,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 /**
- * parental-plugin 业务核心（B1 数据模型 + B2 治理语义）。
+ * parental-plugin 业务核心（B1 数据模型 + B2 治理语义 + B3 分级/使用/family_child 管理语义）。
 
  * <p>职责：策略 upsert（rev 递增 + pin_* 列保护）、PIN 设/校验/限流（批准提案③：3 次冷却 30s/5 次锁定 5min，
  * 状态落库多实例安全）、治理审计留痕、使用聚合 upsert 与 90 天保留期清理（批准提案①）。
@@ -70,6 +73,49 @@ final class ParentalStore {
         return data.mapper(FamilyChildMapper.class).listActiveByGuardian(guardianUserId).stream()
                 .map(row -> row.getChildUserId())
                 .toList();
+    }
+
+    /** B3 family_child 管理（设计补强，B1 偏差#7：关联行原须 admin 指派——补建联/解联端点可用性缺口）。 */
+    FamilyChild findLinkByChild(String childUserId) {
+        return data.mapper(FamilyChildMapper.class).findByChild(childUserId);
+    }
+
+    /** 新建 active 关联（uk=child_user_id：调用方（端点层）先查既有行定 409/幂等/再关联语义）。审计 family_child_add。 */
+    void addFamilyLink(String guardianUserId, String childUserId, LocalDateTime now) {
+        FamilyChild row = new FamilyChild();
+        row.setId(UUID.randomUUID().toString());
+        row.setGuardianUserId(guardianUserId);
+        row.setChildUserId(childUserId);
+        row.setStatus("active");
+        row.setCreatedAt(now);
+        row.setUpdatedAt(now);
+        data.mapper(FamilyChildMapper.class).insert(row);
+        recordAudit(childUserId, guardianUserId, "family_child_add",
+                detail(Map.of("childUserId", childUserId, "guardianUserId", guardianUserId)), now);
+    }
+
+    /** 再关联：revoked → active（守护人可变更=重指派场景）。审计 family_child_add（再关联同留痕）。 */
+    void reactivateFamilyLink(String id, String childUserId, String guardianUserId, LocalDateTime now) {
+        data.mapper(FamilyChildMapper.class).reactivate(id, guardianUserId, now);
+        recordAudit(childUserId, guardianUserId, "family_child_add",
+                detail(Map.of("childUserId", childUserId, "guardianUserId", guardianUserId, "reactivated", true)), now);
+    }
+
+    /** 解关联=revoked（软删：保留行供审计与再关联；审计 family_child_revoke）。 */
+    void revokeFamilyLink(String id, String childUserId, String actorUserId, LocalDateTime now) {
+        data.mapper(FamilyChildMapper.class).updateStatus(id, "revoked", now);
+        recordAudit(childUserId, actorUserId, "family_child_revoke",
+                detail(Map.of("childUserId", childUserId)), now);
+    }
+
+    /** B3 GET /family-children：admin 全量。 */
+    List<FamilyChild> listAllLinks() {
+        return data.mapper(FamilyChildMapper.class).listAll();
+    }
+
+    /** B3 GET /family-children：守护人视图（本人关联，不限 status）。 */
+    List<FamilyChild> listLinksByGuardian(String guardianUserId) {
+        return data.mapper(FamilyChildMapper.class).listByGuardian(guardianUserId);
     }
     // ---------------------------------------------------------------- 策略
 
@@ -204,6 +250,64 @@ final class ParentalStore {
             LOG.info("parental usage retention: 清理 {} 天以前使用行 {} 条", config.usageRetentionDays(), deleted);
         }
         return deleted;
+    }
+
+    /** 使用报告查询（B3 GET /usage；批准提案①：仅域级秒数，from/to 含端点；隐私口径=守护人+admin，范围判定在端点层）。 */
+    List<ParentalUsageDaily> listUsage(String childUserId, LocalDate from, LocalDate to) {
+        return data.mapper(ParentalUsageDailyMapper.class).listByChildAndDateRange(childUserId, from, to);
+    }
+    // ---------------------------------------------------------------- 内容分级（B3；批准提案②：三档闭集；未分级=无行=fail-open）
+
+    /**
+     * 分级 upsert：新建 rev=0 / 既有 rev+1（分发变更检测，与策略 rev 同口径）。审计 rating_set。
+     *
+     * @return 落库后的 rev
+     */
+    int setRating(String domain, String itemId, int ageRating, String actorUserId, LocalDateTime now) {
+        ContentRatingMapper ratings = data.mapper(ContentRatingMapper.class);
+        ContentRating existing = ratings.findByDomainAndItem(domain, itemId);
+        int newRev = existing == null || existing.getRev() == null ? 0 : existing.getRev() + 1;
+        ContentRating row = new ContentRating();
+        row.setId(existing != null ? existing.getId() : UUID.randomUUID().toString());
+        row.setDomain(domain);
+        row.setItemId(itemId);
+        row.setAgeRating(ageRating);
+        row.setUpdatedBy(actorUserId);
+        row.setRev(newRev);
+        row.setUpdatedAt(now);
+        ratings.upsert(row);
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("domain", domain);
+        fields.put("itemId", itemId);
+        fields.put("ageRating", ageRating);
+        fields.put("rev", newRev);
+        recordAudit(null, actorUserId, "rating_set", detail(fields), now);
+        return newRev;
+    }
+
+    /** 移除分级=回落 fail-open（无行=未分级=客户端不拦截，批准提案②/G6 误拦截 0）。审计 rating_delete（留痕 existed）。 */
+    boolean deleteRating(String domain, String itemId, String actorUserId, LocalDateTime now) {
+        int deleted = data.mapper(ContentRatingMapper.class).deleteByDomainAndItem(domain, itemId);
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("domain", domain);
+        fields.put("itemId", itemId);
+        fields.put("existed", deleted > 0);
+        recordAudit(null, actorUserId, "rating_delete", detail(fields), now);
+        return deleted > 0;
+    }
+
+    /** 单条分级（fail-open 数据面断言用：null=未分级=无行）。 */
+    ContentRating getRating(String domain, String itemId) {
+        return data.mapper(ContentRatingMapper.class).findByDomainAndItem(domain, itemId);
+    }
+
+    /** 分级列表（B3 GET /ratings；domain=null 全域；分页 offset/limit 端点层钳制）。 */
+    List<ContentRating> listRatings(String domain, long offset, int limit) {
+        return data.mapper(ContentRatingMapper.class).listPaged(domain, offset, limit);
+    }
+
+    long countRatings(String domain) {
+        return data.mapper(ContentRatingMapper.class).countPaged(domain);
     }
 
     // ---------------------------------------------------------------- 审计/计数

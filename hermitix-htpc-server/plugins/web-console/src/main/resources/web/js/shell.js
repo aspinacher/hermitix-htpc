@@ -58,8 +58,8 @@ const DOMAINS = [
     liveCount: async () => (await api("/api/learn/decks")).body.data.length }
 ];
 const DOM_BY_ID = Object.fromEntries(DOMAINS.map(d => [d.id, d]));
-/* VIEWS=视图全集（14 项；顺序不再承载语义——show() 按集合显隐；notifications=COM-05 通知中心全视图）。 */
-const VIEWS = ["login", "home", ...DOMAINS.map(d => d.id), "reader", "settings", "about", "audit", "notifications"];
+/* VIEWS=视图全集（15 项；顺序不再承载语义——show() 按集合显隐；notifications=COM-05 通知中心全视图；parental=COM-12 家长控制全视图）。 */
+const VIEWS = ["login", "home", ...DOMAINS.map(d => d.id), "reader", "settings", "about", "audit", "notifications", "parental"];
 function show(view) {
   for (const v of VIEWS) {
     const el = $("view-" + v);
@@ -131,6 +131,7 @@ function route() {
   else if (h === "#history") { show("video"); if (SUBNAV.video) SUBNAV.video.select("history"); loadPlaybackHistory(); }
   else if (h === "#audit") { show("audit"); loadAudit(); }
   else if (h === "#notifications") { show("notifications"); loadNotifications(); }
+  else if (h === "#parental") { show("parental"); loadParental(); }
   else if (h === "#settings") { show("settings"); renderSettings(); }
   else if (h === "#about") { show("about"); }
   else if (h === "#reader") { show("reader"); }

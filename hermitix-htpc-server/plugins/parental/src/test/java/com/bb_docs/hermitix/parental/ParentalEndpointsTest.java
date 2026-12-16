@@ -361,6 +361,263 @@ class ParentalEndpointsTest {
         assertEquals(200, statusOf(adminProxy));
     }
 
+    // ================= B3：分级/使用/family_child 端点（lead 任务书 2026-12-16；设计分册1 §3.2/§4） =================
+
+    @Test
+    @DisplayName("B3 七端点全部注册（分级 GET/PUT/DELETE + 使用 GET + family_child GET/POST/DELETE）")
+    void b3RoutesRegistered() {
+        assertNotNull(router.route("GET", "/api/parental/ratings"));
+        assertNotNull(router.route("PUT", "/api/parental/ratings/{domain}/{itemId}"));
+        assertNotNull(router.route("DELETE", "/api/parental/ratings/{domain}/{itemId}"));
+        assertNotNull(router.route("GET", "/api/parental/usage"));
+        assertNotNull(router.route("GET", "/api/parental/family-children"));
+        assertNotNull(router.route("POST", "/api/parental/family-children"));
+        assertNotNull(router.route("DELETE", "/api/parental/family-children/{childUserId}"));
+    }
+
+    @Test
+    @DisplayName("B3 未登录 401：七新端点无 Principal attr → guard 短路")
+    void b3UnauthenticatedGets401() {
+        assertThrows(ApiException.class, () -> invoke("GET", "/api/parental/ratings", null, Map.of(), null, null));
+        assertThrows(ApiException.class, () -> invoke("PUT", "/api/parental/ratings/{domain}/{itemId}", null, Map.of("domain", "media", "itemId", "i1"), null, "{}"));
+        assertThrows(ApiException.class, () -> invoke("DELETE", "/api/parental/ratings/{domain}/{itemId}", null, Map.of("domain", "media", "itemId", "i1"), null, null));
+        assertThrows(ApiException.class, () -> invoke("GET", "/api/parental/usage", null, Map.of(), null, null));
+        assertThrows(ApiException.class, () -> invoke("GET", "/api/parental/family-children", null, Map.of(), null, null));
+        assertThrows(ApiException.class, () -> invoke("POST", "/api/parental/family-children", null, Map.of(), null, "{}"));
+        assertThrows(ApiException.class, () -> invoke("DELETE", "/api/parental/family-children/{childUserId}", null, Map.of("childUserId", "kid1"), null, null));
+    }
+
+    @Test
+    @DisplayName("B3 权限 403：rating:manage/usage:read/policy:manage 三权限点各自门槛（audit 范式）")
+    void b3PermissionGating() throws Exception {
+        Principal plainUser = plain("kid1");
+        // 分级三端点缺 rating:manage → 403
+        ApiException ratingsError = assertThrows(ApiException.class,
+                () -> invoke("GET", "/api/parental/ratings", null, Map.of(), plainUser, null));
+        assertEquals(ErrorCode.FORBIDDEN, ratingsError.code());
+        assertEquals(403, ratingsError.httpStatus());
+        assertThrows(ApiException.class, () -> invoke("PUT", "/api/parental/ratings/{domain}/{itemId}", null, Map.of("domain", "media", "itemId", "i1"), plainUser, "{\"ageRating\":2}"));
+        assertThrows(ApiException.class, () -> invoke("DELETE", "/api/parental/ratings/{domain}/{itemId}", null, Map.of("domain", "media", "itemId", "i1"), plainUser, null));
+        // 使用端点缺 usage:read → 403（有 rating:manage 也不放行）
+        Principal ratingManager = guardianWith("dad", "parental:rating:manage");
+        ApiException usageError = assertThrows(ApiException.class,
+                () -> invoke("GET", "/api/parental/usage", "childUserId=kid1", Map.of(), ratingManager, null));
+        assertEquals(ErrorCode.FORBIDDEN, usageError.code());
+        // family_child 三端点缺 policy:manage → 403
+        assertThrows(ApiException.class, () -> invoke("GET", "/api/parental/family-children", null, Map.of(), plainUser, null));
+        assertThrows(ApiException.class, () -> invoke("POST", "/api/parental/family-children", null, Map.of(), plainUser, "{\"childUserId\":\"kid1\"}"));
+        assertThrows(ApiException.class, () -> invoke("DELETE", "/api/parental/family-children/{childUserId}", null, Map.of("childUserId", "kid1"), plainUser, null));
+    }
+
+    @Test
+    @DisplayName("分级 CRUD：PUT 新建 rev=0/更新 rev+1、GET 列表/域过滤/分页钳制、DELETE 移除=回落 fail-open（无行=未分级）、审计留痕")
+    void ratingCrudAndFailOpen() throws Exception {
+        Principal admin = adminAll("dad");
+        String putPath = "/api/parental/ratings/{domain}/{itemId}";
+        // PUT 新建 → rev=0
+        HttpExchange created = invoke("PUT", putPath, null, Map.of("domain", "media", "itemId", "item1"), admin, "{\"ageRating\":2}");
+        assertEquals(200, statusOf(created));
+        Map<String, Object> createdBody = asMap(bodyOf(created));
+        assertEquals(Boolean.TRUE, createdBody.get("ok"));
+        assertEquals(0, ((Number) createdBody.get("rev")).intValue(), "新建 rev=0");
+        // PUT 更新 → rev+1
+        HttpExchange updated = invoke("PUT", putPath, null, Map.of("domain", "media", "itemId", "item1"), admin, "{\"ageRating\":3}");
+        assertEquals(1, ((Number) asMap(bodyOf(updated)).get("rev")).intValue(), "更新 rev+1");
+        // 另一域条目（列表/过滤验证用）
+        invoke("PUT", putPath, null, Map.of("domain", "book", "itemId", "b1"), admin, "{\"ageRating\":1}");
+        // GET 列表：域过滤
+        HttpExchange filtered = invoke("GET", "/api/parental/ratings", "domain=media", Map.of(), admin, null);
+        Map<String, Object> filteredBody = asMap(bodyOf(filtered));
+        assertEquals(1, ((Number) filteredBody.get("total")).intValue());
+        List<Map<String, Object>> mediaItems = (List<Map<String, Object>>) filteredBody.get("items");
+        assertEquals(1, mediaItems.size());
+        assertEquals("media", mediaItems.get(0).get("domain"));
+        assertEquals("item1", mediaItems.get(0).get("itemId"));
+        assertEquals(3, ((Number) mediaItems.get(0).get("ageRating")).intValue());
+        assertNotNull(mediaItems.get(0).get("updatedAt"));
+        // GET 列表：缺省 domain=全域
+        HttpExchange all = invoke("GET", "/api/parental/ratings", null, Map.of(), admin, null);
+        assertEquals(2, ((Number) asMap(bodyOf(all)).get("total")).intValue(), "缺省 domain=全域");
+        // 分页钳制（audit 范式：size 1~200，非法回落缺省，不 422）
+        HttpExchange clamped = invoke("GET", "/api/parental/ratings", "size=1000", Map.of(), admin, null);
+        assertEquals(200, ((Number) asMap(bodyOf(clamped)).get("size")).intValue(), "size 上限钳制 200");
+        HttpExchange tiny = invoke("GET", "/api/parental/ratings", "size=0", Map.of(), admin, null);
+        assertEquals(1, ((Number) asMap(bodyOf(tiny)).get("size")).intValue(), "size 下限钳制 1");
+        // fail-open 核心语义：DELETE=移除分级记录（无行=未分级=客户端不拦截，批准提案②）
+        HttpExchange deleted = invoke("DELETE", putPath, null, Map.of("domain", "media", "itemId", "item1"), admin, null);
+        assertEquals(Boolean.TRUE, asMap(bodyOf(deleted)).get("ok"));
+        assertNull(store.getRating("media", "item1"), "移除后无行=未分级（fail-open 数据面）");
+        HttpExchange afterDelete = invoke("GET", "/api/parental/ratings", "domain=media", Map.of(), admin, null);
+        assertEquals(0, ((Number) asMap(bodyOf(afterDelete)).get("total")).intValue());
+        // DELETE 幂等：再删仍 ok（审计留痕 existed=false）
+        HttpExchange deletedAgain = invoke("DELETE", putPath, null, Map.of("domain", "media", "itemId", "item1"), admin, null);
+        assertEquals(Boolean.TRUE, asMap(bodyOf(deletedAgain)).get("ok"), "DELETE 幂等");
+        // 审计：rating_set ×3（media ×2 + book ×1）+ rating_delete ×2（existed true/false）
+        long ratingSets = store.listAudit(null, 0, 20).stream().filter(e -> "rating_set".equals(e.getAction())).count();
+        long ratingDeletes = store.listAudit(null, 0, 20).stream().filter(e -> "rating_delete".equals(e.getAction())).count();
+        assertEquals(3, ratingSets);
+        assertEquals(2, ratingDeletes);
+    }
+
+    @Test
+    @DisplayName("分级 422 闭集校验：ageRating 1~3/域闭集/itemId 非空且 ≤64")
+    void ratingValidationClosedSets() throws Exception {
+        Principal admin = adminAll("dad");
+        String putPath = "/api/parental/ratings/{domain}/{itemId}";
+        // ageRating 越界/非整数/缺失
+        assertValidation(422, () -> invoke("PUT", putPath, null, Map.of("domain", "media", "itemId", "i1"), admin, "{\"ageRating\":0}"));
+        assertValidation(422, () -> invoke("PUT", putPath, null, Map.of("domain", "media", "itemId", "i1"), admin, "{\"ageRating\":4}"));
+        assertValidation(422, () -> invoke("PUT", putPath, null, Map.of("domain", "media", "itemId", "i1"), admin, "{\"ageRating\":\"2\"}"));
+        assertValidation(422, () -> invoke("PUT", putPath, null, Map.of("domain", "media", "itemId", "i1"), admin, "{}"));
+        // 域闭集（PUT 路径域 + GET 查询域）
+        assertValidation(422, () -> invoke("PUT", "/api/parental/ratings/{domain}/{itemId}", null, Map.of("domain", "hacking", "itemId", "i1"), admin, "{\"ageRating\":2}"));
+        assertValidation(422, () -> invoke("GET", "/api/parental/ratings", "domain=hacking", Map.of(), admin, null));
+        // itemId 空白/超长（列宽 64）
+        assertValidation(422, () -> invoke("PUT", putPath, null, Map.of("domain", "media", "itemId", "   "), admin, "{\"ageRating\":2}"));
+        assertValidation(422, () -> invoke("PUT", putPath, null, Map.of("domain", "media", "itemId", "x".repeat(65)), admin, "{\"ageRating\":2}"));
+        // 合法三档全通过（1/2/3 闭集边界）
+        for (int rating = 1; rating <= 3; rating++) {
+            HttpExchange ok = invoke("PUT", putPath, null, Map.of("domain", "media", "itemId", "i" + rating), admin, "{\"ageRating\":" + rating + "}");
+            assertEquals(200, statusOf(ok), "档位 " + rating + " 应通过");
+        }
+    }
+
+    @Test
+    @DisplayName("使用查询：守护人隔离（非在管 404）+ admin 全量 + 日期范围过滤 + 缺 childUserId 422 + 隐私形状（仅 date/domain/seconds）")
+    @SuppressWarnings("unchecked")
+    void usageQueryScopeAndShape() throws Exception {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        store.upsertUsage("kid1", today, "media", 100, LocalDateTime.now());
+        store.upsertUsage("kid1", today, "learn", 50, LocalDateTime.now());
+        store.upsertUsage("kid1", today.minusDays(30), "media", 999, LocalDateTime.now());
+        store.upsertUsage("kid2", today, "media", 200, LocalDateTime.now());
+        link("dad", "kid1");
+        link("mom", "kid2");
+        Principal dad = guardianWith("dad", "parental:usage:read");
+        Principal mom = guardianWith("mom", "parental:usage:read");
+        // 守护人：在管儿童可查
+        HttpExchange own = invoke("GET", "/api/parental/usage", "childUserId=kid1", Map.of(), dad, null);
+        assertEquals(200, statusOf(own));
+        Map<String, Object> ownBody = asMap(bodyOf(own));
+        List<Map<String, Object>> days = (List<Map<String, Object>>) ownBody.get("days");
+        assertEquals(2, days.size(), "缺省近 7 天：30 天前行不在窗口");
+        // 隐私形状（批准提案①）：每行仅 date/domain/seconds 三键（无 per-item 追踪字段）
+        for (Map<String, Object> day : days) {
+            assertEquals(Set.of("date", "domain", "seconds"), day.keySet(), "行键集=域级秒数口径");
+        }
+        // 守护人：非在管儿童 404（G16 不泄露）
+        ApiException foreign = assertThrows(ApiException.class,
+                () -> invoke("GET", "/api/parental/usage", "childUserId=kid2", Map.of(), dad, null));
+        assertEquals(ErrorCode.NOT_FOUND, foreign.code());
+        // mom 查 kid2 可查、查 kid1 404
+        assertEquals(200, statusOf(invoke("GET", "/api/parental/usage", "childUserId=kid2", Map.of(), mom, null)));
+        assertThrows(ApiException.class, () -> invoke("GET", "/api/parental/usage", "childUserId=kid1", Map.of(), mom, null));
+        // admin 全量：任意儿童可查
+        Principal admin = adminAll("root");
+        assertEquals(200, statusOf(invoke("GET", "/api/parental/usage", "childUserId=kid1", Map.of(), admin, null)));
+        assertEquals(200, statusOf(invoke("GET", "/api/parental/usage", "childUserId=kid2", Map.of(), admin, null)));
+        // 日期范围过滤：显式 from/to 含端点
+        HttpExchange ranged = invoke("GET", "/api/parental/usage",
+                "childUserId=kid1&from=" + today.minusDays(31) + "&to=" + today, Map.of(), dad, null);
+        assertEquals(3, ((List<?>) asMap(bodyOf(ranged)).get("days")).size(), "30 天前行落入显式窗口");
+        HttpExchange emptyWindow = invoke("GET", "/api/parental/usage",
+                "childUserId=kid1&from=" + today.plusDays(1) + "&to=" + today.plusDays(2), Map.of(), dad, null);
+        assertEquals(0, ((List<?>) asMap(bodyOf(emptyWindow)).get("days")).size());
+        // 422：缺 childUserId / from 晚于 to / 非法日期
+        assertValidation(422, () -> invoke("GET", "/api/parental/usage", null, Map.of(), dad, null));
+        assertValidation(422, () -> invoke("GET", "/api/parental/usage", "childUserId=kid1&from=" + today + "&to=" + today.minusDays(1), Map.of(), dad, null));
+        assertValidation(422, () -> invoke("GET", "/api/parental/usage", "childUserId=kid1&from=not-a-date", Map.of(), dad, null));
+    }
+
+    @Test
+    @DisplayName("使用 90 天保留期：超期行经清理 job 删除后查询不可见（批准提案①）")
+    void usageRetention90Days() throws Exception {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        store.upsertUsage("kid1", today.minusDays(91), "media", 999, LocalDateTime.now());
+        store.upsertUsage("kid1", today, "media", 100, LocalDateTime.now());
+        assertEquals(1, store.purgeUsageRetention(), "仅 91 天前行被清理（90 天口径）");
+        Principal admin = adminAll("root");
+        HttpExchange all = invoke("GET", "/api/parental/usage",
+                "childUserId=kid1&from=2020-01-01&to=" + today, Map.of(), admin, null);
+        List<Map<String, Object>> days = (List<Map<String, Object>>) asMap(bodyOf(all)).get("days");
+        assertEquals(1, days.size(), "超保留期行查询不可见");
+        assertEquals(100, ((Number) days.get(0).get("seconds")).intValue());
+    }
+
+    @Test
+    @DisplayName("family_child 建联/解联（设计补强）：幂等/409 独占/revoked 再关联/非属主 404/admin 全量视图/审计")
+    void familyChildLinkAndRevoke() throws Exception {
+        Principal admin = adminAll("dad");
+        String postPath = "/api/parental/family-children";
+        String deletePath = "/api/parental/family-children/{childUserId}";
+        // 建联
+        HttpExchange created = invoke("POST", postPath, null, Map.of(), admin, "{\"childUserId\":\"kid1\"}");
+        assertEquals(200, statusOf(created));
+        Map<String, Object> createdBody = asMap(bodyOf(created));
+        assertEquals(Boolean.TRUE, createdBody.get("ok"));
+        assertEquals("active", createdBody.get("status"));
+        assertTrue(store.isManagedBy("kid1", "dad"));
+        // 幂等：同守护人重复建联 → existed=true
+        HttpExchange again = invoke("POST", postPath, null, Map.of(), admin, "{\"childUserId\":\"kid1\"}");
+        assertEquals(Boolean.TRUE, asMap(bodyOf(again)).get("existed"), "同守护人重复建联幂等");
+        // 409：异守护人抢关联（uk=child_user_id 一儿童一守护人）
+        Principal otherAdmin = adminAll("mom");
+        ApiException conflict = assertThrows(ApiException.class,
+                () -> invoke("POST", postPath, null, Map.of(), otherAdmin, "{\"childUserId\":\"kid1\"}"));
+        assertEquals(ErrorCode.CONFLICT, conflict.code());
+        assertEquals(409, conflict.httpStatus());
+        // 422：self-guardianship / 缺 childUserId / 超长
+        Principal solo = adminAll("solo");
+        assertValidation(422, () -> invoke("POST", postPath, null, Map.of(), solo, "{\"childUserId\":\"solo\"}"));
+        assertValidation(422, () -> invoke("POST", postPath, null, Map.of(), solo, "{}"));
+        assertValidation(422, () -> invoke("POST", postPath, null, Map.of(), solo, "{\"childUserId\":\"" + "y".repeat(65) + "\"}"));
+        // 解联：非属主非 admin 守护人 → 404（G16）；属主 → revoked 软删（admin 角色可解任意关联，另测）
+        Principal uncle = guardianWith("uncle", "parental:policy:manage");
+        ApiException foreignDelete = assertThrows(ApiException.class,
+                () -> invoke("DELETE", deletePath, null, Map.of("childUserId", "kid1"), uncle, null));
+        assertEquals(ErrorCode.NOT_FOUND, foreignDelete.code(), "非属主守护人删他人关联=404");
+        assertTrue(store.isManagedBy("kid1", "dad"), "非属主 404 不伤数据");
+        // admin 角色可解任意关联（设计：family_child 管理 admin/守护人；admin 全量）
+        HttpExchange adminDelete = invoke("DELETE", deletePath, null, Map.of("childUserId", "kid1"), otherAdmin, null);
+        assertEquals(Boolean.TRUE, asMap(bodyOf(adminDelete)).get("ok"), "admin 解任意关联");
+        assertEquals("revoked", store.findLinkByChild("kid1").getStatus());
+        // 重新建联回 dad 属主态，继续原断言链
+        invoke("POST", postPath, null, Map.of(), admin, "{\"childUserId\":\"kid1\"}");
+        assertTrue(store.isManagedBy("kid1", "dad"), "越权删不伤数据");
+        HttpExchange revoked = invoke("DELETE", deletePath, null, Map.of("childUserId", "kid1"), admin, null);
+        assertEquals(Boolean.TRUE, asMap(bodyOf(revoked)).get("ok"));
+        assertEquals("revoked", store.findLinkByChild("kid1").getStatus(), "解联=revoked 软删（行保留）");
+        assertFalse(store.isManagedBy("kid1", "dad"), "revoked 即脱钩");
+        // DELETE 幂等：已 revoked 再删仍 ok
+        assertEquals(Boolean.TRUE, asMap(bodyOf(invoke("DELETE", deletePath, null, Map.of("childUserId", "kid1"), admin, null))).get("ok"));
+        // 404：无关联儿童
+        ApiException missing = assertThrows(ApiException.class,
+                () -> invoke("DELETE", deletePath, null, Map.of("childUserId", "nobody"), admin, null));
+        assertEquals(ErrorCode.NOT_FOUND, missing.code());
+        // 再关联：revoked → active（守护人可变更=重指派）
+        HttpExchange reactivated = invoke("POST", postPath, null, Map.of(), otherAdmin, "{\"childUserId\":\"kid1\"}");
+        Map<String, Object> reBody = asMap(bodyOf(reactivated));
+        assertEquals("active", reBody.get("status"));
+        assertEquals(Boolean.TRUE, reBody.get("reactivated"), "revoked 再关联标记");
+        assertTrue(store.isManagedBy("kid1", "mom"), "再关联守护人变更生效");
+        assertFalse(store.isManagedBy("kid1", "dad"));
+        // GET 列表：admin 全量（含 revoked 场景用 mom 在管）；守护人仅本人关联
+        link("mom2", "kid9");
+        HttpExchange adminList = invoke("GET", postPath, null, Map.of(), adminAll("root"), null);
+        List<Map<String, Object>> adminChildren = (List<Map<String, Object>>) asMap(bodyOf(adminList)).get("children");
+        assertEquals(2, adminChildren.size(), "admin 全量视图（uk=child：kid1 经 dad 建联 mom 再关联 + mom2 的 kid9）");
+        assertTrue(adminChildren.stream().anyMatch(c -> "kid1".equals(c.get("childUserId"))));
+        HttpExchange guardianList = invoke("GET", postPath, null, Map.of(), guardianWith("mom2", "parental:policy:manage"), null);
+        List<Map<String, Object>> ownChildren = (List<Map<String, Object>>) asMap(bodyOf(guardianList)).get("children");
+        assertEquals(1, ownChildren.size(), "守护人仅见本人关联");
+        assertEquals("kid9", ownChildren.get(0).get("childUserId"));
+        // 审计：family_child_add ×3（dad 建联 + dad 再关联 + mom 再关联）+ family_child_revoke ×2（admin 解联 + 属主解联；
+        // 已 revoked 的幂等 DELETE 不留痕——revoked 态无状态变化）
+        long adds = store.listAudit("kid1", 0, 20).stream().filter(e -> "family_child_add".equals(e.getAction())).count();
+        long revokes = store.listAudit("kid1", 0, 20).stream().filter(e -> "family_child_revoke".equals(e.getAction())).count();
+        assertEquals(3, adds);
+        assertEquals(2, revokes);
+    }
     // ---------- 夹具 ----------
 
     private static Principal admin(String id) {
@@ -369,6 +626,17 @@ class ParentalEndpointsTest {
 
     private static Principal guardianWithPermission(String id) {
         return new Principal(id, id, Set.of("user"), Set.of("parental:policy:manage"), "dev");
+    }
+
+    /** B3：admin 全权限点（policy/rating/usage 三点齐备）。 */
+    private static Principal adminAll(String id) {
+        return new Principal(id, id, Set.of("admin"),
+                Set.of("parental:policy:manage", "parental:rating:manage", "parental:usage:read"), "dev");
+    }
+
+    /** B3：守护人/普通用户携带指定权限点（B2 guardianWithPermission 泛化）。 */
+    private static Principal guardianWith(String id, String... permissions) {
+        return new Principal(id, id, Set.of("user"), Set.of(permissions), "dev");
     }
 
     private static Principal plain(String id) {
