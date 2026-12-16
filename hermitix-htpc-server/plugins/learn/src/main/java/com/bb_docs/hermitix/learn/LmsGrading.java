@@ -22,7 +22,8 @@ import java.util.TreeSet;
  *   <li>JSON 解析失败：按去空白原文处理。</li>
  * </ul>
  * single_choice=trim+大写比对；true_false=同义集归一（true/t/yes/y/1 ↔ false/f/no/n/0）；
- * multi_choice=元素 trim+大写、去重、排序后集合比对（顺序无关）；fill_blank=trim+忽略大小写。</p> */
+ * multi_choice=元素 trim+大写、去重、排序后集合比对（顺序无关）；fill_blank=scalarText 归一（与
+ * single_choice/true_false 同口径，兼容 JSON 包装与裸文本）后 trim+忽略大小写。</p> */
 final class LmsGrading {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -49,7 +50,7 @@ final class LmsGrading {
             case "single_choice" -> matchSingle(actual, expected);
             case "multi_choice" -> matchMulti(actual, expected);
             case "true_false" -> matchTrueFalse(actual, expected);
-            case "fill_blank" -> actual.trim().equalsIgnoreCase(expected.trim());
+            case "fill_blank" -> scalarText(actual).trim().equalsIgnoreCase(scalarText(expected).trim());
             default -> false;
         };
     }
