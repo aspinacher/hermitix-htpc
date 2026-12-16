@@ -698,6 +698,8 @@
     await loadParentalRatings();
     // LRN-10 L3：区块五学习督导（js/view-supervision.js；新文件批——本文件已 722/800 行，四口径 UI 超预算）
     if (HX.supervision && HX.supervision.loadSupervision) await HX.supervision.loadSupervision();
+    // LRN-09：区块六成绩簿（js/view-supervision.js 同文件——295/800 行余量足，不新建文件）
+    if (HX.supervision && HX.supervision.loadGradebook) await HX.supervision.loadGradebook();
   }
 
   document.addEventListener("hermitix:langchange", () => {

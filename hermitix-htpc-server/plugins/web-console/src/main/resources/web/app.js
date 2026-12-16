@@ -282,6 +282,12 @@
   A.renderSupervisionLessons = HX.supervision.renderSupervisionLessons;
   A.renderSupervisionAssignments = HX.supervision.renderSupervisionAssignments;
   A.renderSupervisionExams = HX.supervision.renderSupervisionExams;
+  // LRN-09 成绩簿（区块六；js/view-supervision.js 同文件）——harness fns/probes 解析经别名表（同 LRN-10 L3 形态）
+  A.loadGradebook = HX.supervision.loadGradebook;
+  A.renderGradebookPanels = HX.supervision.renderGradebookPanels;
+  A.renderGradebookCourse = HX.supervision.renderGradebookCourse;
+  A.renderGradebookTrend = HX.supervision.renderGradebookTrend;
+  A.renderGradebookTotals = HX.supervision.renderGradebookTotals;
   // HX.settings (js/view-settings.js)
   A.loadStorageProfiles = HX.settings.loadStorageProfiles;
   A.storageFormValues = HX.settings.storageFormValues;

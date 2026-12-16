@@ -63,6 +63,9 @@ public final class LearnPlugin implements Plugin {
         LmsMemberEndpoints.register(ctx.router(), mctx);
         // LRN-10 L2：督导聚合端点（/api/learn/supervision 静态段，四口径同源双读差=0；先于 LearnEndpoints 注册，回归=LearnRouteOrderTest）
         LmsSupervisionEndpoints.register(ctx.router(), mctx);
+        // LRN-09：成绩簿聚合端点（/api/learn/gradebook 静态段，默认最高口径+留痕+趋势；同源复用督导分组函数；
+        // 先于 LearnEndpoints 注册，回归=LearnRouteOrderTest）
+        LmsGradebookEndpoints.register(ctx.router(), mctx);
         LearnEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new LearnHealthCheck(data));

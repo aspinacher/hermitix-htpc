@@ -34,7 +34,10 @@ const PAGES = {
       "loadParental", "loadParentalUsage",
       /* 2026-12-16 LRN-10 L3（学习督导区块五批）：view-supervision.js 渲染入口（child stub 由 probes 预填；
          happy=空儿童降级路径，hostile 阶段经预填 stub 走 fetch+render 全路径）。 */
-      "loadSupervision"],
+      "loadSupervision",
+      /* 2026-12-16 LRN-09（成绩簿区块六批）：view-supervision.js 同文件渲染入口（child stub 由 probes 预填；
+         happy=空儿童降级路径，hostile 阶段经预填 stub 走 fetch+render 全路径——同 LRN-10 L3 形态）。 */
+      "loadGradebook"],
     probes: [
       ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
       ['showDetail("ph1")', "showDetail(arg)"],
@@ -61,7 +64,16 @@ const PAGES = {
       ['renderSupervisionLessons({items:[{courseId:null,title:null,totalLessons:null,completedLessons:null,progressPercent:null}],totalCompleted:null}, document.createElement("div"))', "renderSupervisionLessons(hostile literal)"],
       ['renderSupervisionAssignments({items:[{assignmentId:null,courseId:null,title:null,dueAt:null,status:null,score:null,maxScore:null,submittedAt:null,overdue:null}],counts:null}, document.createElement("div"))', "renderSupervisionAssignments(hostile literal)"],
       ['renderSupervisionAssignments(null, document.createElement("div"))', "renderSupervisionAssignments(null)"],
-      ['renderSupervisionExams({items:[{examId:null,courseId:null,title:null,bestScore:null,attempts:[{attemptNo:null,status:null,score:null,submittedAt:null}]}]}, document.createElement("div"))', "renderSupervisionExams(hostile literal)"]],
+      ['renderSupervisionExams({items:[{examId:null,courseId:null,title:null,bestScore:null,attempts:[{attemptNo:null,status:null,score:null,submittedAt:null}]}]}, document.createElement("div"))', "renderSupervisionExams(hostile literal)"],
+      /* 2026-12-16 LRN-09（成绩簿区块六批）：child stub 预填（hostile 阶段 loadGradebook 走 fetch+render 全路径）+ 渲染函数 hostile 字面量。 */
+      ['(function(){ document.getElementById("parentalGradebookChild").value = "kid1"; })()', "gradebook child stub prime"],
+      ['renderGradebookPanels(null, document.createElement("div"))', "renderGradebookPanels(null)"],
+      ['renderGradebookPanels({childUserId:null,courseId:null,from:null,to:null,scoringCriteria:null,courses:[{courseId:null,title:null,assignments:[{assignmentId:null,title:null,status:null,score:null,maxScore:null,submittedAt:null,gradedAt:null}],exams:[{examId:null,title:null,bestScore:null,maxScore:null,attemptsCount:null,gradedAt:null}],trend:[{date:null,at:null,kind:null,itemId:null,title:null,score:null,attemptNo:null}]}],totals:null}, document.createElement("div"))', "renderGradebookPanels(hostile literal)"],
+      ['renderGradebookCourse({courseId:null,title:null,assignments:[{assignmentId:null,title:null,status:null,score:null,maxScore:null,submittedAt:null,gradedAt:null}],exams:[{examId:null,title:null,bestScore:null,maxScore:null,attemptsCount:null,gradedAt:null}],trend:[{date:null,at:null,kind:null,itemId:null,title:null,score:null,attemptNo:null}]}, document.createElement("div"))', "renderGradebookCourse(hostile literal)"],
+      ['renderGradebookTrend([{date:null,at:null,kind:null,itemId:null,title:null,score:null,attemptNo:null}], document.createElement("div"))', "renderGradebookTrend(hostile literal)"],
+      ['renderGradebookTrend(null, document.createElement("div"))', "renderGradebookTrend(null)"],
+      ['renderGradebookTotals({assignments:null,gradedAssignments:null,exams:null,gradedExams:null,avgAssignmentScore:null,avgExamBestScore:null}, document.createElement("div"))', "renderGradebookTotals(hostile literal)"],
+      ['renderGradebookTotals(null, document.createElement("div"))', "renderGradebookTotals(null)"]],
   },
   media: {
     html: path.join(__dirname, "..", "plugins", "media", "src", "main", "resources", "web", "index.html"),
@@ -175,6 +187,8 @@ const CANNED = [
   ["/api/parental/usage", { code: "ok", data: { childUserId: "kid1", from: "2026-12-10", to: "2026-12-16", days: [{ date: "2026-12-16", domain: "media", seconds: 120 }, { date: "2026-12-16", domain: "learn", seconds: 60 }] } }],
   /* ---- LRN-10 L3（学习督导区块五；形状=L2 督导端点实读：usage{totalSeconds,days}/lessons{items,totalCompleted}/assignments{items,counts}/exams{items}）---- */
   ["/api/learn/supervision", { code: "ok", data: { childUserId: "kid1", from: "2026-12-10", to: "2026-12-16", usage: { totalSeconds: 900, days: [{ date: "2026-12-15", seconds: 300 }, { date: "2026-12-16", seconds: 600 }] }, lessons: { items: [{ courseId: "c1", title: "课程一", totalLessons: 2, completedLessons: 1, progressPercent: 50 }], totalCompleted: 1 }, assignments: { items: [{ assignmentId: "a1", courseId: "c1", title: "作业一", dueAt: "2026-12-31T23:59:59+08:00", status: "submitted", score: null, maxScore: 100, submittedAt: "2026-12-16T08:00:00+08:00", overdue: false }, { assignmentId: "a2", courseId: "c1", title: "作业二", dueAt: "2026-12-10T00:00:00+08:00", status: "not_submitted", score: null, maxScore: 100, submittedAt: null, overdue: true }], counts: { submitted: 1, graded: 0, notSubmitted: 1, overdue: 1 } }, exams: { items: [{ examId: "x1", courseId: "c1", title: "考试一", bestScore: 88, attempts: [{ attemptNo: 1, status: "submitted", score: null, submittedAt: "2026-12-16T09:30:00+08:00" }, { attemptNo: 2, status: "graded", score: 88, submittedAt: "2026-12-16T09:25:00+08:00" }] }] } } }],
+  /* ---- LRN-09（成绩簿区块六；形状=L2 成绩簿端点实读：scoringCriteria 留痕+courses[{courseId,title,assignments,exams,trend}]+totals。顺序=specific-before-general）---- */
+  ["/api/learn/gradebook", { code: "ok", data: { childUserId: "kid1", courseId: null, from: "2026-12-10", to: "2026-12-16", scoringCriteria: "highest", courses: [{ courseId: "c1", title: "课程一", assignments: [{ assignmentId: "a1", title: "作业一", status: "graded", score: 90, maxScore: 100, submittedAt: "2026-12-16T08:00:00+08:00", gradedAt: "2026-12-16T09:00:00+08:00" }], exams: [{ examId: "x1", title: "考试一", bestScore: 88, maxScore: 100, attemptsCount: 2, gradedAt: "2026-12-16T09:25:00+08:00" }], trend: [{ date: "2026-12-15", at: "2026-12-15T10:00:00+08:00", kind: "exam", itemId: "x1", title: "考试一", score: 88, attemptNo: 2 }, { date: "2026-12-16", at: "2026-12-16T09:00:00+08:00", kind: "assignment", itemId: "a1", title: "作业一", score: 90 }] }], totals: { assignments: 1, gradedAssignments: 1, exams: 1, gradedExams: 1, avgAssignmentScore: 90.0, avgExamBestScore: 88.0 } } }],
   ["/api/parental/ratings", { code: "ok", data: { page: 1, size: 200, total: 1, items: [{ domain: "media", itemId: "i1", ageRating: 2, updatedAt: "2026-12-16T10:00:00" }] } }],
   /* ---- 游戏域（2026-12-15 功能点复盘批；形状以 dev01 实测为准）---- */
   ["/api/games", { code: "ok", data: [{ id: "g1", title: "G", systemName: "PSP", source: "manual", favorite: false, hasRom: false, tags: [{ id: "tg1", name: "t" }], state: { status: "unplayed", playSeconds: 0 } }] }],
@@ -230,6 +244,8 @@ const HOSTILE = {
   "/api/parental/usage": { code: "ok", data: { days: [{ date: null, domain: null, seconds: null }] } },
   /* ---- LRN-10 L3 hostile（null 面板降级）---- */
   "/api/learn/supervision": { code: "ok", data: { childUserId: null, from: null, to: null, usage: null, lessons: null, assignments: null, exams: null } },
+  /* ---- LRN-09 hostile（null 成绩簿降级；课程集 null→EmptyState 路径）---- */
+  "/api/learn/gradebook": { code: "ok", data: { childUserId: null, courseId: null, from: null, to: null, scoringCriteria: null, courses: null, totals: null } },
   "/api/parental/ratings": { code: "ok", data: { items: [{ domain: null, itemId: null, ageRating: null, updatedAt: null }], total: null } },
   "/api/audit/events": { code: "ok", data: { events: [{ occurredAt: null, eventType: null, actorUserId: null, detailJson: null }], total: 1 } },
   "/api/transcode?limit=20": [{ id: null, profile: null, status: null, progress: null }],

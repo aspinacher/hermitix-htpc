@@ -55,13 +55,11 @@ import com.bb_docs.hermitix.server.api.http.HttpExchange;
 import com.bb_docs.hermitix.server.api.http.Middleware;
 import com.bb_docs.hermitix.server.api.http.Router;
 import com.bb_docs.hermitix.server.api.security.Principal;
-import com.bb_docs.hermitix.server.api.spi.AuthService;
 import com.bb_docs.hermitix.server.api.spi.DomainUsageDaily;
 import com.bb_docs.hermitix.server.api.spi.ParentalGovernance;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -73,8 +71,8 @@ import java.util.Set;
 /** LRN-10 学习督导聚合端点（类注见文件头；本类=GET /api/learn/supervision 唯一只读路由）。 */
 final class LmsSupervisionEndpoints {
 
-    /** 作业四态之外：无任何提交行的占位状态（计数 notSubmitted 口径）。 */
-    private static final String STATUS_NOT_SUBMITTED = "not_submitted";
+    /** 作业四态之外：无任何提交行的占位状态（计数 notSubmitted 口径）。包级共享（LRN-09 成绩簿同源复用）。 */
+    static final String STATUS_NOT_SUBMITTED = "not_submitted";
 
     private LmsSupervisionEndpoints() {
     }
@@ -93,15 +91,15 @@ final class LmsSupervisionEndpoints {
             throw new ApiException(ErrorCode.VALIDATION, "缺少 childUserId");
         }
         childUserId = childUserId.trim();
-        ParentalGovernance governance = requireGovernance(c);
-        Principal principal = principalOf(e, c.auth());
+        ParentalGovernance governance = LmsSupport.requireGovernance(c);
+        Principal principal = LmsSupport.principalOf(e, c.auth());
         // G16 范围=授权即 scope 判定（不新增权限点）：admin 任意 / 守护人在管 / 其余 404 同形不泄露
         if (!principal.hasRole("admin") && !governance.managesChild(principal.userId(), childUserId)) {
             throw new ApiException(ErrorCode.NOT_FOUND, "儿童不存在: " + childUserId);
         }
         LocalDate today = LocalDate.now();
-        LocalDate from = requireQueryDate(e, "from", today.minusDays(6));
-        LocalDate to = requireQueryDate(e, "to", today);
+        LocalDate from = LmsSupport.requireQueryDate(e, "from", today.minusDays(6));
+        LocalDate to = LmsSupport.requireQueryDate(e, "to", today);
         if (from.isAfter(to)) {
             throw new ApiException(ErrorCode.VALIDATION, "from 不得晚于 to");
         }
@@ -249,7 +247,8 @@ final class LmsSupervisionEndpoints {
             for (Exam exam : aliveExams(c.data().mapper(ExamMapper.class).listByCourseId(course.getId()))) {
                 List<Attempt> attempts = attemptsByExam.getOrDefault(exam.getId(), List.of());
                 List<Map<String, Object>> attemptItems = new ArrayList<>();
-                Integer bestScore = null;
+                // bestScore 口径函数=LmsSupport.bestGradedScore（LRN-09 成绩簿同函数调用=构造性同源双读差 0）
+                Integer bestScore = LmsSupport.bestGradedScore(attempts);
                 for (Attempt attempt : attempts) {
                     Map<String, Object> item = new LinkedHashMap<>();
                     item.put("attemptNo", attempt.getAttemptNo());
@@ -257,10 +256,6 @@ final class LmsSupervisionEndpoints {
                     item.put("score", attempt.getScore());
                     item.put("submittedAt", LmsSupport.rfc3339(attempt.getSubmittedAt()));
                     attemptItems.add(item);
-                    if ("graded".equals(attempt.getStatus()) && attempt.getScore() != null
-                            && (bestScore == null || attempt.getScore() > bestScore)) {
-                        bestScore = attempt.getScore();
-                    }
                 }
                 Map<String, Object> examItem = new LinkedHashMap<>();
                 examItem.put("examId", exam.getId());
@@ -278,8 +273,8 @@ final class LmsSupervisionEndpoints {
 
     // ---------- 分组/范围/校验工具 ----------
 
-    /** 提交按 assignment 分组取最大 version（仅 alive 行；version null 视 0）。 */
-    private static Map<String, Submission> latestSubmissionsByAssignment(List<Submission> rows) {
+    /** 提交按 assignment 分组取最大 version（仅 alive 行；version null 视 0）。包级共享（LRN-09 成绩簿同源复用）。 */
+    static Map<String, Submission> latestSubmissionsByAssignment(List<Submission> rows) {
         Map<String, Submission> out = new LinkedHashMap<>();
         for (Submission row : rows) {
             if (row == null || row.getDeletedAt() != null || row.getAssignmentId() == null) {
@@ -311,8 +306,8 @@ final class LmsSupervisionEndpoints {
         return out;
     }
 
-    /** 尝试按 exam 分组（仅 alive 行；组内按 attemptNo 升序）。 */
-    private static Map<String, List<Attempt>> attemptsByExam(List<Attempt> rows) {
+    /** 尝试按 exam 分组（仅 alive 行；组内按 attemptNo 升序）。包级共享（LRN-09 成绩簿同源复用）。 */
+    static Map<String, List<Attempt>> attemptsByExam(List<Attempt> rows) {
         Map<String, List<Attempt>> out = new LinkedHashMap<>();
         for (Attempt row : rows) {
             if (row == null || row.getDeletedAt() != null || row.getExamId() == null) {
@@ -325,55 +320,21 @@ final class LmsSupervisionEndpoints {
         return out;
     }
 
-    /** 课程存在且未软删（软删课程挂不上任何面板——报名行保留待恢复口径）。 */
-    private static Course aliveCourse(LearnEndpoints.Ctx c, String courseId) {
+    /** 课程存在且未软删（软删课程挂不上任何面板——报名行保留待恢复口径）。包级共享（LRN-09 成绩簿同源复用）。 */
+    static Course aliveCourse(LearnEndpoints.Ctx c, String courseId) {
         Course course = c.data().mapper(CourseMapper.class).findById(courseId);
         return course != null && course.getDeletedAt() == null ? course : null;
     }
 
-    private static List<Assignment> aliveAssignments(List<Assignment> rows) {
+    static List<Assignment> aliveAssignments(List<Assignment> rows) {
         return rows.stream().filter(row -> row != null && row.getDeletedAt() == null).toList();
     }
 
-    private static List<Exam> aliveExams(List<Exam> rows) {
+    static List<Exam> aliveExams(List<Exam> rows) {
         return rows.stream().filter(row -> row != null && row.getDeletedAt() == null).toList();
     }
 
     private static List<Lesson> aliveLessons(List<Lesson> rows) {
         return rows.stream().filter(row -> row != null && row.getDeletedAt() == null).toList();
-    }
-
-    /** SPI 缺失防御（硬依赖下生产不可达；fail-closed——scope 无法判定则不放行督导数据）。 */
-    private static ParentalGovernance requireGovernance(LearnEndpoints.Ctx c) {
-        ParentalGovernance governance = c.parental();
-        if (governance == null) {
-            throw new ApiException(ErrorCode.INTERNAL, "家长治理服务不可用");
-        }
-        return governance;
-    }
-
-    /** 当前主体（attr 优先=测试预置；回落 guard ScopedValue 绑定；无则 401——ParentalEndpoints.principalOf 同口径）。 */
-    private static Principal principalOf(HttpExchange e, AuthService auth) {
-        Principal principal = e.attr(LearnGuard.PRINCIPAL_ATTR, Principal.class);
-        if (principal == null && auth != null) {
-            principal = auth.current();
-        }
-        if (principal == null) {
-            throw ApiException.unauthorized("当前请求未认证");
-        }
-        return principal;
-    }
-
-    /** 查询日期参数：ISO（yyyy-MM-dd）；缺省=默认值；非法格式 422（GET /api/parental/usage 先例同口径）。 */
-    private static LocalDate requireQueryDate(HttpExchange e, String name, LocalDate def) {
-        String raw = e.request().queryParams().get(name);
-        if (raw == null || raw.isBlank()) {
-            return def;
-        }
-        try {
-            return LocalDate.parse(raw.trim());
-        } catch (DateTimeParseException failure) {
-            throw new ApiException(ErrorCode.VALIDATION, name + " 须为 ISO 日期（yyyy-MM-dd）");
-        }
     }
 }

@@ -1,4 +1,7 @@
 /* ===== js/view-supervision.js — LRN-10 学习督导区块五（L2+L3 实施批 2026-12-16） =====
+ * LRN-09 成绩簿区块六（实施批 2026-12-16）：默认最高口径+留痕+趋势（时间轴排序）——同文件落点
+ * （本文件 295/800 行余量足，不新建文件/不改 ASSETS）；数据面=GET /api/learn/gradebook（同源复用
+ * LRN-10 督导数据路径：作业最新版分+考试 bestScore；信封纪律 body.data.X；scoringCriteria 留痕展示）。
  * 设计「LRN-10-20督导投影设计-2026-12-16-分册2」§3/§5 契约（终稿）：
  * - 区块五「学习督导」落 #view-parental 末尾（同受众守护人/admin；动态 DOM 追加，index.html 视图标记零改动）；
  * - 偏差披露：view-parental.js 已 722/800 行（余 78），四口径 UI 超出该预算 → 按任务书新建视图文件 +
@@ -288,8 +291,219 @@
     host.appendChild(sec);
   }
 
+
+  /* ===== LRN-09 成绩簿（区块六）：默认最高口径+留痕+趋势（时间轴排序） ===== */
+
+  /** 区块容器：动态追加于 #view-parental 末尾（区块五之后；幂等；index.html 视图标记零改动）。 */
+  function ensureGradebookBlock() {
+    let card = $("parentalGradebookCard");
+    if (card) return card;
+    const view = $("view-parental");
+    if (!view || typeof view.appendChild !== "function") return null;
+    card = document.createElement("div");
+    card.className = "card";
+    card.id = "parentalGradebookCard";
+    const h2 = document.createElement("h2");
+    h2.textContent = T("parental.gradebook.title");
+    const box = document.createElement("div");
+    box.id = "parentalGradebookBox";
+    card.appendChild(h2);
+    card.appendChild(box);
+    view.appendChild(card);
+    return card;
+  }
+
+  /* 工具条（督导工具条同款形态：儿童+from/to+查询；儿童选择器复用 family_child 在管基建预填） */
+  function buildGradebookToolbar(box) {
+    const bar = document.createElement("div");
+    bar.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px";
+    const childIn = document.createElement("input");
+    childIn.type = "text";
+    childIn.id = "parentalGradebookChild";
+    childIn.placeholder = T("parental.supervision.childPlaceholder");
+    childIn.style.width = "160px";
+    const policySel = $("parentalPolicyChildSelect");
+    childIn.value = STATE.childUserId || (policySel && policySel.value) || "";
+    const today = new Date();
+    const weekAgo = new Date(today.getTime() - 6 * 86400000);
+    const fromLab = document.createElement("label");
+    fromLab.textContent = T("parental.usageFrom") + " ";
+    const fromIn = document.createElement("input");
+    fromIn.type = "date";
+    fromIn.id = "parentalGradebookFrom";
+    fromIn.value = isoDate(weekAgo);
+    fromLab.appendChild(fromIn);
+    const toLab = document.createElement("label");
+    toLab.textContent = T("parental.usageTo") + " ";
+    const toIn = document.createElement("input");
+    toIn.type = "date";
+    toIn.id = "parentalGradebookTo";
+    toIn.value = isoDate(today);
+    toLab.appendChild(toIn);
+    const qBtn = document.createElement("button");
+    qBtn.type = "button";
+    qBtn.className = "btn ghost btn-sm";
+    qBtn.textContent = T("parental.supervision.query");
+    qBtn.onclick = () => reloadGradebookResult();
+    bar.appendChild(childIn);
+    bar.appendChild(fromLab);
+    bar.appendChild(toLab);
+    bar.appendChild(qBtn);
+    box.appendChild(bar);
+    const result = document.createElement("div");
+    result.id = "parentalGradebookResult";
+    box.appendChild(result);
+  }
+
+  /** 区块六总装载（view-parental.loadParental 第六区块调用；langchange 随 loadParental 重绘）。 */
+  async function loadGradebook() {
+    ensureGradebookBlock();
+    const box = $("parentalGradebookBox");
+    if (!box) return;
+    if (!("childElementCount" in box) || !box.childElementCount) buildGradebookToolbar(box);
+    await reloadGradebookResult();
+  }
+
+  /** 结果区重载（查询按钮与总装载共用；G16 404 经 body.message 如实呈现）。 */
+  async function reloadGradebookResult() {
+    const result = $("parentalGradebookResult");
+    if (!result) return;
+    const childIn = $("parentalGradebookChild");
+    const childUserId = String((childIn && childIn.value) || "").trim();
+    STATE.childUserId = childUserId;
+    if (!childUserId) { EmptyState.show(result, { text: T("parental.usageNeedChild") }); return; }
+    const fromIn = $("parentalGradebookFrom");
+    const toIn = $("parentalGradebookTo");
+    const qs = "childUserId=" + encodeURIComponent(childUserId) +
+      "&from=" + encodeURIComponent(String((fromIn && fromIn.value) || "")) +
+      "&to=" + encodeURIComponent(String((toIn && toIn.value) || ""));
+    let data = null;
+    try {
+      const { resp, body } = await api("/api/learn/gradebook?" + qs);
+      if (resp.ok) data = (body && body.data) || {};
+      else { EmptyState.show(result, { text: errText(body, "parental.loadFailed", resp.status) }); return; }
+    } catch (e) { EmptyState.show(result, { text: T("parental.loadFailed") }); return; }
+    renderGradebookPanels(data, result);
+  }
+
+  /* ===== 渲染（hostile 安全：null/缺字段/空集降级；探针入口） ===== */
+
+  /** 成绩簿总渲染（scoringCriteria 留痕 chip+逐课程面板+合计；单课程降级不拖垮整块）。 */
+  function renderGradebookPanels(data, box) {
+    const target = box || $("parentalGradebookResult") || document.createElement("div");
+    target.innerHTML = "";
+    const d = (data && typeof data === "object") ? data : {};
+    /* 计分口径留痕展示（scoringCriteria="highest" 默认最高；产品可配其他口径时此处如实呈现） */
+    const criteria = document.createElement("div");
+    criteria.className = "msg";
+    criteria.style.marginBottom = "8px";
+    criteria.textContent = T("parental.gradebook.scoringCriteria") + ": " +
+      (d.scoringCriteria === "highest" ? T("parental.gradebook.highest") : String(d.scoringCriteria || "-"));
+    target.appendChild(criteria);
+    const courses = (Array.isArray(d.courses) ? d.courses : []).filter(x => x && typeof x === "object");
+    if (!courses.length) {
+      target.appendChild(EmptyState.node({ text: T("parental.gradebook.empty") }));
+    } else {
+      courses.forEach(c => renderGradebookCourse(c, target));
+    }
+    renderGradebookTotals(d.totals, target);
+    return target;
+  }
+
+  /** 单课程面板：作业表+考试表+趋势（时间轴排序；服务端已排序，前端如实呈现）。 */
+  function renderGradebookCourse(course, host) {
+    const c = (course && typeof course === "object") ? course : {};
+    const sec = panel(c.title != null ? String(c.title) : (c.courseId != null ? String(c.courseId) : "-"));
+    const assignments = (Array.isArray(c.assignments) ? c.assignments : []).filter(x => x && typeof x === "object");
+    const aSec = document.createElement("div");
+    aSec.style.margin = "6px 0";
+    const aTitle = document.createElement("h4");
+    aTitle.textContent = T("parental.gradebook.assignmentsTitle") + " · " +
+      T("parental.gradebook.assignmentCount").replace("{n}", String(assignments.length));
+    aTitle.style.cssText = "margin:0 0 4px;font-size:13px";
+    aSec.appendChild(aTitle);
+    const aRows = assignments.map(x => [
+      x.title != null ? String(x.title) : "-",
+      statusText(ASSIGNMENT_STATUS_KEYS, x.status),
+      x.score != null ? String(x.score) + (x.maxScore != null ? "/" + String(x.maxScore) : "") : "-",
+      x.submittedAt ? relTime(x.submittedAt) : "-",
+      x.gradedAt ? relTime(x.gradedAt) : "-",
+    ]);
+    mkTable(aSec, [T("lms.assignments"), T("parental.status"), T("lms.g.score"),
+      T("parental.gradebook.submittedAt"), T("parental.gradebook.gradedAt")],
+      aRows, T("parental.gradebook.empty"));
+    sec.appendChild(aSec);
+
+    const exams = (Array.isArray(c.exams) ? c.exams : []).filter(x => x && typeof x === "object");
+    const xSec = document.createElement("div");
+    xSec.style.margin = "6px 0";
+    const xTitle = document.createElement("h4");
+    xTitle.textContent = T("parental.gradebook.examsTitle") + " · " +
+      T("parental.gradebook.examCount").replace("{n}", String(exams.length));
+    xTitle.style.cssText = "margin:0 0 4px;font-size:13px";
+    xSec.appendChild(xTitle);
+    const xRows = exams.map(x => [
+      x.title != null ? String(x.title) : "-",
+      x.bestScore != null ? String(x.bestScore) : "-",
+      numOr(x.attemptsCount, 0),
+      x.gradedAt ? relTime(x.gradedAt) : "-",
+    ]);
+    mkTable(xSec, [T("lms.exams"), T("parental.supervision.bestScore"),
+      T("parental.gradebook.attemptsCount"), T("parental.gradebook.gradedAt")],
+      xRows, T("parental.gradebook.empty"));
+    sec.appendChild(xSec);
+
+    renderGradebookTrend(c.trend, sec);
+    host.appendChild(sec);
+  }
+
+  /** 趋势（按时间排序）：时间·类型·项目·得分（服务端已按时间轴升序；hostile 降级空集）。 */
+  function renderGradebookTrend(trend, host) {
+    const sec = document.createElement("div");
+    sec.style.margin = "6px 0";
+    const items = (Array.isArray(trend) ? trend : []).filter(x => x && typeof x === "object");
+    const h = document.createElement("h4");
+    h.textContent = T("parental.gradebook.trendTitle") + " · " +
+      T("parental.gradebook.trendCount").replace("{n}", String(items.length));
+    h.style.cssText = "margin:0 0 4px;font-size:13px";
+    sec.appendChild(h);
+    const rows = items.map(x => {
+      const kindKey = x.kind === "exam" ? "parental.gradebook.kindExam" : "parental.gradebook.kindAssignment";
+      return [
+        x.at ? relTime(x.at) : (x.date != null ? String(x.date) : "-"),
+        T(kindKey),
+        x.title != null ? String(x.title) : "-",
+        x.score != null ? String(x.score) : "-",
+      ];
+    });
+    mkTable(sec, [T("parental.gradebook.time"), T("parental.gradebook.kind"),
+      T("parental.gradebook.item"), T("lms.g.score")],
+      rows, T("parental.gradebook.trendEmpty"));
+    host.appendChild(sec);
+  }
+
+  /** 合计 chips（计数+均值；均值=已呈现得分的描述统计，服务端一位小数）。 */
+  function renderGradebookTotals(totals, host) {
+    const t = (totals && typeof totals === "object") ? totals : {};
+    const sec = panel(T("parental.gradebook.totalsTitle"));
+    const chips = document.createElement("div");
+    chips.className = "msg";
+    chips.textContent = [
+      T("parental.gradebook.assignmentCount").replace("{n}", String(numOr(t.assignments, 0))),
+      T("parental.gradebook.gradedAssignmentsLabel") + " " + numOr(t.gradedAssignments, 0),
+      T("parental.gradebook.examCount").replace("{n}", String(numOr(t.exams, 0))),
+      T("parental.gradebook.gradedExamsLabel") + " " + numOr(t.gradedExams, 0),
+      T("parental.gradebook.avgAssignmentScore") + " " + (t.avgAssignmentScore != null ? String(t.avgAssignmentScore) : "-"),
+      T("parental.gradebook.avgExamBestScore") + " " + (t.avgExamBestScore != null ? String(t.avgExamBestScore) : "-"),
+    ].join(" · ");
+    sec.appendChild(chips);
+    host.appendChild(sec);
+  }
   HX.supervision = Object.assign(HX.supervision || {}, {
     loadSupervision, reloadSupervisionResult, renderSupervisionPanels,
     renderSupervisionUsage, renderSupervisionLessons, renderSupervisionAssignments, renderSupervisionExams,
+    // LRN-09 成绩簿（区块六；同文件落点——295/800 行余量足，不新建文件/不改 ASSETS）
+    loadGradebook, reloadGradebookResult, renderGradebookPanels,
+    renderGradebookCourse, renderGradebookTrend, renderGradebookTotals,
   });
 })();

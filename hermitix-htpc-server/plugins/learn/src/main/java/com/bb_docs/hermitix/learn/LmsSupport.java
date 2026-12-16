@@ -4,6 +4,7 @@ import com.bb_docs.hermitix.learn.mapper.CourseMapper;
 import com.bb_docs.hermitix.learn.mapper.CourseMemberMapper;
 import com.bb_docs.hermitix.learn.mapper.EnrollmentMapper;
 import com.bb_docs.hermitix.learn.mapper.LessonProgressMapper;
+import com.bb_docs.hermitix.learn.service.LearnGuard;
 import com.bb_docs.hermitix.learn.model.Answer;
 import com.bb_docs.hermitix.learn.model.Assignment;
 import com.bb_docs.hermitix.learn.model.Attempt;
@@ -20,13 +21,17 @@ import com.bb_docs.hermitix.learn.model.Submission;
 import com.bb_docs.hermitix.server.api.http.ApiException;
 import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.http.HttpExchange;
+import com.bb_docs.hermitix.server.api.security.Principal;
+import com.bb_docs.hermitix.server.api.spi.AuthService;
 import com.bb_docs.hermitix.server.api.spi.ParentalGovernance;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -319,6 +324,77 @@ final class LmsSupport {
                 .count();
     }
 
+    // ---------- LRN-09 成绩簿共享 helper（实施批；与 LRN-10 督导端点同表同源=构造性双读差 0） ----------
+
+    /**
+     * 考试最高分=graded 尝试分最大值（LRN-09 默认「最高」口径，卷3 原文；LMS §7.2#2 未决——仅取口径值，
+     * 不聚合争议综合口径，产品复核标注）。LmsSupervisionEndpoints 考试面板与 LmsGradebookEndpoints
+     * 成绩簿同函数调用=构造性同源双读差 0。入参集=alive 尝试组（分组过滤在 LmsSupervisionEndpoints.
+     * attemptsByExam）；无 graded 或 score 全 null → null。
+     */
+    static Integer bestGradedScore(List<Attempt> attempts) {
+        Integer best = null;
+        for (Attempt attempt : attempts) {
+            if (attempt == null) {
+                continue;
+            }
+            if ("graded".equals(attempt.getStatus()) && attempt.getScore() != null
+                    && (best == null || attempt.getScore() > best)) {
+                best = attempt.getScore();
+            }
+        }
+        return best;
+    }
+
+    /**
+     * 最高分尝试的评分时间=达成 bestScore 的 graded 尝试 updatedAt（LmsAttemptEndpoints 评分写
+     * updatedAt=now；入参组按 attemptNo 升序——同分取首个=最早尝试）。bestScore null → null。
+     */
+    static LocalDateTime bestGradedAt(List<Attempt> attempts, Integer bestScore) {
+        if (bestScore == null) {
+            return null;
+        }
+        for (Attempt attempt : attempts) {
+            if (attempt != null && "graded".equals(attempt.getStatus()) && bestScore.equals(attempt.getScore())) {
+                return attempt.getUpdatedAt();
+            }
+        }
+        return null;
+    }
+
+    /** SPI 缺失防御（硬依赖下生产不可达；fail-closed——scope 无法判定则不放行督导数据；LRN-09/LRN-10 共用）。 */
+    static ParentalGovernance requireGovernance(LearnEndpoints.Ctx c) {
+        ParentalGovernance governance = c.parental();
+        if (governance == null) {
+            throw new ApiException(ErrorCode.INTERNAL, "家长治理服务不可用");
+        }
+        return governance;
+    }
+
+    /** 当前主体（attr 优先=测试预置；回落 guard ScopedValue 绑定；无则 401——ParentalEndpoints.principalOf 同口径；LRN-09/LRN-10 共用）。 */
+    static Principal principalOf(HttpExchange e, AuthService auth) {
+        Principal principal = e.attr(LearnGuard.PRINCIPAL_ATTR, Principal.class);
+        if (principal == null && auth != null) {
+            principal = auth.current();
+        }
+        if (principal == null) {
+            throw ApiException.unauthorized("当前请求未认证");
+        }
+        return principal;
+    }
+
+    /** 查询日期参数：ISO（yyyy-MM-dd）；缺省=默认值；非法格式 422（GET /api/parental/usage 先例同口径；LRN-09/LRN-10 共用）。 */
+    static LocalDate requireQueryDate(HttpExchange e, String name, LocalDate def) {
+        String raw = e.request().queryParams().get(name);
+        if (raw == null || raw.isBlank()) {
+            return def;
+        }
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (DateTimeParseException failure) {
+            throw new ApiException(ErrorCode.VALIDATION, name + " 须为 ISO 日期（yyyy-MM-dd）");
+        }
+    }
     // ---------- 软删过滤谓词（B1 mapper 为通用 CRUD，软删策略在端点层） ----------
 
     static boolean alive(Course row) { return row.getDeletedAt() == null; }

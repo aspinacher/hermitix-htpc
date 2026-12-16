@@ -701,4 +701,30 @@ class ConsoleResourcesTest {
             assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
         }
     }
+
+    /** 2026-12-16 LRN-09（成绩簿区块六批）：view-supervision.js 同文件落点（295/800 行余量足，不新建文件/不改 ASSETS）+
+     *  成绩簿端点契约 + scoringCriteria 留痕 + view-parental 钩子 + app.js 别名 + i18n 键（卷3 LRN-09）。 */
+    @Test
+    void lrn09GradebookLanded() {
+        String allJs = allConsoleJs();
+        String supervisionJs = assetText("js/view-supervision.js");
+        String parentalJs = assetText("js/view-parental.js");
+        // 1. 端点契约（信封纪律 body.data.X；L2 成绩簿端点实读形状）
+        assertTrue(supervisionJs.contains("/api/learn/gradebook"), "成绩簿端点存在（GET /api/learn/gradebook）");
+        assertTrue(supervisionJs.contains("body && body.data"), "信封纪律：数据在 body.data 下（fe-fm 教训）");
+        assertTrue(supervisionJs.contains("parentalGradebookResult"), "结果区容器存在");
+        // 2. 计分口径留痕展示（scoringCriteria="highest" 默认最高；产品可配其他口径时扩展）
+        assertTrue(supervisionJs.contains("scoringCriteria"), "scoringCriteria 留痕展示存在");
+        assertTrue(supervisionJs.contains("parental.gradebook.highest"), "最高口径文案键存在");
+        // 3. 区块六落点与接线（view-parental loadParental 钩子 + app.js 别名；同文件落点无 ASSETS 变更）
+        assertTrue(parentalJs.contains("HX.supervision") && parentalJs.contains("loadGradebook"),
+                "view-parental loadParental 须钩子调用 HX.supervision.loadGradebook（区块六随视图加载）");
+        assertTrue(allJs.contains("loadGradebook") && allJs.contains("renderGradebookTrend"),
+                "app.js 别名表须暴露成绩簿入口（harness fns/probes 解析先例）");
+        // 4. i18n 键（zh-CN/en 双块；en 经 scripts/i18n-dict-append.js 追加，zh 块手工）
+        String i18n = assetText("i18n.js");
+        for (String k : new String[] {"parental.gradebook.title", "parental.gradebook.scoringCriteria", "parental.gradebook.highest", "parental.gradebook.trendTitle", "parental.gradebook.totalsTitle"}) {
+            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
+        }
+    }
 }
