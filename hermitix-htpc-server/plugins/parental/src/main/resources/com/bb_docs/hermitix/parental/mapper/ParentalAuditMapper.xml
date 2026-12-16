@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.parental.mapper.ParentalAuditMapper">
+
+  <sql id="cols">
+    id AS id, child_user_id AS childUserId, actor_user_id AS actorUserId,
+    action AS action, detail_json AS detailJson, occurred_at AS occurredAt
+  </sql>
+
+  <insert id="insert" parameterType="com.bb_docs.hermitix.parental.model.ParentalAuditEvent">
+    INSERT INTO parental_audit (child_user_id, actor_user_id, action, detail_json, occurred_at)
+    VALUES (#{childUserId}, #{actorUserId}, #{action}, #{detailJson}, #{occurredAt})
+  </insert>
+
+  <select id="listByChild" resultType="com.bb_docs.hermitix.parental.model.ParentalAuditEvent">
+    SELECT <include refid="cols"/> FROM parental_audit
+    WHERE child_user_id = #{childUserId}
+    ORDER BY occurred_at DESC, id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="countByChild" resultType="long">
+    SELECT COUNT(*) FROM parental_audit WHERE child_user_id = #{childUserId}
+  </select>
+
+  <select id="countAll" resultType="long">
+    SELECT COUNT(*) FROM parental_audit
+  </select>
+
+</mapper>

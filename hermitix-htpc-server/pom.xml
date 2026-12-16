@@ -42,6 +42,7 @@
     <module>plugins/storage</module>
     <module>plugins/taxonomy</module>
     <module>plugins/notification</module>
+    <module>plugins/parental</module>
   </modules>
 
   <properties>

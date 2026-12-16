@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.parental.mapper.FamilyChildMapper">
+
+  <sql id="cols">
+    id AS id, guardian_user_id AS guardianUserId, child_user_id AS childUserId,
+    status AS status, created_at AS createdAt, updated_at AS updatedAt
+  </sql>
+
+  <insert id="insert" parameterType="com.bb_docs.hermitix.parental.model.FamilyChild">
+    INSERT INTO family_child (id, guardian_user_id, child_user_id, status, created_at, updated_at)
+    VALUES (#{id}, #{guardianUserId}, #{childUserId}, #{status}, #{createdAt}, #{updatedAt})
+  </insert>
+
+  <select id="findActive" resultType="com.bb_docs.hermitix.parental.model.FamilyChild">
+    SELECT <include refid="cols"/> FROM family_child
+    WHERE child_user_id = #{childUserId} AND guardian_user_id = #{guardianUserId} AND status = 'active'
+    LIMIT 1
+  </select>
+
+  <select id="findByChild" resultType="com.bb_docs.hermitix.parental.model.FamilyChild">
+    SELECT <include refid="cols"/> FROM family_child WHERE child_user_id = #{childUserId} LIMIT 1
+  </select>
+
+  <select id="listActiveByGuardian" resultType="com.bb_docs.hermitix.parental.model.FamilyChild">
+    SELECT <include refid="cols"/> FROM family_child
+    WHERE guardian_user_id = #{guardianUserId} AND status = 'active'
+    ORDER BY child_user_id
+  </select>
+
+  <update id="updateStatus">
+    UPDATE family_child SET status = #{status}, updated_at = #{updatedAt} WHERE id = #{id}
+  </update>
+
+  <select id="countAll" resultType="long">
+    SELECT COUNT(*) FROM family_child
+  </select>
+
+</mapper>

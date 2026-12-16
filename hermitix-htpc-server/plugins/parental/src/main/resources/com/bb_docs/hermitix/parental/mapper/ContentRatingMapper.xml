@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.parental.mapper.ContentRatingMapper">
+
+  <sql id="cols">
+    id AS id, domain AS domain, item_id AS itemId, age_rating AS ageRating,
+    updated_by AS updatedBy, rev AS rev, updated_at AS updatedAt
+  </sql>
+
+  <insert id="insert" parameterType="com.bb_docs.hermitix.parental.model.ContentRating">
+    INSERT INTO content_rating (id, domain, item_id, age_rating, updated_by, rev, updated_at)
+    VALUES (#{id}, #{domain}, #{itemId}, #{ageRating}, #{updatedBy}, #{rev}, #{updatedAt})
+  </insert>
+
+  <!-- 幂等 upsert：uk_content_rating(domain,item_id) 命中即更新（learn EnrollmentMapper 同型，H2 MODE=MySQL 实证） -->
+  <insert id="upsert" parameterType="com.bb_docs.hermitix.parental.model.ContentRating">
+    INSERT INTO content_rating (id, domain, item_id, age_rating, updated_by, rev, updated_at)
+    VALUES (#{id}, #{domain}, #{itemId}, #{ageRating}, #{updatedBy}, #{rev}, #{updatedAt})
+    ON DUPLICATE KEY UPDATE age_rating = #{ageRating}, updated_by = #{updatedBy},
+      rev = #{rev}, updated_at = #{updatedAt}
+  </insert>
+
+  <select id="findByDomainAndItem" resultType="com.bb_docs.hermitix.parental.model.ContentRating">
+    SELECT <include refid="cols"/> FROM content_rating
+    WHERE domain = #{domain} AND item_id = #{itemId} LIMIT 1
+  </select>
+
+  <select id="listByDomain" resultType="com.bb_docs.hermitix.parental.model.ContentRating">
+    SELECT <include refid="cols"/> FROM content_rating WHERE domain = #{domain} ORDER BY item_id
+  </select>
+
+  <delete id="deleteByDomainAndItem">
+    DELETE FROM content_rating WHERE domain = #{domain} AND item_id = #{itemId}
+  </delete>
+
+  <select id="countAll" resultType="long">
+    SELECT COUNT(*) FROM content_rating
+  </select>
+
+</mapper>

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.parental.mapper.ParentalPolicyMapper">
+
+  <sql id="cols">
+    child_user_id AS childUserId, enabled AS enabled, daily_limit_minutes AS dailyLimitMinutes,
+    extension_minutes AS extensionMinutes, windows_json AS windowsJson,
+    allowed_domains_json AS allowedDomainsJson, max_age_rating AS maxAgeRating,
+    pin_hash AS pinHash, pin_updated_at AS pinUpdatedAt, pin_fail_count AS pinFailCount,
+    pin_locked_until AS pinLockedUntil, rev AS rev, updated_at AS updatedAt
+  </sql>
+
+  <insert id="insert" parameterType="com.bb_docs.hermitix.parental.model.ParentalPolicy">
+    INSERT INTO parental_policy (child_user_id, enabled, daily_limit_minutes, extension_minutes,
+                                windows_json, allowed_domains_json, max_age_rating,
+                                pin_hash, pin_updated_at, pin_fail_count, pin_locked_until, rev, updated_at)
+    VALUES (#{childUserId}, #{enabled}, #{dailyLimitMinutes}, #{extensionMinutes},
+            #{windowsJson}, #{allowedDomainsJson}, #{maxAgeRating},
+            #{pinHash}, #{pinUpdatedAt}, #{pinFailCount}, #{pinLockedUntil}, #{rev}, #{updatedAt})
+  </insert>
+
+  <!-- 幂等 upsert：仅策略字段（不含 pin_* 四列——PUT policy 不得清 PIN/限流态）；rev 由 store 层计算传入 -->
+  <insert id="upsert" parameterType="com.bb_docs.hermitix.parental.model.ParentalPolicy">
+    INSERT INTO parental_policy (child_user_id, enabled, daily_limit_minutes, extension_minutes,
+                                windows_json, allowed_domains_json, max_age_rating, rev, updated_at)
+    VALUES (#{childUserId}, #{enabled}, #{dailyLimitMinutes}, #{extensionMinutes},
+            #{windowsJson}, #{allowedDomainsJson}, #{maxAgeRating}, #{rev}, #{updatedAt})
+    ON DUPLICATE KEY UPDATE enabled = #{enabled}, daily_limit_minutes = #{dailyLimitMinutes},
+      extension_minutes = #{extensionMinutes}, windows_json = #{windowsJson},
+      allowed_domains_json = #{allowedDomainsJson}, max_age_rating = #{maxAgeRating},
+      rev = #{rev}, updated_at = #{updatedAt}
+  </insert>
+
+  <select id="findByChild" resultType="com.bb_docs.hermitix.parental.model.ParentalPolicy">
+    SELECT <include refid="cols"/> FROM parental_policy WHERE child_user_id = #{childUserId} LIMIT 1
+  </select>
+
+  <select id="listByChildUserIds" resultType="com.bb_docs.hermitix.parental.model.ParentalPolicy">
+    SELECT <include refid="cols"/> FROM parental_policy WHERE child_user_id IN
+    <foreach collection="childUserIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+    ORDER BY child_user_id
+  </select>
+
+  <select id="listAll" resultType="com.bb_docs.hermitix.parental.model.ParentalPolicy">
+    SELECT <include refid="cols"/> FROM parental_policy ORDER BY child_user_id
+  </select>
+
+  <delete id="deleteByChild">
+    DELETE FROM parental_policy WHERE child_user_id = #{childUserId}
+  </delete>
+
+  <!-- 设/改/重置 PIN：限流态归零（3 次冷却/5 次锁定计数随重置清零，批准提案③） -->
+  <update id="updatePin">
+    UPDATE parental_policy
+    SET pin_hash = #{pinHash}, pin_updated_at = #{pinUpdatedAt},
+        pin_fail_count = 0, pin_locked_until = NULL, updated_at = #{updatedAt}
+    WHERE child_user_id = #{childUserId}
+  </update>
+
+  <update id="updatePinRate">
+    UPDATE parental_policy
+    SET pin_fail_count = #{pinFailCount}, pin_locked_until = #{pinLockedUntil}, updated_at = #{updatedAt}
+    WHERE child_user_id = #{childUserId}
+  </update>
+
+  <select id="countAll" resultType="long">
+    SELECT COUNT(*) FROM parental_policy
+  </select>
+
+</mapper>

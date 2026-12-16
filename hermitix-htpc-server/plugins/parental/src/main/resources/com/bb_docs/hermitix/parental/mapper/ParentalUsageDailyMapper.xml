@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.parental.mapper.ParentalUsageDailyMapper">
+
+  <sql id="cols">
+    id AS id, child_user_id AS childUserId, usage_date AS usageDate,
+    domain AS domain, seconds AS seconds, updated_at AS updatedAt
+  </sql>
+
+  <insert id="insert" parameterType="com.bb_docs.hermitix.parental.model.ParentalUsageDaily">
+    INSERT INTO parental_usage_daily (id, child_user_id, usage_date, domain, seconds, updated_at)
+    VALUES (#{id}, #{childUserId}, #{usageDate}, #{domain}, #{seconds}, #{updatedAt})
+  </insert>
+
+  <!-- 幂等 upsert：uk_usage_daily(child,date,domain) 命中即覆盖 seconds（离线补报重放不重复计数，分册2 §6.3） -->
+  <insert id="upsert" parameterType="com.bb_docs.hermitix.parental.model.ParentalUsageDaily">
+    INSERT INTO parental_usage_daily (id, child_user_id, usage_date, domain, seconds, updated_at)
+    VALUES (#{id}, #{childUserId}, #{usageDate}, #{domain}, #{seconds}, #{updatedAt})
+    ON DUPLICATE KEY UPDATE seconds = #{seconds}, updated_at = #{updatedAt}
+  </insert>
+
+  <select id="listByChildAndDateRange" resultType="com.bb_docs.hermitix.parental.model.ParentalUsageDaily">
+    SELECT <include refid="cols"/> FROM parental_usage_daily
+    WHERE child_user_id = #{childUserId} AND usage_date &gt;= #{fromDate} AND usage_date &lt;= #{toDate}
+    ORDER BY usage_date, domain
+  </select>
+
+  <delete id="deleteOlderThan">
+    DELETE FROM parental_usage_daily WHERE usage_date &lt; #{cutoffDate}
+  </delete>
+
+  <select id="countAll" resultType="long">
+    SELECT COUNT(*) FROM parental_usage_daily
+  </select>
+
+</mapper>
