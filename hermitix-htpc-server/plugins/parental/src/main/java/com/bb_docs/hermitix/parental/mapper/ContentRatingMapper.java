@@ -26,4 +26,14 @@ public interface ContentRatingMapper {
                                   @Param("offset") long offset, @Param("limit") int limit);
 
     long countPaged(@Param("domain") String domain);
+
+    /** B5 GET /ratings/export 全量（domain=null 全域；顺序稳定 domain,item_id；客户端本地过滤数据面）。 */
+    List<ContentRating> listForExport(@Param("domain") String domain);
+
+    /** B5 增量导出：rev>sinceRev 或 rev=0（新建未更新条目；超集口径，客户端幂等应用——会话内新增分级亦可见）。 */
+    List<ContentRating> listIncrementalForExport(@Param("domain") String domain,
+                                                  @Param("sinceRev") int sinceRev);
+
+    /** B5 导出水位：范围内 max rev（COALESCE 0；客户端作下次增量 sinceRev 基准，按域口径）。 */
+    long maxRev(@Param("domain") String domain);
 }

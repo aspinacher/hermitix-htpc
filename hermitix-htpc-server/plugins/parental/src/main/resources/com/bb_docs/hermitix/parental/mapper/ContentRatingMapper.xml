@@ -50,4 +50,27 @@
     <where><if test="domain != null">domain = #{domain}</if></where>
   </select>
 
+  <!-- B5 GET /ratings/export 全量：domain null=全域；顺序稳定（domain,item_id） -->
+  <select id="listForExport" resultType="com.bb_docs.hermitix.parental.model.ContentRating">
+    SELECT <include refid="cols"/> FROM content_rating
+    <where><if test="domain != null">domain = #{domain}</if></where>
+    ORDER BY domain, item_id
+  </select>
+
+  <!-- B5 增量导出：rev>sinceRev 或 rev=0（新建未更新条目；超集口径，客户端幂等应用） -->
+  <select id="listIncrementalForExport" resultType="com.bb_docs.hermitix.parental.model.ContentRating">
+    SELECT <include refid="cols"/> FROM content_rating
+    <where>
+      <if test="domain != null">domain = #{domain} AND</if>
+      (rev &gt; #{sinceRev} OR rev = 0)
+    </where>
+    ORDER BY domain, item_id
+  </select>
+
+  <!-- B5 导出水位：范围内 max rev（空=0） -->
+  <select id="maxRev" resultType="long">
+    SELECT COALESCE(MAX(rev), 0) FROM content_rating
+    <where><if test="domain != null">domain = #{domain}</if></where>
+  </select>
+
 </mapper>

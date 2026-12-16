@@ -26,8 +26,38 @@
     <where><if test="childUserId != null">child_user_id = #{childUserId}</if></where>
   </select>
 
-  <select id="countAll" resultType="long">
-    SELECT COUNT(*) FROM parental_audit
+  <!-- B5 GET /audit 过滤查询：childUserIds null=不过滤儿童（admin 全量）/非 null=IN（守护人=在管儿童）；
+       action/from/to null=不过滤。空列表兜底在 store 层（端点层短路 + store 防御，防 IN () 语法错） -->
+  <select id="listFiltered" resultType="com.bb_docs.hermitix.parental.model.ParentalAuditEvent">
+    SELECT <include refid="cols"/> FROM parental_audit
+    <where>
+      <if test="childUserIds != null">
+        child_user_id IN
+        <foreach collection="childUserIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+      </if>
+      <if test="action != null">AND action = #{action}</if>
+      <if test="from != null">AND occurred_at &gt;= #{from}</if>
+      <if test="to != null">AND occurred_at &lt;= #{to}</if>
+    </where>
+    ORDER BY occurred_at DESC, id DESC
+    LIMIT #{limit} OFFSET #{offset}
   </select>
+
+  <select id="countFiltered" resultType="long">
+    SELECT COUNT(*) FROM parental_audit
+    <where>
+      <if test="childUserIds != null">
+        child_user_id IN
+        <foreach collection="childUserIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+      </if>
+      <if test="action != null">AND action = #{action}</if>
+      <if test="from != null">AND occurred_at &gt;= #{from}</if>
+      <if test="to != null">AND occurred_at &lt;= #{to}</if>
+    </where>
+  </select>
+
+    <select id="countAll" resultType="long">
+      SELECT COUNT(*) FROM parental_audit
+    </select>
 
 </mapper>

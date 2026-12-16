@@ -310,6 +310,23 @@ final class ParentalStore {
         return data.mapper(ContentRatingMapper.class).countPaged(domain);
     }
 
+    // ---------------------------------------------------------------- B5：ratings/export（客户端全量/增量拉取，分册1 §3.3/§4.3）
+
+    /** 全量导出（domain=null 全域；顺序稳定 domain,item_id；客户端本地过滤数据面，MED-08 衔接）。 */
+    List<ContentRating> listRatingsForExport(String domain) {
+        return data.mapper(ContentRatingMapper.class).listForExport(domain);
+    }
+
+    /** 增量导出：rev>sinceRev 或 rev=0（新建未更新条目；超集口径，客户端幂等应用——会话内新增分级亦可见）。 */
+    List<ContentRating> listRatingsIncremental(String domain, int sinceRev) {
+        return data.mapper(ContentRatingMapper.class).listIncrementalForExport(domain, sinceRev);
+    }
+
+    /** 导出水位：范围内 max rev（空=0；客户端作下次增量 sinceRev 基准，按域口径）。 */
+    long maxRatingRev(String domain) {
+        return data.mapper(ContentRatingMapper.class).maxRev(domain);
+    }
+
     // ---------------------------------------------------------------- 审计/计数
 
     void recordAudit(String childUserId, String actorUserId, String action, String detailJson,
@@ -329,6 +346,26 @@ final class ParentalStore {
 
     long countAudit(String childUserId) {
         return data.mapper(ParentalAuditMapper.class).countByChild(childUserId);
+    }
+
+    /**
+     * 审计分页查询（B5 GET /audit）：childUserIds null=不过滤儿童（admin 全量）；非 null=IN 过滤（守护人=在管儿童）；
+     * action/from/to null=不过滤。空 childUserIds 列表=防御回落空结果（端点层已短路；防 IN () 语法错）。
+     */
+    List<ParentalAuditEvent> queryAudit(List<String> childUserIds, String action, LocalDateTime from,
+                                        LocalDateTime to, long offset, int limit) {
+        if (childUserIds != null && childUserIds.isEmpty()) {
+            return List.of();
+        }
+        return data.mapper(ParentalAuditMapper.class).listFiltered(childUserIds, action, from, to, offset, limit);
+    }
+
+    /** 审计计数（与 queryAudit 同过滤口径）。 */
+    long countAuditFiltered(List<String> childUserIds, String action, LocalDateTime from, LocalDateTime to) {
+        if (childUserIds != null && childUserIds.isEmpty()) {
+            return 0L;
+        }
+        return data.mapper(ParentalAuditMapper.class).countFiltered(childUserIds, action, from, to);
     }
 
     /** 健康探针指标。 */

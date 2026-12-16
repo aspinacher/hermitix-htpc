@@ -48,6 +48,8 @@ public final class ParentalPlugin implements Plugin {
         store = new ParentalStore(data, cfg);
 
         ParentalEndpoints.register(ctx.router(), store, ctx.auth());
+        // B5 契约冻结批：客户端消费面（ratings/export + POST usage）+ 治理面 audit 查询（分册1 §3.2/§3.3）
+        ParentalB5Endpoints.register(ctx.router(), store, ctx.auth());
 
         ctx.registerHealth(new HealthCheck() {
             @Override

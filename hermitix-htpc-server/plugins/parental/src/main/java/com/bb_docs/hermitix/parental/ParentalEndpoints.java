@@ -35,6 +35,9 @@ import java.util.Set;
  * （GET usage，usage:read，批准提案①隐私口径：仅域级秒数/守护人+admin）+ family_child 管理端点（设计补强，
  * B1 偏差#7 可用性缺口：GET/POST family-children + DELETE family-children/{childUserId}，policy:manage）。
  * 设计分册1 §7.2 B3 原列的 ratings/export、POST usage 上报、audit 查询不在本批任务书范围（登记后续批）。</p>
+ * <p>B5（契约冻结批，lead 任务书 2026-12-16）：客户端消费面 ratings/export 与 POST usage、治理面 audit 查询
+ * 由 ParentalB5Endpoints 实施；本类共享校验/范围工具对其包内开放（requireManageScope/requireClosedDomain/
+ * requireClosedDomainOrNull/queryLong/jsonBody/principalOf）。</p>
  */
 final class ParentalEndpoints {
 
@@ -477,7 +480,7 @@ final class ParentalEndpoints {
     }
 
     /** G16 管理范围：admin=全量；守护人=family_child active（分册1 §2.4）；其余=404 不泄露。 */
-    private static void requireManageScope(Principal principal, ParentalStore store, String childUserId) {
+    static void requireManageScope(Principal principal, ParentalStore store, String childUserId) {
         if (principal.hasRole("admin")) {
             return;
         }
@@ -487,7 +490,7 @@ final class ParentalEndpoints {
     }
 
     /** 域闭集校验（422；分册1 §2.3 content_rating.domain 同款闭集）。 */
-    private static String requireClosedDomain(String raw) {
+    static String requireClosedDomain(String raw) {
         String domain = raw == null ? "" : raw.trim();
         if (!DOMAIN_CLOSED_SET.contains(domain)) {
             throw ApiException.validation("domain 非法（闭集 media/book/music/vision/learn/docs/office/games）");
@@ -496,7 +499,7 @@ final class ParentalEndpoints {
     }
 
     /** 域闭集可选（GET /ratings?domain=：缺省/空白=null=全域；非空须闭集否则 422）。 */
-    private static String requireClosedDomainOrNull(String raw) {
+    static String requireClosedDomainOrNull(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
@@ -541,7 +544,7 @@ final class ParentalEndpoints {
     }
 
     /** 查询整数参数：非法/缺失回落默认值（audit parseLong 同范式，AuditEndpoints:43-52）。 */
-    private static long queryLong(HttpExchange e, String name, long def) {
+    static long queryLong(HttpExchange e, String name, long def) {
         String raw = e.request().queryParams().get(name);
         if (raw == null || raw.isBlank()) {
             return def;
@@ -561,7 +564,7 @@ final class ParentalEndpoints {
         return raw.trim();
     }
 
-    private static JsonNode jsonBody(HttpExchange e) {
+    static JsonNode jsonBody(HttpExchange e) {
         String raw = e.request().bodyText();
         if (raw == null || raw.isBlank()) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "请求体为空");
