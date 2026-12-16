@@ -29,11 +29,12 @@ public final class ConsoleResources {
     // js/view-lms-exam.js（考试尝试流程：开考/答卷/交卷/评分 + 教师主观题批改）——24 项 → 26 项。
     // 2026-12-16 COM-12 B4（家长控制治理 UI 批）：js/view-parental.js（在管儿童/策略配置/使用报告/分级管理四区块）——26 项 → 27 项。
     // 2026-12-16 LRN-10 L3（学习督导区块五批）：js/view-supervision.js（四口径督导面板；view-parental 722/800 行余量不足，新文件批）——27 项 → 28 项。
+    // 2026-12-16 KTV 批（web-console 音乐 KTV 模式）：js/music-ktv.js（沉浸式大字歌词；domain-music.js 793/800 余量不足，新文件批）——28 项 → 29 项。
     public static final Set<String> ASSETS = Set.copyOf(List.of(
         "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
         "js/domain-video.js", "js/domain-photos.js", "js/domain-photos-albums.js",
-        "js/domain-music.js", "js/domain-books.js", "js/domain-learn.js",
+        "js/domain-music.js", "js/music-ktv.js", "js/domain-books.js", "js/domain-learn.js",
         "js/domain-docs.js", "js/domain-games.js", "js/domain-games-rooms.js",
         "js/view-home.js", "js/view-home-search.js", "js/view-home-continue.js",
         "js/view-settings.js", "js/view-reader.js", "js/view-sys.js",

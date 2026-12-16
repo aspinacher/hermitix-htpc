@@ -444,6 +444,13 @@
       "parental.gradebook.kindAssignment": "作业",
       "parental.gradebook.kindExam": "考试",
       "parental.gradebook.totalsTitle": "合计",
+      "KTV 模式": "KTV 模式",
+      "退出 KTV": "退出 KTV",
+      "按 Esc 退出": "按 Esc 退出",
+      "返回": "返回",
+      "暂停": "暂停",
+      "请先播放曲目": "请先播放曲目",
+      "播放进度": "播放进度",
     },
     "en": {
       "app.title": "Hermitix Console",
@@ -2271,6 +2278,13 @@
       "parental.gradebook.kindAssignment": "Assignment",
       "parental.gradebook.kindExam": "Exam",
       "parental.gradebook.totalsTitle": "Totals",
+      "KTV 模式": "KTV Mode",
+      "退出 KTV": "Exit KTV",
+      "按 Esc 退出": "Press Esc to exit",
+      "返回": "Back",
+      "暂停": "Pause",
+      "请先播放曲目": "Play a track first",
+      "播放进度": "Playback progress",
     }
   };
 

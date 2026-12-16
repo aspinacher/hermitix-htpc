@@ -37,7 +37,10 @@ const PAGES = {
       "loadSupervision",
       /* 2026-12-16 LRN-09（成绩簿区块六批）：view-supervision.js 同文件渲染入口（child stub 由 probes 预填；
          happy=空儿童降级路径，hostile 阶段经预填 stub 走 fetch+render 全路径——同 LRN-10 L3 形态）。 */
-      "loadGradebook"],
+      "loadGradebook",
+      /* 2026-12-16 KTV 批（音乐 KTV 模式）：music-ktv.js 渲染入口——openKtv 无参=当前曲目回退路径
+         （无当前曲目=toast 返回，happy+hostile 两阶段安全空转）；render/sync 全路径由下方 probes 覆盖。 */
+      "openKtv"],
     probes: [
       ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
       ['showDetail("ph1")', "showDetail(arg)"],
@@ -73,7 +76,12 @@ const PAGES = {
       ['renderGradebookTrend([{date:null,at:null,kind:null,itemId:null,title:null,score:null,attemptNo:null}], document.createElement("div"))', "renderGradebookTrend(hostile literal)"],
       ['renderGradebookTrend(null, document.createElement("div"))', "renderGradebookTrend(null)"],
       ['renderGradebookTotals({assignments:null,gradedAssignments:null,exams:null,gradedExams:null,avgAssignmentScore:null,avgExamBestScore:null}, document.createElement("div"))', "renderGradebookTotals(hostile literal)"],
-      ['renderGradebookTotals(null, document.createElement("div"))', "renderGradebookTotals(null)"]],
+      ['renderGradebookTotals(null, document.createElement("div"))', "renderGradebookTotals(null)"],
+      /* ---- 2026-12-16 KTV 批（音乐 KTV 模式；lyrics 形状=MusicLyricsEndpoints.view 实读：lines[{timeMs,text}]+offsetMs+lyrics raw）---- */
+      ['(function(){ const n0 = document.body.children.length; openKtv("t1","S"); if (document.body.children.length !== n0 + 1) throw new Error("ktv overlay not appended to body"); })()', "openKtv builds overlay"],
+      ['(function(){ const box = document.createElement("div"); renderKtvLyrics(box, [{timeMs:1000,text:"第一句"},{timeMs:5000,text:"第二句"}], 200); if (box.children.length !== 2) throw new Error("ktv lines=" + box.children.length); ktvPaint(1); })()', "renderKtvLyrics happy literal"],
+      ['renderKtvLyrics(document.createElement("div"), [{timeMs:null,text:null},{timeMs:"x",text:"y"}], null)', "renderKtvLyrics hostile literal"],
+      ['(function(){ ktvTimeUpdate(); ktvSyncProgress(); closeKtv(); })()', "ktv sync/close (gate: non-current track)"]],
   },
   media: {
     html: path.join(__dirname, "..", "plugins", "media", "src", "main", "resources", "web", "index.html"),
@@ -151,6 +159,8 @@ const CANNED = [
   ["/api/transcode/profiles", { code: "ok", data: [{ id: "pr1", name: "h264" }] }],
   ["/api/playback/history", [{ itemId: "item-1234567890abcdef", positionSeconds: 65,
     durationSeconds: 3600, lastPlayedAt: "2026-12-12T10:00:00" }]],
+  /* ---- 2026-12-16 KTV 批（音乐 KTV 模式；形状=MusicLyricsEndpoints.view 实读：lines 仅 lrc 下发+offsetMs 校准+lyrics raw。顺序=specific-before-general，cannedFor 首匹配即返）---- */
+  ["/api/music/tracks/t1/lyrics", { code: "ok", data: { trackId: "t1", format: "lrc", source: "manual", lang: null, offsetMs: 200, lyrics: "[00:01.00]第一句\n[00:05.00]第二句", lines: [{ timeMs: 1000, text: "第一句" }, { timeMs: 5000, text: "第二句" }] } }],
   ["/api/music/tracks", { code: "ok", data: { items: [{ id: "t1", title: "S", artistName: "A", albumName: "B", trackNo: 1 }] } }],
   ["/api/books", { code: "ok", data: { items: [{ id: "b1", title: "T", author: "AU", format: "pdf" }] } }],
   ["/api/books/b1/progress", { code: "ok", data: { percent: 40, position: "" } }],
@@ -211,6 +221,8 @@ const CANNED = [
  * the P1/books-format crashes. Phase 2 re-runs every entry point against these. */
 const HOSTILE = {
   "/api/media": { code: "ok", data: { items: [{ id: "h1", titleRaw: null, objectKey: null, libraryId: null, fileSize: null }], total: 1 } },
+  /* ---- KTV 批 hostile（lyrics 缺字段降级：lines/lyrics/offsetMs 全 null →「暂无歌词」兜底路径；顺序=specific-before-general）---- */
+  "/api/music/tracks/t1/lyrics": { code: "ok", data: { format: null, lines: null, lyrics: null, offsetMs: null } },
   "/api/music/tracks": { code: "ok", data: { items: [{ id: "h2", title: null, artistName: null, albumName: null, trackNo: null }] } },
   "/api/books": { code: "ok", data: { items: [{ id: "h3", title: null, author: null, format: null }] } },
   "/api/books/h3/progress": { code: "ok", data: null },

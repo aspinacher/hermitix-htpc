@@ -452,6 +452,7 @@ let lyricLines = []; // [{timeMs, el}]（服务端 lines[] 解析结果）
 let lyricOffsetMs = 0; // 校准偏移（正值=歌词延后显示；行命中条件 timeMs+offset<=now）
 let lyricActiveIdx = -1;
 const LYRICS_FOLLOW_KEY = "hermitix_lyrics_follow";
+function musicKtvHooks() { const tr = document.querySelector("#musicTable tr.playing"); return { currentId: musicCurrentId, title: (tr && tr.cells && tr.cells[1] && tr.cells[1].textContent) || "" }; } // KTV 批触点：music-ktv.js 读当前曲目 id+播放行标题（勿重造播放状态）
 
 /* —— 更多入口（曲目行共享）：歌词 / 评分 / 标签 —— */
 function openTrackMore(t) {
@@ -585,6 +586,7 @@ function appendLyricsActions(box, trackId, title, data) {
   row.appendChild(mkGhostSm(T("粘贴歌词"), () => openLyricsEdit(trackId, title, data)));
   row.appendChild(mkGhostSm(T("上传歌词"), () => pickLyricsFile(trackId, title)));
   row.appendChild(mkGhostSm(T("删除歌词"), () => deleteLyricsUi(trackId, title)));
+  row.appendChild(mkGhostSm(T("KTV 模式"), () => { if (HX.musicKtv) HX.musicKtv.openKtv(trackId, title); else toast(T("歌词加载失败"), false); })); // KTV 批触点：music-ktv.js 未加载（理论不可达，白名单有测试守卫）=错误提示，不静默
   box.appendChild(row);
 }
 function openLyricsEdit(trackId, title, data) {
@@ -785,7 +787,7 @@ async function enrichMusicDurations() {
     playTrack, toggleFavorite, addToPlaylist, uploadMusic,
     scanMusic, createPlaylist, loadPlaylistManage, deletePlaylistUi,
     musicPager,
-    openTrackMore, openLyrics, openRating, openTags,
+    openTrackMore, openLyrics, openRating, openTags, musicKtvHooks,
     loadMusicMetaCard, enrichMusicDurations,
   });
 })();
