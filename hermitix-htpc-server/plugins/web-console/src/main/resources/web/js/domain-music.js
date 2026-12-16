@@ -106,6 +106,7 @@ function renderMusicRows(items) {
   musicViewIds = items.map(t => t.id);
   items.forEach(t => {
     const tr = document.createElement("tr");
+    tr.setAttribute("data-tid", t.id); // 第265轮：highlightTrackRow 的行锚点（缺此属性则播放高亮被清后无法复原）
     const cells = [t.trackNo || "-", "", t.artistName || "-", t.albumName || "-"];
     for (let i = 0; i < 4; i++) {
       const td = document.createElement("td");
@@ -155,6 +156,7 @@ const musicPager = makePager({
     if (reset) tbody.innerHTML = "";
     items.forEach(t => {
       const tr = document.createElement("tr");
+      tr.setAttribute("data-tid", t.id); // 第265轮：highlightTrackRow 的行锚点（同 renderMusicRows）
       const cells = [t.trackNo || "-", "", t.artistName || "-", t.albumName || "-"];
       for (let i = 0; i < 4; i++) {
         const td = document.createElement("td");
@@ -290,10 +292,28 @@ function reportMusicPlay(trackId) {
   api("/api/music/playback/record", { method: "POST", body: JSON.stringify({ trackId: trackId }) })
     .catch(() => { /* 上报失败不阻断播放 */ });
 }
+/* 第265轮：音频加载失败必须可见——原实现无 error 监听，解码/网络失败完全静默（「点播放没反应」根因之一）。
+ * MEDIA_ERR_ABORTED(1)=换曲时旧加载被新 src 中止的正常信号，忽略；仅上报 code 2/3/4。 */
+(function bindPlayerError() {
+  const pl = $("player");
+  if (!pl || pl.getAttribute("data-err-bound")) return;
+  pl.setAttribute("data-err-bound", "1");
+  pl.addEventListener("error", () => {
+    const cur = $("player");
+    if (!cur || !cur.error || cur.error.code === 1) return;
+    const msg = $("musicMsg");
+    if (msg) msg.textContent = T("播放失败：音频无法加载或解码");
+  });
+})();
+
 async function playTrack(id, quiet) {
+  // 第265轮：/stream 预检保留（可见性校验 + 「取播放地址失败」错误路径不变），但播放改走同源 /audio Range 代理——
+  // 宿主页 CSP default-src 'self'（无 media-src）拦跨域预签名直链（MEDIA_ELEMENT_ERROR code=4，无声且原实现无错误提示），
+  // 对齐 vision thumb 与 media stream 代理先例。音频元素无法附 Authorization 头 → ?token= 鉴权（MusicGuard 支持）。
   const { resp, body } = await api("/api/music/track/" + id + "/stream");
   if (resp.ok && body.data && body.data.url) {
-    $("player").src = body.data.url;
+    const tk = token ? "?token=" + encodeURIComponent(token) : "";
+    $("player").src = "/api/music/track/" + encodeURIComponent(id) + "/audio" + tk;
     $("player").play();
     const bar = $("musicPlayerBar");
     if (bar) bar.classList.remove("hide");

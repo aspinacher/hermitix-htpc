@@ -689,6 +689,7 @@
       "图片上传完成：成功 ": "Photo upload done: ",
       "请先在左侧选择一个分类，再上传": "Pick a category on the left first",
       "取播放地址失败 (HTTP ": "Playback URL failed (HTTP ",
+      "播放失败：音频无法加载或解码": "Playback failed: audio could not load or decode",
       "取预览直链失败": "Preview link failed",
       "取阅读直链失败": "Reading link failed",
       "预览": "Preview",

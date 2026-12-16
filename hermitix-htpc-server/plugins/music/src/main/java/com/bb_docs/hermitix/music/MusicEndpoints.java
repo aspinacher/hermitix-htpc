@@ -15,6 +15,7 @@ import com.bb_docs.hermitix.music.service.MusicGuard;
 import com.bb_docs.hermitix.music.service.MusicScanService;
 import com.bb_docs.hermitix.music.service.MusicStorage;
 import com.bb_docs.hermitix.server.api.http.ApiException;
+import com.bb_docs.hermitix.server.api.http.BodyReads;
 import com.bb_docs.hermitix.server.api.http.ErrorCode;
 import com.bb_docs.hermitix.server.api.http.HttpExchange;
 import com.bb_docs.hermitix.server.api.http.Middleware;
@@ -57,6 +58,9 @@ final class MusicEndpoints {
         router.get("/api/music/albums/{id}/tracks", guard, e -> tracksOfAlbum(e, c));
         router.get("/api/music/tracks", guard, e -> listTracks(e, c));
         router.get("/api/music/track/{id}/stream", guard, e -> stream(e, c));
+        // 第265轮：音频字节代理（同源 Range 流式播放）——控制台页 CSP default-src 'self'（无 media-src）
+        // 拦跨域预签名直链；对齐 vision thumb 与 media stream 的代理先例。鉴权经 MusicGuard（?token= 可用）。
+        router.get("/api/music/track/{id}/audio", guard, e -> audioProxy(e, c));
         router.get("/api/music/favorites", guard, e -> favorites(e, c));
         router.post("/api/music/favorites", guard, e -> addFavorite(e, c));
         router.delete("/api/music/favorites/{trackId}", guard, e -> removeFavorite(e, c));
@@ -187,6 +191,115 @@ final class MusicEndpoints {
         out.put("url", presigned.url().toString());
         out.put("expiresInSeconds", c.cfg().s3PresignTtl());
         e.response().json(200, out);
+    }
+
+    // ---------- 音频代理（同源流式播放；第265轮） ----------
+
+    /**
+     * 音频字节代理：200 全量 / 206 部分（Range 透传）/ 413 超限；非属主=404（与 /stream 同可见性口径）。
+     * 背景：控制台页宿主 CSP 为 default-src 'self'（无 media-src，见 NettyHttpServer.addSecurityHeaders），
+     * 跨域预签名直链（s3.public-endpoint 端口不同源）被 media-src 回落 default-src 拦截——音频元素报
+     * MEDIA_ELEMENT_ERROR code=4，用户侧「点播放没反应」。对齐 vision thumb/original 与 media stream 代理先例。
+     * 鉴权：MusicGuard（Bearer 或 ?token=——音频元素无法附 Authorization 头，前端走 /audio?token=）。
+     */
+    private static void audioProxy(HttpExchange e, Ctx c) {
+        String id = e.request().pathVar("id");
+        requireNonBlank(id, "track id");
+        String userId = MusicGuard.userIdOf(e, c.auth());
+        Track t = c.data().mapper(TrackMapper.class).findByIdVisible(id, userId);
+        if (t == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "曲目不存在: " + id);
+        }
+        byte[] body;
+        int status;
+        Map<String, String> headers = new LinkedHashMap<>();
+        try {
+            long size = c.storage().size(t.getObjectKey());
+            if (size < 0) {
+                throw new ApiException(ErrorCode.EXTERNAL, "音频对象探测失败: " + t.getObjectKey());
+            }
+            // P1-4 同款上限：无 Range 的全量代理读超 128MB 直接拒（与 media stream 代理一致）
+            if (size > BodyReads.MAX_RAW_BYTES) {
+                throw new ApiException(ErrorCode.PAYLOAD_TOO_LARGE,
+                        "文件超过代理读取上限（" + BodyReads.MAX_RAW_BYTES + " 字节）");
+            }
+            String rangeHeader = e.request().header("Range");
+            long[] range = parseRangeHeader(rangeHeader, size);
+            headers.put("Accept-Ranges", "bytes");
+            if (range == null) {
+                body = c.storage().readRange(t.getObjectKey(), null);
+                status = 200;
+            } else {
+                body = c.storage().readRange(t.getObjectKey(), "bytes=" + range[0] + "-" + range[1]);
+                status = 206;
+                headers.put("Content-Range", "bytes " + range[0] + "-" + range[1] + "/" + size);
+            }
+            headers.put("Content-Length", String.valueOf(body.length));
+        } catch (ApiException api) {
+            throw api; // 404/413/EXTERNAL 语义原样上抛（含 PayloadTooLargeException）
+        } catch (Exception storageFailure) {
+            throw new ApiException(ErrorCode.EXTERNAL, "音频读取失败: " + storageFailure.getMessage());
+        }
+        e.response().raw(status, contentTypeOfAudio(t.getFormat()), body, headers);
+    }
+
+    /**
+     * 最小 Range 解析（语义对齐 media RangeSpec：bytes=start-end / bytes=start- / bytes=-suffix；
+     * 多段只取第一段；非法/越界返回 null → 按全量 200 处理）。返回 long[]{start,end}（含端点）。
+     */
+    private static long[] parseRangeHeader(String header, long fileSize) {
+        if (header == null || header.isBlank()) {
+            return null;
+        }
+        String v = header.trim();
+        if (!v.regionMatches(true, 0, "bytes=", 0, 6)) {
+            return null;
+        }
+        String spec = v.substring(6).split(",")[0].trim();
+        if (spec.isEmpty()) {
+            return null;
+        }
+        try {
+            if (spec.startsWith("-")) {
+                long suffix = Long.parseLong(spec.substring(1).trim());
+                if (suffix <= 0 || fileSize <= 0) {
+                    return null;
+                }
+                return new long[]{Math.max(0, fileSize - suffix), fileSize - 1};
+            }
+            int dash = spec.indexOf('-');
+            if (dash < 0) {
+                return null;
+            }
+            long start = Long.parseLong(spec.substring(0, dash).trim());
+            String tail = spec.substring(dash + 1).trim();
+            long end = tail.isEmpty() ? fileSize - 1 : Long.parseLong(tail);
+            if (fileSize <= 0 || start < 0 || start >= fileSize || end < start) {
+                return null;
+            }
+            if (end > fileSize - 1) {
+                end = fileSize - 1;
+            }
+            return new long[]{start, end};
+        } catch (NumberFormatException nfe) {
+            return null;
+        }
+    }
+
+    /** 格式 → 音频 MIME（音频元素解码选择用；未知格式回落 octet-stream 由浏览器嗅探）。 */
+    private static String contentTypeOfAudio(String format) {
+        String f = format == null ? "" : format.toLowerCase(java.util.Locale.ROOT);
+        return switch (f) {
+            case "mp3" -> "audio/mpeg";
+            case "wav" -> "audio/wav";
+            case "flac" -> "audio/flac";
+            case "m4a", "mp4", "aac" -> "audio/mp4";
+            case "ogg", "oga" -> "audio/ogg";
+            case "opus" -> "audio/opus";
+            case "wma" -> "audio/x-ms-wma";
+            case "aiff", "aif" -> "audio/aiff";
+            default -> "application/octet-stream";
+        };
     }
 
     // ---------- 收藏（MU-4） ----------

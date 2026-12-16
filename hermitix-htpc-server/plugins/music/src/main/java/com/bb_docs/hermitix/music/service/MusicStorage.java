@@ -4,9 +4,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
@@ -121,6 +125,40 @@ public final class MusicStorage {
                 .key(key)
                 .build();
         return client.getObjectAsBytes(get).asByteArray();
+    }
+
+    /** 对象大小（headObject）：探测失败返回 -1；音频代理（audioProxy）尺寸预检用（对齐 media 先例）。 */
+    public long size(String key) {
+        ensureAvailable();
+        try {
+            HeadObjectResponse h = client.headObject(HeadObjectRequest.builder()
+                    .bucket(cfg.s3Bucket()).key(key).build());
+            return h.contentLength() == null ? -1L : h.contentLength();
+        } catch (RuntimeException probeFailure) {
+            return -1L;
+        }
+    }
+
+    /**
+     * 打开一个带 Range 的对象读取流（对齐 media StorageService.openRange 先例）。
+     *
+     * @param range HTTP Range 头原文，如 "bytes=0-1023"；可为 null（全量）
+     * @return 输入流（含 S3 响应元数据），调用方负责关闭
+     */
+    public ResponseInputStream<GetObjectResponse> openRange(String key, String range) {
+        ensureAvailable();
+        GetObjectRequest.Builder b = GetObjectRequest.builder().bucket(cfg.s3Bucket()).key(key);
+        if (range != null && !range.isBlank()) {
+            b.range(range);
+        }
+        return client.getObject(b.build());
+    }
+
+    /** 端点层（音频代理）用：读取对象（可带 Range）为字节数组；读完即关，不泄漏 S3 响应流；有界读（超 128MB 上限即 413）。 */
+    public byte[] readRange(String key, String rangeHeader) throws java.io.IOException {
+        try (var in = openRange(key, rangeHeader)) {
+            return com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(in);
+        }
     }
 
     /** 播放直链：预签名 GET（客户端可对 S3 发 Range 请求获得 206） */

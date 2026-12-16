@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -104,6 +105,20 @@ class MusicOwnershipTest {
         assertEquals(trackId, body.get("trackId"));
         assertNotNull(body.get("url"));
         assertNotNull(body.get("expiresInSeconds"));
+    }
+
+    @Test
+    @DisplayName("SEC-02：音频代理 /audio 非属主曲目 404（与 /stream 同可见性口径）")
+    void audioProxyRejectsForeignTrack() throws Exception {
+        ApiException failure = assertThrows(ApiException.class,
+                () -> invoke("GET", "/api/music/track/{id}/audio", Map.of("id", trackId), null, null, "u2"));
+        assertEquals(ErrorCode.NOT_FOUND, failure.code());
+        // 路由注册与属主放行：u1 已过可见性关（单测环境无 S3 监听，止步于存储探测 EXTERNAL 而非 NOT_FOUND）
+        try {
+            invoke("GET", "/api/music/track/{id}/audio", Map.of("id", trackId), null, null, "u1");
+        } catch (ApiException ownerEx) {
+            assertNotEquals(ErrorCode.NOT_FOUND, ownerEx.code(), "属主不得 404（可见性已通过）");
+        }
     }
 
     @Test
