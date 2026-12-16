@@ -6,7 +6,10 @@ import com.bb_docs.hermitix.server.api.health.State;
 import com.bb_docs.hermitix.server.api.http.HttpExchange;
 import com.bb_docs.hermitix.server.api.plugin.Plugin;
 import com.bb_docs.hermitix.server.api.plugin.PluginContext;
+import com.bb_docs.hermitix.console.mapper.AppSettingMapper;
+import com.bb_docs.hermitix.server.api.spi.DataAccess;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -23,6 +26,18 @@ public final class ConsolePlugin implements Plugin {
 
     @Override
     public void start(PluginContext ctx) {
+        // 可配置应用标题（品牌）：app_settings 持久化（重启不丢）+ public/admin 端点。
+        // 接线失败不拖垮控制台：仅告警，前端 loadAppTitle 容错回落静态默认标题。
+        try {
+            DataAccess data = ctx.service(DataAccess.class);
+            data.registerMappers(List.of(AppSettingMapper.class));
+            data.assertMappersRegistered(List.of(AppSettingMapper.class));
+            data.migrate(List.of("classpath:db/migration"), "flyway_schema_history_web_console");
+            AppTitleEndpoints.register(ctx.router(), ctx, new AppTitleService(data));
+        } catch (RuntimeException failure) {
+            System.getLogger("web-console").log(System.Logger.Level.WARNING,
+                    "应用标题持久化未就绪（data-plugin?），界面标题回落默认值: " + failure);
+        }
         byte[] index = ConsoleResources.index();
         ctx.registerHealth(new HealthCheck() {
             @Override

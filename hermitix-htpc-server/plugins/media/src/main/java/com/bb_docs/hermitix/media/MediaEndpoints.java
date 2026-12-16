@@ -194,7 +194,7 @@ final class MediaEndpoints {
 
     private static void discover(HttpExchange e, Ctx c) {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("service", "hermitix-media");
+        out.put("service", "hermitix-htpc");
         out.put("version", "0.1.0");
         out.put("api", "/api");
         Map<String, Object> storage = new LinkedHashMap<>();
@@ -208,7 +208,7 @@ final class MediaEndpoints {
         MediaHealthCheck check = new MediaHealthCheck(c.data(), c.cfg());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("status", "ok");
-        out.put("service", "hermitix-media");
+        out.put("service", "hermitix-htpc");
         out.put("storage", c.storage().endpoint());
         MediaReply.json(e.response(), out);
     }

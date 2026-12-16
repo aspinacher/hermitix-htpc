@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-i18n="Hermitix 控制台">Hermitix 控制台</title>
+<title>Hermitix HTPC</title>
 <style>
   /* ===== 设计令牌：docs/交付方案/前端实现/05-前端实现详设.md §5.1 Dark 主题表（色值原样，命名对齐 --color-* 系）===== */
   :root {
@@ -658,7 +658,7 @@ td .btn-sm { margin: 0 2px; }
 <body>
 <div class="app">
   <header class="topbar">
-    <button class="logo" data-act="home" title="返回首页" data-i18n-attr="title:nav.home"><b>Hermitix</b><span data-i18n="app.console">控制台</span></button>
+    <button class="logo" data-act="home" title="返回首页" data-i18n-attr="title:nav.home"><b id="logoTitle">Hermitix HTPC</b></button>
 
     <span class="grow"></span>
     <span id="svcStatus" class="pill down" data-i18n="top.serviceDown">离线</span>
@@ -700,7 +700,7 @@ td .btn-sm { margin: 0 2px; }
       <section id="view-login" class="hide">
         <div class="brand-mark">
           <span class="brand-glyph" aria-hidden="true">H</span>
-          <b data-i18n="Hermitix 控制台">Hermitix 控制台</b><span data-i18n="登录以管理媒体库与平台服务">登录以管理媒体库与平台服务</span>
+          <b id="loginBrand">Hermitix HTPC</b><span data-i18n="登录以管理媒体库与平台服务">登录以管理媒体库与平台服务</span>
         </div>
         <div class="card">
           <div class="form-col" id="loginForm">
@@ -1502,6 +1502,16 @@ td .btn-sm { margin: 0 2px; }
               <span class="lang-switch" id="settingsLangSwitch" role="group" aria-label="语言切换"></span>
             </div>
           </div>
+          <!-- 可配置应用标题（品牌）：public 端点读当前值，admin 端点保存（app_settings 持久化，重启不丢）。 -->
+          <div class="card" id="appTitleCard">
+            <h2 data-i18n="应用标题">应用标题</h2>
+            <div class="msg" style="margin-bottom:8px" data-i18n="界面左上角与浏览器标签页显示的名称；保存后立即生效并持久保存（重启不丢失）。">界面左上角与浏览器标签页显示的名称；保存后立即生效并持久保存（重启不丢失）。</div>
+            <div class="form-row" style="flex-wrap:wrap; gap:8px">
+              <input id="appTitleInput" placeholder="应用标题，如 Hermitix HTPC" aria-label="应用标题" style="width:320px">
+              <button class="btn btn-sm" data-act="app-title-save" data-i18n="保存标题">保存标题</button>
+              <span class="msg" id="appTitleMsg"></span>
+            </div>
+          </div>
           <div class="card">
             <h2 data-i18n="settings.session">会话</h2>
             <dl class="kv" id="settingsSession"></dl>
@@ -1555,7 +1565,7 @@ td .btn-sm { margin: 0 2px; }
         </div>
       </section>
       <section id="view-about" class="hide">
-        <div class="page-head"><h1 data-i18n="帮助与关于">帮助与关于</h1><div class="desc" data-i18n="Hermitix 融合媒体平台 · 管理控制台">Hermitix 融合媒体平台 · 管理控制台</div></div>
+        <div class="page-head"><h1 data-i18n="帮助与关于">帮助与关于</h1><div class="desc" id="aboutDesc">Hermitix HTPC</div></div>
         <!-- 第226轮布局统一：关于页原为 2 卡片单栏 + 「h2 与 dl 同行」写法（与设置页的分行写法不一致），
              改为与设置页同款 grid2 双栏 + 卡片内部结构一致（h2 与 dl 分行）。 -->
         <div class="grid2">

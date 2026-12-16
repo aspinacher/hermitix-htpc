@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.console.mapper.AppSettingMapper">
+
+    <select id="findByKey" resultType="string">
+        SELECT setting_value FROM app_settings WHERE setting_key = #{settingKey}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO app_settings (setting_key, setting_value, updated_by, updated_at)
+        VALUES (#{settingKey}, #{settingValue}, #{updatedBy}, CURRENT_TIMESTAMP)
+    </insert>
+
+    <update id="update">
+        UPDATE app_settings SET setting_value = #{settingValue}, updated_by = #{updatedBy},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE setting_key = #{settingKey}
+    </update>
+</mapper>

@@ -90,8 +90,7 @@ function renderDomainMenu() {
   box.innerHTML = "";
   Object.keys(DOMAIN_LABEL).forEach(v => {
     const b = document.createElement("button");
-    b.type = "button";
-    b.setAttribute("data-act", "domain-pick");
+    b.type = "button"; b.setAttribute("data-act", "domain-pick"); // 第271轮两语句一行（800 行铁律余量；core.js 紧凑风格同款）
     b.setAttribute("data-view", v);
     b.textContent = DOMAIN_LABEL[v];
     box.appendChild(b);
@@ -228,6 +227,7 @@ function makeSubnav(cfg) {
     "sp-delete": (el) => deleteStorageProfile(el.getAttribute("data-id")),
     "sp-test": (el) => testStorageProfile(el.getAttribute("data-id")),
     "cfg-save": () => saveAdminConfig(),
+    "app-title-save": () => saveAppTitle(),
     /* 批3（尾 init 去重，主册 §7 批3）：此处原困入灯箱 keydown / player ended 监听器注册块——
      * 已收编为 app.js wireGlobalListeners() 一次性接线（模块加载期注册一次）；此前每次打开域菜单
      * 都会重复注册 player ended 监听器（连播 next 可能双触发）、首开时重复注册灯箱 keydown。

@@ -105,6 +105,50 @@ function failMsg(el, text, retryFn) {
   el.appendChild(b);
 }
 
+/* ===== 可配置应用标题（品牌）===== */
+/* public 端点取服务端配置的标题 → 浏览器标签页 / 顶栏 logo / 登录页品牌 / 关于页描述。
+ * 端点公开（登录页未登录态也要显示）；任何失败静默回落 HTML 静态默认标题（Hermitix HTPC）。 */
+async function loadAppTitle() {
+  try {
+    const { resp, body } = await api("/api/public/app-title");
+    if (!resp.ok) return;
+    const t = (body && body.data && body.data.title) || "";
+    if (!t) return;
+    document.title = String(t);
+    for (const id of ["logoTitle", "loginBrand", "aboutDesc"]) {
+      const el = $(id);
+      if (el) el.textContent = String(t);
+    }
+  } catch (e) { /* 静默回落静态默认标题 */ }
+}
+
+/* ===== 设置页「应用标题」卡：读当前值（public 端点）+ admin 保存（PUT /api/admin/app-title，app_settings 持久化）。 =====
+ * 归属 core 而非 view-settings：view-settings.js 已 793 行（800 行铁律余量不足），本组函数与 loadAppTitle 同族。 */
+async function loadAppTitleCard() {
+  const input = $("appTitleInput");
+  if (!input) return;
+  try {
+    const { resp, body } = await api("/api/public/app-title");
+    if (!resp.ok) return;
+    const t = (body && body.data && body.data.title) || "";
+    if (t) input.value = t;
+  } catch (e) { /* 加载失败留空，不阻塞设置页其余区块 */ }
+}
+async function saveAppTitle() {
+  const input = $("appTitleInput"), msg = $("appTitleMsg");
+  const t = input ? input.value.trim() : "";
+  if (!t) { if (msg) msg.textContent = T("请填写应用标题"); return; }
+  if (msg) msg.textContent = "";
+  try {
+    const { resp, body } = await api("/api/admin/app-title", { method: "PUT", body: JSON.stringify({ title: t }) });
+    if (!resp.ok) throw new Error((body && body.message) || String(resp.status));
+    if (msg) msg.textContent = T("标题已保存（重启后仍生效）");
+    await loadAppTitle(); // 保存成功后同步刷新品牌位（标签页/logo/登录页/关于页；await 保证刷新完成后再返回）
+  } catch (e) {
+    if (msg) msg.textContent = T("保存失败：") + (e.message || "");
+  }
+}
+
 /* ===== 首页：健康与插件（FP-C102）===== */
 const METRIC_CHIPS = [
   { check: "vision", key: "photos", label: "图片" },
@@ -274,7 +318,7 @@ async function saveTaxPanel() {
 }
 
   HX.core = Object.assign(HX.core || {}, {
-    T, mediaTypeLabel, pluginStateLabel, api,
+    T, mediaTypeLabel, pluginStateLabel, api, loadAppTitle, loadAppTitleCard, saveAppTitle,
     tryRefresh, expireSession, toast, relTime,
     toArr, esc, failMsg, healthMetrics,
     metricValue, statChip, renderDomainStats, mkGhostSm,

@@ -29,6 +29,8 @@
 const $ = (id) => document.getElementById(id);
 const base = window.location.origin;
 const state = { token: localStorage.getItem("hermitix.token") || localStorage.getItem("hermitix_token") || "", pairId: null, items: [], selected: -1, timer: null };
+// 可配置应用标题（品牌）：public 端点取值；失败保持 HTML 静态默认（Hermitix HTPC）。
+let appTitle = "";
 
 // ㊿+39轮：XSS 防护（sec-baseline-audit #1 高危）——titleRaw 完全用户可控
 //（POST /api/media body title / PUT /api/media/{id} / 扫描文件名 stem 三条写入面），
@@ -110,12 +112,26 @@ function fmtDuration(sec) {
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 }
 
+// 可配置应用标题：引导期拉取一次 → 浏览器标签页 + 页头 h1；连接标签优先用配置标题（第271轮：
+// 原「已连接·hermitix-media」为遗留旧名，现跟随配置标题，端点失败回落 /api/health 的 service 字段）。
+async function loadAppTitle() {
+  try {
+    const j = await api("GET", "/api/public/app-title");
+    const t = j && j.data && j.data.title;
+    if (!t) return;
+    appTitle = String(t);
+    document.title = appTitle;
+    const h1 = $("appTitle");
+    if (h1) h1.textContent = appTitle;
+  } catch (e) { /* 静默回落静态默认标题 */ }
+}
+
 async function checkHealth() {
   try {
     const h = await api("GET", "/api/health");
     // 第248轮：/api/health 实际返回 {status,service,storage}（不含 media/activeTranscodeJobs/tmdbConfigured），
     // 直拼会在标题里显出「undefined」。按字段缺失优雅降级。
-    var hSvc = h.media || h.service || "";
+    var hSvc = appTitle || h.media || h.service || "";
     var hJobs = (h.activeTranscodeJobs == null) ? "" : h.activeTranscodeJobs;
     var hTxt = T("已连接") + (hSvc ? T(" · ") + hSvc : "") + (hJobs !== "" ? T(" · 转码任务 ") + hJobs : "")
       + (h.tmdbConfigured ? T(" · TMDB 已配置") : (h.tmdbConfigured === false ? T(" · TMDB 未配置") : ""));
@@ -573,6 +589,7 @@ $("video").addEventListener("error", () => onPlaybackError(T("媒体元素错误
 $("video").addEventListener("stalled", () => { if (playState.url) setStatus(T("网络缓冲不足（stalled），等待恢复…"), true); });
 
 (async function init() {
+  loadAppTitle();
   const ok = await checkHealth();
   if (state.token) {
     applyToken(state.token, false);

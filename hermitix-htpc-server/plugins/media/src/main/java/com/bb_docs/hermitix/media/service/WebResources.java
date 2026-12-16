@@ -87,12 +87,12 @@ public final class WebResources {
     private static byte[] load() {
         try (InputStream in = WebResources.class.getClassLoader().getResourceAsStream("web/index.html")) {
             if (in == null) {
-                return "<h1>Hermit Media</h1><p>web/index.html 缺失（打包配置错误）</p>"
+                return "<h1>Hermitix HTPC</h1><p>web/index.html 缺失（打包配置错误）</p>"
                         .getBytes(StandardCharsets.UTF_8);
             }
             return com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(in);
         } catch (IOException | ApiException e) {
-            return ("<h1>Hermit Media</h1><p>播放页加载失败：" + e + "</p>")
+            return ("<h1>Hermitix HTPC</h1><p>播放页加载失败：" + e + "</p>")
                     .getBytes(StandardCharsets.UTF_8);
         }
     }

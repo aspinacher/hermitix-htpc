@@ -34,7 +34,21 @@ class ConsoleResourcesTest {
         String i18n = new String(ConsoleResources.asset("i18n.js"), StandardCharsets.UTF_8);
         String allJs = allConsoleJs();
         String readerJs = assetText("js/view-reader.js");
-        assertTrue(s.contains("Hermitix 控制台"), "标题存在");
+        // 第271轮：可配置应用标题（品牌）——遗留旧名「Hermitix 控制台」移除；标题动态取
+        // /api/public/app-title（core.js loadAppTitle），静态默认 "Hermitix HTPC" 与服务端
+        // AppTitleService.DEFAULT_TITLE 回落值一致；设置页新增「应用标题」卡（admin 保存入口）。
+        assertTrue(s.contains("Hermitix HTPC"), "默认应用标题存在（可配置品牌回落值）");
+        assertFalse(s.contains("Hermitix 控制台"), "遗留品牌名 Hermitix 控制台不得残留");
+        assertTrue(s.contains("id=\"logoTitle\"") && s.contains("id=\"loginBrand\"") && s.contains("id=\"aboutDesc\""),
+            "动态标题锚点齐备（顶栏 logo / 登录页品牌 / 关于页描述）");
+        assertTrue(s.contains("id=\"appTitleCard\"") && s.contains("id=\"appTitleInput\"") && s.contains("data-act=\"app-title-save\""),
+            "设置页应用标题卡存在（管理员编辑入口）");
+        assertTrue(allJs.contains("/api/public/app-title"), "应用标题公开端点拉取存在（core.js loadAppTitle）");
+        assertTrue(allJs.contains("/api/admin/app-title"), "应用标题 admin 保存端点调用存在（view-settings.js saveAppTitle）");
+        assertTrue(allJs.contains("loadAppTitleCard") && allJs.contains("saveAppTitle"), "设置页应用标题读取/保存函数存在");
+        assertFalse(allJs.contains("HX.settings.loadAppTitleCard") || allJs.contains("HX.settings.saveAppTitle"),
+            "应用标题函数归属 core.js（HX.core 自暴露）；app.js 不得经 HX.settings 别名（undefined 覆盖全局的缺陷形态）");
+        assertTrue(i18n.contains("\"应用标题\""), "i18n 词典含应用标题新文案（zh/en 双块）");
         assertTrue(allJs.contains("api/auth/login"), "登录调用存在（FP-C101，主脚本外置后查 app.js）");
         assertTrue(allJs.contains("/health"), "健康拉取存在（FP-C102，主脚本外置后查 app.js）");
         assertTrue(allJs.contains("/api/audit/events"), "审计查询存在（主脚本外置后查 app.js）");

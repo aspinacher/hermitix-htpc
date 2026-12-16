@@ -194,6 +194,7 @@ async function renderSettings() {
     kvRow(srv, T("插件数"), String(plugins.length));
     kvRow(srv, T("settings.pluginStarted"), String(plugins.filter(p => p.state === "STARTED").length));
     loadAdminConfig();
+    loadAppTitleCard();
     // 第251轮·审计实证：原 renderSettings 从不调 loadStorageProfiles → 打开设置页时
     // 对象存储表只有表头、空态也隐藏（两者都没渲染），用户看到「光板表头」。
     loadStorageProfiles();

@@ -298,6 +298,7 @@
   A.testStorageProfile = HX.settings.testStorageProfile;
   A.loadAdminConfig = HX.settings.loadAdminConfig;
   A.saveAdminConfig = HX.settings.saveAdminConfig;
+  // 应用标题函数（loadAppTitle/loadAppTitleCard/saveAppTitle）归属 js/core.js（HX.core 加载期自暴露全局），此处不得别名（HX.settings 已无此项，别名会以 undefined 覆盖全局）。
   A.renderSettings = HX.settings.renderSettings;
   A.kvRow = HX.settings.kvRow;
   A.fillStorageSelect = HX.settings.fillStorageSelect;
@@ -425,6 +426,8 @@ wireGlobalListeners();
 if (HX.shell.EmptyState && HX.shell.EmptyState.mountStatic) HX.shell.EmptyState.mountStatic();
 renderDomainMenu();
 syncUserMenu();
+/* 可配置应用标题：引导期拉取 public 端点刷新品牌位（失败静默回落静态默认；loadAppTitle 在 core.js 自暴露全局）。 */
+loadAppTitle();
 /* COM-05 B4（通知中心）：30s unread-count 轮询（独立 setInterval，设计 §6.2；typeof 守卫=模块缺失不影响基线）。 */
 if (typeof startNotifPolling === "function") startNotifPolling();
 route();
