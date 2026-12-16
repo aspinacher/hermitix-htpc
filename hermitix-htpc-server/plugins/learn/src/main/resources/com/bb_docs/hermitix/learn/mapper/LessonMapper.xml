@@ -24,6 +24,12 @@
         WHERE id = #{id}
     </update>
 
+    <!-- B-16 LRN-19 增量同步 feed：since=null → 全量行；软删行一并返回（端点层归类 tombstone）。 -->
+    <select id="listUpdatedAfter" resultType="com.bb_docs.hermitix.learn.model.Lesson">
+        SELECT * FROM learn_lesson
+        <if test="since != null">WHERE updated_at &gt; #{since}</if>
+    </select>
+
     <delete id="deleteById">
         DELETE FROM learn_lesson WHERE id = #{id}
     </delete>

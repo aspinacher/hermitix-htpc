@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -113,6 +114,9 @@ class LearnRouteOrderTest {
     // LRN-09 新增路由（成绩簿聚合端点；与既有 learn 路由族零交叠）
     private static final Set<String> GRADEBOOK_ROUTES = Set.of(
             "GET /api/learn/gradebook");
+    // B-16 LRN-19 新增路由（增量同步 feed；静态段，与既有 learn 路由族零交叠）
+    private static final Set<String> B16_CHANGES_ROUTES = Set.of(
+            "GET /api/learn/changes");
 
     private LearnH2DataAccess data;
     private FirstMatchRouter router;
@@ -133,6 +137,7 @@ class LearnRouteOrderTest {
         LearnDeckTransferEndpoints.register(router, ctx);
         LmsCourseEndpoints.register(router, ctx);
         LmsEnrollmentEndpoints.register(router, ctx);
+        LmsChangesEndpoints.register(router, ctx);
         LmsAssignmentEndpoints.register(router, ctx);
         LmsExamEndpoints.register(router, ctx);
         LmsAttemptEndpoints.register(router, ctx);
@@ -200,6 +205,7 @@ class LearnRouteOrderTest {
         allNewRoutes.addAll(LMS_B3_ROUTES);
         allNewRoutes.addAll(SUPERVISION_ROUTES);
         allNewRoutes.addAll(GRADEBOOK_ROUTES);
+        allNewRoutes.addAll(B16_CHANGES_ROUTES);
         for (String route : allNewRoutes) {
             int index = order.indexOf(route);
             assertTrue(index >= 0, "路由必须注册: " + route);
@@ -326,6 +332,17 @@ class LearnRouteOrderTest {
         ApiException failure = assertThrows(ApiException.class,
                 () -> dispatch("GET", "/api/learn/gradebook", null, Map.of(), null));
         assertEquals(ErrorCode.VALIDATION, failure.code(), "无 childUserId=422（路由命中证明）；SPI 缺失防御在 childUserId 校验之后");
+    }
+
+    @Test
+    @DisplayName("B-16 LRN-19 分发可达：/api/learn/changes 命中增量 feed 端点（200 + cursor 键）")
+    @SuppressWarnings("unchecked")
+    void b16ChangesRouteReachable() throws Exception {
+        HttpExchange changes = dispatch("GET", "/api/learn/changes", null, Map.of(), null);
+        assertEquals(200, ((LearnTestExchange.CapturedResponse) changes.response()).status());
+        Map<String, Object> body = (Map<String, Object>) ((LearnTestExchange.CapturedResponse) changes.response()).body();
+        assertNotNull(body.get("cursor"), "增量 feed 必须回 cursor（信封 data 口径）");
+        assertTrue(((List<Object>) body.get("courses")).size() >= 1, "夹具课程（U1 自有）必须出现在全量快照");
     }
 
     @Test

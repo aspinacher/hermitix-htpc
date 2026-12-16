@@ -3,6 +3,7 @@ package com.bb_docs.hermitix.learn.mapper;
 import com.bb_docs.hermitix.learn.model.Course;
 import org.apache.ibatis.annotations.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /** CourseMapper：learn_course 数据访问（G6 LMS E01；SQL 见同包 CourseMapper.xml）。
@@ -15,6 +16,9 @@ public interface CourseMapper {
     Course findById(@Param("id") String id);
 
     List<Course> listByOwner(@Param("ownerUserId") String ownerUserId);
+
+    /** B-16 LRN-19 增量同步 feed：updated_at > since（since=null → 全量行）；软删行同样返回，tombstone 归类在端点层。 */
+    List<Course> listUpdatedAfter(@Param("since") LocalDateTime since);
 
     int update(Course course);
 
