@@ -136,6 +136,16 @@
       "lms.status.draft": "草稿",
       "lms.status.published": "已发布",
       "lms.status.archived": "已归档",
+      /* 2026-12-17 LRN-01 浏览批（课程列表分类/标签/难度筛选 + 课程卡/详情三字段显示；en 块经 scripts/i18n-dict-append.js 追加、zh 块手工——头注纪律）。 */
+      "lms.categoryFilter": "分类",
+      "lms.tagFilter": "标签",
+      "lms.difficultyAll": "全部难度",
+      "lms.difficulty.beginner": "入门",
+      "lms.difficulty.intermediate": "进阶",
+      "lms.difficulty.advanced": "高级",
+      "lms.metaCategory": "分类",
+      "lms.metaTags": "标签",
+      "lms.metaDifficulty": "难度",
       "lms.visibility.private": "私有",
       "lms.visibility.family": "家庭",
       "lms.visibility.shared": "共享",
@@ -2290,6 +2300,15 @@
       "暂停": "Pause",
       "请先播放曲目": "Play a track first",
       "播放进度": "Playback progress",
+      "lms.categoryFilter": "Category",
+      "lms.tagFilter": "Tag",
+      "lms.difficultyAll": "All difficulties",
+      "lms.difficulty.beginner": "Beginner",
+      "lms.difficulty.intermediate": "Intermediate",
+      "lms.difficulty.advanced": "Advanced",
+      "lms.metaCategory": "Category",
+      "lms.metaTags": "Tags",
+      "lms.metaDifficulty": "Difficulty",
     }
   };
 

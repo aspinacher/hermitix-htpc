@@ -1,27 +1,30 @@
 /* ===== js/view-lms.js — G6 LMS · B5 学习域第四子导航「课程」 =====
  * 蓝图：LMS主体契约设计-2026-12-16-分册1 §5 前端契约 + §3 API 契约（B2/B3 已交付端点族实读：LmsCourseEndpoints/
  * LmsEnrollmentEndpoints/LmsMemberEndpoints/LmsAssignmentEndpoints/LmsExamEndpoints）。
- * 范围：课程列表（q/status 过滤 + limit/offset 翻页；LRN-01 课程卡 totalLessons/completedLessons/progressPercent）
- * + 课程详情（大纲树 chapters 嵌套 lessons，LRN-03 + 课时三态进度 PUT /lessons/{id}/progress，LRN-05 + 报名/退订
+ * 范围：课程详情（大纲树 chapters 嵌套 lessons，LRN-03 + 课时三态进度 PUT /lessons/{id}/progress，LRN-05 + 报名/退订
  * + 属主 编辑/发布（422 missing[] 提示）/归档/软删 + 成员管理 role teacher|student）+ 作业/考试入口（课程域列表
  * + 基础文本提交；提交历史/批改与考试尝试深度交互登记后续批）。
+ * LRN-01 浏览批（2026-12-17）：课程列表（筛选工具条 q/status/category/tag/difficulty AND 组合 + 翻页 + 课程卡
+ * 分类/标签/难度显示）拆分至 js/view-lms-list.js（HX.lmsList，先于本文件加载）；本文件保留
+ * HX.lms.loadLmsCourses/renderLmsCourseCard 委托（view-lms-edit/view-lms-exam/app.js 别名表引用零改动）。
  * 信封纪律（fe-fm 教训）：api() 返回 body={code,message,data}——数据字段一律 body.data.X；错误消息信封顶层 body.message。
  * 分页={items,limit,offset}（无 total → 按返回 items 长度判翻页）。
  * 接线：动态 DOM——子导航按钮/面板全部动态生成（index.html 结构不变，仅 script 表追加一行，com05-frontend 先例）；
  * LEARN_SUB_CFG 由 domain-learn.js 导出：面板注册 push(["learnLms","lms"]) + onShow lms 分支挂 HX.lms.onShow。
- * render-harness：fns=loadLmsCourses/openLmsCourse；probes=openLmsCourse(arg)/renderLmsOutline/renderLmsCourseCard。
+ * render-harness：fns=loadLmsCourses（HX.lms 委托→HX.lmsList）/openLmsCourse；probes=openLmsCourse(arg)/
+ * renderLmsOutline/renderLmsCourseCard（拆分后由 HX.lms 委托暴露，别名表解析不变）。
  * IIFE + window.HX 命名空间（vm/render-harness 不支持 ESM）；行内直连事件，不改 app.js 别名表。
  */
 (function () {
   const HX = (globalThis.HX = globalThis.HX || {});
 
-  const PAGE_SIZE = 20;
   const VIS_KEYS = ["private", "family", "shared"];
   const KIND_KEYS = ["reading", "video", "audio", "quiz", "assignment", "exam", "external"];
   const SUB_KEYS = ["text", "file", "url", "none"];
   const PROG_KEYS = ["not_started", "in_progress", "completed"];
   const STATUS_KEYS = ["draft", "published", "archived"];
-  const LMS_STATE = { q: "", status: "", offset: 0, items: [] };
+  /* LRN-01 浏览批：难度三值枚举（课程卡/详情 meta 显示；列表过滤工具条在 view-lms-list.js）。 */
+  const DIFFICULTY_KEYS = ["beginner", "intermediate", "advanced"];
   let LMS_MODE = "list";
   let LMS_DETAIL = null;
   let ME_ID = "";
@@ -43,7 +46,6 @@
     return b;
   }
   function lmsFmt(iso) { return String(iso == null ? "" : iso).replace("T", " ").slice(0, 16) || "-"; }
-  function lmsSetMsg(text) { const el = $("lmsMsg"); if (el) el.textContent = text || ""; }
   function lmsErrText(body, fallbackKey, status) { return ((body && body.message) || T(fallbackKey)) + " (HTTP " + status + ")"; }
   function lmsInList(keys, v) { return keys.indexOf(String(v == null ? "" : v)) >= 0; }
   function lmsStatusPill(status) {
@@ -90,27 +92,11 @@
     head.appendChild(lmsI18n(lmsEl("h1", null, T("lms.title")), "lms.title"));
     head.appendChild(lmsI18n(lmsEl("div", "desc", T("lms.desc")), "lms.desc"));
     const actions = lmsEl("div", "page-actions");
-    const search = lmsEl("input");
-    search.id = "lmsSearch";
-    search.type = "search";
-    search.style.width = "220px";
-    search.setAttribute("aria-label", T("lms.searchPlaceholder"));
-    search.setAttribute("placeholder", T("lms.searchPlaceholder"));
-    search.setAttribute("data-i18n-attr", "placeholder:lms.searchPlaceholder");
-    actions.appendChild(search);
-    const sel = lmsEl("select");
-    sel.id = "lmsStatusFilter";
-    sel.setAttribute("aria-label", T("lms.statusAll"));
-    [["", "lms.statusAll"], ["draft", "lms.status.draft"], ["published", "lms.status.published"], ["archived", "lms.status.archived"]].forEach(o => {
-      const op = lmsEl("option", null, T(o[1]));
-      op.value = o[0];
-      lmsI18n(op, o[1]);
-      sel.appendChild(op);
-    });
-    actions.appendChild(sel);
+    /* LRN-01 浏览批：筛选工具条（搜索/状态/分类/标签/难度）由 view-lms-list.js 构建（HX.lmsList）。 */
+    if (HX.lmsList && typeof HX.lmsList.buildLmsListControls === "function") HX.lmsList.buildLmsListControls(actions);
     const refreshBtn = lmsBtn(T("刷新"), "ghost", () => {
       if (LMS_MODE === "detail" && LMS_DETAIL && LMS_DETAIL.course) openLmsCourse(LMS_DETAIL.course.id);
-      else loadLmsCourses();
+      else HX.lmsList.loadLmsCourses();
     });
     refreshBtn.id = "lmsRefreshBtn";
     lmsI18n(refreshBtn, "刷新");
@@ -137,103 +123,17 @@
     detailWrap.id = "lmsDetailWrap";
     panel.appendChild(detailWrap);
     view.appendChild(panel);
-    const doSearch = () => { LMS_STATE.q = String(search.value || "").trim(); LMS_STATE.offset = 0; loadLmsCourses(); };
-    search.addEventListener("keydown", (ev) => { if (ev.key === "Enter") doSearch(); });
-    search.addEventListener("change", doSearch);
-    sel.addEventListener("change", () => { LMS_STATE.status = String(sel.value || ""); LMS_STATE.offset = 0; loadLmsCourses(); });
   }
 
-  /* ===== 课程列表（GET /api/learn/courses；信封 body.data.{items,limit,offset}） ===== */
-  async function loadLmsCourses() {
-    ensureLmsUI();
-    const box = $("lmsList");
-    if (!box) return;
-    lmsSetMsg("");
-    box.innerHTML = "";
-    box.appendChild(EmptyState.node({ text: T("加载中…") }));
-    let data = null;
-    let errMsg = "";
-    try {
-      const url = "/api/learn/courses?limit=" + PAGE_SIZE + "&offset=" + LMS_STATE.offset +
-        "&q=" + encodeURIComponent(LMS_STATE.q || "") + "&status=" + encodeURIComponent(LMS_STATE.status || "");
-      const { resp, body } = await api(url);
-      if (resp.ok) data = (body && body.data) || {};
-      else errMsg = lmsErrText(body, "lms.loadFailed", resp.status);
-    } catch (e) { errMsg = T("lms.loadFailed"); }
-    box.innerHTML = "";
-    if (!data) {
-      failMsg(box, errMsg || T("lms.loadFailed"), () => { loadLmsCourses(); });
-      renderLmsPager(0);
-      return;
-    }
-    const items = Array.isArray(data.items) ? data.items : [];
-    LMS_STATE.items = items;
-    if (!items.length) {
-      EmptyState.show(box, { text: T("lms.empty"), action: { label: T("lms.newCourse"), onAct: () => { openLmsCourseForm(null); } } });
-      renderLmsPager(0);
-      return;
-    }
-    items.forEach(c => { box.appendChild(renderLmsCourseCard(c)); });
-    renderLmsPager(items.length);
-  }
-
-  function renderLmsPager(n) {
-    const bar = $("lmsPagerBar");
-    if (!bar) return;
-    bar.innerHTML = "";
-    const prev = mkGhostSm(T("上一页"), () => { LMS_STATE.offset = Math.max(0, LMS_STATE.offset - PAGE_SIZE); loadLmsCourses(); });
-    prev.disabled = LMS_STATE.offset <= 0;
-    const info = lmsEl("span", "msg", T("已加载 ") + n + T(" 条"));
-    const next = mkGhostSm(T("下一页"), () => { LMS_STATE.offset += PAGE_SIZE; loadLmsCourses(); });
-    next.disabled = n < PAGE_SIZE;
-    bar.appendChild(prev);
-    bar.appendChild(info);
-    bar.appendChild(next);
-  }
-
-  /* 课程卡（LRN-01：总课时 + 完成%；hostile 字面量安全——probe 覆盖 null 字段类） */
-  function renderLmsCourseCard(c) {
-    c = c || {};
-    const card = lmsEl("div", "card");
-    const head = lmsEl("div", "form-row");
-    head.appendChild(lmsEl("b", null, String(c.title == null ? "-" : c.title)));
-    const stPill = lmsStatusPill(c.status);
-    if (stPill) head.appendChild(stPill);
-    const visPill = lmsVisibilityPill(c.visibility);
-    if (visPill) head.appendChild(visPill);
-    card.appendChild(head);
-    if (c.subtitle) card.appendChild(lmsMetaSpan(String(c.subtitle)));
-    const total = Number(c.totalLessons) || 0;
-    const done = Number(c.completedLessons) || 0;
-    const metaBits = [];
-    if (c.subject) metaBits.push(T("lms.metaSubject") + ": " + String(c.subject));
-    if (c.gradeLevel) metaBits.push(T("lms.metaGrade") + ": " + String(c.gradeLevel));
-    metaBits.push(T("lms.lessonsCompleted") + ": " + done + " / " + total);
-    card.appendChild(lmsEl("div", "cat-cnt", metaBits.join(" · ")));
-    const pct = Math.max(0, Math.min(100, Number(c.progressPercent) || 0));
-    const pctRow = lmsEl("div");
-    pctRow.style.cssText = "display:flex;align-items:center;gap:8px;margin-top:6px";
-    const bar = lmsEl("span", "mini-bar");
-    const fill = lmsEl("span", "fill");
-    fill.style.width = pct + "%";
-    bar.appendChild(fill);
-    pctRow.appendChild(bar);
-    pctRow.appendChild(lmsEl("span", "msg", T("lms.progress") + " " + pct + "%"));
-    card.appendChild(pctRow);
-    const ops = lmsEl("div", "form-row");
-    ops.style.marginTop = "8px";
-    const openBtn = lmsBtn(T("查看"), "ghost", () => { openLmsCourse(c.id); });
-    lmsI18n(openBtn, "查看");
-    ops.appendChild(openBtn);
-    card.appendChild(ops);
-    return card;
-  }
+  /* 课程列表（筛选工具条/翻页/课程卡）已拆分至 js/view-lms-list.js（HX.lmsList，LRN-01 浏览批）；
+   * HX.lms.loadLmsCourses/renderLmsCourseCard 保留委托（下方导出区，下游引用零改动）。 */
 
   /* ===== 课程详情（大纲树 + 课时进度 + 报名/属主操作 + 作业/考试入口） ===== */
   async function openLmsCourse(id) {
     ensureLmsUI();
     if (!id) {
-      const first = LMS_STATE.items[0];
+      const list = (HX.lmsList && HX.lmsList.items) ? HX.lmsList.items() : [];
+      const first = list[0];
       id = first && first.id != null ? String(first.id) : "";
     }
     if (!id) return;
@@ -348,6 +248,11 @@
     if (visPill) metaBits.push(visPill.textContent);
     if (course.subject) metaBits.push(T("lms.metaSubject") + ": " + String(course.subject));
     if (course.gradeLevel) metaBits.push(T("lms.metaGrade") + ": " + String(course.gradeLevel));
+    /* LRN-01 浏览批：详情 meta 同步显示分类/标签/难度（已设置才显示；课程卡同口径）。 */
+    if (course.category) metaBits.push(T("lms.metaCategory") + ": " + String(course.category));
+    const dTags = (Array.isArray(course.tags) ? course.tags : []).map(t => String(t == null ? "" : t).trim()).filter(t => t !== "");
+    if (dTags.length) metaBits.push(T("lms.metaTags") + ": " + dTags.join(" / "));
+    if (lmsInList(DIFFICULTY_KEYS, course.difficulty)) metaBits.push(T("lms.metaDifficulty") + ": " + T("lms.difficulty." + String(course.difficulty)));
     if (course.estimatedMinutes != null) metaBits.push(T("lms.metaEstimated") + ": " + course.estimatedMinutes + " " + T("lms.minutes"));
     if (course.publishedAt) metaBits.push(T("lms.metaPublished") + ": " + lmsFmt(course.publishedAt));
     metaBits.push(T("创建时间") + ": " + lmsFmt(course.createdAt));
@@ -617,7 +522,7 @@
         toast(course ? T("lms.updatedDone") : T("lms.createdDone"));
         Modal.close();
         if (LMS_MODE === "detail" && LMS_DETAIL && LMS_DETAIL.course) openLmsCourse(String(LMS_DETAIL.course.id || ""));
-        else loadLmsCourses();
+        else HX.lmsList.loadLmsCourses();
       } else {
         toast(lmsErrText(body, "lms.saveFailed", resp.status), false);
       }
@@ -659,7 +564,7 @@
     if (resp.ok || resp.status === 204) {
       toast(T("lms.deletedDone"));
       closeLmsDetail();
-      loadLmsCourses();
+      HX.lmsList.loadLmsCourses();
     } else {
       toast(lmsErrText(body, "lms.saveFailed", resp.status), false);
     }
@@ -739,23 +644,27 @@
     const panel = $("learnLms");
     if (!panel || panel.classList.contains("hide")) return;
     if (LMS_MODE === "detail" && LMS_DETAIL) renderLmsDetail();
-    else loadLmsCourses();
+    else HX.lmsList.loadLmsCourses();
   });
 
   HX.lms = Object.assign(HX.lms || {}, {
-    ensureLmsUI, loadLmsCourses, openLmsCourse, closeLmsDetail,
-    renderLmsCourseCard, renderLmsOutline,
+    ensureLmsUI, openLmsCourse, closeLmsDetail, renderLmsOutline, openLmsCourseForm,
+    /* LRN-01 浏览批：列表函数拆分至 view-lms-list.js（HX.lmsList）——此处保留旧名委托，
+     * view-lms-edit/view-lms-exam/app.js 别名表引用不变（空态新建按钮经 openLmsCourseForm）。 */
+    loadLmsCourses: () => HX.lmsList.loadLmsCourses(),
+    renderLmsCourseCard: (c) => HX.lmsList.renderLmsCourseCard(c),
     /* B5b：当前课程/详情状态访问器——view-lms-edit/view-lms-exam 无参回退与返回详情用。 */
     currentCourseId: () => {
       if (LMS_DETAIL && LMS_DETAIL.course && LMS_DETAIL.course.id != null) return String(LMS_DETAIL.course.id);
-      const first = LMS_STATE.items[0];
+      const list = (HX.lmsList && HX.lmsList.items) ? HX.lmsList.items() : [];
+      const first = list[0];
       return first && first.id != null ? String(first.id) : "";
     },
     currentDetail: () => LMS_DETAIL,
     /* domain-learn.js LEARN_SUB_CFG.onShow lms 分支钩子（懒加载：切到「课程」才拉数据；详情开着保持详情——重取走页头刷新钮）。 */
     onShow: () => {
       if (LMS_MODE === "detail" && LMS_DETAIL) return;
-      loadLmsCourses();
+      HX.lmsList.loadLmsCourses();
     },
   });
 
