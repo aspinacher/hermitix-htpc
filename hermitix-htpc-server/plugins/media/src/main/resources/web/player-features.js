@@ -30,7 +30,12 @@ function setBarEnabled() {
   const n = state.items.length;
   $("btnPrev").disabled = !has || state.selected <= 0;
   $("btnNext").disabled = !has || state.selected < 0 || state.selected >= n - 1;
-  $("queueInfo").textContent = (state.selected >= 0 && n) ? (state.selected + 1) + "/" + n : "-";
+  const qi = $("queueInfo");
+  qi.textContent = (state.selected >= 0 && n) ? (state.selected + 1) + "/" + n : "-";
+  // 249轮·界面异常修复：裸「1/4」无解释——补 title 说明其为当前列表内的选中位置
+  qi.title = (state.selected >= 0 && n)
+    ? T("列表位置：当前第 ") + (state.selected + 1) + T(" 项，共 ") + n + T(" 项（上一个/下一个在当前列表内跳转）")
+    : T("未选中条目");
 }
 function syncPlayerBar() { setBarEnabled(); syncFavStar(); }
 

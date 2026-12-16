@@ -46,6 +46,11 @@ function setStatus(text, isError) {
   el.textContent = text || "";
   el.style.color = isError ? "#ff8484" : "var(--muted)";
 }
+// 249轮·界面异常修复：播放器空状态占位开关（无源时盖住黑屏+死控件；起播挂载成功后隐藏）
+function setVideoPlaceholder(show) {
+  const el = $("videoPh");
+  if (el) el.style.display = show ? "" : "none";
+}
 function authHeaders(extra) {
   const h = Object.assign({}, extra || {});
   if (state.token) h["Authorization"] = "Bearer " + state.token;
@@ -132,7 +137,13 @@ function applyToken(token, remember) {
   $("who").textContent = state.token ? T("已登录") : "";
   const logged = !!state.token;
   $("btnRefresh").disabled = !logged;
-  $("btnPair").disabled = !logged;
+  // 249轮·界面异常修复：配对登录是「无 token 时登录」的入口（输入框 placeholder 与未登录提示文案均如此引导）；
+  // 原 `disabled = !logged` 写反：未登录时被禁（无法配对登录），已登录时反而可用（无意义）。
+  $("btnPair").disabled = logged;
+  // 249轮·界面异常修复：登录后整组登录表单收起为一行提示+重新展开入口，消除「已登录仍挂登录卡」的观感
+  const lf = $("loginForm"), ln = $("loggedInNote");
+  if (lf) lf.style.display = logged ? "none" : "";
+  if (ln) ln.style.display = logged ? "" : "none";
   $("token").value = logged ? state.token : $("token").value;
   if (logged) { loadCategories(); loadItems(); loadProfiles(); loadFavorites(); }
 }
@@ -330,6 +341,7 @@ async function startPlayback(useProxy) {
     : playState.url;
   const ok = await attachSource(target, isHlsUrl(target));
   if (!ok) return;
+  setVideoPlaceholder(false);
   playState.suppress = false;
   try {
     await v.play();
@@ -542,6 +554,10 @@ async function deleteProfile() {
 
 
 $("btnUseToken").onclick = () => applyToken($("token").value.trim(), true);
+$("btnReopenLogin").onclick = () => {
+  $("loginForm").style.display = "";
+  $("loggedInNote").style.display = "none";
+};
 $("btnPair").onclick = startPair;
 $("btnBind").onclick = simulateBind;
 $("btnRefresh").onclick = loadItems;
