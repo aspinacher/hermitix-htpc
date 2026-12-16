@@ -14,6 +14,12 @@ public class Course {
     private String coverKey;
     private String subject;
     private String gradeLevel;
+    /** LRN-01 分类（自由字符串 ≤64；V6 增列，可空）。 */
+    private String category;
+    /** LRN-01 标签（JSON 数组字符串承载，如 ["数学","思维"]；V6 增列，可空）。 */
+    private String tags;
+    /** LRN-01 难度（枚举 beginner/intermediate/advanced；V6 增列，可空）。 */
+    private String difficulty;
     private String status;
     private String visibility;
     private Integer estimatedMinutes;
@@ -39,6 +45,12 @@ public class Course {
     public void setSubject(String v) { this.subject = v; }
     public String getGradeLevel() { return gradeLevel; }
     public void setGradeLevel(String v) { this.gradeLevel = v; }
+    public String getCategory() { return category; }
+    public void setCategory(String v) { this.category = v; }
+    public String getTags() { return tags; }
+    public void setTags(String v) { this.tags = v; }
+    public String getDifficulty() { return difficulty; }
+    public void setDifficulty(String v) { this.difficulty = v; }
     public String getStatus() { return status; }
     public void setStatus(String v) { this.status = v; }
     public String getVisibility() { return visibility; }

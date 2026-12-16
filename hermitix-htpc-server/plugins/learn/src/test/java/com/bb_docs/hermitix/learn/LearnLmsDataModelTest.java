@@ -46,8 +46,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** G6 LMS · B1 数据模型批 H2 实证（分册1 §6 B1 口径）：V1-V5 迁移全 success（now at version 5）+
- * 13 表结构读写 + uk 正反 + 幂等 upsert + 双库纪律（无外键/独立索引/TINYINT/TEXT 方言项）。
+/** G6 LMS · B1 数据模型批 H2 实证（分册1 §6 B1 口径）：V1-V6 迁移全 success（now at version 6；
+ * V6=LRN-01 课程分类/标签/难度增量）+ 13 表结构读写 + uk 正反 + 幂等 upsert + 双库纪律（无外键/独立索引/TINYINT/TEXT 方言项）。
  * 夹具 = LearnH2DataAccess（真实 Flyway + MODE=MySQL + 生产 mapper XML），惯例同 LearnDeckShareTest。
  * B1 只做数据层：端点/同步/聚合口径属 B2-B4，不在本类。 */
 class LearnLmsDataModelTest {
@@ -75,7 +75,7 @@ class LearnLmsDataModelTest {
     // ---------- 迁移 H2 实证 ----------
 
     @Test
-    @DisplayName("迁移 H2 实证：V1-V5 全 success + now at version 5（无 V6 以上行）")
+    @DisplayName("迁移 H2 实证：V1-V6 全 success + now at version 6（无 V7 以上行）")
     void migrationV5AppliedOnH2() throws Exception {
         assertTrue(migration.success, "Flyway 迁移必须成功");
         List<String> applied = new ArrayList<>();
@@ -87,14 +87,15 @@ class LearnLmsDataModelTest {
                 applied.add(rs.getString(1));
             }
         }
-        assertEquals(List.of("1", "2", "3", "4", "5"), applied, "V1-V5 必须全部应用且无更多版本");
+        assertEquals(List.of("1", "2", "3", "4", "5", "6"), applied, "V1-V6 必须全部应用且无更多版本");
     }
 
     @Test
-    @DisplayName("13 表结构：全存在且列数照分册1 §2.1 DDL 草案（合计 149 列）")
+    @DisplayName("13 表结构：全存在且列数照分册1 §2.1 DDL 草案+V6 增量（合计 152 列）")
     void thirteenTableStructures() throws Exception {
         Map<String, Integer> expected = new LinkedHashMap<>();
-        expected.put("LEARN_COURSE", 16);
+        // V5 DDL 16 列 + V6 LRN-01 增量 3 列（category/tags/difficulty）= 19
+        expected.put("LEARN_COURSE", 19);
         expected.put("LEARN_CHAPTER", 7);
         expected.put("LEARN_LESSON", 11);
         expected.put("LEARN_LESSON_RESOURCE", 10);
@@ -112,7 +113,7 @@ class LearnLmsDataModelTest {
             for (Map.Entry<String, Integer> entry : expected.entrySet()) {
                 try (var rs = st.executeQuery("SELECT COUNT(*) FROM information_schema.columns WHERE UPPER(table_name) = '" + entry.getKey() + "'")) {
                     rs.next();
-                    assertEquals(entry.getValue().intValue(), rs.getInt(1), entry.getKey() + " 列数与 V5 DDL 不符");
+                    assertEquals(entry.getValue().intValue(), rs.getInt(1), entry.getKey() + " 列数与 DDL（V5+V6）不符");
                 }
                 total += entry.getValue();
             }
@@ -121,7 +122,7 @@ class LearnLmsDataModelTest {
                 assertEquals(13, rs.getInt(1), "13 张 LMS 表必须全部存在");
             }
         }
-        assertEquals(149, total);
+        assertEquals(152, total);
     }
 
     @Test

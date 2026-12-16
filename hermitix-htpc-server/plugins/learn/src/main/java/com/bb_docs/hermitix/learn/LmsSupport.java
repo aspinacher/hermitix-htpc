@@ -24,7 +24,9 @@ import com.bb_docs.hermitix.server.api.http.HttpExchange;
 import com.bb_docs.hermitix.server.api.security.Principal;
 import com.bb_docs.hermitix.server.api.spi.AuthService;
 import com.bb_docs.hermitix.server.api.spi.ParentalGovernance;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -32,6 +34,7 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -56,6 +59,12 @@ final class LmsSupport {
     static final Set<String> PROGRESS_STATUS = Set.of("not_started", "in_progress", "completed");
     /** 发布校验（missing[]）必须携带资源引用的课时 kind（video/audio/external 无资源引用无学习意义）。 */
     static final Set<String> RESOURCE_REQUIRED_KIND = Set.of("video", "audio", "external");
+    /** LRN-01 难度三值（learn_course.difficulty；V6 迁移；全库英文枚举一致口径）。 */
+    static final Set<String> DIFFICULTY = Set.of("beginner", "intermediate", "advanced");
+    /** LRN-01 分类/标签限量（防滥用口径；端点层校验，V6）。 */
+    static final int CATEGORY_MAX_LENGTH = 64;
+    static final int TAGS_MAX_COUNT = 20;
+    static final int TAG_MAX_LENGTH = 32;
 
     // ---------- G6 B3 枚举集（V5 DDL 注释口径：E07~E12/E17） ----------
 
@@ -515,6 +524,107 @@ final class LmsSupport {
         return value != null && value.toLowerCase(Locale.ROOT).contains(needle);
     }
 
+    // ---------- LRN-01 分类/标签/难度（V6 迁移；标签=TEXT 列承载 JSON 数组文档，Question.optionsJson 同款形态） ----------
+
+    /** tags 读写共用 mapper（单实例线程安全；Jackson ObjectMapper 官方口径）。 */
+    private static final ObjectMapper TAGS_JSON = new ObjectMapper();
+
+    /** 可选分类（自由短文本）：缺失/null/空白 → null（清空语义）；trim 后返回；超长 422（V6 category ≤64）。 */
+    static String optionalCategory(JsonNode body, String field) {
+        String value = optionalText(body, field);
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.length() > CATEGORY_MAX_LENGTH) {
+            throw new ApiException(ErrorCode.VALIDATION, field + " 长度不得超过 " + CATEGORY_MAX_LENGTH);
+        }
+        return trimmed;
+    }
+
+    /** 可选标签列表（JSON 数组、字符串元素）：缺失/null → null（清空语义）；非数组 400、
+     *  元素非字符串 400、元素空白/超量/超长 422；trim+去重保序（写入前归一，读取不再归一）。 */
+    static List<String> optionalTagList(JsonNode body, String field) {
+        JsonNode node = body.path(field);
+        if (node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        if (!node.isArray()) {
+            throw new ApiException(ErrorCode.BAD_REQUEST, field + " 须为字符串数组");
+        }
+        if (node.size() > TAGS_MAX_COUNT) {
+            throw new ApiException(ErrorCode.VALIDATION, field + " 不得超过 " + TAGS_MAX_COUNT + " 个标签");
+        }
+        List<String> tags = new ArrayList<>();
+        for (JsonNode element : node) {
+            if (!element.isTextual()) {
+                throw new ApiException(ErrorCode.BAD_REQUEST, field + " 元素须为字符串");
+            }
+            String tag = element.asText().trim();
+            if (tag.isEmpty()) {
+                throw new ApiException(ErrorCode.VALIDATION, field + " 元素不得为空白");
+            }
+            if (tag.length() > TAG_MAX_LENGTH) {
+                throw new ApiException(ErrorCode.VALIDATION, field + " 单标签长度不得超过 " + TAG_MAX_LENGTH);
+            }
+            if (!tags.contains(tag)) {
+                tags.add(tag);
+            }
+        }
+        return tags;
+    }
+
+    /** 标签列表 → 存储串（JSON 紧凑数组）；空集/null → null（无标签存 NULL 不存空数组）。 */
+    static String serializeTags(List<String> tags) {
+        if (tags == null || tags.isEmpty()) {
+            return null;
+        }
+        try {
+            return TAGS_JSON.writeValueAsString(tags);
+        } catch (JsonProcessingException failure) {
+            throw new ApiException(ErrorCode.INTERNAL, "tags 序列化失败");
+        }
+    }
+
+    /** 存储串 → 标签列表（视图/过滤共用）：null/空白/非法 JSON/非数组 → 空列表（防御 fail-open：坏行不阻断列表）。 */
+    static List<String> parseTags(String tagsJson) {
+        if (tagsJson == null || tagsJson.isBlank()) {
+            return List.of();
+        }
+        try {
+            JsonNode node = TAGS_JSON.readTree(tagsJson);
+            if (!node.isArray()) {
+                return List.of();
+            }
+            List<String> tags = new ArrayList<>();
+            for (JsonNode element : node) {
+                if (element.isTextual() && !element.asText().isBlank()) {
+                    tags.add(element.asText());
+                }
+            }
+            return tags;
+        } catch (JsonProcessingException malformed) {
+            return List.of();
+        }
+    }
+
+    /** 分类过滤命中（列表 category 参）：trim 后不区分大小写全等；课程无分类永不命中。 */
+    static boolean matchesCategory(Course course, String category) {
+        if (course.getCategory() == null) {
+            return false;
+        }
+        return course.getCategory().trim().equalsIgnoreCase(category.trim());
+    }
+
+    /** 标签过滤命中（列表 tag 参）：课程标签列表任一命中（trim 后不区分大小写全等；非子串）。 */
+    static boolean matchesTag(Course course, String tag) {
+        String needle = tag.trim();
+        return parseTags(course.getTags()).stream().anyMatch(x -> x.equalsIgnoreCase(needle));
+    }
+
     // ---------- 实体视图（camelCase；时间 RFC3339 带时区；软删行不出现在任何视图） ----------
 
     static Map<String, Object> courseView(Course course) {
@@ -527,6 +637,10 @@ final class LmsSupport {
         out.put("coverKey", course.getCoverKey());
         out.put("subject", course.getSubject());
         out.put("gradeLevel", course.getGradeLevel());
+        // LRN-01 分类/标签/难度（V6）：tags 解析为字符串数组下发（存储=JSON 数组串）；未设置一律 null/[]
+        out.put("category", course.getCategory());
+        out.put("tags", parseTags(course.getTags()));
+        out.put("difficulty", course.getDifficulty());
         out.put("status", course.getStatus());
         out.put("visibility", course.getVisibility());
         out.put("estimatedMinutes", course.getEstimatedMinutes());

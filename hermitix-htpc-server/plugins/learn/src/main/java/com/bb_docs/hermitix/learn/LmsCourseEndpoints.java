@@ -70,8 +70,9 @@ final class LmsCourseEndpoints {
 
     // ---------- 课程列表/创建 ----------
 
-    /** 可见范围（卷4 L5.1）=owner ∪ member；q/status 过滤 + limit/offset 分页。
-     *  课程卡口径（LRN-01）：totalLessons/completedLessons/progressPercent（完成%=已完成/总课时，请求者本人报名视角）。 */
+    /** 可见范围（卷4 L5.1）=owner ∪ member；q/status/category/tag/difficulty 过滤（AND 并存）+ limit/offset 分页。
+     *  课程卡口径（LRN-01）：totalLessons/completedLessons/progressPercent（完成%=已完成/总课时，请求者本人报名视角）；
+     *  分类+标签组合筛选为 LRN-01 验收硬指标（category/tag 参，标签=任一命中；内存过滤与 q/status 同模式）。 */
     private static void listCourses(HttpExchange e, LearnEndpoints.Ctx c) {
         String userId = LearnGuard.userIdOf(e, c.auth());
         LmsSupport.Page page = LmsSupport.parsePage(e);
@@ -80,6 +81,13 @@ final class LmsCourseEndpoints {
         String status = q.get("status");
         if (status != null && !status.isBlank() && !LmsSupport.COURSE_STATUS.contains(status)) {
             throw new ApiException(ErrorCode.VALIDATION, "status 取值非法: " + status);
+        }
+        // LRN-01 分类/标签/难度过滤参（可选，AND 叠加；difficulty 枚举校验同 status 口径 422）
+        String category = q.get("category");
+        String tag = q.get("tag");
+        String difficulty = q.get("difficulty");
+        if (difficulty != null && !difficulty.isBlank() && !LmsSupport.DIFFICULTY.contains(difficulty)) {
+            throw new ApiException(ErrorCode.VALIDATION, "difficulty 取值非法: " + difficulty);
         }
         List<Course> candidates = new ArrayList<>(c.data().mapper(CourseMapper.class).listByOwner(userId));
         for (CourseMember member : c.data().mapper(CourseMemberMapper.class).listByUserId(userId)) {
@@ -97,6 +105,9 @@ final class LmsCourseEndpoints {
                 .filter(LmsSupport::alive)
                 .filter(x -> status == null || status.isBlank() || status.equals(x.getStatus()))
                 .filter(x -> keyword == null || keyword.isBlank() || LmsSupport.matchesKeyword(x, keyword))
+                .filter(x -> category == null || category.isBlank() || LmsSupport.matchesCategory(x, category))
+                .filter(x -> tag == null || tag.isBlank() || LmsSupport.matchesTag(x, tag))
+                .filter(x -> difficulty == null || difficulty.isBlank() || difficulty.equals(x.getDifficulty()))
                 .toList();
         // LRN-20 课程适龄过滤（服务端单源，分册1 §2 案 A/§4）：kid（在管儿童 ∧ 治理生效 ∧ cap 非 null）
         // 越级课程（ageRating>cap）不出现在 items；其余口径（admin/守护人/普通用户/无策略/不限）全量。
@@ -123,7 +134,8 @@ final class LmsCourseEndpoints {
         e.response().json(200, LmsSupport.pageOf(items, page));
     }
 
-    /** 创建（≤5 字段+标题；LRN-02）：status 一律 draft，发布走 publish 端点。 */
+    /** 创建（≤5 字段+标题；LRN-02/LRN-01：title/category/difficulty/简介/封面；另收 subject/gradeLevel/tags 可选）：
+     *  status 一律 draft，发布走 publish 端点。 */
     private static void createCourse(HttpExchange e, LearnEndpoints.Ctx c) {
         String userId = LearnGuard.userIdOf(e, c.auth());
         JsonNode body = LearnHttpSupport.jsonBody(e);
@@ -140,6 +152,10 @@ final class LmsCourseEndpoints {
         course.setCoverKey(LmsSupport.optionalText(body, "coverKey"));
         course.setSubject(LmsSupport.optionalText(body, "subject"));
         course.setGradeLevel(LmsSupport.optionalText(body, "gradeLevel"));
+        // LRN-01 分类/标签/难度（V6）：分类自由短文本；标签 JSON 数组（写前归一去重）；难度三值枚举 422
+        course.setCategory(LmsSupport.optionalCategory(body, "category"));
+        course.setTags(LmsSupport.serializeTags(LmsSupport.optionalTagList(body, "tags")));
+        course.setDifficulty(LmsSupport.optionalEnum(body, "difficulty", LmsSupport.DIFFICULTY, null));
         course.setStatus("draft");
         course.setVisibility(visibility);
         course.setEstimatedMinutes(estimatedMinutes);
@@ -216,6 +232,16 @@ final class LmsCourseEndpoints {
         }
         if (body.has("gradeLevel")) {
             course.setGradeLevel(LmsSupport.optionalText(body, "gradeLevel"));
+        }
+        // LRN-01 分类/标签/难度部分更新（V6）：显式 null/空白=清空语义（同 optionalText 口径）
+        if (body.has("category")) {
+            course.setCategory(LmsSupport.optionalCategory(body, "category"));
+        }
+        if (body.has("tags")) {
+            course.setTags(LmsSupport.serializeTags(LmsSupport.optionalTagList(body, "tags")));
+        }
+        if (body.has("difficulty")) {
+            course.setDifficulty(LmsSupport.optionalEnum(body, "difficulty", LmsSupport.DIFFICULTY, null));
         }
         if (body.has("visibility")) {
             course.setVisibility(LmsSupport.requireEnum(body, "visibility", LmsSupport.VISIBILITY));

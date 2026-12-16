@@ -3,8 +3,8 @@
 <mapper namespace="com.bb_docs.hermitix.learn.mapper.CourseMapper">
 
     <insert id="insert">
-        INSERT INTO learn_course (id, owner_user_id, title, subtitle, description, cover_key, subject, grade_level, status, visibility, estimated_minutes, published_at, created_at, updated_at, rev, deleted_at)
-        VALUES (#{id}, #{ownerUserId}, #{title}, #{subtitle}, #{description}, #{coverKey}, #{subject}, #{gradeLevel}, #{status}, #{visibility}, #{estimatedMinutes}, #{publishedAt}, #{createdAt}, #{updatedAt}, #{rev}, #{deletedAt})
+        INSERT INTO learn_course (id, owner_user_id, title, subtitle, description, cover_key, subject, grade_level, category, tags, difficulty, status, visibility, estimated_minutes, published_at, created_at, updated_at, rev, deleted_at)
+        VALUES (#{id}, #{ownerUserId}, #{title}, #{subtitle}, #{description}, #{coverKey}, #{subject}, #{gradeLevel}, #{category}, #{tags}, #{difficulty}, #{status}, #{visibility}, #{estimatedMinutes}, #{publishedAt}, #{createdAt}, #{updatedAt}, #{rev}, #{deletedAt})
     </insert>
 
     <select id="findById" resultType="com.bb_docs.hermitix.learn.model.Course">
@@ -16,7 +16,7 @@
     </select>
 
     <update id="update">
-        UPDATE learn_course SET owner_user_id = #{ownerUserId}, title = #{title}, subtitle = #{subtitle}, description = #{description}, cover_key = #{coverKey}, subject = #{subject}, grade_level = #{gradeLevel}, status = #{status}, visibility = #{visibility}, estimated_minutes = #{estimatedMinutes}, published_at = #{publishedAt}, updated_at = #{updatedAt}, rev = #{rev}, deleted_at = #{deletedAt}
+        UPDATE learn_course SET owner_user_id = #{ownerUserId}, title = #{title}, subtitle = #{subtitle}, description = #{description}, cover_key = #{coverKey}, subject = #{subject}, grade_level = #{gradeLevel}, category = #{category}, tags = #{tags}, difficulty = #{difficulty}, status = #{status}, visibility = #{visibility}, estimated_minutes = #{estimatedMinutes}, published_at = #{publishedAt}, updated_at = #{updatedAt}, rev = #{rev}, deleted_at = #{deletedAt}
         WHERE id = #{id}
     </update>
 
