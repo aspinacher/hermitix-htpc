@@ -18,6 +18,10 @@ public interface SubmissionMapper {
 
     List<Submission> listByAssignmentId(@Param("assignmentId") String assignmentId);
 
+    /** LRN-10 L2：按用户全量提交行（uk 含 version；督导端点按 assignment 分组取最新版；
+     *  软删过滤在端点层，本层如实返回）。 */
+    List<Submission> listByUserId(@Param("userId") String userId);
+
     int update(Submission submission);
 
     int deleteById(@Param("id") String id);

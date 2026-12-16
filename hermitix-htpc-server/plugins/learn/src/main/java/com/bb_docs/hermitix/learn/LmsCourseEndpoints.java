@@ -3,16 +3,12 @@ package com.bb_docs.hermitix.learn;
 import com.bb_docs.hermitix.learn.mapper.ChapterMapper;
 import com.bb_docs.hermitix.learn.mapper.CourseMapper;
 import com.bb_docs.hermitix.learn.mapper.CourseMemberMapper;
-import com.bb_docs.hermitix.learn.mapper.EnrollmentMapper;
 import com.bb_docs.hermitix.learn.mapper.LessonMapper;
-import com.bb_docs.hermitix.learn.mapper.LessonProgressMapper;
 import com.bb_docs.hermitix.learn.mapper.LessonResourceMapper;
 import com.bb_docs.hermitix.learn.model.Chapter;
 import com.bb_docs.hermitix.learn.model.Course;
 import com.bb_docs.hermitix.learn.model.CourseMember;
-import com.bb_docs.hermitix.learn.model.Enrollment;
 import com.bb_docs.hermitix.learn.model.Lesson;
-import com.bb_docs.hermitix.learn.model.LessonProgress;
 import com.bb_docs.hermitix.learn.model.LessonResource;
 import com.bb_docs.hermitix.learn.service.LearnGuard;
 import com.bb_docs.hermitix.server.api.http.ApiException;
@@ -30,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /** G6 LMS · B2 课程结构组端点（分册1 §3.2 课程结构组 13 路径族；路由全集=卷4 L5.1）：
  * 课程 CRUD + publish（422 missing[]）/archive（停新报名）+ 章节/课时/课时资源 CRUD。
@@ -118,25 +113,14 @@ final class LmsCourseEndpoints {
             Map<String, Object> item = new LinkedHashMap<>(LmsSupport.courseView(course));
             List<Lesson> lessons = aliveLessons(c.data().mapper(LessonMapper.class).listByCourseId(course.getId()));
             int total = lessons.size();
-            int completed = completedLessonCount(c, course.getId(), userId, lessons);
+            // LRN-10 L2：课时口径抽取共享 helper（LmsSupport.completedLessonCount）——课程列表与督导端点同函数调用=构造性差 0
+            int completed = LmsSupport.completedLessonCount(c, course.getId(), userId, lessons);
             item.put("totalLessons", total);
             item.put("completedLessons", completed);
             item.put("progressPercent", total == 0 ? 0 : (int) Math.round(completed * 100.0 / total));
             items.add(item);
         }
         e.response().json(200, LmsSupport.pageOf(items, page));
-    }
-
-    private static int completedLessonCount(LearnEndpoints.Ctx c, String courseId, String userId, List<Lesson> lessons) {
-        Enrollment enrollment = c.data().mapper(EnrollmentMapper.class).findByCourseAndUser(courseId, userId);
-        if (enrollment == null || !LmsSupport.alive(enrollment) || lessons.isEmpty()) {
-            return 0;
-        }
-        Set<String> lessonIds = lessons.stream().map(Lesson::getId).collect(Collectors.toSet());
-        return (int) c.data().mapper(LessonProgressMapper.class).listByEnrollmentId(enrollment.getId()).stream()
-                .filter(LmsSupport::alive)
-                .filter(p -> lessonIds.contains(p.getLessonId()) && "completed".equals(p.getStatus()))
-                .count();
     }
 
     /** 创建（≤5 字段+标题；LRN-02）：status 一律 draft，发布走 publish 端点。 */

@@ -107,6 +107,9 @@ class LearnRouteOrderTest {
             "POST /api/learn/courses/{id}/members",
             "PUT /api/learn/course-members/{id}",
             "DELETE /api/learn/course-members/{id}");
+    // LRN-10 L2 新增路由（督导聚合端点；与既有 learn 路由族零交叠）
+    private static final Set<String> SUPERVISION_ROUTES = Set.of(
+            "GET /api/learn/supervision");
 
     private LearnH2DataAccess data;
     private FirstMatchRouter router;
@@ -131,6 +134,7 @@ class LearnRouteOrderTest {
         LmsExamEndpoints.register(router, ctx);
         LmsAttemptEndpoints.register(router, ctx);
         LmsMemberEndpoints.register(router, ctx);
+        LmsSupervisionEndpoints.register(router, ctx);
         LearnEndpoints.register(router, ctx);
 
         DeckMapper decks = data.mapper(DeckMapper.class);
@@ -190,6 +194,7 @@ class LearnRouteOrderTest {
         List<String> allNewRoutes = new ArrayList<>(NEW_ROUTES);
         allNewRoutes.addAll(LMS_ROUTES);
         allNewRoutes.addAll(LMS_B3_ROUTES);
+        allNewRoutes.addAll(SUPERVISION_ROUTES);
         for (String route : allNewRoutes) {
             int index = order.indexOf(route);
             assertTrue(index >= 0, "路由必须注册: " + route);
@@ -300,6 +305,14 @@ class LearnRouteOrderTest {
         HttpExchange review = dispatch("GET", "/api/learn/review", null, Map.of(), null);
         assertEquals(200, ((LearnTestExchange.CapturedResponse) review.response()).status());
         // 注：/api/learn/stats 不在本测试分发——dailyStats 用 DATE_SUB/INTERVAL（H2 2.x 不支持，G20 已知项）。
+    }
+
+    @Test
+    @DisplayName("LRN-10 分发可达：/api/learn/supervision 命中新端点（422 缺 childUserId=handler 已执行非 404）")
+    void supervisionRouteReachable() throws Exception {
+        ApiException failure = assertThrows(ApiException.class,
+                () -> dispatch("GET", "/api/learn/supervision", null, Map.of(), null));
+        assertEquals(ErrorCode.VALIDATION, failure.code(), "无 childUserId=422（路由命中证明）；SPI 缺失防御在 childUserId 校验之后");
     }
 
     @Test

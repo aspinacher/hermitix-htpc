@@ -15,6 +15,10 @@
         SELECT * FROM learn_attempt WHERE exam_id = #{examId} AND user_id = #{userId} ORDER BY attempt_no
     </select>
 
+    <select id="listByUserId" resultType="com.bb_docs.hermitix.learn.model.Attempt">
+        SELECT * FROM learn_attempt WHERE user_id = #{userId} ORDER BY exam_id, attempt_no
+    </select>
+
     <update id="update">
         UPDATE learn_attempt SET exam_id = #{examId}, user_id = #{userId}, attempt_no = #{attemptNo}, status = #{status}, started_at = #{startedAt}, submitted_at = #{submittedAt}, duration_used_sec = #{durationUsedSec}, score = #{score}, updated_at = #{updatedAt}, rev = #{rev}, deleted_at = #{deletedAt}
         WHERE id = #{id}

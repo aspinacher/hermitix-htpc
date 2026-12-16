@@ -61,6 +61,8 @@ public final class LearnPlugin implements Plugin {
         LmsExamEndpoints.register(ctx.router(), mctx);
         LmsAttemptEndpoints.register(ctx.router(), mctx);
         LmsMemberEndpoints.register(ctx.router(), mctx);
+        // LRN-10 L2：督导聚合端点（/api/learn/supervision 静态段，四口径同源双读差=0；先于 LearnEndpoints 注册，回归=LearnRouteOrderTest）
+        LmsSupervisionEndpoints.register(ctx.router(), mctx);
         LearnEndpoints.register(ctx.router(), mctx);
 
         ctx.registerHealth(new LearnHealthCheck(data));

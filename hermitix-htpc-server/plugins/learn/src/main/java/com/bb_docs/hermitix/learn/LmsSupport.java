@@ -3,6 +3,7 @@ package com.bb_docs.hermitix.learn;
 import com.bb_docs.hermitix.learn.mapper.CourseMapper;
 import com.bb_docs.hermitix.learn.mapper.CourseMemberMapper;
 import com.bb_docs.hermitix.learn.mapper.EnrollmentMapper;
+import com.bb_docs.hermitix.learn.mapper.LessonProgressMapper;
 import com.bb_docs.hermitix.learn.model.Answer;
 import com.bb_docs.hermitix.learn.model.Assignment;
 import com.bb_docs.hermitix.learn.model.Attempt;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** LMS 端点层共用工具（G6 B2；与 LearnHttpSupport/LearnEndpoints 同口径）：分页 limit/offset、
  * RFC3339 时间（G12 修订）、rev 乐观锁（G10 修订）、G16 归属 404、枚举校验、实体视图（camelCase）。
@@ -295,6 +297,26 @@ final class LmsSupport {
         }
         Integer rating = learnRatings.get(courseId);
         return rating == null || rating <= cap;
+    }
+
+    // ---------- LRN-10 课时口径共享 helper（L2 批；课程列表与督导端点同函数调用=构造性同源双读差 0） ----------
+
+    /**
+     * 已完成课时数（enrollment alive ∧ lessonIds=alive 课时集 ∧ progress alive ∧ status=completed；
+     * LRN-10 分册2 §1 课时口径）。LmsCourseEndpoints 课程列表（completedLessons）与
+     * LmsSupervisionEndpoints 督导端点（lessons 面板）同函数调用——同源双读差=0 构造性保证。
+     * 无报名/软删报名 → 0（与课程列表口径一致：进度挂报名关系）。
+     */
+    static int completedLessonCount(LearnEndpoints.Ctx c, String courseId, String userId, List<Lesson> lessons) {
+        Enrollment enrollment = c.data().mapper(EnrollmentMapper.class).findByCourseAndUser(courseId, userId);
+        if (enrollment == null || !LmsSupport.alive(enrollment) || lessons.isEmpty()) {
+            return 0;
+        }
+        Set<String> lessonIds = lessons.stream().map(Lesson::getId).collect(Collectors.toSet());
+        return (int) c.data().mapper(LessonProgressMapper.class).listByEnrollmentId(enrollment.getId()).stream()
+                .filter(LmsSupport::alive)
+                .filter(p -> lessonIds.contains(p.getLessonId()) && "completed".equals(p.getStatus()))
+                .count();
     }
 
     // ---------- 软删过滤谓词（B1 mapper 为通用 CRUD，软删策略在端点层） ----------

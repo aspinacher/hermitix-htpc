@@ -19,6 +19,10 @@
         SELECT * FROM learn_submission WHERE assignment_id = #{assignmentId} ORDER BY version
     </select>
 
+    <select id="listByUserId" resultType="com.bb_docs.hermitix.learn.model.Submission">
+        SELECT * FROM learn_submission WHERE user_id = #{userId} ORDER BY assignment_id, version
+    </select>
+
     <update id="update">
         UPDATE learn_submission SET assignment_id = #{assignmentId}, enrollment_id = #{enrollmentId}, user_id = #{userId}, version = #{version}, content_text = #{contentText}, file_key = #{fileKey}, url = #{url}, status = #{status}, submitted_at = #{submittedAt}, score = #{score}, feedback = #{feedback}, graded_by = #{gradedBy}, graded_at = #{gradedAt}, updated_at = #{updatedAt}, rev = #{rev}, deleted_at = #{deletedAt}
         WHERE id = #{id}

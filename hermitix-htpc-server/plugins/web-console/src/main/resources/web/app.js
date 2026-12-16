@@ -275,6 +275,13 @@
   A.loadParentalUsage = HX.parental.loadParentalUsage;
   A.renderParentalUsageRows = HX.parental.renderParentalUsageRows;
   A.renderParentalRatingRows = HX.parental.renderParentalRatingRows;
+  // LRN-10 L3（学习督导区块五；js/view-supervision.js）——harness fns/probes 解析经别名表（同 COM-12 B4 形态）
+  A.loadSupervision = HX.supervision.loadSupervision;
+  A.renderSupervisionPanels = HX.supervision.renderSupervisionPanels;
+  A.renderSupervisionUsage = HX.supervision.renderSupervisionUsage;
+  A.renderSupervisionLessons = HX.supervision.renderSupervisionLessons;
+  A.renderSupervisionAssignments = HX.supervision.renderSupervisionAssignments;
+  A.renderSupervisionExams = HX.supervision.renderSupervisionExams;
   // HX.settings (js/view-settings.js)
   A.loadStorageProfiles = HX.settings.loadStorageProfiles;
   A.storageFormValues = HX.settings.storageFormValues;

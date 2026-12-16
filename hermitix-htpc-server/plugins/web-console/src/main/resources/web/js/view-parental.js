@@ -696,6 +696,8 @@
     await loadParentalPolicies();
     await loadParentalUsage();
     await loadParentalRatings();
+    // LRN-10 L3：区块五学习督导（js/view-supervision.js；新文件批——本文件已 722/800 行，四口径 UI 超预算）
+    if (HX.supervision && HX.supervision.loadSupervision) await HX.supervision.loadSupervision();
   }
 
   document.addEventListener("hermitix:langchange", () => {

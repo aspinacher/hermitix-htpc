@@ -16,6 +16,10 @@ public interface AttemptMapper {
 
     List<Attempt> listByExamIdAndUserId(@Param("examId") String examId, @Param("userId") String userId);
 
+    /** LRN-10 L2：按用户全量尝试行（uk 含 attempt_no；督导端点按 exam 分组聚合 bestScore；
+     *  软删过滤在端点层，本层如实返回）。 */
+    List<Attempt> listByUserId(@Param("userId") String userId);
+
     int update(Attempt attempt);
 
     int deleteById(@Param("id") String id);

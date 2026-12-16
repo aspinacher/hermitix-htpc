@@ -672,4 +672,33 @@ class ConsoleResourcesTest {
             assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
         }
     }
+
+    /** 2026-12-16 LRN-10 L3（学习督导区块五批）：js/view-supervision.js 新文件 + ASSETS 27→28 + 外引 +
+     *  督导端点契约 + view-parental 钩子 + app.js 别名 + i18n 键（设计分册2 §3/§5；区块五因 view-parental
+     *  722/800 行余量不足改新文件批——接线四处先例=view-lms/view-parental）。 */
+    @Test
+    void lrn10SupervisionLanded() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String allJs = allConsoleJs();
+        String supervisionJs = assetText("js/view-supervision.js");
+        String parentalJs = assetText("js/view-parental.js");
+        // 1. 模块与白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）
+        assertTrue(ConsoleResources.ASSETS.contains("js/view-supervision.js"), "学习督导视图须在资产白名单内");
+        assertTrue(ConsoleResources.ASSETS.size() >= 28, "ASSETS 白名单 >=28 项（LRN-10 L3 学习督导区块五批 28）");
+        assertTrue(s.contains("<script src=\"/console/js/view-supervision.js\" defer></script>"), "学习督导视图须外引（defer，CSP script-src self 合规形态）");
+        // 2. 端点契约（信封纪律 body.data.X；L2 督导端点实读形状）
+        assertTrue(supervisionJs.contains("/api/learn/supervision"), "督导端点存在（L2 GET /api/learn/supervision）");
+        assertTrue(supervisionJs.contains("body.data") || supervisionJs.contains("body && body.data"), "信封纪律：数据在 body.data 下（fe-fm 教训）");
+        assertTrue(supervisionJs.contains("parentalSupervisionResult"), "结果区容器存在");
+        // 3. 区块五落点与接线（view-parental loadParental 钩子 + app.js 别名）
+        assertTrue(parentalJs.contains("HX.supervision") && parentalJs.contains("loadSupervision"),
+                "view-parental loadParental 须钩子调用 HX.supervision.loadSupervision（区块五随视图加载）");
+        assertTrue(allJs.contains("loadSupervision") && allJs.contains("renderSupervisionUsage"),
+                "app.js 别名表须暴露督导入口（harness fns/probes 解析先例）");
+        // 4. i18n 键（zh-CN/en 双块；en 经 scripts/i18n-dict-append.js 追加，zh 块手工）
+        String i18n = assetText("i18n.js");
+        for (String k : new String[] {"parental.supervision.title", "parental.supervision.overdue", "parental.supervision.notSubmitted", "parental.supervision.bestScore"}) {
+            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
+        }
+    }
 }
