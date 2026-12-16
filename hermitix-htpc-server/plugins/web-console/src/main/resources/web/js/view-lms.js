@@ -326,6 +326,10 @@
       const memBtn = lmsBtn(T("lms.members"), "ghost", () => { openLmsMembers(String(course.id || ""), course.title); });
       lmsI18n(memBtn, "lms.members");
       actions.appendChild(memBtn);
+      /* 2026-12-16 G6 B5b：结构编辑入口（属主）——章节/课时/资源 CRUD（HX.lmsEdit 新视图文件）。 */
+      const structBtn = lmsBtn(T("lms.e.editStructure"), "", () => { if (HX.lmsEdit) HX.lmsEdit.openLmsStructure(String(course.id || "")); });
+      lmsI18n(structBtn, "lms.e.editStructure");
+      actions.appendChild(structBtn);
     } else if (enrolled) {
       const dropBtn = lmsBtn(T("lms.unenroll"), "ghost", () => { dropLmsEnrollment(); });
       lmsI18n(dropBtn, "lms.unenroll");
@@ -447,6 +451,12 @@
         lmsI18n(subBtn, "lms.submit");
         row.appendChild(subBtn);
       }
+      /* 2026-12-16 G6 B5b：作业行「提交与批改」入口（教师全量+批改；学生本人历史）。 */
+      if (a.id != null) {
+        const subListBtn = lmsBtn(T("lms.g.submissions"), "ghost", () => { if (HX.lmsEdit) HX.lmsEdit.openLmsSubmissions(a); });
+        lmsI18n(subListBtn, "lms.g.submissions");
+        row.appendChild(subListBtn);
+      }
       box.appendChild(row);
     });
   }
@@ -468,6 +478,12 @@
       if (x.openAt || x.closeAt) {
         const win = (x.openAt ? T("lms.openAt") + ": " + lmsFmt(x.openAt) : "") + (x.closeAt ? " → " + T("lms.closeAt") + ": " + lmsFmt(x.closeAt) : "");
         row.appendChild(lmsMetaSpan(win));
+      }
+      /* 2026-12-16 G6 B5b：考试行「进入考试」入口（学生开考/答卷/交卷；教师尝试列表+主观题批改）。 */
+      if (x.id != null) {
+        const takeBtn = lmsBtn(T("lms.x.takeExam"), "ghost", () => { if (HX.lmsExam) HX.lmsExam.openLmsExam(x); });
+        lmsI18n(takeBtn, "lms.x.takeExam");
+        row.appendChild(takeBtn);
       }
       box.appendChild(row);
     });
@@ -729,6 +745,13 @@
   HX.lms = Object.assign(HX.lms || {}, {
     ensureLmsUI, loadLmsCourses, openLmsCourse, closeLmsDetail,
     renderLmsCourseCard, renderLmsOutline,
+    /* B5b：当前课程/详情状态访问器——view-lms-edit/view-lms-exam 无参回退与返回详情用。 */
+    currentCourseId: () => {
+      if (LMS_DETAIL && LMS_DETAIL.course && LMS_DETAIL.course.id != null) return String(LMS_DETAIL.course.id);
+      const first = LMS_STATE.items[0];
+      return first && first.id != null ? String(first.id) : "";
+    },
+    currentDetail: () => LMS_DETAIL,
     /* domain-learn.js LEARN_SUB_CFG.onShow lms 分支钩子（懒加载：切到「课程」才拉数据；详情开着保持详情——重取走页头刷新钮）。 */
     onShow: () => {
       if (LMS_MODE === "detail" && LMS_DETAIL) return;

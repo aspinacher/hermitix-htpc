@@ -450,7 +450,7 @@ class ConsoleResourcesTest {
         // （同样被 CSP 阻断）与 eval 调用（unsafe-eval 未授权）。
         assertTrue(s.contains("<script src=\"/console/app.js\" defer></script>"), "主脚本必须外置为 app.js（CSP script-src self 合规）");
         // 2026-12-16 批1：模块化拆分组构守卫（主册 §3.4）。
-        assertTrue(ConsoleResources.ASSETS.size() >= 24, "ASSETS 白名单 >=24 项（批1 扩容 19 + com-shell 收尾批 22 + COM-05 B4 通知中心 23 + G6 B5 LMS js/view-lms.js = 24）");
+        assertTrue(ConsoleResources.ASSETS.size() >= 26, "ASSETS 白名单 >=26 项（批1 扩容 19 + com-shell 收尾批 22 + COM-05 B4 通知中心 23 + G6 B5 LMS 24 + G6 B5b LMS 深化 26）");
         assertTrue(ConsoleResources.ASSETS.contains("js/core.js") && ConsoleResources.ASSETS.contains("js/shell.js") && ConsoleResources.ASSETS.contains("js/view-sys.js"), "js/ 拆分模块必须在白名单内（否则走 SPA 回退拿不到脚本）");
         // com-shell 收尾批：C6 二维码库 + 首页新模块入白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）。
         assertTrue(ConsoleResources.ASSETS.contains("qrcode.js"), "qrcode.js（C6 二维码库）须在资产白名单内（/console/qrcode.js 可直出）");
@@ -610,6 +610,37 @@ class ConsoleResourcesTest {
         // 4. i18n 键（zh-CN/en 双块；en 经 scripts/i18n-dict-append.js 追加，zh 块手工）
         String i18n = assetText("i18n.js");
         for (String k : new String[] {"lms.title", "lms.status.draft", "lms.prog.completed", "lms.kind.assignment", "lms.role.teacher"}) {
+            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
+        }
+    }
+
+    /** 2026-12-16 G6 B5b（LMS 深化批）：结构编辑/作业批改/考试尝试——ASSETS 扩容 24→26 + 外引 + 端点契约 + i18n 键。 */
+    @Test
+    void lmsB5bDeepeningLanded() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        // 1. 模块与白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）
+        assertTrue(ConsoleResources.ASSETS.contains("js/view-lms-edit.js"), "B5b 结构编辑/批改视图须在资产白名单内");
+        assertTrue(ConsoleResources.ASSETS.contains("js/view-lms-exam.js"), "B5b 考试尝试视图须在资产白名单内");
+        assertTrue(ConsoleResources.ASSETS.size() >= 26, "ASSETS 白名单 >=26 项（G6 B5b LMS 深化批 26）");
+        assertTrue(s.contains("<script src=\"/console/js/view-lms-edit.js\" defer></script>"), "B5b 编辑视图须外引（defer，CSP script-src self 合规形态）");
+        assertTrue(s.contains("<script src=\"/console/js/view-lms-exam.js\" defer></script>"), "B5b 考试视图须外引（defer，CSP script-src self 合规形态）");
+        // 2. 端点契约（信封纪律 body.data.X；B2/B3 已交付端点族实读）
+        String editJs = assetText("js/view-lms-edit.js");
+        String examJs = assetText("js/view-lms-exam.js");
+        assertTrue(editJs.contains("/chapters"), "章节 CRUD 端点存在");
+        assertTrue(editJs.contains("/lessons"), "课时 CRUD 端点存在");
+        assertTrue(editJs.contains("/resources"), "课时资源引用端点存在");
+        assertTrue(editJs.contains("/submissions"), "提交列表/批改端点存在");
+        assertTrue(examJs.contains("/attempts"), "尝试端点存在");
+        assertTrue(examJs.contains("/answers"), "答卷端点存在");
+        assertTrue(examJs.contains("/grade"), "评分端点存在");
+        // 3. B5 入口接线（课程详情三按钮 + 状态访问器）
+        String lmsJs = assetText("js/view-lms.js");
+        assertTrue(lmsJs.contains("openLmsStructure") && lmsJs.contains("openLmsSubmissions") && lmsJs.contains("openLmsExam"), "课程详情 B5b 三入口接线存在");
+        assertTrue(lmsJs.contains("currentCourseId") && lmsJs.contains("currentDetail"), "B5b 状态访问器导出存在（harness 无参回退）");
+        // 4. i18n 键（zh-CN/en 双块）
+        String i18n = assetText("i18n.js");
+        for (String k : new String[] {"lms.e.editStructure", "lms.g.submissions", "lms.x.takeExam", "lms.x.qKind.single_choice", "lms.g.status.returned"}) {
             assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
         }
     }

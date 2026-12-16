@@ -25,6 +25,8 @@ public final class ConsoleResources {
     // + COM-04/COM-11 首页新模块 js/view-home-search.js / js/view-home-continue.js——19 项 → 22 项。
     // 2026-12-16 COM-05 B4（通知中心前端批）：js/view-notifications.js（铃铛+面板+30s 轮询+全视图）——22 项 → 23 项。
     // 2026-12-16 G6 B5（LMS 课程前端批）：js/view-lms.js（学习域第四子导航「课程」：列表/详情/创建/报名/成员）——23 项 → 24 项。
+    // 2026-12-16 G6 B5b（LMS 深化批）：js/view-lms-edit.js（章节/课时结构编辑 + 作业提交/批改）+
+    // js/view-lms-exam.js（考试尝试流程：开考/答卷/交卷/评分 + 教师主观题批改）——24 项 → 26 项。
     public static final Set<String> ASSETS = Set.copyOf(List.of(
         "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
@@ -33,7 +35,8 @@ public final class ConsoleResources {
         "js/domain-docs.js", "js/domain-games.js", "js/domain-games-rooms.js",
         "js/view-home.js", "js/view-home-search.js", "js/view-home-continue.js",
         "js/view-settings.js", "js/view-reader.js", "js/view-sys.js",
-        "js/view-notifications.js", "js/view-lms.js"));
+        "js/view-notifications.js", "js/view-lms.js",
+        "js/view-lms-edit.js", "js/view-lms-exam.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

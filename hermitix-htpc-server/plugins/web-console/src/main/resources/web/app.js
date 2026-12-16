@@ -263,6 +263,13 @@
   A.openLmsCourse = HX.lms.openLmsCourse;
   A.renderLmsCourseCard = HX.lms.renderLmsCourseCard;
   A.renderLmsOutline = HX.lms.renderLmsOutline;
+  // G6 B5b（LMS 深化批；js/view-lms-edit.js 结构编辑+作业批改 / js/view-lms-exam.js 考试尝试）——同 B5 别名形态
+  A.openLmsStructure = HX.lmsEdit.openLmsStructure;
+  A.renderLmsEditOutline = HX.lmsEdit.renderLmsEditOutline;
+  A.openLmsSubmissions = HX.lmsEdit.openLmsSubmissions;
+  A.renderLmsSubmissionRows = HX.lmsEdit.renderLmsSubmissionRows;
+  A.openLmsExam = HX.lmsExam.openLmsExam;
+  A.renderLmsExamQuestions = HX.lmsExam.renderLmsExamQuestions;
   // HX.settings (js/view-settings.js)
   A.loadStorageProfiles = HX.settings.loadStorageProfiles;
   A.storageFormValues = HX.settings.storageFormValues;
