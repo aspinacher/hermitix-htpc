@@ -267,8 +267,9 @@ class ConsoleResourcesTest {
         assertTrue(i18n != null && i18n.contains("\"zh-CN\"") && i18n.contains("\"en\""), "第242轮：词典含中英两套");
         assertTrue(allJs.contains("function mediaTypeLabel"), "第242轮：媒体库类型本地化（movie/tv → 电影/剧集）");
         assertTrue(allJs.contains("function T(k)"), "第242轮：JS 侧取文案助手存在");
-        // 第241轮·§5 布局重设计
-        assertTrue(s.contains("calc(100dvh - 56px)"), "第241轮：内容区吃满视口（min-height: calc(100dvh - 56px)）");
+        // 第241轮·§5 布局重设计（第277轮·空间浪费修复批④：常量 56px→88px——原值只扣顶栏未计 .content
+        // 上下内边距，致每页文档高度 ≥ 视口+72px 的幻影滚动；88px = 顶栏56+上16+下16）
+        assertTrue(s.contains("calc(100dvh - 88px)"), "第241轮：内容区吃满视口（min-height 常量经第277轮修正为 88px）");
         assertTrue(s.contains("align-items: stretch !important"), "第241轮：两栏同高（撤掉 align-items:start）");
         assertTrue(s.contains("max-height: none !important"), "第241轮：表格/侧栏树撤掉矮钳制（60vh/520px）");
         assertTrue(s.contains(".photo-stage > .empty"), "第241轮：空态在弹性链内填满居中");

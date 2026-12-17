@@ -10,7 +10,7 @@
 // ---------------- MED-14 音轨派生（路径A·转码链复用）----------------
 // 派生 = POST /api/transcode {item_id, profile, audio_track_index}（服务端 -map 0:v:0 -map 0:a:<n>，
 // 产物落独立前缀 transcode/{item}/{profile}@a{n}/）；完成后 play 端点按当前用户偏好自动指向派生产物。
-// 轮询与左侧「转码选中」同口径（2s 间隔），但独立计时器——不触碰 transcodeSelected 既有逻辑。
+// 轮询口径：2s 间隔独立计时器（左侧「转码选中」控件及其轮询已随转码控件移除批删除，此处不受影响）。
 
 // 派生控件：按当前所选 HLS profile 生成该音轨的单音轨产物；由 renderAudioList（player-features.js）每行调用。
 function appendDeriveButton(row, tr) {

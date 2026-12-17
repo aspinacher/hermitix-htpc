@@ -112,8 +112,10 @@ const PAGES = {
   media: {
     html: path.join(__dirname, "..", "plugins", "media", "src", "main", "resources", "web", "index.html"),
     canned: "MEDIA",
+    /* 转码控件移除批：syncProfileUI 随左侧转码控件删除；loadProfiles 保留（拉取→缓存，供音轨派生）。
+       注：本页脚本已 CSP 外置（/static/*.js），harness 收集不到（NO_SCRIPT_FOUND，基线实跑确认），清单为名义入口。 */
     fns: ["checkHealth", "loadCategories", "renderCategoryTree", "updateCatPath",
-      "loadItems", "renderItems", "loadProfiles", "syncProfileUI", "buildCategoryTree",
+      "loadItems", "renderItems", "loadProfiles", "buildCategoryTree",
       "fmtSize", "fmtDuration"],
     probes: [
       ['renderItems()', "renderItems(repeat)"],

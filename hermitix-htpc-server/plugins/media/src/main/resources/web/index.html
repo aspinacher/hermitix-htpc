@@ -126,19 +126,12 @@
       <table>
         <thead><tr><th data-i18n="标题">标题</th><th style="width:90px" data-i18n="大小">大小</th><th style="width:70px" data-i18n="时长">时长</th></tr></thead>
         <tbody id="items"><tr><td colspan="3" class="muted" data-i18n="未登录或库为空">未登录或库为空</td></tr></tbody>
-      </table>
+    </table>
+      <!-- 转码控件移除批（用户要求·左侧不显示转码）：profile 下拉/转码选中/参数管理/进度条已删；
+           派生能力保留——右侧音轨行「派生」经 player.js currentProfile() 自动取首个 hls profile。 -->
       <div class="row" style="margin-top:10px">
         <button id="btnPlay" disabled data-i18n="播放选中">播放选中</button>
-        <select id="profile" style="flex:1" disabled title="转码输出 profile"></select>
-        <button id="btnTranscode" disabled data-i18n="转码选中">转码选中</button>
       </div>
-      <div class="row" style="margin-top:8px">
-        <input id="profileArgs" placeholder="所选 profile 的 ffmpeg 参数" title="所选 profile 的 ffmpeg 参数（内置 profile 亦可调参）" disabled style="flex:1" />
-        <button id="btnSaveArgs" class="ghost" disabled data-i18n="保存参数">保存参数</button>
-        <button id="btnNewProfile" class="ghost" disabled data-i18n="新建">新建</button>
-        <button id="btnDelProfile" class="ghost" disabled data-i18n="删除">删除</button>
-      </div>
-      <div class="progress" id="tcBar"><div></div></div>
     </div>
   </div>
 

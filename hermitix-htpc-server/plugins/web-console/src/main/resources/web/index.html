@@ -67,7 +67,11 @@
 
   .topbar .grow { flex: 1; }
   .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--color-surface); border: 1px solid var(--color-border); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--color-accent-soft); }
-  .content { padding: 16px 22px 56px; overflow-x: clip; }
+  /* 第277轮·空间浪费修复批④：底部 padding 56px→16px（与顶部对称）。原 56px 是为两条 fixed 底栏
+     （音乐播放条/相册状态栏）做的无条件预留，但其余 13 个视图从不出现那两条栏——纯死带，且与
+     section min-height 叠加后每页文档高度 ≥ 视口+72px（常驻滚动条+底部空带）。底栏预留改为条件式
+     （见后文 #view-music / #view-photos 的 :has() 预留规则）。 */
+  .content { padding: 16px 22px; overflow-x: clip; }
   /* 第226轮：.page 不再硬收窄 1200px（那是「空间浪费」的直接来源：宽屏下大片左右留白）。
      改为满宽容器 + 由内容类型各自限宽（表格/网格满宽、KV/文本自限），宽度口径全站唯一。 */
   .page { width: 100%; max-width: none; margin: 0; }
@@ -113,7 +117,8 @@ td .btn-sm { margin: 0 2px; }
   /* ===== 表格 ===== */
   .table-wrap { overflow: auto; border: 1px solid var(--color-border); border-radius: var(--r-ctl); max-height: 60vh; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+  /* 第277轮·空间浪费修复批③：行内边距 9px→var(--sp-2)=8px（令牌收紧一档；与 .table-wrap 规则统一基准） */
+  th, td { text-align: left; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--color-border); white-space: nowrap; }
   th { position: sticky; top: 0; background: var(--color-pane); color: var(--color-ink3); font-weight: 500; font-size: 13px; z-index: 1; }
   tbody tr:hover { background: var(--color-surface-hover); }
   td .pre-in { white-space: pre-wrap; word-break: break-all; max-width: 420px; margin: 0; font-size: 12px; color: var(--color-ink3); }
@@ -205,7 +210,7 @@ td .btn-sm { margin: 0 2px; }
   .kv dd { margin: 0; color: var(--color-ink2); }
   /* ===== 响应式（第 201 轮重构：仅存真移动端覆盖；原 156 轮 sidebar 死规则已清除）===== */
   @media (max-width: 1023px) {
-    .content { padding: 16px 16px 48px; }
+    .content { padding: 16px 16px; }  /* 第277轮·④：窄屏底部同改 16px，底栏预留走 :has() 条件规则（媒体查询外，窄屏同样生效） */
     .grid2 { grid-template-columns: 1fr; }
     /* 顶栏窄屏换行（第 156 轮顶栏化后补） */
     .topbar { flex-wrap: wrap; row-gap: 8px; padding: 10px 12px; }
@@ -252,13 +257,16 @@ td .btn-sm { margin: 0 2px; }
   /* --- 表格：行 hover + 表头层次 + 行高 --- */
   .table-wrap { border: 1px solid var(--color-border); border-radius: var(--r-ctl); overflow: auto; }
   .table-wrap table { width: 100%; border-collapse: collapse; }
-  .table-wrap th { text-align: left; font-size: 12px; font-weight: 600; letter-spacing: .5px; color: var(--color-ink3); text-transform: uppercase; padding: 10px 12px; border-bottom: 1px solid var(--color-border); background: rgba(19, 29, 51, .6); position: sticky; top: 0; }
-  .table-wrap td { padding: 10px 12px; border-bottom: 1px solid rgba(30, 41, 59, .6); color: var(--color-ink2); }
+  /* 第277轮·空间浪费修复批③：表格行边距 10px→var(--sp-2)=8px（令牌收紧一档；行高约 41px→37px，仍留呼吸感；
+     同时消除「裸表 9px / 包裹表 10px」两套基准） */
+  .table-wrap th { text-align: left; font-size: 12px; font-weight: 600; letter-spacing: .5px; color: var(--color-ink3); text-transform: uppercase; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--color-border); background: rgba(19, 29, 51, .6); position: sticky; top: 0; }
+  .table-wrap td { padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid rgba(30, 41, 59, .6); color: var(--color-ink2); }
   .table-wrap tbody tr { transition: background .12s var(--ease); }
   .table-wrap tbody tr:hover { background: var(--color-surface-hover); }
   .table-wrap tbody tr:last-child td { border-bottom: 0; }
   /* --- 空态：图标化字符 + 层次 --- */
-  .empty { border: 1px dashed var(--color-border); border-radius: var(--r-ctl); padding: 28px 16px; text-align: center; color: var(--color-ink3); font-size: 13px; }
+  /* 第277轮·空间浪费修复批③：空态纵向边距 28px→var(--sp-5)=24px（令牌收紧一档） */
+  .empty { border: 1px dashed var(--color-border); border-radius: var(--r-ctl); padding: var(--sp-5) var(--sp-4); text-align: center; color: var(--color-ink3); font-size: 13px; }
   .empty::before { content: "◇"; display: block; font-size: 22px; color: var(--color-border); margin-bottom: 8px; }
   /* --- 照片格（Photos 化）：圆角+悬浮放大+底部信息条 --- */
   .photo-grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
@@ -443,7 +451,11 @@ td .btn-sm { margin: 0 2px; }
   /* 说明：只做「长高」不做「改结构」——所有既有规则不被覆盖（新规则均在前述规则之后，
      且用更高特异性的选择器），manage 页/登录页/详情页行为不变。 */
   section[id^="view-"]:not(#view-login) {
-    min-height: calc(100dvh - 56px);
+    /* 第277轮·空间浪费修复批④：56px→88px。原常量只扣顶栏 56px，未计 .content 上 16px+下 56px 内边距
+       → 每页文档高度 ≥ 视口+72px（常驻滚动条 + 底部 72px 空带，「上挤下空」的底部来源之一）。
+       底部内边距改 16px 后，正确常量 = 56 顶栏 + 16 上 + 16 下 = 88px：内容短时 section 恰好填满
+       顶栏与内容内边距之间的空间，无幻影滚动。仅改常量；第241轮 flex 链（flex:1 1 auto 等）一律不动。 */
+    min-height: calc(100dvh - 88px);
     display: flex;
     flex-direction: column;
   }
@@ -533,6 +545,14 @@ td .btn-sm { margin: 0 2px; }
   /* 统计卡内部固定三列一行（窄屏自然换行） */
   .page-head > .stat-strip { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 
+  /* ===== 第277轮·空间浪费修复批④：两条 fixed 底栏的条件预留（配合 .content 底部 56px→16px）=====
+     播放条仅在音乐播放时出现、相册状态栏仅在图片浏览 tab 出现，其余场景不应预留底部空间。
+     预留放在宿主 section 上（box-sizing:border-box：padding 计入 min-height，不会把文档顶高）：
+     滚到页面底部时预留带恰好在 fixed 栏下方，末行内容不被遮挡。
+     降级：不支持 :has() 的浏览器跳过预留（状态栏可能盖住内容底部约 30px；可接受，不破布局）。 */
+  #view-music:has(#musicPlayerBar:not(.hide)) { padding-bottom: 56px; }
+  body:has(#photoStatusBar:not(.hide)) #view-photos { padding-bottom: 40px; }
+
   /* ===== 第242轮：语言切换器（顶栏） ===== */
   .lang-switch { display: inline-flex; gap: 2px; margin-left: 4px; }
   .lang-switch .btn.active { background: var(--color-sel); color: var(--color-ink); }
@@ -552,17 +572,24 @@ td .btn-sm { margin: 0 2px; }
   /* 域大卡（第249轮·二轮调整：3×2 网格 + 头部行布局） */
   /* 第249轮：首页域卡填满视口（判读反馈「下半 43% 空白」）。
      .tiles 被排除在「section > div」flex 规则外以保住 display:grid，
-     故此处单独给 flex 尺寸 + grid-auto-rows:1fr 让两行卡纵向拉伸填满。 */
+     故此处单独给 flex 尺寸让卡片区纵向参与分配。 */
   /* 第250轮·审计反馈两难：卡片拉伸→内部 2/3 空白；不拉伸→下半 43% 空白。
-     取中：卡片保持自然高度（108px）、磁贴块整体垂直居中、运维详情用 margin-top:auto 贴底。 */
-  section[id^="view-"]:not(#view-login) > .tiles { flex: 0 0 auto; align-content: center; }
+     当时取中：卡片自然高度（108px）+ 磁贴块垂直居中 + 运维详情 margin-top:auto 贴底。
+     第277轮·空间浪费修复批②④：250 折中实测空带未消失——flex:0 0 auto 使 .tiles 高度=内容高
+     （其 align-content:center 因此无效），空带全部落在续播卡与 ops 之间（margin-top:auto 的靶点，
+     1080p 下约 300-450px），用户仍反馈「空间浪费」。现改「真填满」：tiles 以 flex:1 1 auto 吃满
+     剩余高度，grid-auto-rows 改 minmax(108px,1fr)（下行），磁贴内容经 .tile justify-content:center
+     垂直居中——空白从「页面空带」变「卡内呼吸」。display:grid 与 4 列口径（261轮）不变；
+     如需回退 250 折中，仅需改回本条 flex 值与下方 grid-auto-rows。 */
+  section[id^="view-"]:not(#view-login) > .tiles { flex: 1 1 auto; }
   /* 第261轮：新增游戏域后 7 张卡，3 列会剩一个孤卡 → 4 列（4+3） */
   .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-auto-rows: 108px; gap: 12px; align-content: center; }
+    grid-auto-rows: minmax(108px, 1fr); gap: var(--sp-3); }
   @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 820px)  { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   section[id^="view-"]:not(#view-login) > .ops { margin-top: auto; }
-  .tile { display: flex; flex-direction: column; gap: 6px;
+  /* 第277轮：磁贴被 grid-auto-rows:1fr 拉伸后，内容垂直居中（避免上半截空、下半截挤在顶部） */
+  .tile { display: flex; flex-direction: column; gap: 6px; justify-content: center;
     text-align: left; padding: 14px 16px; min-height: 84px; cursor: pointer;
     background: var(--color-surface, #131d33); border: 1px solid var(--color-border, #1e293b);
     border-radius: var(--r-card, 12px); color: inherit; font: inherit;

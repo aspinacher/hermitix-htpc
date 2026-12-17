@@ -263,7 +263,7 @@ function renderItems() {
   tb.innerHTML = "";
   if (!state.items.length) {
     tb.innerHTML = '<tr><td colspan="3" class="muted">该分类下暂无条目</td></tr>';
-    $("btnPlay").disabled = true; $("btnTranscode").disabled = true; syncPlayerBar();
+    $("btnPlay").disabled = true; syncPlayerBar();
     return;
   }
   state.items.forEach((it, i) => {
@@ -277,7 +277,6 @@ function renderItems() {
     tb.appendChild(tr);
   });
   $("btnPlay").disabled = false;
-  $("btnTranscode").disabled = false;
   syncPlayerBar();
 }
 
@@ -468,43 +467,6 @@ async function recordPosition(ended) {
   } catch (e) { /* 进度上报失败不阻断 */ }
 }
 
-async function transcodeSelected() {
-  const it = selected();
-  if (!it) return;
-  const bar = $("tcBar"), fill = bar.firstElementChild;
-  bar.style.display = "block"; fill.style.width = "0";
-  $("btnTranscode").disabled = true;
-  try {
-    const prof = currentProfile();
-    if (!prof) { setStatus(T("请先选择转码 profile"), true); return; }
-    const r = await api("POST", "/api/transcode", { item_id: it.id, profile: prof.id });
-    setStatus(T("转码任务已提交：") + r.task_id);
-    const started = Date.now();
-    const timer = setInterval(async () => {
-      try {
-        const t = await api("GET", "/api/transcode/" + r.task_id);
-        fill.style.width = (t.progress || 0) + "%";
-        if (t.status === "done") {
-          clearInterval(timer); $("btnTranscode").disabled = false;
-          setStatus(T("转码完成：") + (t.outputKey || ""));
-        } else if (t.status === "failed") {
-          clearInterval(timer); $("btnTranscode").disabled = false;
-          setStatus(T("转码失败：") + (t.errorMsg || T("未知原因")), true);
-        } else if (Date.now() - started > 5 * 60 * 1000) {
-          clearInterval(timer); $("btnTranscode").disabled = false;
-          setStatus(T("转码超时，请稍后刷新查看"), true);
-        } else {
-          setStatus(T("转码中… ") + (t.progress || 0) + "%");
-        }
-      } catch (e) { clearInterval(timer); $("btnTranscode").disabled = false; setStatus(T("查询转码失败：") + e.message, true); }
-    }, 2000);
-  } catch (e) {
-    $("btnTranscode").disabled = false;
-    bar.style.display = "none";
-    setStatus(T("提交转码失败：") + e.message, true);
-  }
-}
-
 async function startPair() {
   setStatus(T("发起扫码配对…"));
   try {
@@ -539,22 +501,15 @@ async function simulateBind() {
   } catch (e) { setStatus(T("绑定失败：") + e.message, true); }
 }
 
-// ---------------- 转码 profile：列出 / 调参 / 新建 / 删除 ----------------
+// ---------------- 转码 profile 缓存（控件已移除：用户要求左侧不显示转码） ----------------
+// 左侧转码控件（profile 下拉/转码选中/参数管理/进度条）已移除；后端 /api/transcode* 不动。
+// 本段仅保留「拉取 → 缓存」供音轨派生（player-audio-derive.js）使用：
+// currentProfile() 返回已加载列表中第一个 type=hls 的 profile；无则返回 null
+//（派生按钮自然走既有「请先选择转码 profile」守卫路径）。
 let profiles = [];
 
 function currentProfile() {
-  const id = $("profile").value;
-  return profiles.find(p => p.id === id || p.name === id) || null;
-}
-
-function syncProfileUI() {
-  const p = currentProfile();
-  const box = $("profileArgs");
-  box.value = p ? (p.args || "") : "";
-  box.disabled = !p;
-  $("btnSaveArgs").disabled = !p;
-  $("btnDelProfile").disabled = !p || p.builtin;
-  $("btnTranscode").disabled = !p || !selected();
+  return profiles.find(p => String(p.type || "").toLowerCase() === "hls") || null;
 }
 
 async function loadProfiles() {
@@ -562,54 +517,7 @@ async function loadProfiles() {
   try {
     const list = await api("GET", "/api/transcode/profiles");
     profiles = Array.isArray(list) ? list : [];
-    const sel = $("profile");
-    const keep = sel.value;
-    sel.innerHTML = "";
-    for (const p of profiles) {
-      const o = document.createElement("option");
-      o.value = p.id;
-      o.textContent = p.name + (p.builtin ? "" : " *") + "  [" + p.type + "]";
-      sel.appendChild(o);
-    }
-    if (keep) sel.value = keep;
-    sel.disabled = profiles.length === 0;
-    $("btnNewProfile").disabled = false;
-    syncProfileUI();
   } catch (e) { setStatus(T("加载转码 profile 失败：") + e.message, true); }
-}
-
-async function saveProfileArgs() {
-  const p = currentProfile();
-  if (!p) return;
-  try {
-    await api("PUT", "/api/transcode/profiles/" + encodeURIComponent(p.id), { args: $("profileArgs").value });
-    setStatus(T("已保存 ") + p.name + T(" 的转码参数"));
-    await loadProfiles();
-  } catch (e) { setStatus(T("保存失败：") + e.message, true); }
-}
-
-async function createProfile() {
-  const name = prompt(T("新 profile 名称（小写字母/数字/._-，以字母或数字开头）"));
-  if (!name) return;
-  const type = prompt(T("类型：mp4 | hls | frames"), "mp4");
-  if (!type) return;
-  const args = prompt(T("ffmpeg 参数（例：-vf scale=-2:720 -c:v libx264 -b:v 2M）"), "") || "";
-  try {
-    await api("POST", "/api/transcode/profiles", { name: name, type: type, args: args });
-    setStatus(T("已新建 profile：") + name);
-    await loadProfiles();
-  } catch (e) { setStatus(T("新建失败：") + e.message, true); }
-}
-
-async function deleteProfile() {
-  const p = currentProfile();
-  if (!p || p.builtin) return;
-  if (!confirm(T("确认删除 profile：") + p.name + " ？")) return;
-  try {
-    await api("DELETE", "/api/transcode/profiles/" + encodeURIComponent(p.id));
-    setStatus(T("已删除 profile：") + p.name);
-    await loadProfiles();
-  } catch (e) { setStatus(T("删除失败：") + e.message, true); }
 }
 
 
@@ -622,11 +530,6 @@ $("btnPair").onclick = startPair;
 $("btnBind").onclick = simulateBind;
 $("btnRefresh").onclick = loadItems;
 $("btnPlay").onclick = playSelected;
-$("btnTranscode").onclick = transcodeSelected;
-$("profile").onchange = syncProfileUI;
-$("btnSaveArgs").onclick = saveProfileArgs;
-$("btnNewProfile").onclick = createProfile;
-$("btnDelProfile").onclick = deleteProfile;
 $("video").addEventListener("loadedmetadata", maybeApplyResume); // FM-MED-04 续播：元数据就绪即应用续播位置
 $("video").addEventListener("pause", () => recordPosition(false));
 $("video").addEventListener("ended", () => recordPosition(true));
