@@ -51,7 +51,12 @@ const PAGES = {
       /* 2026-12-17 第278轮·界面整备批（列表平铺切换）：四域平铺渲染入口——无参=空网格安全空转；
          字面量渲染路径由下方 probes 覆盖；load 路径的平铺分支由 probes 末行预填 localStorage →
          hostile 阶段 loadVideo/loadMusic/loadShelf/loadDocs 全走平铺渲染。 */
-      "renderVideoTiles", "renderMusicTracks", "renderBookTiles", "renderDocsTiles"],
+      "renderVideoTiles", "renderMusicTracks", "renderBookTiles", "renderDocsTiles",
+      /* 2026-12-17 第282轮·全功能可用性根治批：各域管理页/设置页/通知入口 fns 扩容——
+         loadCategoryManage extras 未定义变量断点（x.photoCount）此前恰在 fns 覆盖之外（资产 grep 全绿、运行必红）；
+         本批起全部无参安全入口双阶段（happy+hostile）实跑。 */
+      "loadCategoryManage", "loadTrackManage", "loadPlaylistManage", "loadBookCatManage",
+      "loadDocTagManage", "loadNotifications", "loadAdminConfig", "renderSettings"],
     probes: [
       ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
       ['showDetail("ph1")', "showDetail(arg)"],
@@ -135,7 +140,7 @@ const PAGES = {
       /* ---- 2026-12-17 第281轮·照片查看器批（js/photo-viewer.js 新文件四件套接线；showDetail 已改接查看器层，
          开启/拉取/关闭全路径由既有 showDetail fn 双阶段覆盖；以下为查看器渲染核字面量 probes——
          stub children 累积语义 → 增量断言）---- */
-      ['(function(){ var st = document.getElementById("pvStage"); var n0 = st.children.length; HX.photoViewer.renderDetail({photo:{objectKey:"a/k.jpg"},categories:[{name:"c"}],annotations:[{body:"n",regionX:0.5,regionY:0.5}]}); if (st.children.length !== n0 + 1) throw new Error("stage delta=" + (st.children.length - n0)); HX.photoViewer.renderMeta({photo:{objectKey:"a/k.jpg"},categories:[{name:"c"}],annotations:[{body:"n",regionX:0.2,regionY:0.3}]}, "ph1"); })()', "pvRenderDetail/renderMeta happy literal"],
+      ['(function(){ var st = document.getElementById("pvStage"); HX.photoViewer.renderDetail({photo:{objectKey:"a/k.jpg"},categories:[{name:"c"}],annotations:[{body:"n",regionX:0.5,regionY:0.5}]}); if (st.children.length !== 1) throw new Error("stage children=" + st.children.length); HX.photoViewer.renderMeta({photo:{objectKey:"a/k.jpg"},categories:[{name:"c"}],annotations:[{body:"n",regionX:0.2,regionY:0.3}]}, "ph1"); var nm = document.getElementById("pvName"); if (String(nm.textContent).indexOf("k.jpg") < 0) throw new Error("pvName=" + nm.textContent); })()', "pvRenderDetail/renderMeta happy literal"],
       ['HX.photoViewer.renderDetail({photo:{objectKey:"a.jxl",format:"jxl"},categories:null,annotations:null})', "pvRenderDetail jxl fallback literal"],
       ['HX.photoViewer.renderDetail({photo:{format:"heic"},categories:null,annotations:null})', "pvRenderDetail heic literal"],
       ['HX.photoViewer.renderDetail(null)', "pvRenderDetail(null)"],
@@ -149,6 +154,22 @@ const PAGES = {
       ['HX.sidebarCreate.openCatUnderAlbum("al1", document.getElementById("albumTreeBody"))', "sc openCatUnderAlbum literal"],
       ['HX.sidebarCreate.openCatUnderCategory("c1", "al1", 1, document.getElementById("albumTreeBody"))', "sc openCatUnderCategory literal"],
       ['(function(){ HX.sidebarCreate.closeEditor(); HX.sidebarCreate.closeEditor(); })()', "sc closeEditor idempotent"],
+      /* ---- 2026-12-17 第282轮·全功能可用性根治批：流级探针（delivery-flow-gate R1——入口 handler 真被调→状态真变→API 桩收到正确请求→失败路径有反馈；
+         桩 DOM 本轮升级：classList 实态/监听记录+fire/insertAdjacentElement 挂载/innerHTML="" 清 children/__FETCH_LOG 请求日志/__FORCE_FAIL 定向失败/异步探针 await）---- */
+      ['(async function(){ __FETCH_LOG.length = 0; var row = HX.sidebarCreate.openAlbumEditor(); if (!row) throw new Error("editor not opened"); var input = row.children[0]; if (!input) throw new Error("no input"); input.value = "ZZ-验证相册探针"; input.fire("keydown", { key: "Enter", preventDefault: function(){}, stopPropagation: function(){} }); await __flush(12); var post = __FETCH_LOG.filter(function(r){ return r.url === "/api/vision/albums" && r.method === "POST"; }); if (!post.length) throw new Error("POST /api/vision/albums not seen"); var body = JSON.parse(post[0].body); if (body.name !== "ZZ-验证相册探针") throw new Error("body.name=" + body.name); if (HX.sidebarCreate.editorOpen()) throw new Error("editor should close on success"); var tb = document.getElementById("toastBox"); var found = tb.children.some(function(t){ return String(t.textContent).indexOf("相册已创建") >= 0; }); if (!found) throw new Error("success toast missing"); })()', "sc album create happy flow (POST+close+toast)"],
+      ['(async function(){ __FORCE_FAIL.push("/api/vision/albums"); __FETCH_LOG.length = 0; var row = HX.sidebarCreate.openAlbumEditor(); if (!row) throw new Error("editor not opened"); var input = row.children[0]; input.value = "ZZ-失败探针"; input.fire("keydown", { key: "Enter", preventDefault: function(){}, stopPropagation: function(){} }); await __flush(12); __FORCE_FAIL.length = 0; if (!HX.sidebarCreate.editorOpen()) throw new Error("editor should stay on failure"); var tb = document.getElementById("toastBox"); var found = tb.children.some(function(t){ return String(t.textContent).indexOf("创建相册失败") >= 0; }); if (!found) throw new Error("failure toast missing"); })()', "sc album create failure (stay+toast)"],
+      ['(async function(){ var real = HX.photos.createAlbum; HX.photos.createAlbum = undefined; var row = HX.sidebarCreate.openAlbumEditor(); if (!row) throw new Error("editor not opened"); var input = row.children[0]; input.value = "ZZ-守卫探针"; input.fire("keydown", { key: "Enter", preventDefault: function(){}, stopPropagation: function(){} }); await __flush(6); HX.photos.createAlbum = real; if (!HX.sidebarCreate.editorOpen()) throw new Error("editor should stay when createAlbum missing"); var tb = document.getElementById("toastBox"); var found = tb.children.some(function(t){ return String(t.textContent).indexOf("创建相册失败") >= 0; }); if (!found) throw new Error("guard toast missing"); })()', "sc createAlbum missing guard (toast+stay)"],
+      ['(async function(){ __FETCH_LOG.length = 0; var anchor = document.createElement("div"); var row = HX.sidebarCreate.openCatUnderAlbum("al1", anchor); if (!row) throw new Error("editor not opened"); var input = row.children[0]; input.value = "ZZ-探针分类"; input.fire("keydown", { key: "Enter", preventDefault: function(){}, stopPropagation: function(){} }); await __flush(16); var post = __FETCH_LOG.filter(function(r){ return r.url === "/api/vision/albums/al1/categories" && r.method === "POST"; }); if (!post.length) throw new Error("POST categories not seen"); var body = JSON.parse(post[0].body); if (body.name !== "ZZ-探针分类") throw new Error("body.name=" + body.name); if (body.parentId !== null) throw new Error("parentId should be null, got " + JSON.stringify(body.parentId)); if (HX.sidebarCreate.editorOpen()) throw new Error("editor should close on success"); })()', "sc cat under album (parentId=null POST+close)"],
+      ['(async function(){ __FETCH_LOG.length = 0; var anchor = document.createElement("div"); var row = HX.sidebarCreate.openCatUnderCategory("c1", "al1", 1, anchor); if (!row) throw new Error("editor not opened"); var input = row.children[0]; input.value = "ZZ-探针子分类"; input.fire("keydown", { key: "Enter", preventDefault: function(){}, stopPropagation: function(){} }); await __flush(16); var post = __FETCH_LOG.filter(function(r){ return r.url === "/api/vision/albums/al1/categories" && r.method === "POST"; }); if (!post.length) throw new Error("POST categories not seen"); var body = JSON.parse(post[0].body); if (body.parentId !== "c1") throw new Error("parentId should be c1, got " + JSON.stringify(body.parentId)); if (HX.sidebarCreate.editorOpen()) throw new Error("editor should close on success"); })()', "sc cat under category (parentId=cat POST+close)"],
+      ['(function(){ HX.sidebarCreate.closeEditor(); var r = HX.sidebarCreate.openCatUnderAlbum("", document.createElement("div")); if (r !== null) throw new Error("should return null without album"); if (HX.sidebarCreate.editorOpen()) throw new Error("editor should not open"); var tb = document.getElementById("toastBox"); var found = tb.children.some(function(t){ return String(t.textContent).indexOf("请先选择一个相册") >= 0; }); if (!found) throw new Error("guard toast missing"); })()', "sc cat guard (no album → toast+null)"],
+      ['(function(){ var called = []; var b = mkRowMoreBtn(function(){ return [{ label: "act-a", fn: function(){ called.push("a"); } }, { label: "act-b", fn: null }]; }); b.onclick(); var mb = document.getElementById("modalBody"); var bodyDiv = mb.children[0]; if (!bodyDiv || bodyDiv.children.length !== 2) throw new Error("menu rows=" + (bodyDiv ? bodyDiv.children.length : "none")); bodyDiv.children[0].children[0].onclick(); if (called.length !== 1 || called[0] !== "a") throw new Error("handler calls=" + called.length); bodyDiv.children[1].children[0].onclick(); })()', "row-overflow menu (open+item click+handler)"],
+      ['(async function(){ var p = HX.photos.pickAlbumDialog({ title: "probe" }); var mb = document.getElementById("modalBody"); var sel = mb.children[0]; if (!sel || !sel.children.length) throw new Error("no album options"); sel.value = "al1"; var bar = mb.children[mb.children.length - 1]; bar.children[0].onclick(); var hit = await p; if (!hit || hit.id !== "al1") throw new Error("pick result=" + JSON.stringify(hit)); })()', "pickAlbumDialog existing pick (resolve album)"],
+      ['(async function(){ __FETCH_LOG.length = 0; var p = HX.photos.pickAlbumDialog({ title: "probe2" }); var mb = document.getElementById("modalBody"); mb.children[0].value = "__new_album__"; mb.children[mb.children.length - 1].children[0].onclick(); await __flush(4); var mb2 = document.getElementById("modalBody"); var input = mb2.children[0].children[0]; input.value = "ZZ-新相册探针"; mb2.children[mb2.children.length - 1].children[0].onclick(); await p; await __flush(8); var post = __FETCH_LOG.filter(function(r){ return r.url === "/api/vision/albums" && r.method === "POST"; }); if (!post.length) throw new Error("new album POST not seen"); var body = JSON.parse(post[0].body); if (body.name !== "ZZ-新相册探针") throw new Error("body.name=" + body.name); })()', "pickAlbumDialog new-album path (POST name)"],
+      ['(async function(){ var p = HX.photos.pickCatDialog({ title: "probe3" }); var mb = document.getElementById("modalBody"); var sel = mb.children[0]; if (!sel || !sel.children.length) throw new Error("no cat options"); sel.value = sel.children[0].value; mb.children[mb.children.length - 1].children[0].onclick(); var hit = await p; if (!hit) throw new Error("pick null"); })()', "pickCatDialog pick (resolve category)"],
+      ['(async function(){ document.getElementById("modal").classList.add("hide"); lbOpen(["ph1", "ph2"], 0); await HX.photoViewer.show("ph1"); if (!HX.photoViewer.__live.open.get()) throw new Error("viewer not open"); var root = document.getElementById("photoViewer"); if (root.classList.contains("hide")) throw new Error("viewer root hidden"); var pos = document.getElementById("pvPos"); if (pos.textContent !== "1 / 2") throw new Error("pos=" + pos.textContent); __fireDoc("keydown", { key: "ArrowRight", preventDefault: function(){}, stopPropagation: function(){} }); await __flush(8); if (pos.textContent !== "2 / 2") throw new Error("nav pos=" + pos.textContent); __fireDoc("keydown", { key: "Escape", preventDefault: function(){}, stopPropagation: function(){} }); if (HX.photoViewer.__live.open.get()) throw new Error("viewer should close on Esc"); if (!root.classList.contains("hide")) throw new Error("viewer root should hide on close"); })()', "photo-viewer flow (show+chrome+nav+Esc)"],
+      ['(async function(){ photoCategoryId = ""; var inp = document.getElementById("photoUpload"); inp.files = [{ name: "probe-a.jpg", arrayBuffer: async function(){ return new Uint8Array([1, 2, 3]).buffer; } }]; __FETCH_LOG.length = 0; await uploadPhotos(inp); var up = __FETCH_LOG.filter(function(r){ return r.url.indexOf("/api/vision/upload?") === 0; }); if (up.length !== 1) throw new Error("uploads=" + up.length); if (up[0].url.indexOf("categoryId=") >= 0) throw new Error("categoryId present without category: " + up[0].url); if (up[0].url.indexOf("filename=probe-a.jpg") < 0) throw new Error("filename missing: " + up[0].url); if (up[0].method !== "POST") throw new Error("method=" + up[0].method); })()', "upload no-category path (URL shape)"],
+      ['(async function(){ photoCategoryId = "c1"; var inp = document.getElementById("photoUpload"); inp.files = [{ name: "probe-b.jpg", arrayBuffer: async function(){ return new Uint8Array([9]).buffer; } }]; __FETCH_LOG.length = 0; await uploadPhotos(inp); photoCategoryId = ""; var up = __FETCH_LOG.filter(function(r){ return r.url.indexOf("/api/vision/upload?") === 0; }); if (up.length !== 1) throw new Error("uploads=" + up.length); if (up[0].url.indexOf("categoryId=c1") < 0) throw new Error("categoryId missing: " + up[0].url); })()', "upload with-category path (URL shape)"],
+      ['(async function(){ HX.viewMode.set("music", "flat"); if (HX.viewMode.get("music") !== "flat") throw new Error("persist flat"); if (localStorage.getItem("hermitix_view_music") !== "flat") throw new Error("ls key"); var wrap = document.getElementById("musicTableWrap"), grid = document.getElementById("musicTileGrid"); var flat = HX.viewMode.useFlat("music"); if (!flat) throw new Error("useFlat false"); if (!wrap.classList.contains("hide")) throw new Error("wrap should hide in flat"); if (grid.classList.contains("hide")) throw new Error("grid should show in flat"); HX.viewMode.set("music", "list"); var f2 = HX.viewMode.useFlat("music"); if (f2) throw new Error("useFlat list true"); if (wrap.classList.contains("hide")) throw new Error("wrap should show in list"); if (!grid.classList.contains("hide")) throw new Error("grid should hide in list"); HX.viewMode.apply("music", "flat"); if (HX.viewMode.get("music") !== "flat") throw new Error("apply persist"); await __flush(10); if (!wrap.classList.contains("hide")) throw new Error("loadMusic flat render should hide table wrap"); HX.viewMode.set("music", "list"); })()', "view-mode persist+container mutual exclusion+apply"],
       /* 平铺模式预填：其后 hostile 阶段全部 load* 函数走平铺渲染分支（useFlat→容器互斥显隐+平铺渲染） */
       ['(function(){ ["video","music","books","docs"].forEach(function(d){ localStorage.setItem("hermitix_view_" + d, "flat"); }); })()', "prime flat view mode for hostile phase"]],
   },
@@ -168,36 +189,66 @@ const PAGES = {
 const PAGE = PAGES[process.argv[2]] || PAGES.console;
 const HTML = process.argv[3] || PAGE.html;
 
+/* 第282轮·桩 DOM 升级（delivery-flow-gate R1：探针须走真实代码路径，只 stub 网络边界）：
+ * classList 实态（className 字符串驱动）+ addEventListener 记录/fire 派发 + insertAdjacentElement/parentNode
+ * 挂载 + innerHTML="" 清空 children（浏览器语义；旧桩累积 children 致模态探针误读）。 */
 function makeEl(tag) {
-  return {
+  const el = {
     tagName: (tag || "div").toUpperCase(), children: [], attrs: {}, dataset: {}, style: {},
-    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return this.attrs[k]; },
     removeAttribute(k) { delete this.attrs[k]; },
-    appendChild(c) { this.children.push(c); return c; },
-    removeChild() {},
-    remove() {},
+    appendChild(c) { this.children.push(c); if (c && typeof c === "object") c.parentNode = this; return c; },
+    removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); if (c) c.parentNode = null; },
+    remove() { if (this.parentNode && typeof this.parentNode.removeChild === "function") this.parentNode.removeChild(this); },
+    insertAdjacentElement(pos, node) { this.children.push(node); if (node && typeof node === "object") node.parentNode = this; return node; },
     querySelector() { return makeEl(); },
     querySelectorAll() { return []; },
-    addEventListener() {}, removeEventListener() {},
-    focus() {}, blur() {}, click() {},
-    textContent: "", innerHTML: "", value: "", title: "", className: "", id: "",
+    _listeners: {},
+    addEventListener(t, fn) { if (typeof fn !== "function") return; (this._listeners[t] = this._listeners[t] || []).push(fn); },
+    removeEventListener(t, fn) { const a = this._listeners[t]; if (!a) return; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); },
+    fire(t, ev) { (this._listeners[t] || []).slice().forEach(fn => fn.call(this, ev || { type: t })); },
+    dispatchEvent(ev) { if (ev && ev.type) this.fire(ev.type, ev); return true; },
+    focus() {}, blur() {}, click() { this.fire("click", { type: "click", target: this }); },
+    textContent: "", value: "", title: "", className: "", id: "",
     tabIndex: 0, disabled: false, checked: false, href: "", type: "", alt: "", src: "",
+    parentNode: null, nextSibling: null, firstChild: null,
   };
+  /* className 字符串为唯一事实源（渲染器大量直接 className= 赋值；classList 每次操作实时解析，两通道互不覆盖）。 */
+  const clsParts = () => String(el.className || "").split(/\s+/).filter(Boolean);
+  const clsWrite = (fn) => { const s = new Set(clsParts()); fn(s); el.className = [...s].join(" "); };
+  el.classList = {
+    add(...cs) { clsWrite(s => cs.forEach(c => s.add(c))); },
+    remove(...cs) { clsWrite(s => cs.forEach(c => s.delete(c))); },
+    toggle(c, force) { const has = clsParts().includes(c); const want = force === undefined ? !has : !!force; if (want) clsWrite(s => s.add(c)); else clsWrite(s => s.delete(c)); return want; },
+    contains(c) { return clsParts().includes(c); },
+  };
+  let _html = "";
+  Object.defineProperty(el, "innerHTML", {
+    get() { return _html; },
+    set(v) { _html = String(v); if (_html === "") el.children.length = 0; },
+    configurable: true,
+  });
+  return el;
 }
 
 const els = {};
+/* 第282轮：document 级监听记录（__fireDoc 派发——查看器 Esc/←→ 等 document keydown 流程探针用）。 */
+const docListeners = {};
 const documentStub = {
   getElementById: (id) => els[id] || (els[id] = makeEl()),
   createElement: (t) => makeEl(t),
   querySelector: () => makeEl(),
   querySelectorAll: () => [],
-  addEventListener: () => {},
-  removeEventListener: () => {},
+  addEventListener(t, fn) { if (typeof fn !== "function") return; (docListeners[t] = docListeners[t] || []).push(fn); },
+  removeEventListener(t, fn) { const a = docListeners[t]; if (!a) return; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1); },
+  fire(t, ev) { (docListeners[t] || []).slice().forEach(fn => fn.call(documentStub, ev || { type: t })); },
   activeElement: null,
   head: makeEl("head"), body: makeEl("body"),
 };
+/* 第282轮：fetch 桩请求日志 + 定向失败开关（流程探针断言「API 桩收到正确请求/失败路径有反馈」）。 */
+const FETCH_LOG = [];
+const FORCE_FAIL = [];
 
 const store = {};
 const localStorageStub = {
@@ -237,6 +288,12 @@ const CANNED = [
   /* ---- 2026-12-17 其他域 P0 批（音乐最近播放；形状=MusicPlaybackService.recent 视图契约实读：行含 trackId/title/artistName/albumName/positionSeconds/durationSeconds/lastPlayedAt；specific-before-general） ---- */
   ["/api/music/playback/history", { code: "ok", data: [{ trackId: "t1", title: "S", artistName: "A", albumName: "B", positionSeconds: 30, durationSeconds: 200, lastPlayedAt: "2026-12-16T10:00:00" }] }],
   ["/api/music/tracks", { code: "ok", data: { items: [{ id: "t1", title: "S", artistName: "A", albumName: "B", trackNo: 1 }] } }],
+  /* ---- 2026-12-17 第282轮·全功能可用性根治批：各域管理页 tree/playlist 端点形状（fns 扩容实跑暴露缺口；
+     形状=前端契约实读：loadBookCatManage/loadDocTagManage 读 body.data 树数组；loadPlaylistManage 读 data||items 数组。
+     顺序=specific-before-general：tree 必须先于裸 /api/books 与 /api/docs 前缀匹配）---- */
+  ["/api/books/categories/tree", { code: "ok", data: [{ id: "bc1", name: "书分类", children: [{ id: "bc2", name: "子分类", children: [] }] }] }],
+  ["/api/docs/tags/tree", { code: "ok", data: [{ id: "dt1", name: "标签", children: [] }] }],
+  ["/api/music/playlists", { code: "ok", data: [{ id: "pl1", name: "歌单", storageProfileId: null }] }],
   ["/api/books", { code: "ok", data: { items: [{ id: "b1", title: "T", author: "AU", format: "pdf" }] } }],
   ["/api/books/b1/progress", { code: "ok", data: { percent: 40, position: "" } }],
   ["/api/vision/photos", { code: "ok", data: { items: [{ id: "ph1", objectKey: "k.jpg", takenAt: "2026-12-12T09:00:00" }] } }],
@@ -303,6 +360,10 @@ const HOSTILE = {
   /* ---- 2026-12-17 其他域 P0 批 hostile（音乐最近播放 null/缺字段降级；顺序=specific-before-general，与 CANNED 同纪律） ---- */
   "/api/music/playback/history": { code: "ok", data: [{ trackId: null, title: null, artistName: null, albumName: null, positionSeconds: null, durationSeconds: null, lastPlayedAt: null }] },
   "/api/music/tracks": { code: "ok", data: { items: [{ id: "h2", title: null, artistName: null, albumName: null, trackNo: null }] } },
+  /* ---- 第282轮 hostile：tree/playlist 降级形状（null children/全字段 null）---- */
+  "/api/books/categories/tree": { code: "ok", data: [{ id: null, name: null, children: null }] },
+  "/api/docs/tags/tree": { code: "ok", data: null },
+  "/api/music/playlists": { code: "ok", data: [{ id: null, name: null, storageProfileId: null }] },
   "/api/books": { code: "ok", data: { items: [{ id: "h3", title: null, author: null, format: null }] } },
   "/api/books/h3/progress": { code: "ok", data: null },
   "/api/vision/photos": { code: "ok", data: { items: [{ id: "h4", objectKey: null, takenAt: null }] } },
@@ -385,12 +446,19 @@ const sandbox = {
   WebSocket: function () { this.readyState = 0; this.send = () => {}; this.close = () => {}; },
   prompt: () => "",
   alert: () => {},
-  fetch: async (url) => ({
-    ok: true, status: 200,
-    json: async () => cannedFor(url),
-    text: async () => JSON.stringify(cannedFor(url)),
-    blob: async () => new Blob([JSON.stringify(cannedFor(url))]),
-  }),
+  fetch: async (url, opts) => {
+    const u = String(url);
+    FETCH_LOG.push({ url: u, method: (opts && opts.method) || "GET", body: opts && opts.body != null ? String(opts.body) : null });
+    if (FORCE_FAIL.some(f => u.indexOf(f) === 0)) {
+      return { ok: false, status: 500, json: async () => ({ code: "error", message: "probe forced failure" }), text: async () => "{}", blob: async () => new Blob([]) };
+    }
+    return {
+      ok: true, status: 200,
+      json: async () => cannedFor(u),
+      text: async () => JSON.stringify(cannedFor(u)),
+      blob: async () => new Blob([JSON.stringify(cannedFor(u))]),
+    };
+  },
   XMLHttpRequest: function () {
     const self = this;
     this.open = () => {};
@@ -402,6 +470,11 @@ const sandbox = {
 };
 sandbox.globalThis = sandbox;
 sandbox.window.document = documentStub;
+/* 第282轮：流程探针工具面（请求日志/定向失败/document 事件派发/微任务排空）。 */
+sandbox.__FETCH_LOG = FETCH_LOG;
+sandbox.__FORCE_FAIL = FORCE_FAIL;
+sandbox.__fireDoc = (t, ev) => documentStub.fire(t, ev);
+sandbox.__flush = (n) => new Promise((resolve) => { let i = 0; const step = () => { if (i++ >= (n || 8)) { resolve(); return; } setTimeout(step, 0); }; setTimeout(step, 0); });
 
 const ctx = vm.createContext(sandbox);
 const html = fs.readFileSync(HTML, "utf8");
@@ -475,8 +548,12 @@ function resolveFn(name) {
     }
   }
   for (const [code, label] of PROBES) {
-    try { vm.runInContext(code, ctx); }
-    catch (err) { errs.push(label + ": " + err.message); }
+    try {
+      const rv = vm.runInContext(code, ctx);
+      /* 第282轮：异步流程探针支持——探针表达式返回 Promise 则等待完成（流级探针异步链）。 */
+      if (rv && typeof rv.then === "function") await rv;
+    }
+    catch (err) { errs.push(label + ": " + (err && err.message ? err.message : String(err))); }
   }
   if (errs.length) {
     console.log("RENDER_ERRORS=" + errs.length);

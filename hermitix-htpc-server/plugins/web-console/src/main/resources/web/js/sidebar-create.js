@@ -1,4 +1,9 @@
 /* ===== js/sidebar-create.js — 第281轮·图片域侧栏创建流（相册/分类内联创建）=====
+ * 2026-12-17 第282轮·全功能可用性根治批（delivery-flow-gate R2/R3）：①createAlbum 裸调用改 HX.photos.createAlbum
+ * 命名空间调用+前置 typeof 守卫（缺失→toast 明确报错，禁静默）；②openEditor/scSubmitCategory/scRefreshSubtree
+ * 静默 catch 全部补 toast 反馈；③跨文件域调用（renderCategoryTree/buildCategoryTree/markAlbumActive/
+ * refreshPhotoFilters/loadAlbums）核暴露路径后改 HX.photos.* 命名空间；④新增 editorOpen() 状态访问器
+ *（流程探针断言「成功关编辑器/失败留框」用）。
  * 用户口径（规则24，第281轮两条）：
  * ①「创建相册应该也是通过左侧的导航栏进行创建」→ 侧栏「相册」组头加 ＋，点击在组头正下方内联出现相册名输入框
  *    （Enter 提交/Esc 取消/失焦取消）→ 复用 createAlbum 链路（POST /api/vision/albums + loadAlbums 刷树 + toast）；
@@ -30,10 +35,17 @@
     return false;
   }
 
+  /* DOM 摘除：parentNode.removeChild 优先、remove() 兜底——无静默 catch（第282轮；stub DOM 两者皆无则跳过）。 */
+  function scRemoveRow(row) {
+    if (!row) return;
+    if (row.parentNode && typeof row.parentNode.removeChild === "function") { row.parentNode.removeChild(row); return; }
+    if (typeof row.remove === "function") row.remove();
+  }
+
   function closeEditor() {
     if (!SC_EDITOR) return;
     const e = SC_EDITOR; SC_EDITOR = null;
-    try { e.row.remove(); } catch (err) {}
+    scRemoveRow(e.row);
   }
 
   /* 内联编辑器：输入行出现在锚点节点正下方（indentPx=深于节点文本一级）。
@@ -54,14 +66,15 @@
       if (destroyed) return;
       destroyed = true;
       if (SC_EDITOR && SC_EDITOR.row === row) SC_EDITOR = null;
-      try { row.remove(); } catch (err) {}
+      scRemoveRow(row);
     };
     const submit = async () => {
       const name = (input.value || "").trim();
       if (!name) { toast(opts.emptyMsg); input.focus(); return; }
       busy = true; input.disabled = true;
       let ok = false;
-      try { ok = await opts.onSubmit(name); } catch (err) { ok = false; }
+      try { ok = await opts.onSubmit(name); }
+      catch (err) { ok = false; toast(T("操作失败") + "：" + ((err && err.message) || err), false); }
       if (destroyed) return; /* 提交期间已被其它路径关闭（树刷新重建/新编辑器打开） */
       if (ok) { destroy(); return; }
       busy = false; input.disabled = false; input.focus();
@@ -91,10 +104,17 @@
       placeholder: T("新相册名"),
       emptyMsg: T("相册名不能为空"),
       onSubmit: async (name) => {
+        /* 第282轮断点修复（delivery-flow-gate R3 反例同型）：createAlbum 仅定义于 domain-photos-albums.js IIFE 内
+         *（暴露为 HX.photos.createAlbum）——裸调用在桩环境看似绿、浏览器为 ReferenceError 且被静默 catch 吞掉
+         *（=用户「按 Enter 没反应」）。命名空间调用+前置守卫：缺失→toast 明确报错，不许静默。 */
         const nameEl = $("albumName");
-        if (!nameEl) return false;
+        if (!nameEl) { toast(T("创建相册失败") + " (albumName missing)", false); return false; }
         nameEl.value = name;
-        return await createAlbum();
+        if (!HX.photos || typeof HX.photos.createAlbum !== "function") {
+          toast(T("创建相册失败") + " (HX.photos.createAlbum missing)", false);
+          return false;
+        }
+        return await HX.photos.createAlbum();
       }
     });
   }
@@ -110,7 +130,11 @@
     }
     toast(T("分类已创建：") + name);
     await scRefreshSubtree(albId);
-    try { if (typeof refreshPhotoFilters === "function") await refreshPhotoFilters(); } catch (e) {}
+    /* 第282轮：命名空间调用+静默 catch 清除（刷新失败=独立可见反馈，不阻塞创建成功 toast）。 */
+    if (HX.photos && typeof HX.photos.refreshPhotoFilters === "function") {
+      try { await HX.photos.refreshPhotoFilters(); }
+      catch (e) { toast(T("操作失败") + "：" + ((e && e.message) || e), false); }
+    }
     return true;
   }
 
@@ -121,13 +145,16 @@
     document.querySelectorAll("#albumTreeBody [data-subtree]").forEach(h => {
       if (String(h.getAttribute("data-subtree")) === String(albId)) holder = h;
     });
-    if (!holder) { if (typeof loadAlbums === "function") await loadAlbums(); return; }
+    if (!holder) { if (HX.photos && typeof HX.photos.loadAlbums === "function") await HX.photos.loadAlbums(); return; }
     try {
       const { body } = await api("/api/vision/albums/" + encodeURIComponent(albId) + "/categories");
       holder.innerHTML = "";
-      renderCategoryTree(holder, buildCategoryTree(body.data || []), 1, albId);
-      markAlbumActive();
-    } catch (e) { /* 刷新失败不阻塞创建成功 toast */ }
+      HX.photos.renderCategoryTree(holder, HX.photos.buildCategoryTree(body.data || []), 1, albId);
+      HX.photos.markAlbumActive();
+    } catch (e) {
+      /* 第282轮：静默 catch 清除——刷新失败同样给用户可见反馈。 */
+      toast(T("操作失败") + "：" + ((e && e.message) || e), false);
+    }
   }
 
   function openCatEditor(albId, parentId, indentPx, anchorRow) {
@@ -164,5 +191,7 @@
 
   HX.sidebarCreate = Object.assign(HX.sidebarCreate || {}, {
     openAlbumEditor, openCatUnderAlbum, openCatUnderCategory, closeEditor,
+    /* 第282轮：编辑器开闭状态访问器（流程探针断言「成功关编辑器/失败留框」；只读）。 */
+    editorOpen: () => SC_EDITOR !== null,
   });
 })();

@@ -109,9 +109,8 @@ function syncPhotoSide() {
 function syncPhotoCtx() {
   const hit = photoCatFlat.find(c => String(c.id) === photoCategoryId);
   photoCtxRefresh();
-  const btn = $("photoUploadBtn");
-  // 第280轮·上传直传（去门槛）：按钮恒可用——悬浮提示随选中态变化，但不再阻断上传。
-  if (btn) btn.title = photoCategoryId ? "上传到「" + (hit ? hit.name : "") + "」" : T("未选分类：照片将上传到默认照片池");
+  /* 第282轮（delivery-flow-gate R4）：上传按钮 title 悬浮解释行删除（按钮语义自明）；
+   * 上传直传口径不变——photo-upload-pick 旧门槛由文件尾 bindPhotoUploadDirect 静态直连旁路。 */
   const nf = $("catNewForm");
   if (nf && !nf.classList.contains("hide")) {
     $("catNameQuick").placeholder = photoCategoryId ? "「" + (hit ? hit.name : "") + T("」下的子分类") : T("顶级分类名");
@@ -444,7 +443,7 @@ function renderCategoryTree(box, nodes, depth, albumId) {
      * 悬停显示（与改名/删除同行 ops 组）；闭包直连 HX.sidebarCreate（stopPropagation 防随行 cat-pick 连带触发）。 */
     const cadd = document.createElement("button");
     cadd.type = "button"; cadd.className = "cat-node-add";
-    cadd.title = T("在此分类下新建子分类");
+    cadd.setAttribute("aria-label", T("在此分类下新建子分类"));
     cadd.textContent = "＋";
     cadd.onclick = (ev) => { ev.stopPropagation(); ev.preventDefault(); HX.sidebarCreate.openCatUnderCategory(x.id, albumId, depth, b); };
     ops.appendChild(cadd);
@@ -489,7 +488,7 @@ function renderAlbumSidebar(albums) {
     const plus = document.createElement("button");
     plus.type = "button";
     plus.className = "cat-node-add";
-    plus.title = T("在此相册下新建分类");
+    plus.setAttribute("aria-label", T("在此相册下新建分类"));
     plus.setAttribute("data-album", a.id);
     plus.textContent = "＋";
     plus.onclick = (ev) => { ev.stopPropagation(); ev.preventDefault(); HX.sidebarCreate.openCatUnderAlbum(a.id, b); };
@@ -577,7 +576,9 @@ async function loadCategoryManage() {
     extras: (r) => {
       const cnt = document.createElement("span");
       cnt.className = "cat-cnt";
-      cnt.textContent = " (" + (x.photoCount || 0) + ")";
+      /* 第282轮断点修复：原计数表达式引用未定义变量（extras 回调参数实为 r，行数据在 r.cat 下）
+       * → 有分类时 ReferenceError（管理页分类树白屏）；按 renderManageRows 契约 label(r)/extras(r) 读取。 */
+      cnt.textContent = " (" + ((r && r.cat && r.cat.photoCount) || 0) + ")";
       return [cnt];
     },
     rowStyle: (r) => "padding-left:" + (r.depth * 18) + "px",
@@ -736,11 +737,30 @@ async function scanPhotos() {
   }
 }
 
+/* ===== 第282轮·上传直传断点修复：shell.js ACTIONS "photo-upload-pick" 仍带旧门槛（无分类 → toast + 阻断；
+ * shell.js 800 行冻结不可改）——与第280批「上传直传（去门槛）」交付口径冲突（无分类路径 UI 不可达）。
+ * 静态直连（sidebar-create #albumGroupAdd 先例）：按钮级监听先于 document 委托触发，stopPropagation 旁路旧动作；
+ * 文件输入 change 委托（app.js photo-upload self → uploadPhotos）不变；有/无分类两路径由 uploadPhotos 自身承载。 ===== */
+(function bindPhotoUploadDirect() {
+  const btn = $("photoUploadBtn");
+  if (btn && !btn.getAttribute("data-upload-direct-bound")) {
+    btn.setAttribute("data-upload-direct-bound", "1");
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      const inp = $("photoUpload");
+      if (inp && typeof inp.click === "function") inp.click();
+    });
+  }
+})();
+
   HX.photos = Object.assign(HX.photos || {}, {
     loadThumb, syncLayoutToggle, syncPhotoSide, syncPhotoCtx,
     renameCategoryQuick, deleteCategoryQuick, createCategoryQuick, renderPhotoStatusBar,
     photoSelSyncBar, photoSelSetMode, photoSelPromptAlbum, photoSelPromptMove,
     photoSelDelete, loadPhotos, buildCategoryTree, renderCategoryTree,
+    /* 第282轮：pickCatDialog 暴露（流程探针可达性——photoSelPromptMove 内部调用点不变）。 */
+    pickCatDialog,
     renderAlbumSidebar, markAlbumActive, photoCtxCompose, photoCtxRefresh,
     pickAlbum, markCategoryActive, loadCategoryManage,
     createSubCategory, createCategory, renameCategory, deleteCategory,

@@ -233,7 +233,8 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("photo-stage"), "第236轮：照片空态覆盖层（不再占网格格与照片并列）");
         assertTrue(allJs.contains("cat-new-under") && allJs.contains("cat-rename") && allJs.contains("cat-delete"),
             "第249轮：创建分类按钮在相册行（cat-new-under），且分类支持改名/删除（用户反馈）");
-        assertTrue(s.contains("side-rel-hint"), "第249轮：侧栏有相册/分类关系说明");
+        // 第282轮（用户口径「界面上不要加注释」+ delivery-flow-gate R4）：关系说明行删除（原第249轮断言随文案一并退役）。
+        assertFalse(s.contains("side-rel-hint"), "第282轮：侧栏关系说明行（side-rel-hint）不得残留");
         assertTrue(allJs.contains("id !== \"\" && id === cur"), "第236轮：相册根节点不参与高亮（双高亮修复）");
         // 第237轮：两级树推广五域（head 语义化 + learn 卡组侧栏）
         assertTrue(s.contains("音乐库 · 曲目浏览"), "第237轮：音乐侧栏标题语义化");
@@ -886,7 +887,8 @@ class ConsoleResourcesTest {
         assertTrue(s.contains(".photo-grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }"), "第281轮追加1: 照片格生效规则 auto-fit minmax(220px,1fr)");
         assertTrue(s.contains(".photo-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }"), "第281轮追加1: 窄屏覆盖 auto-fit minmax(160px,1fr)");
         assertTrue(s.contains("<h1 class=\"ctx-title\" data-i18n=\"nav.photos\">图片</h1>"), "第281轮追加2: h1 并入 ctx-left（小字重 .ctx-title）");
-        assertTrue(s.contains("<div class=\"ctx-desc\" data-i18n=\"照片直接入库，相册与分类可后补\">"), "第281轮追加2: 描述行并入 ctx-left（i18n 键不变）");
+        // 第282轮（用户口径「界面上不要加注释」+ delivery-flow-gate R4）：ctx-desc 解释行删除（原第281轮追加2断言随文案一并退役）。
+        assertFalse(s.contains("ctx-desc"), "第282轮：ctx-desc 描述行不得残留");
         assertFalse(s.contains("<div class=\"page-head\">\n          <h1 data-i18n=\"nav.photos\">图片</h1>"), "第281轮追加2: photos 视图 page-head 独立行须删除");
     }
 
@@ -923,5 +925,44 @@ class ConsoleResourcesTest {
         for (String k : new String[] {"新相册名", "在此分类下新建子分类"}) {
             assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
         }
+    }
+
+    /** 2026-12-17 第282轮·全功能可用性根治批（用户口径三连：无法新建相册/界面不要加注释/交付功能完全不能用）：
+     *  ① sidebar-create.js createAlbum 断点修复（命名空间调用+守卫+静默 catch 清零）；② domain-photos.js
+     *  loadCategoryManage extras 未定义变量修复 + 上传直传旁路；③ 解释性文案/注释清除（R4）；④ live 状态容器保留。 */
+    @Test
+    void round282AvailabilityRootFixLanded() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String scJs = assetText("js/sidebar-create.js");
+        String photosJs = assetText("js/domain-photos.js");
+        String viewerJs = assetText("js/photo-viewer.js");
+        // 1. 断点修复：createAlbum 命名空间调用+前置守卫（裸调用=ReferenceError 同型缺陷，delivery-flow-gate R3）
+        assertTrue(scJs.contains("HX.photos.createAlbum"), "第282轮: sidebar-create 须命名空间调用 HX.photos.createAlbum");
+        assertTrue(scJs.contains("typeof HX.photos.createAlbum"), "第282轮: createAlbum 调用须有前置 typeof 守卫（缺失→toast 明确报错）");
+        assertFalse(scJs.contains("return await createAlbum()"), "第282轮: createAlbum 裸调用形态不得残留");
+        // 2. 静默 catch 清零（R2）：openEditor/scSubmitCategory/scRefreshSubtree 的 catch 全部 toast 反馈
+        assertFalse(scJs.contains("catch (err) {}"), "第282轮: sidebar-create 静默 catch 不得残留");
+        assertFalse(scJs.contains("catch (e) {}"), "第282轮: sidebar-create 静默 catch 不得残留");
+        assertTrue(scJs.contains("操作失败"), "第282轮: catch 路径须 toast 报错（操作失败文案）");
+        assertTrue(scJs.contains("editorOpen"), "第282轮: 编辑器开闭状态访问器（流程探针断言用）");
+        // 3. domain-photos.js：loadCategoryManage extras 未定义变量修复 + 上传直传旁路 + title→aria-label
+        // 第282轮: loadCategoryManage extras 回调内未定义变量 x 引用已修（renderCategoryTree 内 x 为合法 forEach 参数，
+        // 故按出现次数断言：全文件仅余 1 处合法 x.photoCount；运行态回归由 render-harness loadCategoryManage fn 双阶段承担）。
+        assertEquals(1, photosJs.split("x.photoCount", -1).length - 1, "第282轮: x.photoCount 仅余 renderCategoryTree 合法参数 1 处（extras 回调内未定义变量形态不得残留）");
+        assertTrue(photosJs.contains("r.cat && r.cat.photoCount"), "第282轮: extras 计数须按 renderManageRows 契约读 r.cat.photoCount");
+        assertTrue(photosJs.contains("bindPhotoUploadDirect"), "第282轮: 上传按钮静态直连旁路 photo-upload-pick 旧门槛存在（无分类路径 UI 可达）");
+        assertFalse(photosJs.contains("cadd.title =") || photosJs.contains("plus.title ="), "第282轮: 树行 ＋ 的 title 悬浮提示改 aria-label（R4）");
+        assertFalse(photosJs.contains("btn.title = photoCategoryId"), "第282轮: 上传按钮 title 解释行删除（R4）");
+        // 4. 查看器批注 chrome 删除（R4）：只留 ✕/‹›/计数/文件名
+        assertFalse(viewerJs.contains("pvAnno"), "第282轮: 查看器批注 chip/面板逻辑不得残留");
+        assertFalse(s.contains("pvAnnoBtn") || s.contains("pvAnnoPanel"), "第282轮: 查看器批注 DOM 不得残留");
+        // 5. 解释性/关系性/教学性文案清除（R4 普查执行项）
+        for (String gone : new String[] {"相册是一级目录", "照片直接入库，相册与分类可后补", "凭据在服务端保存", "各域共用的存储配置", "点表格行「编辑」可修改", "新建时选定后", "照片加入相册：勾选照片后点加入相册", "扫描把对象存储中已有的图片文件同步入库"}) {
+            assertFalse(s.contains(gone), "第282轮: 解释性文案不得残留: " + gone);
+        }
+        assertFalse(s.contains("title=\"新建相册\""), "第282轮: 组头 ＋ 的 title 悬浮提示删除（留 aria-label）");
+        assertTrue(s.contains("id=\"albumGroupAdd\" data-i18n-attr=\"aria-label:新建相册\""), "第282轮: 组头 ＋ 改 aria-label（i18n 翻译保留）");
+        // 6. live 状态容器保留（JS 写入点：上传进度/ROM 下载链接——只清解释性初始文案，不删元素）
+        assertTrue(s.contains("id=\"musicUpMsg\"") && s.contains("id=\"romInfo\""), "第282轮: live 状态容器 musicUpMsg/romInfo 保留（JS 写入点）");
     }
 }

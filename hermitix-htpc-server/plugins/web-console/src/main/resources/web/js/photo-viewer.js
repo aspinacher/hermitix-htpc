@@ -2,7 +2,8 @@
  * 用户口径：「点了图片之后图片应该放大展示而不是变暗 在中间一点点的位置」——
  * 旧路径 showDetail 把图塞共享模态（62% 暗遮罩 + 720px 小面板 + 56vh 小图，头部标题占位致视觉偏上）。
  * 本文件承接渲染层：近黑全视口（rgba(0,0,0,.92)）+ 图片主角化（max 94vw×88vh object-fit:contain，flex 真居中）+
- * 极简浮层 chrome（✕关闭 / ‹›前后 / 底部计数+文件名 / 批注开关），chrome 一律 absolute 不占布局（图片始终真正居中）。
+ * 极简浮层 chrome（✕关闭 / ‹›前后 / 底部计数+文件名），chrome 一律 absolute 不占布局（图片始终真正居中）。
+ * 第282轮（用户口径「界面上不要加注释」）：批注 chip + 浮层面板删除——查看器只留 ✕/‹›/计数/文件名。
  * 共享模态（.modal/.modal-mask/.modal-panel/openModal）由相册密码/pickAlbumDialog/pickCatDialog/注释模态/属性面板共用——本批零改动；
  * 查看器为独立 DOM 层 #photoViewer（index.html 静态，z-index:70 高于 topbar 20/toast 60/slideshow 55）。
  * 键盘：开启时挂 keydown（Esc 关闭 / ←→ 前后，复用 HX.photos.lbGo 的 LB_LIST 语义），关闭时卸（防泄漏）；
@@ -74,42 +75,13 @@
       .catch(() => { if (alive() && img.parentNode) img.replaceWith(mkFallback(pvFailMsg(HX.photos.photoPreviewFormat(ph)))); });
     stage.appendChild(img);
   }
-  /* 底部栏文件名（截断由 CSS ellipsis 承担）+ 批注面板（分类行 + 批注列表——旧模态文案键复用；批注 chip 仅在有批注时出现）。 */
+  /* 底部栏文件名（截断由 CSS ellipsis 承担；title 恢复全名=功能性截断还原，非解释文案）。
+   * 第282轮（用户口径「界面上不要加注释」+ delivery-flow-gate R4）：批注 chip + 浮层面板 chrome 删除——
+   * 查看器 chrome 只留 ✕/‹›/计数/文件名。 */
   function pvRenderMeta(d, id) {
     const key = String(((d && d.photo && d.photo.objectKey) || id) || "");
     const nameEl = document.getElementById("pvName");
     if (nameEl) { nameEl.textContent = key.split("/").pop() || key; nameEl.title = key; }
-    const cats = toArr(d && d.categories).map(c => (c && c.name) || String(c)).join("、") || "无";
-    const annos = toArr(d && d.annotations);
-    const btn = document.getElementById("pvAnnoBtn");
-    if (btn) {
-      btn.textContent = T("批注") + " (" + annos.length + ")";
-      btn.classList.toggle("hide", annos.length === 0);
-    }
-    const panel = document.getElementById("pvAnnoPanel");
-    if (!panel) return;
-    panel.innerHTML = "";
-    const catRow = document.createElement("div");
-    catRow.textContent = T("文件：") + key + T("  ·  分类：") + cats;
-    panel.appendChild(catRow);
-    if (!annos.length) {
-      const none = document.createElement("div");
-      none.textContent = T("暂无批注");
-      panel.appendChild(none);
-    }
-    annos.forEach(a => {
-      const row = document.createElement("div");
-      const pos = (a && a.regionX != null && a.regionY != null)
-        ? " @(" + Math.round(a.regionX * 100) + "%," + Math.round(a.regionY * 100) + "%)" : "";
-      row.textContent = "• " + (a && a.regionX != null ? T("[区域") + pos + "] " : T("[整图] ")) + ((a && a.body) || "");
-      panel.appendChild(row);
-    });
-  }
-  function pvResetPanel() {
-    const panel = document.getElementById("pvAnnoPanel");
-    if (panel) panel.classList.add("hide");
-    const btn = document.getElementById("pvAnnoBtn");
-    if (btn) btn.classList.add("hide");
   }
   function pvOnKey(ev) {
     if (!PV_OPEN) return;
@@ -131,7 +103,6 @@
       if (closeBtn && closeBtn.focus) closeBtn.focus();
     }
     pvChrome(pvListState(id));
-    pvResetPanel();
     const stage = document.getElementById("pvStage");
     if (stage) {
       stage.innerHTML = "";
@@ -163,7 +134,6 @@
     if (PV_ON_KEY) { document.removeEventListener("keydown", PV_ON_KEY); PV_ON_KEY = null; }
     if (PV_LAST_FOCUS && PV_LAST_FOCUS.focus) PV_LAST_FOCUS.focus();
     PV_LAST_FOCUS = null;
-    pvResetPanel();
   }
   /* 静态 chrome 接线（defer 脚本在 DOM 解析后执行，直接绑定安全——bindTrashView 同形态）。
      背景点击关闭：stage 为全视口 flex 层，target===stage/加载占位即命中空白区；点图片本身不关。 */
@@ -174,11 +144,6 @@
     if (prev) prev.onclick = () => pvNav(-1);
     const next = document.getElementById("pvNext");
     if (next) next.onclick = () => pvNav(1);
-    const annoBtn = document.getElementById("pvAnnoBtn");
-    if (annoBtn) annoBtn.onclick = () => {
-      const panel = document.getElementById("pvAnnoPanel");
-      if (panel) panel.classList.toggle("hide");
-    };
     const stage = document.getElementById("pvStage");
     if (stage) stage.addEventListener("click", (ev) => {
       const t = ev.target;

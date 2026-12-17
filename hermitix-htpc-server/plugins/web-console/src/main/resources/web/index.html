@@ -225,7 +225,6 @@ td .btn-sm { margin: 0 2px; }
     .kv { grid-template-columns: 120px 1fr; max-width: 100%; }
     .table-wrap { max-height: none; }
     .photo-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); } /* 第281轮追加1：窄屏同口径 auto-fit 120→160px */
-    .ctx-desc { display: none; } /* 第281轮追加2：窄屏隐描述行（h1/ctx-name 保留） */
     .hx-tile-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   /* 第249轮：.tiles 规则统一下沉到首页区块（3 列网格），此处旧的 auto-fit 声明已移除，避免多层覆盖互相打脸。 */
   }
@@ -409,7 +408,6 @@ td .btn-sm { margin: 0 2px; }
   .ctx-name { font-size: 15px; font-weight: 600; color: var(--color-ink); }
   /* 第281轮追加2：页头并入工具行——h1 小字重 + 描述（ellipsis 截断、窄屏隐藏）；i18n 键不变 */
   .ctx-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--color-ink); }
-  .ctx-desc { font-size: 12px; color: var(--color-ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 340px; }
   .ctx-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .layout-toggle { display: inline-flex; border: 1px solid var(--color-border); border-radius: var(--r-ctl); overflow: hidden; }
   .layout-toggle button { background: var(--color-pane); border: 0; padding: 6px 12px; cursor: pointer; color: var(--color-ink3); font-size: 13px; }
@@ -493,10 +491,6 @@ td .btn-sm { margin: 0 2px; }
   .pv-bar > * { pointer-events: auto; }
   .pv-pos { flex: 0 0 auto; }
   .pv-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
-  .pv-anno { position: static; font-size: 12px; padding: 4px 10px; flex: 0 0 auto; }
-  .pv-anno-panel { position: absolute; right: 16px; bottom: 44px; width: min(420px, calc(100vw - 32px));
-    max-height: 40vh; overflow: auto; background: rgba(17, 19, 24, .94); border: 1px solid rgba(255, 255, 255, .14);
-    border-radius: 10px; padding: 12px 14px; color: #d6dae2; font-size: 12px; line-height: 1.8; }
 
   /* ===== 第241轮·§5 布局重设计：内容区吃满视口、两栏同高、侧栏/网格填满 ===== */
   /* 说明：只做「长高」不做「改结构」——所有既有规则不被覆盖（新规则均在前述规则之后，
@@ -610,10 +604,6 @@ td .btn-sm { margin: 0 2px; }
 
   /* 第259轮·用户口径：首页不需要「打开播放器」按钮，相关 CSS 一并移除 */
 
-  /* ===== 第248轮·用户反馈「相册与分类的关系不明确」：侧栏常驻关系说明 ===== */
-  .side-rel-hint { font-size: 12px; line-height: 1.5; color: var(--color-ink3, #c3cedd);
-    background: rgba(14, 165, 233, .08); border: 1px solid rgba(14, 165, 233, .22);
-    border-radius: var(--r-ctl, 8px); padding: 8px 10px; margin: 0 0 10px 0; }
 
   /* ===== 第249轮·首页重设计（用户：「首页整个页面重新设计，看着奇奇怪怪的」）=====
      结构：状态条 → 六个域大卡（视觉主体）→ 运维详情折叠。
@@ -902,10 +892,9 @@ td .btn-sm { margin: 0 2px; }
               <button type="button" class="btn btn-sm" data-act="cat-create-quick" data-i18n="创建">创建</button>
             </div>
             <div id="catTree" class="cat-tree cat-tree-side" role="group" aria-label="按图库的相册与分类浏览">
-              <div class="side-rel-hint" id="sideRelHint" data-i18n="相册是一级目录，分类是其下级目录">相册是一级目录，分类是其下级目录</div>
-              <!-- 第281轮·用户口径「创建相册应该也是通过左侧的导航栏进行创建」：组头右侧加 ＋ → 组头正下方内联相册名输入框
-                   （js/sidebar-create.js 接线）。data-i18n 移入内层 span：i18n.apply 替换 textContent，组头直挂会吞掉按钮。 -->
-              <div class="side-group-title" id="albumGroupTitle"><span data-i18n="相册">相册</span><button type="button" class="cat-node-add" id="albumGroupAdd" data-i18n-attr="title:新建相册" title="新建相册">＋</button></div>
+              <!-- 第282轮（用户口径「界面上不要加注释」+ delivery-flow-gate R4）：侧栏关系说明行删除；
+                   组头 ＋ 的 title 悬浮提示改 aria-label（按钮语义自明者删 title 留 aria-label）。 -->
+              <div class="side-group-title" id="albumGroupTitle"><span data-i18n="相册">相册</span><button type="button" class="cat-node-add" id="albumGroupAdd" data-i18n-attr="aria-label:新建相册" aria-label="新建相册">＋</button></div>
               <div id="albumTreeBody"></div>
             </div>
           </aside>
@@ -915,7 +904,6 @@ td .btn-sm { margin: 0 2px; }
                 <button type="button" class="btn ghost btn-sm" id="photoSideToggle" data-act="photo-side-toggle" title="收起分类栏">◀</button>
                 <h1 class="ctx-title" data-i18n="nav.photos">图片</h1>
                 <div class="ctx-name" id="photoCtxName" data-i18n="全部照片">全部照片</div>
-                <div class="ctx-desc" data-i18n="照片直接入库，相册与分类可后补">照片直接入库，相册与分类可后补</div>
               </div>
               <div class="ctx-actions">
                 <select id="dateSel" aria-label="按日期筛选照片" data-act="loadPhotos"><option value="" data-i18n="全部日期">全部日期</option></select>
@@ -928,7 +916,7 @@ td .btn-sm { margin: 0 2px; }
                      上传按钮文案「上传到此分类」→「上传图片」（恒可用，A 项去门槛）。 -->
                 <button class="btn ghost btn-sm" data-act="photos-refresh" data-i18n="刷新">刷新</button>
                 <button class="btn ghost btn-sm" id="photoSelToggle" data-act="photo-sel-toggle" data-i18n="批量选择">批量选择</button>
-                <button type="button" class="btn btn-sm" id="photoUploadBtn" data-act="photo-upload-pick" title="未选分类：照片将上传到默认照片池" data-i18n="上传图片">上传图片</button>
+                <button type="button" class="btn btn-sm" id="photoUploadBtn" data-act="photo-upload-pick" aria-label="上传图片" data-i18n="上传图片">上传图片</button>
                 <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" data-act="photo-upload self">
                 <span class="msg" id="photoMsg"></span>
               </div>
@@ -948,7 +936,6 @@ td .btn-sm { margin: 0 2px; }
         <div id="photoManage" class="hide">
         <div class="page-head">
           <h1 data-i18n="图片 · 管理">图片 · 管理</h1>
-          <div class="desc" data-i18n="相册是一级目录，分类是其下的多级目录">相册是一级目录，分类是其下的多级目录</div>
         </div>
         <span class="msg" id="uploadMsg"></span>
         <div class="grid2">
@@ -957,12 +944,10 @@ td .btn-sm { margin: 0 2px; }
           <div class="form-row" style="margin-bottom:8px">
             <input id="albumName" placeholder="新相册名" aria-label="新相册名" style="width:180px">
             <button class="btn ghost btn-sm" data-act="create-album" data-i18n="创建相册">创建相册</button>
-            <span class="msg" data-i18n="照片加入相册：勾选照片后点加入相册">照片加入相册：勾选照片后点加入相册</span>
           </div>
           <div class="form-row" style="margin-bottom:8px">
             <select id="albumStorage" aria-label="相册使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="albumPrefix" placeholder="存储路径（可选，默认 album/相册ID/）" aria-label="存储路径前缀" style="width:260px">
-            <span class="msg" data-i18n="新建时选定后，该相册的文件放在所选存储的对应路径下">新建时选定后，该相册的文件放在所选存储的对应路径下</span>
           </div>
           <div id="albumManageList" class="album-manage-list"></div>
         </div>
@@ -978,8 +963,7 @@ td .btn-sm { margin: 0 2px; }
         </div>
         </div>
         <div class="form-row" style="margin-top:12px">
-          <button class="btn ghost btn-sm" data-act="scanPhotos" title="索引对象存储 photos/ 目录下已有的图片文件（按内容哈希去重）" data-i18n="扫描存储同步">扫描存储同步</button>
-          <span class="msg" data-i18n="扫描把对象存储中已有的图片文件同步入库，不重复导入。">扫描把对象存储中已有的图片文件同步入库，不重复导入。</span>
+          <button class="btn ghost btn-sm" data-act="scanPhotos" aria-label="扫描存储同步" data-i18n="扫描存储同步">扫描存储同步</button>
         </div>
         </div>
 
@@ -1057,7 +1041,6 @@ td .btn-sm { margin: 0 2px; }
           <div class="form-row">
             <input id="musicDimName" placeholder="新维度名（如：曲风）" aria-label="新属性维度名" style="width:220px">
             <button class="btn ghost btn-sm" data-act="music-dim-create" data-i18n="创建维度">创建维度</button>
-            <span class="msg" data-i18n="属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选">属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选</span>
           </div>
           <div id="musicFacetManage" class="cat-manage-tree"></div>
         </div>
@@ -1070,7 +1053,7 @@ td .btn-sm { margin: 0 2px; }
             <button class="btn ghost btn-sm" data-act="music-upload" data-i18n="上传曲目">上传曲目</button>
             <button class="btn ghost btn-sm" data-act="scanMusic" data-i18n="扫描音乐库">扫描音乐库</button>
           </div>
-          <div class="msg" style="margin-top:8px" id="musicUpMsg" data-i18n="上传后自动入库（按 艺术家/专辑 归层）；也可直接扫描已配置的音乐目录">上传后自动入库（按 艺术家/专辑 归层）；也可直接扫描已配置的音乐目录</div>
+          <div class="msg" style="margin-top:8px" id="musicUpMsg"></div>
           <div class="form-row" style="margin-top:10px"><button class="btn ghost btn-sm" data-act="music-track-reload" data-i18n="刷新">刷新</button></div>
           <div class="table-wrap" style="margin-top:10px"><table id="trackManageTable"><thead><tr><th data-i18n="曲目">曲目</th><th data-i18n="艺术家">艺术家</th><th data-i18n="专辑">专辑</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
           <div class="msg" id="trackManageCount" style="margin-top:6px"></div>
@@ -1080,12 +1063,10 @@ td .btn-sm { margin: 0 2px; }
           <div class="form-row" style="margin-bottom:8px">
             <input id="playlistName" placeholder="新歌单名" aria-label="新歌单名" style="width:200px">
             <button class="btn ghost btn-sm" data-act="playlist-create" data-i18n="创建歌单">创建歌单</button>
-            <span class="msg" data-i18n="在「浏览」页把曲目加入歌单">在「浏览」页把曲目加入歌单</span>
           </div>
           <div class="form-row" style="margin-bottom:8px">
             <select id="playlistStorage" aria-label="歌单使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="playlistPrefix" placeholder="存储路径（可选，默认 playlist/歌单ID/）" aria-label="存储路径" style="width:240px">
-            <span class="msg" data-i18n="歌单的多媒体文件放在所选存储的对应路径下">歌单的多媒体文件放在所选存储的对应路径下</span>
           </div>
           <div id="playlistManageList" class="album-manage-list"></div>
         </div>
@@ -1194,7 +1175,7 @@ td .btn-sm { margin: 0 2px; }
                 <button class="btn ghost btn-sm" data-act="game-rom-delete" data-i18n="移除 ROM">移除 ROM</button>
                 <span class="msg" id="romMsg"></span>
               </div>
-              <div class="msg" id="romInfo" data-i18n="ROM 本体存服务端，本机按需下载；sha256 供联机一致性校验。">ROM 本体存服务端，本机按需下载；sha256 供联机一致性校验。</div>
+              <div class="msg" id="romInfo"></div>
             </div>
             <div class="card">
               <h2 data-i18n="联机房间">联机房间</h2>
@@ -1225,7 +1206,6 @@ td .btn-sm { margin: 0 2px; }
             <div class="card">
               <h2 data-i18n="我的设备">我的设备</h2>
               <div class="form-row" style="margin-bottom:10px;flex-wrap:wrap">
-                <span class="msg" data-i18n="已授权的同步设备与本机注册">已授权的同步设备与本机注册</span>
                 <button class="btn ghost btn-sm" data-act="game-dev-register" data-i18n="注册本机">注册本机</button>
                 <button class="btn ghost btn-sm" data-act="games-reload" data-i18n="刷新">刷新</button>
               </div>
@@ -1238,7 +1218,6 @@ td .btn-sm { margin: 0 2px; }
                 <button class="btn ghost btn-sm" data-act="games-sync-push" data-i18n="推送本地变更">推送本地变更</button>
                 <span class="msg" id="gameSyncMsg"></span>
               </div>
-              <div class="msg" data-i18n="同步用于多设备间的游戏/收藏/标签一致性；拉取只读，推送会上报本地变更。">同步用于多设备间的游戏/收藏/标签一致性；拉取只读，推送会上报本地变更。</div>
               <div class="table-wrap" style="margin-top:10px"><table id="gameSyncTable"><thead><tr><th data-i18n="实体">实体</th><th data-i18n="变更数">变更数</th></tr></thead><tbody></tbody></table></div>
             </div>
           </div>
@@ -1268,7 +1247,6 @@ td .btn-sm { margin: 0 2px; }
           <div class="form-row">
             <input id="videoDimName" placeholder="新维度名（如：类型）" aria-label="新属性维度名" style="width:220px">
             <button class="btn ghost btn-sm" data-act="video-dim-create" data-i18n="创建维度">创建维度</button>
-            <span class="msg" data-i18n="条目、媒体库与转码">条目、媒体库与转码</span>
           </div>
           <div id="videoFacetManage" class="cat-manage-tree"></div>
         </div>
@@ -1283,7 +1261,6 @@ td .btn-sm { margin: 0 2px; }
           <div class="form-row" style="margin-top:8px">
             <select id="libStorage" aria-label="媒体库使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="libPrefix" placeholder="库内路径（可选，如 movies/）" aria-label="库内存储路径" style="width:240px">
-            <span class="msg" data-i18n="选定后该库的条目文件放在所选存储的对应路径下">选定后该库的条目文件放在所选存储的对应路径下</span>
           </div>
         </div>
         <div class="card">
@@ -1298,7 +1275,6 @@ td .btn-sm { margin: 0 2px; }
             <button class="btn" data-act="video-upload videoFile" data-i18n="上传">上传</button>
             <span class="msg" id="videoUpMsg"></span>
           </div>
-          <div class="msg" data-i18n="上传、转码与播放">上传、转码与播放</div>
         </div>
         </div>
         </div>
@@ -1433,7 +1409,6 @@ td .btn-sm { margin: 0 2px; }
           <div class="form-row">
             <input id="bookDimName" placeholder="新维度名（如：系列）" aria-label="新属性维度名" style="width:220px">
             <button class="btn ghost btn-sm" data-act="book-dim-create" data-i18n="创建维度">创建维度</button>
-            <span class="msg" data-i18n="属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选">属性值挂在维度下；在「浏览」页用「全部属性」下拉筛选</span>
           </div>
           <div id="bookFacetManage" class="cat-manage-tree"></div>
         </div>
@@ -1459,7 +1434,6 @@ td .btn-sm { margin: 0 2px; }
           <div class="form-row" style="margin-bottom:10px">
             <select id="catStorage" aria-label="分类使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="catPrefix" placeholder="存储路径（可选，默认 category/分类ID/）" aria-label="存储路径" style="width:240px">
-            <span class="msg" data-i18n="该分类下书籍的文件放在所选存储的对应路径下">该分类下书籍的文件放在所选存储的对应路径下</span>
           </div>
           <div class="table-wrap"><table id="bookCatTable"><thead><tr><th data-i18n="分类">分类</th><th data-i18n="层级">层级</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
         </div>
@@ -1539,7 +1513,6 @@ td .btn-sm { margin: 0 2px; }
           <div class="form-row" style="margin-top:8px">
             <select id="deckStorage" aria-label="卡组使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="deckPrefix" placeholder="存储路径（可选，默认 deck/卡组ID/）" aria-label="存储路径" style="width:240px">
-            <span class="msg" data-i18n="卡组的多媒体文件放在所选存储的对应路径下">卡组的多媒体文件放在所选存储的对应路径下</span>
             <span class="msg" id="learnMsg"></span>
           </div>
           <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th data-i18n="卡组">卡组</th><th data-i18n="卡片数">卡片数</th><th data-i18n="待复习">待复习</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
@@ -1607,7 +1580,6 @@ td .btn-sm { margin: 0 2px; }
         <div class="card">
           <h2 data-i18n="文档管理">文档管理</h2>
           <div class="form-row" style="margin-bottom:10px">
-            <span class="msg" data-i18n="已上传文档的行内删除（与浏览页一致）">已上传文档的行内删除（与浏览页一致）</span>
             <button class="btn ghost btn-sm" data-act="docs-reload" data-i18n="刷新">刷新</button>
           </div>
           <div class="table-wrap"><table id="docManageTable"><thead><tr><th data-i18n="标题">标题</th><th data-i18n="格式">格式</th><th data-i18n="大小">大小</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
@@ -1625,7 +1597,6 @@ td .btn-sm { margin: 0 2px; }
           <div class="form-row" style="margin-bottom:10px">
             <select id="tagStorage" aria-label="标签使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
             <input id="tagPrefix" placeholder="存储路径（可选，默认 tag/标签ID/）" aria-label="存储路径" style="width:240px">
-            <span class="msg" data-i18n="该标签下文档的文件放在所选存储的对应路径下">该标签下文档的文件放在所选存储的对应路径下</span>
           </div>
           <div class="table-wrap"><table id="docTagTable"><thead><tr><th data-i18n="标签">标签</th><th data-i18n="层级">层级</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
         </div>
@@ -1640,7 +1611,6 @@ td .btn-sm { margin: 0 2px; }
         <div class="grid2">
           <div class="card" id="storageCard">
             <h2 data-i18n="对象存储">对象存储</h2>
-            <div class="msg" style="margin-bottom:8px" data-i18n="各域共用的存储配置；密钥只写不读。">各域共用的存储配置；密钥只写不读。</div>
             <div class="table-wrap" style="margin-bottom:10px">
               <table id="storageTable">
                 <thead><tr><th data-i18n="名称">名称</th><th data-i18n="作用域">作用域</th><th data-i18n="端点">端点</th><th data-i18n="存储桶">存储桶</th><th data-i18n="凭据">凭据</th><th data-i18n="状态">状态</th><th data-i18n="操作">操作</th></tr></thead>
@@ -1659,7 +1629,6 @@ td .btn-sm { margin: 0 2px; }
               <button class="btn btn-sm" data-act="sp-create" data-i18n="新建配置">新建配置</button>
               <span class="msg" id="spMsg"></span>
             </div>
-            <div class="msg" style="margin-top:8px" data-i18n="点表格行「编辑」可修改，删除前需先解绑。">点表格行「编辑」可修改，删除前需先解绑。</div>
           </div>
 
           <div class="card">
@@ -1668,7 +1637,6 @@ td .btn-sm { margin: 0 2px; }
           </div>
           <div class="card">
             <h2 data-i18n="settings.language">语言 / Language</h2>
-            <div class="msg" style="margin-bottom:8px" data-i18n="settings.language.hint">界面显示语言。切换后立即生效，并记住在此浏览器上的选择。</div>
             <div class="form-row" style="flex-wrap:wrap; gap:8px">
               <span class="lang-switch" id="settingsLangSwitch" role="group" aria-label="语言切换"></span>
             </div>
@@ -1676,7 +1644,6 @@ td .btn-sm { margin: 0 2px; }
           <!-- 可配置应用标题（品牌）：public 端点读当前值，admin 端点保存（app_settings 持久化，重启不丢）。 -->
           <div class="card" id="appTitleCard">
             <h2 data-i18n="应用标题">应用标题</h2>
-            <div class="msg" style="margin-bottom:8px" data-i18n="界面左上角与浏览器标签页显示的名称；保存后立即生效并持久保存（重启不丢失）。">界面左上角与浏览器标签页显示的名称；保存后立即生效并持久保存（重启不丢失）。</div>
             <div class="form-row" style="flex-wrap:wrap; gap:8px">
               <input id="appTitleInput" placeholder="应用标题，如 Hermitix HTPC" aria-label="应用标题" style="width:320px">
               <button class="btn btn-sm" data-act="app-title-save" data-i18n="保存标题">保存标题</button>
@@ -1690,7 +1657,6 @@ td .btn-sm { margin: 0 2px; }
           <div class="card">
             <h2 data-i18n="settings.server">服务端</h2>
             <dl class="kv" id="settingsServer"></dl>
-            <div class="msg" style="margin-top:10px" data-i18n="凭据在服务端保存，密钥只写不读。">凭据在服务端保存，密钥只写不读。</div>
           </div>
           <div class="card">
             <h2 data-i18n="settings.plugins">已安装插件</h2>
@@ -1700,7 +1666,6 @@ td .btn-sm { margin: 0 2px; }
           </div>
           <div class="card" id="adminConfigCard">
             <h2 data-i18n="高级配置（管理员·调试用）">高级配置（管理员·调试用）</h2>
-            <div class="msg" style="margin-bottom:8px" data-i18n="运维调试用。密钥只写不读。">运维调试用。密钥只写不读。</div>
             <div id="adminConfigList" class="kv" style="max-height:220px;overflow:auto;margin-bottom:10px"></div>
             <div class="form-row" style="margin-bottom:8px">
               <input id="cfgKey" placeholder="配置键，如 plugins.media.s3.endpoint" aria-label="配置键" style="width:320px">
@@ -1813,9 +1778,7 @@ td .btn-sm { margin: 0 2px; }
   <div class="pv-bar">
     <span id="pvPos" class="pv-pos"></span>
     <span id="pvName" class="pv-name"></span>
-    <button type="button" id="pvAnnoBtn" class="pv-btn pv-anno hide"></button>
   </div>
-  <div id="pvAnnoPanel" class="pv-anno-panel hide"></div>
 </div>
 
 <div id="toastBox" class="toast-box"></div>
