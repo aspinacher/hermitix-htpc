@@ -555,6 +555,8 @@ const historyPager = makePager({
   url: "/api/playback/history", size: 50, mode: "limit", button: "historyMore", info: "historyPageInfo",
   onError: (resp, body) => { failMsg($("historyMsg"), "历史加载失败 (HTTP " + resp.status + ")", loadPlaybackHistory); },
   render: (rows, reset) => {
+    /* 第283轮·列表平铺覆盖补全：平铺分支交 js/list-flat.js 渲染卡片（双容器互斥显隐在 sync 一步完成）；列表模式=现状不变。 */
+    if (HX.listFlat && HX.listFlat.renderHistory(rows, reset)) return;
     const t = $("historyTable");
     if (reset) t.querySelector("tbody").innerHTML = "";
     rows.forEach(r => {

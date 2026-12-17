@@ -74,7 +74,7 @@
       const { resp, body } = await api("/api/parental/family-children");
       if (resp.ok) data = (body && body.data) || {};
       else msg(errText(body, "parental.loadFailed", resp.status));
-    } catch (e) { data = null; }
+    } catch (e) { data = null; msg(T("parental.loadFailed")); } /* 第283轮·R2：网络异常路径与 HTTP 错误路径同给可见反馈 */
     STATE.children = Array.isArray(data && data.children) ? data.children : [];
     renderChildrenBox();
   }
@@ -170,7 +170,7 @@
         const d = (body && body.data) || {};
         STATE.policies = Array.isArray(d.policies) ? d.policies : [];
       }
-    } catch (e) { STATE.policies = []; }
+    } catch (e) { STATE.policies = []; msg(T("parental.loadFailed")); } /* 第283轮·R2：网络异常路径与 HTTP 错误路径同给可见反馈 */
     /* 保持选择儿童有效（解联/策略变动后可能失效） */
     const ids = managedChildIds();
     if (STATE.selectedChild && ids.indexOf(STATE.selectedChild) < 0) STATE.selectedChild = "";

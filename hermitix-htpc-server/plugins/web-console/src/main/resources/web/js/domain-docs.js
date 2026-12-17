@@ -249,7 +249,8 @@ function ensureDocsExtraPanels() {
   if (!$("docsBlocks")) {
     mkDocsSubBtn(sub, "blocks", "块文档");
     const panel = document.createElement("div"); panel.id = "docsBlocks"; panel.className = "hide"; panel.innerHTML =
-      '<div class="page-head"><h1 data-i18n="块文档">块文档</h1>' + '<div class="desc" data-i18n="块式文档：表格单元格编辑与块批注（完整富文本编辑请用 /docs-editor 编辑器）">块式文档：表格单元格编辑与块批注（完整富文本编辑请用 /docs-editor 编辑器）</div></div>' + '<div class="card"><div class="form-row" style="margin-bottom:10px">' + '<span class="msg" data-i18n="点「阅读」打开详情：表格单元格可编辑，每个块可加批注">点「阅读」打开详情：表格单元格可编辑，每个块可加批注</span>' +
+      /* 第283轮（R4 裁决=删）：块文档解释性 desc 与教学性 msg 删除（功能按钮与消息位保留）。 */
+      '<div class="page-head"><h1 data-i18n="块文档">块文档</h1></div>' + '<div class="card"><div class="form-row" style="margin-bottom:10px">' +
       '<button class="btn ghost btn-sm" id="docBlocksReload" data-i18n="刷新">刷新</button>' + '<span class="msg" id="docBlocksMsg"></span></div>' + '<div class="table-wrap"><table id="docBlocksTable"><thead><tr>' + '<th data-i18n="标题">标题</th><th data-i18n="版本">版本</th><th data-i18n="更新">更新</th><th data-i18n="操作">操作</th>' + '</tr></thead><tbody></tbody></table></div>' +
       '<div id="docBlocksEmpty" class="empty hide" data-i18n="暂无块文档，可用 /docs-editor 编辑器创建">暂无块文档，可用 /docs-editor 编辑器创建</div>' + '<div class="msg" id="docBlocksCount" style="margin-top:6px"></div></div>';
     view.appendChild(panel);
@@ -262,7 +263,8 @@ function ensureDocsExtraPanels() {
   if (!$("docsTrash")) {
     mkDocsSubBtn(sub, "trash", "回收站");
     const panel2 = document.createElement("div"); panel2.id = "docsTrash"; panel2.className = "hide"; panel2.innerHTML =
-      '<div class="page-head"><h1 data-i18n="回收站">回收站</h1>' + '<div class="desc" data-i18n="已删除的文档与块文档：保留期内可还原，到期彻底删除">已删除的文档与块文档：保留期内可还原，到期彻底删除</div></div>' + '<div class="card"><div class="form-row" style="margin-bottom:10px">' + '<span class="msg" data-i18n="删除的文档/块文档进入回收站（默认保留 30 天）">删除的文档/块文档进入回收站（默认保留 30 天）</span>' +
+      /* 第283轮（R4 裁决=删）：回收站解释性 desc 与保留期说明 msg 删除（功能按钮与消息位保留）。 */
+      '<div class="page-head"><h1 data-i18n="回收站">回收站</h1></div>' + '<div class="card"><div class="form-row" style="margin-bottom:10px">' +
       '<button class="btn ghost btn-sm" id="docTrashReload" data-i18n="刷新">刷新</button>' + '<button class="btn ghost btn-sm" id="docTrashPurgeExpired" data-i18n="清理到期">清理到期</button>' + '<button class="btn btn-sm danger" id="docTrashEmptyAll" data-i18n="清空回收站">清空回收站</button>' + '<span class="msg" id="docTrashMsg"></span></div>' +
       '<div class="table-wrap"><table id="docTrashTable"><thead><tr>' + '<th data-i18n="标题">标题</th><th data-i18n="类型">类型</th><th data-i18n="格式">格式</th><th data-i18n="大小">大小</th>' + '<th data-i18n="删除时间">删除时间</th><th data-i18n="剩余">剩余</th><th data-i18n="操作">操作</th>' + '</tr></thead><tbody></tbody></table></div>' +
       '<div id="docTrashEmpty" class="empty hide" data-i18n="回收站为空">回收站为空</div>' + '<div class="form-row" style="margin-top:10px;align-items:center">' + '<button class="btn ghost btn-sm" id="docTrashMore" data-i18n="加载更多" disabled>加载更多</button>' + '<span class="msg" id="docTrashPageInfo"></span></div></div>';
@@ -731,8 +733,8 @@ async function openDocAnnot(d) {
       if (r2.resp.ok && r2.body.data && r2.body.data.url) window.open(r2.body.data.url, "_blank");
       else toast(T("取预览直链失败"), false);
     };
-    const hint = document.createElement("span"); hint.className = "msg"; hint.textContent = T("CSP 限制页内嵌入 PDF；批注按页码锚定，页码见右栏");
-    box.appendChild(openBtn); box.appendChild(hint);
+    /* 第283轮（R4 裁决=删）：CSP 解释行删除（新窗预览按钮保留）。 */
+    box.appendChild(openBtn);
     left.appendChild(box);
   } else {
     selectEl = document.createElement("pre");

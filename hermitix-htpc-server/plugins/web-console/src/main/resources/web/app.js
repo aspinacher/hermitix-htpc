@@ -336,6 +336,9 @@
   A.logout = HX.sys.logout;
   A.loadAudit = HX.sys.loadAudit;
   A.auditPager = HX.sys.auditPager;
+  // HX.listFlat (js/list-flat.js) — 第283轮列表平铺覆盖补全（harness fns/probes 解析经别名表；与 view-mode 无别名先例并列，renderHistory 为 fns 入口须全局可达）
+  A.renderHistory = HX.listFlat.renderHistory;
+  A.listFlat = HX.listFlat;
 
   /* ===== 活绑定别名：跨文件可变状态（声明在各域文件 IIFE 闭包；全局读写穿透到闭包变量） ===== */
   /* 批2：videoPage 随 makePager pageNav 收编删除（页码状态移入 videoPager.st）。 */

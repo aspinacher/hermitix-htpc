@@ -41,7 +41,7 @@ async function loadRooms() {
   try {
     const r = await api("/api/rooms");
     rows = r.resp.ok ? (r.body.data || []) : [];
-  } catch (e) {}
+  } catch (e) { toast(T("加载失败"), false); } /* 第283轮·R2：网络失败补反馈 */
   /* games-C-live（B7 前端）：GET /api/rooms 无状态参数（LobbyEndpoints.roomsList→listMine 实读确认），
      状态字段在每行 roomMap.status——故为纯前端过滤。 */
   if (ROOM_STATUS_FILTER) rows = rows.filter(rm => String((rm && rm.status) || "") === ROOM_STATUS_FILTER);

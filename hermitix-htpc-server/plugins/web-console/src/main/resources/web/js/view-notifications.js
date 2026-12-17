@@ -163,7 +163,8 @@
     row.appendChild(main);
     const ops = document.createElement("div");
     ops.className = "notif-ops";
-    if (!it.readAt) ops.appendChild(mkGhostSm(T("notif.markRead"), () => { notifMarkRead(it.id).then(() => { refreshNotifBadge(); if (ctx && ctx.reload) ctx.reload(); }); }));
+    /* 第283轮·R2：标记已读为显式用户点击——网络/HTTP 失败补 toast 反馈（原静默=点了没反应）。 */
+    if (!it.readAt) ops.appendChild(mkGhostSm(T("notif.markRead"), () => { notifMarkRead(it.id).then(ok => { if (ok === false) toast(T("操作失败"), false); refreshNotifBadge(); if (ctx && ctx.reload) ctx.reload(); }); }));
     const del = mkGhostSm(T("act.delete"), () => notifDeleteOne(it, ctx));
     del.classList.add("danger");
     ops.appendChild(del);

@@ -44,6 +44,8 @@ public final class ConsoleResources {
     // domain-photos.js 792/800 余量不足→新文件批）——37 项 → 38 项。
     // 2026-12-17 第281轮·侧栏创建流批：js/sidebar-create.js（相册组头 ＋ 内联建相册 / 相册行与分类行 ＋ 内联建分类；
     // domain-photos.js 716/800 余量不足＋本批增量触顶→新文件批）——38 项 → 39 项。
+    // 2026-12-18 第283轮·全页清扫批：js/list-flat.js（列表平铺覆盖补全：歌单管理/想读清单/通知列表 CSS 容器类切换 + 播放历史平铺卡片；
+    // view-mode.js 先例的新文件批）——39 项 → 40 项。
     public static final Set<String> ASSETS = Set.copyOf(List.of(
         "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
@@ -56,7 +58,7 @@ public final class ConsoleResources {
         "js/view-lms-edit.js", "js/view-lms-exam.js", "js/view-parental.js",
         "js/view-supervision.js",
         "js/view-lms-list.js", "js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js",
-        "js/row-overflow.js", "js/photo-viewer.js", "js/sidebar-create.js"));
+        "js/row-overflow.js", "js/photo-viewer.js", "js/sidebar-create.js", "js/list-flat.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

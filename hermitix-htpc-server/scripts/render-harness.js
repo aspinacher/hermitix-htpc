@@ -56,7 +56,10 @@ const PAGES = {
          loadCategoryManage extras 未定义变量断点（x.photoCount）此前恰在 fns 覆盖之外（资产 grep 全绿、运行必红）；
          本批起全部无参安全入口双阶段（happy+hostile）实跑。 */
       "loadCategoryManage", "loadTrackManage", "loadPlaylistManage", "loadBookCatManage",
-      "loadDocTagManage", "loadNotifications", "loadAdminConfig", "renderSettings"],
+      "loadDocTagManage", "loadNotifications", "loadAdminConfig", "renderSettings",
+      /* 2026-12-18 第283轮·全页清扫批（列表平铺覆盖补全）：播放历史平铺渲染入口（无参=安全空转；
+         平铺分支由下方 probes 字面量 + hostile 阶段 hermitix_view_history=flat 预填覆盖）。 */
+      "renderHistory"],
     probes: [
       ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
       ['showDetail("ph1")', "showDetail(arg)"],
@@ -170,8 +173,15 @@ const PAGES = {
       ['(async function(){ photoCategoryId = ""; var inp = document.getElementById("photoUpload"); inp.files = [{ name: "probe-a.jpg", arrayBuffer: async function(){ return new Uint8Array([1, 2, 3]).buffer; } }]; __FETCH_LOG.length = 0; await uploadPhotos(inp); var up = __FETCH_LOG.filter(function(r){ return r.url.indexOf("/api/vision/upload?") === 0; }); if (up.length !== 1) throw new Error("uploads=" + up.length); if (up[0].url.indexOf("categoryId=") >= 0) throw new Error("categoryId present without category: " + up[0].url); if (up[0].url.indexOf("filename=probe-a.jpg") < 0) throw new Error("filename missing: " + up[0].url); if (up[0].method !== "POST") throw new Error("method=" + up[0].method); })()', "upload no-category path (URL shape)"],
       ['(async function(){ photoCategoryId = "c1"; var inp = document.getElementById("photoUpload"); inp.files = [{ name: "probe-b.jpg", arrayBuffer: async function(){ return new Uint8Array([9]).buffer; } }]; __FETCH_LOG.length = 0; await uploadPhotos(inp); photoCategoryId = ""; var up = __FETCH_LOG.filter(function(r){ return r.url.indexOf("/api/vision/upload?") === 0; }); if (up.length !== 1) throw new Error("uploads=" + up.length); if (up[0].url.indexOf("categoryId=c1") < 0) throw new Error("categoryId missing: " + up[0].url); })()', "upload with-category path (URL shape)"],
       ['(async function(){ HX.viewMode.set("music", "flat"); if (HX.viewMode.get("music") !== "flat") throw new Error("persist flat"); if (localStorage.getItem("hermitix_view_music") !== "flat") throw new Error("ls key"); var wrap = document.getElementById("musicTableWrap"), grid = document.getElementById("musicTileGrid"); var flat = HX.viewMode.useFlat("music"); if (!flat) throw new Error("useFlat false"); if (!wrap.classList.contains("hide")) throw new Error("wrap should hide in flat"); if (grid.classList.contains("hide")) throw new Error("grid should show in flat"); HX.viewMode.set("music", "list"); var f2 = HX.viewMode.useFlat("music"); if (f2) throw new Error("useFlat list true"); if (wrap.classList.contains("hide")) throw new Error("wrap should show in list"); if (!grid.classList.contains("hide")) throw new Error("grid should hide in list"); HX.viewMode.apply("music", "flat"); if (HX.viewMode.get("music") !== "flat") throw new Error("apply persist"); await __flush(10); if (!wrap.classList.contains("hide")) throw new Error("loadMusic flat render should hide table wrap"); HX.viewMode.set("music", "list"); })()', "view-mode persist+container mutual exclusion+apply"],
-      /* 平铺模式预填：其后 hostile 阶段全部 load* 函数走平铺渲染分支（useFlat→容器互斥显隐+平铺渲染） */
-      ['(function(){ ["video","music","books","docs"].forEach(function(d){ localStorage.setItem("hermitix_view_" + d, "flat"); }); })()', "prime flat view mode for hostile phase"]],
+      /* ---- 2026-12-18 第283轮·全页清扫批：列表平铺覆盖补全（C）流级探针 + 用户动作静默 catch 清零（D）失败反馈探针 ---- */
+      ['(function(){ if (HX.listFlat.mode("playlists") !== "flat") throw new Error("playlists default mode=" + HX.listFlat.mode("playlists")); if (HX.listFlat.mode("wants") !== "flat") throw new Error("wants default mode=" + HX.listFlat.mode("wants")); if (HX.listFlat.mode("notif") !== "list") throw new Error("notif default mode=" + HX.listFlat.mode("notif")); var pc = document.getElementById("playlistManageList"); HX.listFlat.sync("playlists"); if (!pc.classList.contains("flat")) throw new Error("playlist container flat class missing"); var nc = document.getElementById("notifViewList"); HX.listFlat.sync("notif"); if (nc.classList.contains("flat")) throw new Error("notif list mode must not have flat class"); HX.listFlat.setMode("playlists", "list"); HX.listFlat.sync("playlists"); if (pc.classList.contains("flat")) throw new Error("flat class should drop in list mode"); if (localStorage.getItem("hermitix_view_playlists") !== "list") throw new Error("persist=" + localStorage.getItem("hermitix_view_playlists")); HX.listFlat.setMode("playlists", "flat"); HX.listFlat.sync("playlists"); })()', "list-flat defaults+container class sync (playlists/wants/notif)"],
+      ['(function(){ HX.listFlat.setMode("history", "flat"); var grid = document.getElementById("historyTileGrid"); var wrap = document.getElementById("historyTableWrap"); if (HX.listFlat.renderHistory([{ itemId: "item-1234567890abcdef", positionSeconds: 65, durationSeconds: 3600, lastPlayedAt: "2026-12-12T10:00:00" }], true) !== true) throw new Error("flat render should return true"); if (grid.children.length !== 1) throw new Error("tiles=" + grid.children.length); if (!wrap.classList.contains("hide")) throw new Error("wrap should hide in flat"); if (HX.listFlat.renderHistory([{ itemId: null, positionSeconds: null, durationSeconds: null, lastPlayedAt: null }], true) !== true) throw new Error("hostile flat render"); HX.listFlat.setMode("history", "list"); if (HX.listFlat.renderHistory([{ itemId: "x" }], true) !== false) throw new Error("list mode should return false"); if (wrap.classList.contains("hide")) throw new Error("wrap should show in list"); HX.listFlat.setMode("history", "flat"); })()', "renderHistory flat/hostile/list literals"],
+      ['(async function(){ HX.listFlat.setMode("history", "flat"); __FETCH_LOG.length = 0; await loadPlaybackHistory(); await __flush(10); var hit = __FETCH_LOG.filter(function(r){ return r.url.indexOf("/api/playback/history") === 0; }); if (!hit.length) throw new Error("history endpoint not seen"); var grid = document.getElementById("historyTileGrid"); if (!grid.children.length) throw new Error("history tiles empty in flat flow"); var wrap = document.getElementById("historyTableWrap"); if (!wrap.classList.contains("hide")) throw new Error("wrap should hide in flat flow"); })()', "history flat flow (reload+endpoint+cards+container)"],
+      ['(async function(){ __FORCE_REJECT.push("/api/notifications/"); await HX.notif.loadNotifications(); var list = document.getElementById("notifViewList"); var row = list.children[0]; if (!row) throw new Error("no notif rows rendered"); var ops = row.children[2]; var btn = ops && ops.children[0]; if (!btn) throw new Error("no markRead btn"); var tb = document.getElementById("toastBox"); var n0 = tb.children.length; btn.onclick(); await __flush(6); __FORCE_REJECT.length = 0; var found = tb.children.slice(n0).some(function(t){ return String(t.textContent).indexOf("操作失败") >= 0; }); if (!found) throw new Error("markRead failure toast missing"); })()', "notif markRead failure toast (D fix catch path)"],
+      ['(async function(){ __FORCE_REJECT.push("/api/parental/family-children"); await loadParental(); __FORCE_REJECT.length = 0; var m = document.getElementById("parentalMsg"); if (String(m.textContent).indexOf("加载失败") < 0) throw new Error("parental network-failure msg missing: " + m.textContent); })()', "parental children network failure msg (D fix catch path)"],
+      ['(async function(){ __FORCE_REJECT.push("/api/emulator-profiles"); var tb = document.getElementById("toastBox"); var n0 = tb.children.length; await loadGameProfiles(); await __flush(6); __FORCE_REJECT.length = 0; var found = tb.children.slice(n0).some(function(t){ return String(t.textContent).indexOf("加载失败") >= 0; }); if (!found) throw new Error("games profiles failure toast missing"); })()', "games profiles network failure toast (D fix catch path)"],
+      /* 平铺模式预填：其后 hostile 阶段全部 load* 函数走平铺渲染分支（useFlat→容器互斥显隐+平铺渲染；第283轮追加 history 平铺分支） */
+      ['(function(){ ["video","music","books","docs"].forEach(function(d){ localStorage.setItem("hermitix_view_" + d, "flat"); }); localStorage.setItem("hermitix_view_history", "flat"); })()', "prime flat view mode for hostile phase"]],
   },
   media: {
     html: path.join(__dirname, "..", "plugins", "media", "src", "main", "resources", "web", "index.html"),
@@ -249,6 +259,9 @@ const documentStub = {
 /* 第282轮：fetch 桩请求日志 + 定向失败开关（流程探针断言「API 桩收到正确请求/失败路径有反馈」）。 */
 const FETCH_LOG = [];
 const FORCE_FAIL = [];
+/* 第283轮：定向网络失败开关——fetch 直接 reject（区别于 FORCE_FAIL 的 ok:false 响应）；
+ * D 类修复（用户动作 catch 补反馈）的探针须走 catch 路径，只有 reject 能触发。 */
+const FORCE_REJECT = [];
 
 const store = {};
 const localStorageStub = {
@@ -341,6 +354,9 @@ const CANNED = [
   ["/api/auth/me", { code: "ok", data: { id: 3, username: "u" } }],
   ["/api/audit/events", { code: "ok", data: { events: [{ occurredAt: "2026-12-12T09:17:37",
     eventType: "LOGIN", actorUserId: "3", detailJson: "{}" }], total: 1 } }],
+  /* ---- 2026-12-18 第283轮·全页清扫批（通知列表平铺探针）：通知列表形状=NotificationsEndpoints 实读（data.{items,total,unreadCount}；
+     行含 id/title/body/severity/category/occurredAt/readAt）。specific key（?unreadOnly= 前缀）——不撞 unread-count/read-all/clear 端点。 ---- */
+  ["/api/notifications?unreadOnly=", { code: "ok", data: { items: [{ id: "n1", title: "T", body: "B", severity: "info", category: "system", occurredAt: "2026-12-17T10:00:00", readAt: null }], total: 1, unreadCount: 1 } }],
   ["/api/vision/photo/ph1", { code: "ok", data: { photo: { objectKey: "k.jpg" }, categories: [{ name: "cat" }], annotations: [{ body: "note", regionX: 0.5, regionY: 0.5 }] } }],
   /* ---- media player page shapes (verified against dev01; player page list/health/profiles) ---- */
   ["/api/categories", { code: "ok", data: [{ id: "c1", name: "cat", parent: null }, { id: "c2", name: "sub", parent: "c1" }] }],
@@ -400,6 +416,7 @@ const HOSTILE = {
   "/api/learn/gradebook": { code: "ok", data: { childUserId: null, courseId: null, from: null, to: null, scoringCriteria: null, courses: null, totals: null } },
   "/api/parental/ratings": { code: "ok", data: { items: [{ domain: null, itemId: null, ageRating: null, updatedAt: null }], total: null } },
   "/api/audit/events": { code: "ok", data: { events: [{ occurredAt: null, eventType: null, actorUserId: null, detailJson: null }], total: 1 } },
+  "/api/notifications?unreadOnly=": { code: "ok", data: { items: [{ id: null, title: null, body: null, severity: null, category: null, occurredAt: null, readAt: null }], total: null, unreadCount: null } },
   "/api/transcode?limit=20": [{ id: null, profile: null, status: null, progress: null }],
   "/api/transcode/null": { id: null, profile: null, status: null, progress: null },
   "/api/playback/history": [{ itemId: null, positionSeconds: null, durationSeconds: null, lastPlayedAt: null }],
@@ -449,6 +466,9 @@ const sandbox = {
   fetch: async (url, opts) => {
     const u = String(url);
     FETCH_LOG.push({ url: u, method: (opts && opts.method) || "GET", body: opts && opts.body != null ? String(opts.body) : null });
+    if (FORCE_REJECT.some(f => u.indexOf(f) === 0)) {
+      return Promise.reject(new TypeError("probe forced network failure"));
+    }
     if (FORCE_FAIL.some(f => u.indexOf(f) === 0)) {
       return { ok: false, status: 500, json: async () => ({ code: "error", message: "probe forced failure" }), text: async () => "{}", blob: async () => new Blob([]) };
     }
@@ -473,6 +493,7 @@ sandbox.window.document = documentStub;
 /* 第282轮：流程探针工具面（请求日志/定向失败/document 事件派发/微任务排空）。 */
 sandbox.__FETCH_LOG = FETCH_LOG;
 sandbox.__FORCE_FAIL = FORCE_FAIL;
+sandbox.__FORCE_REJECT = FORCE_REJECT;
 sandbox.__fireDoc = (t, ev) => documentStub.fire(t, ev);
 sandbox.__flush = (n) => new Promise((resolve) => { let i = 0; const step = () => { if (i++ >= (n || 8)) { resolve(); return; } setTimeout(step, 0); }; setTimeout(step, 0); });
 
@@ -527,7 +548,9 @@ const PROBES = PAGE.probes;
 function resolveFn(name) {
   try { return vm.runInContext("(" + name + ")", ctx); }
   catch (e) {
-    if (e instanceof ReferenceError && sandbox.HX) {
+    /* 第283轮修：vm 上下文抛出的 ReferenceError 与宿主类跨 realm 不同源——e instanceof ReferenceError 恒 false
+     * （实测确认），回退查找从未生效（既有 28 fns 全靠 app.js 全局别名掩盖）；改按错误名判定。 */
+    if (e && e.name === "ReferenceError" && sandbox.HX) {
       for (const ns of Object.keys(sandbox.HX)) {
         const f = sandbox.HX[ns] && sandbox.HX[ns][name];
         if (typeof f === "function") return f;

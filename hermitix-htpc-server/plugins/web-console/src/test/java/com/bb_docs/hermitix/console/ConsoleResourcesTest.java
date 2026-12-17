@@ -166,10 +166,11 @@ class ConsoleResourcesTest {
         assertTrue(allJs.contains("function statusBadge"), "转码状态徽章函数存在（五态）");
         assertTrue(allJs.contains("td3.appendChild(statusBadge(tk.status))"), "任务表状态列接徽章存在");
         assertTrue(s.contains("st-badge"), "徽章 CSS 存在（run/queue/ok/fail/cancel 五态色）");
-        // 第 198 轮：Anki 式复习快捷键（空格显示答案/1-4 评分）+ 可见图例。
-        assertTrue(s.contains("kb-legend"), "复习快捷键图例存在（空格/1-4 可见提示）");
-        assertTrue(allJs.contains("空格=显示答案") || allJs.contains("e.key === \" \""), "空格快捷键分支存在");
-        assertTrue(allJs.contains("空格显示背面"), "提示文案含快捷键引导存在");
+        // 第 198 轮：Anki 式复习快捷键（空格显示答案/1-4 评分）；第283轮（delivery-flow-gate R4 裁决=删）：图例与双态教学提示删除，键盘功能保留。
+        assertFalse(s.contains("kb-legend"), "复习快捷键图例已删（第283轮 R4：教学性界面文案清除）");
+        assertFalse(s.contains("reviewHint"), "复习双态提示元素已删（第283轮 R4；键盘功能保留于 app.js）");
+        assertTrue(allJs.contains("空格=显示答案") || allJs.contains("e.key === \" \""), "空格快捷键分支存在（功能保留）");
+        assertFalse(allJs.contains("空格显示背面"), "双态教学提示文案不得残留（第283轮 R4）");
         // 第 199 轮：播放历史迷你进度条（position/duration 真实百分比）。
         assertTrue(allJs.contains("function historyProgress"), "历史进度条函数存在");
         assertTrue(allJs.contains("td2.appendChild(historyProgress(r.positionSeconds, r.durationSeconds))"), "历史已播位置列接进度条存在");
@@ -397,8 +398,8 @@ class ConsoleResourcesTest {
         assertTrue(allJs.contains("modalLastFocus") && allJs.contains("modalFocusables"), "模态焦点三件套存在（G5）");
         // G3: toast 读屏播报（第 113 轮）
         assertTrue(s.contains("aria-live=\"polite\""), "toast aria-live 播报（G3）");
-        // LE3: 评分双态提示（第 114 轮）
-        assertTrue(allJs.contains("空格=正确") && allJs.contains("空格显示背面"), "评分按钮双态提示（LE3，第 198 轮含快捷键引导）");
+        // LE3: 评分双态提示（第 114 轮；第283轮 R4 裁决=删：双态教学提示删除，断言随文案退役翻转——键盘功能保留）
+        assertFalse(allJs.contains("空格=正确") || allJs.contains("空格显示背面"), "评分双态教学提示不得残留（第283轮 R4）");
         // T5: 转码进度条（第 114 轮）
         assertTrue(allJs.contains("overflow:hidden"), "转码进度条容器存在（T5）");
         // V2: 上传进度 XHR（第 114 轮）
@@ -836,9 +837,12 @@ class ConsoleResourcesTest {
         assertTrue(allJs.contains("mkRowMoreBtn("), "行钮收编: books/video 行须用溢出菜单助手");
         assertTrue(allJs.contains("toggleFavorite(id, null)"), "行钮收编: music openTrackMore 菜单须含收藏项（行内收藏钮已移除）");
         // 4. R4 卡片化：限定 id 网格规则（photos-ux 批 D 项先例形态；共用类与 .cm-row 结构不动·shell.js 禁动）
-        for (String sel : new String[] {"#playlistManageList", "#booksWantsList", "#lmsList", "#musicFacetManage"}) {
-            assertTrue(s.contains(sel + " {") || s.contains(sel + ","), "第280轮 R4: " + sel + " 卡片化规则存在");
+        //    第283轮列表平铺覆盖补全：歌单/想读清单改 [列表|平铺] 切换 → 卡片化规则 .flat 容器类限定（默认平铺=现状不变）；
+        //    facet 管理树/LMS 课程卡仍常卡片化（判定不补切换，批回报披露）。
+        for (String sel : new String[] {"#playlistManageList.flat", "#booksWantsList.flat", "#musicFacetManage"}) {
+            assertTrue(s.contains(sel + " {") || s.contains(sel + ","), "第280轮 R4（第283轮 .flat 限定）: " + sel + " 卡片化规则存在");
         }
+        assertTrue(s.contains("#lmsList {"), "第280轮 R4: #lmsList 卡片化规则存在");
         // 5. R3 补刀：批量「移动到分类」名称输入 prompt → 分类选择器（pickAlbumDialog 同款；错名断流消除）
         assertTrue(allJs.contains("pickCatDialog"), "第280轮: 分类选择器 pickCatDialog 存在");
         assertFalse(allJs.contains("张移动到分类（输入分类名）"), "第280轮: 旧名称输入 prompt 文案不得残留");
@@ -964,5 +968,44 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"albumGroupAdd\" data-i18n-attr=\"aria-label:新建相册\""), "第282轮: 组头 ＋ 改 aria-label（i18n 翻译保留）");
         // 6. live 状态容器保留（JS 写入点：上传进度/ROM 下载链接——只清解释性初始文案，不删元素）
         assertTrue(s.contains("id=\"musicUpMsg\"") && s.contains("id=\"romInfo\""), "第282轮: live 状态容器 musicUpMsg/romInfo 保留（JS 写入点）");
+    }
+
+    /** 2026-12-18 第283轮·全页清扫批（goal 第283轮重派）：A 解释性文案清除（R4 裁决=删）+ B chrome 口径延续 + C 列表平铺覆盖补全
+     *  + D 用户动作静默 catch 清零（R2）+ E 流级探针覆盖（R1；四环实跑见 render-harness.js 第283轮块）。 */
+    @Test
+    void round283PageSweepBatch() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String allJs = allConsoleJs();
+        String lfJs = assetText("js/list-flat.js");
+        // A. 解释性/关系性/教学性文案清除（R4 裁决=删；键盘功能保留——app.js keydown/slideshowKey 未动）
+        for (String gone : new String[] {"按艺术家与专辑浏览曲库，点击即播", "曲目、歌单与曲风维度", "游戏库、模拟器中心与局域网联机",
+                "媒体库管理、扫描与条目浏览；播放跳转内置播放器", "提交转码任务、按任务 ID 查询进度与取消", "多端续播记录（分页加载）",
+                "书架检索与在线阅读", "属性维度（系列/出版社/语言…）可自由增删；上传书籍到书架", "SM-2 间隔重复复习",
+                "卡组与卡片维护", "文档检索、预览与阅读", "上传文档到文档库", "账户、会话与服务端信息", "平台审计事件查询（分页加载）",
+                "系统通知与回收站提醒（30 秒轮询未读徽标）", "儿童使用时长、内容分级与域许可治理（守护人与管理员）",
+                "标记为想读的书；开始阅读 / 标记读完 / 移出清单", "你拥有的与被共享给你的卡组", "块式文档：表格单元格编辑与块批注",
+                "已删除的文档与块文档：保留期内可还原，到期彻底删除", "回收站中的照片保留 30 天，到期自动彻底删除",
+                "点「阅读」打开详情：表格单元格可编辑，每个块可加批注", "删除的文档/块文档进入回收站（默认保留 30 天）"}) {
+            assertFalse(s.contains(gone) || allJs.contains(gone), "第283轮: 解释性文案不得残留: " + gone);
+        }
+        assertFalse(s.contains("reviewHint") || s.contains("kb-legend"), "第283轮: 复习图例/双态提示不得残留（R4 裁决=删）");
+        assertFalse(allJs.contains("放映：空格=暂停"), "第283轮: 放映键盘图例不得残留（键盘功能保留）");
+        assertFalse(s.contains("点行填入查询"), "第283轮: 转码任务卡教学性标题后缀已删");
+        assertFalse(s.contains("悬停看全量 ID"), "第283轮: 历史表头教学性提示已删（平铺卡片直显全量 ID）");
+        // B. chrome 口径延续（第280轮 R1/R2 基线；页头单行化）
+        assertTrue(s.contains("class=\"stat-strip head-inline\" id=\"gamesStats\""), "第283轮: 游戏域统计 inline 化延续");
+        assertFalse(allJs.contains("backRow.appendChild(backBtn)"), "第283轮: LMS 返回钮独立行不得残留（280 三处+本批两处收编入工具行）");
+        // C. 列表平铺覆盖补全（用户口径「所有的列表都应该支持切换平铺」；判定不补者=管理/审计表与已卡片化者，批回报披露）
+        assertTrue(ConsoleResources.ASSETS.contains("js/list-flat.js"), "第283轮: js/list-flat.js 须在资产白名单内");
+        assertTrue(ConsoleResources.ASSETS.size() >= 40, "ASSETS 白名单 >=40 项（第283轮全页清扫批 40）");
+        assertTrue(lfJs.contains("playlists") && lfJs.contains("wants") && lfJs.contains("notif") && lfJs.contains("history"), "第283轮: list-flat 注册表四目标覆盖");
+        assertTrue(s.contains("data-listflat=\"playlists\"") && s.contains("data-listflat=\"history\"") && s.contains("data-listflat=\"notif\""), "第283轮: 歌单管理/播放历史/通知列表 [列表|平铺] 切换存在");
+        assertTrue(allJs.contains("data-listflat"), "第283轮: 想读清单切换接线存在（domain-books 动态构建）");
+        // D. 用户动作静默 catch 清零（R2；代表锚点——全量归类证据与流级探针见批回报/render-harness 第283轮块）
+        assertTrue(allJs.contains("if (ok === false) toast(T(\"操作失败\"), false)"), "第283轮: 通知标记已读失败反馈存在");
+        assertTrue(allJs.contains("data = null; msg(T(\"parental.loadFailed\"))"), "第283轮: 家长控制在管儿童网络异常反馈存在");
+        assertTrue(allJs.split("第283轮·R2", -1).length - 1 >= 8, "第283轮: 用户动作 catch 反馈修复点 >=8（通知1+家长2+游戏4+房间1）");
+        // E. 流级探针覆盖（R1：入口 handler→状态→API 桩→失败反馈四环，实跑断言在 render-harness 第283轮块）
+        assertTrue(allJs.contains("renderHistory(rows, reset)"), "第283轮: 播放历史渲染入口接平铺分支");
     }
 }

@@ -364,10 +364,6 @@ td .btn-sm { margin: 0 2px; }
   .st-ok { color: #6ee7b7; border-color: #10b981; background: rgba(16,185,129,.12); }
   .st-fail { color: #fca5a5; border-color: #ef4444; background: rgba(239,68,68,.12); }
   .st-cancel { color: var(--color-ink3); border-style: dashed; }
-  /* ===== 第 198 轮：复习快捷键图例 ===== */
-  .kb-legend { margin-top: 10px; font-size: 12px; color: var(--color-ink3); }
-  .kb-legend kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--color-border); border-bottom-width: 2px; border-radius: 4px; background: var(--color-surface); color: var(--color-ink2); font-family: inherit; font-size: 11px; margin: 0 2px; }
-
   /* ===== 第 199 轮：播放历史迷你进度条 ===== */
   .hbar { display: inline-flex; align-items: center; min-width: 90px; }
   .hbar .track { position: relative; width: 64px; height: 6px; border-radius: 3px; background: var(--color-pane); border: 1px solid var(--color-border); overflow: hidden; }
@@ -743,17 +739,26 @@ td .btn-sm { margin: 0 2px; }
   /* R4 细行列表/卡堆叠 → 响应式卡片网格（复用 hx-tile-grid/game-wall 模式与第280轮 photos-ux 批 D 项 #albumManageList 先例：
    * 限定 id 选择器防染共用类——.album-manage-list/.cat-manage-tree 共用类与 shell.js renderManageRows 的 .cm-row 结构均不动，
    * 操作按钮全保留；facet 管理树=三域 makeFacetManage 容器（shell.js 禁动，纯 CSS）。LMS 课程卡 minmax(280px)（审计 §8 口径）。 */
-  #playlistManageList, #booksWantsList, #musicFacetManage, #videoFacetManage, #bookFacetManage {
+  /* 第283轮·列表平铺覆盖补全（用户口径「所有的列表都应该支持切换平铺」）：歌单管理/想读清单=[列表|平铺]切换
+   * （js/list-flat.js 同步容器 .flat 类；默认平铺=第280轮卡片化现状不变）；facet 管理树=常卡片化（管理结构，无切换，判定见批回报）。
+   * 通知列表=CSS 卡片化切换（行结构/操作全保留）；播放历史平铺卡片网格（js/list-flat.js 渲染，minmax(240px)）。 */
+  #playlistManageList.flat, #booksWantsList.flat,
+  #musicFacetManage, #videoFacetManage, #bookFacetManage {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; align-items: start; }
   #lmsList { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
-  #playlistManageList .cm-row, #booksWantsList .cm-row,
+  #playlistManageList.flat .cm-row, #booksWantsList.flat .cm-row,
   #musicFacetManage .cm-row, #videoFacetManage .cm-row, #bookFacetManage .cm-row {
     flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
-  #playlistManageList .cm-ops, #booksWantsList .cm-ops,
+  #playlistManageList.flat .cm-ops, #booksWantsList.flat .cm-ops,
   #musicFacetManage .cm-ops, #videoFacetManage .cm-ops, #bookFacetManage .cm-ops { flex-wrap: wrap; }
-  #playlistManageList > .empty, #booksWantsList > .empty,
+  #playlistManageList.flat > .empty, #booksWantsList.flat > .empty,
   #musicFacetManage > .empty, #videoFacetManage > .empty, #bookFacetManage > .empty,
-  #lmsList > .empty, #lmsList > *:not(.card) { grid-column: 1 / -1; }
+  #lmsList > .empty, #lmsList > *:not(.card),
+  #notifViewList.flat > .empty { grid-column: 1 / -1; }
+  #notifViewList.flat { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; align-items: start; }
+  #notifViewList.flat .notif-row { flex-direction: column; align-items: stretch; gap: 6px; border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 10px 12px; }
+  #notifViewList.flat .notif-ops { flex-wrap: wrap; }
+  .listflat-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 </style>
 </head>
 <body>
@@ -987,7 +992,6 @@ td .btn-sm { margin: 0 2px; }
           <h1 data-i18n="nav.music">音乐</h1>
           <!-- 第280轮·R1：统计卡 inline 化（卡行删除→标题旁小字；id 保留供 renderDomainStats 写入） -->
           <div class="stat-strip head-inline" id="musicStats"></div>
-          <div class="desc" data-i18n="按艺术家与专辑浏览曲库，点击即播">按艺术家与专辑浏览曲库，点击即播</div>
           <div class="page-actions">
             <input id="musicQuery" placeholder="检索曲目/艺术家" aria-label="检索曲目或艺术家" style="width:200px">
             <button class="btn ghost btn-sm" data-act="music-search" data-i18n="检索">检索</button>
@@ -1033,7 +1037,6 @@ td .btn-sm { margin: 0 2px; }
         <div id="musicManage" class="hide">
         <div class="page-head">
           <h1 data-i18n="音乐 · 管理">音乐 · 管理</h1>
-          <div class="desc" data-i18n="曲目、歌单与曲风维度">曲目、歌单与曲风维度</div>
         </div>
         <div class="grid2">
         <div class="card">
@@ -1059,7 +1062,14 @@ td .btn-sm { margin: 0 2px; }
           <div class="msg" id="trackManageCount" style="margin-top:6px"></div>
         </div>
         <div class="card">
-          <h2 data-i18n="歌单">歌单</h2>
+          <!-- 第283轮·列表平铺覆盖补全（用户口径「所有的列表都应该支持切换平铺」）：歌单管理 [列表|平铺] 切换（js/list-flat.js 接线；默认平铺=第280轮卡片化现状不变） -->
+          <div class="card-head-row">
+            <h2 data-i18n="歌单">歌单</h2>
+            <div class="layout-toggle" data-listflat="playlists" role="group" aria-label="视图布局切换">
+              <button type="button" data-flatmode="list" data-i18n="列表" title="列表视图">列表</button>
+              <button type="button" data-flatmode="flat" data-i18n="平铺" title="平铺视图">平铺</button>
+            </div>
+          </div>
           <div class="form-row" style="margin-bottom:8px">
             <input id="playlistName" placeholder="新歌单名" aria-label="新歌单名" style="width:200px">
             <button class="btn ghost btn-sm" data-act="playlist-create" data-i18n="创建歌单">创建歌单</button>
@@ -1079,7 +1089,6 @@ td .btn-sm { margin: 0 2px; }
           <h1 data-i18n="游戏">游戏</h1>
           <!-- 第280轮·R1：统计卡 inline 化（4 chip 全量随卡内联，取数调用点零改动） -->
           <div class="stat-strip head-inline" id="gamesStats"></div>
-          <div class="desc" data-i18n="游戏库、模拟器中心与局域网联机">游戏库、模拟器中心与局域网联机</div>
         </div>
         <div class="subnav" id="gamesSubnav" role="tablist" aria-label="游戏域子导航">
           <button type="button" data-act="sub" data-domain="games" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
@@ -1228,7 +1237,6 @@ td .btn-sm { margin: 0 2px; }
           <h1 data-i18n="nav.video">视频</h1>
           <!-- 第280轮·R1：统计卡 inline 化 -->
           <div class="stat-strip head-inline" id="videoStats"></div>
-          <div class="desc" data-i18n="媒体库管理、扫描与条目浏览；播放跳转内置播放器">媒体库管理、扫描与条目浏览；播放跳转内置播放器</div>
           <div class="page-actions">
             <a class="btn ghost" href="/player" target="_blank" rel="noopener" data-i18n="打开播放器">打开播放器</a>
             <span class="msg" id="videoMsg"></span>
@@ -1309,7 +1317,6 @@ td .btn-sm { margin: 0 2px; }
         <div id="videoTranscode" class="hide">
         <div class="page-head">
           <h1 data-i18n="转码">转码</h1>
-          <div class="desc" data-i18n="提交转码任务、按任务 ID 查询进度与取消">提交转码任务、按任务 ID 查询进度与取消</div>
           <span class="msg" id="tcMsg"></span>
         </div>
         <div class="card">
@@ -1332,19 +1339,26 @@ td .btn-sm { margin: 0 2px; }
           <table id="tcStatusTable"><thead><tr><th data-i18n="字段">字段</th><th>值</th></tr></thead><tbody></tbody></table>
         </div>
           <div class="card">
-          <h2 data-i18n="我的任务（近 20 条，点行填入查询）">我的任务（近 20 条，点行填入查询）</h2>
+          <h2 data-i18n="我的任务（近 20 条）">我的任务（近 20 条）</h2>
           <div class="table-wrap"><table id="tcTaskTable"><thead><tr><th data-i18n="任务 ID">任务 ID</th><th data-i18n="档位">档位</th><th data-i18n="状态">状态</th><th data-i18n="进度">进度</th></tr></thead><tbody></tbody></table></div>
         </div>
         </div>
         <div id="videoHistory" class="hide">
         <div class="page-head">
           <h1 data-i18n="播放历史">播放历史</h1>
-          <div class="desc" data-i18n="多端续播记录（分页加载）">多端续播记录（分页加载）</div>
           <div class="page-actions"><button class="btn ghost" data-act="history-load" data-i18n="刷新">刷新</button></div>
         </div>
         <div class="card">
-          <h2 data-i18n="记录">记录</h2>
-          <div class="table-wrap"><table id="historyTable"><thead><tr><th data-i18n="条目（悬停看全量 ID）">条目（悬停看全量 ID）</th><th data-i18n="已播位置">已播位置</th><th data-i18n="总时长">总时长</th><th data-i18n="最后播放">最后播放</th></tr></thead><tbody></tbody></table></div>
+          <!-- 第283轮·列表平铺覆盖补全：播放历史 [列表|平铺] 切换（默认列表=现状不变；平铺卡片渲染在 js/list-flat.js） -->
+          <div class="card-head-row">
+            <h2 data-i18n="记录">记录</h2>
+            <div class="layout-toggle" data-listflat="history" role="group" aria-label="视图布局切换">
+              <button type="button" data-flatmode="list" data-i18n="列表" title="列表视图">列表</button>
+              <button type="button" data-flatmode="flat" data-i18n="平铺" title="平铺视图">平铺</button>
+            </div>
+          </div>
+          <div class="table-wrap" id="historyTableWrap"><table id="historyTable"><thead><tr><th data-i18n="条目">条目</th><th data-i18n="已播位置">已播位置</th><th data-i18n="总时长">总时长</th><th data-i18n="最后播放">最后播放</th></tr></thead><tbody></tbody></table></div>
+          <div id="historyTileGrid" class="hx-tile-grid listflat-grid hide"></div>
           <span class="msg" id="historyMsg"></span>
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="historyMore" data-act="history-more" data-i18n="加载更多">加载更多</button>
@@ -1364,7 +1378,6 @@ td .btn-sm { margin: 0 2px; }
           <h1 data-i18n="nav.books">书籍</h1>
           <!-- 第280轮·R1：统计卡 inline 化 -->
           <div class="stat-strip head-inline" id="booksStats"></div>
-          <div class="desc" data-i18n="书架检索与在线阅读">书架检索与在线阅读</div>
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
@@ -1401,7 +1414,6 @@ td .btn-sm { margin: 0 2px; }
         <div id="booksManage" class="hide">
         <div class="page-head">
           <h1 data-i18n="书籍 · 管理">书籍 · 管理</h1>
-          <div class="desc" data-i18n="属性维度（系列/出版社/语言…）可自由增删；上传书籍到书架">属性维度（系列/出版社/语言…）可自由增删；上传书籍到书架</div>
         </div>
         <div class="grid2">
         <div class="card">
@@ -1461,7 +1473,6 @@ td .btn-sm { margin: 0 2px; }
           <h1 data-i18n="nav.learn">学习</h1>
           <!-- 第280轮·R1：统计卡 inline 化 -->
           <div class="stat-strip head-inline" id="learnStats"></div>
-          <div class="desc" data-i18n="SM-2 间隔重复复习">SM-2 间隔重复复习</div>
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
@@ -1481,13 +1492,11 @@ td .btn-sm { margin: 0 2px; }
               <div class="rv-sep"></div>
               <div class="rv-back" id="cardBack"></div>
             </div>
-            <div id="reviewHint" style="font-size:12px;color:var(--color-anno);margin-bottom:6px" data-i18n="先回想答案，点任一级评显示背面">先回想答案，点任一级评显示背面</div>
             <div class="form-row" id="gradeRow">
               <button class="btn ghost" data-act="grade 0" data-i18n="忘记">忘记</button>
               <button class="btn ghost" data-act="grade 1" data-i18n="困难">困难</button>
               <button class="btn" data-act="grade 2" data-i18n="正确">正确</button>
               <button class="btn ghost" data-act="grade 3" data-i18n="简单">简单</button>
-            <div class="kb-legend" id="kbLegend"><kbd data-i18n="空格">空格</kbd><span data-i18n=" 显示答案 · "> 显示答案 · </span><kbd>1</kbd><span data-i18n=" 忘记 "> 忘记 </span><kbd>2</kbd><span data-i18n=" 困难 "> 困难 </span><kbd>3</kbd><span data-i18n=" 正确 "> 正确 </span><kbd>4</kbd><span data-i18n=" 简单"> 简单</span></div>
             </div>
           </div>
         </div>
@@ -1502,7 +1511,6 @@ td .btn-sm { margin: 0 2px; }
         <div id="learnManage" class="hide">
         <div class="page-head">
           <h1 data-i18n="学习 · 管理">学习 · 管理</h1>
-          <div class="desc" data-i18n="卡组与卡片维护">卡组与卡片维护</div>
         </div>
         <div class="card">
           <h2 data-i18n="卡组">卡组</h2>
@@ -1530,7 +1538,6 @@ td .btn-sm { margin: 0 2px; }
           <h1 data-i18n="nav.docs">文档</h1>
           <!-- 第280轮·R1：统计卡 inline 化 -->
           <div class="stat-strip head-inline" id="docsStats"></div>
-          <div class="desc" data-i18n="文档检索、预览与阅读">文档检索、预览与阅读</div>
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
@@ -1564,7 +1571,6 @@ td .btn-sm { margin: 0 2px; }
         <div id="docsManage" class="hide">
         <div class="page-head">
           <h1 data-i18n="文档 · 管理">文档 · 管理</h1>
-          <div class="desc" data-i18n="上传文档到文档库">上传文档到文档库</div>
         </div>
         <div class="grid2">
         <div class="card">
@@ -1605,7 +1611,7 @@ td .btn-sm { margin: 0 2px; }
       </section>
 
       <section id="view-settings" class="hide">
-        <div class="page-head"><h1 data-i18n="settings.title">设置</h1><div class="desc" data-i18n="settings.desc">账户、会话与服务端信息</div></div>
+        <div class="page-head"><h1 data-i18n="settings.title">设置</h1></div>
         <!-- 第226轮布局统一：设置页原为 4 卡片单栏纵向堆叠（宽屏下右侧大片留白 + 需滚动 4 屏），
              与首页 grid2 双栏不一致；改为「KV 双栏 + 插件表满宽」：同类信息展示布局口径统一。 -->
         <div class="grid2">
@@ -1704,7 +1710,6 @@ td .btn-sm { margin: 0 2px; }
       <section id="view-audit" class="hide">
         <div class="page-head">
           <h1 data-i18n="审计">审计</h1>
-          <div class="desc" data-i18n="平台审计事件查询（分页加载）">平台审计事件查询（分页加载）</div>
           <div class="page-actions"><button class="btn ghost" data-act="audit-load" data-i18n="刷新">刷新</button><span class="msg" id="auditMsg"></span></div>
         </div>
         <div class="card">
@@ -1721,10 +1726,16 @@ td .btn-sm { margin: 0 2px; }
       <section id="view-notifications" class="hide">
         <div class="page-head">
           <h1 data-i18n="notif.title">通知中心</h1>
-          <div class="desc" data-i18n="notif.desc">系统通知与回收站提醒（30 秒轮询未读徽标）</div>
           <div class="page-actions"><button class="btn ghost" data-act="notif-view-reload" data-i18n="act.reload">刷新</button><span class="msg" id="notifViewMsg"></span></div>
         </div>
         <div class="card">
+          <!-- 第283轮·列表平铺覆盖补全：通知列表 [列表|平铺] 切换（默认列表=现状不变；平铺=CSS 卡片化 js/list-flat.js 同步容器类） -->
+          <div class="card-head-row">
+            <div class="layout-toggle" data-listflat="notif" role="group" aria-label="视图布局切换">
+              <button type="button" data-flatmode="list" data-i18n="列表" title="列表视图">列表</button>
+              <button type="button" data-flatmode="flat" data-i18n="平铺" title="平铺视图">平铺</button>
+            </div>
+          </div>
           <div id="notifViewToolbar"></div>
           <div id="notifViewList" class="notif-list"></div>
           <div class="form-row" id="notifViewPagerBar" style="margin-top:10px; align-items:center"></div>
@@ -1735,7 +1746,6 @@ td .btn-sm { margin: 0 2px; }
       <section id="view-parental" class="hide">
         <div class="page-head">
           <h1 data-i18n="parental.title">家长控制</h1>
-          <div class="desc" data-i18n="parental.desc">儿童使用时长、内容分级与域许可治理（守护人与管理员）</div>
           <div class="page-actions"><button class="btn ghost" data-act="parental-reload" data-i18n="act.reload">刷新</button><span class="msg" id="parentalMsg"></span></div>
         </div>
         <div class="card">
@@ -1836,6 +1846,8 @@ td .btn-sm { margin: 0 2px; }
 <script src="/console/js/view-sys.js" defer></script>
 <!-- 第278轮·界面整备批：列表平铺切换共享件 + 音乐/文档平铺渲染器（domain-music 794/800、domain-docs 763/800 余量不足→新文件批；view-mode 须先于 app.js 使别名可达） -->
 <script src="/console/js/view-mode.js" defer></script>
+<!-- 第283轮·全页清扫批（列表平铺覆盖补全）：js/list-flat.js 新文件批——歌单管理/想读清单/通知列表 [列表|平铺] 切换（CSS 容器类模式）+ 播放历史平铺卡片渲染（双容器模式）；view-mode 先加载（tile() 复用） -->
+<script src="/console/js/list-flat.js" defer></script>
 <script src="/console/js/music-tiles.js" defer></script>
 <script src="/console/js/docs-tiles.js" defer></script>
 <!-- 2026-12-17 第280轮·全局chrome修复批（R2 行钮收编）：js/row-overflow.js 溢出菜单助手新文件批（books/video 无 openTrackMore 雏形；domain-music.js 799/800 触顶；四件套接线先例=view-mode/music-tiles 批） -->

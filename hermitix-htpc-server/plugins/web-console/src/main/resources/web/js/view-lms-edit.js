@@ -134,7 +134,7 @@
     const course = EDIT.course || {};
     const head = eEl("div", "page-head");
     head.appendChild(eEl("h1", null, T("lms.e.editStructure") + " · " + String(course.title == null ? "" : course.title)));
-    head.appendChild(eEl("div", "desc", T("lms.e.publishHint")));
+    /* 第283轮（R4 裁决=删）：发布校验教学 desc 删除（校验失败反馈仍在提交路径）。 */
     /* 第280轮·R2：返回钮独立行收编入 page-head 工具行（返回/新建章节处理器不变）。 */
     const actions = eEl("div", "page-actions");
     const backBtn = eBtn(T("lms.e.backToDetail"), "ghost", () => { closeLmsStructure(); });
@@ -543,11 +543,11 @@
   function renderLmsSubPanel(wrap) {
     const a = SUB.assignment || {};
     const head = eEl("div", "page-head");
-    const backRow = eRow();
+    /* 第283轮·R2：提交面板返回钮独立行收编入 page-head 工具行（第280轮三处返回行收编的同款第4处；处理器不变）。 */
+    const subActions = eEl("div", "page-actions");
     const backBtn = eBtn(T("lms.back"), "ghost", () => { closeLmsSubmissions(); });
     eI18n(backBtn, "lms.back");
-    backRow.appendChild(backBtn);
-    head.appendChild(backRow);
+    subActions.appendChild(backBtn);
     head.appendChild(eEl("h1", null, T("lms.g.submissions") + " · " + String(a.title == null ? "" : a.title)));
     const metaBits = [];
     if (a.submissionType != null) metaBits.push(T("lms.submit") + ": " + T("lms.sub." + String(a.submissionType)));
@@ -556,6 +556,7 @@
     if (Number(a.allowLate) === 1) metaBits.push(T("lms.allowLate"));
     metaBits.push(SUB.canGrade ? T("lms.g.teacherHint") : T("lms.g.studentHint"));
     head.appendChild(eEl("div", "desc", metaBits.join(" · ")));
+    head.appendChild(subActions);
     wrap.appendChild(head);
     const box = eEl("div", "card");
     box.appendChild(eI18n(eEl("h2", null, T(SUB.canGrade ? "lms.g.submissions" : "lms.g.myHistory")), SUB.canGrade ? "lms.g.submissions" : "lms.g.myHistory"));

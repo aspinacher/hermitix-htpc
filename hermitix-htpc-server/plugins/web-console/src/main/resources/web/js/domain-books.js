@@ -445,9 +445,7 @@ function ensureBooksExtras() {
   head.className = "page-head";
   const h1 = document.createElement("h1");
   h1.textContent = T("想读清单");
-  const desc = document.createElement("div");
-  desc.className = "desc";
-  desc.textContent = T("标记为想读的书；开始阅读 / 标记读完 / 移出清单");
+  /* 第283轮（R4 裁决=删）：想读清单解释性 desc 删除。 */
   head.appendChild(h1);
   /* 第280轮·R1+R2 想读清单 head 单行化（全站最重 chrome 样本）：统计 inline（六域同款 head-inline 机制，
      loadBookStatsBadge 的 statChip 写入不变）；返回/刷新并入 page-actions 工具行（处理器不变）；
@@ -456,11 +454,25 @@ function ensureBooksExtras() {
   strip.className = "stat-strip head-inline";
   strip.id = "booksWantsStats";
   head.appendChild(strip);
-  head.appendChild(desc);
   const actions = document.createElement("div");
   actions.className = "page-actions";
   actions.appendChild(mkGhostSm(T("返回浏览"), () => hideWantsView()));
   actions.appendChild(mkGhostSm(T("刷新"), () => renderWantsList()));
+  /* 第283轮·列表平铺覆盖补全：想读清单 [列表|平铺] 切换（js/list-flat.js wire 统一收编接线；默认平铺=第280轮卡片化现状不变）。 */
+  const flatTog = document.createElement("div");
+  flatTog.className = "layout-toggle";
+  flatTog.setAttribute("data-listflat", "wants");
+  flatTog.setAttribute("role", "group");
+  flatTog.setAttribute("aria-label", T("视图布局切换"));
+  [["list", "列表"], ["flat", "平铺"]].forEach(pair => {
+    const fb = document.createElement("button");
+    fb.type = "button";
+    fb.setAttribute("data-flatmode", pair[0]);
+    fb.setAttribute("data-i18n", pair[1]);
+    fb.textContent = T(pair[1]);
+    flatTog.appendChild(fb);
+  });
+  actions.appendChild(flatTog);
   head.appendChild(actions);
   const list = document.createElement("div");
   list.id = "booksWantsList";

@@ -346,11 +346,8 @@ function ensureTrashView() {
     head.className = "page-head";
     const h1 = document.createElement("h1");
     h1.setAttribute("data-i18n", "回收站"); h1.textContent = T("回收站");
-    const desc = document.createElement("div");
-    desc.className = "desc";
-    desc.setAttribute("data-i18n", "回收站中的照片保留 30 天，到期自动彻底删除");
-    desc.textContent = T("回收站中的照片保留 30 天，到期自动彻底删除");
-    head.appendChild(h1); head.appendChild(desc);
+    /* 第283轮（R4 裁决=删）：保留期解释行删除。 */
+    head.appendChild(h1);
     panel.appendChild(head);
     const toolbar = document.createElement("div");
     toolbar.className = "form-row";
@@ -510,11 +507,8 @@ function openSlideshow(list, albumName) {
   stage.style.cssText = "flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;padding:8px";
   const caption = document.createElement("div");
   caption.style.cssText = "padding:10px 16px;background:rgba(0,0,0,.55);font-size:15px;line-height:1.5;max-height:26vh;overflow:auto;white-space:pre-line";
-  const help = document.createElement("div");
-  help.style.cssText = "padding:4px 14px 8px;font-size:12px;opacity:.6;text-align:center";
-  help.setAttribute("data-i18n", "放映：空格=暂停/继续 · ←/→=切图 · C=解说 · Esc=退出");
-  help.textContent = T("放映：空格=暂停/继续 · ←/→=切图 · C=解说 · Esc=退出");
-  overlay.appendChild(bar); overlay.appendChild(stage); overlay.appendChild(caption); overlay.appendChild(help);
+  /* 第283轮（R4 裁决=删）：放映键盘图例删除——空格/←→/C/Esc 键盘功能保留（slideshowKey），仅删图例文字。 */
+  overlay.appendChild(bar); overlay.appendChild(stage); overlay.appendChild(caption);
   document.body.appendChild(overlay);
   SS = { list, idx: 0, timer: null, paused: false, captionsOn: true, overlay, stage, caption, pos, title, pauseBtn: null, reqToken: 0 };
   const mk = (label, fn) => {

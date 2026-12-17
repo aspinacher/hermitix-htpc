@@ -90,7 +90,7 @@
     panel.id = "learnLms";
     const head = lmsEl("div", "page-head");
     head.appendChild(lmsI18n(lmsEl("h1", null, T("lms.title")), "lms.title"));
-    head.appendChild(lmsI18n(lmsEl("div", "desc", T("lms.desc")), "lms.desc"));
+    /* 第283轮（R4 裁决=删）：LMS 列表页头解释性 desc 删除。 */
     const actions = lmsEl("div", "page-actions");
     /* LRN-01 浏览批：筛选工具条（搜索/状态/分类/标签/难度）由 view-lms-list.js 构建（HX.lmsList）。 */
     if (HX.lmsList && typeof HX.lmsList.buildLmsListControls === "function") HX.lmsList.buildLmsListControls(actions);

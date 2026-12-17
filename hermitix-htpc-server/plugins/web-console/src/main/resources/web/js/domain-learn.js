@@ -189,10 +189,7 @@ function nextDueCard() {
   $("reviewArea").classList.remove("hide");
   $("cardFront").textContent = card.front;
   $("cardBack").textContent = revealBack ? card.back : T("（点评级后显示背面）");
-  const hint = $("reviewHint");
-  if (hint) hint.textContent = revealBack
-    ? T("答案已显示——按 1-4 评分（空格=正确）")
-    : T("先回想答案：空格显示背面，或点任一级评");
+  /* 第283轮（delivery-flow-gate R4 裁决=删）：reviewHint 双态教学提示删除——空格/1-4 键盘功能保留（app.js keydown），仅删界面图例文字。 */
 }
 async function gradeCard(grade) {
   if (dueIndex >= dueCards.length) return;
@@ -391,7 +388,6 @@ function ensureLearnShareUI() {
     panel.innerHTML =
       '<div class="page-head">' +
       '<h1 data-i18n="共享卡组">共享卡组</h1>' +
-      '<div class="desc" data-i18n="你拥有的与被共享给你的卡组">你拥有的与被共享给你的卡组</div>' +
       '<div class="page-actions"><button type="button" class="btn ghost btn-sm" id="learnSharedRefresh" data-i18n="刷新">刷新</button><span class="msg" id="learnSharedMsg"></span></div>' +
       '</div>' +
       '<div class="card">' +
@@ -511,11 +507,7 @@ async function openSharedDeck(id) {
 
 async function openShareManage(id, name) {
   const frag = document.createDocumentFragment();
-  const hint = document.createElement("div");
-  hint.className = "msg";
-  hint.style.marginBottom = "8px";
-  hint.textContent = T("说明：暂无用户选择列表，需手动输入对方的用户名（账号）。共享为只读（viewer）：对方可见卡片内容，复习进度互不影响。");
-  frag.appendChild(hint);
+  /* 第283轮（R4 裁决=删）：共享关系解释行删除（只读语义由输入框/成员列表功能形态表达）。 */
   const row = document.createElement("div");
   row.className = "form-row";
   row.style.marginBottom = "8px";

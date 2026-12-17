@@ -306,11 +306,11 @@
     const attempt = SHEET.attempt || {};
     const x = SHEET.exam || EXAM.exam || {};
     const head = xEl("div", "page-head");
-    const backRow = xRow();
+    /* 第283轮·R2：答题卡返回钮独立行收编入 page-head 工具行（第280轮三处返回行收编的同款第5处；处理器不变）。 */
+    const sheetActions = xEl("div", "page-actions");
     const backBtn = xBtn(T("lms.back"), "ghost", () => { openLmsExam({ id: EXAM.examId }); });
     xI18n(backBtn, "lms.back");
-    backRow.appendChild(backBtn);
-    head.appendChild(backRow);
+    sheetActions.appendChild(backBtn);
     head.appendChild(xEl("h1", null, String(x.title == null ? "" : x.title)));
     const metaBits = [T("lms.x.attemptN") + " #" + (attempt.attemptNo != null ? attempt.attemptNo : "-")];
     if (attempt.startedAt) metaBits.push(xFmt(attempt.startedAt));
@@ -318,6 +318,7 @@
     metaBits.push(T("lms.x.closeAtNote") + ": " + (x.closeAt ? xFmt(x.closeAt) : "-"));
     if (closed) metaBits.push(T("lms.x.closedNote"));
     head.appendChild(xEl("div", "desc", metaBits.join(" · ")));
+    head.appendChild(sheetActions);
     wrap.appendChild(head);
     const card = xEl("div", "card");
     if (!EXAM.questions.length) {
