@@ -18,4 +18,7 @@ public interface MediaAudioTrackMapper {
     int updateMeta(@Param("id") String id, @Param("label") String label, @Param("isDefault") Boolean isDefault);
 
     int deleteById(@Param("id") String id);
+
+    /** 条目随行删除（防孤儿行；audit-286 I1-2 级联补齐）。 */
+    int deleteByItemId(@Param("itemId") String itemId);
 }

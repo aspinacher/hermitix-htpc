@@ -36,4 +36,8 @@
     <delete id="deleteById">
         DELETE FROM media_audio_track WHERE id = #{id}
     </delete>
+
+    <delete id="deleteByItemId">
+        DELETE FROM media_audio_track WHERE item_id = #{itemId}
+    </delete>
 </mapper>

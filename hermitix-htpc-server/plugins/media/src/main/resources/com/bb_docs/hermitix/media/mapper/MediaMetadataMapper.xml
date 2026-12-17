@@ -50,4 +50,8 @@
     <update id="updatePosterKey">
         UPDATE media_metadata SET poster_key = #{posterKey}, updated_at = NOW() WHERE item_id = #{itemId}
     </update>
+
+    <delete id="deleteByItemId">
+        DELETE FROM media_metadata WHERE item_id = #{itemId}
+    </delete>
 </mapper>

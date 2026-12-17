@@ -16,4 +16,7 @@ public interface FavoriteMapper {
                @Param("trackId") String trackId);
 
     int delete(@Param("userId") String userId, @Param("trackId") String trackId);
+
+    /** 曲目随行删除（防孤儿行；TrackLyricMapper.deleteByTrackId 同纪律；audit-286 I1-1）。 */
+    int deleteByTrackId(@Param("trackId") String trackId);
 }

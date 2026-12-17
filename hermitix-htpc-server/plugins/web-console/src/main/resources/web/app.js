@@ -304,13 +304,14 @@
   A.renderGradebookTrend = HX.supervision.renderGradebookTrend;
   A.renderGradebookTotals = HX.supervision.renderGradebookTotals;
   // HX.settings (js/view-settings.js)
-  A.loadStorageProfiles = HX.settings.loadStorageProfiles;
-  A.storageFormValues = HX.settings.storageFormValues;
-  A.storageFormReset = HX.settings.storageFormReset;
-  A.saveStorageProfile = HX.settings.saveStorageProfile;
-  A.editStorageProfile = HX.settings.editStorageProfile;
-  A.deleteStorageProfile = HX.settings.deleteStorageProfile;
-  A.testStorageProfile = HX.settings.testStorageProfile;
+  /* 2026-12-18 第286轮审计修复批（C1-1 拆块）：存储配置管理七函数改指 HX.settingsStorage（js/settings-storage.js 新文件批） */
+  A.loadStorageProfiles = HX.settingsStorage.loadStorageProfiles;
+  A.storageFormValues = HX.settingsStorage.storageFormValues;
+  A.storageFormReset = HX.settingsStorage.storageFormReset;
+  A.saveStorageProfile = HX.settingsStorage.saveStorageProfile;
+  A.editStorageProfile = HX.settingsStorage.editStorageProfile;
+  A.deleteStorageProfile = HX.settingsStorage.deleteStorageProfile;
+  A.testStorageProfile = HX.settingsStorage.testStorageProfile;
   A.loadAdminConfig = HX.settings.loadAdminConfig;
   A.saveAdminConfig = HX.settings.saveAdminConfig;
   // 应用标题函数（loadAppTitle/loadAppTitleCard/saveAppTitle）归属 js/core.js（HX.core 加载期自暴露全局），此处不得别名（HX.settings 已无此项，别名会以 undefined 覆盖全局）。

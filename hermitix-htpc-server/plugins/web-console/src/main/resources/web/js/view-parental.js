@@ -710,10 +710,7 @@
   /* ACTIONS 自注册（view-notifications 同款收口：处理体在本模块，shell.js ACTIONS 表零足迹） */
   if (HX.shell && HX.shell.ACTIONS) {
     HX.shell.ACTIONS["parental-reload"] = () => loadParental();
-    HX.shell.ACTIONS["parental-add-child"] = () => parentalAddChild();
-    HX.shell.ACTIONS["parental-save-policy"] = () => parentalSavePolicy();
-    HX.shell.ACTIONS["parental-usage-query"] = () => loadParentalUsage();
-    HX.shell.ACTIONS["parental-set-rating"] = () => parentalSetRating();
+    /* 第286轮·D1-4：四条死注册清零（add-child/save-policy/usage-query/set-rating 全仓 0 处 data-act 引用，UI 直连 onclick 调同名函数）；仅留 index.html data-act 引用的 parental-reload。 */
   }
 
   HX.parental = Object.assign(HX.parental || {}, {

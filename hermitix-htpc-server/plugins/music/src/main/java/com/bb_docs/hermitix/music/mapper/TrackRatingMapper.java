@@ -18,5 +18,8 @@ public interface TrackRatingMapper {
     /** 清除评分（rating=0 语义=删行回到未评分基线；幂等：无行也返回 0）。 */
     int delete(@Param("userId") String userId, @Param("trackId") String trackId);
 
+    /** 曲目随行删除（防孤儿行；audit-286 I1-1 级联补齐；用户级行按 track_id 全量清）。 */
+    int deleteByTrackId(@Param("trackId") String trackId);
+
     long countByUser(@Param("userId") String userId);
 }

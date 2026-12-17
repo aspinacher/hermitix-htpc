@@ -23,6 +23,10 @@
         DELETE FROM media_audio_pref WHERE user_id = #{userId} AND item_id = #{itemId}
     </delete>
 
+    <delete id="deleteByItemId">
+        DELETE FROM media_audio_pref WHERE item_id = #{itemId}
+    </delete>
+
     <delete id="deleteByTrack">
         DELETE FROM media_audio_pref WHERE track_id = #{trackId}
     </delete>

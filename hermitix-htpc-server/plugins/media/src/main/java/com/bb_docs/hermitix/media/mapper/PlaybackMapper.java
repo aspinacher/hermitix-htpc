@@ -15,4 +15,7 @@ public interface PlaybackMapper {
     int insert(PlaybackRecord r);
 
     int update(PlaybackRecord r);
+
+    /** 条目随行删除（防孤儿行；audit-286 I1-2 级联补齐；多端记录按 item 全量清）。 */
+    int deleteByItemId(@Param("itemId") String itemId);
 }

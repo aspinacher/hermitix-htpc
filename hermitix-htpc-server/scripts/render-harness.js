@@ -59,7 +59,10 @@ const PAGES = {
       "loadDocTagManage", "loadNotifications", "loadAdminConfig", "renderSettings",
       /* 2026-12-18 第283轮·全页清扫批（列表平铺覆盖补全）：播放历史平铺渲染入口（无参=安全空转；
          平铺分支由下方 probes 字面量 + hostile 阶段 hermitix_view_history=flat 预填覆盖）。 */
-      "renderHistory"],
+      "renderHistory",
+      /* 2026-12-18 第286轮审计修复批（C1-1 拆块）：settings-storage.js 存储配置管理装载入口（无参=空集降级安全空转；
+         表单/守卫/测试连接/编辑缺失回退字面量由下方 probes 覆盖）。 */
+      "loadStorageProfiles"],
     probes: [
       ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
       ['showDetail("ph1")', "showDetail(arg)"],
@@ -180,6 +183,12 @@ const PAGES = {
       ['(async function(){ __FORCE_REJECT.push("/api/notifications/"); await HX.notif.loadNotifications(); var list = document.getElementById("notifViewList"); var row = list.children[0]; if (!row) throw new Error("no notif rows rendered"); var ops = row.children[2]; var btn = ops && ops.children[0]; if (!btn) throw new Error("no markRead btn"); var tb = document.getElementById("toastBox"); var n0 = tb.children.length; btn.onclick(); await __flush(6); __FORCE_REJECT.length = 0; var found = tb.children.slice(n0).some(function(t){ return String(t.textContent).indexOf("操作失败") >= 0; }); if (!found) throw new Error("markRead failure toast missing"); })()', "notif markRead failure toast (D fix catch path)"],
       ['(async function(){ __FORCE_REJECT.push("/api/parental/family-children"); await loadParental(); __FORCE_REJECT.length = 0; var m = document.getElementById("parentalMsg"); if (String(m.textContent).indexOf("加载失败") < 0) throw new Error("parental network-failure msg missing: " + m.textContent); })()', "parental children network failure msg (D fix catch path)"],
       ['(async function(){ __FORCE_REJECT.push("/api/emulator-profiles"); var tb = document.getElementById("toastBox"); var n0 = tb.children.length; await loadGameProfiles(); await __flush(6); __FORCE_REJECT.length = 0; var found = tb.children.slice(n0).some(function(t){ return String(t.textContent).indexOf("加载失败") >= 0; }); if (!found) throw new Error("games profiles failure toast missing"); })()', "games profiles network failure toast (D fix catch path)"],
+      /* ---- 2026-12-18 第286轮审计修复批（C1-1 拆块）：js/settings-storage.js 字面量 probes（表单默认值/保存守卫/
+         测试连接流/编辑缺失回退；spScope* 助手留 HX.settings，loadStorageProfiles 全路径由 fns 双阶段覆盖） ---- */
+      ['(function(){ var v = HX.settingsStorage.storageFormValues(); if (v.pathStyle !== true || v.enabled !== true || v.scope !== "global") throw new Error("form defaults"); })()', "settings-storage formValues literal"],
+      ['(async function(){ await HX.settingsStorage.saveStorageProfile(null); var m = document.getElementById("spMsg"); if (String(m.textContent).indexOf("必填") < 0) throw new Error("guard msg missing: " + m.textContent); })()', "settings-storage save guard (empty form)"],
+      ['(async function(){ __FETCH_LOG.length = 0; await HX.settingsStorage.testStorageProfile("p1"); await __flush(4); var hit = __FETCH_LOG.filter(function(r){ return r.url === "/api/storage/profiles/p1/test" && r.method === "POST"; }); if (!hit.length) throw new Error("test endpoint not seen"); })()', "settings-storage test flow (POST /test)"],
+      ['(async function(){ HX.settingsStorage.editStorageProfile("nope"); await __flush(10); var m = document.getElementById("spMsg"); if (String(m.textContent).indexOf("不存在") < 0) throw new Error("missing msg: " + m.textContent); })()', "settings-storage edit missing profile fallback"],
       /* 平铺模式预填：其后 hostile 阶段全部 load* 函数走平铺渲染分支（useFlat→容器互斥显隐+平铺渲染；第283轮追加 history 平铺分支） */
       ['(function(){ ["video","music","books","docs"].forEach(function(d){ localStorage.setItem("hermitix_view_" + d, "flat"); }); localStorage.setItem("hermitix_view_history", "flat"); })()', "prime flat view mode for hostile phase"]],
   },

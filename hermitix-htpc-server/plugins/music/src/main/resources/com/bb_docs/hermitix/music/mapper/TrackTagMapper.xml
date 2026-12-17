@@ -15,6 +15,10 @@
         DELETE FROM music_track_tag WHERE user_id = #{userId} AND track_id = #{trackId} AND tag = #{tag}
     </delete>
 
+    <delete id="deleteByTrackId">
+        DELETE FROM music_track_tag WHERE track_id = #{trackId}
+    </delete>
+
     <select id="countByUserAndTrack" resultType="long">
         SELECT COUNT(*) FROM music_track_tag WHERE user_id = #{userId} AND track_id = #{trackId}
     </select>

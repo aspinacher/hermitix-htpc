@@ -1,6 +1,7 @@
 package com.bb_docs.hermitix.server.host;
 
 import com.bb_docs.hermitix.server.api.event.EventBus;
+import com.bb_docs.hermitix.server.api.http.Middleware;
 import com.bb_docs.hermitix.server.api.spi.AuthService;
 import com.bb_docs.hermitix.server.host.http.NettyHttpServer;
 import com.bb_docs.hermitix.server.host.http.RouterImpl;
@@ -29,7 +30,9 @@ public final class HostApplication {
         manager.startAll(router, events, null);
 
         // 运维/契约核对端点：全量路由表（P1-04 契约 diff 的数据源）
-        router.get("/routes", ex -> ex.response().json(200, router.routeIndex()));
+        // audit-286 S1-2：此前无 guard（唯一宿主级未守卫信息端点）→ 挂 auth guard + admin 权限，
+        // 与 lobby admin 26 端点同口径；运维用途保留，未认证/无权限不得见全量路由。
+        registerRoutesEndpoint(router, registry.require(AuthService.class));
 
         NettyHttpServer server = new NettyHttpServer(port, router);
         server.start();
@@ -41,5 +44,19 @@ public final class HostApplication {
             server.stop();
         }));
         Thread.currentThread().join();
+    }
+
+    /**
+     * /routes 运维端点登记（audit-286 S1-2 修复）：auth guard + admin 权限（auth:user:manage），
+     * 与 lobby admin 端点同口径（LobbyEndpoints admin 中间件形态）：无 token → 401，
+     * 有 token 无权限 → 403。独立静态方法便于单测直接验证 guard 生效。
+     */
+    static void registerRoutesEndpoint(RouterImpl router, AuthService auth) {
+        Middleware guard = auth.guard();
+        Middleware admin = (e, chain) -> guard.handle(e, ex -> {
+            auth.requirePermission("auth:user:manage");
+            chain.proceed(ex);
+        });
+        router.get("/routes", admin, ex -> ex.response().json(200, router.routeIndex()));
     }
 }

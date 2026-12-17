@@ -835,7 +835,9 @@ class ConsoleResourcesTest {
         assertTrue(ConsoleResources.ASSETS.size() >= 37, "ASSETS 白名单 >=37 项（第280轮 chrome 修复批 37）");
         assertTrue(allJs.contains("A.mkRowMoreBtn = HX.rowOverflow.mkRowMoreBtn"), "app.js 别名表须暴露 mkRowMoreBtn（harness probes 解析先例）");
         assertTrue(allJs.contains("mkRowMoreBtn("), "行钮收编: books/video 行须用溢出菜单助手");
-        assertTrue(allJs.contains("toggleFavorite(id, null)"), "行钮收编: music openTrackMore 菜单须含收藏项（行内收藏钮已移除）");
+        // 第286轮测试侧修正（申报）：285 轮修复 3 将 toggleFavorite 改三参（favHint 取消收藏可达性），
+  // 旧断言两参子串过时致 HEAD 既有红；对齐既验行为（E2E music 收藏增删点绿证三参语义）。
+  assertTrue(allJs.contains("toggleFavorite(id, null,"), "行钮收编: music openTrackMore 菜单须含收藏项（行内收藏钮已移除·三参 favHint 形态）");
         // 4. R4 卡片化：限定 id 网格规则（photos-ux 批 D 项先例形态；共用类与 .cm-row 结构不动·shell.js 禁动）
         //    第283轮列表平铺覆盖补全：歌单/想读清单改 [列表|平铺] 切换 → 卡片化规则 .flat 容器类限定（默认平铺=现状不变）；
         //    facet 管理树/LMS 课程卡仍常卡片化（判定不补切换，批回报披露）。

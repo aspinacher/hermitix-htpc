@@ -16,4 +16,7 @@ public interface MediaFavoriteMapper {
     int insert(@Param("id") String id, @Param("userId") String userId, @Param("itemId") String itemId);
 
     int delete(@Param("userId") String userId, @Param("itemId") String itemId);
+
+    /** 条目随行删除（防孤儿行；audit-286 I1-2 级联补齐；用户级行按 item 全量清）。 */
+    int deleteByItemId(@Param("itemId") String itemId);
 }

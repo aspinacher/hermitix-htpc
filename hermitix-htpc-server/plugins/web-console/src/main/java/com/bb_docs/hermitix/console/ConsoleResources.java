@@ -46,6 +46,8 @@ public final class ConsoleResources {
     // domain-photos.js 716/800 余量不足＋本批增量触顶→新文件批）——38 项 → 39 项。
     // 2026-12-18 第283轮·全页清扫批：js/list-flat.js（列表平铺覆盖补全：歌单管理/想读清单/通知列表 CSS 容器类切换 + 播放历史平铺卡片；
     // view-mode.js 先例的新文件批）——39 项 → 40 项。
+    // 2026-12-18 第286轮审计修复批（C1-1 行数铁律）：js/settings-storage.js（存储配置管理 profile CRUD/测试连接/表单
+    // 自 view-settings.js 807>800 拆块；四件套接线先例=photo-viewer 批：ASSETS + script 表 + app.js 别名 + harness probes）——40 项 → 41 项。
     public static final Set<String> ASSETS = Set.copyOf(List.of(
         "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
@@ -53,7 +55,7 @@ public final class ConsoleResources {
         "js/domain-music.js", "js/music-ktv.js", "js/music-lyrics.js", "js/music-history.js", "js/domain-books.js", "js/domain-learn.js",
         "js/domain-docs.js", "js/domain-games.js", "js/domain-games-rooms.js",
         "js/view-home.js", "js/view-home-search.js", "js/view-home-continue.js",
-        "js/view-settings.js", "js/view-reader.js", "js/reader-annotate.js", "js/view-sys.js",
+        "js/view-settings.js", "js/settings-storage.js", "js/view-reader.js", "js/reader-annotate.js", "js/view-sys.js",
         "js/view-notifications.js", "js/view-lms.js",
         "js/view-lms-edit.js", "js/view-lms-exam.js", "js/view-parental.js",
         "js/view-supervision.js",

@@ -23,4 +23,8 @@
     <delete id="delete">
         DELETE FROM music_favorite WHERE user_id = #{userId} AND track_id = #{trackId}
     </delete>
+
+    <delete id="deleteByTrackId">
+        DELETE FROM music_favorite WHERE track_id = #{trackId}
+    </delete>
 </mapper>

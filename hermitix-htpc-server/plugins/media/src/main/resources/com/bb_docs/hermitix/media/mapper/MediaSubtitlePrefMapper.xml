@@ -23,6 +23,10 @@
         DELETE FROM media_subtitle_pref WHERE user_id = #{userId} AND item_id = #{itemId}
     </delete>
 
+    <delete id="deleteByItemId">
+        DELETE FROM media_subtitle_pref WHERE item_id = #{itemId}
+    </delete>
+
     <delete id="deleteBySubtitle">
         DELETE FROM media_subtitle_pref WHERE subtitle_id = #{subtitleId}
     </delete>

@@ -14,5 +14,8 @@ public interface TrackTagMapper {
     /** 移除标签（幂等：无行也返回 0；硬删，对齐 music V1~V5 惯例）。 */
     int delete(@Param("userId") String userId, @Param("trackId") String trackId, @Param("tag") String tag);
 
+    /** 曲目随行删除（防孤儿行；audit-286 I1-1 级联补齐；用户级行按 track_id 全量清）。 */
+    int deleteByTrackId(@Param("trackId") String trackId);
+
     long countByUserAndTrack(@Param("userId") String userId, @Param("trackId") String trackId);
 }

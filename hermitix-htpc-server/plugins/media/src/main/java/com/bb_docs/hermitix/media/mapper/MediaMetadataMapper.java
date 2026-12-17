@@ -16,4 +16,7 @@ public interface MediaMetadataMapper {
 
     /** V9：本地海报键缓存（纯新增语句，不影响既有 update）。 */
     int updatePosterKey(@Param("itemId") String itemId, @Param("posterKey") String posterKey);
+
+    /** 条目随行删除（防孤儿行；audit-286 I1-2 级联补齐；item_id 主键单行）。 */
+    int deleteByItemId(@Param("itemId") String itemId);
 }

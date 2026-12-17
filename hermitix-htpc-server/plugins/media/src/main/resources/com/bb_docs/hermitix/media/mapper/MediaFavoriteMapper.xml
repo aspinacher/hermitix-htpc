@@ -27,4 +27,8 @@
     <delete id="delete">
         DELETE FROM media_favorite WHERE user_id = #{userId} AND item_id = #{itemId}
     </delete>
+
+    <delete id="deleteByItemId">
+        DELETE FROM media_favorite WHERE item_id = #{itemId}
+    </delete>
 </mapper>

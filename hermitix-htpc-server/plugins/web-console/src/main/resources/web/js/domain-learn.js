@@ -156,9 +156,10 @@ async function loadLearn() {
     rows.forEach(row => {
       const tr = document.createElement("tr");
       const w = Math.round((Number(row.reviews) || 0) / maxRev * 100);
-      tr.innerHTML = "<td>" + row.day + "</td><td>" + row.reviews +
+      /* 第286轮·S1-1：day/reviews/correct 过 esc()（/api/learn/stats 服务端生成值插 innerHTML——全站 181 sink esc 纪律补全；w 为 Math.round 数值安全）。 */
+      tr.innerHTML = "<td>" + esc(row.day) + "</td><td>" + esc(row.reviews) +
         "<span class=\"mini-bar\"><span class=\"fill\" style=\"width:" + w + "%\"></span></span>" +
-        "</td><td>" + row.correct + "</td>";
+        "</td><td>" + esc(row.correct) + "</td>";
       st.appendChild(tr);
     });
     /* 批3（反模式清理，主册 §5.2 第4条）：T() HTML 包裹反模式 → 纯文本键 + createElement；

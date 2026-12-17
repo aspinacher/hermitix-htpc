@@ -28,4 +28,8 @@
         UPDATE playback_record SET position_seconds = #{positionSeconds}, duration_seconds = #{durationSeconds},
             last_played_at = #{lastPlayedAt} WHERE id = #{id}
     </update>
+
+    <delete id="deleteByItemId">
+        DELETE FROM playback_record WHERE item_id = #{itemId}
+    </delete>
 </mapper>

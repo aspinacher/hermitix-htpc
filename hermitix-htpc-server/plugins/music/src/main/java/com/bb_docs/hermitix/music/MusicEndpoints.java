@@ -7,6 +7,8 @@ import com.bb_docs.hermitix.music.mapper.MusicPlayHistoryMapper;
 import com.bb_docs.hermitix.music.mapper.PlaylistMapper;
 import com.bb_docs.hermitix.music.mapper.TrackLyricMapper;
 import com.bb_docs.hermitix.music.mapper.TrackMapper;
+import com.bb_docs.hermitix.music.mapper.TrackRatingMapper;
+import com.bb_docs.hermitix.music.mapper.TrackTagMapper;
 import com.bb_docs.hermitix.music.model.Album;
 import com.bb_docs.hermitix.music.model.Playlist;
 import com.bb_docs.hermitix.music.model.Track;
@@ -457,11 +459,19 @@ final class MusicEndpoints {
         if (track == null) {
             throw new ApiException(ErrorCode.NOT_FOUND, "曲目不存在: " + id);
         }
-        // MUS-15（第264轮）：歌词随行删除（防孤儿行；track_id 唯一键下曲目重入库也无残留冲突）
-        c.data().mapper(TrackLyricMapper.class).deleteByTrackId(id);
-        // COM-11：播放历史随行删除（防孤儿行；歌词随行同纪律）
-        c.data().mapper(MusicPlayHistoryMapper.class).deleteByTrackId(id);
-        c.data().mapper(TrackMapper.class).delete(id);
+        // audit-286 I1-1：级联补齐收藏/评分/标签三表（此前仅歌词+播放历史，三表留孤儿行）；
+        // 五项随行删除与曲目本体同一事务（DataAccess.inTx，SPI 事务原语）。
+        c.data().inTx(() -> {
+            // MUS-15（第264轮）：歌词随行删除（防孤儿行；track_id 唯一键下曲目重入库也无残留冲突）
+            c.data().mapper(TrackLyricMapper.class).deleteByTrackId(id);
+            // COM-11：播放历史随行删除（防孤儿行；歌词随行同纪律）
+            c.data().mapper(MusicPlayHistoryMapper.class).deleteByTrackId(id);
+            // audit-286 I1-1：收藏/评分/标签用户级行按 track_id 全量清（曲目已删，行即孤儿，不属主过滤）
+            c.data().mapper(FavoriteMapper.class).deleteByTrackId(id);
+            c.data().mapper(TrackRatingMapper.class).deleteByTrackId(id);
+            c.data().mapper(TrackTagMapper.class).deleteByTrackId(id);
+            c.data().mapper(TrackMapper.class).delete(id);
+        });
         e.response().noContent();
     }
 

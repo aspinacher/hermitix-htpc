@@ -499,11 +499,16 @@ function renderAlbumSidebar(albums) {
     holder.setAttribute("data-subtree", a.id); // 第281轮：内联创建子树局部刷新定位（HX.sidebarCreate scRefreshSubtree）
     box.appendChild(holder);
     // 异步取该相册内的分类树（失败不阻塞侧栏其余部分）
-    api("/api/vision/albums/" + a.id + "/categories").then(({ body }) => {
-      const tree = buildCategoryTree(body.data || []);
-      renderCategoryTree(holder, tree, 1, a.id);
-      markAlbumActive();
-    }).catch(() => {});
+    /* 第286轮·A1-2：失败不再静默（原空 catch=区域空白无提示）——holder 内可见提示 + 重试（failMsg 先例）。 */
+    const loadCatSubtree = () => {
+      api("/api/vision/albums/" + a.id + "/categories").then(({ body }) => {
+        holder.innerHTML = "";
+        const tree = buildCategoryTree(body.data || []);
+        renderCategoryTree(holder, tree, 1, a.id);
+        markAlbumActive();
+      }).catch(() => failMsg(holder, T("加载失败"), loadCatSubtree));
+    };
+    loadCatSubtree();
   });
   if (!(albums || []).length) {
     const e = document.createElement("div");

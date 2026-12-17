@@ -304,15 +304,9 @@ impl AuthAdapter {
         Ok(wire.devices)
     }
 
-    pub async fn revoke_device(&self, access_token: &str, device_id: &str) -> HermitResult<()> {
-        self.seat_token(access_token).await;
-        let path = format!("/api/devices/{device_id}/revoke");
-        self.api
-            .request(opts("POST", &path, Queue::Auth))
-            .await
-            .map_err(net_to_hermit)?;
-        Ok(())
-    }
+    // audit-286 D1-2：原 revoke_device() 全仓零调用，且目标 POST /api/devices/{id}/revoke 后端不存在
+    // （设备撤销实际走 DELETE /api/devices/{id}，接线即 404）——死函数已按保守裁决删除；
+    // 如需接 UI，按真实路径（DELETE /api/devices/{id}）重建。
 
     /// 流式 GET（下载直链）：逐 chunk 回调 `on_chunk(done, total, chunk)`。
     /// 经 net `ApiClient::request_stream`（stream=true：禁 total 超时、Background 队列）；

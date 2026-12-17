@@ -3,9 +3,13 @@ package com.bb_docs.hermitix.media;
 import com.bb_docs.hermitix.media.mapper.CategoryMapper;
 import com.bb_docs.hermitix.media.mapper.MediaAudioPrefMapper;
 import com.bb_docs.hermitix.media.mapper.MediaAudioTrackMapper;
+import com.bb_docs.hermitix.media.mapper.MediaFavoriteMapper;
 import com.bb_docs.hermitix.media.mapper.MediaItemMapper;
 import com.bb_docs.hermitix.media.mapper.MediaLibraryMapper;
 import com.bb_docs.hermitix.media.mapper.MediaMetadataMapper;
+import com.bb_docs.hermitix.media.mapper.MediaSkipMarkMapper;
+import com.bb_docs.hermitix.media.mapper.MediaSubtitleMapper;
+import com.bb_docs.hermitix.media.mapper.MediaSubtitlePrefMapper;
 import com.bb_docs.hermitix.media.mapper.PlaybackMapper;
 import com.bb_docs.hermitix.media.mapper.TranscodeMapper;
 import com.bb_docs.hermitix.media.mapper.TranscodeProfileMapper;
@@ -732,19 +736,34 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
             MediaReply.error(e.response(), 403, "forbidden", "仅媒体归属者或管理员可删除条目");
             return;
         }
-        // SE-9 打磨：级联取消该条目进行中的转码任务（防 ffmpeg 竞态回写）
-        c.transcode().cancelForItem(id);
-        if ("true".equalsIgnoreCase(e.request().queryParams().getOrDefault("purge_object", "false"))) {
-            // Q-P17c-C: drop the cached probe result (the object is gone -> stale chapters must not be served).
-            com.bb_docs.hermitix.media.service.MediaProbeService.invalidate(item.getObjectKey());
-            c.storage().delete(item.getObjectKey());
-            c.storage().deletePrefix("transcode/" + item.getId() + "/");
-        }
-        c.data().mapper(MediaItemMapper.class).deleteById(id);
+        String purge = e.request().queryParams().getOrDefault("purge_object", "false");
+        // audit-286 I1-2：级联补齐八表（收藏/字幕/音轨/音轨偏好/跳段/字幕偏好/播放记录/元数据），
+        // 防孤儿行（V12+V1 实证无 FK 无级联）；DB 操作同一事务（DataAccess.inTx，SPI 事务原语）。
+        // 存储 purge 非事务性，保持原顺序（转码取消之后、DB 删除之前）。
+        c.data().inTx(() -> {
+            // SE-9 打磨：级联取消该条目进行中的转码任务（防 ffmpeg 竞态回写）
+            c.transcode().cancelForItem(id);
+            if ("true".equalsIgnoreCase(purge)) {
+                // Q-P17c-C: drop the cached probe result (the object is gone -> stale chapters must not be served).
+                com.bb_docs.hermitix.media.service.MediaProbeService.invalidate(item.getObjectKey());
+                c.storage().delete(item.getObjectKey());
+                c.storage().deletePrefix("transcode/" + item.getId() + "/");
+            }
+            // audit-286 I1-2：八表随行删除（用户级表按 item 全量清，不属主过滤——条目已删，行即孤儿）
+            c.data().mapper(MediaFavoriteMapper.class).deleteByItemId(id);
+            c.data().mapper(MediaSubtitleMapper.class).deleteByItemId(id);
+            c.data().mapper(MediaAudioTrackMapper.class).deleteByItemId(id);
+            c.data().mapper(MediaAudioPrefMapper.class).deleteByItemId(id);
+            c.data().mapper(MediaSkipMarkMapper.class).deleteByItem(id);
+            c.data().mapper(MediaSubtitlePrefMapper.class).deleteByItemId(id);
+            c.data().mapper(PlaybackMapper.class).deleteByItemId(id);
+            c.data().mapper(MediaMetadataMapper.class).deleteByItemId(id);
+            c.data().mapper(MediaItemMapper.class).deleteById(id);
+        });
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("status", "deleted");
         out.put("media_id", id);
-        out.put("purged", "true".equalsIgnoreCase(e.request().queryParams().getOrDefault("purge_object", "false")));
+        out.put("purged", "true".equalsIgnoreCase(purge));
         MediaReply.json(e.response(), out);
     }
 

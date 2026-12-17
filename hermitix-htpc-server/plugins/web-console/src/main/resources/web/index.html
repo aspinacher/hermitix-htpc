@@ -1843,6 +1843,10 @@ td .btn-sm { margin: 0 2px; }
 <!-- LRN-10 L3（学习督导区块五）：四口径督导面板（view-* 组；依赖 view-parental 先加载——loadParental 钩子调用 HX.supervision） -->
 <script src="/console/js/view-supervision.js" defer></script>
 <script src="/console/js/view-settings.js" defer></script>
+<!-- 2026-12-18 第286轮审计修复批（C1-1 行数铁律）：js/settings-storage.js 新文件批（存储配置管理 profile CRUD/测试连接/表单
+     自 view-settings.js 807>800 拆块；四件套接线先例=photo-viewer 批：ASSETS + script 表 + app.js 别名 + harness probes；
+     加载序在 view-settings.js 之后——spScope* 作用域助手在 HX.settings，settings-storage.js 调用期经其访问） -->
+<script src="/console/js/settings-storage.js" defer></script>
 <script src="/console/js/view-reader.js" defer></script>
 <!-- 2026-12-17 其他域 P0 批（阅读器 EPUB 目录导航 + 选中高亮→笔记）：reader-annotate.js 新文件批（view-reader.js 654/800 余量不足；epub.js 0.2.x 现成 API 接线，阅读链零改动；ASSETS 白名单同步扩容） -->
 <script src="/console/js/reader-annotate.js" defer></script>

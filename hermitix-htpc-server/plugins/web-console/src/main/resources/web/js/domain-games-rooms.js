@@ -176,14 +176,27 @@ function roomWsClose(silent) {
     if (!silent) roomConn(T("信令已断开"), false);
   }
 }
+/* 第286轮·A1-1：心跳失败计数——连续 2 次失败才给一次可见反馈（状态条一次·禁风暴）；成功即清零。 */
+let ROOM_HB_FAILS = 0;
+function roomHbFail() {
+  ROOM_HB_FAILS += 1;
+  if (ROOM_HB_FAILS === 2) roomMsg(T("加载失败"), false); /* 仅一次：同一失败段内后续失败不重复刷屏；恢复成功清零后可再报 */
+}
 function roomHbStart() {
   if (ROOM_HB) clearInterval(ROOM_HB);
+  ROOM_HB_FAILS = 0;
   ROOM_HB = setInterval(() => {
     if (ROOM_CODE && ROOM_WS && ROOM_WS.readyState === 1) {
       /* games-C-live：心跳响应含最新 roomMap（LobbyRoomService.heartbeat 实读）——顺带做房间结束清理探测。 */
+      /* 第286轮·A1-1：心跳失败不再静默（原空 catch=房间状态静默冻结无感知）——状态条可见反馈。 */
       api("/api/rooms/" + encodeURIComponent(ROOM_CODE) + "/heartbeat", { method: "POST" })
-        .then(rr => { if (rr && rr.resp.ok && rr.body && rr.body.data && rr.body.data.status === "ended") roomRoomEnded(T("心跳检测")); })
-        .catch(() => {});
+        .then(rr => {
+          if (rr && rr.resp.ok) {
+            ROOM_HB_FAILS = 0;
+            if (rr.body && rr.body.data && rr.body.data.status === "ended") roomRoomEnded(T("心跳检测"));
+          } else roomHbFail();
+        })
+        .catch(() => roomHbFail());
     }
   }, 60000);
 }

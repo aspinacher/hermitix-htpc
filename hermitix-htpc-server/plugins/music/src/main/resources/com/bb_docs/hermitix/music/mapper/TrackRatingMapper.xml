@@ -19,6 +19,10 @@
         DELETE FROM music_track_rating WHERE user_id = #{userId} AND track_id = #{trackId}
     </delete>
 
+    <delete id="deleteByTrackId">
+        DELETE FROM music_track_rating WHERE track_id = #{trackId}
+    </delete>
+
     <select id="countByUser" resultType="long">
         SELECT COUNT(*) FROM music_track_rating WHERE user_id = #{userId}
     </select>
