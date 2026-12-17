@@ -1,6 +1,8 @@
 package com.bb_docs.hermitix.media.service;
 
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -8,8 +10,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 媒体探测（Q-P17c 路径 A）：ffprobe 抽**章节**与**容器元数据**。
@@ -32,18 +32,15 @@ public final class MediaProbeService {
     /** ffprobe JSON：章节数组键。 */
     private static final String KEY_CHAPTERS = "chapters";
 
-    /** ffprobe JSON：章节字段候选（不同版本键名有差异 → 容错取值，**取不到即缺失**）。 */
-    private static final Pattern FIELD_ID = Pattern.compile("\\\"id\\\"\\s*:\\s*(-?[0-9]+)");
-    private static final Pattern FIELD_TITLE = Pattern.compile("\\\"title\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)");
-    private static final Pattern FIELD_START = Pattern.compile("\\\"start_time\\\"\\s*:\\s*\\\"([^\\\"]*)\\\"");
-    private static final Pattern FIELD_END = Pattern.compile("\\\"end_time\\\"\\s*:\\s*\\\"([^\\\"]*)\\\"");
+    // 第279轮·BE-01：章节字段（id/title/start_time/end_time）与容器元数据一律 Jackson readTree 结构化取值
+    // （底层库已在且本文件缓存序列化已在用——统一标准；手搓正则 + 括号深度分词器已删除）。
+    // 容错语义保持：不同 ffprobe 版本键名有差异 → 取不到即缺失（null/空列表），绝不编造。
 
     private final DataAccess data;
     private final MediaPluginConfig cfg;
     private final MediaStorage storage;
-    /** Jackson mapper for the cross-process cache payload (repo-existing dependency). */
-    private static final com.fasterxml.jackson.databind.ObjectMapper JSON =
-            new com.fasterxml.jackson.databind.ObjectMapper();
+    /** Jackson mapper：ffprobe JSON 解析（BE-01）+ 跨进程缓存 payload 序列化（仓库既有依赖）。 */
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     /**
      * Q-P17c-C: process-local probe cache (shared across service instances).
@@ -247,102 +244,98 @@ public final class MediaProbeService {
         if (!json.trim().startsWith("{") || !json.trim().endsWith("}")) {
             throw new IllegalStateException("ffprobe 输出不是 JSON 对象");
         }
-        String chaptersBlock = extractBlock(json, KEY_CHAPTERS);
+        JsonNode root;
+        try {
+            root = JSON.readTree(json);
+        } catch (java.io.IOException unparseable) {
+            throw new IllegalStateException("ffprobe 输出不可解析: " + unparseable.getMessage(), unparseable);
+        }
         List<MediaChapter> chapters = new ArrayList<>();
-        if (chaptersBlock != null) {
-            for (String entry : splitObjects(chaptersBlock)) {
+        JsonNode chaptersNode = root.get(KEY_CHAPTERS);
+        if (chaptersNode != null && chaptersNode.isArray()) {
+            for (JsonNode entry : chaptersNode) {
                 chapters.add(parseChapter(entry, chapters.size()));
             }
         }
+        // 容器元数据口径：duration/bit_rate 为 format 级字段（ffprobe -show_entries format=...）；
+        // width/height/codec_name 为 stream 级字段（按数组序取首个有效值，对齐旧正则「文档序首个命中」）。
         return new ProbeResult(
                 chapters,
-                parseIntField(json, "\\\"duration\\\"\\s*:\\s*\\\"?([0-9]+(?:\\.[0-9]+)?)"),
-                parseIntField(json, "\\\"width\\\"\\s*:\\s*([0-9]+)"),
-                parseIntField(json, "\\\"height\\\"\\s*:\\s*([0-9]+)"),
-                parseStringField(json, "\\\"codec_name\\\"\\s*:\\s*\\\"([^\\\"]*)"),
+                intFromNode(root.path("format").get("duration")),
+                firstStreamInt(root, "width"),
+                firstStreamInt(root, "height"),
+                firstStreamString(root, "codec_name"),
                 null,
-                parseIntField(json, "\\\"bit_rate\\\"\\s*:\\s*\\\"?([0-9]+)"));
+                intFromNode(root.path("format").get("bit_rate")));
     }
 
-    private static MediaChapter parseChapter(String entry, int fallbackIndex) {
-        Integer id = parseIntField(entry, FIELD_ID.pattern());
-        Double start = parseTimeField(entry, FIELD_START.pattern());
-        Double end = parseTimeField(entry, FIELD_END.pattern());
-        String title = parseStringField(entry, FIELD_TITLE.pattern());
+    private static MediaChapter parseChapter(JsonNode entry, int fallbackIndex) {
+        // 容错：id/title/start_time/end_time 键名版本差异 → 取不到即缺失（原注释语义保持）。
+        JsonNode idNode = entry.get("id");
+        Integer id = idNode != null && idNode.isNumber() ? idNode.asInt() : null;
+        Double start = timeFromNode(entry.get("start_time"));
+        Double end = timeFromNode(entry.get("end_time"));
+        JsonNode titleNode = entry.get("title");
+        String title = titleNode != null && titleNode.isTextual() ? titleNode.asText() : null;
         return new MediaChapter(id == null ? fallbackIndex : id, title, start, end);
     }
 
-    /** 取出 JSON 中某数组键的内容（`[...]`）；无该键 → null。 */
-    private static String extractBlock(String json, String key) {
-        Matcher matcher = Pattern.compile("\\\"" + Pattern.quote(key) + "\\\"\\s*:\\s*\\[").matcher(json);
-        if (!matcher.find()) {
+    /** 章节起止时间字段（ffprobe 输出带引号秒数或 HH:MM:SS.frac）；缺失/非法 → null（禁猜）。 */
+    private static Double timeFromNode(JsonNode node) {
+        if (node == null || !node.isTextual()) {
             return null;
         }
-        int start = matcher.end() - 1;
-        int depth = 0;
-        boolean inString = false;
-        boolean escaped = false;
-        for (int index = start; index < json.length(); index++) {
-            char ch = json.charAt(index);
-            if (inString) {
-                if (escaped) {
-                    escaped = false;
-                } else if (ch == '\\') {
-                    escaped = true;
-                } else if (ch == '"') {
-                    inString = false;
-                }
-                continue;
+        return parseTimeSeconds(node.asText());
+    }
+
+    /** 容器元数据整数段（duration/bit_rate：ffprobe 多为带引号小数字，亦容忍不带引号数字）；缺失/非法 → null。 */
+    private static Integer intFromNode(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        double value;
+        if (node.isNumber()) {
+            value = node.asDouble();
+        } else if (node.isTextual()) {
+            try {
+                value = Double.parseDouble(node.asText().trim());
+            } catch (NumberFormatException invalid) {
+                return null;
             }
-            if (ch == '"') {
-                inString = true;
-            } else if (ch == '[') {
-                depth++;
-            } else if (ch == ']') {
-                depth--;
-                if (depth == 0) {
-                    return json.substring(start + 1, index);
-                }
+        } else {
+            return null;
+        }
+        return (int) Math.round(value);
+    }
+
+    /** width/height：streams 数组按序取首个有效值（对齐旧正则全文档首个命中的口径）。 */
+    private static Integer firstStreamInt(JsonNode root, String field) {
+        JsonNode streams = root.get("streams");
+        if (streams == null || !streams.isArray()) {
+            return null;
+        }
+        for (JsonNode stream : streams) {
+            Integer value = intFromNode(stream.get(field));
+            if (value != null) {
+                return value;
             }
         }
         return null;
     }
 
-    /** 拆出数组中的各个 `{...}` 对象片段。 */
-    private static List<String> splitObjects(String block) {
-        List<String> out = new ArrayList<>();
-        int depth = 0;
-        int start = -1;
-        boolean inString = false;
-        boolean escaped = false;
-        for (int index = 0; index < block.length(); index++) {
-            char ch = block.charAt(index);
-            if (inString) {
-                if (escaped) {
-                    escaped = false;
-                } else if (ch == '\\') {
-                    escaped = true;
-                } else if (ch == '"') {
-                    inString = false;
-                }
-                continue;
-            }
-            if (ch == '"') {
-                inString = true;
-            } else if (ch == '{') {
-                if (depth == 0) {
-                    start = index;
-                }
-                depth++;
-            } else if (ch == '}') {
-                depth--;
-                if (depth == 0 && start >= 0) {
-                    out.add(block.substring(start, index + 1));
-                    start = -1;
-                }
+    /** codec_name：streams 数组按序取首个字符串值。 */
+    private static String firstStreamString(JsonNode root, String field) {
+        JsonNode streams = root.get("streams");
+        if (streams == null || !streams.isArray()) {
+            return null;
+        }
+        for (JsonNode stream : streams) {
+            JsonNode value = stream.get(field);
+            if (value != null && value.isTextual()) {
+                return value.asText();
             }
         }
-        return out;
+        return null;
     }
 
     /**
@@ -386,41 +379,6 @@ public final class MediaProbeService {
             }
         }
         return total;
-    }
-
-    /** Parse a quoted ffprobe time field (null when the field is missing or malformed). */
-    private static Double parseTimeField(String text, String regex) {
-        Matcher matcher = Pattern.compile(regex).matcher(text);
-        if (!matcher.find()) {
-            return null;
-        }
-        return parseTimeSeconds(matcher.group(1));
-    }
-
-    private static Integer parseIntField(String text, String regex) {
-        Double value = parseDoubleField(text, regex);
-        return value == null ? null : (int) Math.round(value);
-    }
-
-    private static Double parseDoubleField(String text, String regex) {
-        Matcher matcher = Pattern.compile(regex).matcher(text);
-        if (!matcher.find()) {
-            return null;
-        }
-        try {
-            return Double.parseDouble(matcher.group(1));
-        } catch (NumberFormatException error) {
-            return null;
-        }
-    }
-
-    private static String parseStringField(String text, String regex) {
-        Matcher matcher = Pattern.compile(regex).matcher(text);
-        if (!matcher.find()) {
-            return null;
-        }
-        String value = matcher.group(1);
-        return value.replace("\\\"", "\"").replace("\\\\", "\\");
     }
 
     private static String firstLine(String text) {

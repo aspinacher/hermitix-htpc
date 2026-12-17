@@ -1,5 +1,7 @@
 package com.bb_docs.hermitix.server.api.security;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
@@ -47,7 +49,14 @@ public final class SpaceUnlockRegistry {
             return false;
         }
         Token held = TOKENS.get(spaceKey);
-        return held != null && held.alive() && held.value().equals(token);
+        if (held == null || !held.alive()) {
+            return false;
+        }
+        // 第279轮·附加小修：String.equals → 恒时比较（MessageDigest.isEqual 模式，照 auth/TokenHash.matchesHex
+        // 写法本地实现——TokenHash 为 auth 包私有，跨插件/跨模块不许依赖；语义不变：不匹配一律 false）。
+        return MessageDigest.isEqual(
+                held.value().getBytes(StandardCharsets.UTF_8),
+                token.getBytes(StandardCharsets.UTF_8));
     }
 
     /** 设密/取消密码时吊销（防旧令牌继续有效/歧义）。 */

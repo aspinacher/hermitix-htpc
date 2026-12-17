@@ -112,6 +112,9 @@ const PAGES = {
       ['(function(){ if (versionLabel({lang:"en"}) !== "en") throw new Error("en label"); if (!versionLabel({lang:null})) throw new Error("original label"); })()', "versionLabel original/translation literal"],
       ['(function(){ const box = document.createElement("div"); renderKtvBilingual(box, [{timeMs:1000,text:"第一句"}], 200, [{text:"First line"}]); if (box.children.length !== 1) throw new Error("bilingual rows=" + box.children.length); const wrap = box.children[0]; if (wrap.children.length !== 2) throw new Error("bilingual pair=" + wrap.children.length); })()', "renderKtvBilingual happy literal"],
       ['renderKtvBilingual(document.createElement("div"), [{timeMs:null}], null, [{text:null},null])', "renderKtvBilingual hostile literal"],
+      /* ---- 2026-12-17 第279轮 FE-01（relTime 轮子替换）：新实现（Intl.RelativeTimeFormat）行为探针——
+         null/空串/不可解析直通/未来钳制等义/分钟桶（harness 语言=zh-CN）；hostile 覆盖由既有渲染探针（null 时间戳经 relTime）承担 ---- */
+      ['(function(){ if (relTime(null) !== "-") throw new Error("null=" + relTime(null)); if (relTime("") !== "-") throw new Error("empty"); if (relTime("###") !== "###") throw new Error("unparseable=" + relTime("###")); if (relTime(new Date(Date.now()).toISOString()) !== relTime(new Date(Date.now() + 86400000).toISOString())) throw new Error("future clamp"); var p = relTime(new Date(Date.now() - 3 * 60000 - 500).toISOString()); if (!/分钟/.test(p)) throw new Error("minute bucket=" + p); })()', "relTime edges (FE-01 Intl)"],
       /* ---- 2026-12-17 第278轮·界面整备批（列表平铺切换）：四域平铺渲染器字面量 probes（happy/hostile/null 三形态） ---- */
       ['renderVideoTiles([{id:"v1",titleRaw:"T",objectKey:"a.mp4",libraryId:"L1",fileSize:1048576}])', "renderVideoTiles happy literal"],
       ['renderVideoTiles([{id:null,titleRaw:null,objectKey:null,libraryId:null,fileSize:null}])', "renderVideoTiles hostile literal"],

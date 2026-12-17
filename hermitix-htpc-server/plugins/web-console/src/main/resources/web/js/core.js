@@ -73,12 +73,17 @@ function relTime(iso) {
   if (isNaN(t.getTime())) return String(iso).replace("T", " ").slice(0, 16);
   const diff = Math.max(0, Date.now() - t.getTime());
   const min = Math.floor(diff / 60000);
-  if (min < 1) return "刚刚";
-  if (min < 60) return min + " 分钟前";
+  /* 2026-12-17 第279轮 FE-01：手搓中文相对时间 → 原生 Intl.RelativeTimeFormat（零依赖；locale 随 I18N.getLang()，渲染时求值天然跟随语言切换）。
+     分桶与旧实现等义：<1分钟=刚刚 / <60分钟=分钟 / <24小时=小时 / <30天=天 / ≥30天=日期回落；未来时间经 Math.max(0,…) 钳制 → 归入刚刚桶。
+     Intl 无「立刻」形态（0 → "0秒钟后"/"in 0 seconds"，实测），刚刚桶保留双语字面量；numeric:"always" 保证数值输出不被 ICU auto 形态替换。 */
+  const lang = (window.I18N && window.I18N.getLang) ? window.I18N.getLang() : "zh-CN";
+  if (min < 1) return lang === "en" ? "just now" : "刚刚";
+  const rtf = new Intl.RelativeTimeFormat(lang === "en" ? "en" : "zh-CN", { numeric: "always" });
+  if (min < 60) return rtf.format(-min, "minute");
   const hr = Math.floor(min / 60);
-  if (hr < 24) return hr + " 小时前";
+  if (hr < 24) return rtf.format(-hr, "hour");
   const day = Math.floor(hr / 24);
-  if (day < 30) return day + " 天前";
+  if (day < 30) return rtf.format(-day, "day");
   return String(iso).replace("T", " ").slice(0, 10);
 }
 // 第253轮：把「数组或逗号串」统一成数组（入库侧字段两种形态都可能出现）

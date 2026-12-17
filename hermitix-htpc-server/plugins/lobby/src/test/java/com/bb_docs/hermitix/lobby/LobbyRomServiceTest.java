@@ -111,6 +111,13 @@ class LobbyRomServiceTest {
     }
 
     @Test
+    void sha256HexMatchesKnownVectorAfterHexFormatSwap() {
+        // 第279轮·BE-04：手搓 forDigit 循环 → JDK HexFormat 后输出逐字节一致（存量 ROM 校验和仍可校验）
+        assertEquals("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+                LobbyRomService.sha256Hex("hello".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    @Test
     void sizeMismatchIsConflict() {
         String gameId = createOwnGame(7L, "ROM 游戏3");
         byte[] body = "hello".getBytes(java.nio.charset.StandardCharsets.UTF_8);

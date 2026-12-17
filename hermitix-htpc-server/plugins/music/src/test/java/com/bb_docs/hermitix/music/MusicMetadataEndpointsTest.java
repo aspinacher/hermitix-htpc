@@ -41,6 +41,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>覆盖：stats 字段填充精度（title/album/artist/trackNo/format/fileSize/duration/core/headline）；
  * 用户级隔离（SEC-02 可见集）；空库全零；enrich 写入/不支持格式计数/读取失败计数/不覆盖既有值/limit 校验；
  * 路由顺序（metadata 静态段不吞既有路由族）+ 405 语义。
+ *
+ * <p>第279轮·BE-02：enrich 时长解析改走 ffprobe 路线——fixture 为真实 ffmpeg 样本（src/test/resources/audio），
+ * 涉及时长写入的 enrich 用例在 ffprobe 缺失时跳过（FfprobeSupport.assumeAvailable）。
  */
 class MusicMetadataEndpointsTest {
 
@@ -62,15 +65,11 @@ class MusicMetadataEndpointsTest {
                 (prefix, limit) -> MusicScanServiceTest.objects(WAV_KEY, MP3_KEY, WMA_KEY)).scan(null, "u1");
         new MusicScanService(MusicConfig.empty(), data,
                 (prefix, limit) -> MusicScanServiceTest.objects(U2_KEY)).scan(null, "u2");
-        // enrich 字节源：wav=16000B/s 的 2s 样本；mp3=128kbps CBR 32000B → 2s；wma=垃圾（不支持）
-        objectBytes.put(WAV_KEY, MusicAudioDurationTest.wav(16000, 32000));
-        byte[] cbr = new byte[32000];
-        cbr[0] = (byte) 0xFF; cbr[1] = (byte) 0xFB; cbr[2] = (byte) 0x90;
-        objectBytes.put(MP3_KEY, cbr);
+        // enrich 字节源（第279轮·BE-02：真实 ffmpeg 样本，ffprobe 路线解析）：wav/mp3=2s 真实样本；wma=垃圾（不支持）
+        objectBytes.put(WAV_KEY, AudioFixtures.load("real-2s.wav"));
+        objectBytes.put(MP3_KEY, AudioFixtures.load("real-2s.mp3"));
         objectBytes.put(WMA_KEY, new byte[]{1, 2, 3, 4});
-        byte[] u2cbr = new byte[32000];
-        u2cbr[0] = (byte) 0xFF; u2cbr[1] = (byte) 0xFB; u2cbr[2] = (byte) 0x90;
-        objectBytes.put(U2_KEY, u2cbr); // 128kbps CBR 32000B → 2s
+        objectBytes.put(U2_KEY, AudioFixtures.load("real-2s.mp3"));
         router = new MusicTestRouter();
         MusicMetadataEndpoints.register(router, ctx(), enrichService(key -> {
             byte[] bytes = objectBytes.get(key);
@@ -140,6 +139,7 @@ class MusicMetadataEndpointsTest {
     @DisplayName("enrich：wav/mp3 写入时长（2s）；wma 不支持计数；stats duration 进度随之上升")
     @SuppressWarnings("unchecked")
     void enrichFillsDurationsAndCountsUnsupported() throws Exception {
+        FfprobeSupport.assumeAvailable();
         Map<String, Object> body = enrich("u1", null);
         assertEquals(3, body.get("scanned"));
         assertEquals(2, body.get("updated"));
@@ -168,6 +168,7 @@ class MusicMetadataEndpointsTest {
     @Test
     @DisplayName("enrich 读取失败计数不阻断批量")
     void enrichReadFailureCountedNotFatal() throws Exception {
+        FfprobeSupport.assumeAvailable();
         MusicTestRouter failRouter = new MusicTestRouter();
         MusicMetadataEndpoints.register(failRouter, ctx(), enrichService(key -> {
             if (MP3_KEY.equals(key)) {
@@ -192,6 +193,7 @@ class MusicMetadataEndpointsTest {
     @Test
     @DisplayName("enrich 可见集隔离：u2 补全不触碰 u1 曲目")
     void enrichScopedToRequester() throws Exception {
+        FfprobeSupport.assumeAvailable();
         Map<String, Object> body = enrich("u2", null);
         assertEquals(1, body.get("scanned"));
         assertEquals(1, body.get("updated"));

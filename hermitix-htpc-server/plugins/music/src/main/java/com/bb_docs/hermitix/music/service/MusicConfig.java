@@ -62,4 +62,7 @@ public final class MusicConfig {
     public String s3SecretKey() { return str("s3.secret-key", "minioadmin"); }
     public boolean s3PathStyle() { return Boolean.parseBoolean(str("s3.path-style", "true")); }
     public long s3PresignTtl() { return l("s3.presign-ttl-seconds", 900L); }
+
+    /** 第279轮·BE-02：时长补全 ffprobe 路径（与 media probe.ffprobe 同口径：配置项 + PATH 查找；不安装任何东西）。 */
+    public String ffprobePath() { return str("probe.ffprobe", "ffprobe"); }
 }

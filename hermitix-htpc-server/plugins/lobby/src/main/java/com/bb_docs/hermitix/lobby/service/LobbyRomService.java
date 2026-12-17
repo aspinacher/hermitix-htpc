@@ -224,13 +224,9 @@ public final class LobbyRomService {
     public static String sha256Hex(byte[] content) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(content);
-            StringBuilder out = new StringBuilder(hash.length * 2);
-            for (byte b : hash) {
-                out.append(Character.forDigit((b >> 4) & 0xF, 16));
-                out.append(Character.forDigit(b & 0xF, 16));
-            }
-            return out.toString();
+            // 第279轮·BE-04：手搓 forDigit 循环 → JDK HexFormat（小写 hex，与旧输出逐字节一致；
+            // ROM 校验和口径不变，存量库中校验和仍可校验）。
+            return java.util.HexFormat.of().formatHex(digest.digest(content));
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException("JVM 缺少 SHA-256", impossible);
         }

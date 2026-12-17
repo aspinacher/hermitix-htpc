@@ -70,11 +70,7 @@ final class PasswordHasher {
     static String randomToken() {
         byte[] bytes = new byte[16];
         RANDOM.nextBytes(bytes);
-        StringBuilder sb = new StringBuilder(bytes.length * 2);
-        for (byte b : bytes) {
-            sb.append(Character.forDigit((b >> 4) & 0xF, 16));
-            sb.append(Character.forDigit(b & 0xF, 16));
-        }
-        return sb.toString();
+        // 第279轮·BE-04：手搓 forDigit 循环 → JDK HexFormat（小写 hex，与旧输出逐字节一致）。
+        return java.util.HexFormat.of().formatHex(bytes);
     }
 }

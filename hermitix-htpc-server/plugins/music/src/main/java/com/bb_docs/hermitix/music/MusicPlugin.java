@@ -2,6 +2,7 @@ package com.bb_docs.hermitix.music;
 
 import com.bb_docs.hermitix.music.mapper.MusicMappers;
 import com.bb_docs.hermitix.music.service.MusicConfig;
+import com.bb_docs.hermitix.music.service.MusicAudioDuration;
 import com.bb_docs.hermitix.music.service.MusicEnrichService;
 import com.bb_docs.hermitix.music.service.MusicHealthCheck;
 import com.bb_docs.hermitix.music.service.MusicScanService;
@@ -31,6 +32,8 @@ public final class MusicPlugin implements Plugin {
     @Override
     public void start(PluginContext ctx) {
         MusicConfig cfg = MusicConfig.load(ctx.config(), ctx.pluginId());
+        // 第279轮·BE-02：时长补全 ffprobe 路径装配（配置项 + PATH 查找，与 media 同口径）。
+        MusicAudioDuration.configureFfprobePath(cfg.ffprobePath());
         DataAccess data = ctx.service(DataAccess.class);
 
         data.registerMappers(MusicMappers.all());

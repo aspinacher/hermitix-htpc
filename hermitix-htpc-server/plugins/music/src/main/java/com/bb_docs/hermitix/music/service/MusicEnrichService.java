@@ -20,7 +20,8 @@ import java.util.List;
  *       补全为显式运维动作；media 懒探测+缓存同思路，本批不建缓存表）；</li>
  *   <li>对象读取走 {@link ByteReader} 缝（生产=MusicStorage.read 全量字节；测试=内存替身）；
  *       单曲读取失败/解析不出仅计数上报，绝不阻断批量（sidecar 歌词捡取同纪律）；</li>
- *   <li>解析器 {@link MusicAudioDuration} 纯函数：wav/flac/m4a/mp4/mp3；其余格式 unsupported 不猜值。</li>
+ *   <li>解析器 {@link MusicAudioDuration}（第279轮·BE-02：ffprobe 路线——临时文件探测 + Jackson 解析；
+ *       ogg/opus 等 ffprobe 能力内格式亦可出时长）；解析不出 unsupported 不猜值，ffprobe 不可用诚实降级。</li>
  * </ul>
  */
 public final class MusicEnrichService {

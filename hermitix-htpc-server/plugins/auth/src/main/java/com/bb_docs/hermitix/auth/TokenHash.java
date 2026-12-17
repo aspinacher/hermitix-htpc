@@ -16,13 +16,9 @@ final class TokenHash {
     static String sha256Hex(String raw) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(raw.getBytes(StandardCharsets.UTF_8));
-            StringBuilder sb = new StringBuilder(digest.length * 2);
-            for (byte b : digest) {
-                sb.append(Character.forDigit((b >> 4) & 0xF, 16));
-                sb.append(Character.forDigit(b & 0xF, 16));
-            }
-            return sb.toString();
+            // 第279轮·BE-04：手搓 Character.forDigit 循环 → JDK HexFormat（默认小写 hex，
+            // 与旧输出逐字节一致——仓内先例 vision/VisionUploadService.java:120；库中存量散列仍可校验）。
+            return java.util.HexFormat.of().formatHex(md.digest(raw.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException failure) {
             throw new IllegalStateException("auth-plugin: SHA-256 不可用", failure);
         }
