@@ -111,7 +111,9 @@ async function openReader(b) {
   if (rEmpty) rEmpty.classList.add("hide");
   ensureReaderAreas();
   $("pdfArea").classList.toggle("hide", fmt !== "pdf");
-  $("epubArea").classList.toggle("hide", fmt !== "epub");
+  /* 第284轮·E2E红点修复：txt 属后端 BookFormats 白名单（epub/pdf/cbz/txt/html/md），旧码无 txt 分支→落 epub 分支→
+     JSZip 解不开纯文本→空白阅读器且无任何提示（静默失败）。txt 复用 epubArea 容器、纯文本渲染。 */
+  $("epubArea").classList.toggle("hide", fmt !== "epub" && fmt !== "txt");
   const cbzAreaEl = $("cbzArea");
   if (cbzAreaEl) cbzAreaEl.classList.toggle("hide", fmt !== "cbz");
   const audioAreaEl = $("audioArea");
@@ -127,12 +129,29 @@ async function openReader(b) {
     renderCbz(epubContent, saved);
   } else if (isReaderAudioFormat(fmt)) {
     renderAudioBook(b, epubContent, saved);
+  } else if (fmt === "txt") {
+    renderTxt(epubContent);
   } else {
     renderEpub(epubContent, saved.position, saved.percent || 0);
   }
   // 2026-12-16 books-reader 批：书签/笔记侧抽屉（BOO-04）——全格式可用；PDF 无位置源，添加按钮禁用提示。
   ensureReaderDrawer();
   loadReaderMarks();
+}
+/* 第284轮·E2E红点修复配套：纯文本渲染（txt）——epubArea 容器内 pre-wrap 直出，读取失败给可见提示（禁静默）。 */
+async function renderTxt(blob) {
+  const box = $("epubViewer");
+  if (!box) return;
+  box.innerHTML = "";
+  const pre = document.createElement("pre");
+  pre.style.cssText = "white-space:pre-wrap;word-break:break-word;padding:16px 20px;margin:0;font:inherit;color:var(--color-ink2)";
+  pre.textContent = T("加载中…");
+  box.appendChild(pre);
+  try {
+    pre.textContent = await blob.text();
+  } catch (e) {
+    pre.textContent = T("取阅读内容失败");
+  }
 }
 let epubBook = null;
 let readerBlobUrl = ""; // PDF blob URL 生命周期（重开时回收）；EPUB 直传 Blob 不建 URL（2026-12-16 CSP 根因）

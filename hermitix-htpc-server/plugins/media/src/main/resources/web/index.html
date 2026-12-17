@@ -103,6 +103,9 @@
     opacity:0; pointer-events:none; transition:opacity .25s ease; }
   body:not(.deepclean) #libOverlay { opacity:1; pointer-events:auto; }
   body:not(.deepclean) #left { transform:translateX(0); }
+  /* 第284轮·C 裁决（E2E 红点）：抽屉开态下「媒体库」钮被 #left(z-40) 物理覆盖→钮不可点=开关语义断裂。
+     抬钮至 z-45（position:relative 入根堆叠上下文）：开/关两态钮恒可点= toggle 语义成立；遮罩关闭保留为第二路径。 */
+  #btnToggleLib { position:relative; z-index:45; }
   /* #playInfo 恒隐藏（技术文案「默认使用预签名直链…」属用户口径的「奇奇怪怪」；错误信息仍走 #status 全局条，不丢诊断） */
   #playInfo { display:none; }
 </style>

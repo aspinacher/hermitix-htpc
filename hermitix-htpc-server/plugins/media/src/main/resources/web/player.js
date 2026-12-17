@@ -294,7 +294,7 @@ function selected() { return state.items[state.selected] || null; }
 const HLS_URL = window.__HERMITIX_HLS_URL__ || "https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js";
 let hlsInstance = null;
 let hlsLoadPromise = null;
-let playState = { url: null, proxy: null, tries: 0, usedProxy: false, suppress: false };
+let playState = { url: null, proxy: null, tries: 0, usedProxy: false, suppress: false, proxyIsHls: false };
 
 function isHlsUrl(u) { u = u || ""; return u.indexOf(".m3u8") >= 0; }
 
@@ -358,10 +358,16 @@ async function attachSource(url, isHls) {
 async function startPlayback(useProxy) {
   const v = $("video");
   if (!playState.url) return;
+  /* 第284轮·E2E红点修复（双证链）：① /play 的 proxy_url 可带查询（转码档位，如 ?profile=hls_720），
+     旧码无条件拼 "?token=" → 双 ? → token 沦为 profile 参数值的一部分 → stream 端点恒 401（重试风暴、播放失败）。
+     改按既有查询选分隔符（? 或 &）。② transcode_available=代理指向 m3u8 产物（后端仅当产物 .m3u8 才置位），
+     代理路径 URL 不含 ".m3u8" 字样致 isHlsUrl 误判为原生源——按契约位 proxyIsHls 补判，走 hls.js。 */
+  const sep = (useProxy && playState.proxy && playState.proxy.indexOf("?") >= 0) ? "&" : "?";
   const target = useProxy && playState.proxy
-    ? base + playState.proxy + "?token=" + encodeURIComponent(state.token)
+    ? base + playState.proxy + sep + "token=" + encodeURIComponent(state.token)
     : playState.url;
-  const ok = await attachSource(target, isHlsUrl(target));
+  const isHls = isHlsUrl(target) || !!(useProxy && playState.proxyIsHls);
+  const ok = await attachSource(target, isHls);
   if (!ok) return;
   setVideoPlaceholder(false);
   playState.suppress = false;
@@ -441,7 +447,7 @@ async function playSelected() {
   setStatus(T("获取播放地址…"));
   try {
     const p = await api("POST", "/api/media/" + it.id + "/play");
-    playState = { url: p.url, proxy: p.proxy_url || null, tries: 0, usedProxy: false, suppress: false };
+    playState = { url: p.url, proxy: p.proxy_url || null, tries: 0, usedProxy: false, suppress: false, proxyIsHls: !!p.transcode_available };
     resumePending = null; resumeApplied = false;
     const v = $("video");
     v.preload = "auto";

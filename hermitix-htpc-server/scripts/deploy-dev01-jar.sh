@@ -61,6 +61,35 @@ for _ in $(seq 1 40); do
       bash /opt/hermitix-server/scripts/image-cleanup.sh >/tmp/image-cleanup-last.log 2>&1 \
         && echo "IMAGE_CLEANUP_OK" || echo "WARN: image cleanup failed (non-fatal, see /tmp/image-cleanup-last.log)"
     fi
+    # 第284轮：功能门禁（用户口径 2026-12-18「自动化测试验证后再交付」；283 部署教训——MySQL 未就绪时
+    # data-plugin 连接池初始化失败、宿主继续、全 API 404 而 health 仍 200 假绿）。
+    # 门禁=登录端点 200 + 受保护路由已注册（404=未注册=失败）；失败自愈重启一次，再失败 exit 1（禁止坏态交付）。
+    gate_login() {
+      curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:${HOST_PORT}/api/auth/login" \
+        -H 'Content-Type: application/json' -d '{"username":"aspinacher","password":"password"}' || true
+    }
+    gate_code=$(gate_login)
+    if [ "$gate_code" != "200" ]; then
+      echo "API gate failed (login=$gate_code); self-heal: restart once" >&2
+      docker restart "$CONTAINER" >/dev/null 2>&1 || true
+      for _ in $(seq 1 30); do
+        sleep 3
+        gate_code=$(gate_login)
+        [ "$gate_code" = "200" ] && break
+      done
+    fi
+    if [ "$gate_code" != "200" ]; then
+      echo "FATAL: API gate failed after self-heal (login=$gate_code)——部署坏态，禁止交付" >&2
+      exit 1
+    fi
+    for rp in /api/media /api/books /api/vision/albums; do
+      rc=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${HOST_PORT}$rp" || true)
+      case "$rc" in
+        200|401|403) ;;
+        *) echo "FATAL: route $rp unregistered (http=$rc)——插件未装载，禁止交付" >&2; exit 1 ;;
+      esac
+    done
+    echo "API_GATE_OK (login=200, routes registered)"
     exit 0
   fi
   sleep 3

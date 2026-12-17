@@ -143,3 +143,8 @@ designs/
 # ---------- 第265轮固化（既有规则） ----------
 .localdata/
 assets/inputs/
+
+# ---------- E2E 套件运行时产物（scripts/e2e；node_modules 已由上方 **/node_modules/ 覆盖） ----------
+hermitix-htpc-server/scripts/e2e/shots/
+hermitix-htpc-server/scripts/e2e/e2e-report-*.txt
+hermitix-htpc-server/scripts/e2e/.tmp/
