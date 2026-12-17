@@ -24,7 +24,16 @@ const SPEC_FILES = [
   ["games", "./specs/games.mjs"],
   ["notifications", "./specs/notifications.mjs"],
   ["settings", "./specs/settings.mjs"],
-  ["video", "./specs/video.mjs"]
+  ["video", "./specs/video.mjs"],
+  // 扩面批（质量闭环 goal「对所有的功能点进行测试」）：未覆盖功能点 8 spec
+  ["parental-audit", "./specs/parental-audit.mjs"],
+  ["storage-mgmt", "./specs/storage-mgmt.mjs"],
+  ["music-mgmt", "./specs/music-mgmt.mjs"],
+  ["books-mgmt", "./specs/books-mgmt.mjs"],
+  ["docs-mgmt", "./specs/docs-mgmt.mjs"],
+  ["lms-mgmt", "./specs/lms-mgmt.mjs"],
+  ["games-mgmt", "./specs/games-mgmt.mjs"],
+  ["search-misc", "./specs/search-misc.mjs"]
 ];
 
 async function main() {

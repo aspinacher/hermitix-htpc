@@ -18,7 +18,10 @@ async function api(path, opts) {
   opts = opts || {};
   const headers = Object.assign({"Content-Type": "application/json"}, opts.headers || {});
   if (token) headers["Authorization"] = "Bearer " + token;
-  const resp = await fetch(path, Object.assign({headers}, opts));
+  /* E2E 扩面批修复（申报）：原 Object.assign({headers}, opts) 会被 opts.headers 整体覆写合并结果
+     ——凡调用方自传 headers（如文档上传 octet-stream）Authorization 即丢失 → 服务端 401「缺少 Authorization 头」。
+     修复=合并后的 headers 置于 assign 末位，不可被 opts 覆写。 */
+  const resp = await fetch(path, Object.assign({}, opts, { headers }));
   if (resp.status === 401 && token && !opts._retried) {
     if (await tryRefresh()) {
       return api(path, Object.assign({}, opts, {_retried: true}));

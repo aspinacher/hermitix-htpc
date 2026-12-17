@@ -70,13 +70,22 @@ async function saveStorageProfile(id) {
   const v = storageFormValues();
   if (!v.name || !v.endpoint || !v.bucket) { if (msg) msg.textContent = T("名称/端点/存储桶必填"); return; }
   if (msg) msg.textContent = "";
-  const method = id ? "PUT" : "POST";
-  const path = id ? "/api/storage/profiles/" + id : "/api/storage/profiles";
+  /* E2E 扩面批修复（申报）：①编辑态 SP_EDIT_ID 此前从未被消费——shell ACTIONS sp-create 恒传 null，
+     editStorageProfile 承诺的「点保存按钮即保存修改」落空（实测：编辑+保存→POST 重复名 422）；
+     修复=id 缺省回落 SP_EDIT_ID（编辑态→PUT）。②原实现不查 resp.ok——失败（422 等）也显「已新建」
+     并 storageFormReset 冲掉用户输入；修复=失败显服务端 message 且保留表单。 */
+  const targetId = id != null ? id : SP_EDIT_ID;
+  const method = targetId ? "PUT" : "POST";
+  const path = targetId ? "/api/storage/profiles/" + targetId : "/api/storage/profiles";
   try {
     const res = await api(path, { method, body: JSON.stringify(v) });
-    if (msg) msg.textContent = (id ? T("已保存修改 ") : T("已新建 ")) + (apiData(res).name || "");
-    storageFormReset();
-    loadStorageProfiles();
+    if (res.resp.ok) {
+      if (msg) msg.textContent = (targetId ? T("已保存修改 ") : T("已新建 ")) + (apiData(res).name || "");
+      storageFormReset();
+      loadStorageProfiles();
+    } else {
+      if (msg) msg.textContent = ((res.body && res.body.message) || T("保存失败")) + " (HTTP " + res.resp.status + ")";
+    }
   } catch (e) {
     if (msg) msg.textContent = T("保存失败：") + (e.message || "");
   }
@@ -118,7 +127,11 @@ async function testStorageProfile(id) {
   if (msg) msg.textContent = T("测试中…");
   try {
     const res = await api("/api/storage/profiles/" + id + "/test", { method: "POST" });
-    if (msg) msg.textContent = T("连接成功：") + (apiData(res).result || "OK");
+    /* E2E 扩面批修复（申报）：原实现不查 resp.ok——非 2xx（如死端点 422「连接失败: …」）也显示
+       「连接成功：OK」，误导用户。i18n 键「连接失败：」早已在词典（en: Connection failed）却从未被使用。
+       修复=成功/失败分路：成功显 result，失败显服务端 message（或 HTTP 码）。 */
+    if (res.resp.ok) msg.textContent = T("连接成功：") + (apiData(res).result || "OK");
+    else msg.textContent = T("连接失败：") + ((res.body && res.body.message) || ("HTTP " + res.resp.status));
   } catch (e) {
     if (msg) msg.textContent = T("连接失败：") + (e.message || "");
   }

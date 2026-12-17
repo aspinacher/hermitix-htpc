@@ -153,7 +153,10 @@ td .btn-sm { margin: 0 2px; }
   /* ===== 模态（照片详情）===== */
   .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; }
   .modal-mask { position: absolute; inset: 0; background: rgba(2,6,23,.62); }
-  .modal-panel { position: relative; width: min(720px, calc(100vw - 32px)); max-height: 86vh; overflow: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--r-card); padding: 18px 20px; }
+  /* E2E 扩面批修复（申报）：index.html 后段遗留的第二条 .modal-mask 规则（position:fixed;z-index:60，见 459 行）
+     使遮罩盖过 .modal-panel（z auto）——遮罩吞掉模态内全部坐标点击（用户点模态按钮=关模态）。
+     修复=面板抬到遮罩之上（z-index:61 > 60）；遮罩点击关闭仅在面板外生效（正确语义）。 */
+  .modal-panel { position: relative; z-index: 61; width: min(720px, calc(100vw - 32px)); max-height: 86vh; overflow: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--r-card); padding: 18px 20px; }
   .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .modal-head h2 { margin: 0; font-size: 16px; color: var(--color-ink); }
   .modal-body { font-size: 13px; line-height: 1.9; }

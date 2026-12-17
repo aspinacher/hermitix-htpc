@@ -163,5 +163,21 @@ export const points = [
       ok("video:按钮行-player-bar 存在且子件齐", st.found && st.n >= 10, "kids=" + st.n);
       ok("video:按钮行-全部子件同一行（无换行）", st.sameRow && st.barH <= st.maxKidH + 12, "barH=" + st.barH + " maxKidH=" + st.maxKidH);
     }
+  },
+  {
+    // E2E 扩面批新增（申报）：播放器页残留清理——headless 下坏流 video（readyState=0/paused=false）
+    // 重试循环使该页 renderer 泄漏（实测 CPU 风暴+WorkingSet 5.8GB），整机内存压力诱发
+    // 全 suite 间歇性 180s CDP 挂起（protocolTimeout）。依赖它的点（抽屉/按钮行）均已跑完，末位关闭。
+    name: "video:清理关闭播放器页",
+    async fn(ctx) {
+      const { ok } = ctx;
+      const pp = ctx.__playerPage;
+      if (pp && !pp.isClosed()) {
+        await pp.close().catch(() => {});
+        ok("video:清理-播放器页已关闭", pp.isClosed());
+      } else {
+        ok("video:清理-播放器页缺省/已关", true, "none");
+      }
+    }
   }
 ];

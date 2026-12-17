@@ -321,8 +321,11 @@ async function playTrack(id, quiet) {
   }
 }
 // 第260轮：收藏/取消收藏（后端 POST/DELETE /api/music/favorites，参数 trackId）
-async function toggleFavorite(trackId, btn) {
-  const isFav = btn && btn.getAttribute("data-fav") === "1";
+async function toggleFavorite(trackId, btn, favHint) {
+  /* E2E 扩面批修复（申报）：原实现仅凭 btn.dataset.fav 判态——openTrackMore 传 null（行内收藏钮已收编移除），
+     致「取消收藏」菜单项点击恒走 POST（取消收藏 UI 不可达）。增第三参 favHint（菜单按 t.favoriteTime 传入），
+     btn 路径保留兼容既有调用方。 */
+  const isFav = favHint != null ? !!favHint : (btn && btn.getAttribute("data-fav") === "1");
   const { resp } = isFav
     ? await api("/api/music/favorites/" + encodeURIComponent(trackId), { method: "DELETE" })
     : await api("/api/music/favorites", { method: "POST", body: JSON.stringify({ trackId: trackId }) });
@@ -461,7 +464,7 @@ function openTrackMore(t) {
   };
   /* 第280轮·R2 行钮收编：收藏/加入歌单/属性/删除并入本菜单（行保留 播放+更多▾；
      toggleFavorite 传 null——行内收藏钮已随收编移除，菜单态每次开启按 t.favoriteTime 重建）。 */
-  mk(t.favoriteTime ? T("取消收藏") : T("收藏"), () => toggleFavorite(id, null));
+  mk(t.favoriteTime ? T("取消收藏") : T("收藏"), () => toggleFavorite(id, null, !!t.favoriteTime));
   mk(T("加入歌单"), () => addToPlaylist(id));
   mk(T("属性"), () => openTaxPanel("music", id));
   mk(T("删除"), () => window.__delTrack(id, title));
