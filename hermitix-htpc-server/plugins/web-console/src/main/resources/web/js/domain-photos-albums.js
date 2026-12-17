@@ -228,16 +228,18 @@ async function deleteAlbumUi(id, name) {
   if (resp.ok || resp.status === 204) { toast(T("相册已删除：") + (name || id)); loadAlbums(); }
   else { $("uploadMsg").textContent = (body.message || T("删除失败")) + " (HTTP " + resp.status + ")"; }
 }
+/* 第281轮：返回值=成功标志（既有 data-act="create-album" 调用方忽略返回值，行为零变化）——
+ * 侧栏内联相册名输入（js/sidebar-create.js openAlbumEditor）依此决定「成功关输入框 / 失败留输入框」。 */
 async function createAlbum() {
   const name = $("albumName").value;
-  if (!name) return;
+  if (!name) return false;
   const spEl = $("albumStorage"), pfEl = $("albumPrefix");
   const body = { name };
   if (spEl && spEl.value) body.storageProfileId = spEl.value;
   if (pfEl && pfEl.value.trim()) body.storagePrefix = pfEl.value.trim();
   const { resp } = await api("/api/vision/albums", { method: "POST", body: JSON.stringify(body) });
-  if (resp.ok) { $("albumName").value = ""; if (pfEl) pfEl.value = ""; toast(T("相册已创建：") + name); loadAlbums(); }
-  else toast(T("创建相册失败"), false);
+  if (resp.ok) { $("albumName").value = ""; if (pfEl) pfEl.value = ""; toast(T("相册已创建：") + name); loadAlbums(); return true; }
+  else { toast(T("创建相册失败"), false); return false; }
 }
 async function loadAlbumStorageOptions() {
   const sel = $("albumStorage");

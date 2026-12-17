@@ -55,6 +55,12 @@ for _ in $(seq 1 40); do
     if [ -f scripts/ffmpeg-b3.sh ]; then
       bash scripts/ffmpeg-b3.sh "$CONTAINER" || echo "WARN: ffmpeg replay failed (poster/transcode will degrade)"
     fi
+    # 第281轮：镜像治理（用户全局要求 2026-12-17：发版只保留最新版镜像，旧版及时删除）。
+    # 部署成功后自动清理旧镜像（在用镜像+每仓库最新保护）；失败仅告警不影响部署结果。
+    if [ -f /opt/hermitix-server/scripts/image-cleanup.sh ]; then
+      bash /opt/hermitix-server/scripts/image-cleanup.sh >/tmp/image-cleanup-last.log 2>&1 \
+        && echo "IMAGE_CLEANUP_OK" || echo "WARN: image cleanup failed (non-fatal, see /tmp/image-cleanup-last.log)"
+    fi
     exit 0
   fi
   sleep 3

@@ -132,6 +132,23 @@ const PAGES = {
          行钮收编后的行渲染由既有 loadMusic/loadShelf/loadVideoItems fns 双阶段覆盖） ---- */
       ['(function(){ var b = mkRowMoreBtn(function(){ return [{label:"x",fn:function(){}}]; }); if (!b) throw new Error("no btn"); if (b.textContent.indexOf("更多") !== 0) throw new Error("label=" + b.textContent); })()', "mkRowMoreBtn builds more button"],
       ['openRowOverflow([{label:"y",fn:null},{label:null},null])', "openRowOverflow mixed null-safe"],
+      /* ---- 2026-12-17 第281轮·照片查看器批（js/photo-viewer.js 新文件四件套接线；showDetail 已改接查看器层，
+         开启/拉取/关闭全路径由既有 showDetail fn 双阶段覆盖；以下为查看器渲染核字面量 probes——
+         stub children 累积语义 → 增量断言）---- */
+      ['(function(){ var st = document.getElementById("pvStage"); var n0 = st.children.length; HX.photoViewer.renderDetail({photo:{objectKey:"a/k.jpg"},categories:[{name:"c"}],annotations:[{body:"n",regionX:0.5,regionY:0.5}]}); if (st.children.length !== n0 + 1) throw new Error("stage delta=" + (st.children.length - n0)); HX.photoViewer.renderMeta({photo:{objectKey:"a/k.jpg"},categories:[{name:"c"}],annotations:[{body:"n",regionX:0.2,regionY:0.3}]}, "ph1"); })()', "pvRenderDetail/renderMeta happy literal"],
+      ['HX.photoViewer.renderDetail({photo:{objectKey:"a.jxl",format:"jxl"},categories:null,annotations:null})', "pvRenderDetail jxl fallback literal"],
+      ['HX.photoViewer.renderDetail({photo:{format:"heic"},categories:null,annotations:null})', "pvRenderDetail heic literal"],
+      ['HX.photoViewer.renderDetail(null)', "pvRenderDetail(null)"],
+      ['HX.photoViewer.renderMeta(null, "ph1")', "pvRenderMeta(null)"],
+      ['HX.photoViewer.renderMeta({photo:null,categories:null,annotations:null}, "ph1")', "pvRenderMeta hostile literal"],
+      ['(function(){ HX.photoViewer.close(); HX.photoViewer.close(); })()', "pv close idempotent"],
+      /* ---- 2026-12-17 第281轮·侧栏创建流批（js/sidebar-create.js 新文件四件套接线；组头＋建相册/相册行＋与分类行＋内联建分类——
+         stub DOM 无 insertAdjacentElement/parentNode → 编辑器行跳过挂载，probes 验证入口函数字面量安全空转；
+         创建/刷新链由既有 loadAlbums/loadPhotos fns 双阶段承担）---- */
+      ['HX.sidebarCreate.openAlbumEditor()', "sc openAlbumEditor safe"],
+      ['HX.sidebarCreate.openCatUnderAlbum("al1", document.getElementById("albumTreeBody"))', "sc openCatUnderAlbum literal"],
+      ['HX.sidebarCreate.openCatUnderCategory("c1", "al1", 1, document.getElementById("albumTreeBody"))', "sc openCatUnderCategory literal"],
+      ['(function(){ HX.sidebarCreate.closeEditor(); HX.sidebarCreate.closeEditor(); })()', "sc closeEditor idempotent"],
       /* 平铺模式预填：其后 hostile 阶段全部 load* 函数走平铺渲染分支（useFlat→容器互斥显隐+平铺渲染） */
       ['(function(){ ["video","music","books","docs"].forEach(function(d){ localStorage.setItem("hermitix_view_" + d, "flat"); }); })()', "prime flat view mode for hostile phase"]],
   },

@@ -98,6 +98,13 @@
   A.scanPhotos = HX.photos.scanPhotos;
   A.photoPager = HX.photos.photoPager;
   A.photoSelSet = HX.photos.photoSelSet;
+  // HX.photoViewer (js/photo-viewer.js) — 第281轮照片查看器（showDetail 改接专用查看器层；四件套接线=row-overflow 批先例）
+  A.pvShow = HX.photoViewer.show;
+  A.pvClose = HX.photoViewer.close;
+  // HX.sidebarCreate (js/sidebar-create.js) — 第281轮侧栏创建流（组头＋建相册/节点＋内联建分类；树渲染触点直连 HX，别名供 harness probes 解析）
+  A.scOpenAlbumEditor = HX.sidebarCreate.openAlbumEditor;
+  A.scOpenCatUnderAlbum = HX.sidebarCreate.openCatUnderAlbum;
+  A.scOpenCatUnderCategory = HX.sidebarCreate.openCatUnderCategory;
   // HX.photos (js/domain-photos-albums.js)
   A.loadAlbums = HX.photos.loadAlbums;
   A.loadAlbumTokens = HX.photos.loadAlbumTokens;

@@ -40,6 +40,10 @@ public final class ConsoleResources {
     // 另补 js/view-lms-list.js：LRN-01 浏览批自 view-lms.js 拆分时漏挂白名单（index.html 外链已引用 →
     // 运行时 /console/js/view-lms-list.js 走 SPA 回退拿到 HTML=text/javascript 死脚本，LMS 课程列表在生产 jar 失效；
     // harness 直读文件收集脚本故从未暴露）——本批一并修复 → 36 项。
+    // 2026-12-17 第281轮·照片查看器批：js/photo-viewer.js（专用全视口照片灯箱；showDetail 改接离开共享模态——
+    // domain-photos.js 792/800 余量不足→新文件批）——37 项 → 38 项。
+    // 2026-12-17 第281轮·侧栏创建流批：js/sidebar-create.js（相册组头 ＋ 内联建相册 / 相册行与分类行 ＋ 内联建分类；
+    // domain-photos.js 716/800 余量不足＋本批增量触顶→新文件批）——38 项 → 39 项。
     public static final Set<String> ASSETS = Set.copyOf(List.of(
         "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
@@ -52,7 +56,7 @@ public final class ConsoleResources {
         "js/view-lms-edit.js", "js/view-lms-exam.js", "js/view-parental.js",
         "js/view-supervision.js",
         "js/view-lms-list.js", "js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js",
-        "js/row-overflow.js"));
+        "js/row-overflow.js", "js/photo-viewer.js", "js/sidebar-create.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

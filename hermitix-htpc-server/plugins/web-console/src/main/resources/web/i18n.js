@@ -471,6 +471,9 @@
       "高亮笔记": "高亮笔记",
       "选中文字": "选中文字",
       "批注（可选）": "批注（可选）",
+      "上一张": "上一张",
+      "下一张": "下一张",
+      "照片查看器": "照片查看器",
       "最多 10240 字符；保存后高亮选中文字": "最多 10240 字符；保存后高亮选中文字",
       "最近播放": "最近播放",
       "播放历史加载失败": "播放历史加载失败",
@@ -501,6 +504,9 @@
       " 张加入相册": " 张加入相册",
       "新建相册…": "新建相册…",
       "新建相册": "新建相册",
+      /* 2026-12-17 第281轮·侧栏创建流批：组头＋建相册内联输入框 placeholder / 分类行＋title（en 块同步） */
+      "新相册名": "新相册名",
+      "在此分类下新建子分类": "在此分类下新建子分类",
       /* 2026-12-17 第280轮·全局chrome修复批：行钮收编溢出菜单/统计inline/移动分类选择器（en 块同步） */
       "更多操作": "更多操作",
       "属性": "属性",
@@ -1909,6 +1915,9 @@
       "音轨已登记": "Audio track registered",
       "音轨登记失败：": "Audio track registration failed: ",
       "批注": "Annotations",
+      "上一张": "Previous",
+      "下一张": "Next",
+      "照片查看器": "Photo viewer",
       "将移入回收站，保留期内可还原。": " It will be moved to the trash and can be restored within the retention period.",
       "已移入回收站（": "Moved to trash (",
       " 天，可在回收站还原）：": " days; restorable from the trash): ",
@@ -2400,6 +2409,9 @@
       " 张加入相册": " photo(s) to an album",
       "新建相册…": "New album…",
       "新建相册": "New album",
+      /* 2026-12-17 round 281 sidebar-create batch: album group-header add placeholder / category-row add title (zh block synced) */
+      "新相册名": "New album name",
+      "在此分类下新建子分类": "Create a subcategory under this category",
       /* 2026-12-17 round 280 global chrome fix batch: row-overflow menus / inline stats / category picker */
       "更多操作": "More actions",
       "属性": "Attributes",

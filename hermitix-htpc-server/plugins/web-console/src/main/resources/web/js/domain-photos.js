@@ -73,7 +73,8 @@ function photoPreviewNode(p, msg, mode) {
 function photoMediaNode(p, idx, compact) {
   if (photoPreviewBlocked(p)) {
     const fb = photoPreviewNode(p, T("JXL 格式：浏览器暂不支持预览，可下载查看"), compact ? "row" : "grid");
-    fb.onclick = () => showDetail(p.id);
+    /* 第281轮：JXL 回落点击与图点击同款走 lbOpen+showDetail（查看器计数/箭头导航上下文一致）。 */
+    fb.onclick = () => { lbOpen(photoViewIds, idx); showDetail(p.id); };
     return fb;
   }
   const img = document.createElement("img");
@@ -439,6 +440,14 @@ function renderCategoryTree(box, nodes, depth, albumId) {
     del.type = "button"; del.className = "cat-node-op"; del.title = T("删除");
     del.textContent = "🗑"; del.setAttribute("data-act", "cat-delete"); del.setAttribute("data-id", x.id);
     ops.appendChild(rn); ops.appendChild(del);
+    /* 第281轮·用户口径「创建分类输入框应该出现在要创建的位置」：分类行 ＋ 内联建子分类——
+     * 悬停显示（与改名/删除同行 ops 组）；闭包直连 HX.sidebarCreate（stopPropagation 防随行 cat-pick 连带触发）。 */
+    const cadd = document.createElement("button");
+    cadd.type = "button"; cadd.className = "cat-node-add";
+    cadd.title = T("在此分类下新建子分类");
+    cadd.textContent = "＋";
+    cadd.onclick = (ev) => { ev.stopPropagation(); ev.preventDefault(); HX.sidebarCreate.openCatUnderCategory(x.id, albumId, depth, b); };
+    ops.appendChild(cadd);
     b.appendChild(ops);
     box.appendChild(b);
     if (x.children && x.children.length) renderCategoryTree(box, x.children, depth + 1);
@@ -474,18 +483,21 @@ function renderAlbumSidebar(albums) {
       lock.className = "cat-cnt"; lock.title = T("已设置口令，点击需解锁"); lock.textContent = " 🔒";
       b.appendChild(lock);
     }
-    // 第249轮·用户反馈「创建分类的按钮位置不对」：＋ 移到相册行上（分类是它的下级目录）
+    // 第249轮·用户反馈「创建分类的按钮位置不对」：＋ 移到相册行上（分类是它的下级目录）。
+    // 第281轮·用户口径「创建分类输入框应该出现在要创建的位置而不是上方」：＋ 改内联（输入框出现在相册行正下方）——
+    // 不再走 data-act="cat-new-under" 顶部表单（shell.js 冻结：旧处理器成孤儿无害），闭包直连 HX.sidebarCreate。
     const plus = document.createElement("button");
     plus.type = "button";
     plus.className = "cat-node-add";
     plus.title = T("在此相册下新建分类");
-    plus.setAttribute("data-act", "cat-new-under");
     plus.setAttribute("data-album", a.id);
     plus.textContent = "＋";
+    plus.onclick = (ev) => { ev.stopPropagation(); ev.preventDefault(); HX.sidebarCreate.openCatUnderAlbum(a.id, b); };
     b.appendChild(plus);
     box.appendChild(b);
     const holder = document.createElement("div");
     holder.className = "cat-subtree";
+    holder.setAttribute("data-subtree", a.id); // 第281轮：内联创建子树局部刷新定位（HX.sidebarCreate scRefreshSubtree）
     box.appendChild(holder);
     // 异步取该相册内的分类树（失败不阻塞侧栏其余部分）
     api("/api/vision/albums/" + a.id + "/categories").then(({ body }) => {
@@ -671,56 +683,13 @@ function lbGo(delta) {
   lbUpdatePos();
   showDetail(LB_LIST[next]);
 }
+/* 第281轮：灯箱列表态访问器（js/photo-viewer.js 查看器 chrome 计数/箭头/导航复用 LB_LIST 语义）。 */
+function getLbState() { return { list: LB_LIST, index: LB_INDEX }; }
+/* 第281轮·照片查看器：showDetail 改接专用查看器层（不再走共享模态——62% 暗遮罩 + 720px 小面板 + 56vh 小图、
+   头部标题占位致视觉偏上 = 用户口径问题）。渲染/键盘/JXL-HEIC 回落/批注全在 js/photo-viewer.js（HX.photoViewer）；
+   调用点不变：网格/列表图点击、JXL 回落点击、lbGo 前后导航、render-harness fns/probes。 */
 async function showDetail(id) {
-  const { resp, body } = await api("/api/vision/photo/" + id);
-  const el = $("modalBody");
-  el.innerHTML = "";
-  if (!resp.ok) { el.textContent = T("加载失败 (HTTP ") + resp.status + ")"; openModal(); return; }
-  const d = body.data || {};
-  const ph = d.photo || {};
-  /* fe-batches（VIS-15）：灯箱预览适配——jxl store-only → 直接「提示+下载」；heic/heif 等尝试原图→缩略图，
-     失败原位替换为同提示+下载（Safari HEIC 原生渲染成功不受影响）。 */
-  if (photoPreviewBlocked(ph)) {
-    el.appendChild(photoPreviewNode({ id, objectKey: ph.objectKey, format: ph.format }, T("JXL 格式：浏览器暂不支持预览，可下载查看"), "modal"));
-  } else {
-    const img = document.createElement("img");
-    img.alt = ph.objectKey || "";
-    const blobSrc = (url) => fetch(url, { headers: { "Authorization": "Bearer " + token } })
-      .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
-      .then(b => URL.createObjectURL(b));
-    const fmt = photoPreviewFormat(ph);
-    const failNode = () => photoPreviewNode({ id, objectKey: ph.objectKey, format: ph.format },
-      (fmt === "heic" || fmt === "heif") ? T("HEIC 格式：浏览器暂不支持内联预览，可下载查看") : T("预览加载失败"), "modal");
-    img.onerror = () => { if (img.parentNode) img.replaceWith(failNode()); };
-    blobSrc("/api/vision/photo/" + id + "/original")
-      .catch(() => blobSrc("/api/vision/photo/" + id + "/thumb"))
-      .then(u => { img.src = u; })
-      .catch(() => { if (img.parentNode) img.replaceWith(failNode()); });
-    el.appendChild(img);
-  }
-  const cats = toArr(d.categories).map(c => (c && c.name) || String(c)).join("、") || "无";
-  const meta = document.createElement("div");
-  meta.textContent = T("文件：") + (d.photo ? d.photo.objectKey : "") + T("  ·  分类：") + cats;
-  el.appendChild(meta);
-  const annos = d.annotations || [];
-  const title = document.createElement("div");
-  title.style.cssText = "margin-top:8px;font-weight:600;color:var(--color-ink)";
-  title.textContent = T("批注（") + annos.length + T(" 条）");
-  el.appendChild(title);
-  if (!annos.length) {
-    const none = document.createElement("div");
-    none.textContent = T("暂无批注");
-    none.style.cssText = "color:var(--color-ink3)";
-    el.appendChild(none);
-  }
-  annos.forEach(a => {
-    const row = document.createElement("div");
-    const pos = (a.regionX != null && a.regionY != null)
-      ? " @(" + Math.round(a.regionX * 100) + "%," + Math.round(a.regionY * 100) + "%)" : "";
-    row.textContent = "• " + (a.regionX != null ? T("[区域") + pos + "] " : T("[整图] ")) + a.body;
-    el.appendChild(row);
-  });
-  openModal();
+  return HX.photoViewer.show(id);
 }
 async function uploadPhotos(input) {
   const files = Array.from(input.files || []);
@@ -775,7 +744,7 @@ async function scanPhotos() {
     renderAlbumSidebar, markAlbumActive, photoCtxCompose, photoCtxRefresh,
     pickAlbum, markCategoryActive, loadCategoryManage,
     createSubCategory, createCategory, renameCategory, deleteCategory,
-    photoSub, refreshPhotoFilters, lbOpen, lbUpdatePos,
+    photoSub, refreshPhotoFilters, lbOpen, lbUpdatePos, getLbState,
     lbGo, showDetail, uploadPhotos, scanPhotos,
     photoPager, photoSelSet,
     /* fe-batches photos-trash-slideshow：预览适配导出（图片域内跨文件复用——domain-photos-albums.js 放映用） */

@@ -847,4 +847,81 @@ class ConsoleResourcesTest {
             assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
         }
     }
+
+    /** 2026-12-17 第281轮·照片查看器批（用户口径「点了图片之后图片应该放大展示而不是变暗 在中间一点点的位置」）：
+     *  js/photo-viewer.js 新文件（专用全视口灯箱，ASSETS 37→38）+ #photoViewer 静态 DOM + showDetail 改接离开共享模态 +
+     *  共享模态（.modal/.modal-mask/.modal-panel/openModal）零改动（相册密码/选择器/注释模态行为不变）。 */
+    @Test
+    void round281PhotoViewerLanded() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String allJs = allConsoleJs();
+        // 1. 四件套接线：ASSETS 白名单 + 外引 + app.js 别名 + harness probes（见 render-harness.js 第281轮块）
+        assertTrue(ConsoleResources.ASSETS.contains("js/photo-viewer.js"), "第281轮: js/photo-viewer.js 须在资产白名单内");
+        assertTrue(s.contains("<script src=\"/console/js/photo-viewer.js\" defer></script>"), "第281轮: js/photo-viewer.js 须外引");
+        assertTrue(ConsoleResources.ASSETS.size() >= 38, "ASSETS 白名单 >=38 项（第281轮照片查看器批 38）");
+        assertTrue(allJs.contains("A.pvShow = HX.photoViewer.show"), "app.js 别名表须暴露 pvShow（harness fns/probes 解析先例）");
+        // 2. 专用查看器层：独立 DOM（非共享模态）+ 图片主角化（94vw×88vh contain 居中）+ 近黑背景 + z-index:70
+        assertTrue(s.contains("id=\"photoViewer\""), "第281轮: #photoViewer 查看器层须存在");
+        assertTrue(s.contains("id=\"pvStage\"") && s.contains(".pv-stage img { max-width: 94vw; max-height: 88vh; object-fit: contain;"), "第281轮: 图片主角化规则（94vw×88vh contain 居中）");
+        assertTrue(s.contains("z-index: 70"), "第281轮: 查看器 z-index:70（高于 topbar 20/toast 60/slideshow 55）");
+        assertTrue(s.contains("rgba(0, 0, 0, .92)"), "第281轮: 近黑背景（非旧 62% 暗遮罩）");
+        // 3. showDetail 改接：渲染逻辑移入查看器层，图片域不再触碰共享模态
+        assertTrue(allJs.contains("HX.photoViewer.show"), "showDetail 须改接 HX.photoViewer.show");
+        String photosJs = assetText("js/domain-photos.js");
+        assertFalse(photosJs.contains("openModal()"), "domain-photos.js 不得再调 openModal（共享模态已改接）");
+        assertFalse(photosJs.contains("modalBody"), "domain-photos.js 不得再触碰 #modalBody（共享模态已改接）");
+        // 4. 共享模态零改动：.modal/.modal-mask/.modal-panel/openModal 原样在用（相册密码/选择器/注释模态/属性面板）
+        assertTrue(s.contains(".modal { position: fixed; inset: 0; z-index: 50;"), "共享模态 .modal 规则保留（零改动）");
+        assertTrue(allJs.contains("function openModal()") && allJs.contains("Modal.open("), "共享模态 openModal/Modal.open 保留（相册密码等仍在用）");
+        // 5. 键盘：开启挂/关闭卸（防泄漏；Esc 关闭 + ←→ 复用 lbGo）
+        assertTrue(allJs.contains("addEventListener(\"keydown\", PV_ON_KEY)") && allJs.contains("removeEventListener(\"keydown\", PV_ON_KEY)"), "查看器键盘监听开启挂/关闭卸（防泄漏）");
+        // 6. i18n 键（zh/en 双块；新键双块同加，photos-ux 批先例）
+        String i18n = assetText("i18n.js");
+        for (String k : new String[] {"上一张", "下一张", "照片查看器"}) {
+            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
+        }
+        // 7. 范围追加（用户 22:44 截图口径「上面还是浪费了很大的空间，把图片列表的展示位置挤的太小了」）：
+        //    追加1=照片格 auto-fill→auto-fit（空轨道坍缩，少图大格）minmax 150→220px（窄屏 120→160px 同口径）；
+        //    追加2=page-head 独立行删除，h1+描述并入 ctx-head 工具行 ctx-left（i18n 键不变）。
+        assertTrue(s.contains(".photo-grid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }"), "第281轮追加1: 照片格生效规则 auto-fit minmax(220px,1fr)");
+        assertTrue(s.contains(".photo-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }"), "第281轮追加1: 窄屏覆盖 auto-fit minmax(160px,1fr)");
+        assertTrue(s.contains("<h1 class=\"ctx-title\" data-i18n=\"nav.photos\">图片</h1>"), "第281轮追加2: h1 并入 ctx-left（小字重 .ctx-title）");
+        assertTrue(s.contains("<div class=\"ctx-desc\" data-i18n=\"照片直接入库，相册与分类可后补\">"), "第281轮追加2: 描述行并入 ctx-left（i18n 键不变）");
+        assertFalse(s.contains("<div class=\"page-head\">\n          <h1 data-i18n=\"nav.photos\">图片</h1>"), "第281轮追加2: photos 视图 page-head 独立行须删除");
+    }
+
+    /** 2026-12-17 第281轮·侧栏创建流批（用户口径两条：①「创建相册应该也是通过左侧的导航栏进行创建」
+     *  ②「创建分类输入框应该出现在要创建的位置而不是上方」）：js/sidebar-create.js 新文件（ASSETS 38→39）+
+     *  相册组头 ＋ 静态按钮 + 相册行/分类行 ＋ 内联接线（cat-new-under 顶部表单触发退役）+ createAlbum 返回值。 */
+    @Test
+    void round281SidebarCreateLanded() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String allJs = allConsoleJs();
+        // 1. 四件套接线：ASSETS 白名单 + 外引 + app.js 别名 + harness probes（见 render-harness.js 第281轮块）
+        assertTrue(ConsoleResources.ASSETS.contains("js/sidebar-create.js"), "第281轮: js/sidebar-create.js 须在资产白名单内");
+        assertTrue(s.contains("<script src=\"/console/js/sidebar-create.js\" defer></script>"), "第281轮: js/sidebar-create.js 须外引");
+        assertTrue(ConsoleResources.ASSETS.size() >= 39, "ASSETS 白名单 >=39 项（第281轮侧栏创建流批 39）");
+        assertTrue(allJs.contains("A.scOpenAlbumEditor = HX.sidebarCreate.openAlbumEditor"), "app.js 别名表须暴露 scOpenAlbumEditor");
+        // 2. 侧栏建相册（用户口径①）：组头 ＋ 静态按钮 + 组标题 data-i18n 移入内层 span（i18n.apply textContent 替换会吞按钮）
+        assertTrue(s.contains("id=\"albumGroupAdd\""), "第281轮: #albumGroupAdd 组头建相册按钮须存在");
+        assertTrue(s.contains("<span data-i18n=\"相册\">相册</span>"), "第281轮: 相册组标题 data-i18n 须移入内层 span");
+        // 3. 分类内联创建（用户口径②）：相册行/分类行 ＋ 直连 HX.sidebarCreate；旧 cat-new-under 顶部表单触发退役
+        String photosJs = assetText("js/domain-photos.js");
+        assertTrue(photosJs.contains("HX.sidebarCreate.openCatUnderAlbum"), "相册行 ＋ 须接 HX.sidebarCreate.openCatUnderAlbum");
+        assertTrue(photosJs.contains("HX.sidebarCreate.openCatUnderCategory"), "分类行 ＋ 须接 HX.sidebarCreate.openCatUnderCategory");
+        assertFalse(photosJs.contains("setAttribute(\"data-act\", \"cat-new-under\")"), "domain-photos.js 不得再设置旧 cat-new-under 顶部表单触发（注释提及不罚）");
+        assertTrue(photosJs.contains("data-subtree"), "相册子树容器须带 data-subtree 供内联创建局部刷新定位");
+        // 4. 内联创建逻辑：新文件三入口函数 + Enter/Esc/失焦语义
+        String scJs = assetText("js/sidebar-create.js");
+        assertTrue(scJs.contains("openAlbumEditor") && scJs.contains("openCatUnderAlbum") && scJs.contains("openCatUnderCategory"), "sidebar-create.js 三入口函数");
+        assertTrue(scJs.contains("\"Enter\"") && scJs.contains("\"Escape\"") && scJs.contains("blur"), "内联输入 Enter 提交/Esc 取消/失焦取消");
+        // 5. createAlbum 返回值（内联输入框依此决定成功关闭/失败保留；既有 data-act 调用方忽略返回值）
+        String albumsJs = assetText("js/domain-photos-albums.js");
+        assertTrue(albumsJs.contains("return true") && albumsJs.contains("return false"), "createAlbum 须返回成功标志");
+        // 6. i18n 键（zh/en 双块；新键双块同加，photos-ux 批先例）
+        String i18n = assetText("i18n.js");
+        for (String k : new String[] {"新相册名", "在此分类下新建子分类"}) {
+            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
+        }
+    }
 }
