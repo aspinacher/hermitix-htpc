@@ -139,6 +139,9 @@ function closeGameDetail(silent) {
   if (detail) detail.classList.add("hide");
   const wall = $("gameLibWall");
   if (wall) wall.classList.remove("hide");
+  /* 第280轮·R2：详情返回钮已并入游戏库工具行（index.html）——随详情态显隐。 */
+  const bb = $("gameDetailBackBtn");
+  if (bb) bb.classList.add("hide");
   if (!silent) loadGameLibrary();
 }
 function renderGameDetail(g) {
@@ -146,6 +149,9 @@ function renderGameDetail(g) {
   const empty = $("gameLibEmpty");
   if (empty) empty.classList.add("hide");
   $("gameLibDetail").classList.remove("hide");
+  /* 第280轮·R2：详情返回钮显隐（并入工具行后按详情态显示）。 */
+  const bb = $("gameDetailBackBtn");
+  if (bb) bb.classList.remove("hide");
   gameDetailMsg("");
   const box = $("gameDetailBody");
   box.innerHTML = "";

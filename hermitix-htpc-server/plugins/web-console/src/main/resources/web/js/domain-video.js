@@ -190,20 +190,7 @@ const videoPager = makePager({
       const tdSize = document.createElement("td"); tdSize.textContent = m.fileSize ? (Math.round(m.fileSize / 1048576 * 10) / 10 + " MB") : "-";
       const tdOp = document.createElement("td");
       const a = document.createElement("a"); a.href = "/player?item=" + encodeURIComponent(m.id); a.target = "_blank"; a.rel = "noopener";
-      const tbtn = mkGhostSm(T("属性 ▾"), () => openTaxPanel("video", m.id));
-      tdOp.appendChild(tbtn);
       a.textContent = T("播放");
-      const sel = document.createElement("select");
-      sel.className = "btn-sm"; sel.style.marginLeft = "6px";
-      const def = document.createElement("option"); def.value = ""; def.textContent = T("移入库 ▾");
-      sel.appendChild(def);
-      const libs = videoLibCache || [];
-      libs.forEach(lib => {
-        if (lib.id === m.libraryId) return;
-        const o = document.createElement("option"); o.value = lib.id; o.textContent = lib.name || lib.id;
-        sel.appendChild(o);
-      });
-      sel.onchange = () => { if (sel.value) assignMediaItem(m.id, sel.value); };
       /* fe-batches·video-player：库行收藏（MED-05；契约=POST /api/media/favorites {item_id} / DELETE /api/media/favorites/{itemId}） */
       const fav = document.createElement("button");
       fav.className = "btn btn-sm ghost";
@@ -213,7 +200,18 @@ const videoPager = makePager({
       fav.onclick = () => toggleVideoFavorite(m.id, fav);
       tdOp.appendChild(fav);
       tdOp.appendChild(a);
-      tdOp.appendChild(sel);
+      /* 第280轮·R2 行钮收编：收藏+播放保留行内；属性/移入库入「更多 ▾」（row-overflow.js；
+         移入库=每库一项，assignMediaItem 行为同原 select onchange；平铺卡形态不动，回报披露）。 */
+      const moreBtn = mkRowMoreBtn(() => {
+        const out = [{ label: T("属性"), fn: () => openTaxPanel("video", m.id) }];
+        (videoLibCache || []).forEach(lib => {
+          if (lib.id === m.libraryId) return;
+          out.push({ label: T("移入库") + "：" + (lib.name || lib.id), fn: () => assignMediaItem(m.id, lib.id) });
+        });
+        return out;
+      });
+      moreBtn.style.marginLeft = "6px";
+      tdOp.appendChild(moreBtn);
       tr.appendChild(tdPoster); tr.appendChild(tdTitle); tr.appendChild(tdLib); tr.appendChild(tdType); tr.appendChild(tdSize); tr.appendChild(tdOp);
       t.querySelector("tbody").appendChild(tr);
     });

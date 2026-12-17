@@ -133,16 +133,17 @@
   function renderLmsStructure(wrap) {
     const course = EDIT.course || {};
     const head = eEl("div", "page-head");
-    const backRow = eRow();
-    const backBtn = eBtn(T("lms.e.backToDetail"), "ghost", () => { closeLmsStructure(); });
-    eI18n(backBtn, "lms.e.backToDetail");
-    backRow.appendChild(backBtn);
-    const addBtn = eBtn(T("lms.e.newChapter"), "", () => { openLmsChapterForm(null); });
-    eI18n(addBtn, "lms.e.newChapter");
-    backRow.appendChild(addBtn);
-    head.appendChild(backRow);
     head.appendChild(eEl("h1", null, T("lms.e.editStructure") + " · " + String(course.title == null ? "" : course.title)));
     head.appendChild(eEl("div", "desc", T("lms.e.publishHint")));
+    /* 第280轮·R2：返回钮独立行收编入 page-head 工具行（返回/新建章节处理器不变）。 */
+    const actions = eEl("div", "page-actions");
+    const backBtn = eBtn(T("lms.e.backToDetail"), "ghost", () => { closeLmsStructure(); });
+    eI18n(backBtn, "lms.e.backToDetail");
+    actions.appendChild(backBtn);
+    const addBtn = eBtn(T("lms.e.newChapter"), "", () => { openLmsChapterForm(null); });
+    eI18n(addBtn, "lms.e.newChapter");
+    actions.appendChild(addBtn);
+    head.appendChild(actions);
     wrap.appendChild(head);
     const box = eEl("div", "card");
     box.appendChild(eI18n(eEl("h2", null, T("lms.outline")), "lms.outline"));

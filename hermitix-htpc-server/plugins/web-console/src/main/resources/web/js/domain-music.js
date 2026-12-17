@@ -179,18 +179,8 @@ const musicPager = makePager({
       playTrack(t.id);
       };
       tdOp.appendChild(btn);
-      // 第260轮·功能缺口：后端有 favorites / playlist-tracks 端点，前端从未接入口，
-      // 而管理页文案却写「在浏览页把曲目加入歌单」——承诺了却做不到。补齐。
-      // 初始态来自列表的 favoriteTime（null=未收藏）
-      const fav = mkGhostSm(T("收藏"), () => toggleFavorite(t.id, fav));
-      if (t.favoriteTime) { fav.setAttribute("data-fav", "1"); fav.textContent = T("已收藏"); }
-      tdOp.appendChild(fav);
-      const plBtn = mkGhostSm(T("加入歌单 ▾"), () => addToPlaylist(t.id));
-      tdOp.appendChild(plBtn);
-      tdOp.appendChild(mkGhostSm(T("属性 ▾"), () => openTaxPanel("music", t.id)));
-    const mdel = mkGhostSm(T("删除"), () => window.__delTrack(t.id, t.title));
-    mdel.style.marginLeft = "6px";
-    tdOp.appendChild(mdel);
+      /* 第280轮·R2 行钮收编：播放+更多▾ 保留行内；收藏/加入歌单/属性/删除并入 openTrackMore 菜单
+         （第260轮功能缺口的收藏/歌单接线保留，入口移入菜单；初始态同前取自列表 favoriteTime）。 */
     tdOp.appendChild(mkGhostSm(T("更多") + " ▾", () => openTrackMore(t)));
       tr.appendChild(tdOp);
       tbody.appendChild(tr);
@@ -469,6 +459,12 @@ function openTrackMore(t) {
     row.appendChild(mkGhostSm(label, fn));
     body.appendChild(row);
   };
+  /* 第280轮·R2 行钮收编：收藏/加入歌单/属性/删除并入本菜单（行保留 播放+更多▾；
+     toggleFavorite 传 null——行内收藏钮已随收编移除，菜单态每次开启按 t.favoriteTime 重建）。 */
+  mk(t.favoriteTime ? T("取消收藏") : T("收藏"), () => toggleFavorite(id, null));
+  mk(T("加入歌单"), () => addToPlaylist(id));
+  mk(T("属性"), () => openTaxPanel("music", id));
+  mk(T("删除"), () => window.__delTrack(id, title));
   mk(T("歌词"), () => openLyrics(id, title));
   mk(T("曲目评分"), () => openRating(id, title));
   mk(T("标签"), () => openTags(id, title));

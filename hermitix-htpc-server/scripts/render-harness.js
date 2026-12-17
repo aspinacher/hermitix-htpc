@@ -128,6 +128,10 @@ const PAGES = {
       ['renderDocsTiles([{id:"d1",title:"D",format:"md",tags:["x"]}])', "renderDocsTiles happy literal"],
       ['renderDocsTiles([{id:null,title:null,format:null,tags:null}])', "renderDocsTiles hostile literal"],
       ['renderDocsTiles(null)', "renderDocsTiles(null)"],
+      /* ---- 2026-12-17 第280轮·全局chrome修复批（R2 行钮收编）：row-overflow.js 溢出菜单助手 probes（新文件四件套接线；
+         行钮收编后的行渲染由既有 loadMusic/loadShelf/loadVideoItems fns 双阶段覆盖） ---- */
+      ['(function(){ var b = mkRowMoreBtn(function(){ return [{label:"x",fn:function(){}}]; }); if (!b) throw new Error("no btn"); if (b.textContent.indexOf("更多") !== 0) throw new Error("label=" + b.textContent); })()', "mkRowMoreBtn builds more button"],
+      ['openRowOverflow([{label:"y",fn:null},{label:null},null])', "openRowOverflow mixed null-safe"],
       /* 平铺模式预填：其后 hostile 阶段全部 load* 函数走平铺渲染分支（useFlat→容器互斥显隐+平铺渲染） */
       ['(function(){ ["video","music","books","docs"].forEach(function(d){ localStorage.setItem("hermitix_view_" + d, "flat"); }); })()', "prime flat view mode for hostile phase"]],
   },

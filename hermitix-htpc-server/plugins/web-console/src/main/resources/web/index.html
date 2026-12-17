@@ -430,6 +430,13 @@ td .btn-sm { margin: 0 2px; }
   .cm-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); padding: 5px 10px; }
   .cm-name { font-size: 13px; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cm-ops { display: flex; gap: 4px; flex-shrink: 0; }
+  /* ===== 第280轮·UX修复批D（R4 细行列表卡片化）：相册管理列表 → 响应式卡片网格 =====
+   * 限定 #albumManageList——.album-manage-list 类与 #playlistManageList（音乐歌单）、.cat-manage-tree（分类树）
+   * 共用，二者保持细行不动。.cm-row 结构与操作按钮全保留（卡片=相册名+计数/锁徽标+操作行，操作按钮换行排布）。 */
+  #albumManageList { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; align-items: start; }
+  #albumManageList .cm-row { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
+  #albumManageList .cm-ops { flex-wrap: wrap; }
+  #albumManageList > .empty { grid-column: 1 / -1; }
   .photo-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
   .photo-row { display: flex; align-items: center; gap: 10px; border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); padding: 6px 10px; }
   .photo-row img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; cursor: zoom-in; display: block; background: var(--color-pane); }
@@ -692,6 +699,32 @@ td .btn-sm { margin: 0 2px; }
     .notif-meta { font-size: 11px; color: var(--color-ink3); margin-top: 2px; }
     .notif-ops { flex: none; display: flex; gap: 4px; }
     .notif-pager { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
+  /* ===== 第280轮·全局chrome修复批（用户总括口径「所有的界面都要修复类似问题」）=====
+  /* R1 页头统计卡 inline 化：六域 stat-strip 卡行（各≈58px·与首页磁贴计数二次重复）→ 标题旁小字。
+   * 基础 .stat-strip 规则保留（第228轮断言锚点 ConsoleResourcesTest:208），此处以更高特异性覆盖为 inline 形态；
+   * 数据源 core.js DOMAIN_STATS/renderDomainStats（:189-252）与 8 处调用点零改动，id 全保留（learnStats 锚 :124 不破）。 */
+  .page-head > .stat-strip.head-inline { flex: 0 1 auto; width: auto; margin-left: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+  .page-head > .stat-strip.head-inline .stat { flex-direction: row; align-items: baseline; gap: 5px; padding: 0; background: none; border: 0; box-shadow: none; }
+  .page-head > .stat-strip.head-inline .stat b { font-size: 13px; font-weight: 700; color: var(--color-ink2); }
+  .page-head > .stat-strip.head-inline .stat span { font-size: 12px; color: var(--color-ink3); }
+  /* R2 工具行合并（音乐曲目卡）：原「仅含列表/平铺 toggler 的独立 form-row」并入卡标题行单行。 */
+  .card-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; flex-wrap: wrap; }
+  .card-head-row h2 { margin: 0; }
+  section[id^="view-"]:not(#view-login) .photo-main > .card > .card-head-row { flex: 0 0 auto; }
+  /* R4 细行列表/卡堆叠 → 响应式卡片网格（复用 hx-tile-grid/game-wall 模式与第280轮 photos-ux 批 D 项 #albumManageList 先例：
+   * 限定 id 选择器防染共用类——.album-manage-list/.cat-manage-tree 共用类与 shell.js renderManageRows 的 .cm-row 结构均不动，
+   * 操作按钮全保留；facet 管理树=三域 makeFacetManage 容器（shell.js 禁动，纯 CSS）。LMS 课程卡 minmax(280px)（审计 §8 口径）。 */
+  #playlistManageList, #booksWantsList, #musicFacetManage, #videoFacetManage, #bookFacetManage {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; align-items: start; }
+  #lmsList { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
+  #playlistManageList .cm-row, #booksWantsList .cm-row,
+  #musicFacetManage .cm-row, #videoFacetManage .cm-row, #bookFacetManage .cm-row {
+    flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
+  #playlistManageList .cm-ops, #booksWantsList .cm-ops,
+  #musicFacetManage .cm-ops, #videoFacetManage .cm-ops, #bookFacetManage .cm-ops { flex-wrap: wrap; }
+  #playlistManageList > .empty, #booksWantsList > .empty,
+  #musicFacetManage > .empty, #videoFacetManage > .empty, #bookFacetManage > .empty,
+  #lmsList > .empty, #lmsList > *:not(.card) { grid-column: 1 / -1; }
 </style>
 </head>
 <body>
@@ -810,12 +843,7 @@ td .btn-sm { margin: 0 2px; }
         <div id="photoBrowse">
         <div class="page-head">
           <h1 data-i18n="nav.photos">图片</h1>
-          <div class="desc" data-i18n="上传前先选相册与分类">上传前先选相册与分类</div>
-        </div>
-        <div class="form-row" style="margin-bottom:8px; align-items:center">
-          <button class="btn ghost btn-sm" data-act="photos-refresh" data-i18n="刷新">刷新</button>
-          <button class="btn ghost btn-sm" id="photoSelToggle" data-act="photo-sel-toggle" data-i18n="批量选择">批量选择</button>
-          <span class="msg" id="photoMsg"></span>
+          <div class="desc" data-i18n="照片直接入库，相册与分类可后补">照片直接入库，相册与分类可后补</div>
         </div>
         <div id="photoSelBar" class="photo-sel-bar hide">
           <span class="msg" id="photoSelCount"></span>
@@ -855,8 +883,13 @@ td .btn-sm { margin: 0 2px; }
                   <button type="button" data-act="photo-layout" data-layout="grid" class="active" aria-label="网格视图">▦</button>
                   <button type="button" data-act="photo-layout" data-layout="list" aria-label="列表视图">☰</button>
                 </div>
-                <button type="button" class="btn btn-sm" id="photoUploadBtn" data-act="photo-upload-pick" title="请先在左侧选择一个分类" data-i18n="上传到此分类">上传到此分类</button>
+                <!-- 第280轮·UX修复批C（R2 工具行合并）：刷新/批量选择/状态消息自独立行并入 ctx 工具行单行；
+                     上传按钮文案「上传到此分类」→「上传图片」（恒可用，A 项去门槛）。 -->
+                <button class="btn ghost btn-sm" data-act="photos-refresh" data-i18n="刷新">刷新</button>
+                <button class="btn ghost btn-sm" id="photoSelToggle" data-act="photo-sel-toggle" data-i18n="批量选择">批量选择</button>
+                <button type="button" class="btn btn-sm" id="photoUploadBtn" data-act="photo-upload-pick" title="未选分类：照片将上传到默认照片池" data-i18n="上传图片">上传图片</button>
                 <input type="file" id="photoUpload" multiple accept="image/*" style="display:none" data-act="photo-upload self">
+                <span class="msg" id="photoMsg"></span>
               </div>
             </div>
             <div class="photo-stage">
@@ -883,7 +916,7 @@ td .btn-sm { margin: 0 2px; }
           <div class="form-row" style="margin-bottom:8px">
             <input id="albumName" placeholder="新相册名" aria-label="新相册名" style="width:180px">
             <button class="btn ghost btn-sm" data-act="create-album" data-i18n="创建相册">创建相册</button>
-            <span class="msg" data-i18n="照片加入相册：在「浏览」页点照片上的「加相册」">照片加入相册：在「浏览」页点照片上的「加相册」</span>
+            <span class="msg" data-i18n="照片加入相册：勾选照片后点加入相册">照片加入相册：勾选照片后点加入相册</span>
           </div>
           <div class="form-row" style="margin-bottom:8px">
             <select id="albumStorage" aria-label="相册使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
@@ -927,8 +960,9 @@ td .btn-sm { margin: 0 2px; }
         <div id="musicBrowse">
         <div class="page-head">
           <h1 data-i18n="nav.music">音乐</h1>
+          <!-- 第280轮·R1：统计卡 inline 化（卡行删除→标题旁小字；id 保留供 renderDomainStats 写入） -->
+          <div class="stat-strip head-inline" id="musicStats"></div>
           <div class="desc" data-i18n="按艺术家与专辑浏览曲库，点击即播">按艺术家与专辑浏览曲库，点击即播</div>
-          <div class="stat-strip" id="musicStats"></div>
           <div class="page-actions">
             <input id="musicQuery" placeholder="检索曲目/艺术家" aria-label="检索曲目或艺术家" style="width:200px">
             <button class="btn ghost btn-sm" data-act="music-search" data-i18n="检索">检索</button>
@@ -950,8 +984,9 @@ td .btn-sm { margin: 0 2px; }
           </aside>
           <div class="photo-main">
         <div class="card">
-          <h2 data-i18n="曲目">曲目</h2>
-          <div class="form-row" style="margin-bottom:8px">
+          <!-- 第280轮·R2：仅含 toggler 的独立行并入卡标题行单行（toggler 本体与 view-mode.js 接线不变） -->
+          <div class="card-head-row">
+            <h2 data-i18n="曲目">曲目</h2>
             <!-- 第278轮·界面整备批：列表平铺切换（用户口径①；js/view-mode.js 共享接线，默认列表=现状不变） -->
             <div class="layout-toggle hx-view-toggle" data-domain="music" role="group" aria-label="视图布局切换">
               <button type="button" data-viewmode="list" class="active" data-i18n="列表" title="列表视图">列表</button>
@@ -1020,8 +1055,9 @@ td .btn-sm { margin: 0 2px; }
                   <section id="view-games" class="hide">
         <div class="page-head">
           <h1 data-i18n="游戏">游戏</h1>
+          <!-- 第280轮·R1：统计卡 inline 化（4 chip 全量随卡内联，取数调用点零改动） -->
+          <div class="stat-strip head-inline" id="gamesStats"></div>
           <div class="desc" data-i18n="游戏库、模拟器中心与局域网联机">游戏库、模拟器中心与局域网联机</div>
-          <div class="stat-strip" id="gamesStats"></div>
         </div>
         <div class="subnav" id="gamesSubnav" role="tablist" aria-label="游戏域子导航">
           <button type="button" data-act="sub" data-domain="games" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
@@ -1050,14 +1086,13 @@ td .btn-sm { margin: 0 2px; }
               <label class="msg"><input type="checkbox" id="gameLibFav" data-act="game-lib-filter"> <span data-i18n="只看收藏">只看收藏</span></label>
               <button class="btn ghost btn-sm" data-act="game-lib-reload" data-i18n="刷新">刷新</button>
               <button class="btn btn-sm" data-act="game-add" data-i18n="添加游戏">添加游戏</button>
+              <!-- 第280轮·R2：详情返回独立行并入游戏库工具行（默认隐藏；renderGameDetail/closeGameDetail 按详情态显隐，data-act 委托不变） -->
+              <button class="btn ghost btn-sm hide" id="gameDetailBackBtn" data-act="game-detail-back" data-i18n="返回游戏库">返回游戏库</button>
+              <span class="msg" id="gameDetailMsg"></span>
             </div>
             <div id="gameLibWall" class="game-wall"></div>
             <div class="msg" id="gameLibCount"></div>
             <div id="gameLibDetail" class="hide" style="margin-top:12px;border-top:1px solid var(--color-line, #ddd);padding-top:12px">
-              <div class="form-row" style="margin-bottom:8px;flex-wrap:wrap">
-                <button class="btn ghost btn-sm" data-act="game-detail-back" data-i18n="返回游戏库">返回游戏库</button>
-                <span class="msg" id="gameDetailMsg"></span>
-              </div>
               <div id="gameDetailBody"></div>
             </div>
           </div>
@@ -1171,8 +1206,9 @@ td .btn-sm { margin: 0 2px; }
       <section id="view-video" class="hide">
         <div class="page-head">
           <h1 data-i18n="nav.video">视频</h1>
+          <!-- 第280轮·R1：统计卡 inline 化 -->
+          <div class="stat-strip head-inline" id="videoStats"></div>
           <div class="desc" data-i18n="媒体库管理、扫描与条目浏览；播放跳转内置播放器">媒体库管理、扫描与条目浏览；播放跳转内置播放器</div>
-          <div class="stat-strip" id="videoStats"></div>
           <div class="page-actions">
             <a class="btn ghost" href="/player" target="_blank" rel="noopener" data-i18n="打开播放器">打开播放器</a>
             <span class="msg" id="videoMsg"></span>
@@ -1309,8 +1345,9 @@ td .btn-sm { margin: 0 2px; }
         <div id="booksBrowse">
         <div class="page-head">
           <h1 data-i18n="nav.books">书籍</h1>
+          <!-- 第280轮·R1：统计卡 inline 化 -->
+          <div class="stat-strip head-inline" id="booksStats"></div>
           <div class="desc" data-i18n="书架检索与在线阅读">书架检索与在线阅读</div>
-          <div class="stat-strip" id="booksStats"></div>
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
@@ -1407,8 +1444,9 @@ td .btn-sm { margin: 0 2px; }
         <div id="learnBrowse">
         <div class="page-head">
           <h1 data-i18n="nav.learn">学习</h1>
+          <!-- 第280轮·R1：统计卡 inline 化 -->
+          <div class="stat-strip head-inline" id="learnStats"></div>
           <div class="desc" data-i18n="SM-2 间隔重复复习">SM-2 间隔重复复习</div>
-          <div class="stat-strip" id="learnStats"></div>
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
@@ -1476,8 +1514,9 @@ td .btn-sm { margin: 0 2px; }
         <div id="docsBrowse">
         <div class="page-head">
           <h1 data-i18n="nav.docs">文档</h1>
+          <!-- 第280轮·R1：统计卡 inline 化 -->
+          <div class="stat-strip head-inline" id="docsStats"></div>
           <div class="desc" data-i18n="文档检索、预览与阅读">文档检索、预览与阅读</div>
-          <div class="stat-strip" id="docsStats"></div>
         </div>
         <div class="photo-cols">
           <aside class="cat-side">
@@ -1773,6 +1812,8 @@ td .btn-sm { margin: 0 2px; }
 <script src="/console/js/view-mode.js" defer></script>
 <script src="/console/js/music-tiles.js" defer></script>
 <script src="/console/js/docs-tiles.js" defer></script>
+<!-- 2026-12-17 第280轮·全局chrome修复批（R2 行钮收编）：js/row-overflow.js 溢出菜单助手新文件批（books/video 无 openTrackMore 雏形；domain-music.js 799/800 触顶；四件套接线先例=view-mode/music-tiles 批） -->
+<script src="/console/js/row-overflow.js" defer></script>
 <script src="/console/app.js" defer></script>
 <!-- 2026-12-16 批2（分册1 §4）：#albumPwModal 第二模态已并入统一 #modal 体系——口令表单由 openAlbumPw 动态构建
      （albumPwInput/albumPwOk/albumPwCancel 等 id 在动态构建时保留）；423 解锁链行为不变（密钥只写不读）。 -->

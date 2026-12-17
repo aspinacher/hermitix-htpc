@@ -184,6 +184,9 @@
   A.renderMusicTracks = HX.musicTiles.renderTracks;
   A.renderBookTiles = HX.books.renderBookTiles;
   A.renderDocsTiles = HX.docsTiles.renderDocs;
+  /* 2026-12-17 第280轮·全局chrome修复批（R2 行钮收编）：js/row-overflow.js 溢出菜单助手——books/video 行「更多 ▾」经此别名调用 */
+  A.mkRowMoreBtn = HX.rowOverflow.mkRowMoreBtn;
+  A.openRowOverflow = HX.rowOverflow.openRowOverflow;
   // HX.games (js/domain-games.js)
   A.gamesSub = HX.games.gamesSub;
   A.clientOsArch = HX.games.clientOsArch;

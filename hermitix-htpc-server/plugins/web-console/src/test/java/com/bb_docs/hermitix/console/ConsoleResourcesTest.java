@@ -807,4 +807,44 @@ class ConsoleResourcesTest {
         String i18n = assetText("i18n.js");
         assertTrue(i18n.contains("\"列表\""), "i18n 词典含「列表」键");
     }
+
+    /** 2026-12-17 第280轮·全局chrome修复批（用户总括口径「所有的界面都要修复类似问题」）：R1 六域统计卡 inline 化 +
+     *  R2 五处独立小行合并 + R2 行钮收编（js/row-overflow.js 新文件，ASSETS 36→37）+ R4 四处卡片化 +
+     *  photoSelPromptMove 分类选择器（photos-ux 决策点4 补刀）。审计事实源=.localdata/chrome-audit-280.md。 */
+    @Test
+    void round280ChromeFixLanded() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String allJs = allConsoleJs();
+        // 1. R1 六域统计卡 inline 化：id 保留（renderDomainStats 写入锚点/Test:124 不破）+ head-inline 覆盖类；
+        //    基础 .stat-strip 规则保留（第228轮锚 Test:208 不破），仅高特异性覆盖为 inline 小字形态
+        for (String id : new String[] {"musicStats", "booksStats", "videoStats", "docsStats", "gamesStats", "learnStats"}) {
+            assertTrue(s.contains("class=\"stat-strip head-inline\" id=\"" + id + "\""), "第280轮 R1: " + id + " 须 inline 化（head-inline）");
+        }
+        assertTrue(s.contains(".stat-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));"), "第228轮 .stat-strip 基础规则保留（第280轮只覆盖不删除）");
+        assertTrue(s.contains(".page-head > .stat-strip.head-inline"), "第280轮 R1: head-inline 覆盖规则存在");
+        // 2. R2 行合并：音乐卡标题行（仅含 toggler 的独立行并入）+ games 详情返回钮入工具行（默认隐藏·显隐按详情态）
+        assertTrue(s.contains("class=\"card-head-row\""), "第280轮 R2: 音乐曲目卡标题行须合并单行");
+        assertTrue(s.contains("id=\"gameDetailBackBtn\"") && s.contains("data-act=\"game-detail-back\""), "第280轮 R2: 游戏详情返回钮须在工具行（data-act 委托不变）");
+        assertTrue(allJs.contains("gameDetailBackBtn"), "第280轮 R2: 详情返回钮显隐逻辑存在（domain-games.js）");
+        assertTrue(allJs.contains("lmsMsg") && !allJs.contains("panel.appendChild(msg)"), "第280轮 R2: LMS msg 行须并入 page-actions（独立行删除）");
+        // 3. R2 行钮收编：row-overflow.js 新文件四件套接线 + books/video 行用溢出菜单、music 行保留 openTrackMore（菜单扩容）
+        assertTrue(ConsoleResources.ASSETS.contains("js/row-overflow.js"), "第280轮: js/row-overflow.js 须在资产白名单内");
+        assertTrue(s.contains("<script src=\"/console/js/row-overflow.js\" defer></script>"), "第280轮: js/row-overflow.js 须外引");
+        assertTrue(ConsoleResources.ASSETS.size() >= 37, "ASSETS 白名单 >=37 项（第280轮 chrome 修复批 37）");
+        assertTrue(allJs.contains("A.mkRowMoreBtn = HX.rowOverflow.mkRowMoreBtn"), "app.js 别名表须暴露 mkRowMoreBtn（harness probes 解析先例）");
+        assertTrue(allJs.contains("mkRowMoreBtn("), "行钮收编: books/video 行须用溢出菜单助手");
+        assertTrue(allJs.contains("toggleFavorite(id, null)"), "行钮收编: music openTrackMore 菜单须含收藏项（行内收藏钮已移除）");
+        // 4. R4 卡片化：限定 id 网格规则（photos-ux 批 D 项先例形态；共用类与 .cm-row 结构不动·shell.js 禁动）
+        for (String sel : new String[] {"#playlistManageList", "#booksWantsList", "#lmsList", "#musicFacetManage"}) {
+            assertTrue(s.contains(sel + " {") || s.contains(sel + ","), "第280轮 R4: " + sel + " 卡片化规则存在");
+        }
+        // 5. R3 补刀：批量「移动到分类」名称输入 prompt → 分类选择器（pickAlbumDialog 同款；错名断流消除）
+        assertTrue(allJs.contains("pickCatDialog"), "第280轮: 分类选择器 pickCatDialog 存在");
+        assertFalse(allJs.contains("张移动到分类（输入分类名）"), "第280轮: 旧名称输入 prompt 文案不得残留");
+        // 6. i18n 键（zh/en 双块；新键双块同加，photos-ux 批先例）
+        String i18n = assetText("i18n.js");
+        for (String k : new String[] {"更多操作", "属性", "挂分类", "移入库", "加入歌单", " 张移动到分类", "暂无分类，请先在左侧创建分类"}) {
+            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
+        }
+    }
 }

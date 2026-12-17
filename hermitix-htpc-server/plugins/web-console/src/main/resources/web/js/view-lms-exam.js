@@ -171,12 +171,12 @@
   function renderLmsExamPanel(wrap) {
     const x = EXAM.exam || {};
     const head = xEl("div", "page-head");
-    const backRow = xRow();
+    head.appendChild(xEl("h1", null, T("lms.x.takeExam") + " · " + String(x.title == null ? "" : x.title)));
+    /* 第280轮·R2：返回钮独立行收编入 page-head 工具行（desc 之后挂载保持 actions 居末；处理器不变）。 */
+    const actions = xEl("div", "page-actions");
     const backBtn = xBtn(T("lms.back"), "ghost", () => { closeLmsExam(); });
     xI18n(backBtn, "lms.back");
-    backRow.appendChild(backBtn);
-    head.appendChild(backRow);
-    head.appendChild(xEl("h1", null, T("lms.x.takeExam") + " · " + String(x.title == null ? "" : x.title)));
+    actions.appendChild(backBtn);
     const metaBits = [];
     if (x.durationMinutes != null) metaBits.push(T("lms.duration") + ": " + x.durationMinutes + " " + T("lms.minutes"));
     if (x.maxScore != null) metaBits.push(T("lms.maxScore") + ": " + x.maxScore + (x.passScore != null ? " / " + T("lms.passScore") + ": " + x.passScore : ""));
@@ -187,6 +187,7 @@
     }
     metaBits.push(EXAM.teacherMode ? T("lms.x.teacherHint") : T("lms.x.studentHint"));
     head.appendChild(xEl("div", "desc", metaBits.join(" · ")));
+    head.appendChild(actions);
     wrap.appendChild(head);
     const me = String(EXAM.me || "");
     const mine = EXAM.attempts.filter(a => a && String(a.userId) === me);

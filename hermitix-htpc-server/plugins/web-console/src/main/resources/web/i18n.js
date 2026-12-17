@@ -493,6 +493,22 @@
       "正值=歌词延后显示；曲目级校准（全部语言版本共享）": "正值=歌词延后显示；曲目级校准（全部语言版本共享）",
       /* 第278轮·界面整备批：各域列表平铺切换——「列表」键（「平铺」键已有；en 块同步） */
       "列表": "列表",
+      /* 2026-12-17 第280轮·图片域UX修复批：上传直传/加相册选择器化/页头chrome压缩（en 块同步） */
+      "上传图片": "上传图片",
+      "照片直接入库，相册与分类可后补": "照片直接入库，相册与分类可后补",
+      "未选分类：照片将上传到默认照片池": "未选分类：照片将上传到默认照片池",
+      "照片加入相册：勾选照片后点加入相册": "照片加入相册：勾选照片后点加入相册",
+      " 张加入相册": " 张加入相册",
+      "新建相册…": "新建相册…",
+      "新建相册": "新建相册",
+      /* 2026-12-17 第280轮·全局chrome修复批：行钮收编溢出菜单/统计inline/移动分类选择器（en 块同步） */
+      "更多操作": "更多操作",
+      "属性": "属性",
+      "挂分类": "挂分类",
+      "移入库": "移入库",
+      "加入歌单": "加入歌单",
+      " 张移动到分类": " 张移动到分类",
+      "暂无分类，请先在左侧创建分类": "暂无分类，请先在左侧创建分类",
     },
     "en": {
       "app.console": "Console",
@@ -1289,7 +1305,7 @@
       " 张加入相册（输入相册名）：": " photo(s) to an album (enter album name):",
       " 张失败/已在）": " failed/already in)",
       "批量加相册完成：": "Batch add-to-album done: ",
-      " 张移动到分类（输入分类名）：": " photo(s) moved to a category (enter category name):",
+      /* 第280轮·全局chrome修复批：旧「输入名移动」提示键随名称输入 prompt 移除而孤儿化删除（新键「 张移动到分类」见批尾）。 */
       "分类不存在": "Category does not exist",
       "批量移动完成：成功 ": "Batch move done: ",
       "批量移动完成：": "Batch move done: ",
@@ -2376,6 +2392,22 @@
       "歌词语言": "Lyrics language",
       "双语": "Bilingual",
       "译文": "Translation",
+      /* 2026-12-17 round 280 photos UX batch: upload unblocked / album picker / header chrome compression */
+      "上传图片": "Upload photos",
+      "照片直接入库，相册与分类可后补": "Photos go straight into the library; albums and categories can be added later",
+      "未选分类：照片将上传到默认照片池": "No category selected: photos upload to the default pool",
+      "照片加入相册：勾选照片后点加入相册": "Add photos to an album: tick photos, then click Add to album",
+      " 张加入相册": " photo(s) to an album",
+      "新建相册…": "New album…",
+      "新建相册": "New album",
+      /* 2026-12-17 round 280 global chrome fix batch: row-overflow menus / inline stats / category picker */
+      "更多操作": "More actions",
+      "属性": "Attributes",
+      "挂分类": "Assign category",
+      "移入库": "Move to library",
+      "加入歌单": "Add to playlist",
+      " 张移动到分类": " photo(s) to a category",
+      "暂无分类，请先在左侧创建分类": "No categories yet — create one in the sidebar first",
     }
   };
 
@@ -2488,4 +2520,3 @@
     init();
   }
 })();
-

@@ -4,6 +4,8 @@
  * 2026-12-16 fe-batches photos-trash-slideshow：VIS-15 avif/jxl/heic 预览适配（photoMediaNode/photoPreviewNode 回落块）；
  *   VIS-35 删除行为变更提示（软删入回收站 toast）；分册2 §4.3 photos stat-strip 补齐（ensurePhotosStatsStrip）；
  *   photoSub 增 trash 子视图位（面板/按钮由 domain-photos-albums.js 动态生成——index.html 本批冻结）。
+ *   2026-12-17 第280轮·图片域UX修复批：A 上传直传（去分类门槛）/ B 单照片加相册按钮删除+批量选择器化 /
+ *   C 页头chrome压缩（统计卡与底部状态栏重复→删除 + 刷新/批量选择行并入 ctx-head 单行）。
  * IIFE + window.HX 命名空间（vm/render-harness 不支持 ESM，故不选 ES modules）；全局别名由 app.js 引导层暴露。
  */
 (function () {
@@ -107,7 +109,8 @@ function syncPhotoCtx() {
   const hit = photoCatFlat.find(c => String(c.id) === photoCategoryId);
   photoCtxRefresh();
   const btn = $("photoUploadBtn");
-  if (btn) btn.title = photoCategoryId ? "上传到「" + (hit ? hit.name : "") + "」" : "请先在左侧选择一个分类";
+  // 第280轮·上传直传（去门槛）：按钮恒可用——悬浮提示随选中态变化，但不再阻断上传。
+  if (btn) btn.title = photoCategoryId ? "上传到「" + (hit ? hit.name : "") + "」" : T("未选分类：照片将上传到默认照片池");
   const nf = $("catNewForm");
   if (nf && !nf.classList.contains("hide")) {
     $("catNameQuick").placeholder = photoCategoryId ? "「" + (hit ? hit.name : "") + T("」下的子分类") : T("顶级分类名");
@@ -205,14 +208,9 @@ const photoPager = makePager({
         }
         const idx = photoViewIds.indexOf(p.id);
         const media = photoMediaNode(p, idx, false);
-        const ops = document.createElement("div");
-        ops.className = "ops";
-        const add = document.createElement("button");
-        add.className = "btn ghost btn-sm";
-        add.textContent = T("加相册");
-        add.onclick = () => addToAlbum(p.id);
-        ops.appendChild(add);
-        cell.appendChild(media); cell.appendChild(ops);
+        /* 第280轮·UX修复批B（R3 侵扰按钮移除）：网格 cell 悬停「加相册」覆盖层删除——
+         * 有批量选择替代路径（勾 1 张 → 加入相册，Google Photos 模型）；sel-box 批量选择保留。 */
+        cell.appendChild(media);
         grid.appendChild(cell);
       } else {
         const row = document.createElement("div");
@@ -233,11 +231,8 @@ const photoPager = makePager({
         const time = document.createElement("div");
         time.className = "pr-time";
         time.textContent = (p.takenAt || "").replace("T", " ").slice(0, 16);
-        const add = document.createElement("button");
-        add.className = "btn ghost btn-sm";
-        add.textContent = T("加相册");
-        add.onclick = () => addToAlbum(p.id);
-        row.appendChild(media); row.appendChild(name); row.appendChild(time); row.appendChild(add);
+        /* 第280轮·UX修复批B（R3）：列表行内「加相册」按钮删除（同网格 cell 口径）。 */
+        row.appendChild(media); row.appendChild(name); row.appendChild(time);
         list.appendChild(row);
       }
     });
@@ -270,21 +265,10 @@ function renderPhotoStatusBar() {
   });
 }
 
-/* ===== fe-batches（分册2 §4.3）：photos stat-strip 动态补齐 =====
- * 盘点 3.2「stat-strip 六域唯一缺失」；分册2 §4.3 建议补（复用 renderDomainStats，与其余 6 域一致）。
- * 其余六域形态 = page-head 内 <div class="stat-strip" id="xxxStats">（music L835 同位：h1/desc 之后）；
- * index.html 本批冻结 → 动态生成插入；规格复用 DOMAIN_STATS.photos（core.js 既有 specs/extras）。
- * 披露：photoStatusBar 底部状态栏（第259轮口径）原样保留——两处并存，是否合并归后续 UX 裁决。 */
-function ensurePhotosStatsStrip() {
-  const browse = $("photoBrowse");
-  if (!browse || $("photosStats")) return;
-  const head = browse.querySelector ? browse.querySelector(".page-head") : null;
-  if (!head) return;
-  const strip = document.createElement("div");
-  strip.className = "stat-strip";
-  strip.id = "photosStats";
-  head.appendChild(strip);
-}
+/* ===== 第280轮·UX修复批C（R1 页头单行化）：photos stat-strip 动态补齐函数删除 =====
+ * 原「分册2 §4.3 stat-strip 补齐」与底部状态栏（photoStatusBar，第259轮口径）计数完全重复
+ * （照片/相册/分类三卡 vs 状态栏同三项）——本批 UX 裁决=删页头统计卡，计数保留在底部状态栏；
+ * 页头由此单行化（h1+描述单行，总高 ≤64px）。ensurePhotosStatsStrip 随之删除（唯一调用方=loadPhotos）。 */
 
 /* ===== 相册页：批量选择（选择模式 + 全选本页 + 批量加相册/移动/删除）===== */
 let photoSelMode = false;
@@ -309,10 +293,10 @@ function photoSelSetMode(on) {
 }
 async function photoSelPromptAlbum() {
   if (!photoSelSet.size) { toast(T("请先选择照片"), false); return; }
-  const name = await Dialog.prompt({ title: T("把所选 ") + photoSelSet.size + T(" 张加入相册（输入相册名）："), value: "" });
-  if (name == null) return;
-  const hit = ALBUMS_CACHE.find(a => (a.name || "").trim() === name.trim());
-  if (!hit) { toast(T("相册不存在"), false); return; }
+  /* 第280轮·UX修复批B：名称输入 prompt → 相册选择器（domain-photos-albums.js pickAlbumDialog：
+   * 下拉列现有相册 + 末项「新建相册…」仅新建时输名）。错名即「相册不存在」的断流缺陷随之消除。 */
+  const hit = await HX.photos.pickAlbumDialog({ title: T("把所选 ") + photoSelSet.size + T(" 张加入相册") });
+  if (!hit) return;
   let ok = 0, skip = 0;
   for (const pid of photoSelSet) {
     const { resp } = await api("/api/vision/albums/" + hit.id + "/photos", { method: "POST", body: JSON.stringify({ photoId: pid }) });
@@ -323,12 +307,57 @@ async function photoSelPromptAlbum() {
   // 第260轮：加完也刷新（相册计数会变），并退出选择态（与移动/删除一致）
   photoSelSet.clear(); photoSelSyncBar(); loadPhotos(); renderPhotoStatusBar();
 }
+/* ===== 第280轮·全局chrome修复批 R3 补刀：批量「移动到分类」名称输入 prompt → 分类选择器 =====
+ * photos-ux 批决策点4 后续候选（photoSelPromptMove 错名「分类不存在」断流缺陷）。复用 pickAlbumDialog 模式
+ * （domain-photos-albums.js 先例）：下拉列 photoCatFlat 现有分类（parentId 深度表意空格缩进）；无新建哨兵
+ * （移动目标必须存在；建分类走侧栏快速新建表单）。Promise 语义对齐 Dialog.prompt：取消/Esc/遮罩=null；确认=分类对象。 */
+function pickCatDialog(opts) {
+  opts = opts || {};
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (v) => { if (!settled) { settled = true; resolve(v); } };
+    let confirmed = false;
+    const cats = photoCatFlat || [];
+    if (!cats.length) { toast(T("暂无分类，请先在左侧创建分类"), false); settle(null); return; }
+    const depthOf = (c) => {
+      let d = 0, cur = c, guard = 0;
+      while (cur && cur.parentId != null && guard++ < 16) {
+        const p = cats.find(x => String(x.id) === String(cur.parentId));
+        if (!p) break;
+        cur = p; d++;
+      }
+      return d;
+    };
+    const sel = document.createElement("select");
+    sel.style.width = "100%";
+    cats.forEach(c => {
+      const o = document.createElement("option");
+      o.value = String(c.id);
+      o.textContent = "　".repeat(depthOf(c)) + (c.name || "-");
+      sel.appendChild(o);
+    });
+    const confirmPick = () => {
+      confirmed = true;
+      Modal.close();
+      settle(cats.find(c => String(c.id) === sel.value) || null);
+    };
+    Modal.open({
+      title: opts.title != null ? opts.title : T("移动到分类"),
+      bodyEl: sel,
+      actions: [
+        { label: T("act.confirm"), kind: "primary", onClick: confirmPick },
+        { label: T("act.cancel"), kind: "ghost", onClick: () => { Modal.close(); } }
+      ],
+      onClose: () => { if (!confirmed) settle(null); },
+      focusEl: sel
+    });
+  });
+}
 async function photoSelPromptMove() {
   if (!photoSelSet.size) { toast(T("请先选择照片"), false); return; }
-  const name = await Dialog.prompt({ title: T("把所选 ") + photoSelSet.size + T(" 张移动到分类（输入分类名）："), value: "" });
-  if (name == null) return;
-  const hit = (photoCatFlat || []).find(c => (c.name || "").trim() === name.trim());
-  if (!hit) { toast(T("分类不存在"), false); return; }
+  /* 第280轮·全局chrome修复批：名称输入 prompt → 分类选择器（pickCatDialog；错名断流缺陷随之消除）。 */
+  const hit = await pickCatDialog({ title: T("把所选 ") + photoSelSet.size + T(" 张移动到分类") });
+  if (!hit) return;
   let ok = 0, fail = 0;
   for (const pid of photoSelSet) {
     const { resp } = await api("/api/vision/photo/" + pid + "/move", { method: "POST", body: JSON.stringify({ categoryId: hit.id }) });
@@ -357,10 +386,6 @@ async function photoSelDelete() {
 async function loadPhotos() {
   photoSub.select("browse");
   renderPhotoStatusBar();
-  /* fe-batches（分册2 §4.3）：stat-strip 补齐——ensurePhotosStatsStrip 动态建 #photosStats（index.html 冻结）；
-     规格=DOMAIN_STATS.photos（core.js 既有；label 经 T(sp.label) 渲染期求值，langchange 安全）。 */
-  ensurePhotosStatsStrip();
-  try { renderDomainStats("photosStats", DOMAIN_STATS.photos.specs, DOMAIN_STATS.photos.extras).catch(() => {}); } catch (e) {}
   syncLayoutToggle();
   syncPhotoSide();
   if (!(await refreshPhotoFilters())) return;
@@ -700,19 +725,16 @@ async function showDetail(id) {
 async function uploadPhotos(input) {
   const files = Array.from(input.files || []);
   if (!files.length) return;
-  if (!photoCategoryId) {
-    $("photoMsg").textContent = T("请先在左侧选择一个分类，再上传");
-    toast(T("请先在左侧选择一个分类，再上传"), false);
-    input.value = "";
-    return;
-  }
   let ok = 0, fail = 0;
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     $("photoMsg").textContent = T("上传中 ") + (i + 1) + "/" + files.length + "：" + f.name;
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
-      const resp = await fetch("/api/vision/upload?filename=" + encodeURIComponent(f.name) + "&categoryId=" + encodeURIComponent(photoCategoryId), {
+      /* 第280轮·上传直传（去门槛）：硬阻断删除——有分类传分类；无分类省略 categoryId
+       *（后端 VisionEndpoints.uploadPhoto blankToNull → VisionUploadService 回落 photos/upload/ 默认池）。 */
+      const qs = "filename=" + encodeURIComponent(f.name) + (photoCategoryId ? "&categoryId=" + encodeURIComponent(photoCategoryId) : "");
+      const resp = await fetch("/api/vision/upload?" + qs, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream", "Authorization": "Bearer " + token },
         body: bytes
@@ -756,9 +778,9 @@ async function scanPhotos() {
     photoSub, refreshPhotoFilters, lbOpen, lbUpdatePos,
     lbGo, showDetail, uploadPhotos, scanPhotos,
     photoPager, photoSelSet,
-    /* fe-batches photos-trash-slideshow：预览适配与 stat-strip 导出（图片域内跨文件复用——domain-photos-albums.js 放映用） */
+    /* fe-batches photos-trash-slideshow：预览适配导出（图片域内跨文件复用——domain-photos-albums.js 放映用） */
     photoPreviewFormat, photoPreviewBlocked, photoPreviewNode, photoDownloadOriginal,
-    photoMediaNode, ensurePhotosStatsStrip,
+    photoMediaNode,
     __live: {
       photoCategoryId: { get: () => photoCategoryId, set: (x) => { photoCategoryId = x; } },
       photoLayout: { get: () => photoLayout, set: (x) => { photoLayout = x; } },

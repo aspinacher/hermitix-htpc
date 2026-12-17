@@ -6,6 +6,8 @@
  * 2026-12-16 fe-batches photos-trash-slideshow：VIS-35 回收站子视图（ensureTrashView/loadTrash/还原/彻底删/清空——
  *   面板与子导航按钮动态生成，index.html 本批冻结）；VIS-16 相册放映（Q7 终签=客户端兜底：相册源+批注解说不放幻灯片）；
  *   相册管理行增「放映」入口。800 行铁律：图片域新增逻辑由本文件与 domain-photos.js 分载（两文件均 <800）。
+ *   2026-12-17 第280轮·图片域UX修复批B：相册选择器 pickAlbumDialog（下拉现有相册+末项「新建相册…」）；
+ *   addToAlbum 名称输入 prompt → 选择器包装（单照片「加相册」按钮已随批B删除——单张=批量选择勾 1 张）。
  * IIFE + window.HX 命名空间（vm/render-harness 不支持 ESM，故不选 ES modules）；全局别名由 app.js 引导层暴露。
  */
 (function () {
@@ -255,13 +257,62 @@ async function loadAlbumStorageOptions() {
     if (keep) sel.value = keep;
   } catch (e) { /* 非管理员：仅默认项，相册仍可创建 */ }
 }
+/* ===== 第280轮·UX修复批B：相册选择器（批量「加入相册」从名称输入 prompt → 下拉选择）=====
+ * 动因（任务书 B：侵扰+断流双重缺陷）：原 Dialog.prompt 输入相册名，错名即「相册不存在/可在管理页创建」
+ * ——既无效率又断流。选择器=下拉列 ALBUMS_CACHE 现有相册 + 末项「新建相册…」（仅新建时 prompt 名称并 POST 创建）。
+ * 单照片「加相册」按钮已删（domain-photos.js 网格/列表两处，R3）——单张场景=批量选择勾 1 张（Google Photos 模型）；
+ * addToAlbum(photoId) 保留为选择器包装（app.js 别名 A.addToAlbum 仍有效，无跨文件写权需求）。
+ * Promise 语义对齐 Dialog.prompt：取消/Esc/遮罩=null；确认=相册对象（新建时=创建后的相册对象）。 */
+const ALBUM_NEW_SENTINEL = "__new_album__";
+function pickAlbumDialog(opts) {
+  opts = opts || {};
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (v) => { if (!settled) { settled = true; resolve(v); } };
+    let confirmed = false; // 确认点击后由异步流 settle；onClose 仅处理未确认关闭（Esc/遮罩/取消按钮）
+    const sel = document.createElement("select");
+    sel.style.width = "100%";
+    (ALBUMS_CACHE || []).forEach(a => {
+      const o = document.createElement("option");
+      o.value = String(a.id); o.textContent = a.name || "-";
+      sel.appendChild(o);
+    });
+    const oNew = document.createElement("option");
+    oNew.value = ALBUM_NEW_SENTINEL; oNew.textContent = T("新建相册…");
+    sel.appendChild(oNew);
+    if (!(ALBUMS_CACHE || []).length) sel.value = ALBUM_NEW_SENTINEL; // 无相册 → 直接落新建
+    const confirmPick = async () => {
+      confirmed = true;
+      const v = sel.value;
+      Modal.close();
+      if (v !== ALBUM_NEW_SENTINEL) { settle((ALBUMS_CACHE || []).find(a => String(a.id) === v) || null); return; }
+      const name = await Dialog.prompt({ title: T("新建相册"), value: "" });
+      if (name == null) { settle(null); return; }
+      const t = name.trim();
+      if (!t) { toast(T("相册名不能为空"), false); settle(null); return; }
+      const { resp } = await api("/api/vision/albums", { method: "POST", body: JSON.stringify({ name: t }) });
+      if (!resp.ok) { toast(T("创建相册失败"), false); settle(null); return; }
+      toast(T("相册已创建：") + t);
+      await loadAlbums(); // 刷新 ALBUMS_CACHE/侧栏/管理页（下拉与计数同步）
+      settle((ALBUMS_CACHE || []).find(a => (a.name || "").trim() === t) || null);
+    };
+    Modal.open({
+      title: opts.title != null ? opts.title : T("加入相册"),
+      bodyEl: sel,
+      actions: [
+        { label: T("act.confirm"), kind: "primary", onClick: confirmPick },
+        { label: T("act.cancel"), kind: "ghost", onClick: () => { Modal.close(); } }
+      ],
+      onClose: () => { if (!confirmed) settle(null); },
+      focusEl: sel
+    });
+  });
+}
+/* 第280轮：单照片加入相册=选择器包装（原名称输入 prompt 删除；UI 入口已随批B移除，保留作程序化路径）。 */
 async function addToAlbum(photoId) {
-  const name = await Dialog.prompt({ title: T("加入相册（输入相册名）："), value: "" });
-  if (name == null) return;
-  const trimmed = name.trim();
-  if (!trimmed) { toast(T("相册名不能为空"), false); return; }
-  const hit = ALBUMS_CACHE.find(a => (a.name || "").trim() === trimmed);
-  if (!hit) { $("photoMsg").textContent = T("没有叫「") + trimmed + T("」的相册（可在「管理」页创建）"); toast(T("相册不存在"), false); return; }
+  if (!photoId) return;
+  const hit = await pickAlbumDialog({ title: T("加入相册") });
+  if (!hit) return;
   const { resp } = await api("/api/vision/albums/" + hit.id + "/photos", { method: "POST", body: JSON.stringify({ photoId }) });
   if (resp.ok) { $("photoMsg").textContent = T("已加入相册「") + hit.name + "」"; toast(T("已加入相册「") + hit.name + "」"); }
   else { $("photoMsg").textContent = T("加入失败 (HTTP ") + resp.status + ")"; toast(T("加入相册失败"), false); }
@@ -582,7 +633,7 @@ document.addEventListener("hermitix:langchange", function () {
     loadAlbums, loadAlbumTokens, saveAlbumTokens, albumToken,
     openAlbumPw, closeAlbumPw, submitAlbumPw, albumPhotosApi,
     readAlbumPhotos, viewAlbum, renameAlbumUi, deleteAlbumUi,
-    createAlbum, loadAlbumStorageOptions, addToAlbum,
+    createAlbum, loadAlbumStorageOptions, addToAlbum, pickAlbumDialog,
     /* fe-batches photos-trash-slideshow：回收站（VIS-35）与放映（VIS-16）导出 */
     loadTrash, trashRestore, trashPurge, trashEmpty, startAlbumSlideshow, closeSlideshow,
   });

@@ -105,11 +105,12 @@
     createBtn.id = "lmsCreateBtn";
     lmsI18n(createBtn, "lms.newCourse");
     actions.appendChild(createBtn);
-    head.appendChild(actions);
-    panel.appendChild(head);
+    /* 第280轮·R2：独立 lmsMsg 行并入 page-head 工具行（id 不变，lmsSetMsg 仍经 $("lmsMsg") 读写）。 */
     const msg = lmsEl("div", "msg");
     msg.id = "lmsMsg";
-    panel.appendChild(msg);
+    actions.appendChild(msg);
+    head.appendChild(actions);
+    panel.appendChild(head);
     const listWrap = lmsEl("div");
     listWrap.id = "lmsListWrap";
     const list = lmsEl("div");
@@ -198,14 +199,13 @@
     const isOwner = !!me && String(course.ownerUserId == null ? "" : course.ownerUserId) === me;
     const enrolled = !!d.enrollment && String(d.enrollment.status || "") !== "dropped";
     const head = lmsEl("div", "page-head");
-    const backRow = lmsEl("div", "form-row");
-    const backBtn = lmsBtn(T("lms.back"), "ghost", () => { closeLmsDetail(); });
-    lmsI18n(backBtn, "lms.back");
-    backRow.appendChild(backBtn);
-    head.appendChild(backRow);
     head.appendChild(lmsEl("h1", null, String(course.title == null ? "-" : course.title)));
     head.appendChild(lmsEl("div", "desc", String(course.description == null ? (course.subtitle == null ? "" : course.subtitle) : course.description)));
     const actions = lmsEl("div", "page-actions");
+    /* 第280轮·R2：返回钮独立行收编入 page-head 工具行（居 actions 首位；closeLmsDetail 处理器不变）。 */
+    const backBtn = lmsBtn(T("lms.back"), "ghost", () => { closeLmsDetail(); });
+    lmsI18n(backBtn, "lms.back");
+    actions.appendChild(backBtn);
     if (isOwner) {
       const editBtn = lmsBtn(T("编辑"), "ghost", () => { openLmsCourseForm(course); });
       lmsI18n(editBtn, "编辑");

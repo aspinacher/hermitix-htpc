@@ -35,6 +35,8 @@ public final class ConsoleResources {
     // 2026-12-17 媒体域批（歌词 1:N 多版本切换）：js/music-lyrics.js（歌词面板版本下拉/多版本编辑；domain-music.js 仅 1 行委托触点）——31 项 → 32 项。
     // 2026-12-17 第278轮·界面整备批（列表平铺切换）：js/view-mode.js（切换共享件）+ js/music-tiles.js + js/docs-tiles.js
     // （domain-music 794/800、domain-docs 763/800 余量不足→新文件批）——32 项 → 35 项；
+    // 2026-12-17 第280轮·全局chrome修复批（R2 行钮收编）：js/row-overflow.js（行「更多 ▾」溢出菜单助手；
+    // books/video 无 openTrackMore 雏形、domain-music.js 799/800 触顶→新文件批）——36 项 → 37 项。
     // 另补 js/view-lms-list.js：LRN-01 浏览批自 view-lms.js 拆分时漏挂白名单（index.html 外链已引用 →
     // 运行时 /console/js/view-lms-list.js 走 SPA 回退拿到 HTML=text/javascript 死脚本，LMS 课程列表在生产 jar 失效；
     // harness 直读文件收集脚本故从未暴露）——本批一并修复 → 36 项。
@@ -49,7 +51,8 @@ public final class ConsoleResources {
         "js/view-notifications.js", "js/view-lms.js",
         "js/view-lms-edit.js", "js/view-lms-exam.js", "js/view-parental.js",
         "js/view-supervision.js",
-        "js/view-lms-list.js", "js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js"));
+        "js/view-lms-list.js", "js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js",
+        "js/row-overflow.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

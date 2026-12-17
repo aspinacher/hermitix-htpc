@@ -128,51 +128,38 @@ const shelfPager = makePager({
     btn.textContent = T("阅读");
     btn.onclick = () => openReader(b);
     td.appendChild(btn);
-    const taxBtn = mkGhostSm(T("属性 ▾"), () => openTaxPanel("book", b.id));
-    taxBtn.style.marginLeft = "6px";
-    td.appendChild(taxBtn);
-    const csel = document.createElement("select");
-    csel.className = "btn-sm";
-    csel.style.marginLeft = "6px";
-    const def = document.createElement("option");
-    def.value = "";
-    def.textContent = T("挂分类 ▾");
-    csel.appendChild(def);
-    bookCatFlat.forEach(c => {
-      const o = document.createElement("option");
-      o.value = c.id;
-      o.textContent = c.name;
-      csel.appendChild(o);
-    });
-    csel.onchange = () => {
-      const v = csel.value;
-      if (!v) return;
-      api("/api/books/" + b.id + "/categories/" + encodeURIComponent(v), { method: "POST" }).then(({ resp }) => {
-        if (resp.ok) toast(T("已挂入分类：") + (bookCatFlat.find(x => x.id === v) || {}).name);
-        else toast(T("挂分类失败 (HTTP ") + resp.status + ")", false);
-        csel.value = "";
-      });
-    };
-    td.appendChild(csel);
-    const bdel = mkGhostSm(T("删除"), () => window.__delBook(b.id, b.title));
-    bdel.style.marginLeft = "6px";
-    td.appendChild(bdel);
-    // 2026-12-16 books-reader 批（BOO-24/BOO-02）：阅读状态徽标 + 状态切换 + 想读 + 元数据（增量控件；既有操作按钮与进度列不动）。
+    /* 第280轮·R2 行钮收编（BOO-24/BOO-02 增量控件语义全保留）：阅读+想读保留行内；
+       属性/状态/挂分类/元数据/删除入「更多 ▾」溢出菜单（row-overflow.js 助手）。
+       handler 逐一核实不变：openTaxPanel / bookStatusCycle(b,null,chip) / 挂分类=每分类一项
+       （POST /api/books/{id}/categories/{cat} 同原 select onchange）/ openBookMetaDialog / __delBook。
+       状态钮文案=「状态 → 下一态」（want→reading→finished 闭集；finished 只读提示同 bookStatusCycle）。 */
     const chip = document.createElement("span");
     chip.className = "badge";
     chip.style.marginLeft = "6px";
     applyBookStatusChip(chip, b.readStatus);
     const titleTd = tr.querySelector("td");
     if (titleTd) titleTd.appendChild(chip);
-    const stBtn = mkGhostSm(bookStatusText(b.readStatus), () => bookStatusCycle(b, stBtn, chip));
-    stBtn.style.marginLeft = "6px";
-    td.appendChild(stBtn);
     const wantBtn = mkGhostSm(bookWantLabel(b), () => bookWantToggle(b, wantBtn, chip));
     wantBtn.style.marginLeft = "6px";
     td.appendChild(wantBtn);
-    const metaBtn = mkGhostSm(T("元数据"), () => openBookMetaDialog(b));
-    metaBtn.style.marginLeft = "6px";
-    td.appendChild(metaBtn);
+    const bookNextStatus = (st) => st === "want" ? "reading" : (st === "reading" ? "finished" : "want");
+    const moreBtn = mkRowMoreBtn(() => {
+      const out = [
+        { label: T("属性"), fn: () => openTaxPanel("book", b.id) },
+        { label: b.readStatus === "finished" ? T("状态") + "：" + bookStatusText("finished") : T("状态") + " → " + bookStatusText(bookNextStatus(b.readStatus)), fn: () => bookStatusCycle(b, null, chip) }
+      ];
+      bookCatFlat.forEach(c => out.push({ label: T("挂分类") + "：" + (c.name || c.id), fn: () => {
+        api("/api/books/" + b.id + "/categories/" + encodeURIComponent(c.id), { method: "POST" }).then(({ resp }) => {
+          if (resp.ok) toast(T("已挂入分类：") + (bookCatFlat.find(x => x.id === c.id) || {}).name);
+          else toast(T("挂分类失败 (HTTP ") + resp.status + ")", false);
+        });
+      } }));
+      out.push({ label: T("元数据"), fn: () => openBookMetaDialog(b) });
+      out.push({ label: T("删除"), fn: () => window.__delBook(b.id, b.title), danger: true });
+      return out;
+    });
+    moreBtn.style.marginLeft = "6px";
+    td.appendChild(moreBtn);
     tr.appendChild(td);
     tbody.appendChild(tr);
     api("/api/books/" + b.id + "/progress").then(({ body: pb }) => {
@@ -461,19 +448,24 @@ function ensureBooksExtras() {
   const desc = document.createElement("div");
   desc.className = "desc";
   desc.textContent = T("标记为想读的书；开始阅读 / 标记读完 / 移出清单");
-  head.appendChild(h1); head.appendChild(desc);
+  head.appendChild(h1);
+  /* 第280轮·R1+R2 想读清单 head 单行化（全站最重 chrome 样本）：统计 inline（六域同款 head-inline 机制，
+     loadBookStatsBadge 的 statChip 写入不变）；返回/刷新并入 page-actions 工具行（处理器不变）；
+     原独立 stat-strip 行与返回/刷新 form-row 删除。清单卡片化=#booksWantsList grid（index.html R4 块，纯 CSS）。 */
   const strip = document.createElement("div");
-  strip.className = "stat-strip";
+  strip.className = "stat-strip head-inline";
   strip.id = "booksWantsStats";
-  const row = document.createElement("div");
-  row.className = "form-row";
-  row.style.marginTop = "10px";
-  row.appendChild(mkGhostSm(T("返回浏览"), () => hideWantsView()));
-  row.appendChild(mkGhostSm(T("刷新"), () => renderWantsList()));
+  head.appendChild(strip);
+  head.appendChild(desc);
+  const actions = document.createElement("div");
+  actions.className = "page-actions";
+  actions.appendChild(mkGhostSm(T("返回浏览"), () => hideWantsView()));
+  actions.appendChild(mkGhostSm(T("刷新"), () => renderWantsList()));
+  head.appendChild(actions);
   const list = document.createElement("div");
   list.id = "booksWantsList";
   list.className = "cat-manage-tree";
-  panel.appendChild(head); panel.appendChild(strip); panel.appendChild(row); panel.appendChild(list);
+  panel.appendChild(head); panel.appendChild(list);
   const vb = $("view-books");
   if (vb) vb.appendChild(panel);
 }
