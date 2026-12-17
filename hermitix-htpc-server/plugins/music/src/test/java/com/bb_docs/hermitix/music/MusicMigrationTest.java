@@ -25,11 +25,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 迁移冒烟（对齐 MediaMigrationTest 模式）：V1~V7 必须在 H2（MODE=MySQL）上全部成功执行。
- *
- * <p>重点：V4（MUS-15 曲目歌词表）/V5（MUS-04 曲目评分表）/V6（MUS-04 曲目标签表）/V7（COM-11 播放记录表）history 里 success=true +
+ * 迁移冒烟（对齐 MediaMigrationTest 模式）：V1~V8 必须在 H2（MODE=MySQL）上全部成功执行。
+*
+ * <p>重点：V4（MUS-15 曲目歌词表）/V5（MUS-04 曲目评分表）/V6（MUS-04 曲目标签表）/V7（COM-11 播放记录表）/
+ * V8（媒体域批·歌词 1:N 唯一键 (track_id, lang)）history 里 success=true +
  * 表结构（列/唯一键）与读写实证；若 H2 不兼容，history 里就不会出现对应版本，
- * 测试直接失败，而不是悄悄跳过。
+* 测试直接失败，而不是悄悄跳过。
  *
  * <p>注意：H2 MySQL 模式下 Flyway 的 history 表/列是带引号的小写标识符，查询时必须原样加双引号。
  */
@@ -53,7 +54,7 @@ class MusicMigrationTest {
     }
 
     @Test
-    @DisplayName("V1~V7 迁移全部在 H2 成功执行（含 MUS-15 歌词 V4 / MUS-04 评分 V5 / 标签 V6 / COM-11 播放记录 V7）")
+    @DisplayName("V1~V8 迁移全部在 H2 成功执行（含 MUS-15 歌词 V4 / MUS-04 评分 V5 / 标签 V6 / COM-11 播放记录 V7 / 歌词 1:N V8）")
     void allMigrationsAppliedIncludingTrackLyricsV4() throws Exception {
         List<String> versions = new ArrayList<>();
         String sql = "SELECT \"version\", \"success\" FROM \"" + MusicH2DataAccess.HISTORY_TABLE
@@ -71,9 +72,9 @@ class MusicMigrationTest {
                 }
             }
         }
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7"), versions,
-                "V1~V7 must all run on H2 (schema V1, playlist-storage V2, playlist-password V3,"
-                        + " track-lyrics V4, track-rating V5, track-tag V6, play-history V7)");
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8"), versions,
+                "V1~V8 must all run on H2 (schema V1, playlist-storage V2, playlist-password V3,"
+                        + " track-lyrics V4, track-rating V5, track-tag V6, play-history V7, lyric-multi-lang V8)");
     }
 
     @Test
@@ -166,7 +167,7 @@ class MusicMigrationTest {
     }
 
     @Test
-    @DisplayName("V4 表结构：music_track_lyric 九列 + track_id 唯一键")
+    @DisplayName("V4+V8 表结构：music_track_lyric 九列 + (track_id, lang) 复合唯一键")
     void trackLyricTableStructureAndUniqueIndex() throws Exception {
         List<String> columns = new ArrayList<>();
         try (Connection connection = data.dataSource().getConnection();
@@ -180,17 +181,19 @@ class MusicMigrationTest {
                         "LANG", "OFFSET_MS", "CREATED_AT", "UPDATED_AT")),
                 "music_track_lyric 列缺失: " + columns);
 
-        boolean uniqueOnTrackId = false;
+        // V8 复合唯一键（1:N 多版本：同曲目同语言一行；H2 复合索引逐列各出一行）
+        Set<String> uniqueColumns = new HashSet<>();
         try (Connection connection = data.dataSource().getConnection();
              ResultSet rs = connection.getMetaData().getIndexInfo(connection.getCatalog(), null,
                      "MUSIC_TRACK_LYRIC", true, false)) {
             while (rs.next()) {
-                if ("TRACK_ID".equalsIgnoreCase(rs.getString("COLUMN_NAME")) && !rs.getBoolean("NON_UNIQUE")) {
-                    uniqueOnTrackId = true;
+                if (!rs.getBoolean("NON_UNIQUE")) {
+                    uniqueColumns.add(rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
                 }
             }
         }
-        assertTrue(uniqueOnTrackId, "track_id 唯一键必须存在（每曲目一条歌词）");
+        assertTrue(uniqueColumns.containsAll(List.of("TRACK_ID", "LANG")),
+                "(track_id, lang) 复合唯一键必须存在（V8）: " + uniqueColumns);
     }
 
     @Test
@@ -233,7 +236,7 @@ class MusicMigrationTest {
     }
 
     @Test
-    @DisplayName("唯一键约束真实生效：同 track_id 第二次插入被 DB 拒绝")
+    @DisplayName("V8 唯一键约束真实生效：同 track_id 同 lang 第二次插入被拒；不同 lang 共存（1:N）")
     void trackLyricUniquePerTrackEnforced() {
         TrackLyricMapper mapper = data.mapper(TrackLyricMapper.class);
         TrackLyric first = new TrackLyric();
@@ -242,6 +245,7 @@ class MusicMigrationTest {
         first.setFormat("plain");
         first.setContent("第一版");
         first.setSource("manual");
+        first.setLang("en");
         first.setOffsetMs(0L);
         first.setCreatedAt(LocalDateTime.now());
         first.setUpdatedAt(LocalDateTime.now());
@@ -253,6 +257,7 @@ class MusicMigrationTest {
         second.setFormat("plain");
         second.setContent("第二版");
         second.setSource("manual");
+        second.setLang("en");
         second.setOffsetMs(0L);
         second.setCreatedAt(LocalDateTime.now());
         second.setUpdatedAt(LocalDateTime.now());
@@ -265,5 +270,19 @@ class MusicMigrationTest {
                         || chain.toString().toLowerCase(Locale.ROOT).contains("unique"),
                 "约束违例消息应指向唯一键: " + chain);
         assertNotNull(mapper.findByTrackId("track-uniq"), "第一版不得丢失");
+
+        // 1:N 正例：同曲目不同语言版本共存（V8 后 DB 允许；原文行 NULL lang 的唯一性由端点层 upsert 保证）
+        TrackLyric third = new TrackLyric();
+        third.setId("lyr-uniq-3");
+        third.setTrackId("track-uniq");
+        third.setFormat("plain");
+        third.setContent("译文版");
+        third.setSource("manual");
+        third.setLang("zh");
+        third.setOffsetMs(0L);
+        third.setCreatedAt(LocalDateTime.now());
+        third.setUpdatedAt(LocalDateTime.now());
+        assertEquals(1, mapper.insert(third), "不同 lang 版本应共存（1:N）");
+        assertEquals(2, mapper.listByTrackId("track-uniq").size(), "两语言版本均可见");
     }
 }

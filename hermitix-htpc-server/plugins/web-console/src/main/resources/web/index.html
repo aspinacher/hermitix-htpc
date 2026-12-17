@@ -895,6 +895,8 @@ td .btn-sm { margin: 0 2px; }
             <button class="btn ghost btn-sm" data-act="music-search" data-i18n="检索">检索</button>
             <select id="musicFacetSel" aria-label="按属性筛选曲目" data-act="music-facet-change"><option value="" data-i18n="全部属性">全部属性</option></select>
             <button class="btn ghost btn-sm" data-act="music-refresh" data-i18n="刷新">刷新</button>
+            <!-- 2026-12-17 其他域 P0 批（音乐最近播放）：入口按钮直连接线归 music-history.js（不加 data-act——shell.js 800 行触顶） -->
+            <button class="btn ghost btn-sm" id="musicHistoryBtn" data-i18n="最近播放">最近播放</button>
             <span class="msg" id="musicMsg"></span>
           </div>
         </div>
@@ -1673,6 +1675,10 @@ td .btn-sm { margin: 0 2px; }
 <script src="/console/js/domain-music.js" defer></script>
 <!-- 2026-12-16 KTV 批（音乐 KTV 模式）：沉浸式大字歌词随播放同步（music-ktv.js 新文件批——domain-music.js 793/800 余量不足；复用 music-lyrics 歌词端点与同步纪律；ASSETS 白名单同步扩容） -->
 <script src="/console/js/music-ktv.js" defer></script>
+<!-- 2026-12-17 媒体域批（歌词 1:N 多版本切换）：music-lyrics.js 新文件批（歌词面板版本下拉/多版本粘贴上传删除/新建语言版本；domain-music.js openLyrics 仅 1 行委托触点；KTV 语言下拉在 music-ktv.js；ASSETS 白名单同步扩容） -->
+<script src="/console/js/music-lyrics.js" defer></script>
+<!-- 2026-12-17 其他域 P0 批（音乐最近播放/听歌历史 UI）：music-history.js 新文件批（domain-music.js 793/800 余量不足；后端 record+history 已在役，仅补展示面；ASSETS 白名单同步扩容） -->
+<script src="/console/js/music-history.js" defer></script>
 <script src="/console/js/domain-books.js" defer></script>
 <script src="/console/js/domain-learn.js" defer></script>
 <script src="/console/js/domain-docs.js" defer></script>
@@ -1694,6 +1700,8 @@ td .btn-sm { margin: 0 2px; }
 <script src="/console/js/view-supervision.js" defer></script>
 <script src="/console/js/view-settings.js" defer></script>
 <script src="/console/js/view-reader.js" defer></script>
+<!-- 2026-12-17 其他域 P0 批（阅读器 EPUB 目录导航 + 选中高亮→笔记）：reader-annotate.js 新文件批（view-reader.js 654/800 余量不足；epub.js 0.2.x 现成 API 接线，阅读链零改动；ASSETS 白名单同步扩容） -->
+<script src="/console/js/reader-annotate.js" defer></script>
 <script src="/console/js/view-sys.js" defer></script>
 <script src="/console/app.js" defer></script>
 <!-- 2026-12-16 批2（分册1 §4）：#albumPwModal 第二模态已并入统一 #modal 体系——口令表单由 openAlbumPw 动态构建

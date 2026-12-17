@@ -22,6 +22,11 @@
   let ktvSeeking = false; // 进度条拖动状态（拖动中 timeupdate 不覆写）
   let ktvOverlay = null, ktvBodyBox = null, ktvProgEl = null, ktvTimeEl = null, ktvPlayBtn = null, ktvHeadTitle = null;
   const KTV_FOLLOW_KEY = "hermitix_lyrics_follow"; // 与 music-lyrics 跟随滚动偏好同键（复用偏好设置）
+  /* —— 媒体域批·歌词 1:N 多版本切换：语言下拉（原文/译文/双语）+ 版本清单状态 —— */
+  let ktvVersions = [];         // list 端点 items（主版本在前：lang=NULL 原文优先）
+  let ktvLangPref = "original"; // 当前选择：original | bilingual | 版本下标串
+  let ktvLangSel = null;        // 头栏语言下拉（null=单版本/旧服务端，无下拉）
+  const KTV_LANG_KEY = "hermitix_lyrics_ktv_lang"; // 语言选择偏好（仿 hermitix_lyrics_follow 先例存 localStorage）
 
   /* —— domain-music 触点：当前曲目 id + 播放行标题（HX.music.musicKtvHooks）—— */
   function ktvHooks() {
@@ -104,6 +109,36 @@
     ktvPaint(-1);
   }
 
+  /* —— 双语文本渲染（媒体域批）：主行=原文（可点词跳转），副行=译文（同 timeMs 配对，index 对齐；不参与同步/绘制）——
+   * 行内 el=wrap（字体梯度作用于主+副整体）；译文缺失/无时间轴由调用方降级为单语。—— */
+  function renderKtvBilingual(box, lines, offsetMs, secondLines) {
+    box.innerHTML = "";
+    ktvLines = []; ktvActiveIdx = -1;
+    ktvOffsetMs = Number(offsetMs) || 0;
+    const second = Array.isArray(secondLines) ? secondLines : [];
+    (Array.isArray(lines) ? lines : []).forEach((ln, i) => {
+      const ms = Number(ln && ln.timeMs) || 0;
+      const wrap = document.createElement("div");
+      wrap.style.cssText = "padding:12px 18px;text-align:center;border-radius:8px;transition:font-size .25s ease,opacity .25s ease,color .25s ease";
+      const d = document.createElement("div");
+      d.style.cssText = "cursor:pointer;line-height:1.35";
+      d.textContent = ln && ln.text != null ? String(ln.text) : "";
+      d.title = fmtKtvTime(ms / 1000);
+      d.onclick = () => { const pl = $("player"); if (pl) pl.currentTime = Math.max(0, (ms + ktvOffsetMs) / 1000); };
+      wrap.appendChild(d);
+      const tr = second[i];
+      if (tr && tr.text != null && String(tr.text).trim()) {
+        const s = document.createElement("div");
+        s.style.cssText = "font-size:0.72em;opacity:0.65;margin-top:4px;line-height:1.35;color:var(--color-ink3, #c3cedd)";
+        s.textContent = String(tr.text);
+        wrap.appendChild(s);
+      }
+      box.appendChild(wrap);
+      ktvLines.push({ timeMs: ms, el: wrap });
+    });
+    ktvPaint(-1);
+  }
+
   /* —— 兜底三视图（原生对话框 0：全部 overlay 内 EmptyState 式呈现）—— */
   function ktvClearBody() { if (ktvBodyBox) ktvBodyBox.innerHTML = ""; ktvLines = []; ktvActiveIdx = -1; }
   function ktvShowEmpty() {
@@ -135,6 +170,67 @@
     failMsg(ktvBodyBox, T("歌词加载失败") + " (HTTP " + status + ")", () => openKtv(tid));
   }
 
+  /* —— 媒体域批·头栏语言下拉：原文/双语/各译文版本；单版本=不建（ktvLangSel=null）；偏好存 localStorage —— */
+  function ktvBuildLangSelect(headEl) {
+    ktvLangSel = null;
+    if (!headEl || ktvVersions.length < 2) return;
+    const sel = document.createElement("select");
+    sel.className = "btn ghost btn-sm";
+    sel.setAttribute("aria-label", T("歌词语言"));
+    const addOpt = (value, label) => { const o = document.createElement("option"); o.value = value; o.textContent = label; sel.appendChild(o); };
+    addOpt("original", T("原文"));
+    addOpt("bilingual", T("双语"));
+    ktvVersions.forEach((it, i) => {
+      if (i === 0) return; // 首项=主版本（「原文」选项已覆盖）
+      const lang = it && it.lang != null && String(it.lang).trim() ? String(it.lang).trim() : "";
+      addOpt(String(i), lang || T("译文") + i);
+    });
+    let saved = "original";
+    try { saved = localStorage.getItem(KTV_LANG_KEY) || "original"; } catch (e) { saved = "original"; }
+    const valid = Array.prototype.some.call(sel.children || [], o => o.value === saved); // children 口径（render-harness DOM stub 无 options 属性；浏览器 children 同义）
+    sel.value = valid ? saved : "original";
+    ktvLangPref = sel.value;
+    sel.onchange = () => {
+      ktvLangPref = sel.value;
+      try { localStorage.setItem(KTV_LANG_KEY, ktvLangPref); } catch (e) { /* 忽略 */ }
+      ktvApplyVersion();
+    };
+    ktvLangSel = sel;
+    if (typeof headEl.insertBefore === "function") headEl.insertBefore(sel, headEl.firstChild);
+    else headEl.appendChild(sel);
+  }
+
+  /* —— 按当前语言选择渲染（原文/双语/单版本）；双语=原文+首个译文版本（译文无时间轴降级单语）—— */
+  function ktvApplyVersion() {
+    if (!ktvOpen) return;
+    if (!ktvVersions.length) { ktvShowEmpty(); return; } // 清单为空=无歌词（list 路径）
+    const primary = ktvVersions[0] || {};
+    if (ktvLangPref === "bilingual" && ktvVersions.length > 1) {
+      const second = ktvVersions[1] || {};
+      const pLines = Array.isArray(primary.lines) ? primary.lines : [];
+      const sLines = Array.isArray(second.lines) ? second.lines : [];
+      if (pLines.length && sLines.length) {
+        renderKtvBilingual(ktvBodyBox, pLines, primary.offsetMs, sLines);
+      } else if (pLines.length) {
+        renderKtvLyrics(ktvBodyBox, pLines, primary.offsetMs);
+      } else {
+        ktvRenderKtvVersionText(primary);
+      }
+    } else if (/^[0-9]+$/.test(ktvLangPref)) {
+      ktvRenderKtvVersionText(ktvVersions[Number(ktvLangPref)] || primary);
+    } else {
+      ktvRenderKtvVersionText(primary);
+    }
+    ktvMaybePlay();
+    ktvTimeUpdate();
+  }
+  function ktvRenderKtvVersionText(v) {
+    const lines = Array.isArray(v && v.lines) ? v.lines : [];
+    if (lines.length) { renderKtvLyrics(ktvBodyBox, lines, v && v.offsetMs); return; }
+    if (v && v.lyrics != null && String(v.lyrics).trim()) { ktvShowPlain(v.lyrics); return; }
+    ktvShowEmpty();
+  }
+
   /* 非当前曲目=经既有 playTrack 起播（KTV 语义=跟唱；起播走 domain-music 原路径：/audio 代理+队列定位+COM-11 上报+行高亮） */
   function ktvMaybePlay() {
     const h = ktvHooks();
@@ -149,6 +245,7 @@
     if (!trackId) { toast(T("请先播放曲目")); return; }
     if (ktvOpen) closeKtv(); // 重入/换曲=重建（同曲目刷新同路径）
     ktvTrackId = String(trackId); ktvTitle = title || h0.title || ""; ktvOffsetMs = 0; ktvSeeking = false;
+    ktvVersions = []; ktvLangSel = null; // 媒体域批：重入/换曲=版本清单与下拉重建
     ktvOverlay = document.createElement("div");
     ktvOverlay.id = "ktvOverlay";
     ktvOverlay.style.cssText = "position:fixed;inset:0;z-index:70;background:var(--color-bg, #0b1220);color:var(--color-ink, #ffffff);display:flex;flex-direction:column";
@@ -201,11 +298,22 @@
     const pl = $("player");
     if (pl) pl.addEventListener("timeupdate", ktvTimeUpdate); // 同一函数引用重复 addEventListener 幂等（浏览器去重）
     ktvTimeUpdate();
-    /* —— 歌词加载（music-lyrics 同端点；404=无歌词=兜底，不遮挡：overlay 内 EmptyState 式呈现）—— */
+    /* —— 歌词加载（媒体域批·1:N 多版本：先取版本清单建语言下拉；list 端点不可用（404=旧服务端/网络失败）回落单数 GET=旧行为）—— */
     const loading = document.createElement("div");
     loading.className = "msg"; loading.style.cssText = "text-align:center;padding-top:20vh";
     loading.textContent = T("加载中…");
     ktvBodyBox.appendChild(loading);
+    let listRes = null;
+    try { listRes = await api("/api/music/tracks/" + encodeURIComponent(ktvTrackId) + "/lyrics/list"); } catch (e) { listRes = null; }
+    if (!ktvOpen) return; // 已退出（Esc/重入）：丢弃在途结果
+    const listData = listRes && listRes.resp.ok ? ((listRes.body || {}).data || null) : null;
+    if (listData && Array.isArray(listData.items)) {
+      ktvVersions = listData.items;
+      ktvBuildLangSelect(head);
+      ktvApplyVersion();
+      return;
+    }
+    if (listRes && listRes.resp.status !== 404) { ktvShowError(listRes.resp.status); return; }
     let res = null;
     try { res = await api("/api/music/tracks/" + encodeURIComponent(ktvTrackId) + "/lyrics"); } catch (e) { res = null; }
     if (!ktvOpen) return; // 已退出（Esc/重入）：丢弃在途结果
@@ -236,6 +344,7 @@
     if (ktvOverlay && typeof ktvOverlay.remove === "function") ktvOverlay.remove();
     ktvOverlay = null; ktvBodyBox = null; ktvProgEl = null; ktvTimeEl = null; ktvPlayBtn = null; ktvHeadTitle = null;
     ktvLines = []; ktvActiveIdx = -1; ktvTrackId = ""; ktvTitle = ""; ktvSeeking = false;
+    ktvVersions = []; ktvLangSel = null; // 媒体域批：退出清版本清单/下拉（语言偏好留存，下次打开恢复）
   }
 
   /* —— 接线（加载期一次；defer 保证 DOM 就绪）：播放条入口 + Esc 退出 —— */
@@ -255,7 +364,7 @@
 
   /* 自暴露（core.js 同款）：全局名一律 ktv 前缀/openKtv 形态——window.open/close 为原生占用，禁裸名。 */
   HX.musicKtv = Object.assign(HX.musicKtv || {}, {
-    openKtv, closeKtv, renderKtvLyrics, ktvTimeUpdate, ktvSyncProgress, ktvPaint,
+    openKtv, closeKtv, renderKtvLyrics, renderKtvBilingual, ktvTimeUpdate, ktvSyncProgress, ktvPaint,
   });
   for (const k of Object.keys(HX.musicKtv)) { if (k !== "__live") globalThis[k] = HX.musicKtv[k]; }
 })();

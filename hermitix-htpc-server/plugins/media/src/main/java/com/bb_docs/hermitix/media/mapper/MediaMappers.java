@@ -21,6 +21,7 @@ public final class MediaMappers {
             // 播放器侧功能点（MED-05/13/14/25）：收藏/字幕/音轨/音轨选择/跳片头片尾
             MediaFavoriteMapper.class,
             MediaSubtitleMapper.class,
+            MediaSubtitlePrefMapper.class,
             MediaAudioTrackMapper.class,
             MediaAudioPrefMapper.class,
             MediaSkipMarkMapper.class);

@@ -3,6 +3,8 @@ package com.bb_docs.hermitix.media;
 import com.bb_docs.hermitix.media.mapper.MediaSubtitleMapper;
 import com.bb_docs.hermitix.media.model.MediaItem;
 import com.bb_docs.hermitix.media.model.MediaSubtitle;
+import com.bb_docs.hermitix.media.mapper.MediaSubtitlePrefMapper;
+import com.bb_docs.hermitix.media.model.MediaSubtitlePref;
 import com.bb_docs.hermitix.media.net.MediaReply;
 import com.bb_docs.hermitix.media.service.AuthFlow;
 import com.bb_docs.hermitix.media.service.EmbeddedSubtitleExtractor;
@@ -49,6 +51,9 @@ final class MediaSubtitleEndpoints {
         router.get("/api/media/{id}/subtitles/{subId}", guard, e -> content(e, c));
         router.put("/api/media/{id}/subtitles/{subId}", guard, e -> update(e, c));
         router.delete("/api/media/{id}/subtitles/{subId}", guard, e -> remove(e, c));
+        // 字幕用户偏好（媒体域批：仿 media_audio_pref 同构；与 {subId} 变量段为不同字面段，无吞并风险）
+        router.get("/api/media/{id}/subtitle-pref", guard, e -> prefGet(e, c));
+        router.put("/api/media/{id}/subtitle-pref", guard, e -> prefPut(e, c));
     }
 
     /** 字幕列表（条目不存在 404）。 */
@@ -212,12 +217,67 @@ final class MediaSubtitleEndpoints {
             return;
         }
         c.data().mapper(MediaSubtitleMapper.class).deleteById(subId);
+        // 级联清理指向该字幕的偏好（防悬挂引用；同 MediaAudioEndpoints.remove 口径）
+        c.data().mapper(MediaSubtitlePrefMapper.class).deleteBySubtitle(subId);
         try {
             c.storage().delete(sub.getObjectKey());
         } catch (RuntimeException failure) {
             LOG.warn("字幕对象删除失败（行已删，孤儿对象待清理） key={} detail={}", sub.getObjectKey(), failure.getMessage());
         }
         MediaReply.noContent(e.response());
+    }
+
+    /**
+     * 读字幕偏好（用户×条目；媒体域批）。悬挂引用诚实置 null（偏好指向的字幕已删/跨条目 → 不返回不存在 id，
+     * 同 MediaAudioEndpoints.resolveSelected 口径）。
+     */
+    private static void prefGet(HttpExchange e, MediaEndpoints.Ctx c) {
+        String id = e.request().pathVar("id");
+        if (PlayerSupport.findItem(e, c, id) == null) {
+            return;
+        }
+        MediaSubtitlePref pref = c.data().mapper(MediaSubtitlePrefMapper.class)
+                .findByUserItem(PlayerSupport.userId(e, c.auth()), id);
+        String selected = null;
+        if (pref != null && pref.getSubtitleId() != null) {
+            MediaSubtitle sub = c.data().mapper(MediaSubtitleMapper.class).findById(pref.getSubtitleId());
+            if (sub != null && id.equals(sub.getItemId())) {
+                selected = pref.getSubtitleId();
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("item_id", id);
+        out.put("selected", selected);
+        MediaReply.json(e.response(), out);
+    }
+
+    /** 设置/清除字幕偏好（用户级，任意已认证用户可设自己的；subtitle_id 缺失/null/空白 → 清除；跨条目引用 → 400）。 */
+    private static void prefPut(HttpExchange e, MediaEndpoints.Ctx c) {
+        String id = e.request().pathVar("id");
+        if (PlayerSupport.findItem(e, c, id) == null) {
+            return;
+        }
+        Map<String, Object> body = PlayerSupport.readJson(e);
+        String subtitleId = body.get("subtitle_id") == null ? null : PlayerSupport.text(body.get("subtitle_id"));
+        MediaSubtitlePrefMapper prefs = c.data().mapper(MediaSubtitlePrefMapper.class);
+        String userId = PlayerSupport.userId(e, c.auth());
+        String selected;
+        if (subtitleId == null || subtitleId.isBlank()) {
+            prefs.delete(userId, id);
+            selected = null;
+        } else {
+            MediaSubtitle sub = c.data().mapper(MediaSubtitleMapper.class).findById(subtitleId);
+            if (sub == null || !id.equals(sub.getItemId())) {
+                MediaReply.badRequest(e.response(), "字幕不存在或不属于该条目: " + subtitleId);
+                return;
+            }
+            prefs.upsert(userId, id, subtitleId);
+            selected = subtitleId;
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("item_id", id);
+        out.put("selected", selected);
+        MediaReply.json(e.response(), out);
     }
 
     // ---------------------------------------------------------------- 内部助手

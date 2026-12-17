@@ -41,6 +41,9 @@ class MusicLyricsEndpointsTest {
             .registerModule(new com.fasterxml.jackson.datatype.jsr310.JavaTimeModule());
     private static final String LRC =
             "[ti:爱情悬崖]\n[ar:周杰伦]\n[00:00.00]作词:方文山\n[00:12.34]一次永远 两个世界\n[01:02.00]桥段\n";
+    /** 1:N 多版本测试素材（媒体域批 V8）：原文行（lang=NULL）+ 译文行（lang=en）。 */
+    private static final String ORIG_LRC = "[00:00.00]作词:方文山\n[00:12.34]一次永远 两个世界\n";
+    private static final String EN_LRC = "[00:00.00]Lyricist: Vincent Fang\n[00:12.34]One forever, two worlds\n";
 
     private MusicH2DataAccess data;
     private MusicTestRouter router;
@@ -116,6 +119,149 @@ class MusicLyricsEndpointsTest {
         ApiException failure = assertThrows(ApiException.class,
                 () -> invoke("GET", "/api/music/tracks/{id}/lyrics", Map.of("id", "  "), null, null, "u1"));
         assertEquals(ErrorCode.BAD_REQUEST, failure.code());
+    }
+
+    // ---------- 1:N 多版本（媒体域批 V8：唯一键 (track_id, lang)） ----------
+
+    @Test
+    @DisplayName("GET ?lang= 选单版本：缺省=原文优先；?lang=en=译文；?lang=（空串）=原文行")
+    void getLangSelectsVersion() throws Exception {
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", ORIG_LRC, null, null), "u1");
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", EN_LRC, "en", null), "u1");
+
+        JsonNode def = jsonOf(invoke("GET", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null, null, "u1"));
+        assertTrue(def.get("lang").isNull(), "缺省 lang=原文（NULL lang）");
+        assertEquals(ORIG_LRC, def.get("lyrics").asText());
+
+        JsonNode en = jsonOf(invoke("GET", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), "lang=en", null, "u1"));
+        assertEquals("en", en.get("lang").asText());
+        assertEquals(EN_LRC, en.get("lyrics").asText());
+
+        JsonNode orig = jsonOf(invoke("GET", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), "lang=", null, "u1"));
+        assertTrue(orig.get("lang").isNull(), "?lang= 空串=原文行");
+        assertEquals(ORIG_LRC, orig.get("lyrics").asText());
+    }
+
+    @Test
+    @DisplayName("GET ?lang= 反例：不存在的语言版本 → 404（与无歌词同一兜底信号）")
+    void getMissingLangVersionIs404() throws Exception {
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", ORIG_LRC, null, null), "u1");
+        ApiException failure = assertThrows(ApiException.class,
+                () -> invoke("GET", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), "lang=fr", null, "u1"));
+        assertEquals(ErrorCode.NOT_FOUND, failure.code());
+    }
+
+    @Test
+    @DisplayName("GET /lyrics/list：全版本清单（原文在前）；无歌词=200+空 items；非属主=404")
+    void listReturnsAllVersions() throws Exception {
+        MusicTestExchange empty = invoke("GET", "/api/music/tracks/{id}/lyrics/list", Map.of("id", trackId), null, null, "u1");
+        assertEquals(200, ((MusicTestExchange.CapturedResponse) empty.response()).status(), "无歌词=空清单 200（集合语义）");
+        assertEquals(0, jsonOf(empty).get("items").size());
+
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", EN_LRC, "en", null), "u1");
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", ORIG_LRC, "", null), "u1");
+        JsonNode items = jsonOf(invoke("GET", "/api/music/tracks/{id}/lyrics/list", Map.of("id", trackId), null, null, "u1")).get("items");
+        assertEquals(2, items.size());
+        assertTrue(items.get(0).get("lang").isNull(), "原文在前（清单首项）");
+        assertEquals("en", items.get(1).get("lang").asText());
+
+        ApiException foreign = assertThrows(ApiException.class,
+                () -> invoke("GET", "/api/music/tracks/{id}/lyrics/list", Map.of("id", trackId), null, null, "u2"));
+        assertEquals(ErrorCode.NOT_FOUND, foreign.code(), "非属主=不可见=404");
+    }
+
+    @Test
+    @DisplayName("PUT 带 lang：同语言幂等 upsert 同一行；原文行唯一（不产生第二条 NULL lang）")
+    void putLangIsIdempotentPerVersion() throws Exception {
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", ORIG_LRC, "", null), "u1");
+        String origId = data.mapper(TrackLyricMapper.class).findByTrackIdAndLang(trackId, null).getId();
+
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", "[00:01.00]第二版", "", null), "u1");
+        assertEquals(origId, data.mapper(TrackLyricMapper.class).findByTrackIdAndLang(trackId, null).getId(),
+                "重复写原文不得产生第二行（原文版唯一）");
+
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", EN_LRC, "en", null), "u1");
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", "[00:02.00]en v2", "en", null), "u1");
+        assertEquals(2, data.mapper(TrackLyricMapper.class).listByTrackId(trackId).size(),
+                "原文+译文=两行；同语言重复写 upsert 同一行");
+    }
+
+    @Test
+    @DisplayName("PUT offsetMs（无内容）：曲目级校准——全版本 offset_ms 同步（Kodi/Navidrome 口径）")
+    void offsetSyncsAcrossVersions() throws Exception {
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", ORIG_LRC, "", null), "u1");
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", EN_LRC, "en", null), "u1");
+        MusicTestExchange cal = invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                "{\"offsetMs\":-500}", "u1");
+        assertEquals(200, ((MusicTestExchange.CapturedResponse) cal.response()).status());
+        assertEquals(-500, jsonOf(cal).get("offsetMs").asInt(), "响应=主版本行视图");
+        List<TrackLyric> rows = data.mapper(TrackLyricMapper.class).listByTrackId(trackId);
+        assertEquals(2, rows.size());
+        assertTrue(rows.stream().allMatch(r -> Long.valueOf(-500L).equals(r.getOffsetMs())),
+                "全版本偏移须同步（曲目级校准）");
+        assertEquals(ORIG_LRC, rows.stream().filter(r -> r.getLang() == null).findFirst().orElseThrow().getContent(),
+                "校准不得改动内容");
+    }
+
+    @Test
+    @DisplayName("DELETE ?lang=en：仅删译文版本原文无损；DELETE 无 lang 键=删全部（旧语义）")
+    void deleteLangRemovesOnlyThatVersion() throws Exception {
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", ORIG_LRC, "", null), "u1");
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", EN_LRC, "en", null), "u1");
+
+        MusicTestExchange one = invoke("DELETE", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), "lang=en", null, "u1");
+        assertEquals(204, ((MusicTestExchange.CapturedResponse) one.response()).status());
+        TrackLyricMapper mapper = data.mapper(TrackLyricMapper.class);
+        assertNull(mapper.findByTrackIdAndLang(trackId, "en"), "译文版本须被删");
+        assertNotNull(mapper.findByTrackIdAndLang(trackId, null), "原文须存活");
+
+        MusicTestExchange all = invoke("DELETE", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null, null, "u1");
+        assertEquals(204, ((MusicTestExchange.CapturedResponse) all.response()).status());
+        assertNull(mapper.findByTrackId(trackId), "无 lang 键=删全部（旧语义保留）");
+    }
+
+    @Test
+    @DisplayName("DELETE ?lang=（空串）：仅删原文行，译文存活")
+    void deleteEmptyLangRemovesOnlyOriginal() throws Exception {
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", ORIG_LRC, "", null), "u1");
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", EN_LRC, "en", null), "u1");
+        MusicTestExchange ex = invoke("DELETE", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), "lang=", null, "u1");
+        assertEquals(204, ((MusicTestExchange.CapturedResponse) ex.response()).status());
+        TrackLyricMapper mapper = data.mapper(TrackLyricMapper.class);
+        assertNull(mapper.findByTrackIdAndLang(trackId, null), "原文行须被删");
+        assertNotNull(mapper.findByTrackIdAndLang(trackId, "en"), "译文须存活");
+    }
+
+    @Test
+    @DisplayName("上传 ?lang=en：创建译文版本（曲目级偏移带入）；原文不受影响")
+    void uploadLangTargetsVersion() throws Exception {
+        invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null,
+                body("lrc", ORIG_LRC, "", -300L), "u1");
+        MusicTestExchange en = invokeBytes("POST", "/api/music/tracks/{id}/lyrics/upload", Map.of("id", trackId),
+                "filename=translation.lrc&lang=en", EN_LRC.getBytes(StandardCharsets.UTF_8), "u1");
+        assertEquals(200, ((MusicTestExchange.CapturedResponse) en.response()).status());
+        JsonNode node = jsonOf(en);
+        assertEquals("en", node.get("lang").asText());
+        assertEquals("upload", node.get("source").asText());
+        assertEquals(-300, node.get("offsetMs").asInt(), "曲目级偏移带入新版本");
+        TrackLyricMapper mapper = data.mapper(TrackLyricMapper.class);
+        assertEquals(ORIG_LRC, mapper.findByTrackIdAndLang(trackId, null).getContent(), "原文不受影响");
+        assertEquals(EN_LRC, mapper.findByTrackIdAndLang(trackId, "en").getContent());
     }
 
     // ---------- PUT ----------

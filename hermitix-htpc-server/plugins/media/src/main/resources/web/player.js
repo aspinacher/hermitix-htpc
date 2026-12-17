@@ -394,6 +394,41 @@ function onPlaybackError(reason) {
   scheduleRetry(reason || T("媒体元素错误"));
 }
 
+// ---------------- FM-MED-04 Web 续播（媒体域批：起播回读 /api/playback/history 从上次位置续播） ----------------
+// 判据=桌面端 hermitix-media session.rs resume_start_secs 纯函数同口径（FM-MED-04）：
+//   position<=0 → 从头；duration>0 且 position*10>=duration*9（已看透 ≥90%）→ 从头；其余 → position 续播。
+// 服务端无单条目续播查询端点（桌面端 Q-P5 同约束）→ history 列表回读后客户端按 item_id 过滤。
+// 铁律「只加控件不改播链」：仅新增 loadedmetadata 监听 + 一次性 seek，attach/retry/proxy/record 零改动。
+let resumePending = null;   // {itemId, secs} 待应用的续播目标（null=无）
+let resumeApplied = false;  // 本次起播已应用过（重试/连播不重复 seek）
+
+function resumeStartSecs(positionSecs, durationSecs) {
+  const pos = Math.floor(Number(positionSecs) || 0);
+  if (pos <= 0) return null;
+  const dur = Number(durationSecs) || 0;
+  if (dur > 0 && pos * 10 >= dur * 9) return null; // 已看透从头播（禁从结尾起播）
+  return pos;
+}
+
+async function loadResumeTarget(itemId) {
+  try {
+    const list = await api("GET", "/api/playback/history?limit=200");
+    if (!Array.isArray(list)) return null;
+    const rec = list.find(r => r && r.itemId === itemId);
+    if (!rec) return null;
+    return resumeStartSecs(rec.positionSeconds, rec.durationSeconds);
+  } catch (e) { return null; } // 回读失败=从头播（诚实降级，不阻断播放）
+}
+
+function maybeApplyResume() {
+  const v = $("video");
+  if (!resumePending || resumeApplied || !v || v.readyState < 1) return; // 元数据未就绪→等 loadedmetadata 再应用
+  const secs = resumePending.secs;
+  resumeApplied = true;
+  try { v.currentTime = secs; } catch (e) { return; }
+  setStatus(T("已从 ") + fmtDuration(secs) + T(" 续播"));
+}
+
 async function playSelected() {
   const it = selected();
   if (!it) return;
@@ -401,12 +436,21 @@ async function playSelected() {
   try {
     const p = await api("POST", "/api/media/" + it.id + "/play");
     playState = { url: p.url, proxy: p.proxy_url || null, tries: 0, usedProxy: false, suppress: false };
+    resumePending = null; resumeApplied = false;
     const v = $("video");
     v.preload = "auto";
     v.setAttribute("playsinline", "");
     await startPlayback(false);
     setStatus(T("正在播放：") + (it.titleRaw || it.objectKey));
     loadItemExtras();
+    // 续播回读（异步，不阻塞起播）：命中条目 → 记目标；元数据与回读谁先到由 maybeApplyResume 双触发收口
+    loadResumeTarget(it.id).then((secs) => {
+      if (secs == null) return;
+      const cur = selected();
+      if (!cur || cur.id !== it.id) return; // 已切条目 → 丢弃在途结果
+      resumePending = { itemId: it.id, secs };
+      maybeApplyResume();
+    });
   } catch (e) { setStatus(T("获取播放地址失败：") + e.message, true); }
 }
 
@@ -583,6 +627,7 @@ $("profile").onchange = syncProfileUI;
 $("btnSaveArgs").onclick = saveProfileArgs;
 $("btnNewProfile").onclick = createProfile;
 $("btnDelProfile").onclick = deleteProfile;
+$("video").addEventListener("loadedmetadata", maybeApplyResume); // FM-MED-04 续播：元数据就绪即应用续播位置
 $("video").addEventListener("pause", () => recordPosition(false));
 $("video").addEventListener("ended", () => recordPosition(true));
 $("video").addEventListener("error", () => onPlaybackError(T("媒体元素错误")));

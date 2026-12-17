@@ -16,8 +16,8 @@
  * 与批准提案①冲突）：admin=任意儿童；守护人=family_child active 在管（SPI managesChild）；
  * 其余=404 不泄露（消息同形；儿童自查=404，儿童非自身守护人）。childUserId 缺失=422；
  * from/to=ISO 日期缺省近 7 天含当日、from>to=422、非法日期 422（GET /api/parental/usage 先例同口径）。
- * 注记：GET /api/parental/usage 的 usage:read 种子仅 admin→守护人 403（COM-12 未决#7）——本端点
- * 不继承该缺口（SPI managesChild scope 判定，守护人可查在管儿童督导）。</p>
+ * 注记：GET /api/parental/usage 的 usage:read 种子原仅 admin（COM-12 未决#7）；2026-12-17 parental V3
+ * 迁移已补授 user 角色（守护人）。本端点自始不依赖该种子（SPI managesChild scope 判定，守护人可查在管儿童督导）。</p>
  *
  * <p>口径标注：在管课程集=儿童 alive 报名 status∈{active,completed}（dropped 排除——口径登记索引 §6#6，
  * 任务书标注项）；课程自身状态不过滤（draft/published/archived 均呈现，报名关系即授权依据）；

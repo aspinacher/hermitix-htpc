@@ -309,6 +309,11 @@
   A.openReader = HX.reader.openReader;
   A.renderEpub = HX.reader.renderEpub;
   A.reportProgress = HX.reader.reportProgress;
+  // 2026-12-17 其他域 P0 批（音乐最近播放 js/music-history.js + 阅读器目录/高亮 js/reader-annotate.js）——harness fns/probes 解析经别名表（同 KTV 批形态）
+  A.loadMusicHistory = HX.musicHistory.loadMusicHistory;
+  A.renderMusicHistoryRows = HX.musicHistory.renderMusicHistoryRows;
+  A.renderReaderToc = HX.readerAnnotate.renderReaderToc;
+  A.restoreReaderHighlights = HX.readerAnnotate.restoreReaderHighlights;
   // HX.sys (js/view-sys.js)
   A.toggleReg = HX.sys.toggleReg;
   A.login = HX.sys.login;

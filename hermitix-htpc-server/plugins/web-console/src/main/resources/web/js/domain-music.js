@@ -496,6 +496,7 @@ function lyricTimeUpdate() {
   }
 }
 async function openLyrics(trackId, title) {
+  if (HX.musicLyrics && HX.musicLyrics.openLyricsMulti) return HX.musicLyrics.openLyricsMulti(trackId, title); // 媒体域批·歌词 1:N 触点：多版本面板在新文件 music-lyrics.js（本文件 793/800 余量不足；未加载=回退下方旧面板）
   const box = document.createElement("div");
   Modal.open({ title: T("歌词") + (title ? " · " + title : ""), bodyEl: box,
     onClose: () => { lyricSyncId = ""; lyricLines = []; lyricActiveIdx = -1; } });

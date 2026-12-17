@@ -187,6 +187,8 @@ function renderEpub(content, cfi, percent) {
       } catch (e) {}
     }
   });
+  // 2026-12-17 其他域 P0 批：EPUB 目录导航 + 选中高亮→笔记增量（js/reader-annotate.js；仅事件订阅与控件增建，阅读/进度链零改动）
+  if (HX.readerAnnotate && HX.readerAnnotate.onEpubReady) { try { HX.readerAnnotate.onEpubReady(epubBook, rendition, currentBook); } catch (e) {} }
 }
 function reportProgress(position, percent) {
   if (!currentBook) return;

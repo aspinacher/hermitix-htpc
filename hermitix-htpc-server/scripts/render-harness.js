@@ -40,7 +40,14 @@ const PAGES = {
       "loadGradebook",
       /* 2026-12-16 KTV 批（音乐 KTV 模式）：music-ktv.js 渲染入口——openKtv 无参=当前曲目回退路径
          （无当前曲目=toast 返回，happy+hostile 两阶段安全空转）；render/sync 全路径由下方 probes 覆盖。 */
-      "openKtv"],
+      "openKtv",
+      /* 2026-12-17 其他域 P0 批：music-history.js 最近播放入口（模态+GET /api/music/playback/history；
+         happy+hostile 两阶段安全空转）+ reader-annotate.js 高亮恢复（无 rendition=即返；
+         目录渲染/onEpubReady null 防护全路径由下方 probes 覆盖）。 */
+      "loadMusicHistory", "restoreReaderHighlights",
+      /* 2026-12-17 媒体域批（歌词 1:N）：music-lyrics.js 入口——openLyricsMulti 无参=不可达入口守卫
+         （happy+hostile 两阶段安全空转）；版本下拉/行渲染/KTV 双语全路径由下方 probes 覆盖。 */
+      "openLyricsMulti"],
     probes: [
       ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
       ['showDetail("ph1")', "showDetail(arg)"],
@@ -84,7 +91,23 @@ const PAGES = {
       ['(function(){ const n0 = document.body.children.length; openKtv("t1","S"); if (document.body.children.length !== n0 + 1) throw new Error("ktv overlay not appended to body"); })()', "openKtv builds overlay"],
       ['(function(){ const box = document.createElement("div"); renderKtvLyrics(box, [{timeMs:1000,text:"第一句"},{timeMs:5000,text:"第二句"}], 200); if (box.children.length !== 2) throw new Error("ktv lines=" + box.children.length); ktvPaint(1); })()', "renderKtvLyrics happy literal"],
       ['renderKtvLyrics(document.createElement("div"), [{timeMs:null,text:null},{timeMs:"x",text:"y"}], null)', "renderKtvLyrics hostile literal"],
-      ['(function(){ ktvTimeUpdate(); ktvSyncProgress(); closeKtv(); })()', "ktv sync/close (gate: non-current track)"]],
+      ['(function(){ ktvTimeUpdate(); ktvSyncProgress(); closeKtv(); })()', "ktv sync/close (gate: non-current track)"],
+      /* ---- 2026-12-17 其他域 P0 批（音乐最近播放 + 阅读器目录/高亮；形状=MusicPlaybackService.recent 行 / Navigation.toc 树实读） ---- */
+      ['(function(){ const box = document.createElement("div"); renderMusicHistoryRows(box, [{trackId:"t1",title:"S",artistName:"A",albumName:"B",positionSeconds:30,durationSeconds:200,lastPlayedAt:"2026-12-16T10:00:00"}]); if (box.children.length !== 1) throw new Error("history rows=" + box.children.length); })()', "renderMusicHistoryRows happy literal"],
+      ['renderMusicHistoryRows(document.createElement("div"), [{trackId:null,title:null,artistName:null,albumName:null,positionSeconds:null,durationSeconds:null,lastPlayedAt:null}])', "renderMusicHistoryRows hostile literal"],
+      ['renderMusicHistoryRows(document.createElement("div"), null)', "renderMusicHistoryRows(null)"],
+      ['(function(){ const box = document.createElement("div"); renderReaderToc(box, [{label:"第一章",href:"c1.xhtml",subitems:[{label:"1.1",href:"c1.xhtml#s1",subitems:[]}]}]); if (box.children.length !== 2) throw new Error("toc rows=" + box.children.length); })()', "renderReaderToc happy nested literal"],
+      ['renderReaderToc(document.createElement("div"), [{label:null,href:null,subitems:null}])', "renderReaderToc hostile literal"],
+      ['renderReaderToc(document.createElement("div"), null)', "renderReaderToc(null)"],
+      ['HX.readerAnnotate.onEpubReady(null, null, null)', "onEpubReady null guard"],
+      /* ---- 2026-12-17 媒体域批（歌词 1:N；形状=MusicLyricsEndpoints listLyrics/view 实读：data.items[] 主版本在前）---- */
+      ['(function(){ const box = document.createElement("div"); renderLyricLinesBox(box, [{timeMs:1000,text:"第一句"},{timeMs:5000,text:"第二句"}], 200); if (box.children.length !== 1) throw new Error("lines wrap=" + box.children.length); if (box.children[0].children.length !== 2) throw new Error("line rows=" + box.children[0].children.length); })()', "renderLyricLinesBox happy literal"],
+      ['renderLyricLinesBox(document.createElement("div"), [{timeMs:null,text:null},{text:"x"}], null)', "renderLyricLinesBox hostile literal"],
+      ['(function(){ const sel = buildLyricVersionSelect([{lang:null,format:"lrc"},{lang:"en",format:"lrc"}], "en", function(){}); if (sel.children.length !== 2) throw new Error("version options=" + sel.children.length); if (sel.value !== "1") throw new Error("pref restore value=" + sel.value); })()', "buildLyricVersionSelect happy literal"],
+      ['(function(){ const sel = buildLyricVersionSelect(null, null, null); if (sel.children.length !== 0) throw new Error("hostile options=" + sel.children.length); })()', "buildLyricVersionSelect hostile literal"],
+      ['(function(){ if (versionLabel({lang:"en"}) !== "en") throw new Error("en label"); if (!versionLabel({lang:null})) throw new Error("original label"); })()', "versionLabel original/translation literal"],
+      ['(function(){ const box = document.createElement("div"); renderKtvBilingual(box, [{timeMs:1000,text:"第一句"}], 200, [{text:"First line"}]); if (box.children.length !== 1) throw new Error("bilingual rows=" + box.children.length); const wrap = box.children[0]; if (wrap.children.length !== 2) throw new Error("bilingual pair=" + wrap.children.length); })()', "renderKtvBilingual happy literal"],
+      ['renderKtvBilingual(document.createElement("div"), [{timeMs:null}], null, [{text:null},null])', "renderKtvBilingual hostile literal"]],
   },
   media: {
     html: path.join(__dirname, "..", "plugins", "media", "src", "main", "resources", "web", "index.html"),
@@ -163,7 +186,11 @@ const CANNED = [
   ["/api/playback/history", [{ itemId: "item-1234567890abcdef", positionSeconds: 65,
     durationSeconds: 3600, lastPlayedAt: "2026-12-12T10:00:00" }]],
   /* ---- 2026-12-16 KTV 批（音乐 KTV 模式；形状=MusicLyricsEndpoints.view 实读：lines 仅 lrc 下发+offsetMs 校准+lyrics raw。顺序=specific-before-general，cannedFor 首匹配即返）---- */
+  /* ---- 2026-12-17 媒体域批（歌词 1:N）：/lyrics/list 版本清单=MusicLyricsEndpoints.listLyrics 实读（data.items[]，主版本在前；原文 lang=null+译文 lang=en）。list 必须先于单数 /lyrics（startsWith 首匹配） ---- */
+  ["/api/music/tracks/t1/lyrics/list", { code: "ok", data: { items: [ { trackId: "t1", format: "lrc", source: "sidecar", lang: null, offsetMs: 200, lyrics: "[00:01.00]第一句\n[00:05.00]第二句", lines: [{ timeMs: 1000, text: "第一句" }, { timeMs: 5000, text: "第二句" }] }, { trackId: "t1", format: "lrc", source: "upload", lang: "en", offsetMs: 200, lyrics: "[00:01.00]First\n[00:05.00]Second", lines: [{ timeMs: 1000, text: "First" }, { timeMs: 5000, text: "Second" }] } ] } }],
   ["/api/music/tracks/t1/lyrics", { code: "ok", data: { trackId: "t1", format: "lrc", source: "manual", lang: null, offsetMs: 200, lyrics: "[00:01.00]第一句\n[00:05.00]第二句", lines: [{ timeMs: 1000, text: "第一句" }, { timeMs: 5000, text: "第二句" }] } }],
+  /* ---- 2026-12-17 其他域 P0 批（音乐最近播放；形状=MusicPlaybackService.recent 视图契约实读：行含 trackId/title/artistName/albumName/positionSeconds/durationSeconds/lastPlayedAt；specific-before-general） ---- */
+  ["/api/music/playback/history", { code: "ok", data: [{ trackId: "t1", title: "S", artistName: "A", albumName: "B", positionSeconds: 30, durationSeconds: 200, lastPlayedAt: "2026-12-16T10:00:00" }] }],
   ["/api/music/tracks", { code: "ok", data: { items: [{ id: "t1", title: "S", artistName: "A", albumName: "B", trackNo: 1 }] } }],
   ["/api/books", { code: "ok", data: { items: [{ id: "b1", title: "T", author: "AU", format: "pdf" }] } }],
   ["/api/books/b1/progress", { code: "ok", data: { percent: 40, position: "" } }],
@@ -225,7 +252,11 @@ const CANNED = [
 const HOSTILE = {
   "/api/media": { code: "ok", data: { items: [{ id: "h1", titleRaw: null, objectKey: null, libraryId: null, fileSize: null }], total: 1 } },
   /* ---- KTV 批 hostile（lyrics 缺字段降级：lines/lyrics/offsetMs 全 null →「暂无歌词」兜底路径；顺序=specific-before-general）---- */
+  /* ---- 2026-12-17 媒体域批 hostile（list items 全字段 null →「暂无歌词」降级；list 先于单数）---- */
+  "/api/music/tracks/t1/lyrics/list": { code: "ok", data: { items: [{ trackId: null, format: null, source: null, lang: null, offsetMs: null, lyrics: null, lines: null }] } },
   "/api/music/tracks/t1/lyrics": { code: "ok", data: { format: null, lines: null, lyrics: null, offsetMs: null } },
+  /* ---- 2026-12-17 其他域 P0 批 hostile（音乐最近播放 null/缺字段降级；顺序=specific-before-general，与 CANNED 同纪律） ---- */
+  "/api/music/playback/history": { code: "ok", data: [{ trackId: null, title: null, artistName: null, albumName: null, positionSeconds: null, durationSeconds: null, lastPlayedAt: null }] },
   "/api/music/tracks": { code: "ok", data: { items: [{ id: "h2", title: null, artistName: null, albumName: null, trackNo: null }] } },
   "/api/books": { code: "ok", data: { items: [{ id: "h3", title: null, author: null, format: null }] } },
   "/api/books/h3/progress": { code: "ok", data: null },

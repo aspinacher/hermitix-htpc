@@ -1,6 +1,8 @@
 package com.bb_docs.hermitix.media;
 
 import com.bb_docs.hermitix.media.mapper.CategoryMapper;
+import com.bb_docs.hermitix.media.mapper.MediaAudioPrefMapper;
+import com.bb_docs.hermitix.media.mapper.MediaAudioTrackMapper;
 import com.bb_docs.hermitix.media.mapper.MediaItemMapper;
 import com.bb_docs.hermitix.media.mapper.MediaLibraryMapper;
 import com.bb_docs.hermitix.media.mapper.MediaMetadataMapper;
@@ -8,6 +10,8 @@ import com.bb_docs.hermitix.media.mapper.PlaybackMapper;
 import com.bb_docs.hermitix.media.mapper.TranscodeMapper;
 import com.bb_docs.hermitix.media.mapper.TranscodeProfileMapper;
 import com.bb_docs.hermitix.media.model.Category;
+import com.bb_docs.hermitix.media.model.MediaAudioPref;
+import com.bb_docs.hermitix.media.model.MediaAudioTrack;
 import com.bb_docs.hermitix.media.model.MediaItem;
 import com.bb_docs.hermitix.media.model.MediaLibrary;
 import com.bb_docs.hermitix.media.model.MediaMetadata;
@@ -84,6 +88,8 @@ final class MediaEndpoints {
         router.get("/static/player.js", e -> player(e));
         // fe-batches·video-player：播放器增强特性拆分（player.js 800 行铁律；index.html 加载序在 player.js 之后）
         router.get("/static/player-features.js", e -> playerFeatures(e));
+        // 路径A（音轨派生）：派生控件拆分（player-features.js 800 行铁律；index.html 加载序在 player-features.js 之后）
+        router.get("/static/player-audio-derive.js", e -> playerAudioDerive(e));
         router.get("/api/discover", e -> discover(e, c));
         router.get("/api/health", e -> health(e, c));
         router.get("/favicon.svg", e -> MediaReply.notFound(e.response(), "favicon"));
@@ -176,6 +182,12 @@ final class MediaEndpoints {
 
     private static void playerFeatures(HttpExchange e) {
         byte[] body = com.bb_docs.hermitix.media.service.WebResources.playerFeatures();
+        MediaReply.raw(e.response(), body == null || body.length == 0 ? 404 : 200, "application/javascript",
+                body == null ? new byte[0] : body, new LinkedHashMap<>());
+    }
+
+    private static void playerAudioDerive(HttpExchange e) {
+        byte[] body = com.bb_docs.hermitix.media.service.WebResources.playerAudioDerive();
         MediaReply.raw(e.response(), body == null || body.length == 0 ? 404 : 200, "application/javascript",
                 body == null ? new byte[0] : body, new LinkedHashMap<>());
     }
@@ -759,22 +771,55 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
         out.put("object_key", item.getObjectKey());
         out.put("url", c.storage().presignGet(item.getObjectKey(), c.cfg().s3PresignTtl()));
         // SE-9 打磨：存在 DONE 转码任务时，proxy_url 指向转码产物（HLS 经代理改写分片），播放走低码率流
+        // 路径A（声道切换·转码派生）：当前用户偏好音轨带轨道序号时，优先指向该音轨的单音轨派生产物
+        //（stream?profile=P&audio=N）；无偏好/偏好无序号时通用回落不选音轨派生产物（派生产物只服务对应偏好）。
+        MediaAudioTrack prefTrack = resolvePrefTrack(e, c, item.getId());
+        Integer prefIndex = prefTrack == null ? null : prefTrack.getTrackIndex();
         String proxyUrl = "/api/media/" + item.getId() + "/stream";
         String doneProfile = null;
+        Integer doneAudio = null;
         for (com.bb_docs.hermitix.media.model.TranscodeTask t : c.data().mapper(com.bb_docs.hermitix.media.mapper.TranscodeMapper.class).findByItem(item.getId())) {
-            if (com.bb_docs.hermitix.media.model.TranscodeTask.DONE.equals(t.getStatus()) && t.getOutputKey() != null && t.getOutputKey().endsWith(".m3u8")) {
+            if (!com.bb_docs.hermitix.media.model.TranscodeTask.DONE.equals(t.getStatus()) || t.getOutputKey() == null || !t.getOutputKey().endsWith(".m3u8")) {
+                continue;
+            }
+            if (prefIndex != null) {
+                if (prefIndex.equals(t.getAudioTrackIndex())) {
+                    doneProfile = t.getProfile();
+                    doneAudio = prefIndex;
+                    break;
+                }
+            } else if (t.getAudioTrackIndex() == null) {
                 doneProfile = t.getProfile();
                 break;
             }
         }
         if (doneProfile != null) {
             proxyUrl = proxyUrl + "?profile=" + doneProfile;
+            if (doneAudio != null) {
+                proxyUrl = proxyUrl + "&audio=" + doneAudio;
+                out.put("audio_track_index", doneAudio);
+                out.put("audio_track_label", prefTrack.getLabel());
+            }
             out.put("transcode_available", true);
             out.put("transcode_profile", doneProfile);
         }
         out.put("proxy_url", proxyUrl);
         out.put("expires_at", Instant.now().plusSeconds(c.cfg().s3PresignTtl()).toString());
         MediaReply.json(e.response(), out);
+    }
+
+    /** 路径A：当前用户音轨偏好 → 音轨实体（无偏好/悬挂引用/跨条目 → null，诚实留空，与 MediaAudioEndpoints.resolveSelected 同语义）。 */
+    private static MediaAudioTrack resolvePrefTrack(HttpExchange e, Ctx c, String itemId) {
+        MediaAudioPref pref = c.data().mapper(MediaAudioPrefMapper.class)
+                .findByUserItem(userId(e, c), itemId);
+        if (pref == null || pref.getTrackId() == null) {
+            return null;
+        }
+        MediaAudioTrack track = c.data().mapper(MediaAudioTrackMapper.class).findById(pref.getTrackId());
+        if (track == null || !itemId.equals(track.getItemId())) {
+            return null;
+        }
+        return track;
     }
 
     private static void stream(HttpExchange e, Ctx c) throws java.io.IOException {
@@ -784,10 +829,20 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
             return;
         }
         // SE-9 打磨：HLS 转码产物流——profile 指定档位（返回改写过分片 URI 的 m3u8），seg 指定分片（中转分片字节）
+        // 路径A（音轨派生）：audio 指定派生音轨序号 → 指向单音轨产物 transcode/{id}/{profile}@a{n}/（与 worker 同前缀口径）
         String profile = e.request().queryParams().get("profile");
         String seg = e.request().queryParams().get("seg");
+        String audioRaw = e.request().queryParams().get("audio");
         if (profile != null && !profile.isBlank()) {
-            String base = "transcode/" + item.getId() + "/" + profile + "/";
+            Integer audio = null;
+            if (audioRaw != null && !audioRaw.isBlank()) {
+                audio = PlayerSupport.integer(audioRaw.trim());
+                if (audio == null || audio < 0) {
+                    MediaReply.badRequest(e.response(), "audio 须为非负整数");
+                    return;
+                }
+            }
+            String base = MediaTranscodeService.transcodeStoragePrefix(item.getId(), profile, audio);
             if (seg == null || seg.isBlank()) {
                 String m3u8Key = base + "master.m3u8";
                 byte[] raw;
@@ -797,6 +852,9 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
                     MediaReply.notFound(e.response(), "转码产物不存在: " + profile);
                     return;
                 }
+                // 请求自带 ?token= 时（前端代理回落路径的鉴权形态）把 token 透传进改写后的分片 URI——
+                // hls.js 分片 fetch 不带 Authorization 头，无 token 则 guard 对每个分片 401。
+                String tokenForSegs = e.request().queryParams().get("token");
                 // 改写 m3u8：分片/子播放列表相对 URI → 代理路径（携带签名外的身份由 guard 保证）
                 String text = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
                 StringBuilder rewritten = new StringBuilder();
@@ -809,8 +867,14 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
                             segName = segName.substring(0, q);
                         }
                         rewritten.append("/api/media/").append(item.getId())
-                                .append("/stream?profile=").append(profile).append("&seg=")
+                                .append("/stream?profile=").append(profile)
+                                .append(audio != null ? "&audio=" + audio : "")
+                                .append("&seg=")
                                 .append(java.net.URLEncoder.encode(segName, java.nio.charset.StandardCharsets.UTF_8));
+                        if (tokenForSegs != null && !tokenForSegs.isBlank()) {
+                            rewritten.append("&token=")
+                                    .append(java.net.URLEncoder.encode(tokenForSegs, java.nio.charset.StandardCharsets.UTF_8));
+                        }
                     } else {
                         rewritten.append(line);
                     }
@@ -1076,15 +1140,30 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
         if (profile == null || profile.isBlank()) {
             profile = "universal-mp4";
         }
-        if (c.profiles().resolve(profile) == null) {
+        TranscodeProfile resolvedProfile = c.profiles().resolve(profile);
+        if (resolvedProfile == null) {
             MediaReply.notFound(e.response(), "profile 不存在: " + profile);
             return;
         }
-        TranscodeTask task = c.transcode().submit(userId(e, c), itemId, profile);
+        // 路径A（音轨派生）：可选 audio_track_index（非负整数；仅 hls 类型 profile 可派生单音轨 m3u8 产物）
+        Integer audioTrackIndex = null;
+        if (body.get("audio_track_index") != null) {
+            audioTrackIndex = PlayerSupport.integer(body.get("audio_track_index"));
+            if (audioTrackIndex == null || audioTrackIndex < 0) {
+                MediaReply.badRequest(e.response(), "audio_track_index 须为非负整数");
+                return;
+            }
+            if (!"hls".equalsIgnoreCase(resolvedProfile.getType())) {
+                MediaReply.badRequest(e.response(), "音轨派生仅支持 hls 类型 profile（单音轨 m3u8 产物）");
+                return;
+            }
+        }
+        TranscodeTask task = c.transcode().submit(userId(e, c), itemId, profile, audioTrackIndex);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("task_id", task.getId());
         out.put("profile", task.getProfile());
         out.put("status", task.getStatus());
+        out.put("audio_track_index", task.getAudioTrackIndex());
         MediaReply.json(e.response(), 201, out);
     }
 
@@ -1098,6 +1177,7 @@ c.data().mapper(MediaLibraryMapper.class).insert(lib);
         out.put("task_id", task.getId());
         out.put("item_id", task.getItemId());
         out.put("profile", task.getProfile());
+        out.put("audio_track_index", task.getAudioTrackIndex());
         out.put("status", task.getStatus());
         out.put("progress", task.getProgress());
         out.put("output_key", task.getOutputKey());

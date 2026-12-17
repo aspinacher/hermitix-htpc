@@ -47,6 +47,17 @@ class WebResourcesTest {
         String jtext = new String(js, StandardCharsets.UTF_8);
         assertTrue(jtext.contains("function loadFavorites"), "特性文件应含 loadFavorites（player.js 挂载点运行时调用）");
     }
+
+    @Test
+    void playerAudioDeriveReturnsNonEmptyScript() {
+        byte[] js = WebResources.playerAudioDerive();
+        assertNotNull(js, "playerAudioDerive() 不得为 null（路径A 派生控件文件必须在 jar 内）");
+        assertTrue(js.length > 0, "playerAudioDerive() 不得为空");
+        String jtext = new String(js, StandardCharsets.UTF_8);
+        assertTrue(jtext.contains("function appendDeriveButton"), "派生文件应含 appendDeriveButton（renderAudioList 运行时调用）");
+        assertTrue(jtext.contains("audio_track_index"), "派生文件应提交 audio_track_index（服务端 -map 派生参数）");
+        assertTrue(jtext.contains("pollAudioDerive"), "派生文件应含进度轮询（派生完成提示依赖）");
+    }
     @Test
     void hlsReturnsNonEmptyScript() {
         byte[] js = WebResources.hls();

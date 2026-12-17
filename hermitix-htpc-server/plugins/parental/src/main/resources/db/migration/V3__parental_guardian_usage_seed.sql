@@ -1,0 +1,11 @@
+-- V3__parental_guardian_usage_seed.sql（2026-12-17 其他域 P0 批 · COM-12 未决#7 修复；调研报告 §六 P0）。
+-- 缺口（V2 头注自证；LmsSupervisionEndpoints.java:19 同证）：V2 三权限点仅授 admin →
+-- 守护人（family_child active 关系持有者，角色=user）查 GET /api/parental/usage 得 403（在役缺陷）。
+-- 修复口径（报告 §六 P0「V3 迁移补种子」）：仅补授 usage:read——policy:manage/rating:manage
+-- 保持仅 admin（治理面不变）。数据面不变：usage 端点已按 family_child active 端点层判范围
+-- （getUsage→requireManageScope；非在管=404 不泄露 G16），授 user 角色 usage:read 只过权限门，
+-- 不过数据面。守护人=角色 user（auth V1 角色闭集 admin/user，无独立 guardian 角色——
+-- 守护人判定=family_child 关系，分册1 §2.4 口径）。
+-- 幂等/双库：INSERT IGNORE（V2:7-12 同款惯例；MySQL8/H2 MODE=MySQL 兼容——
+-- ParentalH2DataAccess 真实迁移实证，回归=ParentalSchemaH2Test）。
+INSERT IGNORE INTO role_permissions (role_name, permission_name) VALUES ('user', 'parental:usage:read');

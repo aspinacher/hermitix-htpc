@@ -15,6 +15,8 @@ public class TranscodeTask {
     private String userId;
     private String itemId;
     private String profile;
+    /** 路径A 音轨派生：源音轨序号（ffmpeg -map 0:a:<n> 的 n）；null=普通转码（V14 迁移列）。 */
+    private Integer audioTrackIndex;
     private String status;
     private Integer progress;
     private String outputKey;
@@ -33,6 +35,8 @@ public class TranscodeTask {
     public void setItemId(String itemId) { this.itemId = itemId; }
     public String getProfile() { return profile; }
     public void setProfile(String profile) { this.profile = profile; }
+    public Integer getAudioTrackIndex() { return audioTrackIndex; }
+    public void setAudioTrackIndex(Integer audioTrackIndex) { this.audioTrackIndex = audioTrackIndex; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public Integer getProgress() { return progress; }

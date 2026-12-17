@@ -11,9 +11,11 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -21,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 迁移冒烟：V1~V6 必须在 H2（MODE=MySQL）上全部成功执行。
+ * 迁移冒烟：V1~V14 必须在 H2（MODE=MySQL）上全部成功执行。
  *
  * <p>重点覆盖 V6（MySQL 方言 {@code ALTER TABLE ... DROP INDEX}）：若 H2 不兼容，
  * history 里就不会出现版本 6，测试直接失败，而不是悄悄跳过。
@@ -49,7 +51,7 @@ class MediaMigrationTest {
     }
 
     @Test
-    void allMigrationsAppliedIncludingProbeCacheV7LibraryTreeV8PosterKeyV9LibraryStorageV10LibraryPasswordV11AndPlayerFeaturesV12() throws Exception {
+    void allMigrationsAppliedThroughTranscodeAudioTrackV14() throws Exception {
         List<String> versions = new ArrayList<>();
         String sql = "SELECT \"version\", \"success\" FROM \"" + MediaH2DataAccess.HISTORY_TABLE
                 + "\" ORDER BY \"installed_rank\"";
@@ -67,8 +69,47 @@ class MediaMigrationTest {
             }
         }
         // 第239轮：媒体库空间密码 V11；播放器功能点 V12（收藏/字幕/音轨/选择/跳片头片尾）——新迁移必须同步版本清单（守卫）。
-        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"), versions,
-                "V1~V12 must all run on H2 (probe-cache V7, library-tree V8, poster-key V9, library-storage V10, library-password V11, player-features V12)");
+        // V13=字幕用户偏好（并行批 media-subtitle-lyrics）；V14=路径A（声道切换·转码派生）transcode_task.audio_track_index。
+        assertEquals(List.of("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"), versions,
+                "V1~V14 must all run on H2 (probe-cache V7, library-tree V8, poster-key V9, library-storage V10, library-password V11, player-features V12, subtitle-pref V13, transcode-audio-track V14)");
+    }
+
+    @Test
+    void v14AddsAudioTrackIndexColumnToTranscodeTask() throws Exception {
+        try (Connection connection = data.dataSource().getConnection();
+             ResultSet rs = connection.getMetaData().getColumns(connection.getCatalog(), null, "TRANSCODE_TASK", "AUDIO_TRACK_INDEX")) {
+            assertTrue(rs.next(), "V14 必须为 transcode_task 增加 audio_track_index 列");
+            String typeName = rs.getString("TYPE_NAME").toUpperCase(Locale.ROOT);
+            assertTrue(typeName.equals("INT") || typeName.equals("INTEGER"),
+                    "audio_track_index 应为整数列（INT/INTEGER，随方言）: " + typeName);
+            assertEquals("YES", rs.getString("IS_NULLABLE"), "可空列（null=普通转码）");
+        }
+    }
+
+    @Test
+    void v13SubtitlePrefTableStructurePrimaryKeyUserItem() throws Exception {
+        List<String> columns = new ArrayList<>();
+        try (Connection connection = data.dataSource().getConnection();
+             ResultSet rs = connection.getMetaData().getColumns(connection.getCatalog(), null,
+                     "MEDIA_SUBTITLE_PREF", null)) {
+            while (rs.next()) {
+                columns.add(rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
+            }
+        }
+        assertTrue(columns.containsAll(List.of("USER_ID", "ITEM_ID", "SUBTITLE_ID", "UPDATED_AT")),
+                "media_subtitle_pref 列缺失: " + columns);
+
+        // 主键 (user_id, item_id)：用户×条目一行（与 V12 media_audio_pref 同构）
+        Set<String> pkColumns = new HashSet<>();
+        try (Connection connection = data.dataSource().getConnection();
+             ResultSet rs = connection.getMetaData().getPrimaryKeys(connection.getCatalog(), null,
+                     "MEDIA_SUBTITLE_PREF")) {
+            while (rs.next()) {
+                pkColumns.add(rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
+            }
+        }
+        assertTrue(pkColumns.containsAll(List.of("USER_ID", "ITEM_ID")),
+                "media_subtitle_pref 主键须为 (user_id, item_id): " + pkColumns);
     }
 
     @Test

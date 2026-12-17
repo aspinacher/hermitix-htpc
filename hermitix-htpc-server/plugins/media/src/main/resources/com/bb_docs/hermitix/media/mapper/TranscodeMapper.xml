@@ -7,6 +7,7 @@
         <result property="userId" column="user_id"/>
         <result property="itemId" column="item_id"/>
         <result property="profile" column="profile"/>
+        <result property="audioTrackIndex" column="audio_track_index"/>
         <result property="status" column="status"/>
         <result property="progress" column="progress"/>
         <result property="outputKey" column="output_key"/>
@@ -41,8 +42,8 @@
     </select>
 
     <insert id="insert" parameterType="com.bb_docs.hermitix.media.model.TranscodeTask">
-        INSERT INTO transcode_task (id, user_id, item_id, profile, status, progress, created_at)
-        VALUES (#{id}, #{userId}, #{itemId}, #{profile}, #{status}, #{progress}, #{createdAt})
+        INSERT INTO transcode_task (id, user_id, item_id, profile, audio_track_index, status, progress, created_at)
+        VALUES (#{id}, #{userId}, #{itemId}, #{profile}, #{audioTrackIndex}, #{status}, #{progress}, #{createdAt})
     </insert>
 
     <update id="updateResult" parameterType="com.bb_docs.hermitix.media.model.TranscodeTask">

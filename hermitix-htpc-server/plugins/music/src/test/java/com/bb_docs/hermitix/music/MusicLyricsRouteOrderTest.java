@@ -108,12 +108,13 @@ class MusicLyricsRouteOrderTest {
     }
 
     @Test
-    @DisplayName("歌词四条路由均挂且仅挂一个路由级 guard 中间件（401 纪律）")
+    @DisplayName("歌词五条路由（含 1:N 清单 list）均挂且仅挂一个路由级 guard 中间件（401 纪律）")
     void lyricsRoutesCarryGuardMiddleware() {
         OrderedTestRouter router = new OrderedTestRouter();
         MusicLyricsEndpoints.register(router, ctx());
         List<String> expected = List.of(
                 "GET /api/music/tracks/{id}/lyrics",
+                "GET /api/music/tracks/{id}/lyrics/list",
                 "PUT /api/music/tracks/{id}/lyrics",
                 "DELETE /api/music/tracks/{id}/lyrics",
                 "POST /api/music/tracks/{id}/lyrics/upload");

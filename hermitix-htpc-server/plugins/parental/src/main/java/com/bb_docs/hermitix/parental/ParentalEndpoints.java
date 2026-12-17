@@ -47,7 +47,8 @@ final class ParentalEndpoints {
     /** 治理面权限点（V2 种子仅授 admin；命名规范 <plugin>:<resource>:<action>）。 */
     static final String PERMISSION_POLICY_MANAGE = "parental:policy:manage";
 
-    /** B3 权限点（V2 种子 B1 已预置，仅授 admin；守护人数据范围=family_child active，端点层判定）。 */
+    /** B3 权限点（V2 种子 B1 预置仅授 admin；2026-12-17 V3 迁移补授 user 角色 usage:read——守护人 403 缺口修复，
+     *  COM-12 未决#7；数据范围仍=family_child active 端点层判定，policy/rating:manage 两点保持仅 admin）。 */
     static final String PERMISSION_RATING_MANAGE = "parental:rating:manage";
     static final String PERMISSION_USAGE_READ = "parental:usage:read";
 

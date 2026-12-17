@@ -182,15 +182,35 @@ public final class MediaTranscodeService implements AutoCloseable {
 
     /** 持久化任务并投递执行（由端点在 201 后调用）。 */
     public TranscodeTask submit(String userId, String itemId, String profileIdOrName) {
+        return submit(userId, itemId, profileIdOrName, null);
+    }
+
+    /**
+     * 路径A（声道切换·转码派生）：带音轨序号的提交。
+     *
+     * <p>audioTrackIndex 非 null 时派生「单音轨产物」：ffmpeg 显式 -map 0:v:0 -map 0:a:&lt;n&gt;，
+     * 产物落独立前缀 transcode/{itemId}/{profile}@a{n}/（与普通转码同前缀会互相覆盖）。
+     * 仅 hls 类型可用（play/stream 的转码代理只消费 .m3u8 产物；mp4/frames 派生暂无消费路径）。
+     */
+    public TranscodeTask submit(String userId, String itemId, String profileIdOrName, Integer audioTrackIndex) {
         TranscodeProfile profile = profiles.resolve(profileIdOrName);
         if (profile == null) {
             throw new IllegalStateException("转码 profile 不存在: " + profileIdOrName);
+        }
+        if (audioTrackIndex != null) {
+            if (audioTrackIndex < 0) {
+                throw new IllegalArgumentException("audio_track_index 须为 ≥0 的整数: " + audioTrackIndex);
+            }
+            if (!"hls".equalsIgnoreCase(profile.getType())) {
+                throw new IllegalArgumentException("音轨派生仅支持 hls 类型 profile: " + profile.getName());
+            }
         }
         TranscodeTask task = new TranscodeTask();
         task.setId(UUID.randomUUID().toString());
         task.setUserId(userId);
         task.setItemId(itemId);
         task.setProfile(profile.getName());
+        task.setAudioTrackIndex(audioTrackIndex);
         task.setStatus(TranscodeTask.PENDING);
         data.mapper(TranscodeMapper.class).insert(task);
         workers.submit(() -> run(task.getId()));
@@ -212,7 +232,7 @@ public final class MediaTranscodeService implements AutoCloseable {
                 throw new IllegalStateException("媒体条目不存在: " + task.getItemId());
             }
             TranscodeProfile profile = profiles.resolve(task.getProfile());
-            List<String> cmd = buildFfmpegCommand(storage.presignGetInternal(item.getObjectKey(), cfg.s3PresignTtl()), profile, outDir);
+            List<String> cmd = buildFfmpegCommand(storage.presignGetInternal(item.getObjectKey(), cfg.s3PresignTtl()), profile, outDir, task.getAudioTrackIndex());
             LOG.info("转码开始 task={} profile={} cmd={}", taskId, profile.getName(), String.join(" ", cmd));
             Process process = new ProcessBuilder(cmd).redirectErrorStream(true).start();
             // Q-P24: register the process handle so cancellation can kill it.
@@ -236,7 +256,7 @@ public final class MediaTranscodeService implements AutoCloseable {
                 mapper.updateResult(cancelledTask(task, "媒体已删除，转码产物未上传"));
                 return;
             }
-            String outputPrefix = "transcode/" + task.getItemId() + "/" + profile.getName() + "/";
+            String outputPrefix = transcodeStoragePrefix(task.getItemId(), profile.getName(), task.getAudioTrackIndex());
             for (Path file : listFiles(outDir)) {
                 storage.upload(outputPrefix + file.getFileName(), file, Files.size(file));
             }
@@ -269,12 +289,24 @@ public final class MediaTranscodeService implements AutoCloseable {
         return task;
     }
 
-    private static List<String> buildFfmpegCommand(String inputUrl, TranscodeProfile profile, Path outDir) {
+    /**
+     * 组装 ffmpeg 命令（包内可见供单测）。audioTrackIndex 非 null 且 ≥0 时插入
+     * {@code -map 0:v:0 -map 0:a:<n>}（置于 -i 之后、profile 参数之前）；null 时命令与既有形态逐字一致。
+     */
+    static List<String> buildFfmpegCommand(String inputUrl, TranscodeProfile profile, Path outDir, Integer audioTrackIndex) {
         List<String> cmd = new ArrayList<>();
         cmd.add("ffmpeg");
         cmd.add("-y");
         cmd.add("-i");
         cmd.add(inputUrl);
+        if (audioTrackIndex != null && audioTrackIndex >= 0) {
+            // 路径A 单音轨派生：显式映射「视频 + 所选音轨」。注意 ffmpeg 语义——一旦出现 -map，
+            // 自动选流即失效，故视频必须显式 -map 0:v:0，否则产物只剩音轨。字幕流不映射（字幕另有通道）。
+            cmd.add("-map");
+            cmd.add("0:v:0");
+            cmd.add("-map");
+            cmd.add("0:a:" + audioTrackIndex);
+        }
         cmd.addAll(split(profile.getArgs()));
         cmd.addAll(split(profile.getContainerArgs()));
         cmd.add(outDir.resolve(outputName(profile)).toString());
@@ -283,6 +315,16 @@ public final class MediaTranscodeService implements AutoCloseable {
 
     private static String outputName(TranscodeProfile profile) {
         return "hls".equalsIgnoreCase(profile.getType()) ? "master.m3u8" : "output.mp4";
+    }
+
+    /**
+     * 转码产物存储前缀（唯一事实源）：普通转码 transcode/{itemId}/{profile}/；
+     * 音轨派生 transcode/{itemId}/{profile}@a{n}/（独立前缀防互相覆盖）。
+     * stream/play 端点与转码 worker 必须同口径拼前缀，故放这里共享。
+     */
+    public static String transcodeStoragePrefix(String itemId, String profileName, Integer audioTrackIndex) {
+        return "transcode/" + itemId + "/" + profileName
+                + (audioTrackIndex != null ? "@a" + audioTrackIndex : "") + "/";
     }
 
     private static List<String> split(String raw) {

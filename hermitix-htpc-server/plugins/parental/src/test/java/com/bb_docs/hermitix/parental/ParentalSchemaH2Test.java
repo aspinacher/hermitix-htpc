@@ -18,8 +18,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * COM-12 · B1 数据模型批 H2 实证（分册1 §2.3 终稿 DDL）：V1-V2 迁移全 success（now at version 2）+
- * 五表结构读写 + uk 正反 + 双库纪律（无外键/独立索引/TINYINT/TEXT/DATE 方言项）+ V2 权限种子。
+ * COM-12 · B1 数据模型批 H2 实证（分册1 §2.3 终稿 DDL）：V1-V3 迁移全 success（now at version 3；
+ * V3=2026-12-17 其他域 P0 批守护人 usage:read 补授）+ 五表结构读写 + uk 正反 +
+ * 双库纪律（无外键/独立索引/TINYINT/TEXT/DATE 方言项）+ V2/V3 权限种子。
  * 夹具 = ParentalH2DataAccess（真实 Flyway + MODE=MySQL + 生产 mapper XML），惯例同 LearnLmsDataModelTest。
  */
 class ParentalSchemaH2Test {
@@ -45,8 +46,8 @@ class ParentalSchemaH2Test {
     // ---------- 迁移 H2 实证 ----------
 
     @Test
-    @DisplayName("迁移 H2 实证：V1-V2 全 success + now at version 2（无 V3 以上行）")
-    void migrationV2AppliedOnH2() throws Exception {
+    @DisplayName("迁移 H2 实证：V1-V3 全 success + now at version 3")
+    void migrationV3AppliedOnH2() throws Exception {
         assertTrue(migration.success, "Flyway 迁移必须成功");
         List<String> applied = new ArrayList<>();
         String history = ParentalH2DataAccess.HISTORY_TABLE;
@@ -58,7 +59,7 @@ class ParentalSchemaH2Test {
                 applied.add(rs.getString(1));
             }
         }
-        assertEquals(List.of("1", "2"), applied, "V1-V2 必须全部应用且无更多版本");
+        assertEquals(List.of("1", "2", "3"), applied, "V1-V3 必须全部应用且无更多版本（V3=守护人 usage:read 补授）");
     }
     @Test
     @DisplayName("五表结构：全存在且列数照分册1 §2.3 终稿 DDL（合计 38 列）")
@@ -132,7 +133,7 @@ class ParentalSchemaH2Test {
     // ---------- V2 权限种子 ----------
 
     @Test
-    @DisplayName("V2 权限种子：三权限点 + admin 授予（INSERT IGNORE 幂等）")
+    @DisplayName("V2/V3 权限种子：三权限点 + admin 全授 + 守护人（user 角色）usage:read（INSERT IGNORE 幂等）")
     void permissionSeedsApplied() throws Exception {
         try (var conn = data.dataSource().getConnection(); var st = conn.createStatement()) {
             try (var rs = st.executeQuery("SELECT name FROM permissions ORDER BY name")) {
@@ -145,6 +146,16 @@ class ParentalSchemaH2Test {
             try (var rs = st.executeQuery("SELECT COUNT(*) FROM role_permissions WHERE role_name = 'admin' AND permission_name LIKE 'parental:%'")) {
                 rs.next();
                 assertEquals(3, rs.getInt(1), "admin 必须被授予 3 个 parental 权限点");
+            }
+            // 2026-12-17 其他域 P0 批（V3）：守护人（角色=user）补授 usage:read（COM-12 未决#7 修复；V2 仅 admin→守护人 403 缺口）
+            try (var rs = st.executeQuery("SELECT COUNT(*) FROM role_permissions WHERE role_name = 'user' AND permission_name = 'parental:usage:read'")) {
+                rs.next();
+                assertEquals(1, rs.getInt(1), "V3 必须授予守护人（user 角色）usage:read");
+            }
+            // 治理面不变：policy:manage/rating:manage 两点保持仅 admin（user 不得持有该两点）
+            try (var rs = st.executeQuery("SELECT COUNT(*) FROM role_permissions WHERE role_name = 'user' AND permission_name IN ('parental:policy:manage', 'parental:rating:manage')")) {
+                rs.next();
+                assertEquals(0, rs.getInt(1), "治理面权限点保持仅 admin");
             }
             // 幂等：重放 V2 语义（INSERT IGNORE）不产生重复行——直连重放同语句验证
             st.execute("INSERT IGNORE INTO permissions (name, description) VALUES ('parental:policy:manage', '家长控制策略管理：策略 CRUD/PIN 设改重置')");

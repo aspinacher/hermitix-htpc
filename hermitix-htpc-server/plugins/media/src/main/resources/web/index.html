@@ -188,10 +188,11 @@
         <div id="subList"><div class="hint">选中条目并播放后加载字幕列表</div></div>
         <div class="row" style="margin-top:8px">
           <input type="file" id="subFile" accept=".srt,.vtt,.ass" style="flex:1">
+          <input type="text" id="subLang" placeholder="语言（可空，如 zh/en）" style="flex:0 0 150px" title="字幕语言标注（BCP-47 标签，可空）：多轨显示与默认字幕设置用；服务端 attach 已支持 lang">
           <button id="btnSubUpload" class="ghost" type="button" data-i18n="上传字幕">上传字幕</button>
           <button id="btnSubExtract" class="ghost" type="button" data-i18n="提取内嵌字幕">提取内嵌字幕</button>
         </div>
-        <div class="hint">支持 .srt/.vtt/.ass（≤2MiB）；srt 由服务端自动转 vtt 供浏览器渲染；ass 不支持浏览器渲染。</div>
+        <div class="hint">支持 .srt/.vtt/.ass（≤2MiB）；srt 由服务端自动转 vtt 供浏览器渲染；多条字幕可共存并一键切换（显示/隐藏）；「设为默认」后下次起播自动开启；ass 为浏览器硬限制不可渲染（仅登记）。</div>
       </div>
 
       <div id="audioPanel" class="player-panel">
@@ -201,7 +202,7 @@
           <button id="btnAudioClear" class="ghost" type="button" data-i18n="清除偏好">清除偏好</button>
           <button id="btnAudioAdd" class="ghost" type="button" data-i18n="登记音轨">登记音轨</button>
         </div>
-        <div class="hint">可登记音轨并保存偏好（服务端按用户记忆）；Web 浏览器暂不支持容器内实时切轨，单音轨产物需转码派生或走桌面客户端。</div>
+        <div class="hint">可登记音轨并保存偏好（服务端按用户记忆）；登记轨道序号后点「派生」按当前所选 HLS profile 生成单音轨产物，播放将按偏好自动指向（Web 容器内实时切轨不在本期，桌面客户端支持）。</div>
       </div>
 
       <div id="skipPanel" class="player-panel">
@@ -223,5 +224,6 @@
 <script src="/console/i18n.js"></script>
 <script src="/static/player.js"></script>
 <script src="/static/player-features.js"></script>
+<script src="/static/player-audio-derive.js"></script>
 </body>
 </html>

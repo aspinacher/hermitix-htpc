@@ -24,6 +24,9 @@ public final class WebResources {
     /** fe-batches·video-player：播放器增强特性外置（player.js 800 行铁律拆分；经 /static/player-features.js 路由服务） */
     private static final byte[] PLAYER_FEATURES = loadResource("web/player-features.js");
 
+    /** 路径A（音轨派生）：派生控件外置（player-features.js 800 行铁律拆分；经 /static/player-audio-derive.js 路由服务） */
+    private static final byte[] PLAYER_AUDIO_DERIVE = loadResource("web/player-audio-derive.js");
+
     private static final byte[] INDEX = withHlsHint(load());
 
     private WebResources() {
@@ -47,6 +50,11 @@ public final class WebResources {
     /** fe-batches·video-player：播放器增强特性 JS（index.html 中加载序在 player.js 之后） */
     public static byte[] playerFeatures() {
         return PLAYER_FEATURES;
+    }
+
+    /** 路径A（音轨派生）：播放器音轨派生 JS（index.html 中加载序在 player-features.js 之后） */
+    public static byte[] playerAudioDerive() {
+        return PLAYER_AUDIO_DERIVE;
     }
 
     /**

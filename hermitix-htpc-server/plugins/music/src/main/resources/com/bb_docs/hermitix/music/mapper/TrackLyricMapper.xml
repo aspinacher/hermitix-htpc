@@ -2,8 +2,27 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.bb_docs.hermitix.music.mapper.TrackLyricMapper">
 
+    <!-- 主版本排序：原文行（lang IS NULL）优先，其余按创建时间（id 次序键保确定性）；MySQL8/H2 双兼容（CASE WHEN 通用语法） -->
+    <sql id="primaryOrder">ORDER BY CASE WHEN lang IS NULL THEN 0 ELSE 1 END, created_at ASC, id ASC</sql>
+
     <select id="findByTrackId" resultType="com.bb_docs.hermitix.music.model.TrackLyric">
-        SELECT * FROM music_track_lyric WHERE track_id = #{trackId} LIMIT 1
+        SELECT * FROM music_track_lyric WHERE track_id = #{trackId}
+        <include refid="primaryOrder"/>
+        LIMIT 1
+    </select>
+
+    <select id="findByTrackIdAndLang" resultType="com.bb_docs.hermitix.music.model.TrackLyric">
+        SELECT * FROM music_track_lyric WHERE track_id = #{trackId}
+        <choose>
+            <when test="lang != null">AND lang = #{lang}</when>
+            <otherwise>AND lang IS NULL</otherwise>
+        </choose>
+        LIMIT 1
+    </select>
+
+    <select id="listByTrackId" resultType="com.bb_docs.hermitix.music.model.TrackLyric">
+        SELECT * FROM music_track_lyric WHERE track_id = #{trackId}
+        <include refid="primaryOrder"/>
     </select>
 
     <insert id="insert">
@@ -22,7 +41,20 @@
         WHERE id = #{id}
     </update>
 
+    <update id="updateOffsetByTrack">
+        UPDATE music_track_lyric SET offset_ms = #{offsetMs}, updated_at = #{updatedAt}
+        WHERE track_id = #{trackId}
+    </update>
+
     <delete id="deleteByTrackId">
         DELETE FROM music_track_lyric WHERE track_id = #{trackId}
+    </delete>
+
+    <delete id="deleteByTrackIdAndLang">
+        DELETE FROM music_track_lyric WHERE track_id = #{trackId}
+        <choose>
+            <when test="lang != null">AND lang = #{lang}</when>
+            <otherwise>AND lang IS NULL</otherwise>
+        </choose>
     </delete>
 </mapper>

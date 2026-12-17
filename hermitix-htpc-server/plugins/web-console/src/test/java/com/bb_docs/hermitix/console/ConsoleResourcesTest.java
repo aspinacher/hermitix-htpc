@@ -741,4 +741,37 @@ class ConsoleResourcesTest {
             assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
         }
     }
+
+    /** 2026-12-17 其他域 P0 批（书籍阅读器目录/高亮 + 音乐最近播放）：js/reader-annotate.js + js/music-history.js
+     *  新文件 + ASSETS 29→31 + 外引 + view-reader 钩子 + 端点契约 + app.js 别名 + i18n 键
+     *  （接线先例=KTV 批 music-ktv.js 新文件批；调研报告 §一/§七 P0）。 */
+    @Test
+    void otherDomainsP0Landed() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String allJs = allConsoleJs();
+        String annotateJs = assetText("js/reader-annotate.js");
+        String historyJs = assetText("js/music-history.js");
+        String readerJs = assetText("js/view-reader.js");
+        // 1. 模块与白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）
+        assertTrue(ConsoleResources.ASSETS.contains("js/reader-annotate.js"), "阅读器目录/高亮模块须在资产白名单内");
+        assertTrue(ConsoleResources.ASSETS.contains("js/music-history.js"), "音乐最近播放模块须在资产白名单内");
+        assertTrue(ConsoleResources.ASSETS.size() >= 31, "ASSETS 白名单 >=31 项（其他域 P0 批 31）");
+        assertTrue(s.contains("<script src=\"/console/js/reader-annotate.js\" defer></script>"), "阅读器目录/高亮模块须外引");
+        assertTrue(s.contains("<script src=\"/console/js/music-history.js\" defer></script>"), "音乐最近播放模块须外引");
+        assertTrue(s.contains("id=\"musicHistoryBtn\""), "音乐最近播放入口按钮须在（#musicBrowse 工具条）");
+        // 2. 阅读器钩子（view-reader.js renderEpub 尾部一行增量；阅读链行为冻结）
+        assertTrue(readerJs.contains("HX.readerAnnotate") && readerJs.contains("onEpubReady"),
+                "view-reader 须钩子调用 HX.readerAnnotate.onEpubReady（目录/高亮增量触点）");
+        // 3. 端点契约（信封纪律 body.data；笔记=BookMarksEndpoints 已在役，历史=MusicPlaybackEndpoints）
+        assertTrue(annotateJs.contains("/notes") && annotateJs.contains("body.data"), "笔记端点调用与信封纪律存在");
+        assertTrue(historyJs.contains("/api/music/playback/history") && historyJs.contains("body.data"), "播放历史端点与信封纪律存在");
+        // 4. app.js 别名表（harness fns/probes 解析先例）
+        assertTrue(allJs.contains("loadMusicHistory") && allJs.contains("renderReaderToc"),
+                "app.js 别名表须暴露最近播放/目录渲染入口");
+        // 5. i18n 键（zh-CN/en 双块；en 经 scripts/i18n-dict-append.js 追加，zh 块手工）
+        String i18n = assetText("i18n.js");
+        for (String k : new String[] {"目录", "最近播放", "高亮笔记", "暂无目录", "播放器未就绪"}) {
+            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
+        }
+    }
 }

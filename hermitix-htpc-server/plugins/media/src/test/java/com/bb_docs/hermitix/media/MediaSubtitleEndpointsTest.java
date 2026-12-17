@@ -2,6 +2,8 @@ package com.bb_docs.hermitix.media;
 
 import com.bb_docs.hermitix.media.mapper.MediaSubtitleMapper;
 import com.bb_docs.hermitix.media.model.MediaSubtitle;
+import com.bb_docs.hermitix.media.mapper.MediaSubtitlePrefMapper;
+import com.bb_docs.hermitix.media.model.MediaSubtitlePref;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -285,5 +287,83 @@ class MediaSubtitleEndpointsTest {
                 .withPrincipal(MediaPlayerTestFixture.principal("u1"));
         fx.dispatch(negative);
         assertEquals(400, negative.captured().status());
+    }
+
+    // ---------- 字幕用户偏好（媒体域批：GET/PUT /api/media/{id}/subtitle-pref） ----------
+
+    private MediaTestExchange prefCall(String method, String bodyJson, String userId) throws Exception {
+        MediaTestExchange ex = fx.exchange(method, "/api/media/item-1/subtitle-pref", Map.of("id", "item-1"),
+                null, bodyJson)
+                .withPrincipal(MediaPlayerTestFixture.principal(userId));
+        fx.dispatch(ex);
+        return ex;
+    }
+
+    @Test
+    @DisplayName("偏好设置/读取往返：PUT {subtitle_id} → GET 回读；换字幕覆盖；null 清除")
+    void subtitlePrefRoundtrip() throws Exception {
+        String subA = attachSrt("1\n00:00:01,000 --> 00:00:02,000\n甲\n");
+        String subB = attachSrt("1\n00:00:01,000 --> 00:00:02,000\n乙\n");
+
+        MediaTestExchange put = prefCall("PUT", "{\"subtitle_id\":\"" + subA + "\"}", "u1");
+        assertEquals(200, put.captured().status());
+        assertEquals(subA, fx.json(put).get("selected").asText());
+
+        MediaTestExchange get = prefCall("GET", null, "u2"); // 读=共享（任意认证用户读自己的偏好；此处 u2 无偏好）
+        assertEquals(200, get.captured().status());
+        assertTrue(fx.json(get).get("selected").isNull(), "他人无偏好 → null（偏好按用户隔离）");
+
+        MediaTestExchange getOwn = prefCall("GET", null, "u1");
+        assertEquals(subA, fx.json(getOwn).get("selected").asText());
+
+        // 换绑 subB（upsert 同一行）
+        MediaTestExchange rebind = prefCall("PUT", "{\"subtitle_id\":\"" + subB + "\"}", "u1");
+        assertEquals(subB, fx.json(rebind).get("selected").asText());
+        assertEquals(1, countPrefs(), "偏好一人一条（主键 user×item）");
+
+        // 清除（显式 null）
+        MediaTestExchange clear = prefCall("PUT", "{\"subtitle_id\":null}", "u1");
+        assertEquals(200, clear.captured().status());
+        assertTrue(fx.json(clear).get("selected").isNull());
+        assertEquals(0, countPrefs(), "清除后行删除");
+    }
+
+    private int countPrefs() {
+        MediaSubtitlePref pref = fx.data.mapper(MediaSubtitlePrefMapper.class).findByUserItem("u1", "item-1");
+        return pref == null ? 0 : 1;
+    }
+
+    @Test
+    @DisplayName("偏好反例：字幕不存在/跨条目引用 → 400；条目不存在 → 404")
+    void subtitlePrefValidation() throws Exception {
+        MediaTestExchange missing = prefCall("PUT", "{\"subtitle_id\":\"no-such\"}", "u1");
+        assertEquals(400, missing.captured().status());
+        assertEquals("bad_request", fx.json(missing).get("code").asText());
+
+        // 跨条目字幕（sub 属于 item-1，请求 item-2 的偏好端点）→ 404（条目不存在）
+        String subA = attachSrt("x");
+        MediaTestExchange crossItem = fx.exchange("PUT", "/api/media/item-9/subtitle-pref", Map.of("id", "item-9"),
+                null, "{\"subtitle_id\":\"" + subA + "\"}")
+                .withPrincipal(MediaPlayerTestFixture.principal("u1"));
+        fx.dispatch(crossItem);
+        assertEquals(404, crossItem.captured().status());
+    }
+
+    @Test
+    @DisplayName("悬挂引用诚实置 null：删除被偏好的字幕 → 偏好级联清理，GET selected=null")
+    void subtitlePrefDanglingResolvesNull() throws Exception {
+        String subA = attachSrt("1\n00:00:01,000 --> 00:00:02,000\n甲\n");
+        prefCall("PUT", "{\"subtitle_id\":\"" + subA + "\"}", "u1");
+
+        MediaTestExchange remove = fx.exchange("DELETE", "/api/media/item-1/subtitles/" + subA,
+                Map.of("id", "item-1", "subId", subA), null, null)
+                .withPrincipal(MediaPlayerTestFixture.principal("u1"));
+        fx.dispatch(remove);
+        assertEquals(204, remove.captured().status());
+        assertNull(fx.data.mapper(MediaSubtitlePrefMapper.class).findByUserItem("u1", "item-1"),
+                "删字幕须级联清理偏好（防悬挂行）");
+
+        MediaTestExchange get = prefCall("GET", null, "u1");
+        assertTrue(fx.json(get).get("selected").isNull(), "无偏好/悬挂 → selected=null");
     }
 }

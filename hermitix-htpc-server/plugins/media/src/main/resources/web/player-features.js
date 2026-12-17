@@ -19,7 +19,10 @@
  */
 const pui = {
   itemId: "", subs: [], activeSubId: "", tracks: [], selectedTrack: "",
-  skipMark: null, favorites: null, theater: false
+  skipMark: null, favorites: null, theater: false,
+  // 媒体域批（字幕多轨增强）：prefSubId=用户默认字幕（服务端 media_subtitle_pref）；prefApplied=本次起播已应用过偏好；
+  // mounted=已挂载动态字幕轨登记表 subId→{trackEl,textTrack}（多轨共存：挂载不删，mode 切换）
+  prefSubId: "", prefApplied: false, mounted: {}
 };
 
 // ---------------- 控制条状态同步（收藏星 / 队列位置 / 按钮可用性）----------------
@@ -127,7 +130,38 @@ async function loadSubtitles() {
     box.appendChild(hintDiv(T("字幕列表加载失败：") + e.message));
     return;
   }
+  await loadSubtitlePref();
   renderSubList();
+  applySubtitlePrefOnce();
+}
+// 用户字幕偏好（媒体域批：GET/PUT /api/media/{id}/subtitle-pref，服务端 media_subtitle_pref 表）
+async function loadSubtitlePref() {
+  const it = selected();
+  if (!it) { pui.prefSubId = ""; return; }
+  try {
+    const data = await api("GET", "/api/media/" + it.id + "/subtitle-pref");
+    pui.prefSubId = (data && data.selected) || "";
+  } catch (e) { pui.prefSubId = ""; } // 偏好加载失败=无默认（诚实降级）
+}
+function applySubtitlePrefOnce() {
+  // 起播默认激活（loadItemExtras 链路一次/条目）：面板反复打开不重复激活（用户手动关闭意图优先）
+  if (pui.prefApplied || !pui.prefSubId) return;
+  pui.prefApplied = true;
+  const sub = pui.subs.find(s => s.id === pui.prefSubId && s.format !== "ass");
+  if (sub) activateSubtitle(sub);
+}
+async function toggleSubtitlePref(sub) {
+  const it = selected();
+  if (!it) return;
+  try {
+    const clearing = pui.prefSubId === sub.id;
+    const data = await api("PUT", "/api/media/" + it.id + "/subtitle-pref", { subtitle_id: clearing ? null : sub.id });
+    pui.prefSubId = (data && data.selected) || "";
+    pui.prefApplied = true; // 刚改偏好不再自动激活（以用户当前操作为准）
+    renderSubList();
+    setStatus(clearing ? T("默认字幕已清除")
+      : T("默认字幕已设置：") + (sub.label || sub.id) + T("（下次起播自动开启）"));
+  } catch (e) { setStatus(T("偏好设置失败：") + e.message, true); }
 }
 function renderSubList() {
   const box = $("subList");
@@ -149,14 +183,37 @@ function renderSubList() {
       tag.textContent = T("内嵌");
       row.appendChild(tag);
     }
+    if (sub.format === "ass") {
+      // 媒体域批：ass 浏览器硬限制 UI 明示（仅登记不可渲染；服务端亦无 ass→vtt 转换）
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = T("浏览器不可渲染");
+      tag.title = T("ass 格式浏览器 <track> 不支持渲染（硬限制），仅保留登记");
+      row.appendChild(tag);
+    }
+    if (sub.id === pui.prefSubId) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = T("默认");
+      row.appendChild(tag);
+    }
     const canRender = sub.format !== "ass"; // ass 浏览器 <track> 不支持渲染，仅保留登记
+    const isActive = sub.id === pui.activeSubId;
+    // 媒体域批·多轨共存：按钮语义=显示/隐藏（已挂载轨 mode 切换，不卸轨；同一时刻仅一条 showing）
     const act = document.createElement("button");
     act.className = "ghost"; act.type = "button";
-    act.textContent = sub.id === pui.activeSubId ? T("关闭") : T("激活");
+    act.textContent = isActive ? T("隐藏") : T("显示");
     act.disabled = !canRender;
     if (!canRender) act.title = T("ass 格式浏览器不支持渲染");
-    act.onclick = () => { if (sub.id === pui.activeSubId) deactivateSubtitle(); else activateSubtitle(sub); };
+    act.onclick = () => { if (isActive) hideSubtitle(sub); else activateSubtitle(sub); };
     row.appendChild(act);
+    const pref = document.createElement("button");
+    pref.className = "ghost"; pref.type = "button";
+    pref.textContent = sub.id === pui.prefSubId ? T("取消默认") : T("设为默认");
+    pref.disabled = !canRender;
+    pref.title = T("默认字幕：下次起播自动开启（服务端按用户记忆）");
+    pref.onclick = () => toggleSubtitlePref(sub);
+    row.appendChild(pref);
     const ren = document.createElement("button");
     ren.className = "ghost"; ren.type = "button"; ren.textContent = T("改名");
     ren.onclick = () => renameSubtitle(sub);
@@ -176,43 +233,83 @@ function clearDynamicTracks() {
     }
     if (t.remove) t.remove(); else if (t.parentNode) t.parentNode.removeChild(t);
   });
+  pui.mounted = {}; // 媒体域批·多轨共存：DOM 清理同步清挂载登记（换条目防旧轨残留）
+}
+// 媒体域批·多轨共存（HTML5 textTracks mode 切换，纯客户端）：已挂载轨不卸载，
+// 同一时刻仅一条 showing（其余 disabled）→ 切换零重取；原生 controls 字幕菜单同样可选任一路已挂载轨。
+function showOnlySubtitle(subId) {
+  Object.keys(pui.mounted).forEach(id => {
+    const m = pui.mounted[id];
+    if (!m || !m.textTrack) return;
+    try { m.textTrack.mode = (id === subId) ? "showing" : "disabled"; } catch (e) { /* 轨已失效忽略 */ }
+  });
+}
+function unmountSubtitle(subId) {
+  const m = pui.mounted[subId];
+  if (!m) return;
+  const el = m.trackEl;
+  if (el) {
+    try { if (el.src && String(el.src).indexOf("blob:") === 0) URL.revokeObjectURL(el.src); } catch (e) {}
+    if (el.remove) el.remove(); else if (el.parentNode) el.parentNode.removeChild(el);
+  }
+  delete pui.mounted[subId];
 }
 async function activateSubtitle(sub) {
   const it = selected();
   if (!it) return;
+  const mounted = pui.mounted[sub.id];
+  if (mounted && mounted.trackEl) {
+    // 已挂载 → 仅 mode 切换（多轨共存核心：不重取内容）
+    showOnlySubtitle(sub.id);
+    pui.activeSubId = sub.id;
+    setStatus(T("字幕已开启：") + (sub.label || sub.id));
+    renderSubList();
+    return;
+  }
   try {
     // ?format=vtt：服务端 srt→vtt 转换（MediaSubtitleEndpoints.content）；ass 返回 400，前端已按 canRender 拦截
     const data = await api("GET", "/api/media/" + it.id + "/subtitles/" + sub.id + "?format=vtt");
     const text = data && typeof data.raw === "string" ? data.raw : "";
     if (!text) { setStatus(T("字幕内容为空"), true); return; }
-    clearDynamicTracks();
     const url = URL.createObjectURL(new Blob([text], { type: "text/vtt" }));
     const track = document.createElement("track");
     track.kind = "subtitles";
     track.label = sub.label || sub.format || "subtitle";
     if (sub.lang) track.srclang = sub.lang;
-    track.default = true;
     track.src = url;
     $("video").appendChild(track);
-    pui.activeSubId = sub.id;
+    let textTrack = null;
     try {
       const tt = $("video").textTracks;
-      for (let i = 0; i < tt.length; i++) tt[i].mode = (i === tt.length - 1) ? "showing" : "disabled";
+      textTrack = (tt && tt.length) ? tt[tt.length - 1] : null; // 新增轨=列表末位（既有激活逻辑同口径）
     } catch (e) {}
+    pui.mounted[sub.id] = { trackEl: track, textTrack };
+    showOnlySubtitle(sub.id);
+    pui.activeSubId = sub.id;
     setStatus(T("字幕已开启：") + (sub.label || sub.id));
     renderSubList();
   } catch (e) { setStatus(T("字幕加载失败：") + e.message, true); }
 }
-function deactivateSubtitle() {
-  clearDynamicTracks();
-  pui.activeSubId = "";
+function hideSubtitle(sub) {
+  showOnlySubtitle(""); // 全部 disabled（轨保留，随时可再显示）
+  if (pui.activeSubId === sub.id) pui.activeSubId = "";
   renderSubList();
-  setStatus(T("字幕已关闭"));
+  setStatus(T("字幕已隐藏：") + (sub.label || sub.id) + T("（轨保留，可随时再开启）"));
 }
 function cycleSubtitles() {
-  if (pui.activeSubId) { deactivateSubtitle(); return; }
-  const first = pui.subs.find(s => s.format !== "ass");
-  if (first) activateSubtitle(first);
+  // 媒体域批·多轨语义：无→第一条→…→末条→无（末条再按=关闭显示；已挂载轨不卸载）
+  const renderable = pui.subs.filter(s => s.format !== "ass");
+  if (!renderable.length) return;
+  const idx = renderable.findIndex(s => s.id === pui.activeSubId);
+  if (idx === renderable.length - 1) {
+    showOnlySubtitle("");
+    pui.activeSubId = "";
+    renderSubList();
+    setStatus(T("字幕已关闭"));
+    return;
+  }
+  const next = idx >= 0 ? renderable[idx + 1] : renderable[0];
+  activateSubtitle(next);
 }
 async function renameSubtitle(sub) {
   const label = prompt(T("字幕名称"), sub.label || "");
@@ -231,7 +328,9 @@ async function deleteSubtitle(sub) {
   if (!it) return;
   try {
     await api("DELETE", "/api/media/" + it.id + "/subtitles/" + sub.id);
-    if (pui.activeSubId === sub.id) deactivateSubtitle();
+    // 媒体域批·多轨共存：删轨=卸载挂载（服务端已级联清偏好；prefApplied 保持，loadSubtitles 会重读偏好）
+    if (pui.activeSubId === sub.id) pui.activeSubId = "";
+    if (pui.mounted[sub.id]) { unmountSubtitle(sub.id); renderSubList(); }
     await loadSubtitles();
     setStatus(T("字幕已删除"));
   } catch (e) { setStatus(T("删除字幕失败：") + e.message, true); }
@@ -247,11 +346,15 @@ async function uploadSubtitle() {
   if (file.size > 2 * 1024 * 1024) { setStatus(T("字幕超过 2MiB 上限"), true); return; }
   try {
     const text = await file.text();
-    await api("POST", "/api/media/" + it.id + "/subtitles", {
+    // 媒体域批：上传填语言（服务端 attach 已支持 lang 键；空=不传，存量行为不变）
+    const langV = ($("subLang") && $("subLang").value.trim()) || "";
+    const body = {
       format: ext,
       content: text,
       label: file.name.replace(/\.[^.]+$/, "") || null
-    });
+    };
+    if (langV) body.lang = langV;
+    await api("POST", "/api/media/" + it.id + "/subtitles", body);
     input.value = "";
     await loadSubtitles();
     setStatus(T("字幕已上传：") + file.name);
@@ -274,7 +377,7 @@ async function extractEmbeddedSubtitle() {
   }
 }
 
-// ---------------- MED-14 音轨（数据面：清单 + 用户偏好；Web 实时切轨不在本批）----------------
+// ---------------- MED-14 音轨（数据面：清单 + 用户偏好；路径A=转码派生单音轨产物，播放面经 play/stream 端点按偏好指向）----------------
 async function loadAudioTracks() {
   const it = selected();
   if (!it) return;
@@ -324,6 +427,8 @@ function renderAudioList() {
     btn.disabled = tr.id === pui.selectedTrack;
     btn.onclick = () => selectAudioTrack(tr.id);
     row.appendChild(btn);
+    // 路径A 派生控件（实现已按 800 行铁律拆出 /static/player-audio-derive.js：appendDeriveButton/deriveAudioTrack）
+    appendDeriveButton(row, tr);
     box.appendChild(row);
   });
 }
@@ -334,7 +439,7 @@ async function selectAudioTrack(trackId) {
     await api("PUT", "/api/media/" + it.id + "/audio-tracks/selection", { track_id: trackId });
     pui.selectedTrack = trackId;
     renderAudioList();
-    setStatus(T("音轨偏好已保存（Web 端实时切轨待转码派生/客户端路径）"));
+    setStatus(T("音轨偏好已保存；派生该音轨后，播放将按偏好自动指向派生产物"));
   } catch (e) { setStatus(T("音轨选择失败：") + e.message, true); }
 }
 async function clearAudioPref() {
@@ -347,6 +452,7 @@ async function clearAudioPref() {
     setStatus(T("音轨偏好已清除"));
   } catch (e) { setStatus(T("清除偏好失败：") + e.message, true); }
 }
+
 
 // ---------------- MED-14 音轨登记（用户侧闭环；请求形状实读 MediaAudioEndpoints.add：
 // track_index/channels 可选非负整数，codec/language/label 文本可空，is_default 布尔）----------------
@@ -608,6 +714,8 @@ async function loadItemExtras() {
   pui.tracks = [];
   pui.selectedTrack = "";
   pui.skipMark = null;
+  pui.prefSubId = "";
+  pui.prefApplied = false; // 媒体域批：换条目重置偏好应用门（loadSubtitles 重读后按新偏好激活一次）
   clearDynamicTracks();
   renderSubList();
   renderAudioList();

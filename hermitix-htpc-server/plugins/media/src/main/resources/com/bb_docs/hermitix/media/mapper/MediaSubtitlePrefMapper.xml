@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bb_docs.hermitix.media.mapper.MediaSubtitlePrefMapper">
+
+    <resultMap id="SubtitlePrefResult" type="com.bb_docs.hermitix.media.model.MediaSubtitlePref">
+        <id property="userId" column="user_id"/>
+        <id property="itemId" column="item_id"/>
+        <result property="subtitleId" column="subtitle_id"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <select id="findByUserItem" resultMap="SubtitlePrefResult">
+        SELECT * FROM media_subtitle_pref WHERE user_id = #{userId} AND item_id = #{itemId}
+    </select>
+
+    <insert id="upsert">
+        INSERT INTO media_subtitle_pref (user_id, item_id, subtitle_id, updated_at)
+        VALUES (#{userId}, #{itemId}, #{subtitleId}, CURRENT_TIMESTAMP)
+        ON DUPLICATE KEY UPDATE subtitle_id = #{subtitleId}, updated_at = CURRENT_TIMESTAMP
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM media_subtitle_pref WHERE user_id = #{userId} AND item_id = #{itemId}
+    </delete>
+
+    <delete id="deleteBySubtitle">
+        DELETE FROM media_subtitle_pref WHERE subtitle_id = #{subtitleId}
+    </delete>
+</mapper>

@@ -30,14 +30,17 @@ public final class ConsoleResources {
     // 2026-12-16 COM-12 B4（家长控制治理 UI 批）：js/view-parental.js（在管儿童/策略配置/使用报告/分级管理四区块）——26 项 → 27 项。
     // 2026-12-16 LRN-10 L3（学习督导区块五批）：js/view-supervision.js（四口径督导面板；view-parental 722/800 行余量不足，新文件批）——27 项 → 28 项。
     // 2026-12-16 KTV 批（web-console 音乐 KTV 模式）：js/music-ktv.js（沉浸式大字歌词；domain-music.js 793/800 余量不足，新文件批）——28 项 → 29 项。
+    // 2026-12-17 其他域 P0 批（书籍阅读器目录/高亮 + 音乐最近播放）：js/reader-annotate.js（EPUB 目录导航+选中高亮→笔记；
+    // view-reader.js 654/800 余量不足，新文件批）+ js/music-history.js（最近播放 UI；domain-music.js 793/800 余量不足）——29 项 → 31 项。
+    // 2026-12-17 媒体域批（歌词 1:N 多版本切换）：js/music-lyrics.js（歌词面板版本下拉/多版本编辑；domain-music.js 仅 1 行委托触点）——31 项 → 32 项。
     public static final Set<String> ASSETS = Set.copyOf(List.of(
         "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
         "js/domain-video.js", "js/domain-photos.js", "js/domain-photos-albums.js",
-        "js/domain-music.js", "js/music-ktv.js", "js/domain-books.js", "js/domain-learn.js",
+        "js/domain-music.js", "js/music-ktv.js", "js/music-lyrics.js", "js/music-history.js", "js/domain-books.js", "js/domain-learn.js",
         "js/domain-docs.js", "js/domain-games.js", "js/domain-games-rooms.js",
         "js/view-home.js", "js/view-home-search.js", "js/view-home-continue.js",
-        "js/view-settings.js", "js/view-reader.js", "js/view-sys.js",
+        "js/view-settings.js", "js/view-reader.js", "js/reader-annotate.js", "js/view-sys.js",
         "js/view-notifications.js", "js/view-lms.js",
         "js/view-lms-edit.js", "js/view-lms-exam.js", "js/view-parental.js",
         "js/view-supervision.js"));
