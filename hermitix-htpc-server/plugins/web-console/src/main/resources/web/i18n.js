@@ -491,6 +491,8 @@
       "lang 长度不得超过 16": "lang 长度不得超过 16",
       "确认删除该语言版本歌词？": "确认删除该语言版本歌词？",
       "正值=歌词延后显示；曲目级校准（全部语言版本共享）": "正值=歌词延后显示；曲目级校准（全部语言版本共享）",
+      /* 第278轮·界面整备批：各域列表平铺切换——「列表」键（「平铺」键已有；en 块同步） */
+      "列表": "列表",
     },
     "en": {
       "app.console": "Console",
@@ -1833,6 +1835,7 @@
       "暂无可用存储配置，请先在上方「对象存储」新建": "No storage profile available; create one in Object Storage above first",
       "容量": "Capacity",
       "平铺": "Flat",
+      "列表": "List",
       "升序": "Ascending",
       "降序": "Descending",
       "按名称过滤": "Filter by name",

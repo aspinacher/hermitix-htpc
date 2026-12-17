@@ -12,9 +12,12 @@
   body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui,"Segoe UI","Microsoft YaHei",sans-serif; }
   header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   header h1 { font-size:16px; margin:0 12px 0 0; }
-  main { display:flex; gap:16px; padding:16px; align-items:flex-start; }
-  #left { flex:1 1 380px; min-width:320px; max-width:520px; }
-  #right { flex:2 1 640px; min-width:320px; }
+  /* 第278轮续：视频优先布局——main 流内只排视频列；#left 改固定左侧滑入抽屉（抽屉/遮罩规则见文末第278轮续注释块） */
+  main { display:flex; gap:16px; padding:10px 16px; align-items:flex-start; }
+  #left { position:fixed; top:0; left:0; bottom:0; z-index:40; width:min(420px, 92vw);
+    background:var(--bg); border-right:1px solid var(--line); box-shadow:4px 0 18px rgba(0,0,0,.45);
+    padding:12px 12px 24px; overflow-y:auto; transform:translateX(-105%); transition:transform .25s ease; }
+  #right { flex:1 1 100%; min-width:0; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:14px; }
   .card h2 { font-size:13px; margin:0 0 10px; color:var(--muted); font-weight:600; letter-spacing:.05em; }
   button { background:var(--accent); border:0; color:#fff; border-radius:6px; padding:7px 12px; cursor:pointer; }
@@ -33,7 +36,8 @@
   tr.item { cursor:pointer; }
   tr.item:hover { background:#232834; }
   tr.item.selected { background:#243047; }
-  #video { width:100%; max-height:60vh; background:#000; border-radius:8px; min-height:320px; }
+  /* 第278轮续：视频全状态主角——max-height 60vh → calc(100vh - 190px)（1080p 不出页面滚动） */
+  #video { width:100%; max-height:calc(100vh - 190px); background:#000; border-radius:8px; min-height:320px; }
   .muted { color:var(--muted); }
   /* 249轮·界面异常修复：播放器空状态占位（无源时盖住「黑屏+死控件」，起播后隐藏） */
   .video-ph { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; gap:6px;
@@ -60,8 +64,11 @@
   #theaterExit:hover { opacity:1; }
   #theaterWrap:fullscreen #theaterExit { display:block; }
   .skip-osd { position:absolute; right:16px; bottom:70px; z-index:5; }
-  .player-bar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
-  .player-bar .queue-info { color:var(--muted); font-size:13px; min-width:56px; text-align:center; }
+  /* 第278轮续：按钮紧凑化——单行可 wrap、btn-sm 小号（更小 padding/字号） */
+  .player-bar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .player-bar .queue-info { color:var(--muted); font-size:12px; min-width:44px; text-align:center; }
+  .btn-sm { padding:3px 8px; font-size:12px; border-radius:5px; }
+  select.btn-sm { padding:3px 6px; }
   .player-toggles { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:8px; }
   .player-toggles label { display:flex; gap:5px; align-items:center; color:var(--muted); font-size:13px; cursor:pointer; }
   .player-toggles input { width:auto; }
@@ -82,6 +89,22 @@
   .pv-modal label.inline { flex-direction:row; align-items:center; flex:0 0 auto; }
   .pv-modal label.inline input { width:auto; }
   .pv-modal .ops { display:flex; gap:8px; justify-content:flex-end; margin-top:6px; }
+
+  /* ===== 第278轮续：视频优先布局 + 按钮紧凑化（用户新口径逐字：
+     ①「现在的布局设计还是存在大量空间浪费的问题，屏幕上不重要的按钮不要占用大片空间」
+     ②「不要总是设计的主要功能点缩在一个角里的感觉」）。
+     视频全状态主角：#right 恒满宽、#video max-height=calc(100vh - 190px)（见基础规则）。
+     媒体库改左侧滑入抽屉：#left fixed + #libOverlay 半透明遮罩；deepclean 类语义升级为
+     「抽屉关」（类名保留，第278轮 player.js 逻辑零改动）：
+     - 无 item 落地：未挂 deepclean = 抽屉默认开（浏览体验）+ 大占位；
+     - 深链落地：player.js 挂 deepclean = 抽屉关 + 直接起播。
+     关抽屉：点遮罩 #libOverlay 或再点「媒体库」（接线均在 player.js）。===== */
+  #libOverlay { position:fixed; inset:0; z-index:30; background:rgba(0,0,0,.5);
+    opacity:0; pointer-events:none; transition:opacity .25s ease; }
+  body:not(.deepclean) #libOverlay { opacity:1; pointer-events:auto; }
+  body:not(.deepclean) #left { transform:translateX(0); }
+  /* #playInfo 恒隐藏（技术文案「默认使用预签名直链…」属用户口径的「奇奇怪怪」；错误信息仍走 #status 全局条，不丢诊断） */
+  #playInfo { display:none; }
 </style>
 </head>
 <body>
@@ -95,6 +118,8 @@
 <div id="status"></div>
 
 <main>
+  <!-- 第278轮续：媒体库抽屉半透明遮罩（点击=关抽屉） -->
+  <div id="libOverlay"></div>
   <div id="left">
     <div class="card">
       <h2 data-i18n="登录">登录</h2>
@@ -137,25 +162,27 @@
 
   <div id="right">
     <div class="card">
-      <h2 data-i18n="播放">播放</h2>
+      <!-- 第278轮续：移除「播放」h2 装饰标题，为视频腾垂直空间（视频全状态主角·1080p 不出滚动口径） -->
       <div id="theaterWrap">
         <video id="video" controls></video>
         <div id="videoPh" class="video-ph">
           <div>当前未播放内容</div>
-          <div class="muted" style="font-size:12px">在左侧媒体库选择条目后点「播放选中」（双击条目直接起播）</div>
+          <div class="muted" style="font-size:12px">点「媒体库」打开列表，选中条目后点「播放选中」（双击条目直接起播）</div>
         </div>
         <button id="theaterExit" class="ghost" type="button" data-i18n="退出影院 (Esc)">退出影院 (Esc)</button>
         <button id="skipOsdBtn" class="skip-osd" type="button" style="display:none"></button>
       </div>
       <div id="playInfo" class="muted" style="margin-top:8px" data-i18n="默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。">默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。</div>
 
-      <!-- fe-batches·video-player 工作包：播放器控制条（收藏/队列/倍速/影院/下载/字幕/音轨/片头片尾） -->
+      <!-- 第278轮续：两条控制条合并为一条紧凑行（用户口径：不重要的按钮不要占用大片空间）；
+           全部 btn-sm 小号；全部原按钮 id 保留——player-features.js 的 disabled 同步逻辑零死引用 -->
       <div class="player-bar">
-        <button id="btnFav" class="ghost" type="button" disabled>☆</button>
-        <button id="btnPrev" class="ghost" type="button" disabled data-i18n="⏮ 上一个">⏮ 上一个</button>
+        <button id="btnToggleLib" class="ghost btn-sm" type="button" data-i18n="媒体库">媒体库</button>
+        <button id="btnFav" class="ghost btn-sm" type="button" disabled>☆</button>
+        <button id="btnPrev" class="ghost btn-sm" type="button" disabled data-i18n="⏮ 上一个">⏮ 上一个</button>
         <span id="queueInfo" class="queue-info">-</span>
-        <button id="btnNext" class="ghost" type="button" disabled data-i18n="下一个 ⏭">下一个 ⏭</button>
-        <select id="selRate" title="播放速度（倍速）">
+        <button id="btnNext" class="ghost btn-sm" type="button" disabled data-i18n="下一个 ⏭">下一个 ⏭</button>
+        <select id="selRate" class="btn-sm" title="播放速度（倍速）">
           <option value="0.5">0.5x</option>
           <option value="0.75">0.75x</option>
           <option value="1" selected>1.0x</option>
@@ -163,13 +190,11 @@
           <option value="1.5">1.5x</option>
           <option value="2">2.0x</option>
         </select>
-        <button id="btnTheater" class="ghost" type="button" data-i18n="🎬 影院模式">🎬 影院模式</button>
-        <button id="btnDownload" class="ghost" type="button" disabled data-i18n="⬇ 下载">⬇ 下载</button>
-      </div>
-      <div class="player-bar">
-        <button id="btnSubs" class="ghost" type="button" data-i18n="字幕 ▾">字幕 ▾</button>
-        <button id="btnAudio" class="ghost" type="button" data-i18n="音轨 ▾">音轨 ▾</button>
-        <button id="btnSkipMark" class="ghost" type="button" data-i18n="片头片尾 ▾">片头片尾 ▾</button>
+        <button id="btnSubs" class="ghost btn-sm" type="button" data-i18n="字幕 ▾">字幕 ▾</button>
+        <button id="btnAudio" class="ghost btn-sm" type="button" data-i18n="音轨 ▾">音轨 ▾</button>
+        <button id="btnSkipMark" class="ghost btn-sm" type="button" data-i18n="片头片尾 ▾">片头片尾 ▾</button>
+        <button id="btnTheater" class="ghost btn-sm" type="button" data-i18n="🎬 影院模式">🎬 影院模式</button>
+        <button id="btnDownload" class="ghost btn-sm" type="button" disabled data-i18n="⬇ 下载">⬇ 下载</button>
       </div>
       <div class="player-toggles">
         <label><input type="checkbox" id="chkAutoNext" checked><span data-i18n="播完自动连播下一个">播完自动连播下一个</span></label>

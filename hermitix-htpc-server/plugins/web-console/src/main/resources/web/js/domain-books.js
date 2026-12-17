@@ -117,7 +117,9 @@ const shelfPager = makePager({
   render: (items, reset) => {
     const tbody = $("shelfTable").querySelector("tbody");
     if (reset) tbody.innerHTML = "";
-    items.forEach(b => {
+    /* 第278轮·界面整备批：列表平铺切换（用户口径①）——平铺态走 renderBookTiles；默认列表=现状不变 */
+    if (HX.viewMode && HX.viewMode.useFlat("books")) renderBookTiles(items);
+    else items.forEach(b => {
     const tr = document.createElement("tr");
     tr.innerHTML = "<td>" + esc(b.title || b.id || "-") + "</td><td>" + esc(b.author || "-") + "</td><td>" + esc((b.format || "-").toUpperCase()) + "</td><td class='prog' data-id='" + esc(b.id || "") + "'>…</td>";
     const td = document.createElement("td");
@@ -186,6 +188,57 @@ const shelfPager = makePager({
     $("shelfZero").classList.toggle("hide", !zero);
   }
 });
+
+/* ===== 第278轮：书籍域平铺卡片——无封面端点 → 首字/📚 占位块；操作与行形态对齐（阅读/属性▾/挂分类▾/状态/想读/元数据/删除）；
+ * 阅读状态 chip + 进度：行形态的逐书 progress 拉取为列表视图特有，平铺态以状态 chip 表意（回报披露）。 ===== */
+function renderBookTiles(items) {
+  const grid = $("bookTileGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  const list = Array.isArray(items) ? items : [];
+  list.forEach(b => {
+    const chip = document.createElement("span");
+    chip.className = "badge";
+    applyBookStatusChip(chip, b.readStatus);
+    const stBtn = mkGhostSm(bookStatusText(b.readStatus), () => bookStatusCycle(b, stBtn, chip));
+    const wantBtn = mkGhostSm(bookWantLabel(b), () => bookWantToggle(b, wantBtn, chip));
+    const csel = document.createElement("select");
+    csel.className = "btn-sm";
+    const def = document.createElement("option");
+    def.value = "";
+    def.textContent = T("挂分类 ▾");
+    csel.appendChild(def);
+    bookCatFlat.forEach(c => {
+      const o = document.createElement("option");
+      o.value = c.id;
+      o.textContent = c.name;
+      csel.appendChild(o);
+    });
+    csel.onchange = () => {
+      const v = csel.value;
+      if (!v) return;
+      api("/api/books/" + b.id + "/categories/" + encodeURIComponent(v), { method: "POST" }).then(({ resp }) => {
+        if (resp.ok) toast(T("已挂入分类：") + (bookCatFlat.find(x => x.id === v) || {}).name);
+        else toast(T("挂分类失败 (HTTP ") + resp.status + ")", false);
+        csel.value = "";
+      });
+    };
+    const meta = [String(b.author || "-"), String(b.format || "-").toUpperCase()];
+    if (chip.textContent) meta.push(chip.textContent);
+    grid.appendChild(HX.viewMode.tile({
+      cover: HX.viewMode.cover({ title: b.title || b.id, glyph: "📚" }),
+      title: b.title || b.id || "-",
+      meta: meta,
+      ops: [
+        mkGhostSm(T("阅读"), () => openReader(b)),
+        mkGhostSm(T("属性 ▾"), () => openTaxPanel("book", b.id)),
+        csel, stBtn, wantBtn,
+        mkGhostSm(T("元数据"), () => openBookMetaDialog(b)),
+        mkGhostSm(T("删除"), () => window.__delBook(b.id, b.title))
+      ]
+    }));
+  });
+}
 function progressBar(pct) {
   const box = document.createElement("span");
   box.className = "pbar";
@@ -523,6 +576,8 @@ async function loadBookStatsBadge() {
     createBookDimension, loadShelf, shelfPager,
     BOOK_UPLOAD_FORMATS, bookStatusText, bookStatusCycle, bookWantToggle, openBookMetaDialog,
     loadBookStatsBadge, ensureBooksExtras, openWantsView, hideWantsView, renderWantsList, putBookStatus,
+    /* 第278轮：平铺渲染入口（harness fns/probes 解析经 app.js 别名表） */
+    renderBookTiles,
     __live: {
       bookCatFilterId: { get: () => bookCatFilterId, set: (x) => { bookCatFilterId = x; } }
     }

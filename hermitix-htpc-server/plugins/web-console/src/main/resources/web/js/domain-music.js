@@ -104,6 +104,8 @@ async function scopeAlbumTracks(albumId, name) {
 function renderMusicRows(items) {
   const tbody = $("musicTable").querySelector("tbody");
   musicViewIds = items.map(t => t.id);
+  /* 第278轮·界面整备批：列表平铺切换——平铺态委托 js/music-tiles.js（本文件 794/800 余量不足，新文件批先例） */
+  if (HX.viewMode && HX.viewMode.useFlat("music") && HX.musicTiles) { HX.musicTiles.renderTracks(items); return; }
   items.forEach(t => {
     const tr = document.createElement("tr");
     tr.setAttribute("data-tid", t.id); // 第265轮：highlightTrackRow 的行锚点（缺此属性则播放高亮被清后无法复原）
@@ -154,7 +156,8 @@ const musicPager = makePager({
   render: (items, reset) => {
     const tbody = $("musicTable").querySelector("tbody");
     if (reset) tbody.innerHTML = "";
-    items.forEach(t => {
+    if (HX.viewMode && HX.viewMode.useFlat("music") && HX.musicTiles) HX.musicTiles.renderTracks(items);
+    else items.forEach(t => {
       const tr = document.createElement("tr");
       tr.setAttribute("data-tid", t.id); // 第265轮：highlightTrackRow 的行锚点（同 renderMusicRows）
       const cells = [t.trackNo || "-", "", t.artistName || "-", t.albumName || "-"];
@@ -790,5 +793,7 @@ async function enrichMusicDurations() {
     musicPager,
     openTrackMore, openLyrics, openRating, openTags, musicKtvHooks,
     loadMusicMetaCard, enrichMusicDurations,
+    /* 第278轮：平铺切换重载判专辑 scope（musicScope 闭包态；js/view-mode.js RELOAD.music 消费） */
+    musicScopeGet: () => musicScope,
   });
 })();

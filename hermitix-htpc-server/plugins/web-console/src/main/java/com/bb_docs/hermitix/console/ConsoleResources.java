@@ -33,6 +33,11 @@ public final class ConsoleResources {
     // 2026-12-17 其他域 P0 批（书籍阅读器目录/高亮 + 音乐最近播放）：js/reader-annotate.js（EPUB 目录导航+选中高亮→笔记；
     // view-reader.js 654/800 余量不足，新文件批）+ js/music-history.js（最近播放 UI；domain-music.js 793/800 余量不足）——29 项 → 31 项。
     // 2026-12-17 媒体域批（歌词 1:N 多版本切换）：js/music-lyrics.js（歌词面板版本下拉/多版本编辑；domain-music.js 仅 1 行委托触点）——31 项 → 32 项。
+    // 2026-12-17 第278轮·界面整备批（列表平铺切换）：js/view-mode.js（切换共享件）+ js/music-tiles.js + js/docs-tiles.js
+    // （domain-music 794/800、domain-docs 763/800 余量不足→新文件批）——32 项 → 35 项；
+    // 另补 js/view-lms-list.js：LRN-01 浏览批自 view-lms.js 拆分时漏挂白名单（index.html 外链已引用 →
+    // 运行时 /console/js/view-lms-list.js 走 SPA 回退拿到 HTML=text/javascript 死脚本，LMS 课程列表在生产 jar 失效；
+    // harness 直读文件收集脚本故从未暴露）——本批一并修复 → 36 项。
     public static final Set<String> ASSETS = Set.copyOf(List.of(
         "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
@@ -43,7 +48,8 @@ public final class ConsoleResources {
         "js/view-settings.js", "js/view-reader.js", "js/reader-annotate.js", "js/view-sys.js",
         "js/view-notifications.js", "js/view-lms.js",
         "js/view-lms-edit.js", "js/view-lms-exam.js", "js/view-parental.js",
-        "js/view-supervision.js"));
+        "js/view-supervision.js",
+        "js/view-lms-list.js", "js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

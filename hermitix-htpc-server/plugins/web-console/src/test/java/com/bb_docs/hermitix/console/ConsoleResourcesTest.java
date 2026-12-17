@@ -775,4 +775,36 @@ class ConsoleResourcesTest {
             assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
         }
     }
+
+    /** 2026-12-17 第278轮·界面整备批（列表平铺切换 + 对象存储可见性 + 按钮轻审）：js/view-mode.js + js/music-tiles.js +
+     *  js/docs-tiles.js 新文件（domain-music 794/800、domain-docs 763/800 余量不足→新文件批）+ ASSETS 32→36
+     *  （含 js/view-lms-list.js LRN-01 批漏挂白名单修复）+ 外引 + 四域 [列表|平铺] 切换与容器 +
+     *  对象存储卡移设置页首卡（用户口径③）+ i18n「列表」键。 */
+    @Test
+    void round278ViewModeAndStorageVisibility() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String allJs = allConsoleJs();
+        // 1. 新模块与白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳；view-lms-list=LRN-01 批漏挂修复）
+        for (String p : new String[] {"js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js", "js/view-lms-list.js"}) {
+            assertTrue(ConsoleResources.ASSETS.contains(p), "第278轮: " + p + " 须在资产白名单内");
+            assertTrue(s.contains("<script src=\"/console/" + p + "\" defer></script>"), "第278轮: " + p + " 须外引");
+        }
+        assertTrue(ConsoleResources.ASSETS.size() >= 36, "ASSETS 白名单 >=36 项（第278轮界面整备批 36：32 + view-lms-list 修复 + 3 新增）");
+        // 2. 四域列表平铺切换（用户口径①；photos 域保持既有网格/列表切换）+ 平铺容器
+        for (String d : new String[] {"video", "music", "books", "docs"}) {
+            assertTrue(s.contains("hx-view-toggle\" data-domain=\"" + d + "\"") && s.contains("data-viewmode=\"flat\""),
+                    "第278轮: " + d + " 域须有 [列表|平铺] 切换");
+        }
+        assertTrue(s.contains("id=\"videoTileGrid\"") && s.contains("id=\"musicTileGrid\"")
+                && s.contains("id=\"bookTileGrid\"") && s.contains("id=\"docsTileGrid\""), "第278轮: 四域平铺容器齐备");
+        assertTrue(allJs.contains("hermitix_view_") && allJs.contains("useFlat"), "平铺持久化与模式判定存在（js/view-mode.js）");
+        // 3. 对象存储卡移设置页首卡（用户口径③「对象存储的设置现在还看不到」）：功能零改动——卡 id/表单/表格保留，仅 grid2 内位置移至首
+        int storageAt = s.indexOf("id=\"storageCard\"");
+        int accountAt = s.indexOf("data-i18n=\"settings.account\"");
+        assertTrue(storageAt > 0 && accountAt > 0 && storageAt < accountAt, "第278轮: 对象存储卡为设置页首卡");
+        assertTrue(s.contains("id=\"storageTable\"") && s.contains("data-act=\"sp-create\""), "第278轮: 对象存储卡移动后表单/表格保留（功能零改动）");
+        // 4. i18n「列表」键（zh/en 双块；「平铺」键已有）
+        String i18n = assetText("i18n.js");
+        assertTrue(i18n.contains("\"列表\""), "i18n 词典含「列表」键");
+    }
 }

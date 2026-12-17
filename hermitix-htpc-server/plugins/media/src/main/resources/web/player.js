@@ -29,6 +29,9 @@
 const $ = (id) => document.getElementById(id);
 const base = window.location.origin;
 const state = { token: localStorage.getItem("hermitix.token") || localStorage.getItem("hermitix_token") || "", pairId: null, items: [], selected: -1, timer: null };
+// 第278轮续补丁：深链落地 deepclean 同步预挂（URL 带 ?item= 且有 token → 立即「抽屉关」，先于任何 fetch，零闪动）。
+// 边界：无 token 不挂（抽屉开、登录卡可见）；item 不在前 50 → loadItems idx<0 分支 remove；命中分支 add 幂等双保险。
+if (new URLSearchParams(location.search).get("item") && state.token) document.body.classList.add("deepclean");
 // 可配置应用标题（品牌）：public 端点取值；失败保持 HTML 静态默认（Hermitix HTPC）。
 let appTitle = "";
 
@@ -240,18 +243,22 @@ async function loadItems() {
     state.selected = -1;
     renderItems();
     setStatus(T("共 ") + data.total + T(" 个条目"));
-    // ㊿+28轮：深链定位（控制台条目行「播放」-> /?item=<id>）；只选中不自动起播
-    //（起播涉及网络与全屏副作用，交给用户确认）；列表前 50 条未含时如实提示。
+    // 第278轮：深链直放（用户口径：「视频点播放就是直接播放，不要给我设计成奇奇怪怪的界面」——
+    // 规则24 推翻旧㊿+28轮「只选中不自动起播，起播交给用户确认」口径：控制台「播放」入口
+    // 已表达起播意图，落地即进纯净播放视图并直接起播，不再要求用户二次点击。
+    // 命中 → 选中 + 挂 deepclean 纯净视图 + fire-and-forget playSelected()（自带 try/catch
+    // 与 setStatus，起播成功置「正在播放：…」，无需另设「点播放开始」提示）；
+    // 前 50 条未含时如实提示，并防御性摘除 deepclean。
     const want = new URLSearchParams(location.search).get("item");
     if (want) {
       const idx = state.items.findIndex(it => it.id === want);
       if (idx >= 0) {
         state.selected = idx;
         renderItems();
-        const rows = $("items").querySelectorAll("tr");
-        if (rows[idx]) rows[idx].scrollIntoView({ block: "center" });
-        setStatus(T("已定位深链条目，点「播放」开始"));
+        document.body.classList.add("deepclean");
+        playSelected();
       } else {
+        document.body.classList.remove("deepclean");
         setStatus(T("深链条目不在当前列表（前 50 条）内，请用分类筛选后查找"));
       }
     }
@@ -530,6 +537,10 @@ $("btnPair").onclick = startPair;
 $("btnBind").onclick = simulateBind;
 $("btnRefresh").onclick = loadItems;
 $("btnPlay").onclick = playSelected;
+// 第278轮：媒体库切换按钮——对称能力：deepclean 纯净视图下随时唤回库；普通视图下手动隐藏库。
+if ($("btnToggleLib")) $("btnToggleLib").onclick = () => document.body.classList.toggle("deepclean");
+// 第278轮续：抽屉遮罩点击关闭（与「媒体库」按钮 toggle 对称；deepclean 语义=抽屉关）。
+if ($("libOverlay")) $("libOverlay").onclick = () => document.body.classList.add("deepclean");
 $("video").addEventListener("loadedmetadata", maybeApplyResume); // FM-MED-04 续播：元数据就绪即应用续播位置
 $("video").addEventListener("pause", () => recordPosition(false));
 $("video").addEventListener("ended", () => recordPosition(true));

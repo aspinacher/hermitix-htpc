@@ -155,7 +155,9 @@ const videoPager = makePager({
   render: (items) => {
     const t = $("videoItemTable");
     t.querySelector("tbody").innerHTML = "";
-    items.forEach(m => {
+    /* 第278轮·界面整备批：列表平铺切换（用户口径①）——平铺态走 renderVideoTiles（js/view-mode.js 共享件）；默认列表=现状不变 */
+    if (HX.viewMode && HX.viewMode.useFlat("video")) renderVideoTiles(items);
+    else items.forEach(m => {
       const tr = document.createElement("tr");
       const tdTitle = document.createElement("td"); tdTitle.textContent = m.titleRaw || m.objectKey || m.id;
       const tdPoster = document.createElement("td");
@@ -220,6 +222,57 @@ const videoPager = makePager({
     $("videoItemZero").classList.toggle("hide", !zero);
   }
 });
+
+/* ===== 第278轮：视频域平铺卡片——封面=海报 /api/media/{id}/poster（fetch+blob，失败占位 ▶，禁假图）；
+ * 操作与行形态对齐（☆收藏/播放/属性▾/移入库▾）；库名/类型/大小进元数据行（内容区是主角，用户口径②）。 ===== */
+function renderVideoTiles(items) {
+  const grid = $("videoTileGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  const list = Array.isArray(items) ? items : [];
+  list.forEach(m => {
+    const title = m.titleRaw || m.objectKey || m.id;
+    const extRaw = (m.objectKey || "").split(".").pop();
+    const extU = (extRaw && extRaw !== (m.objectKey || "")) ? extRaw.toUpperCase() : "";
+    const libName = (videoLibCache || []).find(l => l.id === m.libraryId);
+    const fav = document.createElement("button");
+    fav.type = "button";
+    fav.className = "btn ghost btn-sm";
+    fav.setAttribute("data-fav", m.id);
+    fav.textContent = videoFavSet.has(m.id) ? "★" : "☆";
+    fav.title = videoFavSet.has(m.id) ? T("取消收藏") : T("收藏");
+    fav.onclick = () => toggleVideoFavorite(m.id, fav);
+    const play = document.createElement("a");
+    play.className = "btn btn-sm";
+    play.href = "/player?item=" + encodeURIComponent(m.id);
+    play.target = "_blank";
+    play.rel = "noopener";
+    play.textContent = T("播放");
+    const sel = document.createElement("select");
+    sel.className = "btn-sm";
+    const def = document.createElement("option");
+    def.value = "";
+    def.textContent = T("移入库 ▾");
+    sel.appendChild(def);
+    (videoLibCache || []).forEach(lib => {
+      if (lib.id === m.libraryId) return;
+      const o = document.createElement("option");
+      o.value = lib.id;
+      o.textContent = lib.name || lib.id;
+      sel.appendChild(o);
+    });
+    sel.onchange = () => { if (sel.value) assignMediaItem(m.id, sel.value); };
+    const meta = [m.libraryId ? (libName ? (libName.name || libName.id) : T("（库已删除）")) : T("未分配")];
+    if (extU) meta.push(extU);
+    if (m.fileSize) meta.push(Math.round(m.fileSize / 1048576 * 10) / 10 + " MB");
+    grid.appendChild(HX.viewMode.tile({
+      cover: HX.viewMode.cover({ title: title, glyph: "▶", poster: "/api/media/" + m.id + "/poster" }),
+      title: title,
+      meta: meta,
+      ops: [fav, play, mkGhostSm(T("属性 ▾"), () => openTaxPanel("video", m.id)), sel]
+    }));
+  });
+}
 function loadVideoItems() { return videoPager.go(videoPager.st.page); }
 async function assignMediaItem(id, libraryId) {
   const { resp, body } = await api("/api/media/" + id + "/assign", { method: "POST", body: JSON.stringify({ library_id: libraryId }) });
@@ -240,7 +293,7 @@ async function loadVideoFavorites() {
   } catch (e) { /* 收藏加载失败不阻断库列表 */ }
 }
 function syncVideoFavStars() {
-  document.querySelectorAll("#videoItemTable button[data-fav]").forEach(b => {
+  document.querySelectorAll("#videoItemTable button[data-fav], #videoTileGrid button[data-fav]").forEach(b => {
     const id = b.getAttribute("data-fav");
     const on = videoFavSet.has(id);
     b.textContent = on ? "★" : "☆";
@@ -556,6 +609,8 @@ async function loadPlaybackHistory() {
     submitTranscode, renderTranscodeStatus, queryTranscode, cancelTranscodeTask,
     historyProgress, loadPlaybackHistory, statusBadge, loadMyTranscodeTasks,
     loadVideoFavorites, syncVideoFavStars, toggleVideoFavorite,
+    /* 第278轮：平铺渲染入口（harness fns/probes 解析经 app.js 别名表） */
+    renderVideoTiles,
     historyPager,
     __live: {
       videoLibFilterId: { get: () => videoLibFilterId, set: (x) => { videoLibFilterId = x; } }

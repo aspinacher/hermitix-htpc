@@ -120,7 +120,9 @@ async function loadDocs() {
   if (!resp.ok) { failMsg($("docMsg"), "文档库加载失败 (HTTP " + resp.status + ")", loadDocs); return; }
   $("mdView").classList.add("hide");
   const items = body.data && body.data.items || [];
-  items.forEach(d => {
+  /* 第278轮·界面整备批：列表平铺切换——平铺态委托 js/docs-tiles.js（本文件 763/800 余量不足，新文件批先例） */
+  if (HX.viewMode && HX.viewMode.useFlat("docs") && HX.docsTiles) HX.docsTiles.renderDocs(items);
+  else items.forEach(d => {
     const tr = document.createElement("tr");
         // 第253轮·判读实证 bug：后端 /api/docs 的 tags 可能是**字符串**（逗号分隔）而非数组，
     // 原代码 (d.tags||[]).join 直接抛 TypeError → forEach 中断 → 表格全空、连空态都不渲染

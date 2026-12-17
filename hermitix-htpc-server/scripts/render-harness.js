@@ -47,7 +47,11 @@ const PAGES = {
       "loadMusicHistory", "restoreReaderHighlights",
       /* 2026-12-17 媒体域批（歌词 1:N）：music-lyrics.js 入口——openLyricsMulti 无参=不可达入口守卫
          （happy+hostile 两阶段安全空转）；版本下拉/行渲染/KTV 双语全路径由下方 probes 覆盖。 */
-      "openLyricsMulti"],
+      "openLyricsMulti",
+      /* 2026-12-17 第278轮·界面整备批（列表平铺切换）：四域平铺渲染入口——无参=空网格安全空转；
+         字面量渲染路径由下方 probes 覆盖；load 路径的平铺分支由 probes 末行预填 localStorage →
+         hostile 阶段 loadVideo/loadMusic/loadShelf/loadDocs 全走平铺渲染。 */
+      "renderVideoTiles", "renderMusicTracks", "renderBookTiles", "renderDocsTiles"],
     probes: [
       ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
       ['showDetail("ph1")', "showDetail(arg)"],
@@ -107,7 +111,22 @@ const PAGES = {
       ['(function(){ const sel = buildLyricVersionSelect(null, null, null); if (sel.children.length !== 0) throw new Error("hostile options=" + sel.children.length); })()', "buildLyricVersionSelect hostile literal"],
       ['(function(){ if (versionLabel({lang:"en"}) !== "en") throw new Error("en label"); if (!versionLabel({lang:null})) throw new Error("original label"); })()', "versionLabel original/translation literal"],
       ['(function(){ const box = document.createElement("div"); renderKtvBilingual(box, [{timeMs:1000,text:"第一句"}], 200, [{text:"First line"}]); if (box.children.length !== 1) throw new Error("bilingual rows=" + box.children.length); const wrap = box.children[0]; if (wrap.children.length !== 2) throw new Error("bilingual pair=" + wrap.children.length); })()', "renderKtvBilingual happy literal"],
-      ['renderKtvBilingual(document.createElement("div"), [{timeMs:null}], null, [{text:null},null])', "renderKtvBilingual hostile literal"]],
+      ['renderKtvBilingual(document.createElement("div"), [{timeMs:null}], null, [{text:null},null])', "renderKtvBilingual hostile literal"],
+      /* ---- 2026-12-17 第278轮·界面整备批（列表平铺切换）：四域平铺渲染器字面量 probes（happy/hostile/null 三形态） ---- */
+      ['renderVideoTiles([{id:"v1",titleRaw:"T",objectKey:"a.mp4",libraryId:"L1",fileSize:1048576}])', "renderVideoTiles happy literal"],
+      ['renderVideoTiles([{id:null,titleRaw:null,objectKey:null,libraryId:null,fileSize:null}])', "renderVideoTiles hostile literal"],
+      ['renderVideoTiles(null)', "renderVideoTiles(null)"],
+      ['renderMusicTracks([{id:"t1",title:"S",artistName:"A",albumName:"B",trackNo:1,favoriteTime:null}])', "renderMusicTracks happy literal"],
+      ['renderMusicTracks([{id:null,title:null,artistName:null,albumName:null,trackNo:null,favoriteTime:"x"}])', "renderMusicTracks hostile literal"],
+      ['renderMusicTracks(null)', "renderMusicTracks(null)"],
+      ['renderBookTiles([{id:"b1",title:"T",author:"AU",format:"pdf",readStatus:"want"}])', "renderBookTiles happy literal"],
+      ['renderBookTiles([{id:null,title:null,author:null,format:null,readStatus:null}])', "renderBookTiles hostile literal"],
+      ['renderBookTiles(null)', "renderBookTiles(null)"],
+      ['renderDocsTiles([{id:"d1",title:"D",format:"md",tags:["x"]}])', "renderDocsTiles happy literal"],
+      ['renderDocsTiles([{id:null,title:null,format:null,tags:null}])', "renderDocsTiles hostile literal"],
+      ['renderDocsTiles(null)', "renderDocsTiles(null)"],
+      /* 平铺模式预填：其后 hostile 阶段全部 load* 函数走平铺渲染分支（useFlat→容器互斥显隐+平铺渲染） */
+      ['(function(){ ["video","music","books","docs"].forEach(function(d){ localStorage.setItem("hermitix_view_" + d, "flat"); }); })()', "prime flat view mode for hostile phase"]],
   },
   media: {
     html: path.join(__dirname, "..", "plugins", "media", "src", "main", "resources", "web", "index.html"),

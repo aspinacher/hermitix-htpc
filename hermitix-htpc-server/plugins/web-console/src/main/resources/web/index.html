@@ -225,6 +225,7 @@ td .btn-sm { margin: 0 2px; }
     .kv { grid-template-columns: 120px 1fr; max-width: 100%; }
     .table-wrap { max-height: none; }
     .photo-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+    .hx-tile-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   /* 第249轮：.tiles 规则统一下沉到首页区块（3 列网格），此处旧的 auto-fit 声明已移除，避免多层覆盖互相打脸。 */
   }
 
@@ -409,6 +410,17 @@ td .btn-sm { margin: 0 2px; }
   .layout-toggle { display: inline-flex; border: 1px solid var(--color-border); border-radius: var(--r-ctl); overflow: hidden; }
   .layout-toggle button { background: var(--color-pane); border: 0; padding: 6px 12px; cursor: pointer; color: var(--color-ink3); font-size: 13px; }
   .layout-toggle button.active { background: var(--color-sel); color: var(--color-accent-soft); font-weight: 600; }
+  /* ===== 第278轮·界面整备批：各域列表平铺切换——平铺卡片网格（内容区是主角，用户口径②；切换控件复用 .layout-toggle） ===== */
+  .hx-tile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: var(--sp-3); margin-top: 12px; }
+  .hx-tile { display: flex; flex-direction: column; border: 1px solid var(--color-border); border-radius: var(--r-ctl); background: var(--color-pane); box-shadow: var(--sh-1); overflow: hidden; transition: transform .18s var(--ease), box-shadow .18s var(--ease); }
+  .hx-tile:hover { transform: translateY(-2px); box-shadow: var(--sh-2); }
+  .hx-tile-cover { position: relative; aspect-ratio: 3 / 4; border-bottom: 1px solid var(--color-border); background: linear-gradient(135deg, var(--color-pane), var(--color-surface-hover)); overflow: hidden; }
+  .hx-tile-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hx-tile-cover-ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 700; color: var(--color-ink3); opacity: .55; user-select: none; }
+  .hx-tile-body { flex: 1 1 auto; min-width: 0; padding: 8px 10px 4px; }
+  .hx-tile-title { font-size: 13px; font-weight: 600; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hx-tile-meta { font-size: 12px; color: var(--color-ink3); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hx-tile-ops { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 10px 10px; }
   .month-head { grid-column: 1 / -1; font-size: 12px; color: var(--color-ink3); padding: 10px 2px 6px; border-bottom: 1px solid var(--color-border); }
   .month-head:first-child { margin-top: 0; }
   .player-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 8px 16px; background: var(--color-surface); border-top: 1px solid var(--color-border); box-shadow: var(--sh-2); }
@@ -939,7 +951,15 @@ td .btn-sm { margin: 0 2px; }
           <div class="photo-main">
         <div class="card">
           <h2 data-i18n="曲目">曲目</h2>
-          <div class="table-wrap"><table id="musicTable"><thead><tr><th>#</th><th data-i18n="曲目">曲目</th><th data-i18n="艺术家">艺术家</th><th data-i18n="专辑">专辑</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div class="form-row" style="margin-bottom:8px">
+            <!-- 第278轮·界面整备批：列表平铺切换（用户口径①；js/view-mode.js 共享接线，默认列表=现状不变） -->
+            <div class="layout-toggle hx-view-toggle" data-domain="music" role="group" aria-label="视图布局切换">
+              <button type="button" data-viewmode="list" class="active" data-i18n="列表" title="列表视图">列表</button>
+              <button type="button" data-viewmode="flat" data-i18n="平铺" title="平铺视图">平铺</button>
+            </div>
+          </div>
+          <div class="table-wrap" id="musicTableWrap"><table id="musicTable"><thead><tr><th>#</th><th data-i18n="曲目">曲目</th><th data-i18n="艺术家">艺术家</th><th data-i18n="专辑">专辑</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="musicTileGrid" class="hx-tile-grid hide"></div>
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="musicMore" data-act="music-more" data-i18n="加载更多">加载更多</button>
             <span class="msg" id="musicPageInfo"></span>
@@ -1219,8 +1239,14 @@ td .btn-sm { margin: 0 2px; }
           <h2 data-i18n="条目">条目</h2>
           <div class="form-row" style="margin-bottom:10px">
             <select id="videoFacetSel" aria-label="按属性筛选条目" data-act="video-facet-change"><option value="" data-i18n="全部属性">全部属性</option></select>
+            <!-- 第278轮·界面整备批：列表平铺切换（用户口径①；js/view-mode.js 共享接线，默认列表=现状不变） -->
+            <div class="layout-toggle hx-view-toggle" data-domain="video" role="group" aria-label="视图布局切换">
+              <button type="button" data-viewmode="list" class="active" data-i18n="列表" title="列表视图">列表</button>
+              <button type="button" data-viewmode="flat" data-i18n="平铺" title="平铺视图">平铺</button>
+            </div>
           </div>
-          <div class="table-wrap"><table id="videoItemTable"><thead><tr><th data-i18n="海报">海报</th><th data-i18n="标题">标题</th><th data-i18n="所属库">所属库</th><th data-i18n="类型">类型</th><th data-i18n="大小">大小</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap" id="videoTableWrap"><table id="videoItemTable"><thead><tr><th data-i18n="海报">海报</th><th data-i18n="标题">标题</th><th data-i18n="所属库">所属库</th><th data-i18n="类型">类型</th><th data-i18n="大小">大小</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="videoTileGrid" class="hx-tile-grid hide"></div>
           <!-- 批2（分册1 §2）：prev/info/next 三件套由 makePager pageNav 工厂生成（videoPager 挂载点） -->
           <div class="form-row" id="videoPagerBar" style="margin-top:10px; align-items:center"></div>
         </div>
@@ -1301,8 +1327,14 @@ td .btn-sm { margin: 0 2px; }
             <input id="bookQuery" placeholder="检索标题/作者" aria-label="检索书名或作者" style="width:240px">
             <button class="btn ghost btn-sm" data-act="shelf-load" data-i18n="检索">检索</button>
             <select id="bookFacetSel" aria-label="按属性筛选书籍" data-act="book-facet-change"><option value="" data-i18n="全部属性">全部属性</option></select>
+            <!-- 第278轮·界面整备批：列表平铺切换（用户口径①；js/view-mode.js 共享接线，默认列表=现状不变） -->
+            <div class="layout-toggle hx-view-toggle" data-domain="books" role="group" aria-label="视图布局切换">
+              <button type="button" data-viewmode="list" class="active" data-i18n="列表" title="列表视图">列表</button>
+              <button type="button" data-viewmode="flat" data-i18n="平铺" title="平铺视图">平铺</button>
+            </div>
           </div>
-          <div class="table-wrap"><table id="shelfTable"><thead><tr><th data-i18n="书名">书名</th><th data-i18n="作者">作者</th><th data-i18n="格式">格式</th><th data-i18n="进度">进度</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap" id="shelfTableWrap"><table id="shelfTable"><thead><tr><th data-i18n="书名">书名</th><th data-i18n="作者">作者</th><th data-i18n="格式">格式</th><th data-i18n="进度">进度</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="bookTileGrid" class="hx-tile-grid hide"></div>
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="shelfMore" data-act="shelf-more" data-i18n="加载更多">加载更多</button>
             <span class="msg" id="shelfPageInfo"></span>
@@ -1460,10 +1492,16 @@ td .btn-sm { margin: 0 2px; }
           <h2 data-i18n="文档库">文档库</h2>
           <div class="form-row" style="margin-bottom:10px">
             <input id="docQuery" placeholder="检索标题/内容/标签" aria-label="检索文档标题内容或标签" style="width:260px">
-            <button class="btn ghost" data-act="docs-load" data-i18n="检索">检索</button>
-            <button class="btn ghost" data-act="docs-refresh" data-i18n="刷新">刷新</button>
+            <button class="btn ghost btn-sm" data-act="docs-load" data-i18n="检索">检索</button>
+            <button class="btn ghost btn-sm" data-act="docs-refresh" data-i18n="刷新">刷新</button>
+            <!-- 第278轮·界面整备批：列表平铺切换（用户口径①；js/view-mode.js 共享接线，默认列表=现状不变）；检索/刷新同步收 btn-sm（与音乐/书籍工具条一致，按钮轻审批C） -->
+            <div class="layout-toggle hx-view-toggle" data-domain="docs" role="group" aria-label="视图布局切换">
+              <button type="button" data-viewmode="list" class="active" data-i18n="列表" title="列表视图">列表</button>
+              <button type="button" data-viewmode="flat" data-i18n="平铺" title="平铺视图">平铺</button>
+            </div>
           </div>
-          <div class="table-wrap"><table id="docsTable"><thead><tr><th data-i18n="标题">标题</th><th data-i18n="格式">格式</th><th data-i18n="标签">标签</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div class="table-wrap" id="docsTableWrap"><table id="docsTable"><thead><tr><th data-i18n="标题">标题</th><th data-i18n="格式">格式</th><th data-i18n="标签">标签</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <div id="docsTileGrid" class="hx-tile-grid hide"></div>
           <div id="mdView" class="hide" style="margin-top:10px"><pre id="mdRender" class="code" style="white-space:pre-wrap"></pre></div>
         </div>
           </div>
@@ -1520,6 +1558,30 @@ td .btn-sm { margin: 0 2px; }
         <!-- 第226轮布局统一：设置页原为 4 卡片单栏纵向堆叠（宽屏下右侧大片留白 + 需滚动 4 屏），
              与首页 grid2 双栏不一致；改为「KV 双栏 + 插件表满宽」：同类信息展示布局口径统一。 -->
         <div class="grid2">
+          <div class="card" id="storageCard">
+            <h2 data-i18n="对象存储">对象存储</h2>
+            <div class="msg" style="margin-bottom:8px" data-i18n="各域共用的存储配置；密钥只写不读。">各域共用的存储配置；密钥只写不读。</div>
+            <div class="table-wrap" style="margin-bottom:10px">
+              <table id="storageTable">
+                <thead><tr><th data-i18n="名称">名称</th><th data-i18n="作用域">作用域</th><th data-i18n="端点">端点</th><th data-i18n="存储桶">存储桶</th><th data-i18n="凭据">凭据</th><th data-i18n="状态">状态</th><th data-i18n="操作">操作</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div class="form-row" style="margin-top:10px; flex-wrap:wrap; gap:8px">
+              <input id="spName" placeholder="名称，如「本地 MinIO」" aria-label="配置名称" style="width:180px">
+              <select id="spScope" aria-label="作用域"><option value="global" data-i18n="全局（默认）">全局（默认）</option><option value="domain:vision" data-i18n="图片域">图片域</option><option value="domain:media" data-i18n="视频域">视频域</option><option value="domain:music" data-i18n="音乐域">音乐域</option><option value="domain:book" data-i18n="书籍域">书籍域</option><option value="domain:docs" data-i18n="文档域">文档域</option><option value="domain:learn" data-i18n="学习域">学习域</option></select>
+              <input id="spEndpoint" placeholder="端点 http://host:9000" aria-label="端点" style="width:200px">
+              <input id="spPublic" placeholder="外网端点（可选）" aria-label="外网端点" style="width:180px">
+              <input id="spBucket" placeholder="存储桶" aria-label="存储桶" style="width:140px">
+              <input id="spRegion" placeholder="region（可选）" aria-label="region" style="width:130px">
+              <input id="spAccess" placeholder="AccessKey" aria-label="AccessKey" style="width:150px">
+              <input id="spSecret" type="password" placeholder="SecretKey（只写）" aria-label="SecretKey" style="width:150px">
+              <button class="btn btn-sm" data-act="sp-create" data-i18n="新建配置">新建配置</button>
+              <span class="msg" id="spMsg"></span>
+            </div>
+            <div class="msg" style="margin-top:8px" data-i18n="点表格行「编辑」可修改，删除前需先解绑。">点表格行「编辑」可修改，删除前需先解绑。</div>
+          </div>
+
           <div class="card">
             <h2 data-i18n="settings.account">账户</h2>
             <dl class="kv" id="settingsAccount"></dl>
@@ -1555,29 +1617,6 @@ td .btn-sm { margin: 0 2px; }
             <div class="table-wrap" style="margin-top:10px; max-height:74vh"><table id="settingsPluginTable"><thead><tr><th data-i18n="tbl.plugin">插件</th><th data-i18n="tbl.version">版本</th><th data-i18n="tbl.state">状态</th></tr></thead><tbody></tbody></table></div>
             <!-- 第256轮：表底计数——内滚 + 整页滚双滚动条易让用户以为「只有一行」，给个明确总数。 -->
             <div class="msg" id="pluginCount" style="margin-top:6px"></div>
-          </div>
-          <div class="card" id="storageCard">
-            <h2 data-i18n="对象存储">对象存储</h2>
-            <div class="msg" style="margin-bottom:8px" data-i18n="各域共用的存储配置；密钥只写不读。">各域共用的存储配置；密钥只写不读。</div>
-            <div class="table-wrap" style="margin-bottom:10px">
-              <table id="storageTable">
-                <thead><tr><th data-i18n="名称">名称</th><th data-i18n="作用域">作用域</th><th data-i18n="端点">端点</th><th data-i18n="存储桶">存储桶</th><th data-i18n="凭据">凭据</th><th data-i18n="状态">状态</th><th data-i18n="操作">操作</th></tr></thead>
-                <tbody></tbody>
-              </table>
-            </div>
-            <div class="form-row" style="margin-top:10px; flex-wrap:wrap; gap:8px">
-              <input id="spName" placeholder="名称，如「本地 MinIO」" aria-label="配置名称" style="width:180px">
-              <select id="spScope" aria-label="作用域"><option value="global" data-i18n="全局（默认）">全局（默认）</option><option value="domain:vision" data-i18n="图片域">图片域</option><option value="domain:media" data-i18n="视频域">视频域</option><option value="domain:music" data-i18n="音乐域">音乐域</option><option value="domain:book" data-i18n="书籍域">书籍域</option><option value="domain:docs" data-i18n="文档域">文档域</option><option value="domain:learn" data-i18n="学习域">学习域</option></select>
-              <input id="spEndpoint" placeholder="端点 http://host:9000" aria-label="端点" style="width:200px">
-              <input id="spPublic" placeholder="外网端点（可选）" aria-label="外网端点" style="width:180px">
-              <input id="spBucket" placeholder="存储桶" aria-label="存储桶" style="width:140px">
-              <input id="spRegion" placeholder="region（可选）" aria-label="region" style="width:130px">
-              <input id="spAccess" placeholder="AccessKey" aria-label="AccessKey" style="width:150px">
-              <input id="spSecret" type="password" placeholder="SecretKey（只写）" aria-label="SecretKey" style="width:150px">
-              <button class="btn btn-sm" data-act="sp-create" data-i18n="新建配置">新建配置</button>
-              <span class="msg" id="spMsg"></span>
-            </div>
-            <div class="msg" style="margin-top:8px" data-i18n="点表格行「编辑」可修改，删除前需先解绑。">点表格行「编辑」可修改，删除前需先解绑。</div>
           </div>
           <div class="card" id="adminConfigCard">
             <h2 data-i18n="高级配置（管理员·调试用）">高级配置（管理员·调试用）</h2>
@@ -1730,6 +1769,10 @@ td .btn-sm { margin: 0 2px; }
 <!-- 2026-12-17 其他域 P0 批（阅读器 EPUB 目录导航 + 选中高亮→笔记）：reader-annotate.js 新文件批（view-reader.js 654/800 余量不足；epub.js 0.2.x 现成 API 接线，阅读链零改动；ASSETS 白名单同步扩容） -->
 <script src="/console/js/reader-annotate.js" defer></script>
 <script src="/console/js/view-sys.js" defer></script>
+<!-- 第278轮·界面整备批：列表平铺切换共享件 + 音乐/文档平铺渲染器（domain-music 794/800、domain-docs 763/800 余量不足→新文件批；view-mode 须先于 app.js 使别名可达） -->
+<script src="/console/js/view-mode.js" defer></script>
+<script src="/console/js/music-tiles.js" defer></script>
+<script src="/console/js/docs-tiles.js" defer></script>
 <script src="/console/app.js" defer></script>
 <!-- 2026-12-16 批2（分册1 §4）：#albumPwModal 第二模态已并入统一 #modal 体系——口令表单由 openAlbumPw 动态构建
      （albumPwInput/albumPwOk/albumPwCancel 等 id 在动态构建时保留）；423 解锁链行为不变（密钥只写不读）。 -->

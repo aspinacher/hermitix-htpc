@@ -179,6 +179,11 @@
   A.loadDocManage = HX.docs.loadDocManage;
   A.uploadDoc = HX.docs.uploadDoc;
   A.previewDoc = HX.docs.previewDoc;
+  /* 2026-12-17 第278轮·界面整备批（列表平铺切换）：四域平铺渲染入口——harness fns/probes 解析经别名表（同 KTV 批/其他域 P0 批形态） */
+  A.renderVideoTiles = HX.video.renderVideoTiles;
+  A.renderMusicTracks = HX.musicTiles.renderTracks;
+  A.renderBookTiles = HX.books.renderBookTiles;
+  A.renderDocsTiles = HX.docsTiles.renderDocs;
   // HX.games (js/domain-games.js)
   A.gamesSub = HX.games.gamesSub;
   A.clientOsArch = HX.games.clientOsArch;
