@@ -215,8 +215,10 @@ function renderBookTiles(items) {
     };
     const meta = [String(b.author || "-"), String(b.format || "-").toUpperCase()];
     if (chip.textContent) meta.push(chip.textContent);
+    /* 游戏库风格重设计批：格式徽章（EPUB/PDF/MD/TXT 等大写；format 缺失不渲染——禁假数据） */
+    const fmtBadge = String(b.format || "").trim().toUpperCase();
     grid.appendChild(HX.viewMode.tile({
-      cover: HX.viewMode.cover({ title: b.title || b.id, glyph: "📚" }),
+      cover: HX.viewMode.cover({ title: b.title || b.id, glyph: "📚", badge: fmtBadge }),
       title: b.title || b.id || "-",
       meta: meta,
       ops: [

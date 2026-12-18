@@ -54,6 +54,8 @@ const SPEC_FILES = [
   ["trash-display", "./specs/trash-display.mjs"],
   // 第297轮·三年态规模化探针批——注释态注册（不入 92 点基线套件；独立跑法：node ../../.localdata/seed-3y/run-scale-spec.mjs）
   // ["seed-3y-scale", "./specs/seed-3y-scale.mjs"],
+  // 第302轮·四域平铺游戏库风格批（16:9 零裁切/悬停五信号/徽章真值）——整合启用
+  ["tile-flat", "./specs/tile-flat.mjs"],
 ];
 
 async function main() {

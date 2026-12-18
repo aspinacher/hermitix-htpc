@@ -263,8 +263,10 @@ function renderVideoTiles(items) {
     const meta = [m.libraryId ? (libName ? (libName.name || libName.id) : T("（库已删除）")) : T("未分配")];
     if (extU) meta.push(extU);
     if (m.fileSize) meta.push(Math.round(m.fileSize / 1048576 * 10) / 10 + " MB");
+    /* 游戏库风格重设计批：时长徽章（m:ss/h:mm:ss；duration 缺失不渲染——禁假数据）+ kind=video 播放浮层 CSS 钩子 */
+    const durBadge = (m.duration != null && isFinite(Number(m.duration))) ? HX.viewMode.fmtDuration(Number(m.duration)) : "";
     grid.appendChild(HX.viewMode.tile({
-      cover: HX.viewMode.cover({ title: title, glyph: "▶", poster: "/api/media/" + m.id + "/poster" }),
+      cover: HX.viewMode.cover({ title: title, glyph: "▶", poster: "/api/media/" + m.id + "/poster", kind: "video", badge: durBadge }),
       title: title,
       meta: meta,
       ops: [fav, play, mkGhostSm(T("属性 ▾"), () => openTaxPanel("video", m.id)), sel]

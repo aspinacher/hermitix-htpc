@@ -96,17 +96,35 @@
     return card;
   }
 
+  /* ===== 时长格式化（秒 → m:ss / h:mm:ss；游戏库风格批新增——视频平铺徽章口径，紧凑徽章格式与历史行「分/秒」口径不同） ===== */
+  function fmtDuration(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = s % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(ss).padStart(2, "0");
+  }
+
   /* ===== 封面块：poster 给出 → 带 Authorization 的 fetch+blob img（视频 /api/media/{id}/poster 同步行内海报口径，禁预签名直链）；
-   * 失败/未给出 → 占位块（标题首字，无标题用域字形 glyph——音乐/书籍/文档等无封面端点域）。 ===== */
+   * 失败/未给出 → 占位块（标题首字，无标题用域字形 glyph——音乐/书籍/文档等无封面端点域）。
+   * 游戏库风格重设计批新增可选参数（向后兼容，旧调用零影响）：kind=域标记（写 data-kind；video=播放浮层 CSS 钩子）；
+   * badge=封面右下徽章文本（视频时长/书籍格式，域渲染器传数）——空值不渲染（禁假数据）。 ===== */
   function cover(opts) {
     opts = opts || {};
     const box = document.createElement("div");
     box.className = "hx-tile-cover";
+    if (opts.kind) box.setAttribute("data-kind", String(opts.kind));
     const ph = document.createElement("div");
     ph.className = "hx-tile-cover-ph";
     const t = String(opts.title == null ? "" : opts.title).trim();
     ph.textContent = t ? t.charAt(0) : String(opts.glyph || "·");
     box.appendChild(ph);
+    if (opts.badge != null && String(opts.badge) !== "") {
+      const badge = document.createElement("span");
+      badge.className = "hx-tile-badge";
+      badge.textContent = String(opts.badge);
+      box.appendChild(badge);
+    }
     if (opts.poster) {
       fetch(opts.poster, { headers: { "Authorization": "Bearer " + token } })
         .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
@@ -130,5 +148,5 @@
     });
   });
 
-  HX.viewMode = { get, set, isFlat, useFlat, sync, apply, tile, cover, DOMAINS };
+  HX.viewMode = { get, set, isFlat, useFlat, sync, apply, tile, cover, fmtDuration, DOMAINS };
 })();
