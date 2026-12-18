@@ -30,7 +30,8 @@ const mkdirp = (p) => { fs.mkdirSync(p, { recursive: true }); return p; };
 export function genPhoto(i, assetsDir, ffmpeg = "ffmpeg") {
   const spec = photoSpec(i);
   const out = path.join(mkdirp(path.join(assetsDir, "photos")), spec.file);
-  const args = ["-y", "-f", "lavfi", "-i", spec.filter, "-frames:v", "1", "-vf", "hue=h=" + spec.hue + ":s=0.85"];
+  // 第297轮：hue 后追加逐索引亮度 eq（灰度系源唯一字节保障——见 seed-plan photoSpec 注）
+  const args = ["-y", "-f", "lavfi", "-i", spec.filter, "-frames:v", "1", "-vf", "hue=h=" + spec.hue + ":s=0.85,eq=brightness=" + spec.bright.toFixed(4)];
   if (spec.fmt === "jpg") args.push("-q:v", String(spec.quality));
   if (spec.fmt === "webp") args.push("-quality", String(spec.quality));
   args.push(out);

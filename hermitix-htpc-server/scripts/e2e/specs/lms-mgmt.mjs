@@ -23,7 +23,9 @@ export const points = [
       await page.waitForSelector("#learnLms:not(.hide)", { timeout: 5000 });
       const cr = await net.wait(/\/api\/learn\/courses/, 10000, m0);
       ok("lms:课程-GET courses 200", !!cr && cr.status === 200, cr ? "HTTP " + cr.status : "no response");
-      const courses = unwrapList(await apiCall(page, "GET", "/api/learn/courses?limit=5"));
+      // 第297轮规模化适配（申报）：limit 5→50——3y 规模 SEED 课程 5 门占首位，基线考试课（微观经济学入门）
+      // 退至 index=5 出探查窗致「进入考试」钮找不到（实证红）；扩窗后考试课回窗内。断言强度不变。
+      const courses = unwrapList(await apiCall(page, "GET", "/api/learn/courses?limit=50"));
       if (!courses || !courses.length) { ok("lms:详情-无课程跳过", true, "no courses"); return; }
       // 播种批适配申报（2026-12-18 测试数据播种批）：原口径固定 courses[0] 并隐含「其有考试」——
       // dev01 播种 SEED-Course-01（无考试）排首后「进入考试」钮消失致红。改为「第一门有考试的课程」

@@ -90,10 +90,26 @@ export async function clickBtn(ctx, scopeSel, label, opts = {}) {
 }
 const clickRowBtn = (ctx, scopeSel, rowName, btnLabel) => clickBtn(ctx, scopeSel, btnLabel, { inRow: rowName });
 const waitText = (ctx, sel, text, timeout = 10000) => ctx.page.waitForFunction((s, t) => { const el = document.querySelector(s); return !!el && (el.textContent || "").includes(t); }, { timeout }, sel, text).then(() => true).catch(() => false);
-/* 书架行点击「阅读」：标题前缀+格式列双匹配（Alice TXT/EPUB 同名不同格式不串）。 */
+/* 书架行点击「阅读」：标题前缀+格式列双匹配（Alice TXT/EPUB 同名不同格式不串）。
+ * 第297轮规模化适配（申报）：书架首屏=50 行——3y 规模下旧基线书可能出首屏（Alice TXT index=120/123 实证红）。
+ * 改「翻页定位」：#shelfMore 逐页累加载至目标行在位（纯 UI 交互·任意规模可定位；不用 bookQuery 检索——
+ * app.js Enter 映射对 INPUT 死代码（392 行早退·D3 缺陷实证）检索触发无效）。 */
 export async function openBookRow(ctx, title, fmt) {
   const { page } = ctx;
   await nav(page, "#books", "#shelfTable tbody tr");
+  const rowFound = () => page.evaluate((t, f) => Array.from(document.querySelectorAll("#shelfTable tbody tr")).some(tr => {
+    const tds = tr.querySelectorAll("td");
+    return tds.length >= 3 && (tds[0].textContent || "").startsWith(t) && (tds[2].textContent || "").toUpperCase() === f;
+  }), title, String(fmt).toUpperCase());
+  for (let k = 0; k < 6 && !(await rowFound()); k++) {
+    const more = await page.evaluate(() => { const b = document.getElementById("shelfMore"); return b ? { disabled: b.disabled } : null; });
+    if (!more || more.disabled) break;
+    await page.click("#shelfMore");
+    await page.waitForFunction((t, f) => Array.from(document.querySelectorAll("#shelfTable tbody tr")).some(tr => {
+      const tds = tr.querySelectorAll("td");
+      return tds.length >= 3 && (tds[0].textContent || "").startsWith(t) && (tds[2].textContent || "").toUpperCase() === f;
+    }), { timeout: 10000 }, title, String(fmt).toUpperCase()).catch(() => {});
+  }
   const clicked = await page.evaluate((t, f) => {
     const row = Array.from(document.querySelectorAll("#shelfTable tbody tr")).find(tr => { const tds = tr.querySelectorAll("td"); return tds.length >= 3 && (tds[0].textContent || "").startsWith(t) && (tds[2].textContent || "").toUpperCase() === f; });
     const btn = row && Array.from(row.querySelectorAll("button")).find(b => b.textContent.includes("阅读"));

@@ -68,10 +68,14 @@ export function photoSpec(i) {
     case "zoneplate": filter = `zoneplate=size=${w}x${h}`; break;
     default: filter = `testsrc=size=${w}x${h}`; break;
   }
-  // 每索引唯一字节保障：色相旋转（gcd(37,360)=1 → 300 索引内不重复）——vision 内容哈希去重之下必需
+  // 每索引唯一字节保障（第297轮修订·两轮实证）：色相旋转 + 逐索引亮度。色相对灰度系源（zoneplate）免疫——
+  // i/i+110/i+220 曾同字节 → 内容哈希去重吞行。亮度乘数 137（mod 97 质数）：同 src+size 需 Δi≡0 mod 110，
+  // 而 110×137 mod 97 = 35、220×137 mod 97 = 70 → Δ110/Δ220 对亮度差 ≥35/480（≈19 个 8bit 级），小调色板
+  // （zoneplate 带环）取整不可塌缩；37 乘数曾留 Δ=4/480≈2 级塌缩缺口（4 对实证）已补。复跑前 300 哈希全异门禁实证。
   const hue = (i * 37) % 360;
+  const bright = (((i * 137) % 97) - 48) / 480;
   const quality = fmt === "jpg" ? (2 + (i % 5)) : (fmt === "webp" ? (40 + (i % 5) * 12) : null);
-  return { src, w, h, fmt, filter, hue, quality, file: `SEED-photo-${pad(i + 1, 3)}.${fmt}` };
+  return { src, w, h, fmt, filter, hue, bright, quality, file: `SEED-photo-${pad(i + 1, 3)}.${fmt}` };
 }
 
 /* ===== 音乐 ===== */

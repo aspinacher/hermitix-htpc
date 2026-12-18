@@ -8,6 +8,7 @@ import { buildPlan, SCALES } from "./seed-plan.mjs";
 import { dirSizeBytes } from "./seed-gen.mjs";
 import { seedVision, seedMusic, seedBooks, seedDocs, seedMedia, seedLearn } from "./seed-domains.mjs";
 import { wipeAll, verifyZero, verifyAll, tableText } from "./seed-wipe.mjs";
+import { sqlVolumeEnsure, sqlVolumeWipe, sqlVolumeCounts, resolveSeedUserId } from "./seed-sql.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../../..");
@@ -95,6 +96,9 @@ async function main() {
   log("auth", "登录 OK base=" + o.base + " user=" + o.user);
 
   if (o.mode === "wipe") {
+    log("sql", "wipe：体量面清理（SQL 直插行·API wipe 前执行——SEED 视频行还在→可识别）");
+    const uidWipe = await resolveSeedUserId(o.user, log);
+    await sqlVolumeWipe(uidWipe, log);
     await wipeAll(api, state, log);
     saveState(o.stateFile, state);
     const residues = await verifyZero(api, log);
@@ -102,6 +106,11 @@ async function main() {
   }
 
   const plan = buildPlan(o.scale, o.overrides);
+  if (state.scale && state.scale !== o.scale) {
+    log("scale", "体量档切换 " + state.scale + " → " + o.scale + "：域状态重置（体量转换幂等口径·防 trashedIdx 跨档误用）");
+    state.scale = o.scale;
+    state.domains = {};
+  }
   state.scale ||= o.scale;
 
   if (o.mode === "force") {
@@ -129,7 +138,7 @@ async function main() {
       const di = docs.items || (Array.isArray(docs) ? docs : []);
       counts.docs = di.filter((d) => (d.title || "").startsWith("SEED-")).length;
       const media = await api.listAll("/api/media", { pageParam: "page", limit: 500, itemsOf: (d) => (d && d.items) || [] });
-      counts.media = media.filter((x) => ((x.title_raw || x.title) || "").startsWith("SEED-")).length;
+      counts.media = media.filter((x) => ((x.titleRaw || x.title) || "").startsWith("SEED-")).length;
       const decks = await api.get("/api/learn/decks");
       counts.learnDecks = (Array.isArray(decks) ? decks : []).filter((d) => (d.name || "").startsWith("SEED-")).length;
     } catch (e) { log("dry", "现状计数部分失败: " + e.message); }
@@ -162,9 +171,20 @@ async function main() {
     log("domain", "── " + d + " 完成（" + ((Date.now() - td) / 1000).toFixed(1) + "s）");
   }
 
+  let sqlVol = null;
+  if (plan.playbackHistory > 0 || plan.notifications > 0) {
+    sqlVol = await sqlVolumeEnsure(api, plan, log, o.user);
+    saveState(o.stateFile, state);
+  }
+
   console.log("");
   console.log("=== 播后验证表（scale=" + o.scale + "） ===");
   const rows = await verifyAll(api, plan, state, log);
+  if (sqlVol) {
+    const c = await sqlVolumeCounts(sqlVol.uid);
+    rows.push({ domain: "volume", item: "播放历史(用户行)", target: plan.playbackHistory, actual: c.historyUserTotal, ok: c.historyUserTotal === plan.playbackHistory });
+    rows.push({ domain: "volume", item: "通知(SEED行)", target: plan.notifications, actual: c.notifSeed, ok: c.notifSeed === plan.notifications });
+  }
   console.log(tableText(rows));
   const misses = rows.filter((r) => !r.ok);
   console.log(misses.length ? "验证缺口: " + misses.length + " 项" : "验证表全部 OK");

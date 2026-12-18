@@ -34,9 +34,13 @@ export async function wipeAll(api, state, log) {
   const trashedState = [...((state.domains.vision && state.domains.vision.trashedPhotoIds) || [])];
   let trashedList = await api.listAll("/api/vision/trash", { limit: 500 });
   const trashedItems = trashedList.items || (Array.isArray(trashedList) ? trashedList : []);
+  // 第297轮修订：回收站 DTO 自 296 批起带 name 字段——按名识别 SEED- 彻底删（state 口径只覆盖当轮记录，
+  // 历轮残留 SEED 回收站项曾漏清→140 条旧世代残留实证）；state 记录照删（兜底无 name 的形态）。
+  const purgeIds = new Set(trashedState);
+  for (const t of trashedItems) if (isSeed(t.name) && t.photoId) purgeIds.add(String(t.photoId));
   let purged = 0;
-  for (const id of trashedState) {
-    if (trashedItems.some((t) => String(t.photoId) === String(id))) { if (await tryDel(api, "/api/vision/trash/" + encodeURIComponent(id), log, "回收站照片 " + id)) purged++; }
+  for (const id of purgeIds) {
+    if (await tryDel(api, "/api/vision/trash/" + encodeURIComponent(id), log, "回收站照片 " + id)) purged++;
   }
   // 分类（先于相册）：逐相册列分类删 SEED-；再扫用户级分类面
   const albums0 = await api.listAll("/api/vision/albums", { limit: 500 });
@@ -296,10 +300,13 @@ export async function verifyAll(api, plan, state, log) {
   const mcatList = Array.isArray(mcat) ? mcat : (mcat && mcat.items) || [];
   const seedMCats = mcatList.filter((c) => isSeed(c.name));
   let inCat = 0;
+  // 第297轮修订：多分类时 seedMCats[0] 与播种挂接目标（catIds[0]）无列表序对应——曾致挂分类核查误报 0（base 单分类不暴露）。
+  // 改口径：全量条目里 SEED 且 categoryId ∈ SEED 分类集 即计入（与挂接目标序无关）。
   if (seedMCats.length) {
     try {
-      const q = await api.get("/api/media", { category_id: seedMCats[0].id, size: 500 });
-      inCat = ((q && q.items) || []).filter((x) => isSeed(x.titleRaw || x.title)).length;
+      const q = await api.get("/api/media", { size: 500 });
+      const seedCatIds = new Set(seedMCats.map((c) => c.id));
+      inCat = ((q && q.items) || []).filter((x) => isSeed(x.titleRaw || x.title) && seedCatIds.has(x.categoryId)).length;
     } catch (e) { inCat = -1; }
   }
   row("media", "条目", plan.videos, seedMedia.length);

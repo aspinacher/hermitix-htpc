@@ -48,6 +48,8 @@ const SPEC_FILES = [
   ["photos-album-pw-race", "./specs/photos-album-pw-race.mjs"],
   // 第296轮·回收站展示批——整合启用（部署后端名称批+前端后转绿）
   ["trash-display", "./specs/trash-display.mjs"],
+  // 第297轮·三年态规模化探针批——注释态注册（不入 92 点基线套件；独立跑法：node ../../.localdata/seed-3y/run-scale-spec.mjs）
+  // ["seed-3y-scale", "./specs/seed-3y-scale.mjs"],
 ];
 
 async function main() {
