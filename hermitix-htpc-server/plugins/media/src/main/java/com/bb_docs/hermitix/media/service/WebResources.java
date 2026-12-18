@@ -27,6 +27,9 @@ public final class WebResources {
     /** 路径A（音轨派生）：派生控件外置（player-features.js 800 行铁律拆分；经 /static/player-audio-derive.js 路由服务） */
     private static final byte[] PLAYER_AUDIO_DERIVE = loadResource("web/player-audio-derive.js");
 
+    /** 第304轮·QQ影音风格：自绘右键菜单+悬浮控制+自动隐藏外置（经 /static/player-menu.js 路由服务；加载序在 player-features.js 之后） */
+    private static final byte[] PLAYER_MENU = loadResource("web/player-menu.js");
+
     private static final byte[] INDEX = withHlsHint(load());
 
     private WebResources() {
@@ -55,6 +58,11 @@ public final class WebResources {
     /** 路径A（音轨派生）：播放器音轨派生 JS（index.html 中加载序在 player-features.js 之后） */
     public static byte[] playerAudioDerive() {
         return PLAYER_AUDIO_DERIVE;
+    }
+
+    /** 第304轮·QQ影音风格：菜单/悬浮控制 JS（index.html 中加载序在 player-features.js 之后） */
+    public static byte[] playerMenu() {
+        return PLAYER_MENU;
     }
 
     /**

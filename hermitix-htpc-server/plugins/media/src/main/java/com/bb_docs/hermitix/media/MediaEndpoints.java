@@ -94,6 +94,8 @@ final class MediaEndpoints {
         router.get("/static/player-features.js", e -> playerFeatures(e));
         // 路径A（音轨派生）：派生控件拆分（player-features.js 800 行铁律；index.html 加载序在 player-features.js 之后）
         router.get("/static/player-audio-derive.js", e -> playerAudioDerive(e));
+        // 第304轮·QQ影音风格：自绘右键菜单+悬浮控制+自动隐藏（index.html 加载序在 player-features.js 之后）
+        router.get("/static/player-menu.js", e -> playerMenu(e));
         router.get("/api/discover", e -> discover(e, c));
         router.get("/api/health", e -> health(e, c));
         router.get("/favicon.svg", e -> MediaReply.notFound(e.response(), "favicon"));
@@ -192,6 +194,13 @@ final class MediaEndpoints {
 
     private static void playerAudioDerive(HttpExchange e) {
         byte[] body = com.bb_docs.hermitix.media.service.WebResources.playerAudioDerive();
+        MediaReply.raw(e.response(), body == null || body.length == 0 ? 404 : 200, "application/javascript",
+                body == null ? new byte[0] : body, new LinkedHashMap<>());
+    }
+
+    /** 第304轮·QQ影音风格：菜单/悬浮控制 JS */
+    private static void playerMenu(HttpExchange e) {
+        byte[] body = com.bb_docs.hermitix.media.service.WebResources.playerMenu();
         MediaReply.raw(e.response(), body == null || body.length == 0 ? 404 : 200, "application/javascript",
                 body == null ? new byte[0] : body, new LinkedHashMap<>());
     }
