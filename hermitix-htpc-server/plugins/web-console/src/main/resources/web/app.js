@@ -388,21 +388,25 @@
 window.addEventListener("hashchange", route);
 window.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
+/* 第298轮 D3 修复：原 INPUT/SELECT 早退使下方 Enter 映射表对输入元素永不可达（bookQuery/docQuery Enter 检索无响应）。
+ * 重构=字段判定分置：评分键（1-4/空格）保持原「非 INPUT/SELECT」条件（行为冻结，reviewArea 1-4 与空格语义不变）；
+ * Enter 映射表对 INPUT/SELECT 可达。login/username/password：index.html 无 <form> 元素（登录/注册钮=data-act 委托），
+ * 映射生效恰触发一次 login()/register()——无原生 submit 叠加，无双提交；handler 内 preventDefault 亦阻断隐式提交（双保险）。 */
 document.addEventListener("keydown", e => {
-  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
-  if (!$("reviewArea").classList.contains("hide") && ["1", "2", "3", "4"].includes(e.key)) {
+  const t = e.target;
+  const inField = !!(t && (t.tagName === "INPUT" || t.tagName === "SELECT"));
+  if (!inField && !$("reviewArea").classList.contains("hide") && ["1", "2", "3", "4"].includes(e.key)) {
     e.preventDefault();
     gradeCard(Number(e.key) - 1);
     return;
   }
-  if (e.key === " " && !$("reviewArea").classList.contains("hide")) {
+  if (!inField && e.key === " " && !$("reviewArea").classList.contains("hide")) {
     e.preventDefault();
     gradeCard(2);
     return;
   }
   if (e.key !== "Enter") return;
-  const t = e.target;
-  if (!t || (t.tagName !== "INPUT" && t.tagName !== "SELECT")) return;
+  if (!inField) return;
   const id = t.id;
   const map = { username: login, password: login, regUsername: register, regPassword: register,
     bookQuery: loadShelf, docQuery: loadDocs, tcTaskId: queryTranscode, videoLibName: createVideoLibrary,

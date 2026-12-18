@@ -154,21 +154,18 @@ final class DocsEndpoints {
                 : query.trim().replace("#", "##").replace("%", "#%").replace("_", "#_");
         // SEC docs 收口批（缺口1）：检索按请求者作用域——此前无 user_id 过滤，多用户交叉可见
         String userId = DocsGuard.userIdOf(e, c.auth());
-        List<DocItem> items = c.mysqlFulltext()
-                ? mapper.searchFulltextVisible(
-                        userId,
-                        query == null || query.isBlank() ? null : query.trim(),
-                        qLike,
-                        tag == null || tag.isBlank() ? null : tag.trim(),
-                        limit, offset)
-                : mapper.searchVisible(
-                        userId,
-                        // 自审：LIKE 路径需转义通配符（fulltext 的 MATCH 不需——两路径语义差异）
-                        query == null || query.isBlank()
-                                ? null
-                                : query.trim().replace("#", "##").replace("%", "#%").replace("_", "#_"),
-                        tag == null || tag.isBlank() ? null : tag.trim(),
-                        limit, offset);
+        String tagFilter = tag == null || tag.isBlank() ? null : tag.trim();
+        String qExact = query == null || query.isBlank() ? null : query.trim();
+        // 第298轮·seed-3y D1 修复：LIKE 优先 + MATCH 回落。
+        // dev01 600 篇实证（2026-12-18，.localdata/docs-d1-fix/ 探针）：ngram MATCH boolean 噪声
+        // 命中 601/602 篇——q=SEED-Doc-07（在体标题）limit=500 时 ORDER BY created_at DESC LIMIT
+        // 把精确项截断（pos=-1）；q=Modest 混入不相关 "The Art of War"。
+        // 故精确子串检索恒走 LIKE 段（searchVisible——与 H2 同构、零噪声），ngram 全文仅在
+        // 无精确命中时回落（保留 EN-1 模糊检索）；空 q 直接走列表（两段无 q 语义相同，行为不变）。
+        List<DocItem> items = mapper.searchVisible(userId, qLike, tagFilter, limit, offset);
+        if (c.mysqlFulltext() && qExact != null && items.isEmpty()) {
+            items = mapper.searchFulltextVisible(userId, qExact, qLike, tagFilter, limit, offset);
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
         out.put("limit", limit);

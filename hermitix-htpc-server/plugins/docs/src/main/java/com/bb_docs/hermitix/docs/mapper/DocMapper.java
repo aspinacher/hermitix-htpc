@@ -21,11 +21,11 @@ public interface DocMapper {
     List<DocItem> searchVisible(@Param("userId") String userId, @Param("q") String q, @Param("tag") String tag,
                                 @Param("limit") int limit, @Param("offset") int offset);
 
-    /** ngram 全文检索（MySQL FULLTEXT MATCH...AGAINST；EN-1） */
+    /** ngram 全文检索（MySQL FULLTEXT MATCH...AGAINST；EN-1）。第298轮·D1：回落段——仅 LIKE 段（search）零命中时执行。 */
     List<DocItem> searchFulltext(@Param("q") String q, @Param("qLike") String qLike, @Param("tag") String tag,
                                  @Param("limit") int limit, @Param("offset") int offset);
 
-    /** SEC docs 收口批（缺口1）：ngram 全文检索按请求者作用域（MySQL 路径） */
+    /** SEC docs 收口批（缺口1）：ngram 全文检索按请求者作用域（MySQL 路径）。第298轮·D1：回落段（仅 LIKE 段零命中时执行）。 */
     List<DocItem> searchFulltextVisible(@Param("userId") String userId, @Param("q") String q, @Param("qLike") String qLike,
                                         @Param("tag") String tag, @Param("limit") int limit, @Param("offset") int offset);
 

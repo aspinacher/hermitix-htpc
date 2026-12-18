@@ -57,7 +57,9 @@
         LIMIT #{limit} OFFSET #{offset}
     </select>
 
-    <!-- EN-1：ngram 全文检索（MySQL；索引由 DocsPlugin 启动时按方言创建） -->
+    <!-- EN-1：ngram 全文检索（MySQL；索引由 DocsPlugin 启动时按方言创建）。
+         第298轮·seed-3y D1：降级为回落段——DocsEndpoints.search 先走 searchVisible LIKE 段，
+         无精确命中才执行本查询（dev01 实证：MATCH boolean 噪声命中 601/602 篇淹没精确项）。 -->
     <!-- OFF-25：同上（软删过滤 + q 链括号修正） -->
     <select id="searchFulltext" resultType="com.bb_docs.hermitix.docs.model.DocItem">
         <include refid="docWithTags"/>
@@ -77,7 +79,8 @@
     </select>
 
     <!-- SEC docs 收口批（缺口1）：ngram 全文检索按请求者作用域（WHERE 语义与 searchFulltext 全等，仅加 user_id 支）。
-         H2 无 MATCH...AGAINST 语法——本查询仅 MySQL 路径执行（H2 测试面覆盖 searchVisible 同构 WHERE）。 -->
+         第298轮·seed-3y D1：同 searchFulltext 降级为回落段（仅 LIKE 段零命中时执行）。
+        H2 无 MATCH...AGAINST 语法——本查询仅 MySQL 路径执行（H2 测试面覆盖 searchVisible 同构 WHERE）。 -->
     <select id="searchFulltextVisible" resultType="com.bb_docs.hermitix.docs.model.DocItem">
         <include refid="docWithTags"/>
         <where>

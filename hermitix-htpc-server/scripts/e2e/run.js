@@ -40,6 +40,8 @@ const SPEC_FILES = [
   ["lms-mgmt", "./specs/lms-mgmt.mjs"],
   ["games-mgmt", "./specs/games-mgmt.mjs"],
   ["search-misc", "./specs/search-misc.mjs"],
+  // 第298轮·D2/D3 修复批 docs-search-ui（标签过滤接线+Enter 检索）——启用（部署后转绿·seed-3y D2/D3 判别）
+  ["docs-search-ui", "./specs/docs-search-ui.mjs"],
   // 第290轮·侧栏折叠批——第296轮整合启用（部署后全量复跑口径）
   ["sidebar-collapse", "./specs/sidebar-collapse.mjs"],
   // 第292轮·相册管理枢纽+存储类型化批——第296轮整合启用

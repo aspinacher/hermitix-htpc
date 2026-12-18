@@ -29,6 +29,7 @@ const docsSub = makeSubnav({
   }
 });
 let docTagFilterId = "";
+let docTagTreeCache = []; /* 第298轮 D2：标签树缓存——tag= 契约按名（docs_doc_tag.tag 存名，seed-3y 对照实证 n>0），id→name 解析用 */
 function renderDocTagTree(box, nodes, depth) {
   (nodes || []).forEach(t => {
     const b = document.createElement("button");
@@ -104,17 +105,39 @@ async function renderDocTagFilter() {
   if (!box) return;
   const { resp, body } = await api("/api/docs/tags/tree");
   if (!resp.ok) return;
+  docTagTreeCache = body.data || []; /* 第298轮 D2：缓存树供 loadDocs id→name 解析 */
   box.innerHTML = "";
   renderDocTagTree(box, body.data || [], 0);
   document.querySelectorAll("#docTagTree .cat-node").forEach(b =>
     b.classList.toggle("active", b.getAttribute("data-id") === docTagFilterId));
+}
+/* 第298轮 D2：按 id 解析标签树节点（tag= 送名而非 id——DocMapper.xml searchVisible 实证：docs_doc_tag.tag = #{tag} 精确匹配）。 */
+function findDocTagNode(nodes, id) {
+  for (const t of nodes || []) {
+    if (t && t.id === id) return t;
+    const hit = findDocTagNode(t && t.children, id);
+    if (hit) return hit;
+  }
+  return null;
 }
 async function loadDocs() {
   docsSub.select("browse");
   renderDomainStats("docsStats", DOMAIN_STATS.docs.specs, DOMAIN_STATS.docs.extras);
   renderDocTagFilter();
   const q = $("docQuery").value;
-  const { resp, body } = await api("/api/docs?limit=100" + (q ? "&q=" + encodeURIComponent(q) : ""));
+  /* 第298轮 D2：标签过滤接线——tag=<名> 与 q 并存 AND（DocMapper.xml searchVisible 实证）；active 态与清除入口=「全部标签」根钮（data-id="" → 无 tag 参数）。
+   * 缓存未填充（首屏竞态）→ 补拉一次树解析；解析失败（标签已删）→ 不发 tag（回落全量列表，不静默失败）。 */
+  let tagQs = "";
+  if (docTagFilterId) {
+    let node = findDocTagNode(docTagTreeCache, docTagFilterId);
+    if (!node) {
+      const { resp: rt, body: rb } = await api("/api/docs/tags/tree");
+      if (rt.ok) { docTagTreeCache = rb.data || []; node = findDocTagNode(docTagTreeCache, docTagFilterId); }
+    }
+    const nm = node && node.name;
+    if (nm) tagQs = "&tag=" + encodeURIComponent(nm);
+  }
+  const { resp, body } = await api("/api/docs?limit=100" + (q ? "&q=" + encodeURIComponent(q) : "") + tagQs);
   const tbody = $("docsTable").querySelector("tbody");
   tbody.innerHTML = "";
   if (!resp.ok) { failMsg($("docMsg"), "文档库加载失败 (HTTP " + resp.status + ")", loadDocs); return; }
@@ -142,7 +165,7 @@ async function loadDocs() {
     tr.appendChild(td);
     tbody.appendChild(tr);
   });
-  const zero = items.length === 0 && !!q;
+  const zero = items.length === 0 && (!!q || !!tagQs); /* 第298轮 D2：标签过滤零结果同走 zero 态（EmptyState 两分语义） */
   $("docsEmpty").classList.toggle("hide", items.length > 0 || zero);
   $("docsZero").classList.toggle("hide", !zero);
 }

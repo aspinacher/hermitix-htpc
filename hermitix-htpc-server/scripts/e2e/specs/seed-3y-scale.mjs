@@ -148,7 +148,7 @@ export const points = [
   },
   {
     // 本点三探针映射三缺陷（产品缺陷→回报不修·裁决归主会话）：
-    // D1=q 检索 ngram MATCH 噪声淹没精确 LIKE（SEED-Doc-007 limit=500 仍 position=-1）；
+    // D1=q 检索 ngram MATCH 噪声淹没精确 LIKE（在体标题 pad(2) 形态 SEED-Doc-01..99/100..600；q=SEED-Doc-07 修复前 limit=500 仍 position=-1·第298轮 docs-search-fix 修复后恰 1 命中）；
     // D2=标签过滤 UI 未接线（loadDocs 仅传 q；API 按名可用）；
     // D3=Enter 映射死代码（app.js:392 早退杀 403-412 对 INPUT；视图重入路径可触发）。
     name: "seed-3y:文档600搜索与标签过滤实证",
@@ -159,18 +159,18 @@ export const points = [
       // 现状披露面：文档浏览页 limit=100 无分页器——600 篇时首屏只渲染前 100（实况记录，非断言红绿）
       const rows0 = await page.evaluate(() => document.querySelectorAll("#docsTable tbody tr").length);
       ok("seed-3y:文档首屏=100（limit 上限实况）", rows0 === 100, "rows=" + rows0);
-      // 搜索：SEED-Doc-007 → 命中（浏览器+API 双证）
+      // 搜索：SEED-Doc-07 → 命中（浏览器+API 双证）
       await page.$eval("#docQuery", (el) => { el.value = ""; });
-      await page.type("#docQuery", "SEED-Doc-007");
+      await page.type("#docQuery", "SEED-Doc-07");
       const m = net.mark();
       await page.focus("#docQuery");
       await page.keyboard.press("Enter");
       const hit = await net.wait(/\/api\/docs\?[^]*q=/, 15000, m);
       ok("seed-3y:文档搜索-Enter 触发 loadDocs（q 请求）", !!hit && hit.status < 300, hit ? "HTTP " + hit.status : "no response——app.js:392 早退杀 Enter 映射(403-412)对 INPUT（缺陷 D3）；视图重入路径 shell.js:50 方可触发 loadDocs");
-      await page.waitForFunction(() => Array.from(document.querySelectorAll("#docsTable tbody tr")).some((r) => r.textContent.includes("SEED-Doc-007")), { timeout: 10000 }).catch(() => {});
-      const hitRows = await page.evaluate(() => Array.from(document.querySelectorAll("#docsTable tbody tr")).filter((r) => r.textContent.includes("SEED-Doc-007")).length);
-      ok("seed-3y:文档搜索-列表命中 SEED-Doc-007", hitRows === 1, "rows=" + hitRows);
-      const apiHit = unwrap(await apiCall(page, "GET", "/api/docs?limit=100&q=SEED-Doc-007"));
+      await page.waitForFunction(() => Array.from(document.querySelectorAll("#docsTable tbody tr")).some((r) => r.textContent.includes("SEED-Doc-07")), { timeout: 10000 }).catch(() => {});
+      const hitRows = await page.evaluate(() => Array.from(document.querySelectorAll("#docsTable tbody tr")).filter((r) => r.textContent.includes("SEED-Doc-07")).length);
+      ok("seed-3y:文档搜索-列表命中 SEED-Doc-07", hitRows === 1, "rows=" + hitRows);
+      const apiHit = unwrap(await apiCall(page, "GET", "/api/docs?limit=100&q=SEED-Doc-07"));
       ok("seed-3y:文档搜索-API 命中=1", apiHit.length === 1, "count=" + apiHit.length);
       // 标签过滤实证（缺陷 D2 探针）：点 SEED-Tag → 观察是否发 tag= 请求。
       // 代码实证：domain-docs.js loadDocs 仅传 q；API 侧 tag= 按名过滤可用（docs_doc_tag.tag 存名）——缺陷=UI 未接线。
