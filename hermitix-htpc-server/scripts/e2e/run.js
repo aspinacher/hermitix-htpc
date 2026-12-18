@@ -56,6 +56,8 @@ const SPEC_FILES = [
   // ["seed-3y-scale", "./specs/seed-3y-scale.mjs"],
   // 第302轮·四域平铺游戏库风格批（16:9 零裁切/悬停五信号/徽章真值）——整合启用
   ["tile-flat", "./specs/tile-flat.mjs"],
+  // 第310轮·未点名界面打磨批 history-flat（视频播放历史平铺→封面网格 16:9，polish-js 排序11/D1-4）——整合启用（R5 独立复跑）
+  ["history-flat", "./specs/history-flat.mjs"],
 ];
 
 async function main() {

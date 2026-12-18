@@ -5,7 +5,9 @@
  * 判定（不补 [列表|平铺]，批回报披露）：分类/facet 管理树（管理结构常卡片化）、图片/文档回收站（带批量路径的管理视图）、
  * 游戏库（game-wall 已卡片墙）、LMS 课程卡（已卡片）、各管理/审计表（纯操作表）。
  * 持久化复用 view-mode 键口径 hermitix_view_<key>；默认模式=REG.def（playlists/wants=flat=第280轮卡片化现状不变；history/notif=list=现状不变）。
- * 存储异常回落默认模式=防御回落（与 view-mode.get/set 同构，非用户动作吞错）。IIFE + window.HX 命名空间。
+ * 存储异常回落默认模式=防御回落（与 view-mode.get/set 同构，非用户动作吞错）。
+ * 2026-12-19 JS打磨批（设计盘点排序11/D1-4）：播放历史平铺卡复用视频平铺 tile()/cover() 口径（封面网格统一，详见 renderHistory 注）。
+ * IIFE + window.HX 命名空间。
  */
 (function () {
   const HX = (globalThis.HX = globalThis.HX || {});
@@ -52,7 +54,11 @@
     if (cfg && cfg.kind === "dual" && cfg.reload) cfg.reload();
   }
   /* ===== 播放历史平铺卡片：行语义与列表对齐（条目直显全量 ID——原「悬停看全量 ID」教学提示已随 R4 清除；
-   * 已播位置 分/秒 / 总时长 / 最后播放相对时间）；无操作列（列表亦无操作）。返回是否平铺（dual 容器显隐经 sync 一步完成）。 ===== */
+   * 已播位置 分/秒 / 总时长 / 最后播放相对时间）；无操作列（列表亦无操作）。返回是否平铺（dual 容器显隐经 sync 一步完成）。
+   * JS 打磨批（设计盘点排序11/D1-4）：卡片复用视频平铺 tile()/cover() 口径（游戏库风格重设计批·302轮）——
+   * 封面=/api/media/{itemId}/poster（历史 API 无封面字段，itemId 复用媒体海报端点；fetch+blob 禁预签名直链）；
+   * 取流失败/缺失→域图标占位（glyph ▶=302轮占位口径，禁假图）；kind=video=视频域播放浮层 CSS 钩子。
+   * 标题/元数据/无操作列行语义零变化。 ===== */
   function renderHistory(rows, reset) {
     const flat = sync("history");
     if (!flat) return false;
@@ -67,7 +73,16 @@
       const durTxt = r.durationSeconds != null ? Math.floor(r.durationSeconds / 60) + " 分" : "-";
       meta.push(posTxt + " / " + durTxt);
       if (r.lastPlayedAt) meta.push(relTime(r.lastPlayedAt));
-      grid.appendChild(HX.viewMode.tile({ title: String(r.itemId == null ? "-" : r.itemId), meta: meta }));
+      const itemId = r.itemId == null ? "" : String(r.itemId);
+      grid.appendChild(HX.viewMode.tile({
+        title: itemId || "-",
+        meta: meta,
+        cover: HX.viewMode.cover({
+          glyph: "▶",
+          poster: itemId ? "/api/media/" + encodeURIComponent(itemId) + "/poster" : "",
+          kind: "video"
+        })
+      }));
     });
     if (reset && !list.length && HX.shell && HX.shell.EmptyState)
       HX.shell.EmptyState.show(grid, { text: T("暂无播放记录，去视频域播放一条即可续播") });
