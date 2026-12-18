@@ -42,6 +42,8 @@ const SPEC_FILES = [
   ["search-misc", "./specs/search-misc.mjs"],
   // 第298轮·D2/D3 修复批 docs-search-ui（标签过滤接线+Enter 检索）——启用（部署后转绿·seed-3y D2/D3 判别）
   ["docs-search-ui", "./specs/docs-search-ui.mjs"],
+  // 第299轮·文档管理全流程修复批 docs-full（行点击=阅读/管理态留位/列对齐/诚实计数/规模语义）——启用（部署后转绿）
+  ["docs-full", "./specs/docs-full.mjs"],
   // 第290轮·侧栏折叠批——第296轮整合启用（部署后全量复跑口径）
   ["sidebar-collapse", "./specs/sidebar-collapse.mjs"],
   // 第292轮·相册管理枢纽+存储类型化批——第296轮整合启用

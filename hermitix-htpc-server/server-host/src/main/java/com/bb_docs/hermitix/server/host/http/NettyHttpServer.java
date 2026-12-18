@@ -192,13 +192,24 @@ public final class NettyHttpServer {
         /** 自审：安全响应头（轮 222）——nosniff 防 MIME 嗅探（docs 编辑器等同源 HTML 面），
      *  DENY 帧嵌套防点击劫持。LAN 部署下纵深防御的一层。 */
     private static void addSecurityHeaders(io.netty.handler.codec.http.HttpResponse out) {
+        addSecurityHeaders(out, "");
+    }
+
+    /** 第299轮·媒体页 CSP 修复：/player 增 media-src——hls.js MediaSource blob: 与跨域预签名直链
+     *  （S3_PUBLIC_ENDPOINT 可跨机部署，origin 不固定）此前同被 default-src 'self' 拦截
+     *  （dev01 实证：console「Loading media from 'blob:…' violates …」+ MEDIA_ELEMENT_ERROR code=4，
+     *  浏览器侧播链全灭）。media 风险面低于 script-src；http/https 通配为播链必需（预签名端点 origin 可配）；
+     *  仅 /player 文档放宽，/console 等其余页面保持原严格 CSP（零改动）。 */
+    private static void addSecurityHeaders(io.netty.handler.codec.http.HttpResponse out, String requestPath) {
         out.headers().set("X-Content-Type-Options", "nosniff");
         out.headers().set("X-Frame-Options", "DENY");
         // 自审：CSP（轮 223）——默认 self；样式放行内联（BlockNote/React style 属性）；
         // 图片放行 data:/blob:（编辑器图片插入）；禁外部脚本/框架/对象
+        boolean mediaPage = "/player".equals(requestPath);
         out.headers().set("Content-Security-Policy",
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                         + "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+                        + (mediaPage ? "media-src 'self' blob: http: https:; " : "")
                         + "object-src 'none'; base-uri 'self'; form-action 'self'");
         // ㊿+43轮：sec-baseline-audit #9——Referrer-Policy 缺失（预签名 URL 含签名 query，
         // 外跳时经 Referer 头泄露）→ no-referrer 全站默认（LAN 自用无跨站统计需求）。
@@ -211,7 +222,7 @@ public final class NettyHttpServer {
                 FullHttpResponse out = new DefaultFullHttpResponse(
                         io.netty.handler.codec.http.HttpVersion.HTTP_1_1, HttpResponseStatus.NO_CONTENT);
                 out.headers().set(HttpHeaderNames.CONTENT_LENGTH, 0);
-                addSecurityHeaders(out);
+                addSecurityHeaders(out, exchange.request().path());
                 ctx.writeAndFlush(out);
                 return;
             }
@@ -227,7 +238,7 @@ public final class NettyHttpServer {
             // ㊿+41轮：插件附加头先写、安全头最后设——安全头为最终权威（sec-baseline-audit #7：
             // 原顺序 addSecurityHeaders 在前，插件同名头可覆盖安全头）。
             resp.headers().forEach((k, v) -> out.headers().set(k, v));
-            addSecurityHeaders(out);
+            addSecurityHeaders(out, exchange.request().path());
             boolean keepAlive = HttpUtil.isKeepAlive(request);
             HttpUtil.setKeepAlive(out, keepAlive);
             if (!keepAlive) {

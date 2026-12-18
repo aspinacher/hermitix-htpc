@@ -289,12 +289,17 @@ function renderItems() {
 
 function selected() { return state.items[state.selected] || null; }
 
-// ---------------- 播放韧性：HLS 支持 + 指数退避重试 + 直链失败回落代理 ----------------
+// ---------------- 播放韧性：HLS 支持 + 直链失败回落代理（第299轮·重试收敛修复） ----------------
 // hls.js 默认从 CDN 取；可由服务端页面注入 window.__HERMITIX_HLS_URL__ 指向本机托管副本（NAS 无外网时用）
 const HLS_URL = window.__HERMITIX_HLS_URL__ || "https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js";
 let hlsInstance = null;
 let hlsLoadPromise = null;
-let playState = { url: null, proxy: null, tries: 0, usedProxy: false, suppress: false, proxyIsHls: false };
+/* 第299轮·重试收敛：删旧 tries 指数退避（每阶段 3 次）——旧实现 usedProxy 仅在 v.play() 成功后翻真，
+   播放必败（如 CSP media 拦截）时重试句柄恒选直链 → 直链↔代理无限循环（dev01 45s 实证：
+   emptied/loadstart/error 循环 + manifest ERR_ABORTED = renderer 泄漏根因链）。
+   新契约：直链 → 代理 → 失败终态，至多各一次；终态可见错误（R2）+ 无悬挂句柄（泄漏根治）。 */
+let playState = { url: null, proxy: null, usedProxy: false, suppress: false, proxyIsHls: false };
+let playGen = 0;        // 第299轮：播放尝试代际（单调递增不复位）——陈旧代回调一律作废，防 play() 拒绝与 error 事件双触发竞态
 
 function isHlsUrl(u) { u = u || ""; return u.indexOf(".m3u8") >= 0; }
 
@@ -347,7 +352,7 @@ async function attachSource(url, isHls) {
       return true;
     }
     if (v.canPlayType("application/vnd.apple.mpegurl")) { v.src = url; return true; }
-    $("playInfo").textContent = T("HLS 播放需要 hls.js；可设置 window.__HERMITIX_HLS_URL__ 指向本机托管的 hls.js，或改用 mp4(faststart) profile。");
+    // 第299轮：原 #playInfo 技术解释文案随元素删除（R4）；诊断信息保留于全局状态条
     setStatus(T("当前浏览器无法播放 HLS，请改用 mp4(faststart) profile 或桌面客户端"), true);
     return false;
   }
@@ -362,48 +367,44 @@ async function startPlayback(useProxy) {
      旧码无条件拼 "?token=" → 双 ? → token 沦为 profile 参数值的一部分 → stream 端点恒 401（重试风暴、播放失败）。
      改按既有查询选分隔符（? 或 &）。② transcode_available=代理指向 m3u8 产物（后端仅当产物 .m3u8 才置位），
      代理路径 URL 不含 ".m3u8" 字样致 isHlsUrl 误判为原生源——按契约位 proxyIsHls 补判，走 hls.js。 */
+  const gen = ++playGen; // 第299轮：本次尝试代际——陈旧代回调（旧尝试残留/error 双触发）一律作废
   const sep = (useProxy && playState.proxy && playState.proxy.indexOf("?") >= 0) ? "&" : "?";
   const target = useProxy && playState.proxy
     ? base + playState.proxy + sep + "token=" + encodeURIComponent(state.token)
     : playState.url;
   const isHls = isHlsUrl(target) || !!(useProxy && playState.proxyIsHls);
+  // 第299轮·重试收敛：usedProxy 在代理尝试发起时即翻真（旧码仅 v.play() 成功后才翻 →
+  // 播放必败时重试句柄恒选直链 → 直链↔代理无限循环 = renderer 泄漏根因链）。
+  if (useProxy) playState.usedProxy = true;
   const ok = await attachSource(target, isHls);
-  if (!ok) return;
+  if (!ok || gen !== playGen) return; // 显式降级提示已出，或已被更新尝试取代 → 作废
   setVideoPlaceholder(false);
   playState.suppress = false;
   try {
     await v.play();
-    playState.tries = 0;
-    playState.usedProxy = !!useProxy;
-    $("playInfo").textContent = useProxy
-      ? T("直链不可用，已回落服务端 Range 代理。")
-      : T("默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。");
   } catch (err) {
-    scheduleRetry((err && err.message) ? err.message : String(err));
+    if (gen !== playGen) return; // 已被更新尝试取代 → 作废
+    scheduleRetry((err && err.message) ? err.message : String(err), gen);
   }
 }
 
-// 指数退避重试（1s/2s/4s，上限 8s）；重试耗尽后回落代理；再失败则明确报错
-function scheduleRetry(reason) {
-  if (playState.tries >= 3) {
-    if (!playState.usedProxy && playState.proxy) {
-      playState.tries = 0;
-      setStatus(T("重试未成功，回落服务端 Range 代理…"));
-      startPlayback(true);
-      return;
-    }
-    setStatus(T("播放失败（已重试并回落）：") + reason, true);
+/* 第299轮·重试收敛：直链 → 代理 → 失败终态，至多各一次（删旧版每阶段 3 次指数退避与
+   「usedProxy 仅 play 成功后翻真」语义——两者合谋成直链↔代理无限循环）。
+   终态=可见错误（R2）+ 无悬挂重试句柄（泄漏根治：收敛后链条全同步，无 setTimeout 重试；
+   陈旧异步回调经 playGen 代际作废）。 */
+function scheduleRetry(reason, gen) {
+  if (gen != null && gen !== playGen) return; // 陈旧代回调 → 作废
+  if (!playState.usedProxy && playState.proxy) {
+    setStatus(T("直链播放失败，回落服务端 Range 代理…"));
+    startPlayback(true);
     return;
   }
-  playState.tries++;
-  const delay = Math.min(1000 * Math.pow(2, playState.tries - 1), 8000);
-  setStatus(T("播放中断，第 ") + playState.tries + T(" 次重试将于 ") + delay + T("ms 后进行…"), true);
-  setTimeout(function () { startPlayback(playState.usedProxy); }, delay);
+  setStatus(T("播放失败：") + reason, true);
 }
 
 function onPlaybackError(reason) {
   if (playState.suppress || !playState.url) return;
-  scheduleRetry(reason || T("媒体元素错误"));
+  scheduleRetry(reason || T("媒体元素错误"), playGen);
 }
 
 // ---------------- FM-MED-04 Web 续播（媒体域批：起播回读 /api/playback/history 从上次位置续播） ----------------
@@ -447,7 +448,7 @@ async function playSelected() {
   setStatus(T("获取播放地址…"));
   try {
     const p = await api("POST", "/api/media/" + it.id + "/play");
-    playState = { url: p.url, proxy: p.proxy_url || null, tries: 0, usedProxy: false, suppress: false, proxyIsHls: !!p.transcode_available };
+    playState = { url: p.url, proxy: p.proxy_url || null, usedProxy: false, suppress: false, proxyIsHls: !!p.transcode_available };
     resumePending = null; resumeApplied = false;
     const v = $("video");
     v.preload = "auto";
@@ -487,8 +488,8 @@ async function startPair() {
     state.pairId = p.pair_id;
     $("pairBox").style.display = "block";
     $("pairBox").textContent = p.qr_code_data || ("hermitix://pair/" + p.pair_id);
-    $("btnBind").disabled = false;
-    setStatus(T("等待绑定（60 秒内有效）：手机 App 扫码，或本机点击“模拟手机绑定”"));
+    // 第299轮：「模拟手机绑定」演示按钮已删（用户口径）；绑定路径=手机 App 扫码，轮询取 token 不变
+    setStatus(T("等待绑定（60 秒内有效）：手机 App 扫码"));
     if (state.timer) clearInterval(state.timer);
     state.timer = setInterval(async () => {
       try {
@@ -506,13 +507,7 @@ async function startPair() {
   } catch (e) { setStatus(T("发起配对失败：") + e.message, true); }
 }
 
-async function simulateBind() {
-  if (!state.pairId) return;
-  try {
-    await api("POST", "/api/auth/pair/" + state.pairId + "/bind", { user_id: "web" });
-    setStatus(T("已绑定，等待轮询取 token…"));
-  } catch (e) { setStatus(T("绑定失败：") + e.message, true); }
-}
+// 第299轮：simulateBind（模拟手机绑定演示）随 btnBind 按钮删除——扫码配对/令牌登录为真实功能保留。
 
 // ---------------- 转码 profile 缓存（控件已移除：用户要求左侧不显示转码） ----------------
 // 左侧转码控件（profile 下拉/转码选中/参数管理/进度条）已移除；后端 /api/transcode* 不动。
@@ -540,7 +535,6 @@ $("btnReopenLogin").onclick = () => {
   $("loggedInNote").style.display = "none";
 };
 $("btnPair").onclick = startPair;
-$("btnBind").onclick = simulateBind;
 $("btnRefresh").onclick = loadItems;
 $("btnPlay").onclick = playSelected;
 // 第278轮：媒体库切换按钮——对称能力：deepclean 纯净视图下随时唤回库；普通视图下手动隐藏库。

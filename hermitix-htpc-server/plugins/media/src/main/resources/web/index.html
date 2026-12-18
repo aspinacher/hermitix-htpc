@@ -9,15 +9,30 @@
   变量名保持本页原名以收敛改动面，仅值对齐）===== */
   :root { --bg:#0b1220; --panel:#131d33; --line:#1e293b; --fg:#e2e8f0; --muted:#c3cedd; --accent:#0ea5e9; }
   * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui,"Segoe UI","Microsoft YaHei",sans-serif; }
-  header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  header h1 { font-size:16px; margin:0 12px 0 0; }
-  /* 第278轮续：视频优先布局——main 流内只排视频列；#left 改固定左侧滑入抽屉（抽屉/遮罩规则见文末第278轮续注释块） */
-  main { display:flex; gap:16px; padding:10px 16px; align-items:flex-start; }
+  /* ===== 第299轮·播放器页完全重设计（用户口径「视频播放窗口下发为啥要空着一大片」+
+     「界面上为什么还要残留的打开控制台按钮，我要求的是这个界面完全重新设计，
+     不要保留奇奇怪怪的内容」）：
+     ① 视频剧场填满视口——body 100vh 列向 flex·overflow:hidden·#right/.stage/theaterWrap 逐级 flex:1，
+        视频区高度=视口高-顶栏-状态条-控制条（消除视频下方大片空白；矮视口同理，视频先收缩不裁切控件）；
+     ② 删除用户点名项——「打开控制台」链接（244轮遗留·本轮否决）、「模拟手机绑定」演示按钮、
+        #playInfo 解释提示（R4）、「退出影院 (Esc)」文字钮改图标钮（aria-label 保留语义）、面板长解释文案；
+     ③ 功能零丢失——播放/队列/字幕/音轨/片头片尾/影院/下载/收藏/抽屉/登录（令牌+扫码）全接线保留，
+        字幕/音轨/跳片头尾面板改浮层弹层（锚定控制条上方，不推挤视频）；
+     ④ E2E 契约保持——#btnToggleLib z-45（284轮C修复）、deepclean 抽屉语义、.player-bar 单行 11 子件、
+        video/videoPh/libOverlay 各 id 与占位开关行为不变（video.mjs 全点兼容）。===== */
+  html, body { height: 100%; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;
+    display:flex; flex-direction:column; overflow:hidden; }
+  header { flex:0 0 auto; padding:8px 16px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; }
+  header h1 { font-size:15px; margin:0 12px 0 0; }
+  /* 249轮·界面异常修复：状态条全局条（播放/库状态；错误红色）。剧场布局下为空态近零高。 */
+  #status { flex:0 0 auto; color:var(--muted); font-size:13px; white-space:pre-wrap; padding:6px 16px 0; }
+  /* 第299轮：main 占满剩余视口高度；抽屉（#left）仍为 fixed 滑入层，不占主流宽度。 */
+  main { flex:1 1 auto; min-height:0; display:flex; padding:10px 16px 12px; }
   #left { position:fixed; top:0; left:0; bottom:0; z-index:40; width:min(420px, 92vw);
     background:var(--bg); border-right:1px solid var(--line); box-shadow:4px 0 18px rgba(0,0,0,.45);
     padding:12px 12px 24px; overflow-y:auto; transform:translateX(-105%); transition:transform .25s ease; }
-  #right { flex:1 1 100%; min-width:0; }
+  #right { flex:1 1 100%; min-width:0; min-height:0; display:flex; flex-direction:column; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:14px; }
   .card h2 { font-size:13px; margin:0 0 10px; color:var(--muted); font-weight:600; letter-spacing:.05em; }
   button { background:var(--accent); border:0; color:#fff; border-radius:6px; padding:7px 12px; cursor:pointer; }
@@ -28,51 +43,54 @@
   .row { display:flex; gap:8px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
   .row > * { flex:0 0 auto; }
   .row input { flex:1 1 200px; }
-  /* 249轮·界面异常修复：状态条从登录卡内移到 header 下方全局条（播放/库状态不再挂在「登录」标题下） */
-  #status { color:var(--muted); font-size:13px; white-space:pre-wrap; padding:8px 16px 0; }
   table { width:100%; border-collapse:collapse; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); }
   th { color:var(--muted); font-weight:600; font-size:12px; }
   tr.item { cursor:pointer; }
   tr.item:hover { background:#232834; }
   tr.item.selected { background:#243047; }
-  /* 第278轮续：视频全状态主角——max-height 60vh → calc(100vh - 190px)（1080p 不出页面滚动） */
-  #video { width:100%; max-height:calc(100vh - 190px); background:#000; border-radius:8px; min-height:320px; }
   .muted { color:var(--muted); }
+  /* ===== 第299轮·剧场卡片：视频区 flex:1 吃满剩余高度；控制条/开关行紧贴视频下方 ===== */
+  .stage { flex:1 1 auto; min-height:0; display:flex; flex-direction:column;
+    background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 12px 12px; }
+  #theaterWrap { flex:1 1 auto; min-height:0; position:relative; display:flex; background:#000;
+    border-radius:8px; overflow:hidden; }
+  #theaterWrap:fullscreen { background:#000; border-radius:0; }
+  /* MED-18 影院模式字幕自动增强（::cue 伪元素；不支持的浏览器静默忽略） */
+  #theaterWrap:fullscreen video::cue { font-size:1.6em; }
+  /* 视频全状态主角：object-fit:contain 保持画幅比，黑边由容器承接 */
+  #video { width:100%; height:100%; object-fit:contain; background:#000; border-radius:8px; }
+  #theaterWrap:fullscreen #video { border-radius:0; }
   /* 249轮·界面异常修复：播放器空状态占位（无源时盖住「黑屏+死控件」，起播后隐藏） */
   .video-ph { position:absolute; inset:0; z-index:4; display:flex; flex-direction:column; gap:6px;
     align-items:center; justify-content:center; text-align:center; background:var(--panel);
     border-radius:8px; padding:12px; }
   #videoPh div:first-child { font-size:14px; }
-  .pairbox { font-family:ui-monospace,Consolas,monospace; background:var(--bg); border:1px dashed var(--line); border-radius:6px; padding:8px; margin-top:8px; word-break:break-all; }
-  .progress { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:8px; display:none; }
-  .progress > div { height:100%; width:0; background:var(--accent); transition:width .4s; }
-
-  /* ===== 第244轮·§6 首页/播放器边界：播放器常驻「打开控制台」 ===== */
-  .console-link { color: var(--accent, #7dd3fc); text-decoration: none; font-size: 13px;
-    padding: 4px 10px; border: 1px solid rgba(125, 211, 252, .35); border-radius: 999px;
-    white-space: nowrap; }
-  .console-link:hover { background: rgba(125, 211, 252, .12); }
-  /* ===== fe-batches·video-player：播放器增强 UI（控制条/字幕音轨面板/跳过 OSD/影院模式）=====
-  /* 铁律：只加控件不改播链——以下样式与 DOM 均为新增，既有 #video 规则不变。 */
-  #theaterWrap { position:relative; }
-  #theaterWrap:fullscreen { background:#000; display:flex; align-items:center; justify-content:center; }
-  #theaterWrap:fullscreen #video { max-height:100vh; width:100%; }
-  /* MED-18 影院模式字幕自动增强（::cue 伪元素；不支持的浏览器静默忽略） */
-  #theaterWrap:fullscreen video::cue { font-size:1.6em; }
-  #theaterExit { position:absolute; top:12px; right:12px; z-index:6; display:none; opacity:.55; }
+  /* 第299轮：「退出影院 (Esc)」改图标钮（语义保留于 aria-label/title；仅影院全屏态显示） */
+  #theaterExit { position:absolute; top:12px; right:12px; z-index:6; display:none;
+    width:34px; height:34px; padding:0; border-radius:50%; font-size:15px; line-height:1;
+    background:rgba(11,18,32,.72); border:1px solid var(--line); color:var(--fg); opacity:.6; }
   #theaterExit:hover { opacity:1; }
   #theaterWrap:fullscreen #theaterExit { display:block; }
   .skip-osd { position:absolute; right:16px; bottom:70px; z-index:5; }
-  /* 第278轮续：按钮紧凑化——单行可 wrap、btn-sm 小号（更小 padding/字号） */
-  .player-bar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .pairbox { font-family:ui-monospace,Consolas,monospace; background:var(--bg); border:1px dashed var(--line); border-radius:6px; padding:8px; margin-top:8px; word-break:break-all; }
+  .progress { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin-top:8px; display:none; }
+  .progress > div { height:100%; width:0; background:var(--accent); transition:width .4s; }
+  /* ===== fe-batches·video-player：播放器增强 UI（控制条/字幕音轨面板/跳过 OSD/影院模式）=====
+     第299轮：面板改浮层弹层（.panel-deck 零高锚点 + .deck-inner 绝对定位贴控制条上方），
+     开面板不再推挤视频；togglePanel 的 .open 类开关逻辑零改动。 ===== */
+  .player-bar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:10px; }
   .player-bar .queue-info { color:var(--muted); font-size:12px; min-width:44px; text-align:center; }
   .btn-sm { padding:3px 8px; font-size:12px; border-radius:5px; }
   select.btn-sm { padding:3px 6px; }
-  .player-toggles { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+  .player-toggles { display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:6px; }
   .player-toggles label { display:flex; gap:5px; align-items:center; color:var(--muted); font-size:13px; cursor:pointer; }
   .player-toggles input { width:auto; }
-  .player-panel { margin-top:10px; border:1px solid var(--line); border-radius:8px; padding:10px; display:none; }
+  .panel-deck { position:relative; height:0; z-index:35; }
+  .deck-inner { position:absolute; bottom:0; left:0; width:min(720px, 100%);
+    display:flex; flex-direction:column; gap:8px; }
+  .player-panel { background:var(--panel); border:1px solid var(--line); border-radius:8px;
+    padding:10px 12px; box-shadow:0 10px 28px rgba(0,0,0,.5); max-height:52vh; overflow:auto; display:none; }
   .player-panel.open { display:block; }
   .player-panel h3 { font-size:12px; margin:0 0 8px; color:var(--muted); font-weight:600; }
   .sub-row, .audio-row { display:flex; gap:8px; align-items:center; padding:4px 0; border-bottom:1px dashed var(--line); flex-wrap:wrap; }
@@ -89,16 +107,9 @@
   .pv-modal label.inline { flex-direction:row; align-items:center; flex:0 0 auto; }
   .pv-modal label.inline input { width:auto; }
   .pv-modal .ops { display:flex; gap:8px; justify-content:flex-end; margin-top:6px; }
-
-  /* ===== 第278轮续：视频优先布局 + 按钮紧凑化（用户新口径逐字：
-     ①「现在的布局设计还是存在大量空间浪费的问题，屏幕上不重要的按钮不要占用大片空间」
-     ②「不要总是设计的主要功能点缩在一个角里的感觉」）。
-     视频全状态主角：#right 恒满宽、#video max-height=calc(100vh - 190px)（见基础规则）。
-     媒体库改左侧滑入抽屉：#left fixed + #libOverlay 半透明遮罩；deepclean 类语义升级为
-     「抽屉关」（类名保留，第278轮 player.js 逻辑零改动）：
-     - 无 item 落地：未挂 deepclean = 抽屉默认开（浏览体验）+ 大占位；
-     - 深链落地：player.js 挂 deepclean = 抽屉关 + 直接起播。
-     关抽屉：点遮罩 #libOverlay 或再点「媒体库」（接线均在 player.js）。===== */
+  /* ===== 第278轮续（第299轮保留）：媒体库左侧滑入抽屉 + 遮罩。
+     deepclean 类语义=「抽屉关」：无 item 落地=抽屉默认开；深链落地=抽屉关+直接起播。
+     关抽屉：点遮罩 #libOverlay 或再点「媒体库」钮（接线均在 player.js）。===== */
   #libOverlay { position:fixed; inset:0; z-index:30; background:rgba(0,0,0,.5);
     opacity:0; pointer-events:none; transition:opacity .25s ease; }
   body:not(.deepclean) #libOverlay { opacity:1; pointer-events:auto; }
@@ -106,15 +117,12 @@
   /* 第284轮·C 裁决（E2E 红点）：抽屉开态下「媒体库」钮被 #left(z-40) 物理覆盖→钮不可点=开关语义断裂。
      抬钮至 z-45（position:relative 入根堆叠上下文）：开/关两态钮恒可点= toggle 语义成立；遮罩关闭保留为第二路径。 */
   #btnToggleLib { position:relative; z-index:45; }
-  /* #playInfo 恒隐藏（技术文案「默认使用预签名直链…」属用户口径的「奇奇怪怪」；错误信息仍走 #status 全局条，不丢诊断） */
-  #playInfo { display:none; }
 </style>
 </head>
 <body>
 <header>
   <h1 id="appTitle">Hermitix HTPC</h1>
   <span id="health" class="muted" data-i18n="未连接">未连接</span>
-  <a class="console-link" href="/console" target="_blank" rel="noopener" title="打开管理控制台" data-i18n="打开控制台 →">打开控制台 →</a>
   <span style="flex:1"></span>
   <span id="who" class="muted"></span>
 </header>
@@ -134,12 +142,11 @@
       </div>
       <div class="row">
         <button id="btnPair" data-i18n="扫码配对登录">扫码配对登录</button>
-        <button id="btnBind" class="ghost" disabled data-i18n="模拟手机绑定">模拟手机绑定</button>
       </div>
       <div id="pairBox" class="pairbox" style="display:none"></div>
       </div>
       <div id="loggedInNote" class="row" style="display:none">
-        <span class="muted">已登录。如需更换账号，点右侧按钮重新展开登录选项。</span>
+        <span class="muted">已登录</span>
         <button id="btnReopenLogin" class="ghost" type="button">显示登录选项</button>
       </div>
     </div>
@@ -155,8 +162,6 @@
         <thead><tr><th data-i18n="标题">标题</th><th style="width:90px" data-i18n="大小">大小</th><th style="width:70px" data-i18n="时长">时长</th></tr></thead>
         <tbody id="items"><tr><td colspan="3" class="muted" data-i18n="未登录或库为空">未登录或库为空</td></tr></tbody>
     </table>
-      <!-- 转码控件移除批（用户要求·左侧不显示转码）：profile 下拉/转码选中/参数管理/进度条已删；
-           派生能力保留——右侧音轨行「派生」经 player.js currentProfile() 自动取首个 hls profile。 -->
       <div class="row" style="margin-top:10px">
         <button id="btnPlay" disabled data-i18n="播放选中">播放选中</button>
       </div>
@@ -164,21 +169,55 @@
   </div>
 
   <div id="right">
-    <div class="card">
-      <!-- 第278轮续：移除「播放」h2 装饰标题，为视频腾垂直空间（视频全状态主角·1080p 不出滚动口径） -->
+    <div class="stage">
       <div id="theaterWrap">
         <video id="video" controls></video>
         <div id="videoPh" class="video-ph">
           <div>当前未播放内容</div>
           <div class="muted" style="font-size:12px">点「媒体库」打开列表，选中条目后点「播放选中」（双击条目直接起播）</div>
         </div>
-        <button id="theaterExit" class="ghost" type="button" data-i18n="退出影院 (Esc)">退出影院 (Esc)</button>
+        <!-- 第299轮：文字钮改图标钮；aria-label/title 保留「退出影院 (Esc)」语义 -->
+        <button id="theaterExit" type="button" aria-label="退出影院 (Esc)" title="退出影院 (Esc)">✕</button>
         <button id="skipOsdBtn" class="skip-osd" type="button" style="display:none"></button>
       </div>
-      <div id="playInfo" class="muted" style="margin-top:8px" data-i18n="默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。">默认使用预签名直链；跨域或过期时自动回落服务端 Range 代理。</div>
+      <!-- 第299轮：字幕/音轨/跳片头尾面板改浮层弹层——零高锚点贴控制条上方，开面板不推挤视频 -->
+      <div class="panel-deck"><div class="deck-inner">
+        <div id="subPanel" class="player-panel">
+          <h3 data-i18n="字幕">字幕</h3>
+          <div id="subList"><div class="hint">选中条目并播放后加载字幕列表</div></div>
+          <div class="row" style="margin-top:8px">
+            <input type="file" id="subFile" accept=".srt,.vtt,.ass" style="flex:1">
+            <input type="text" id="subLang" placeholder="语言（可空，如 zh/en）" style="flex:0 0 150px" title="字幕语言标注（BCP-47 标签，可空）：多轨显示与默认字幕设置用；服务端 attach 已支持 lang">
+            <button id="btnSubUpload" class="ghost" type="button" data-i18n="上传字幕">上传字幕</button>
+            <button id="btnSubExtract" class="ghost" type="button" data-i18n="提取内嵌字幕">提取内嵌字幕</button>
+          </div>
+        </div>
 
-      <!-- 第278轮续：两条控制条合并为一条紧凑行（用户口径：不重要的按钮不要占用大片空间）；
-           全部 btn-sm 小号；全部原按钮 id 保留——player-features.js 的 disabled 同步逻辑零死引用 -->
+        <div id="audioPanel" class="player-panel">
+          <h3 data-i18n="音轨">音轨</h3>
+          <div id="audioList"><div class="hint">选中条目并播放后加载音轨列表</div></div>
+          <div class="row" style="margin-top:8px">
+            <button id="btnAudioClear" class="ghost" type="button" data-i18n="清除偏好">清除偏好</button>
+            <button id="btnAudioAdd" class="ghost" type="button" data-i18n="登记音轨">登记音轨</button>
+          </div>
+        </div>
+
+        <div id="skipPanel" class="player-panel">
+          <h3 data-i18n="跳片头 / 片尾">跳片头 / 片尾</h3>
+          <div id="skipInfo" class="hint">-</div>
+          <div class="row" style="margin-top:8px">
+            <button id="btnMarkIntroStart" class="ghost" type="button" data-i18n="记片头起点">记片头起点</button>
+            <button id="btnMarkIntroEnd" class="ghost" type="button" data-i18n="记片头终点">记片头终点</button>
+            <button id="btnMarkOutroStart" class="ghost" type="button" data-i18n="记片尾起点">记片尾起点</button>
+            <button id="btnMarkOutroEnd" class="ghost" type="button" data-i18n="记片尾终点">记片尾终点</button>
+            <button id="btnSkipClear" class="ghost" type="button" data-i18n="清除标记">清除标记</button>
+          </div>
+        </div>
+      </div></div>
+
+      <!-- 第278轮续：两条控制条合并为一条紧凑行；全部 btn-sm 小号；
+           全部原按钮 id 保留——player-features.js 的 disabled 同步逻辑零死引用；
+           第299轮：子件与单行布局不变（E2E「按钮行单行」点契约）。 -->
       <div class="player-bar">
         <button id="btnToggleLib" class="ghost btn-sm" type="button" data-i18n="媒体库">媒体库</button>
         <button id="btnFav" class="ghost btn-sm" type="button" disabled>☆</button>
@@ -202,41 +241,6 @@
       <div class="player-toggles">
         <label><input type="checkbox" id="chkAutoNext" checked><span data-i18n="播完自动连播下一个">播完自动连播下一个</span></label>
         <label><input type="checkbox" id="chkAutoSkip"><span data-i18n="到点自动跳过片头片尾">到点自动跳过片头片尾</span></label>
-      </div>
-
-      <div id="subPanel" class="player-panel">
-        <h3 data-i18n="字幕">字幕</h3>
-        <div id="subList"><div class="hint">选中条目并播放后加载字幕列表</div></div>
-        <div class="row" style="margin-top:8px">
-          <input type="file" id="subFile" accept=".srt,.vtt,.ass" style="flex:1">
-          <input type="text" id="subLang" placeholder="语言（可空，如 zh/en）" style="flex:0 0 150px" title="字幕语言标注（BCP-47 标签，可空）：多轨显示与默认字幕设置用；服务端 attach 已支持 lang">
-          <button id="btnSubUpload" class="ghost" type="button" data-i18n="上传字幕">上传字幕</button>
-          <button id="btnSubExtract" class="ghost" type="button" data-i18n="提取内嵌字幕">提取内嵌字幕</button>
-        </div>
-        <div class="hint">支持 .srt/.vtt/.ass（≤2MiB）；srt 由服务端自动转 vtt 供浏览器渲染；多条字幕可共存并一键切换（显示/隐藏）；「设为默认」后下次起播自动开启；ass 为浏览器硬限制不可渲染（仅登记）。</div>
-      </div>
-
-      <div id="audioPanel" class="player-panel">
-        <h3 data-i18n="音轨">音轨</h3>
-        <div id="audioList"><div class="hint">选中条目并播放后加载音轨列表</div></div>
-        <div class="row" style="margin-top:8px">
-          <button id="btnAudioClear" class="ghost" type="button" data-i18n="清除偏好">清除偏好</button>
-          <button id="btnAudioAdd" class="ghost" type="button" data-i18n="登记音轨">登记音轨</button>
-        </div>
-        <div class="hint">可登记音轨并保存偏好（服务端按用户记忆）；登记轨道序号后点「派生」按当前所选 HLS profile 生成单音轨产物，播放将按偏好自动指向（Web 容器内实时切轨不在本期，桌面客户端支持）。</div>
-      </div>
-
-      <div id="skipPanel" class="player-panel">
-        <h3 data-i18n="跳片头 / 片尾">跳片头 / 片尾</h3>
-        <div id="skipInfo" class="hint">-</div>
-        <div class="row" style="margin-top:8px">
-          <button id="btnMarkIntroStart" class="ghost" type="button" data-i18n="记片头起点">记片头起点</button>
-          <button id="btnMarkIntroEnd" class="ghost" type="button" data-i18n="记片头终点">记片头终点</button>
-          <button id="btnMarkOutroStart" class="ghost" type="button" data-i18n="记片尾起点">记片尾起点</button>
-          <button id="btnMarkOutroEnd" class="ghost" type="button" data-i18n="记片尾终点">记片尾终点</button>
-          <button id="btnSkipClear" class="ghost" type="button" data-i18n="清除标记">清除标记</button>
-        </div>
-        <div class="hint">以当前播放时间记录（秒）；自动跳过受上方开关控制；只记起点不记终点时不自动跳。</div>
       </div>
     </div>
   </div>

@@ -120,8 +120,9 @@ function findDocTagNode(nodes, id) {
   }
   return null;
 }
-async function loadDocs() {
-  docsSub.select("browse");
+async function loadDocs() { docsSub.select("browse"); await loadDocsList(); }
+/* 第299轮 D3/D4 拆分：loadDocsList=列表本体（不切子导航）；loadDocs=浏览入口；管理态上传/删除留位刷新双表。 */
+async function loadDocsList() {
   renderDomainStats("docsStats", DOMAIN_STATS.docs.specs, DOMAIN_STATS.docs.extras);
   renderDocTagFilter();
   const q = $("docQuery").value;
@@ -147,6 +148,8 @@ async function loadDocs() {
   if (HX.viewMode && HX.viewMode.useFlat("docs") && HX.docsTiles) HX.docsTiles.renderDocs(items);
   else items.forEach(d => {
     const tr = document.createElement("tr");
+    /* 第299轮 D1（用户口径）：行点击=阅读钮行为（用户直觉=点行应打开文档）；钮点击有守卫不双触。 */
+    tr.style.cursor = "pointer"; tr.onclick = (ev) => { if (ev.target.closest("button")) return; previewDoc(d); };
         // 第253轮·判读实证 bug：后端 /api/docs 的 tags 可能是**字符串**（逗号分隔）而非数组，
     // 原代码 (d.tags||[]).join 直接抛 TypeError → forEach 中断 → 表格全空、连空态都不渲染
     // （用户看到「统计 3 篇 ↔ 列表 0 行」的矛盾）。两种形态都兼容。
@@ -178,9 +181,9 @@ async function loadDocManage() {
   const items = (body.data && body.data.items) || [];
   items.forEach(d => {
     const tr = document.createElement("tr");
-    const tagText = Array.isArray(d.tags) ? d.tags.join(" / ")
-      : (typeof d.tags === "string" ? d.tags.split(",").filter(Boolean).join(" / ") : "");
-    tr.innerHTML = "<td>" + esc(d.title || d.id || "-") + "</td><td>" + esc((d.format || "-").toUpperCase()) + "</td><td>" + esc(tagText) + "</td>";
+    /* 第299轮 D6：第3列=大小按表头（原「大小」表头下渲染标签文本）；D1：行点击=阅读（钮点击有守卫）。 */
+    tr.innerHTML = "<td>" + esc(d.title || d.id || "-") + "</td><td>" + esc((d.format || "-").toUpperCase()) + "</td><td>" + esc(fmtDocSize(d.fileSize)) + "</td>";
+    tr.style.cursor = "pointer"; tr.onclick = (ev) => { if (ev.target.closest("button")) return; previewDoc(d); };
     const td = document.createElement("td");
     const view = document.createElement("button"); view.className = "btn btn-sm ghost"; view.textContent = d.format === "pdf" ? T("预览") : T("阅读");
     view.onclick = () => previewDoc(d);
@@ -194,9 +197,9 @@ async function loadDocManage() {
     tbody.appendChild(tr);
   });
   $("docManageEmpty").classList.toggle("hide", items.length > 0);
-  // 第258轮：同上，表底计数
+  // 第258轮：同上，表底计数；第299轮 D7：limit 截断下「共 N 篇」不真（服务端 605 篇实测·API 无 total）→「表内 N 篇」。
   const dfoot = $("docManageCount");
-  if (dfoot) dfoot.textContent = items.length ? (T("共 ") + items.length + T(" 篇（表内可滚动）")) : "";
+  if (dfoot) dfoot.textContent = items.length ? (T("表内 ") + items.length + T(" 篇（可滚动；超出部分请用检索）")) : "";
 }
 
 async function uploadDoc() {
@@ -211,17 +214,20 @@ async function uploadDoc() {
     { method: "POST", body: buf, headers: { "Content-Type": "application/octet-stream" } });
   $("docMsg").textContent = resp.ok ? T("入库成功") : (body.message || T("上传失败")) + " (HTTP " + resp.status + ")";
   toast(resp.ok ? T("文档入库成功：") + title : T("文档上传失败"), resp.ok);
-  if (resp.ok) { fileInput.value = ""; $("docTitle").value = ""; $("docTags").value = ""; loadDocs(); if (!$("docsManage").classList.contains("hide")) loadDocManage(); }
+  if (resp.ok) { fileInput.value = ""; $("docTitle").value = ""; $("docTags").value = ""; if (!$("docsManage").classList.contains("hide")) { loadDocManage(); loadDocsList(); } else loadDocs(); }
 }
 async function previewDoc(d) {
   const { resp, body } = await api("/api/docs/" + d.id + "/preview");
-  if (!resp.ok || !body.data || !body.data.url) { $("docMsg").textContent = T("取预览直链失败"); return; }
+  /* 第299轮 R2：失败提示=全局 toast（docMsg 在管理面板内，浏览态不可见→静默失败）；正文获取失败同 toast。 */
+  if (!resp.ok || !body.data || !body.data.url) { toast(T("取预览直链失败"), false); return; }
   if (d.format === "pdf") { window.open(body.data.url, "_blank"); return; }
   const { resp: r2, body: b2 } = await api("/api/docs/" + d.id + "/content");
   if (r2.ok) {
+    /* 第299轮 D2：#mdView 在 #docsBrowse 内——管理态阅读先切浏览，否则零可见响应。 */
+    if (!$("docsManage").classList.contains("hide")) docsSub.select("browse");
     $("mdView").classList.remove("hide");
     $("mdRender").textContent = b2.data && b2.data.text || "";
-  }
+  } else toast(T("正文加载失败 (HTTP ") + r2.status + ")", false);
 }
 /* ===== OFF-25：删除文档=软删进回收站（行为变更：原「已删除文档」→「已移入回收站（N 天）」）。
  * 原入口 window.__delDoc 定义在 domain-video.js（跨域文件，禁改）；本文件两处调用点改接本地 delDocSoft——
@@ -231,8 +237,8 @@ async function delDocSoft(id, title) {
   const { resp, body } = await api("/api/docs/" + encodeURIComponent(id), { method: "DELETE" });
   if (resp.ok) {
     softDeletedToast(body, title);
-    loadDocs();
-    if (!$("docsManage").classList.contains("hide")) loadDocManage();
+    /* 第299轮 D4：管理态留位刷新双表（原 loadDocs 切浏览→管理表未刷新+视图跳变）。 */
+    if (!$("docsManage").classList.contains("hide")) { loadDocManage(); loadDocsList(); } else loadDocs();
   } else toast((body.message || T("删除失败")) + " (HTTP " + resp.status + ")", false);
 }
 /* ===== OFF-25 回收站 UI（子导航 trash 键；面板 DOM 动态生成，见 ensureDocsExtraPanels） =====
