@@ -297,6 +297,23 @@
     HX.shell.ACTIONS["notif-view-reload"] = () => loadNotifications();
   }
 
+  /* ===== D8-5 修复批：顶栏 dropdown Esc 关闭+焦点回位（盘点 D8-5：notif/domain/user 3/3 Esc 不关；
+   * 对标 references.md TV 通用规则3「单一返回路径/不可迷路」；photo-viewer Esc 纪律同款）。
+   * shell.js 800/800 冻结 → 处理体本模块承接（ACTIONS 自注册同先例）；三 dropdown 全覆盖——
+   * 关闭路径复用 shell.js closePickers（互斥关闭+aria-expanded 复位），关闭后焦点回触发钮；
+   * 模态打开时让位模态自身 Esc 纪律（app.js closeModal），不劫持不拦截。 ===== */
+  const PICKER_TRIGGERS = { domainMenu: "domainBtn", userMenu: "userBtn", notifMenu: "notifBtn" };
+  document.addEventListener("keydown", ev => {
+    if (ev.key !== "Escape") return;
+    const modal = $("modal");
+    if (modal && !modal.classList.contains("hide")) return;
+    const openMenu = Object.keys(PICKER_TRIGGERS).find(id => { const el = $(id); return el && !el.classList.contains("hide"); });
+    if (!openMenu) return;
+    closePickers(null);
+    const btn = $(PICKER_TRIGGERS[openMenu]);
+    if (btn && btn.focus) btn.focus();
+  });
+
   HX.notif = Object.assign(HX.notif || {}, {
     loadNotifications, refreshNotifBadge, openNotifPanel, startNotifPolling, togglePanel,
   });

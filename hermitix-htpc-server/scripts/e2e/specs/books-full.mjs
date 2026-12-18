@@ -214,12 +214,13 @@ export const points = [
       const title = "Alice's Adventures in Wonderland TXT";
       const b = await findBookByTitle(ctx, title);
       if (!b) { ok("books-full:txt-无Alice TXT书目跳过", true, "missing baseline"); return; }
+      const m = net.mark(); /* D8 批申报：mark 前移至动作之前（lib.mjs net.wait 纪律）——原 mark 在 openBookRow 后，与 /content 响应毫秒级竞态（量测差 4–5ms，负载下 wait 必 miss） */
       const opened = await openBookRow(ctx, title, "txt");
       ok("books-full:txt-阅读行点击", opened, "row btn");
       if (!opened) return;
-      const m = net.mark();
       const content = await net.wait(/\/api\/books\/[\w-]+\/content/, 15000, m);
       ok("books-full:txt-GET content 200", !!content && content.status === 200, content ? "HTTP " + content.status : "no response");
+      await page.waitForFunction(() => { const pre = document.querySelector("#epubViewer pre"); return pre && pre.textContent.length > 200; }, { timeout: 10000 }).catch(() => {}); /* D8 批申报：响应到达≠渲染完成——reader 正文渲染异步，原代码靠 15s 超时掩盖此竞态；判据不变（超时后 preLen=0 仍红） */
       const st = await page.evaluate(() => ({ epubArea: !document.getElementById("epubArea").classList.contains("hide"), preLen: (() => { const pre = document.querySelector("#epubViewer pre"); return pre ? pre.textContent.length : 0; })(), msg: (document.getElementById("readerMsg") || {}).textContent || "" }));
       ok("books-full:txt-epubArea容器复用可见", st.epubArea, JSON.stringify(st).slice(0, 60));
       ok("books-full:txt-正文渲染非空(284回归判据)", st.preLen > 200, "preLen=" + st.preLen);

@@ -82,5 +82,26 @@ export const points = [
       }
       await page.click("#notifBtn").catch(() => {});
     }
+  },
+  {
+    name: "notifications:顶栏dropdown-Esc关闭",
+    /* D8-5 修复批新增（申报）：域/用户/通知三 dropdown——Esc 关闭+aria-expanded 复位+焦点回触发钮；
+     * 既有「面板开」点的再点收起契约零改动。 */
+    async fn(ctx) {
+      const { page, ok } = ctx;
+      await nav(page, "#home");
+      for (const [btnId, menuId] of [["domainBtn", "domainMenu"], ["userBtn", "userMenu"], ["notifBtn", "notifMenu"]]) {
+        await page.click("#" + btnId);
+        await page.waitForSelector("#" + menuId + ":not(.hide)", { timeout: 5000 });
+        await page.keyboard.press("Escape");
+        await page.waitForFunction((m) => document.getElementById(m).classList.contains("hide"), { timeout: 5000 }, menuId).catch(() => {});
+        const st = await page.evaluate((pair) => {
+          const menu = document.getElementById(pair[1]);
+          const btn = document.getElementById(pair[0]);
+          return { closed: menu.classList.contains("hide"), aria: btn.getAttribute("aria-expanded"), focus: document.activeElement === btn };
+        }, [btnId, menuId]);
+        ok("notif:Esc-" + menuId + " 隐藏+aria复位+焦点回位", st.closed && st.aria === "false" && st.focus, JSON.stringify(st));
+      }
+    }
   }
 ];

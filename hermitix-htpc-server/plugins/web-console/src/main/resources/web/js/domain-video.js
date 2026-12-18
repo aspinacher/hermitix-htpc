@@ -191,6 +191,12 @@ const videoPager = makePager({
       const tdOp = document.createElement("td");
       const a = document.createElement("a"); a.href = "/player?item=" + encodeURIComponent(m.id); a.target = "_blank"; a.rel = "noopener";
       a.textContent = T("播放");
+      /* D8-1 修复批：海报点击=起播——与行末「播放」链接同语义（深链 /player?item= 新标签；对标
+       * references.md 视频域 Jellyfin/Plex「点海报=播放」口径）。盘点 D8-1：海报为最直觉目标却
+       * cursor:auto 无 handler 点击零反馈。复用同行 a（href/target/rel 已设）瞬态点击=「播放」链接
+       * 已证路径；不加行级点击（278 轮行语义冻结；video.mjs 行末链接契约不变）。 */
+      poster.style.cursor = "pointer";
+      poster.addEventListener("click", () => a.click());
       /* fe-batches·video-player：库行收藏（MED-05；契约=POST /api/media/favorites {item_id} / DELETE /api/media/favorites/{itemId}） */
       const fav = document.createElement("button");
       fav.className = "btn btn-sm ghost";

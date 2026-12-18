@@ -12,6 +12,11 @@
  *    （#video/#videoPh/#libOverlay/#btnToggleLib/deepclean）。抽屉点开态钮可点断言改由
  *    几何实现支撑：#libOverlay 下缘让出控制条高度（CSS --bar-zone），替代第284轮 z-45 抬升。
  */
+/* ===== D8-1 修复批测试改动申报（R0 逐条）=====
+ * 新增 1 点「video:海报点击新标签直起播」：列表海报（.vpost）点击=起播（深链 /player?item= 新标签，
+ * 与行末「播放」链接同语义）+ cursor:pointer 断言；插入在末位清理点之前。
+ * 既有全部点（含「点播放新标签直起播」行末链接契约）零改动。
+ */
 import { nav, attachNet } from "../lib.mjs";
 
 export const points = [
@@ -468,6 +473,29 @@ export const points = [
       });
       ok("video:≡钮-右下角右键菜单夹紧视口内", clampRes.found && clampRes.inViewport, JSON.stringify(clampRes));
       await pp.evaluate(() => { if (window.PM && PM.close) PM.close(); });
+    }
+  },
+  {
+    name: "video:海报点击新标签直起播",
+    /* D8-1 修复批新增（文件头申报）：海报=最直觉播放目标；断言=cursor:pointer + 点击后新标签 /player?item= */
+    async fn(ctx) {
+      const { page, ok } = ctx;
+      await nav(page, "#video", "#videoItemTable");
+      /* 列表态归一（平铺残留时切回；与「点播放」点同一前置假设） */
+      await page.evaluate(() => { const b = document.querySelector(".hx-view-toggle[data-domain='video'] button[data-viewmode='list']"); if (b) b.click(); });
+      await page.waitForFunction(() => document.querySelectorAll("#videoItemTable tbody tr .vpost").length > 0 || !!document.querySelector("#videoItemEmpty:not(.hide)"), { timeout: 10000 }).catch(() => {});
+      const rows = await page.evaluate(() => document.querySelectorAll("#videoItemTable tbody tr .vpost").length);
+      if (!rows) { ok("video:海报点击-无条目跳过", true, "empty"); return; }
+      const cursor = await page.evaluate(() => getComputedStyle(document.querySelector("#videoItemTable tbody tr .vpost")).cursor);
+      ok("video:海报点击-cursor:pointer", cursor === "pointer", "cursor=" + cursor);
+      const popupPromise = new Promise(resolve => { page.once("popup", resolve); });
+      await page.evaluate(() => { const p = document.querySelector("#videoItemTable tbody tr .vpost"); if (p) p.click(); });
+      const popup = await Promise.race([popupPromise, ctx.sleep(10000).then(() => null)]);
+      ok("video:海报点击-海报点击新标签打开", !!popup, popup ? popup.url() : "no popup");
+      if (popup) {
+        ok("video:海报点击-URL 为 /player?item=", /\/player\?item=/.test(popup.url()), popup.url());
+        await popup.close().catch(() => {});
+      }
     }
   },
   {
