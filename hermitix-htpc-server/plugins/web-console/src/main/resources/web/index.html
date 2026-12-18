@@ -86,8 +86,11 @@
   /* 第226轮：卡片间距用令牌（原硬编码 16px 与 --sp-4 同值但未走令牌体系，风格口径分裂） */
   .card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--r-card); padding: 18px 20px; margin-bottom: var(--sp-4); }
   .card > h2 { margin: 0 0 12px; font-size: 15px; color: var(--color-ink); }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-  .grid2 .card { margin-bottom: 0; }
+  /* grid2 水平裁剪修复：1fr=minmax(auto,1fr) 的 auto 下限=内容 min-content——设置页左列宽表格（存储表 8 列 nowrap，grid2 min-content 合计 1503px）顶死列宽，右列 4 卡被 .content overflow-x:clip 裁剪且不可达（实测 1280×720 各裁 245px、1440×900 各裁 85px）。minmax(0,1fr) 让列可收缩，宽表格落回 .table-wrap（overflow:auto）内滚；≤1023px 单栏断点规则不变。 */
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .grid2 .card { margin-bottom: 0; min-width: 0; } /* min-width:0 与 minmax(0,1fr) 配套：防卡片内容 min-content 把卡片顶宽出轨道 */
+  /* 同上配套（列收缩后的内容去向）：下文「提示行不参与伸缩」规则以 span.msg 后代选择器给了卡内提示 flex:0 0 auto（不可收缩）——长提示（如高级配置卡 cfgMsg 134 字符 note，max-content 846px）在收缩后的 610px 列里顶出卡片（实测 +258px）。grid2 卡内恢复可收缩（flex:0 1 auto），长文案在卡内换行；短提示行为不变。特异性 (1,4,2) > 原规则 (1,2,2)。 */
+  section[id^="view-"]:not(#view-login) .grid2 .card span.msg { flex: 0 1 auto; }
 
   /* ===== 控件 ===== */
   .form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
