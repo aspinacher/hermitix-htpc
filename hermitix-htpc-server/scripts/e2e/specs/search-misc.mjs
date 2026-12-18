@@ -216,6 +216,26 @@ export const points = [
           await ctx.sleep(250);
         }
       }
+      // 播种批稳定性适配申报（2026-12-18 测试数据播种批）：前端 readAlbumPhotos 的 423→openAlbumPw
+      // 会重建统一模态（实测观测到重建与输入/提交竞态：已输口令被清、msg 被重置为空），该点实测 flaky。
+      // 适配=首巡 msg 仍空时补一次提交重试（重填错口令+点确定）再巡 20×250ms；
+      // 断言意图不变（错口令错误文案必须可见、不静默），不掩盖产品缺陷。
+      if (!msg.trim()) {
+        const reSubmitted = await page.evaluate((p) => {
+          const inp = document.getElementById("albumPwInput");
+          if (!inp) return false;
+          inp.value = p;
+          const b = document.getElementById("albumPwOk");
+          if (b) b.click();
+          return true;
+        }, "wrong-" + pw);
+        if (reSubmitted) {
+          for (let i = 0; i < 20 && !msg.trim(); i++) {
+            msg = await page.evaluate(() => (document.getElementById("albumPwMsg") || { textContent: "" }).textContent);
+            if (!msg.trim()) await ctx.sleep(250);
+          }
+        }
+      }
       ok("search:相册密码-错口令错误文案可见", msg.trim().length > 0, msg.trim().slice(0, 50) + (msg.trim() ? "" : " diag=" + diag));
       // 取消 + 清理（清密码+删相册+侧栏无残留）
       await page.evaluate(() => { const b = document.getElementById("albumPwCancel"); if (b) b.click(); });

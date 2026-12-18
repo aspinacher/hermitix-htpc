@@ -25,12 +25,23 @@ export const points = [
       ok("lms:课程-GET courses 200", !!cr && cr.status === 200, cr ? "HTTP " + cr.status : "no response");
       const courses = unwrapList(await apiCall(page, "GET", "/api/learn/courses?limit=5"));
       if (!courses || !courses.length) { ok("lms:详情-无课程跳过", true, "no courses"); return; }
+      // 播种批适配申报（2026-12-18 测试数据播种批）：原口径固定 courses[0] 并隐含「其有考试」——
+      // dev01 播种 SEED-Course-01（无考试）排首后「进入考试」钮消失致红。改为「第一门有考试的课程」
+      // （无考试课程全不存在时回退 courses[0]，维持原行为）；断言强度不变（仍验作业/考试/提交入口）。
+      let targetCourse = null;
+      for (const c of courses) {
+        const exProbe = unwrapList(await apiCall(page, "GET", "/api/learn/exams?courseId=" + encodeURIComponent(c.id)));
+        if (exProbe && exProbe.length) { targetCourse = c; break; }
+      }
+      if (!targetCourse) targetCourse = courses[0];
       await page.waitForSelector("#lmsList .card", { timeout: 10000 });
-      // 打开第一门课 → 详情（章节/作业/考试卡）
-      await page.evaluate(() => {
-        const btn = Array.from(document.querySelectorAll("#lmsList button")).find(b => b.textContent.trim() === "查看");
+      // 打开目标课程卡 → 详情（章节/作业/考试卡）
+      await page.evaluate((title) => {
+        const cards = Array.from(document.querySelectorAll("#lmsList .card"));
+        const card = cards.find(c => (c.textContent || "").includes(title));
+        const btn = Array.from((card || document).querySelectorAll("button")).find(b => b.textContent.trim() === "查看");
         if (btn) btn.click();
-      });
+      }, targetCourse.title);
       await page.waitForFunction(() => {
         const w = document.getElementById("lmsDetailWrap");
         return w && !w.classList.contains("hide") && w.textContent.trim().length > 0;
@@ -41,8 +52,8 @@ export const points = [
       });
       ok("lms:详情-课程详情渲染（卡片+内容）", det.cards > 0 && det.text.trim().length > 0, "cards=" + det.cards);
       // 作业列表/考试列表渲染：dev01 实读——作业「习题课0/1」+ 考试「第1-2章阶段测验」标题在详情内
-      const asg = (courses[0].id, unwrapList(await apiCall(page, "GET", "/api/learn/assignments?courseId=" + encodeURIComponent(courses[0].id))));
-      const exm = unwrapList(await apiCall(page, "GET", "/api/learn/exams?courseId=" + encodeURIComponent(courses[0].id)));
+      const asg = (targetCourse.id, unwrapList(await apiCall(page, "GET", "/api/learn/assignments?courseId=" + encodeURIComponent(targetCourse.id))));
+      const exm = unwrapList(await apiCall(page, "GET", "/api/learn/exams?courseId=" + encodeURIComponent(targetCourse.id)));
       const asgTitle = asg && asg.length ? String(asg[0].title || "") : "";
       const exmTitle = exm && exm.length ? String(exm[0].title || "") : "";
       ok("lms:作业-作业行渲染（标题在详情）", !asgTitle || det.text.includes(asgTitle.slice(0, 10)), "title=" + asgTitle.slice(0, 16));
