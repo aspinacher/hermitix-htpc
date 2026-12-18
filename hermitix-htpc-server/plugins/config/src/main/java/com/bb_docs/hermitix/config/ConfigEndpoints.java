@@ -79,7 +79,7 @@ public final class ConfigEndpoints {
         body.put("keys", out);
         body.put("writeOnly", writeOnly);
         body.put("persisted", false);
-        body.put("note", "runtime in-memory only; container yml is read-only mounted so restart loses changes. Secret-like keys are write-only and never echoed.");
+        body.put("note", "设置仅运行时内存生效，重启即失；密钥只写不回显。");
         e.response().json(200, body);
     }
 
@@ -120,7 +120,7 @@ public final class ConfigEndpoints {
         body.put("applied", applied);
         body.put("count", count);
         body.put("persisted", false);
-        body.put("note", "written to runtime config; restart loses it (use env/yml in production). Secret-like keys stored but never echoed.");
+        body.put("note", "已存运行时配置，重启即失（生产用 env/yml）；密钥只写不回显。");
         e.response().json(200, body);
     }
 
