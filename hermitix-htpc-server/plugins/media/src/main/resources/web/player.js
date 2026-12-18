@@ -487,6 +487,9 @@ async function playSelected() {
     setStatus(playState.mutedAutoplay
       ? T("已静音自动播放·点击页面任意处取消静音")
       : (T("正在播放：") + (it.titleRaw || it.objectKey)));
+    // QQ影音风格重设计：顶部悬浮条「正在播放：<标题>」同步（状态条语义不变；id=nowPlaying）
+    const np = $("nowPlaying");
+    if (np) np.textContent = T("正在播放：") + (it.titleRaw || it.objectKey || "");
     loadItemExtras();
     // 续播回读（异步，不阻塞起播）：命中条目 → 记目标；元数据与回读谁先到由 maybeApplyResume 双触发收口
     loadResumeTarget(it.id).then((secs) => {

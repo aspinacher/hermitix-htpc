@@ -98,6 +98,20 @@ function applyRate() {
   const v = parseFloat($("selRate").value);
   if (v > 0) { try { $("video").playbackRate = v; } catch (e) {} }
 }
+// QQ影音风格重设计：自绘菜单「倍速」子项的显式入口（R3）——设值+应用+持久化单点收口，
+// 与 selRate.onchange 同语义（隐藏控件仍为状态载体，菜单与隐藏控件双向一致）。
+function setRateValue(rt) {
+  const sel = $("selRate");
+  if (!sel) return;
+  sel.value = String(rt);
+  applyRate();
+  try { localStorage.setItem(RATE_KEY, sel.value); } catch (e) {}
+  setStatus(T("倍速：") + sel.value + "x");
+}
+function currentRateValue() {
+  const sel = $("selRate");
+  return sel ? (parseFloat(sel.value) || 1) : 1;
+}
 
 // ---------------- MED-26 队列（当前列表内 prev/next；视频无服务端队列端点）----------------
 function queueJump(delta) {
@@ -504,7 +518,9 @@ function openAudioAddModal() {
   ops.appendChild(cancel); ops.appendChild(submit);
   box.appendChild(row1); box.appendChild(row2); box.appendChild(defWrap); box.appendChild(ops);
   overlay.appendChild(box);
-  document.body.appendChild(overlay);
+  // QQ影音风格重设计：影院全屏态下 modal 须挂全屏元素内才可见（原 body 挂载在全屏时不渲染）
+  const fsElModal = document.fullscreenElement || document.webkitFullscreenElement;
+  (fsElModal || document.body).appendChild(overlay);
   lang.input.focus();
   const onKey = (e) => { if (e.key === "Escape") close(); };
   function close() {
@@ -683,7 +699,8 @@ function initKeys() {
     const tag = e.target && e.target.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     const v = $("video");
-    if (e.target === v) return; // video 聚焦时原生控件处理按键，避免双重 seek/音量
+    // QQ影音风格重设计：video 已移除原生 controls（悬浮控制条+自绘菜单替代），
+    // 原「video 聚焦时交原生控件处理」的让位分支删除——否则聚焦视频后空格/方向键全失效。
     if (!v.src && !playState.url) return;
     switch (e.key) {
       case " ":
