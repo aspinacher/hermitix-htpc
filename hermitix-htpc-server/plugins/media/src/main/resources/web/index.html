@@ -117,10 +117,16 @@
   /* 第284轮·C 裁决（E2E 红点）：抽屉开态下「媒体库」钮被 #left(z-40) 物理覆盖→钮不可点=开关语义断裂。
      抬钮至 z-45（position:relative 入根堆叠上下文）：开/关两态钮恒可点= toggle 语义成立；遮罩关闭保留为第二路径。 */
   #btnToggleLib { position:relative; z-index:45; }
+  /* 第300轮：静音徽章=状态驱动（volumechange 同步真实 v.muted·不受状态栏后续覆写干扰）；点击=取消静音。 */
+  .mute-badge { position:absolute; left:12px; bottom:12px; z-index:20;
+    background:rgba(11,18,32,.82); border:1px solid var(--line); color:var(--fg);
+    padding:6px 12px; border-radius:8px; font-size:13px; cursor:pointer; }
+  .mute-badge.hide { display:none; }
 </style>
 </head>
 <body>
 <header>
+  <button id="btnBack" class="ghost btn-sm" type="button" title="返回上一页">← <span data-i18n="返回">返回</span></button>
   <h1 id="appTitle">Hermitix HTPC</h1>
   <span id="health" class="muted" data-i18n="未连接">未连接</span>
   <span style="flex:1"></span>
@@ -179,6 +185,8 @@
         <!-- 第299轮：文字钮改图标钮；aria-label/title 保留「退出影院 (Esc)」语义 -->
         <button id="theaterExit" type="button" aria-label="退出影院 (Esc)" title="退出影院 (Esc)">✕</button>
         <button id="skipOsdBtn" class="skip-osd" type="button" style="display:none"></button>
+        <!-- 第300轮：静音徽章=状态驱动（volumechange 同步真实 v.muted·不受状态栏覆写干扰）；点击=取消静音 -->
+        <div id="muteBadge" class="mute-badge hide">🔇 <span data-i18n="已静音·点击取消静音">已静音·点击取消静音</span></div>
       </div>
       <!-- 第299轮：字幕/音轨/跳片头尾面板改浮层弹层——零高锚点贴控制条上方，开面板不推挤视频 -->
       <div class="panel-deck"><div class="deck-inner">

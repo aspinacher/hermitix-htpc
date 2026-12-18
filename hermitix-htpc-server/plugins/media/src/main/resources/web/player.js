@@ -360,6 +360,16 @@ async function attachSource(url, isHls) {
   return true;
 }
 
+/* 第300轮：播放失败友好文案（R4：禁裸浏览器英文/错误链接——用户实测报「play() failed because the user
+   didn't interact with the document first. https://goo.gl/xX8pDD」）。NotAllowedError=自动播放策略拦截
+  （无用户手势·深链 ?item= 起播场景）；AbortError=被新请求中断；其余透传 err.message。 */
+function playErrText(err) {
+  const name = err && err.name;
+  if (name === "NotAllowedError") return T("浏览器要求交互后播放——点击页面任意处再点播放");
+  if (name === "AbortError") return T("播放被新请求中断");
+  return (err && err.message) ? err.message : String(err || T("未知播放错误"));
+}
+
 async function startPlayback(useProxy) {
   const v = $("video");
   if (!playState.url) return;
@@ -382,9 +392,28 @@ async function startPlayback(useProxy) {
   playState.suppress = false;
   try {
     await v.play();
+    playState.mutedAutoplay = false; // 第300轮：正常起播清静音旗标（:484 状态文案据此分流）
   } catch (err) {
     if (gen !== playGen) return; // 已被更新尝试取代 → 作废
-    scheduleRetry((err && err.message) ? err.message : String(err), gen);
+    /* 第300轮（用户实测报 autoplay 策略错）：NotAllowedError（无用户手势·深链起播）→ 静音重试
+      （muted autoplay 各浏览器恒允许=标准语义）+ 点击页面任意处一键取消静音；静音亦败→友好终态。 */
+    if (err && err.name === "NotAllowedError") {
+      v.muted = true;
+      try {
+        await v.play();
+        if (gen !== playGen) return;
+        playState.mutedAutoplay = true; // 第300轮：playSelected :484 状态文案据此显示静音提示（防「正在播放」覆盖）
+        setStatus(T("已静音自动播放·点击页面任意处取消静音"));
+        const unmute = () => { v.muted = false; document.removeEventListener("click", unmute); };
+        document.addEventListener("click", unmute);
+        return;
+      } catch (e2) {
+        if (gen !== playGen) return;
+        scheduleRetry(playErrText(e2), gen);
+        return;
+      }
+    }
+    scheduleRetry(playErrText(err), gen);
   }
 }
 
@@ -454,7 +483,10 @@ async function playSelected() {
     v.preload = "auto";
     v.setAttribute("playsinline", "");
     await startPlayback(false);
-    setStatus(T("正在播放：") + (it.titleRaw || it.objectKey));
+    // 第300轮：静音自动播放时显示可操作提示（静音回落语义），否则照常「正在播放：标题」
+    setStatus(playState.mutedAutoplay
+      ? T("已静音自动播放·点击页面任意处取消静音")
+      : (T("正在播放：") + (it.titleRaw || it.objectKey)));
     loadItemExtras();
     // 续播回读（异步，不阻塞起播）：命中条目 → 记目标；元数据与回读谁先到由 maybeApplyResume 双触发收口
     loadResumeTarget(it.id).then((secs) => {
@@ -539,12 +571,23 @@ $("btnRefresh").onclick = loadItems;
 $("btnPlay").onclick = playSelected;
 // 第278轮：媒体库切换按钮——对称能力：deepclean 纯净视图下随时唤回库；普通视图下手动隐藏库。
 if ($("btnToggleLib")) $("btnToggleLib").onclick = () => document.body.classList.toggle("deepclean");
+// 第300轮（用户口径「播放视频的页面要能返回之前的页面」「不要总是设计这种回不到之前的页面」）：
+// 返回钮=history.back()（同标签有历史时）；否则回落控制台视频库（window.open 新标签无历史场景）。
+if ($("btnBack")) $("btnBack").onclick = () => { if (history.length > 1) { history.back(); } else { location.href = "/console#video"; } };
 // 第278轮续：抽屉遮罩点击关闭（与「媒体库」按钮 toggle 对称；deepclean 语义=抽屉关）。
 if ($("libOverlay")) $("libOverlay").onclick = () => document.body.classList.add("deepclean");
 $("video").addEventListener("loadedmetadata", maybeApplyResume); // FM-MED-04 续播：元数据就绪即应用续播位置
 $("video").addEventListener("pause", () => recordPosition(false));
 $("video").addEventListener("ended", () => recordPosition(true));
 $("video").addEventListener("error", () => onPlaybackError(T("媒体元素错误")));
+// 第300轮：静音徽章状态驱动——volumechange 同步真实 v.muted（含「m」键静音/自动播放静音回落/手动取消），
+// 不受状态栏后续覆写干扰（「正在播放」「续播」等状态与徽章并存不悖）；点击徽章=取消静音。
+const muteBadge = $("muteBadge");
+if (muteBadge) {
+  const syncMuteBadge = () => muteBadge.classList.toggle("hide", !$("video").muted);
+  $("video").addEventListener("volumechange", syncMuteBadge);
+  muteBadge.addEventListener("click", () => { $("video").muted = false; });
+}
 $("video").addEventListener("stalled", () => { if (playState.url) setStatus(T("网络缓冲不足（stalled），等待恢复…"), true); });
 
 (async function init() {
