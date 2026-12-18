@@ -17,6 +17,11 @@
 (function () {
   const HX = (globalThis.HX = globalThis.HX || {});
 
+  /* Lucide 线性图标渲染：sprite 消费（symbol=index.html <body> 顶部 #hx-ic-<iconId>；path 数据 lucide-static@1.94.0，ISC）。iconId 缺失返回空串（优雅降级不出破图）。 */
+  function hxIconSvg(iconId, size, extraStyle) {
+    if (!iconId) return "";
+    return '<svg class="hx-ico" width="' + size + '" height="' + size + '" aria-hidden="true"' + (extraStyle ? ' style="' + extraStyle + '"' : '') + '><use href="#hx-ic-' + iconId + '"/></svg>';
+  }
   const CONTINUE_TOP_N = 3;
 
   /* 时间序排序键：ISO 串（可带空格分隔）→ epoch ms；缺失/畸形 = 0（沉底，不 NaN）。 */
@@ -120,12 +125,12 @@
   }
 
   function continueRowNode(e) {
-    const d = DOM_BY_ID[e.domainId] || { label: e.domainId, icon: "" };
+    const d = DOM_BY_ID[e.domainId] || { label: e.domainId, iconId: "" };
     const row = document.createElement("div");
     row.className = "cont-row";
     const badge = document.createElement("span");
     badge.className = "cont-badge";
-    badge.textContent = d.icon + " " + T(d.label);
+    badge.innerHTML = hxIconSvg(d.iconId, 14, "vertical-align:-2px") + " " + esc(T(d.label));
     row.appendChild(badge);
     const title = document.createElement("span");
     title.className = "cont-title";

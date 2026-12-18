@@ -32,27 +32,27 @@ document.addEventListener("hermitix:langchange", function () {
    数组顺序=首页磁贴渲染顺序（与原 renderDomainTiles specs 字面量一致）。
    字段：load=路由导航加载；reload=langchange 重绘覆盖（仅 photos/video 需要）；statsKey/metricKey=/health 指标读位；liveCount=磁贴实时计数。===== */
 const DOMAINS = [
-  { id: "photos", label: "图片", icon: "🖼", desc: "浏览与管理照片", route: "#photos",
+  { id: "photos", label: "图片", iconId: "photos", desc: "浏览与管理照片", route: "#photos",
     load: () => { loadPhotos(); loadAlbums(); },
     reload: () => { loadPhotos(); },
     statsKey: "vision", metricKey: "photos" },
-  { id: "music", label: "音乐", icon: "🎵", desc: "曲目与歌单", route: "#music",
+  { id: "music", label: "音乐", iconId: "music", desc: "曲目与歌单", route: "#music",
     load: () => { loadMusic(); },
     statsKey: "music", metricKey: "tracks" },
-  { id: "books", label: "书籍", icon: "📚", desc: "书库与在线阅读", route: "#books",
+  { id: "books", label: "书籍", iconId: "books", desc: "书库与在线阅读", route: "#books",
     load: () => { loadShelf(); },
     statsKey: "book", metricKey: "books" },
-  { id: "video", label: "视频", icon: "🎬", desc: "媒体库与播放", route: "#video",
+  { id: "video", label: "视频", iconId: "video", desc: "媒体库与播放", route: "#video",
     load: () => { loadVideo(); },
     reload: () => { videoLibs(); loadVideoItems(); },
     statsKey: "media", metricKey: "mediaItems" },
-  { id: "docs", label: "文档", icon: "📄", desc: "文档检索与预览", route: "#docs",
+  { id: "docs", label: "文档", iconId: "docs", desc: "文档检索与预览", route: "#docs",
     load: () => { loadDocs(); },
     statsKey: "docs", metricKey: "documents" },
-  { id: "games", label: "游戏", icon: "🕹", desc: "游戏库、模拟器与联机", route: "#games",
+  { id: "games", label: "游戏", iconId: "games", desc: "游戏库、模拟器与联机", route: "#games",
     load: () => { loadGames(); },
     liveCount: async () => (await api("/api/emulators/templates")).body.data.length },
-  { id: "learn", label: "学习", icon: "🧠", desc: "卡组与间隔复习", route: "#learn",
+  { id: "learn", label: "学习", iconId: "learn", desc: "卡组与间隔复习", route: "#learn",
     load: () => { loadLearn(); },
     statsKey: "learn", metricKey: "decks",
     liveCount: async () => (await api("/api/learn/decks")).body.data.length }
@@ -92,7 +92,7 @@ function renderDomainMenu() {
     const b = document.createElement("button");
     b.type = "button"; b.setAttribute("data-act", "domain-pick"); // 第271轮两语句一行（800 行铁律余量；core.js 紧凑风格同款）
     b.setAttribute("data-view", v);
-    b.textContent = DOMAIN_LABEL[v];
+    b.innerHTML = (DOM_BY_ID[v] ? '<svg class="hx-ico" width="16" height="16" aria-hidden="true" style="vertical-align:-3px"><use href="#hx-ic-' + DOM_BY_ID[v].iconId + '"/></svg> ' : '') + esc(DOMAIN_LABEL[v]);
     box.appendChild(b);
   });
 }

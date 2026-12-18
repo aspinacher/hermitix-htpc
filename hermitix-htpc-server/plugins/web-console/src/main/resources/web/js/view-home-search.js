@@ -11,6 +11,11 @@
 (function () {
   const HX = (globalThis.HX = globalThis.HX || {});
 
+  /* Lucide 线性图标渲染：sprite 消费（symbol=index.html <body> 顶部 #hx-ic-<iconId>；path 数据 lucide-static@1.94.0，ISC）。iconId 缺失返回空串（优雅降级不出破图）。 */
+  function hxIconSvg(iconId, size, extraStyle) {
+    if (!iconId) return "";
+    return '<svg class="hx-ico" width="' + size + '" height="' + size + '" aria-hidden="true"' + (extraStyle ? ' style="' + extraStyle + '"' : '') + '><use href="#hx-ic-' + iconId + '"/></svg>';
+  }
   /* 扇出端点表：域 id → list 端点（域标签/图标派生自 DOMAINS 注册表，主册 §6.4 禁重复登记）。 */
   const SEARCH_ENDPOINTS = {
     photos: "/api/vision/photos",
@@ -70,14 +75,14 @@
   }
 
   function searchGroupNode(result) {
-    const d = DOM_BY_ID[result.domainId] || { id: result.domainId, label: result.domainId, icon: "" };
+    const d = DOM_BY_ID[result.domainId] || { id: result.domainId, label: result.domainId, iconId: "" };
     const group = document.createElement("div");
     group.className = "gs-group";
     const head = document.createElement("div");
     head.className = "gs-head";
     const badge = document.createElement("span");
     badge.className = "badge";
-    badge.textContent = d.icon + " " + T(d.label);
+    badge.innerHTML = hxIconSvg(d.iconId, 14, "vertical-align:-2px") + " " + esc(T(d.label));
     head.appendChild(badge);
     const cnt = document.createElement("span");
     cnt.className = "msg";

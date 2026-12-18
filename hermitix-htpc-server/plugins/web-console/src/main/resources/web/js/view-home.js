@@ -5,15 +5,25 @@
 (function () {
   const HX = (globalThis.HX = globalThis.HX || {});
 
+  /* Lucide 线性图标渲染：sprite 消费（symbol=index.html <body> 顶部 #hx-ic-<iconId>；path 数据 lucide-static@1.94.0，ISC）。iconId 缺失返回空串（优雅降级不出破图）。 */
+  function hxIconSvg(iconId, size, extraStyle) {
+    if (!iconId) return "";
+    return '<svg class="hx-ico" width="' + size + '" height="' + size + '" aria-hidden="true"' + (extraStyle ? ' style="' + extraStyle + '"' : '') + '><use href="#hx-ic-' + iconId + '"/></svg>';
+  }
+/* 第303轮·盘点 D8-4 根因修复：renderDomainTiles 重入代际守卫——refresh 双调用（init-route+hashchange 叠加，loadLearn 双调用同型）时
+   两渲染交错 append（B 清掉 A 前 5 块、A 补回慢速游戏/学习 2 块=9 块，home spec tiles===7 超时·lead 实测 3/3 复现）。300 轮 playGen 同款：新渲染启动即作废旧渲染。 */
+let homeTileGen = 0;
 async function renderDomainTiles() {
   const box = $("domainTiles");
   if (!box) return;
+  const gen = ++homeTileGen;
   box.innerHTML = "";
   await healthMetrics();
+  if (gen !== homeTileGen) return;
   /* 2026-12-16 批1（主册 §6.4）：磁贴 specs 由 DOMAINS 注册表派生（原 7 卡字面量在此；新增域不再改本函数）。
      live/count 仅 games/learn 有；其余走 check/metricKey 的 /health 指标，与原行为一致。 */
   const specs = DOMAINS.map(d => ({
-    view: d.id, name: T(d.label), ico: d.icon, desc: T(d.desc),
+    view: d.id, name: T(d.label), iconId: d.iconId, desc: T(d.desc),
     check: d.statsKey, key: d.metricKey, live: !!d.liveCount, count: d.liveCount
   }));
   for (const sp of specs) {
@@ -31,12 +41,13 @@ async function renderDomainTiles() {
     // 第249轮·二轮调整：卡片改「头部行（图标+名称 … 计数）+ 说明行」，
     // 计数作为视觉锚点放右上，避免原来「大数字压在上面」的失衡感。
     const head = document.createElement("div"); head.className = "t-head";
-    const i0 = document.createElement("span"); i0.className = "t-ico"; i0.textContent = sp.ico;
+    const i0 = document.createElement("span"); i0.className = "t-ico"; i0.innerHTML = hxIconSvg(sp.iconId, 22);
     const n2 = document.createElement("span"); n2.className = "t-name"; n2.textContent = sp.name;
     const n1 = document.createElement("span"); n1.className = "t-num"; n1.textContent = num == null ? "-" : String(num);
     head.appendChild(i0); head.appendChild(n2); head.appendChild(n1);
     const n3 = document.createElement("div"); n3.className = "t-hint"; n3.textContent = sp.desc;
     t.appendChild(head); t.appendChild(n3);
+    if (gen !== homeTileGen) return; /* 代际守卫：旧渲染中途作废（双调用竞态） */
     box.appendChild(t);
   }
 }
