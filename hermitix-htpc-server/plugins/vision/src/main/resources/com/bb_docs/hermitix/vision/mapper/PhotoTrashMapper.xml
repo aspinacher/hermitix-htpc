@@ -21,10 +21,19 @@
         <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
     </select>
 
+    <!-- 第295轮·回收站 DTO 名称批：列表行补相册名/分类名聚合列（;; 分隔，先例=PhotoMapper.aggColumns；
+         无链接=GROUP_CONCAT 空集→NULL）。仅本查询填充——其余查询 SELECT * 形状不变。 -->
     <select id="listTrashed" resultType="com.bb_docs.hermitix.vision.model.Photo">
-        SELECT * FROM vision_photo
-        WHERE user_id = #{userId} AND deleted_at IS NOT NULL
-        ORDER BY deleted_at DESC, id
+        SELECT p.*,
+            (SELECT GROUP_CONCAT(a.name SEPARATOR ';;')
+                FROM vision_album_photo ap JOIN vision_album a ON a.id = ap.album_id
+                WHERE ap.photo_id = p.id) AS album_names,
+            (SELECT GROUP_CONCAT(c.name SEPARATOR ';;')
+                FROM vision_photo_category pc JOIN vision_category c ON c.id = pc.category_id
+                WHERE pc.photo_id = p.id) AS category_names
+        FROM vision_photo p
+        WHERE p.user_id = #{userId} AND p.deleted_at IS NOT NULL
+        ORDER BY p.deleted_at DESC, p.id
         LIMIT #{limit} OFFSET #{offset}
     </select>
 

@@ -64,7 +64,8 @@ class MusicLyricsEndpointsTest {
         foreignTrackId = data.mapper(TrackMapper.class).search("开始懂了", 10, 0).get(0).getId();
         router = new MusicTestRouter();
         MusicEndpoints.Ctx ctx = new MusicEndpoints.Ctx(data, MusicConfig.empty(),
-                new MusicStorage(MusicConfig.empty()), null, new MusicTestAuthService(), null);
+                new MusicStorage(MusicConfig.empty()), null, new MusicTestAuthService(), null, key -> {
+                });
         MusicLyricsEndpoints.register(router, ctx);
         MusicEndpoints.register(router, ctx);
     }
@@ -400,7 +401,8 @@ class MusicLyricsEndpointsTest {
     void deleteTrackCascadesLyrics() throws Exception {
         invoke("PUT", "/api/music/tracks/{id}/lyrics", Map.of("id", trackId), null, body(null, LRC, null, null), "u1");
         MusicTestExchange gone = invoke("DELETE", "/api/music/tracks/{id}", Map.of("id", trackId), null, null, "u1");
-        assertEquals(204, ((MusicTestExchange.CapturedResponse) gone.response()).status());
+        assertEquals(200, ((MusicTestExchange.CapturedResponse) gone.response()).status(),
+                "第292轮契约：删曲 200 {status/trackId/objectKey/purged}");
         assertNull(data.mapper(TrackLyricMapper.class).findByTrackId(trackId), "歌词须随曲目清理");
     }
 

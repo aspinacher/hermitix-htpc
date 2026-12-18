@@ -154,6 +154,9 @@ const shelfPager = makePager({
           else toast(T("挂分类失败 (HTTP ") + resp.status + ")", false);
         });
       } }));
+      /* 第293轮：分类摘除入口——在役死路由 DELETE /api/books/{id}/categories/{catId}（book-sec2 批双侧从属校验）首次获 UI 入口
+         （books-verify ⑳/㉑：路由在役无入口）。子列表=现挂分类枚举→点击 DELETE→过滤刷新/失败 toast（禁静默）。 */
+      out.push({ label: T("摘除分类"), fn: () => openBookCatUnlink(b) });
       out.push({ label: T("元数据"), fn: () => openBookMetaDialog(b) });
       out.push({ label: T("删除"), fn: () => window.__delBook(b.id, b.title), danger: true });
       return out;
@@ -225,6 +228,46 @@ function renderBookTiles(items) {
       ]
     }));
   });
+}
+/* ===== 第293轮·分类摘除 UI 入口（死路由激活；books-verify ⑳/㉑）=====
+ * 流：行更多菜单「摘除分类」→ GET /api/books/{id}/categories 取现挂分类链接（envelope.data=[{id,bookId,categoryId}] 实读）
+ * → 「摘除分类：<名>」子列表模态 → 点击 → DELETE /{id}/categories/{catId} →
+ * 成功：toast + 书架过滤刷新（shelfPager reset+loadMore；现按该分类过滤时本书从列表消失=过滤语义自洽）；
+ * 失败：toast（禁静默）。仅行形态接线（更多菜单=行形态独有；平铺形态分类操作=挂分类 select 现状不变，回报披露）。 */
+async function openBookCatUnlink(b) {
+  const { resp, body } = await api("/api/books/" + b.id + "/categories");
+  if (!resp.ok) { toast(T("分类加载失败 (HTTP ") + resp.status + ")", false); return; }
+  const links = body.data || [];
+  if (!links.length) { toast(T("本书未挂任何分类")); return; }
+  const bodyEl = document.createElement("div");
+  links.forEach(l => {
+    const catId = String((l && l.categoryId) || "");
+    if (!catId) return;
+    const catName = (bookCatFlat.find(x => x.id === catId) || {}).name || catId;
+    const row = document.createElement("div");
+    row.className = "form-row"; row.style.marginBottom = "6px";
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "btn ghost btn-sm";
+    btn.textContent = T("摘除分类：") + catName;
+    btn.onclick = () => { Modal.close(); unlinkBookCategory(b, catId, catName); };
+    row.appendChild(btn);
+    bodyEl.appendChild(row);
+  });
+  Modal.open({
+    title: T("摘除分类"),
+    bodyEl: bodyEl,
+    actions: [{ label: T("关闭"), kind: "ghost", onClick: () => Modal.close() }]
+  });
+}
+async function unlinkBookCategory(b, catId, catName) {
+  const { resp, body } = await api("/api/books/" + b.id + "/categories/" + encodeURIComponent(catId), { method: "DELETE" });
+  if (resp.ok || resp.status === 204) {
+    toast(T("已摘除分类：") + catName);
+    shelfPager.reset();
+    shelfPager.loadMore();
+  } else {
+    toast((body.message || T("摘除分类失败")) + " (HTTP " + resp.status + ")", false);
+  }
 }
 function progressBar(pct) {
   const box = document.createElement("span");

@@ -58,6 +58,8 @@ public final class StoragePlugin implements Plugin {
         StorageEndpoints.register(ctx.router(), ctx, profiles);
         // COM-03 (IA §9.6 域绑定分区)：各域当前生效配置反查端点（admin-only，追加式；profiles 管理 API 不变）。
         StorageBindingEndpoints.register(ctx.router(), ctx, profiles);
+        // 第292轮：LOCAL 后端对象读取端点（admin guard 同款口径；追加式，既有路由不变）。
+        LocalObjectEndpoints.register(ctx.router(), ctx, profiles);
         // FM P1 批：文件管理域 /api/file/**（admin-only）；S3 操作缝按 profile 缓存客户端构建。
         fmService = new FmService(profiles, data, profileId -> FmStore.of(profiles.client(profileId)));
         FmUsageService fmUsage = new FmUsageService(fmService);

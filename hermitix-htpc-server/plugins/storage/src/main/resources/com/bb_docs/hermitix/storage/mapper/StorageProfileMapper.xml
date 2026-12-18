@@ -10,6 +10,8 @@
         <result property="publicEndpoint" column="public_endpoint"/>
         <result property="region" column="region"/>
         <result property="bucket" column="bucket"/>
+        <result property="type" column="type"/>
+        <result property="localPath" column="local_path"/>
         <result property="accessKey" column="access_key"/>
         <result property="secretKey" column="secret_key"/>
         <result property="pathStyle" column="path_style"/>
@@ -21,14 +23,15 @@
 
     <insert id="insert" parameterType="com.bb_docs.hermitix.storage.StorageProfile">
         INSERT INTO storage_profile (id, name, scope, endpoint, public_endpoint, region, bucket,
-            access_key, secret_key, path_style, enabled, created_by, created_at, updated_at)
+            type, local_path, access_key, secret_key, path_style, enabled, created_by, created_at, updated_at)
         VALUES (#{id}, #{name}, #{scope}, #{endpoint}, #{publicEndpoint}, #{region}, #{bucket},
-            #{accessKey}, #{secretKey}, #{pathStyle}, #{enabled}, #{createdBy}, #{createdAt}, #{updatedAt})
+            #{type}, #{localPath}, #{accessKey}, #{secretKey}, #{pathStyle}, #{enabled}, #{createdBy}, #{createdAt}, #{updatedAt})
     </insert>
 
     <update id="update" parameterType="com.bb_docs.hermitix.storage.StorageProfile">
         UPDATE storage_profile SET name=#{name}, scope=#{scope}, endpoint=#{endpoint},
             public_endpoint=#{publicEndpoint}, region=#{region}, bucket=#{bucket},
+            type=#{type}, local_path=#{localPath},
             access_key=#{accessKey}, secret_key=#{secretKey}, path_style=#{pathStyle},
             enabled=#{enabled}, updated_at=#{updatedAt} WHERE id=#{id}
     </update>

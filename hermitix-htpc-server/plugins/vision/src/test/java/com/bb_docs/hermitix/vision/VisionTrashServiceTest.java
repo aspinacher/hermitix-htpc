@@ -226,6 +226,47 @@ class VisionTrashServiceTest {
         assertEquals(List.of(b, "ghost"), restored.get("unknown"));
     }
 
+    @Test
+    @DisplayName("第295轮·回收站 DTO 名称批：nameOf 推导（上传 UUID 前缀/扫描链路/空值/防误剥）+ toItem 名称字段")
+    void trashItemNameFields() {
+        String uuid = "550e8400-e29b-41d4-a716-446655440000";
+        // 上传链路：<前缀><uuid>-<原文件名> → 剥离 UUID 前缀
+        assertEquals("my-photo.jpg", VisionTrashService.nameOf("photos/upload/" + uuid + "-my-photo.jpg"));
+        assertEquals("日落_beach.jpg", VisionTrashService.nameOf("photos/旅行/" + uuid + "-日落_beach.jpg"));
+        // 扫描链路：无 UUID 前缀 → 键最后一段即文件名
+        assertEquals("2024-summer.jpg", VisionTrashService.nameOf("photos/travel/2024-summer.jpg"));
+        assertEquals("plain.jpg", VisionTrashService.nameOf("plain.jpg"));
+        // 空值口径
+        assertNull(VisionTrashService.nameOf(null));
+        assertNull(VisionTrashService.nameOf("   "));
+        // 防误剥：36 字符但非 UUID 形状（x 非 hex）→ 整段保留
+        String fake = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx-file.jpg";
+        assertEquals(fake, VisionTrashService.nameOf("photos/x/" + fake));
+        // toItem：名称字段进 DTO；既有字段回归
+        Photo p = new Photo();
+        p.setId("pid");
+        p.setObjectKey("photos/upload/" + uuid + "-my-photo.jpg");
+        p.setFormat("jpg");
+        p.setAlbumNames("相册A;;相册B");
+        p.setCategoryNames("旅行");
+        Map<String, Object> item = VisionTrashService.toItem(p, LocalDateTime.now());
+        assertEquals("my-photo.jpg", item.get("name"));
+        assertEquals("相册A;;相册B", item.get("albumName"));
+        assertEquals("旅行", item.get("categoryName"));
+        assertEquals("pid", item.get("photoId"), "既有字段回归");
+        assertEquals("jpg", item.get("format"), "既有字段回归");
+        assertTrue(item.containsKey("daysLeft") && item.containsKey("galleryId"), "既有字段键保留");
+        // 无聚合列（非 listTrashed 来源）→ 名称字段为 null，键仍在（附加字段口径）
+        Photo bare = new Photo();
+        bare.setId("pid2");
+        bare.setObjectKey("photos/upload/" + uuid + "-bare.png");
+        Map<String, Object> bareItem = VisionTrashService.toItem(bare, LocalDateTime.now());
+        assertEquals("bare.png", bareItem.get("name"));
+        assertNull(bareItem.get("albumName"));
+        assertNull(bareItem.get("categoryName"));
+        assertTrue(bareItem.containsKey("albumName") && bareItem.containsKey("categoryName"));
+    }
+
     // ---------- COM-05 B3：回收站事件接线（TrashCreated/TrashPurgeSoon/PurgeCompleted） ----------
 
     @Test

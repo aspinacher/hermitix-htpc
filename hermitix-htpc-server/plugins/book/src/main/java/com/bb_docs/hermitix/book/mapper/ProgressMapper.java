@@ -13,4 +13,7 @@ public interface ProgressMapper {
     /** 保存/覆盖进度（存在则更新，语义由服务层 upsert 组织） */
     int update(@Param("userId") String userId, @Param("bookId") String bookId,
                @Param("position") String position, @Param("percent") Integer percent);
+
+    /** 第292轮（books-verify ④）：删书级联清理阅读进度（此前无本方法，删书留孤儿进度行）。 */
+    int deleteByBook(@Param("bookId") String bookId);
 }

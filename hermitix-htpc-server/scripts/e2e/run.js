@@ -17,6 +17,8 @@ const SPEC_FILES = [
   ["auth", "./specs/auth.mjs"],
   ["home", "./specs/home.mjs"],
   ["photos", "./specs/photos.mjs"],
+  // 第291轮·侧栏相册存储批——第296轮整合启用（部署后全量复跑口径）
+  ["photos-storage", "./specs/photos-storage.mjs"],
   ["music", "./specs/music.mjs"],
   ["books", "./specs/books.mjs"],
   ["docs", "./specs/docs.mjs"],
@@ -30,10 +32,22 @@ const SPEC_FILES = [
   ["storage-mgmt", "./specs/storage-mgmt.mjs"],
   ["music-mgmt", "./specs/music-mgmt.mjs"],
   ["books-mgmt", "./specs/books-mgmt.mjs"],
+  // 第289轮·书籍功能全量实装验证批——第296轮整合启用（部署后全量复跑口径）
+  ["books-full", "./specs/books-full.mjs"],
+  // 第293轮·书籍残量批（PDF 直连+摘除）——第296轮整合启用（直连态默认模式·部署后转绿）
+  ["books-full2", "./specs/books-full2.mjs"],
   ["docs-mgmt", "./specs/docs-mgmt.mjs"],
   ["lms-mgmt", "./specs/lms-mgmt.mjs"],
   ["games-mgmt", "./specs/games-mgmt.mjs"],
-  ["search-misc", "./specs/search-misc.mjs"]
+  ["search-misc", "./specs/search-misc.mjs"],
+  // 第290轮·侧栏折叠批——第296轮整合启用（部署后全量复跑口径）
+  ["sidebar-collapse", "./specs/sidebar-collapse.mjs"],
+  // 第292轮·相册管理枢纽+存储类型化批——第296轮整合启用
+  ["album-manage-hub", "./specs/album-manage-hub.mjs"],
+  // 第295轮·相册密码模态竞态修复批——第296轮整合启用（部署含 domain-photos-album-pw.js 版本）
+  ["photos-album-pw-race", "./specs/photos-album-pw-race.mjs"],
+  // 第296轮·回收站展示批——整合启用（部署后端名称批+前端后转绿）
+  ["trash-display", "./specs/trash-display.mjs"],
 ];
 
 async function main() {

@@ -96,15 +96,16 @@
     </select>
 
     <insert id="insert">
-        INSERT INTO vision_photo (id, user_id, object_key, file_size, width, height, format, taken_at, created_at, gallery_id, content_hash)
-        VALUES (#{id}, #{userId}, #{objectKey}, #{fileSize}, #{width}, #{height}, #{format}, #{takenAt}, #{createdAt}, #{galleryId}, #{contentHash})
+        <!-- 第294轮·绑定路由：storage_profile_id=写入时有效存储位置（相册绑定值；NULL=全局默认） -->
+        INSERT INTO vision_photo (id, user_id, object_key, file_size, width, height, format, taken_at, created_at, gallery_id, content_hash, storage_profile_id)
+        VALUES (#{id}, #{userId}, #{objectKey}, #{fileSize}, #{width}, #{height}, #{format}, #{takenAt}, #{createdAt}, #{galleryId}, #{contentHash}, #{storageProfileId})
     </insert>
 
     <insert id="insertBatch">
-        INSERT INTO vision_photo (id, user_id, object_key, file_size, width, height, format, taken_at, created_at, gallery_id, content_hash)
+        INSERT INTO vision_photo (id, user_id, object_key, file_size, width, height, format, taken_at, created_at, gallery_id, content_hash, storage_profile_id)
         VALUES
         <foreach collection="list" item="p" separator=",">
-            (#{p.id}, #{p.userId}, #{p.objectKey}, #{p.fileSize}, #{p.width}, #{p.height}, #{p.format}, #{p.takenAt}, #{p.createdAt}, #{p.galleryId}, #{p.contentHash})
+            (#{p.id}, #{p.userId}, #{p.objectKey}, #{p.fileSize}, #{p.width}, #{p.height}, #{p.format}, #{p.takenAt}, #{p.createdAt}, #{p.galleryId}, #{p.contentHash}, #{p.storageProfileId})
         </foreach>
     </insert>
 

@@ -22,6 +22,8 @@ import com.bb_docs.hermitix.server.api.spi.AuthService;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -39,10 +41,29 @@ import com.bb_docs.hermitix.server.api.http.Names;
  */
 final class BookEndpoints {
 
+    private static final Logger LOG = LoggerFactory.getLogger(BookEndpoints.class);
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    /**
+     * 第292轮：对象 purge 缝（MusicScanService.KeyLister 同例）——生产 = BookStorage.delete
+     * （S3 deleteObject，对象不存在幂等容忍）；测试用内存替身驱动（不连 S3）。
+     */
+    interface ObjectPurger {
+        void delete(String key);
+    }
+
     record Ctx(DataAccess data, BookConfig cfg, BookStorage storage, AuthService auth,
-               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
+               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles,
+               ObjectPurger purger) {
+
+        /** 第292轮兼容构造：purge 缝默认走真实存储 delete（生产装配与旧调用点不破）。 */
+        Ctx(DataAccess data, BookConfig cfg, BookStorage storage, AuthService auth,
+            com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
+            this(data, cfg, storage, auth, storageProfiles,
+                    storage == null ? key -> {
+            } : storage::delete);
+        }
     }
 
     private BookEndpoints() {
@@ -351,14 +372,46 @@ final class BookEndpoints {
         }
         // BOO-21：删书同时失效章节探测缓存（media deleteMedia purge 同例：对象 gone → 陈旧章节不得继续服务）。
         BookAudioProbeService.invalidate(book.getObjectKey());
-        for (BookCategoryLink link : c.data().mapper(BookCategoryMapper.class).linksByBook(id)) {
-            c.data().mapper(BookCategoryMapper.class).deleteLink(id, link.getCategoryId());
+        // 第292轮（books-verify ④）：book_progress 此前删书不级联（ProgressMapper 无 deleteByBook → 删书留孤儿进度行）。
+        // 补级联；随行李删除 + 书籍本体同一事务（music deleteTrack audit-286 I1-1/I1-2 同事务纪律，DataAccess.inTx SPI 事务原语）。
+        c.data().inTx(() -> {
+            for (BookCategoryLink link : c.data().mapper(BookCategoryMapper.class).linksByBook(id)) {
+                c.data().mapper(BookCategoryMapper.class).deleteLink(id, link.getCategoryId());
+            }
+            // BOO-04：书签/笔记级联清理（防孤儿行，对齐上方解绑分类链接的既有惯例）。
+            c.data().mapper(com.bb_docs.hermitix.book.mapper.BookBookmarkMapper.class).deleteByBook(id);
+            c.data().mapper(com.bb_docs.hermitix.book.mapper.BookNoteMapper.class).deleteByBook(id);
+            // 第292轮（books-verify ④）：阅读进度随行清理（防孤儿行）。
+            c.data().mapper(ProgressMapper.class).deleteByBook(id);
+            c.data().mapper(BookMapper.class).delete(id);
+        });
+        // 第292轮：对象 purge（seed-data 产品观察 a——残留对象=存储泄漏，复播种无从识别残留；38≠36 同族）。
+        // media deleteMedia purge 分支同口径先例；对象键真值 = book.object_key（上传写入，NOT NULL 唯一键）。
+        // DB 删除后才 purge（保守面：DB 行确删成功才 purge）；purge 失败不阻断——告警日志 + 响应披露，
+        // 禁静默；对象不存在=幂等容忍。
+        String objectKey = book.getObjectKey();
+        String purgeError = null;
+        if (objectKey == null || objectKey.isBlank()) {
+            purgeError = "书籍缺少对象键（schema NOT NULL，防御兜底）";
+            LOG.warn("deleteBook 对象 purge 跳过：bookId={} 无对象键", id);
+        } else {
+            try {
+                c.purger().delete(objectKey);
+            } catch (RuntimeException purgeFailure) {
+                purgeError = String.valueOf(purgeFailure.getMessage());
+                LOG.warn("deleteBook 对象 purge 失败（DB 已删，残留对象无从识别）bookId={} key={} detail={}",
+                        id, objectKey, purgeError);
+            }
         }
-        // BOO-04：书签/笔记级联清理（防孤儿行，对齐上方解绑分类链接的既有惯例）。
-        c.data().mapper(com.bb_docs.hermitix.book.mapper.BookBookmarkMapper.class).deleteByBook(id);
-        c.data().mapper(com.bb_docs.hermitix.book.mapper.BookNoteMapper.class).deleteByBook(id);
-        c.data().mapper(BookMapper.class).delete(id);
-        e.response().noContent();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "deleted");
+        out.put("bookId", id);
+        out.put("objectKey", objectKey);
+        out.put("purged", purgeError == null);
+        if (purgeError != null) {
+            out.put("purgeError", purgeError);
+        }
+        e.response().json(200, out);
     }
 
     private static void bookCategories(HttpExchange e, Ctx c) {

@@ -7,6 +7,7 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -158,6 +159,26 @@ public final class MusicStorage {
     public byte[] readRange(String key, String rangeHeader) throws java.io.IOException {
         try (var in = openRange(key, rangeHeader)) {
             return com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(in);
+        }
+    }
+
+    /**
+     * 第292轮：对象 purge（deleteTrack 随行；media deleteMedia purge 分支同口径先例）。
+     * S3 DELETE 幂等语义：对象不存在（404/NoSuchKey）= 删除成功（幂等容忍）；
+     * 其余存储异常上抛——端点层以告警日志 + 响应字段披露，不阻断 DB 删除（禁静默）。
+     */
+    public void delete(String key) {
+        ensureAvailable();
+        try {
+            client.deleteObject(DeleteObjectRequest.builder()
+                    .bucket(cfg.s3Bucket())
+                    .key(key)
+                    .build());
+        } catch (software.amazon.awssdk.services.s3.model.S3Exception notFound) {
+            if (notFound.statusCode() != 404) {
+                throw notFound;
+            }
+            // 幂等容忍：对象已不在 = 删除成功（S3 DELETE 规范幂等；404 仅非规范网关会返回）
         }
     }
 

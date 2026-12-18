@@ -51,7 +51,8 @@ class BookBookmarkNoteEndpointsTest {
         foreignBookId = insert("u2", "基地", "epub");
         router = new BookTestRouter();
         BookEndpoints.Ctx ctx = new BookEndpoints.Ctx(data, BookConfig.empty(),
-                new BookStorage(BookConfig.empty()), new BookTestAuthService(), null);
+                new BookStorage(BookConfig.empty()), new BookTestAuthService(), null, key -> {
+                });
         BookEndpoints.register(router, ctx);
         BookMarksEndpoints.register(router, ctx);
     }
@@ -248,8 +249,8 @@ class BookBookmarkNoteEndpointsTest {
         invoke("POST", "/api/books/{id}/bookmarks", Map.of("id", otherBookId),
                 "{\"position\":\"p2\"}", "u1");
 
-        assertEquals(204, status(invoke("DELETE", "/api/books/{id}", Map.of("id", bookId), null, "u1")),
-                "删书应 204");
+        assertEquals(200, status(invoke("DELETE", "/api/books/{id}", Map.of("id", bookId), null, "u1")),
+                "第292轮契约：删书应 200 {status/bookId/objectKey/purged}");
         assertTrue(bookmarks().listByBook("u1", bookId).isEmpty(), "删书后书签须级联清理（防孤儿行）");
         assertTrue(notes().listByBook("u1", bookId).isEmpty(), "删书后笔记须级联清理（防孤儿行）");
         assertEquals(1, bookmarks().listByBook("u1", otherBookId).size(), "他书书签不受影响");

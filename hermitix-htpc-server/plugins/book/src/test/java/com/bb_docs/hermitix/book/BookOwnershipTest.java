@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +39,8 @@ class BookOwnershipTest {
     private BookH2DataAccess data;
     private BookTestRouter router;
     private String pdfId;
+    /** 第292轮：purge 缝记录（deleteBook 必须把书籍对象键交给 purge）。 */
+    private final List<String> purgedKeys = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -51,7 +54,8 @@ class BookOwnershipTest {
         // upload 的 put 无 S3 可写时抛 IllegalStateException（非 CONFLICT），
         // 恰好把 SEC-06 的断言收敛到「dedup 是否误报 409」这一语义上
         BookEndpoints.register(router, new BookEndpoints.Ctx(
-                data, BookConfig.empty(), new BookStorage(BookConfig.empty()), new BookTestAuthService(), null));
+                data, BookConfig.empty(), new BookStorage(BookConfig.empty()), new BookTestAuthService(), null,
+                purgedKeys::add));
     }
 
     @Test
@@ -208,10 +212,18 @@ class BookOwnershipTest {
     // ---------- 第252轮：删除书籍（审核暴露的缺口） ----------
 
     @Test
-    @DisplayName("第252轮：属主可删自己的书；删后书架不可见（204 + DB 无行）")
+    @DisplayName("第252轮：属主可删自己的书；删后书架不可见（200 {purged:true} + DB 无行；第292轮契约升级）")
     void ownerCanDeleteOwnBook() throws Exception {
-        assertEquals(204, statusOf("DELETE", "/api/books/{id}", Map.of("id", pdfId), null, null, "u1"),
-                "删除成功应为 204");
+        String objectKey = data.mapper(BookMapper.class).findById(pdfId).getObjectKey();
+        BookTestExchange e = invoke("DELETE", "/api/books/{id}", Map.of("id", pdfId), null, null, "u1");
+        BookTestExchange.CapturedResponse resp = (BookTestExchange.CapturedResponse) e.response();
+        assertEquals(200, resp.status(), "第292轮契约：删除成功 200 {status/bookId/objectKey/purged}");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> body = (Map<String, Object>) resp.body();
+        assertEquals("deleted", body.get("status"));
+        assertEquals(Boolean.TRUE, body.get("purged"), "purge 成功披露");
+        assertEquals(objectKey, body.get("objectKey"));
+        assertTrue(purgedKeys.contains(objectKey), "书籍对象键必须交给 purge 缝");
         assertNull(data.mapper(BookMapper.class).findById(pdfId), "删除后 DB 必须查不到");
     }
 
@@ -227,8 +239,8 @@ class BookOwnershipTest {
     @Test
     @DisplayName("第252轮：删书顺带解绑分类关联（不留孤儿链接）")
     void deleteBookUnlinksCategories() throws Exception {
-        assertEquals(204, statusOf("DELETE", "/api/books/{id}", Map.of("id", pdfId), null, null, "u1"),
-                "删除成功应为 204");
+        assertEquals(200, statusOf("DELETE", "/api/books/{id}", Map.of("id", pdfId), null, null, "u1"),
+                "第292轮契约：删除成功 200");
         assertTrue(data.mapper(BookCategoryMapper.class).linksByBook(pdfId).isEmpty(),
                 "删除后该书不得残留分类链接");
     }

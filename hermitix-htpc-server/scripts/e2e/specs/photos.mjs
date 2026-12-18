@@ -1,5 +1,5 @@
 // specs/photos.mjs — 图片域功能点（用户点名·必测）：
-// 侧栏建相册 / 管理页建相册 / 相册行内联建分类 / 无分类直传上传 / 查看器放大居中 / 回收站进得出
+// 侧栏建相册 / 管理页建相册 / 相册行内联建分类 / 无分类直传上传 / 相册上下文上传带 albumId / 查看器放大居中 / 回收站进得出
 // 破坏性操作全部自清理（建→验→删），分类/相册/照片三层都验证服务端已移除。
 import { nav, apiCall, confirmDialog, writeUniquePng, RUN_TAG } from "../lib.mjs";
 
@@ -55,32 +55,37 @@ export const points = [
     }
   },
   {
-    name: "photos:管理页建相册",
+    name: "photos:侧栏创建与枢纽表交叉验证（原管理页建相册）",
     async fn(ctx) {
       const { page, ok, net } = ctx;
       const name = "E2E管理相册" + SFX;
-      await nav(page, "#photos");
+      // 第296轮整合重构（测试改动申报）：管理页重构后创建表单移出管理页（收敛侧栏内联·album-hub-fe 批），
+      // 旧选择器（#albumName 输入/create-album 钮/.cm-row）失效；本点改交叉验证：侧栏内联创建→枢纽表行→枢纽运维删回。
+      await nav(page, "#photos", "#catSide");
+      await page.waitForSelector("#albumTreeBody", { timeout: 10000 });
+      await page.click("#albumGroupAdd");
+      await page.waitForSelector("#albumTreeBody .cat-inline-create input, .cat-side .cat-inline-create input", { timeout: 5000 });
+      await page.keyboard.type(name);
+      const m = net.mark();
+      await page.keyboard.press("Enter");
+      const resp = await net.wait(/\/api\/vision\/albums$/, 10000, m);
+      ok("photos:管理页建相册-POST 2xx（侧栏内联）", !!resp && resp.status < 300, resp ? "HTTP " + resp.status : "no response");
       await page.click("#photoSubnav button[data-view='manage']");
       await page.waitForSelector("#photoManage:not(.hide)", { timeout: 5000 });
-      await page.type("#albumName", name);
-      const m = net.mark();
-      await page.click("#photoManage [data-act='create-album']");
-      const resp = await net.wait(/\/api\/vision\/albums$/, 10000, m);
-      ok("photos:管理页建相册-POST 2xx", !!resp && resp.status < 300, resp ? "HTTP " + resp.status : "no response");
-      await page.waitForFunction((n) => Array.from(document.querySelectorAll("#albumManageList .cm-row")).some(r => r.textContent.includes(n)), { timeout: 10000 }, name);
-      ok("photos:管理页建相册-管理列表出现新行", true);
+      await page.waitForFunction((n) => Array.from(document.querySelectorAll("#albumManageBody tr, #albumManageList .cm-row")).some(r => r.textContent.includes(n)), { timeout: 10000 }, name);
+      ok("photos:管理页建相册-枢纽表行出现", true);
       // UI 删回：行内「删除」→ Dialog.confirm → DELETE → 行消失
       const md = net.mark();
       await page.evaluate((n) => {
-        const row = Array.from(document.querySelectorAll("#albumManageList .cm-row")).find(r => r.textContent.includes(n));
+        const row = Array.from(document.querySelectorAll("#albumManageBody tr, #albumManageList .cm-row")).find(r => r.textContent.includes(n));
         const btn = row && Array.from(row.querySelectorAll("button")).find(b => b.textContent.includes("删除"));
         if (btn) btn.click();
       }, name);
       await confirmDialog(page);
       const del = await net.wait(/\/api\/vision\/albums\/[\w-]+$/, 10000, md);
       ok("photos:管理页建相册-DELETE 2xx（UI 删回）", !!del && del.status < 300, del ? "HTTP " + del.status : "no response");
-      await page.waitForFunction((n) => !Array.from(document.querySelectorAll("#albumManageList .cm-row")).some(r => r.textContent.includes(n)), { timeout: 10000 }, name).catch(() => {});
-      const gone = await page.evaluate((n) => !Array.from(document.querySelectorAll("#albumManageList .cm-row")).some(r => r.textContent.includes(n)), name);
+      await page.waitForFunction((n) => !Array.from(document.querySelectorAll("#albumManageBody tr, #albumManageList .cm-row")).some(r => r.textContent.includes(n)), { timeout: 10000 }, name).catch(() => {});
+      const gone = await page.evaluate((n) => !Array.from(document.querySelectorAll("#albumManageBody tr, #albumManageList .cm-row")).some(r => r.textContent.includes(n)), name);
       ok("photos:管理页建相册-删回后列表无残留", gone);
     }
   },
@@ -170,6 +175,82 @@ export const points = [
         ok("photos:无分类直传-回收站彻底删除 2xx", d2.status < 300, "HTTP " + d2.status);
         await page.evaluate(() => globalThis.HX.photos.loadPhotos());
       }
+    }
+  },
+  {
+    /* 第295轮·vision-binding-io 契约⑥1：相册上下文上传 → 网络证 URL 含 albumId=<选中相册> + 上传成功行 + 服务端自动挂链。
+     * 上下文走真实 UI 路径：点侧栏相册行（album-pick 委托 → pickAlbum → #albumFilter.value）；
+     * 相册经 API 建（数据准备），自清理：照片软删 → 回收站彻底删 → 相册删（deleteAlbum 级联挂链）。 */
+    name: "photos:相册上下文上传带 albumId",
+    async fn(ctx) {
+      const { page, ok, net } = ctx;
+      await nav(page, "#photos");
+      // 数据准备：API 建测试相册（自清理：上传验证后删回）
+      const name = "E2E相册上传" + SFX;
+      const created = await apiCall(page, "POST", "/api/vision/albums", { name });
+      const alb = created && created.data && created.data.data;
+      ok("photos:相册上下文上传-建测试相册", created.status < 300 && !!alb && !!alb.id, alb ? "id=" + alb.id : "HTTP " + created.status);
+      if (!alb || !alb.id) return;
+      // 侧栏/筛选下拉刷新（loadAlbums → renderAlbumSidebar + #albumFilter options）
+      await page.evaluate(() => globalThis.HX.photos.loadAlbums());
+      await page.waitForFunction((id) => !!document.querySelector('#albumTreeBody .cat-album[data-id="' + id + '"]'), { timeout: 10000 }, alb.id);
+      // 真实 UI 路径：点相册行 → album-pick 委托 → pickAlbum(id) → #albumFilter.value=id
+      await page.evaluate((id) => {
+        const row = document.querySelector('#albumTreeBody .cat-album[data-id="' + id + '"]');
+        if (row) row.click();
+      }, alb.id);
+      const ctxActive = await page.evaluate((id) => {
+        const sel = document.getElementById("albumFilter");
+        return !!sel && sel.value === id;
+      }, alb.id);
+      ok("photos:相册上下文上传-点相册行激活相册上下文", ctxActive, "albumFilter=" + await page.evaluate(() => (document.getElementById("albumFilter") || {}).value));
+      // 确保无分类选中（隔离 albumId 上下文——categoryId/albumId 独立参数）
+      await page.evaluate(() => { if (globalThis.HX.photos.__live) globalThis.HX.photos.__live.photoCategoryId.set(""); });
+      const before = unwrap(await apiCall(page, "GET", "/api/vision/photos?limit=200"));
+      const beforeIds = new Set(before.map(p => p && p.id));
+      // 唯一字节 PNG（VC-20 幂等去重：同字节串复跑不产生新照片）
+      const tmp = writeUniquePng("e2e-upload-album-" + SFX, RUN_TAG + "-" + SFX);
+      const inp = await page.$("#photoUpload");
+      const mu = net.mark();
+      await inp.uploadFile(tmp);
+      const resp = await net.wait(/\/api\/vision\/upload/, 20000, mu);
+      ok("photos:相册上下文上传-POST URL 含 albumId=<选中相册>",
+        !!resp && resp.status < 300 && resp.url.indexOf("albumId=" + encodeURIComponent(alb.id)) >= 0,
+        resp ? "HTTP " + resp.status + " " + resp.url.slice(-80) : "no response");
+      // 上传成功行（#uploadMsg「上传完成：成功 1 失败 0」）
+      await page.waitForFunction(() => { const m = document.getElementById("uploadMsg"); return m && /成功 1/.test(m.textContent); }, { timeout: 20000 }).catch(() => {});
+      const uploadMsg = await page.evaluate(() => (document.getElementById("uploadMsg") || {}).textContent || "");
+      ok("photos:相册上下文上传-上传成功行出现", /成功 1/.test(uploadMsg) && /失败 0/.test(uploadMsg), uploadMsg);
+      // 服务端证：新照片出现 + 自动挂链（相册照片列表含新照片；服务端自动挂链幂等·前端不重复挂）
+      let newId = null;
+      for (let i = 0; i < 25 && !newId; i++) {
+        await ctx.sleep(400);
+        const now = unwrap(await apiCall(page, "GET", "/api/vision/photos?limit=200"));
+        const hit = now.find(p => p && !beforeIds.has(p.id));
+        if (hit) newId = hit.id;
+      }
+      ok("photos:相册上下文上传-服务端出现新照片", !!newId, "newId=" + newId);
+      if (newId) {
+        const linked = unwrap(await apiCall(page, "GET", "/api/vision/albums/" + encodeURIComponent(alb.id) + "/photos"));
+        ok("photos:相册上下文上传-服务端自动挂链（相册含新照片）", linked.some(p => p && p.id === newId), "albumPhotos=" + linked.length);
+        // 删回：软删 → 回收站彻底删（相册挂链随硬删移除）
+        const d1 = await apiCall(page, "DELETE", "/api/vision/photo/" + encodeURIComponent(newId));
+        ok("photos:相册上下文上传-DELETE 照片 2xx（入回收站）", d1.status < 300, "HTTP " + d1.status);
+        const d2 = await apiCall(page, "DELETE", "/api/vision/trash/" + encodeURIComponent(newId));
+        ok("photos:相册上下文上传-回收站彻底删除 2xx", d2.status < 300, "HTTP " + d2.status);
+      }
+      // 清理：删测试相册（deleteAlbum 级联 deletePhotos 挂链）+ 恢复全部相册视图（后续点零残留）
+      const d3 = await apiCall(page, "DELETE", "/api/vision/albums/" + encodeURIComponent(alb.id));
+      ok("photos:相册上下文上传-DELETE 相册 2xx（清理）", d3.status < 300, "HTTP " + d3.status);
+      /* 第295轮加固（pw-race-fix 交叉核对②连带 cells=0 线索）：收尾重载 await 到底——
+       * loadPhotos 的 render reset 会瞬时清空网格，fire-and-forget 会让下一点（查看器）读到瞬态空网格；
+       * evaluate 返回 Promise → puppeteer await 至重载完成，下一点起跑即稳态。 */
+      await page.evaluate(async () => {
+        const s = document.getElementById("albumFilter");
+        if (s) s.value = "";
+        await globalThis.HX.photos.loadAlbums();
+        await globalThis.HX.photos.loadPhotos();
+      });
     }
   },
   {

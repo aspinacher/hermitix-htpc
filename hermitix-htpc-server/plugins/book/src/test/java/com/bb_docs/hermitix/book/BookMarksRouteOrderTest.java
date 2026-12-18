@@ -85,10 +85,10 @@ class BookMarksRouteOrderTest {
         HttpExchange categoriesBound = router.dispatch(categories);
         assertEquals(200, captured(categoriesBound).status());
 
-        // 5) 3 段 DELETE /api/books/{id} 不被 5 段标记路由影响（级联删除路径可达）
+        // 5) 3 段 DELETE /api/books/{id} 不被 5 段标记路由影响（级联删除路径可达；第292轮契约：200 {status/bookId/objectKey/purged}）
         HttpExchange del = exchange("DELETE", "/api/books/" + bookId, Map.of("id", bookId), "u1");
         HttpExchange delBound = router.dispatch(del);
-        assertEquals(204, captured(delBound).status());
+        assertEquals(200, captured(delBound).status(), "删书可达且 200（第292轮契约升级）");
     }
 
     @Test
@@ -285,8 +285,10 @@ class BookMarksRouteOrderTest {
     // ---------- 工具 ----------
 
     private BookEndpoints.Ctx ctx() {
+        // 第292轮：purge 缝 no-op 替身（删曲路径可达性测试不连 S3；purge 语义由 BookDeletePurgeTest 守护）
         return new BookEndpoints.Ctx(data, BookConfig.empty(),
-                new BookStorage(BookConfig.empty()), new BookTestAuthService(), null);
+                new BookStorage(BookConfig.empty()), new BookTestAuthService(), null, key -> {
+                });
     }
 
     private HttpExchange exchange(String method, String path, Map<String, String> pathVars,

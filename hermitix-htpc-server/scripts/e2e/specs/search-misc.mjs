@@ -125,9 +125,10 @@ export const points = [
           ok("search:放映-照片入相册 2xx", attach.status < 300, "HTTP " + attach.status);
           await page.click("#photoSubnav button[data-view='manage']");
           await page.waitForSelector("#photoManage:not(.hide)", { timeout: 5000 });
-          await page.waitForFunction((n) => Array.from(document.querySelectorAll("#albumManageList .cm-row")).some(r => r.textContent.includes(n)), { timeout: 10000 }, albumName);
+          // 第296轮整合（测试改动申报）：管理页重构=枢纽表格行（#albumManageBody tr）；.cm-row 双态兼容部署前后
+          await page.waitForFunction((n) => Array.from(document.querySelectorAll("#albumManageBody tr, #albumManageList .cm-row")).some(r => r.textContent.includes(n)), { timeout: 10000 }, albumName);
           await page.evaluate((n) => {
-            const row = Array.from(document.querySelectorAll("#albumManageList .cm-row")).find(r => r.textContent.includes(n));
+            const row = Array.from(document.querySelectorAll("#albumManageBody tr, #albumManageList .cm-row")).find(r => r.textContent.includes(n));
             const btn = row && Array.from(row.querySelectorAll("button")).find(b => b.textContent.includes("放映"));
             if (btn) btn.click();
           }, albumName);

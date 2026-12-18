@@ -16,8 +16,17 @@ final class BookTestExchange implements HttpExchange {
     private final Map<String, Object> attrs = new LinkedHashMap<>();
 
     BookTestExchange(String method, String path, Map<String, String> pathVars, String query, String bodyJson) {
+        this(method, path, pathVars, query, bodyJson, Map.of());
+    }
+
+    /** 第292轮：自定义头（Authorization Bearer 等场景；MusicTestExchange 第264轮升级同例）。 */
+    BookTestExchange(String method, String path, Map<String, String> pathVars, String query, String bodyJson,
+                     Map<String, String> extraHeaders) {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("Content-Type", "application/json");
+        if (extraHeaders != null) {
+            headers.putAll(extraHeaders);
+        }
         byte[] body = bodyJson == null ? new byte[0] : bodyJson.getBytes(StandardCharsets.UTF_8);
         this.request = new HttpRequest(method, path, query == null ? "" : query, headers, pathVars, body);
     }
@@ -60,6 +69,7 @@ final class BookTestExchange implements HttpExchange {
 
         private int status;
         private Object body;
+        private String contentType;
 
         @Override
         public void json(int status, Object body) {
@@ -70,6 +80,7 @@ final class BookTestExchange implements HttpExchange {
         @Override
         public void raw(int status, String contentType, byte[] body) {
             this.status = status;
+            this.contentType = contentType; // 第292轮：content-type 捕获（/content 200 断言用）
             this.body = body;
         }
 
@@ -85,6 +96,10 @@ final class BookTestExchange implements HttpExchange {
 
         Object body() {
             return body;
+        }
+
+        String contentType() {
+            return contentType;
         }
     }
 }

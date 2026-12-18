@@ -211,17 +211,21 @@ export const points = [
       const tagName = "E2E标签" + SFX;
       const docTitle = "E2E标签文档" + SFX;
       const tmp = writeUniqueMd("tag-" + SFX);
+      // 第296轮整合加固（测试改动申报）：docs-mgmt 间歇 flake 三现（Node not clickable/not Element）=渲染稳定前点击落空瞬态；
+      // clickRetry=waitForSelector(5s)+click 重试 3 次·失败抛错保持判别力。
+      const clickRetry = async (sel) => { for (let i = 0; i < 3; i++) { try { await page.waitForSelector(sel, { timeout: 5000 }); await page.click(sel); return; } catch (e) { await ctx.sleep(300); } } throw new Error("clickRetry failed: " + sel); };
       await nav(page, "#docs", "#docsTable");
-      await page.click("#docsSubnav button[data-view='manage']");
+      await clickRetry("#docsSubnav button[data-view='manage']");
       await page.waitForSelector("#docsManage:not(.hide)", { timeout: 5000 });
       // 建标签
       const m = net.mark();
+      await page.waitForSelector("#docTagName", { timeout: 5000 });
       await page.type("#docTagName", tagName);
-      await page.click("#docsManage [data-act='doc-tag-create']");
+      await clickRetry("#docsManage [data-act='doc-tag-create']");
       // 点击落空瞬态（同分类建实测偶发）→ 无 POST 则重试一次
       let create = await waitMethod(net, /\/api\/docs\/tags\/tree$/, "POST", 5000, m);
       if (!create) {
-        await page.click("#docsManage [data-act='doc-tag-create']");
+        await clickRetry("#docsManage [data-act='doc-tag-create']");
         create = await waitMethod(net, /\/api\/docs\/tags\/tree$/, "POST", 8000, m);
       }
       ok("docs:标签-建-POST tags/tree 2xx", !!create && create.status < 300, create ? "HTTP " + create.status + " " + create.method : "no response");
@@ -234,7 +238,7 @@ export const points = [
       // 挂：直建带该标签的文档（tags 参数；UI 上传钮缺陷见 createDocViaFetch 注释）→ 文档 tags 含标签名
       const up = await createDocViaFetch(page, docTitle, tagName);
       ok("docs:标签-挂-建文档带标签 2xx", up.status < 300, "HTTP " + up.status);
-      await page.click("#docsManage [data-act='docs-reload']");
+      await clickRetry("#docsManage [data-act='docs-reload']");
       await page.waitForFunction((t) => Array.from(document.querySelectorAll("#docManageTable tbody tr")).some(r => r.textContent.includes(t)), { timeout: 10000 }, docTitle);
       const docs = unwrapList(await apiCall(page, "GET", "/api/docs?limit=100"));
       const doc = (docs || []).find(d => d.title === docTitle);
@@ -250,8 +254,10 @@ export const points = [
         }, docTitle);
         await confirmDialog(page);
         await net.wait(new RegExp("/api/docs/" + doc.id + "$"), 10000, md);
-        await page.click("#docsSubnav button[data-view='trash']");
-        await page.waitForSelector("#docsTrash:not(.hide)", { timeout: 5000 });
+        // 第296轮整合加固（测试改动申报）：负载下间歇 flake 四现（Node not clickable×3/#docsTrash 等待×1·隔离 3/3 绿证实非产品缺陷）
+        // ——子导航点击纳入 clickRetry+视图等待放宽 10s。
+        await clickRetry("#docsSubnav button[data-view='trash']");
+        await page.waitForSelector("#docsTrash:not(.hide)", { timeout: 10000 });
         await page.waitForFunction((t) => Array.from(document.querySelectorAll("#docTrashTable tbody tr")).some(r => r.textContent.includes(t)), { timeout: 10000 }, docTitle).catch(() => {});
         const mp = net.mark();
         await page.evaluate((t) => {
@@ -263,8 +269,8 @@ export const points = [
         await net.wait(new RegExp("/api/docs/trash/" + doc.id + "$"), 10000, mp);
       }
       // 删标签：回管理页 → 行内「删除」→ confirm → DELETE tags/tree/{id}
-      await page.click("#docsSubnav button[data-view='manage']");
-      await page.waitForSelector("#docsManage:not(.hide)", { timeout: 5000 });
+      await clickRetry("#docsSubnav button[data-view='manage']");
+      await page.waitForSelector("#docsManage:not(.hide)", { timeout: 10000 });
       await page.waitForFunction((n) => Array.from(document.querySelectorAll("#docTagTable tbody tr")).some(r => r.textContent.includes(n)), { timeout: 10000 }, tagName).catch(() => {});
       const mt = net.mark();
       await page.evaluate((n) => {

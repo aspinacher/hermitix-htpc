@@ -34,6 +34,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * audit-286 I1-1 修复守护：DELETE /api/music/tracks/{id} 级联补齐
@@ -50,6 +51,8 @@ class MusicTrackDeleteCascadeTest {
     private MusicTestRouter router;
     private String trackId;
     private String survivorId;
+    /** 第292轮：purge 缝记录（deleteTrack 必须把曲目对象键交给 purge）。 */
+    private final List<String> purgedKeys = new java.util.ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -78,7 +81,7 @@ class MusicTrackDeleteCascadeTest {
 
     private MusicEndpoints.Ctx ctx() {
         return new MusicEndpoints.Ctx(data, MusicConfig.empty(), new MusicStorage(MusicConfig.empty()),
-                null, new MusicTestAuthService(), null);
+                null, new MusicTestAuthService(), null, purgedKeys::add);
     }
 
     /** 五表随行关联行各一（收藏/评分/标签/歌词/播放历史）。 */
@@ -118,10 +121,18 @@ class MusicTrackDeleteCascadeTest {
     }
 
     @Test
-    @DisplayName("属主删曲 → 204；三表+歌词+播放历史+曲目本体零残留；对照曲目不受误伤")
+    @DisplayName("属主删曲 → 200 {purged:true} + 对象随删；三表+歌词+播放历史+曲目本体零残留；对照曲目不受误伤")
     void deleteTrackCascadesAllCompanionTables() throws Exception {
+        String objectKey = data.mapper(TrackMapper.class).findById(trackId).getObjectKey();
         MusicTestExchange ex = invoke("u1", trackId);
-        assertEquals(204, ((MusicTestExchange.CapturedResponse) ex.response()).status());
+        MusicTestExchange.CapturedResponse resp = (MusicTestExchange.CapturedResponse) ex.response();
+        assertEquals(200, resp.status(), "第292轮契约：200 + status/trackId/objectKey/purged");
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> body = (java.util.Map<String, Object>) resp.body();
+        assertEquals("deleted", body.get("status"));
+        assertEquals(Boolean.TRUE, body.get("purged"), "purge 成功披露");
+        assertEquals(objectKey, body.get("objectKey"));
+        assertTrue(purgedKeys.contains(objectKey), "曲目对象键必须交给 purge 缝");
 
         assertEquals(0, count("music_track", "id", trackId), "曲目本体已删");
         assertEquals(0, count("music_favorite", "track_id", trackId), "收藏零残留（含他用户行）");

@@ -35,6 +35,14 @@ final class VisionTestExchange implements HttpExchange {
         this.request = new HttpRequest(method, path, query == null ? "" : query, headers, pathVars, body);
     }
 
+    /** 第294轮·绑定路由批：原始字节体（二进制图片上传的测试注入；字符串体会损坏 PNG 字节）。 */
+    VisionTestExchange(String method, String path, String query, Map<String, String> pathVars, byte[] body) {
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Type", "application/octet-stream");
+        this.request = new HttpRequest(method, path, query == null ? "" : query, headers, pathVars,
+                body == null ? new byte[0] : body);
+    }
+
     /** 第238轮：带自定义请求头（解锁令牌 X-Album-Unlock 的测试注入）。 */
     VisionTestExchange(String method, String path, Map<String, String> pathVars, String bodyJson, Map<String, String> extraHeaders) {
         Map<String, String> headers = new LinkedHashMap<>();

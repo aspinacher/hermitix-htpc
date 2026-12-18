@@ -48,10 +48,16 @@ public final class ConsoleResources {
     // view-mode.js 先例的新文件批）——39 项 → 40 项。
     // 2026-12-18 第286轮审计修复批（C1-1 行数铁律）：js/settings-storage.js（存储配置管理 profile CRUD/测试连接/表单
     // 自 view-settings.js 807>800 拆块；四件套接线先例=photo-viewer 批：ASSETS + script 表 + app.js 别名 + harness probes）——40 项 → 41 项。
+    // 2026-12-18 第290轮·侧栏折叠批（用户口径「左侧导航栏的相册不能折叠」）：js/photo-sidebar-tree.js
+    // （侧栏树自 domain-photos.js 786/800 拆块 + 相册级/组级折叠 + 折叠态持久化 + 展开懒加载子树；
+    // 四件套接线先例=settings-storage 批：ASSETS + script 表 + app.js 别名 + harness probes）——41 项 → 42 项。
+    // 2026-12-18 第295轮·相册密码模态竞态修复批：js/domain-photos-album-pw.js（相册密码面自 domain-photos-albums.js
+    // 783/800 拆块 + 模态单实例/epoch 守卫 + 解锁确定性串行；四件套接线先例=photo-sidebar-tree 批：
+    // ASSETS + script 表 + HX.photos 同名注册（app.js 别名表零改动）+ harness probes）——42 项 → 43 项。
     public static final Set<String> ASSETS = Set.copyOf(List.of(
         "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
-        "js/domain-video.js", "js/domain-photos.js", "js/domain-photos-albums.js",
+        "js/domain-video.js", "js/domain-photos.js", "js/domain-photos-albums.js", "js/domain-photos-album-pw.js",
         "js/domain-music.js", "js/music-ktv.js", "js/music-lyrics.js", "js/music-history.js", "js/domain-books.js", "js/domain-learn.js",
         "js/domain-docs.js", "js/domain-games.js", "js/domain-games-rooms.js",
         "js/view-home.js", "js/view-home-search.js", "js/view-home-continue.js",
@@ -60,7 +66,8 @@ public final class ConsoleResources {
         "js/view-lms-edit.js", "js/view-lms-exam.js", "js/view-parental.js",
         "js/view-supervision.js",
         "js/view-lms-list.js", "js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js",
-        "js/row-overflow.js", "js/photo-viewer.js", "js/sidebar-create.js", "js/list-flat.js"));
+        "js/row-overflow.js", "js/photo-viewer.js", "js/sidebar-create.js", "js/list-flat.js",
+        "js/photo-sidebar-tree.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

@@ -1,5 +1,8 @@
 package com.bb_docs.hermitix.vision.service;
 
+import com.bb_docs.hermitix.server.api.http.ApiException;
+import com.bb_docs.hermitix.server.api.http.ErrorCode;
+import com.bb_docs.hermitix.server.api.spi.StorageProfiles;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -25,33 +28,63 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
-/** vision 对象存储：listKeys + 预签名直链（模式同 music MusicStorage，含 ensureBucket）。 */
-public final class VisionStorage {
+/**
+ * vision 对象存储：listKeys + 预签名直链（模式同 music MusicStorage，含 ensureBucket）。
+ *
+ * <p>第294轮：兼相册绑定路由的 profile 感知入口（{@link #ioFor(String)}）——未绑定=本实例
+ * （全局默认，现行为不变）；绑定=经 storage-plugin SPI 解析的 {@link ProfileVisionObjectIO}
+ * （S3 profile=该 profile 的 S3 客户端；LOCAL profile=本地 FS 闸口，键纪律同该客户端）。
+ */
+public final class VisionStorage implements VisionObjectIO {
 
     private static final Logger LOG = LoggerFactory.getLogger(VisionStorage.class);
+
+    /** 第294轮：SPI 回调 pluginId（storage 侧域解析键；profileId 非空时仅作解析上下文）。 */
+    private static final String DEFAULT_SPI_PLUGIN_ID = "vision-plugin";
 
     private final VisionConfig cfg;
     private final S3Client client;
     private final S3Presigner presigner;
     private final boolean degraded;
+    /** 第294轮：storage-plugin SPI（可空=storage-plugin 缺席；此时绑定 I/O 显式报错，不静默回落）。 */
+    private final StorageProfiles storageProfiles;
+    private final String spiPluginId;
 
     public VisionStorage(VisionConfig cfg) {
+        this(cfg, null, DEFAULT_SPI_PLUGIN_ID);
+    }
+
+    /** 第294轮：带 storage-plugin SPI 的构造（绑定路由用；SPI 可空）。 */
+    public VisionStorage(VisionConfig cfg, StorageProfiles storageProfiles) {
+        this(cfg, storageProfiles, DEFAULT_SPI_PLUGIN_ID);
+    }
+
+    private VisionStorage(VisionConfig cfg, StorageProfiles storageProfiles, String spiPluginId) {
         this.cfg = cfg;
+        this.storageProfiles = storageProfiles;
+        this.spiPluginId = spiPluginId;
         this.degraded = false;
         this.client = buildClient();
         this.presigner = buildPresigner();
         ensureBucket();
     }
 
-    private VisionStorage(VisionConfig cfg, boolean degraded) {
+    private VisionStorage(VisionConfig cfg, StorageProfiles storageProfiles, boolean degraded) {
         this.cfg = cfg;
+        this.storageProfiles = storageProfiles;
+        this.spiPluginId = DEFAULT_SPI_PLUGIN_ID;
         this.degraded = true;
         this.client = null;
         this.presigner = null;
     }
 
     public static VisionStorage degraded(VisionConfig cfg) {
-        return new VisionStorage(cfg, true);
+        return degraded(cfg, null);
+    }
+
+    /** 第294轮：降级实例 + SPI——全局客户端不可用，但绑定路由在 SPI 可用时仍工作。 */
+    public static VisionStorage degraded(VisionConfig cfg, StorageProfiles storageProfiles) {
+        return new VisionStorage(cfg, storageProfiles, true);
     }
 
     private S3Client buildClient() {
@@ -78,6 +111,28 @@ public final class VisionStorage {
 
     public boolean isDegraded() {
         return degraded;
+    }
+
+    /**
+     * 第294轮：profile 感知入口（绑定路由分发）。空/null=全局默认（本实例，现行为不变）；
+     * 非空=经 storage-plugin SPI 解析绑定闸口。解析失败（SPI 缺席/配置不存在）抛 EXTERNAL——
+     * 不静默回落全局（避免写读错位置）。
+     */
+    public VisionObjectIO ioFor(String profileId) {
+        if (profileId == null || profileId.isBlank()) {
+            return this;
+        }
+        if (storageProfiles == null) {
+            throw new ApiException(ErrorCode.EXTERNAL,
+                    "存储配置服务不可用（storage-plugin 未装配），无法路由绑定存储: " + profileId);
+        }
+        String id = profileId.trim();
+        try {
+            return new ProfileVisionObjectIO(storageProfiles.access(spiPluginId, id));
+        } catch (RuntimeException failure) {
+            throw new ApiException(ErrorCode.EXTERNAL,
+                    "绑定存储不可用: " + id + "（" + failure.getMessage() + "）");
+        }
     }
 
     private void ensureAvailable() {
@@ -207,6 +262,21 @@ public final class VisionStorage {
                 .signatureDuration(Duration.ofSeconds(cfg.s3PresignTtl()))
                 .getObjectRequest(get)
                 .build());
+    }
+
+    /** 第294轮（VisionObjectIO 缝）：全局默认直链=presign（显式 TTL；≤0 回落 s3.presign-ttl-seconds 配置）。 */
+    @Override
+    public String presignGetUrl(String key, long ttlSeconds) {
+        ensureAvailable();
+        GetObjectRequest get = GetObjectRequest.builder()
+                .bucket(cfg.s3Bucket())
+                .key(key)
+                .build();
+        long ttl = ttlSeconds > 0 ? ttlSeconds : cfg.s3PresignTtl();
+        return presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(Duration.ofSeconds(ttl))
+                .getObjectRequest(get)
+                .build()).url().toString();
     }
 
     public void close() {

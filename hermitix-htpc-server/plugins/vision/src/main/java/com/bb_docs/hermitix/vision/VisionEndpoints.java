@@ -24,6 +24,7 @@ import com.bb_docs.hermitix.vision.service.VisionConfig;
 import com.bb_docs.hermitix.vision.service.VisionConvertService;
 import com.bb_docs.hermitix.vision.service.VisionUploadService;
 import com.bb_docs.hermitix.vision.service.VisionGuard;
+import com.bb_docs.hermitix.vision.service.VisionObjectIO;
 import com.bb_docs.hermitix.vision.service.VisionScanService;
 import com.bb_docs.hermitix.vision.service.VisionSyncService;
 import com.bb_docs.hermitix.vision.service.VisionStorage;
@@ -271,10 +272,15 @@ final class VisionEndpoints {
         String oldPrefix = g.getPrefix() + cat.getName() + "/";
         String newPrefix = g.getPrefix() + name + "/";
         List<Photo> rows = c.data().mapper(PhotoMapper.class).findByPrefix(cat.getGalleryId(), oldPrefix);
-        if (c.storage().isDegraded()) {
+        // 第294轮：迁移按行内 profile 路由；仅当存在未绑定行时才受全局降级阻断（绑定行不受影响）
+        boolean needsGlobalStorage = rows.stream()
+                .anyMatch(row -> row.getStorageProfileId() == null || row.getStorageProfileId().isBlank());
+        if (needsGlobalStorage && c.storage().isDegraded()) {
             throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法同步目录");
         }
-        VisionSyncService.moveCategoryPhotos(rows, oldPrefix, newPrefix, c.storage()::move, c.data().mapper(PhotoMapper.class));
+        VisionSyncService.moveCategoryPhotos(rows, oldPrefix, newPrefix,
+                row -> (from, to) -> c.storage().ioFor(row.getStorageProfileId()).move(from, to),
+                c.data().mapper(PhotoMapper.class));
         cm.update(cid, name, null, null, null);
         try {
             c.storage().deleteObject(oldPrefix + ".keep");
@@ -362,10 +368,12 @@ final class VisionEndpoints {
         String targetPrefix = (target != null) ? g.getPrefix() + target.getName() + "/" : g.getPrefix();
         String filename = p.getObjectKey().substring(p.getObjectKey().lastIndexOf('/') + 1);
         String newKey = targetPrefix + filename;
-        if (c.storage().isDegraded()) {
+        // 第294轮：按行内 profile 路由迁移（源/目标同存储——存储内 move 语义）
+        VisionObjectIO io = c.storage().ioFor(p.getStorageProfileId());
+        if (io.isDegraded()) {
             throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法移动");
         }
-        VisionSyncService.movePhoto(p, newKey, c.storage()::move, pm);
+        VisionSyncService.movePhoto(p, newKey, io::move, pm);
         // 自审：逻辑联动——此前仅搬物理键（分类链接表未动，立即筛选不命中，须等扫描同步）；
         // 移动=物理+逻辑一致：目标分类则替换链接，移回根部则清除链接
         pm.deletePhotoLinksByPhoto(pid);
@@ -576,20 +584,28 @@ final class VisionEndpoints {
         gm.deleteMembers(id);
         gm.delete(id);
         c.publish(new com.bb_docs.hermitix.server.api.event.ServerEvent.GalleryDeleted(id, userId, java.time.Instant.now()));
-        if (deleteFiles && g != null && !c.storage().isDegraded()) {
+        if (deleteFiles && g != null) {
+            // 第294轮：对象删除按行内 profile 路由；前缀清扫仍在全局存储（绑定前缀随对象写入物化，无清扫缝）
+            boolean globalOk = !c.storage().isDegraded();
             try {
                 // 逐个删对象（覆盖 photos/upload/ 等前缀之外的键）+ 缩略图
                 for (Photo dp : doomed) {
                     try {
-                        c.storage().deleteObject(dp.getObjectKey());
+                        if (!globalOk && (dp.getStorageProfileId() == null || dp.getStorageProfileId().isBlank())) {
+                            continue; // 全局降级且行未绑定：跳过（可后续重试，不孤儿化）
+                        }
+                        VisionObjectIO io = c.storage().ioFor(dp.getStorageProfileId());
+                        io.deleteObject(dp.getObjectKey());
                         if (dp.getThumbKey() != null && !dp.getThumbKey().isBlank()) {
-                            c.storage().deleteObject(dp.getThumbKey());
+                            io.deleteObject(dp.getThumbKey());
                         }
                     } catch (Exception oneFailure) {
                         // 单个对象失败不阻断（继续删其余）
                     }
                 }
-                c.storage().deletePrefix(g.getPrefix());
+                if (globalOk) {
+                    c.storage().deletePrefix(g.getPrefix());
+                }
             } catch (Exception cleanupFailure) {
                 // 物理清理失败不阻断（文件可后续重试清理）
             }
@@ -654,7 +670,9 @@ final class VisionEndpoints {
         return role;
     }
 
-        /** VC-19：相册重命名（owner/editor；名字必填去空白）。 */
+        /** VC-19：相册重命名（owner/editor；名字必填去空白）。第292轮（album-hub-fe 缺口）：
+     *  同端点接受 storageProfileId/storagePrefix——PUT 全量替换语义：缺失/null=清除绑定（回落域默认）；
+     *  非空 profileId 校验存在性（400）+ enabled（422，与 createAlbum 同款口径）；prefix 穿越禁同 createAlbum。 */
     private static void renameAlbum(HttpExchange e, Ctx c) {
         String userId = VisionGuard.userIdOf(e, c.auth());
         String id = e.request().pathVar("id");
@@ -672,8 +690,33 @@ final class VisionEndpoints {
         requireNameLen(name, "相册名", 255);
         // 自审：相册名同款字符防护（与创建一致）
         requireSafeTagName(name);
+        // 第292轮：存储绑定全量替换（缺失/null=清除绑定回落域默认；LOCAL 类型配置不特判——校验只看存在+enabled）。
+        String profileId = textBody(e).pathOptional("storageProfileId").orElse(null);
+        String prefix = textBody(e).pathOptional("storagePrefix").orElse(null);
+        validateStorageBindingForUpdate(c, profileId, prefix);
         c.data().mapper(AlbumMapper.class).update(id, name);
+        c.data().mapper(AlbumMapper.class).updateStorage(id, profileId, prefix);
         e.response().json(200, c.data().mapper(AlbumMapper.class).findById(id));
+    }
+
+    /** 第292轮：相册更新绑定校验——profile 存在性（400）+ enabled（422 与 createAlbum 同款）；prefix 禁穿越。
+     *  storage SPI 未装配（storage-plugin 缺席）时不阻断，与 createAlbum 既有口径一致。 */
+    private static void validateStorageBindingForUpdate(Ctx c, String profileId, String prefix) {
+        if (profileId != null && !profileId.isBlank() && c.storageProfiles() != null) {
+            var found = c.storageProfiles().find(profileId);
+            if (found.isEmpty()) {
+                throw new ApiException(ErrorCode.BAD_REQUEST, "所选存储配置不存在: " + profileId);
+            }
+            if (!found.get().enabled()) {
+                throw new ApiException(ErrorCode.VALIDATION, "所选存储配置已停用: " + profileId);
+            }
+        }
+        if (prefix != null && !prefix.isBlank()) {
+            if (prefix.contains("..") || prefix.contains("\\") || prefix.startsWith("/")) {
+                throw new ApiException(ErrorCode.VALIDATION,
+                        "存储路径非法（禁 .. 反斜杠 开头斜杠）: " + prefix);
+            }
+        }
     }
 
 /** 缩略图字节（服务端流式代理：预签名直链指向存储内网/回环地址，浏览器不可达——对齐 originalPhoto 与 media 插件的流式先例） */
@@ -690,7 +733,9 @@ final class VisionEndpoints {
         boolean full = "true".equals(e.request().queryParams().getOrDefault("full", "false"));
         boolean servingThumb = !full && p.getThumbKey() != null && !p.getThumbKey().isBlank();
         String key = servingThumb ? p.getThumbKey() : p.getObjectKey();
-        try (java.io.InputStream in = c.storage().readContent(key)) {
+        // 第294轮：按行内 profile 路由读取（空=全局默认；绑定=对应 profile 存储）
+        VisionObjectIO io = c.storage().ioFor(p.getStorageProfileId());
+        try (java.io.InputStream in = io.readContent(key)) {
             byte[] bytes = com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(in);
             e.response().raw(200, servingThumb ? "image/jpeg" : contentTypeOf(p.getFormat()), bytes);
         } catch (com.bb_docs.hermitix.server.api.http.PayloadTooLargeException tooLarge) {
@@ -730,7 +775,9 @@ final class VisionEndpoints {
         }
         // 自审：读隔离（与 photoDetail 同款——成员即可读）
         requireRole(c.data().mapper(GalleryMapper.class), p.getGalleryId(), userId, "owner", "editor", "viewer");
-        try (java.io.InputStream in = c.storage().readContent(p.getObjectKey())) {
+        // 第294轮：按行内 profile 路由读取（空=全局默认；绑定=对应 profile 存储）
+        VisionObjectIO io = c.storage().ioFor(p.getStorageProfileId());
+        try (java.io.InputStream in = io.readContent(p.getObjectKey())) {
             // P1-4：有界读替代 readAllBytes——超 128MB 上限即 413，不再整读穿堆
             byte[] bytes = com.bb_docs.hermitix.server.api.http.BodyReads.readAllBytes(in);
             e.response().raw(200, "application/octet-stream", bytes);
@@ -1207,7 +1254,22 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
         out.put("photo", p);
         out.put("categories", c.data().mapper(CategoryMapper.class).listByPhoto(id));
         out.put("annotations", c.data().mapper(AnnotationMapper.class).listByPhoto(id));
+        // 第294轮：对外直链按行内 profile 分发（追加字段；失败不阻断详情——流式端点仍为主读取路径）
+        out.put("url", photoUrlOrNull(c, p));
         e.response().json(200, out);
+    }
+
+    /**
+     * 第294轮：对外直链按行内 profile 分发——S3=presign 直链；LOCAL=本地读取端点 URL
+     * （admin 会话语义·披露 5；用户级场景登记后续）。URL 生成失败（降级/绑定不可解析）
+     * 返回 null 不阻断详情读取。
+     */
+    private static String photoUrlOrNull(Ctx c, Photo p) {
+        try {
+            return c.storage().ioFor(p.getStorageProfileId()).presignGetUrl(p.getObjectKey(), c.cfg().s3PresignTtl());
+        } catch (RuntimeException failure) {
+            return null;
+        }
     }
 
     /** 自审：列出照片批注（读隔离：图库成员 viewer+；导出链路调用点）。 */
@@ -1318,7 +1380,9 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
         }
         // 自审：授权（转换修改派生对象——editor 及以上）
         requireRole(c.data().mapper(GalleryMapper.class), src.getGalleryId(), userId, "owner", "editor");
-        if (c.storage().isDegraded()) {
+        // 第294轮：按行内 profile 路由（绑定行不受全局降级阻断；未绑定行降级口径不变）
+        VisionObjectIO io = c.storage().ioFor(src.getStorageProfileId());
+        if (io.isDegraded()) {
             throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法转换");
         }
         Body b = textBody(e);
@@ -1338,7 +1402,8 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
             throw new ApiException(ErrorCode.BAD_REQUEST, "maxWidth/maxHeight 需 >= 1");
         }
         try {
-            VisionConvertService.Result r = c.convert().convert(src, norm, quality, maxWidth, maxHeight);
+            VisionConvertService.Result r = c.convert().convert(src, norm, quality, maxWidth, maxHeight,
+                    io::readContent, io::put);
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("photo", r.photo());
             out.put("reused", r.reused());
@@ -1357,20 +1422,52 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
         String filename = q.get("filename");
         requireNonBlank(filename, "filename（query 参数）");
         byte[] body = e.request().body();
-        if (c.storage().isDegraded()) {
-            throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法上传");
-        }
         String userId = VisionGuard.userIdOf(e, c.auth());
         String galleryId = VisionGuard.resolveGalleryId(c.data(), q.get("galleryId"), userId, c.cfg().visionPrefix(), "owner", "editor");
         String categoryId = blankToNull(q.get("categoryId"));
+        // 第294轮·绑定路由：albumId → 相册存储绑定=新写入目标（未绑定=全局默认，现行为不变）
+        VisionUploadService.AlbumTarget target = resolveAlbumTarget(c, userId, blankToNull(q.get("albumId")));
+        VisionObjectIO io = c.storage() == null ? null
+                : c.storage().ioFor(target == null ? null : target.storageProfileId());
+        if (io == null || io.isDegraded()) {
+            throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法上传");
+        }
         try {
-            Photo p = c.upload().upload(filename, body, userId, galleryId, categoryId);
+            Photo p = c.upload().upload(filename, body, userId, galleryId, categoryId, io::put, target);
             e.response().json(200, p);
         } catch (IllegalArgumentException failure) {
             throw new ApiException(ErrorCode.VALIDATION, String.valueOf(failure.getMessage()));
         } catch (IllegalStateException failure) {
             throw new ApiException(ErrorCode.INTERNAL, String.valueOf(failure.getMessage()));
         }
+    }
+
+    /**
+     * 第294轮：相册上传目标解析——相册须存在且属上传者为本人（相册创建者私有，同 deleteAlbum 口径）；
+     * 绑定 → target（profile + 前缀：显式 prefix 优先，空回落 album/<id>/）；未绑定 → profile/prefix 空（全局默认）。
+     */
+    private static VisionUploadService.AlbumTarget resolveAlbumTarget(Ctx c, String userId, String albumId) {
+        if (albumId == null) {
+            return null;
+        }
+        Album album = c.data().mapper(AlbumMapper.class).findById(albumId);
+        if (album == null) {
+            throw new ApiException(ErrorCode.NOT_FOUND, "相册不存在: " + albumId);
+        }
+        if (!userId.equals(album.getUserId())) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "仅相册所有者可上传到该相册");
+        }
+        String profileId = blankToNull(album.getStorageProfileId());
+        String prefix = null;
+        if (profileId != null) {
+            String albumPrefix = blankToNull(album.getStoragePrefix());
+            prefix = albumPrefix != null ? albumPrefix : "album/" + album.getId() + "/";
+            // 目录前缀规范化：无尾斜杠的前缀会与文件名粘连（目录段歧义）——补齐
+            if (!prefix.endsWith("/")) {
+                prefix = prefix + "/";
+            }
+        }
+        return new VisionUploadService.AlbumTarget(albumId, profileId, prefix);
     }
 
     /**
@@ -1408,17 +1505,19 @@ private static void deleteAlbum(HttpExchange e, Ctx c) {
         if (body.length < 4 || (body[0] & 0xFF) != 0xFF || (body[1] & 0xFF) != 0xD8) {
             throw new ApiException(ErrorCode.VALIDATION, "预览图必须为 JPEG（FFD8 头校验失败）");
         }
-        if (c.storage().isDegraded()) {
+        // 第294轮：按行内 profile 路由（预览写入 + 旧缩略图清理同存储）
+        VisionObjectIO io = c.storage().ioFor(p.getStorageProfileId());
+        if (io.isDegraded()) {
             throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法写入预览");
         }
         String key = p.getObjectKey() + ".preview.jpg";
         // 自审：换键前回收旧缩略图对象（否则旧 .thumb.jpg 成孤儿——确定性键本身覆盖幂等）
         String staleThumb = p.getThumbKey();
-        c.storage().put(key, body, "image/jpeg");
+        io.put(key, body, "image/jpeg");
         pm.setThumbKey(pid, key);
         if (staleThumb != null && !staleThumb.isBlank() && !staleThumb.equals(key)) {
             try {
-                c.storage().deleteObject(staleThumb);
+                io.deleteObject(staleThumb);
             } catch (Exception staleFailure) {
                 // 旧对象清理失败不阻断（预览已生效）
             }

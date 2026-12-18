@@ -914,11 +914,13 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"albumGroupAdd\""), "第281轮: #albumGroupAdd 组头建相册按钮须存在");
         assertTrue(s.contains("<span data-i18n=\"相册\">相册</span>"), "第281轮: 相册组标题 data-i18n 须移入内层 span");
         // 3. 分类内联创建（用户口径②）：相册行/分类行 ＋ 直连 HX.sidebarCreate；旧 cat-new-under 顶部表单触发退役
-        String photosJs = assetText("js/domain-photos.js");
-        assertTrue(photosJs.contains("HX.sidebarCreate.openCatUnderAlbum"), "相册行 ＋ 须接 HX.sidebarCreate.openCatUnderAlbum");
-        assertTrue(photosJs.contains("HX.sidebarCreate.openCatUnderCategory"), "分类行 ＋ 须接 HX.sidebarCreate.openCatUnderCategory");
-        assertFalse(photosJs.contains("setAttribute(\"data-act\", \"cat-new-under\")"), "domain-photos.js 不得再设置旧 cat-new-under 顶部表单触发（注释提及不罚）");
-        assertTrue(photosJs.contains("data-subtree"), "相册子树容器须带 data-subtree 供内联创建局部刷新定位");
+        /* 第290轮·侧栏折叠批：侧栏树渲染自 domain-photos.js 移至 js/photo-sidebar-tree.js（786/800 行数铁律拆块）——
+         * ＋接线/data-subtree 归属断言随迁移（断言语义不变，仅文件归属更新）。 */
+        String treeJs = assetText("js/photo-sidebar-tree.js");
+        assertTrue(treeJs.contains("HX.sidebarCreate.openCatUnderAlbum"), "相册行 ＋ 须接 HX.sidebarCreate.openCatUnderAlbum");
+        assertTrue(treeJs.contains("HX.sidebarCreate.openCatUnderCategory"), "分类行 ＋ 须接 HX.sidebarCreate.openCatUnderCategory");
+        assertFalse(treeJs.contains("setAttribute(\"data-act\", \"cat-new-under\")"), "photo-sidebar-tree.js 不得再设置旧 cat-new-under 顶部表单触发（注释提及不罚）");
+        assertTrue(treeJs.contains("data-subtree"), "相册子树容器须带 data-subtree 供内联创建局部刷新定位");
         // 4. 内联创建逻辑：新文件三入口函数 + Enter/Esc/失焦语义
         String scJs = assetText("js/sidebar-create.js");
         assertTrue(scJs.contains("openAlbumEditor") && scJs.contains("openCatUnderAlbum") && scJs.contains("openCatUnderCategory"), "sidebar-create.js 三入口函数");
@@ -954,10 +956,13 @@ class ConsoleResourcesTest {
         // 3. domain-photos.js：loadCategoryManage extras 未定义变量修复 + 上传直传旁路 + title→aria-label
         // 第282轮: loadCategoryManage extras 回调内未定义变量 x 引用已修（renderCategoryTree 内 x 为合法 forEach 参数，
         // 故按出现次数断言：全文件仅余 1 处合法 x.photoCount；运行态回归由 render-harness loadCategoryManage fn 双阶段承担）。
-        assertEquals(1, photosJs.split("x.photoCount", -1).length - 1, "第282轮: x.photoCount 仅余 renderCategoryTree 合法参数 1 处（extras 回调内未定义变量形态不得残留）");
+        /* 第290轮·侧栏折叠批：renderCategoryTree/树行 ＋ 已随拆块移至 js/photo-sidebar-tree.js——
+         * x.photoCount 计数与树行 ＋ title 断言随迁移（断言语义不变，仅文件归属更新）。 */
+        String treeJs = assetText("js/photo-sidebar-tree.js");
+        assertEquals(1, treeJs.split("x.photoCount", -1).length - 1, "第282轮: x.photoCount 仅余 renderCategoryTree 合法参数 1 处（extras 回调内未定义变量形态不得残留；第290轮随树函数迁至 photo-sidebar-tree.js）");
         assertTrue(photosJs.contains("r.cat && r.cat.photoCount"), "第282轮: extras 计数须按 renderManageRows 契约读 r.cat.photoCount");
         assertTrue(photosJs.contains("bindPhotoUploadDirect"), "第282轮: 上传按钮静态直连旁路 photo-upload-pick 旧门槛存在（无分类路径 UI 可达）");
-        assertFalse(photosJs.contains("cadd.title =") || photosJs.contains("plus.title ="), "第282轮: 树行 ＋ 的 title 悬浮提示改 aria-label（R4）");
+        assertFalse(treeJs.contains("cadd.title =") || treeJs.contains("plus.title ="), "第282轮: 树行 ＋ 的 title 悬浮提示改 aria-label（R4；第290轮随树函数迁至 photo-sidebar-tree.js）");
         assertFalse(photosJs.contains("btn.title = photoCategoryId"), "第282轮: 上传按钮 title 解释行删除（R4）");
         // 4. 查看器批注 chrome 删除（R4）：只留 ✕/‹›/计数/文件名
         assertFalse(viewerJs.contains("pvAnno"), "第282轮: 查看器批注 chip/面板逻辑不得残留");
@@ -1009,5 +1014,73 @@ class ConsoleResourcesTest {
         assertTrue(allJs.split("第283轮·R2", -1).length - 1 >= 8, "第283轮: 用户动作 catch 反馈修复点 >=8（通知1+家长2+游戏4+房间1）");
         // E. 流级探针覆盖（R1：入口 handler→状态→API 桩→失败反馈四环，实跑断言在 render-harness 第283轮块）
         assertTrue(allJs.contains("renderHistory(rows, reset)"), "第283轮: 播放历史渲染入口接平铺分支");
+    }
+
+    /** 2026-12-18 第290轮·侧栏折叠批（用户口径「左侧导航栏的相册不能折叠」）：js/photo-sidebar-tree.js 新文件
+     *  （侧栏树自 domain-photos.js 786/800 拆块 + 折叠功能）+ ASSETS 41→42 + 外引 + 相册行/组头折叠 chevron +
+     *  折叠态持久化 + 展开懒加载 + 折叠态内联建分类自动展开 + i18n 键（zh/en 双块）。 */
+    @Test
+    void round290SidebarCollapseLanded() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String treeJs = assetText("js/photo-sidebar-tree.js");
+        String photosJs = assetText("js/domain-photos.js");
+        // 1. 四件套接线：ASSETS 白名单 + 外引（移动函数注册归属 HX.photos 不变→app.js 既有别名零改动；新折叠 API=HX.photoTree）
+        assertTrue(ConsoleResources.ASSETS.contains("js/photo-sidebar-tree.js"), "第290轮: js/photo-sidebar-tree.js 须在资产白名单内");
+        assertTrue(s.contains("<script src=\"/console/js/photo-sidebar-tree.js\" defer></script>"), "第290轮: js/photo-sidebar-tree.js 须外引");
+        assertTrue(ConsoleResources.ASSETS.size() >= 42, "ASSETS 白名单 >=42 项（第290轮侧栏折叠批 42）");
+        // 2. 拆块真实性：移动函数定义不得残留 domain-photos.js；注册归属 HX.photos 保留
+        assertFalse(photosJs.contains("function renderAlbumSidebar"), "第290轮: renderAlbumSidebar 定义须已移出 domain-photos.js");
+        assertFalse(photosJs.contains("function renderCategoryTree"), "第290轮: renderCategoryTree 定义须已移出 domain-photos.js");
+        assertFalse(photosJs.contains("function buildCategoryTree"), "第290轮: buildCategoryTree 定义须已移出 domain-photos.js");
+        assertFalse(photosJs.contains("function markAlbumActive"), "第290轮: markAlbumActive 定义须已移出 domain-photos.js");
+        assertTrue(treeJs.contains("HX.photos"), "第290轮: 移动函数须继续注册 HX.photos（app.js 别名链与 sidebar-create 调用点不变）");
+        // 3. 相册级折叠：行首 chevron（原生 button=键盘可达）+ 持久化键 + 展开懒加载（折叠态不拉子树）
+        assertTrue(treeJs.contains("data-tree-chev"), "第290轮: 相册行折叠 chevron 存在");
+        assertTrue(treeJs.contains("chev.type = \"button\""), "第290轮: 折叠 chevron 须为原生 button（Enter/Space 键盘可达）");
+        assertTrue(treeJs.contains("hermitix_photo_collapse_"), "第290轮: 相册级折叠态持久化键存在（view-mode 先例）");
+        assertTrue(treeJs.contains("toggleAlbum") && treeJs.contains("expandAlbum") && treeJs.contains("syncAlbumRow"), "第290轮: 相册级折叠切换/强制展开/状态同步入口存在");
+        assertTrue(treeJs.contains("if (!collapsed) loadCatSubtree();"), "第290轮: 折叠态不得拉子树（懒加载：展开时才拉，第282轮 loadCatSubtree 链复用）");
+        // 4. 组级折叠：组头钮 + 只藏相册列表（侧栏框架不动）+ 持久化 + chevron 态
+        assertTrue(s.contains("id=\"albumGroupCollapse\""), "第290轮: 相册组头折叠钮须存在");
+        assertTrue(treeJs.contains("hermitix_photo_group"), "第290轮: 组级折叠态持久化键存在");
+        assertTrue(treeJs.contains("toggleGroup") && treeJs.contains("syncGroup"), "第290轮: 组级折叠切换/同步存在");
+        assertTrue(photosJs.contains("hermitix_photo_side"), "第290轮: photoSideHidden 整体隐藏侧栏语义保留（组级只藏列表·两者语义区分）");
+        // 5. 折叠态视觉：chevron 旋转规则（collapsed 类→transform）
+        assertTrue(s.contains(".cat-chev.collapsed"), "第290轮: chevron 折叠态旋转 CSS 规则存在");
+        // 6. i18n 键（zh/en 双块同加，R4 无解释文案——aria-label/title 语义自明）
+        String i18n = assetText("i18n.js");
+        for (String k : new String[] {"收起相册分类", "展开相册分类", "收起相册列表", "展开相册列表"}) {
+            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
+        }
+    }
+
+    /** 2026-12-18 第292轮·相册管理枢纽+存储类型化批（用户裁决「重构为存储绑定+相册运维枢纽」+「新增 LOCAL 类型」）：
+     *  管理页=绑定表（相册名|绑定|照片数|创建时间|运维；内联改绑）+ 创建表单移出管理页（收敛侧栏内联——三元素保留为隐藏桥接，
+     *  sidebar-create 第291轮桥接契约零影响）+ 改名 PUT 全量替换语义（缺失字段=清除→随 name 同送当前绑定）
+     *  + settings 存储卡类型化（type 单选条件字段 + 列表类型列；type 缺失回落 S3）+ i18n 键（zh/en 双块）。 */
+    @Test
+    void round292AlbumManageHubAndStorageTyping() {
+        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
+        String allJs = allConsoleJs();
+        String i18n = assetText("i18n.js");
+        // 1. 相册管理表：五列（相册|绑定|照片数|创建时间|操作）+ tbody 渲染容器
+        assertTrue(s.contains("id=\"albumManageTable\"") && s.contains("id=\"albumManageBody\""), "第292轮: 相册管理表（tbody=albumManageBody）");
+        assertTrue(s.contains("<th data-i18n=\"绑定\">绑定</th>") && s.contains("<th data-i18n=\"照片数\">照片数</th>") && s.contains("<th data-i18n=\"创建时间\">创建时间</th>"), "第292轮: 表头列齐备（相册|绑定|照片数|创建时间|操作）");
+        // 2. 创建表单移出管理页（用户裁决）：可见创建表单移除；三元素保留为侧栏编辑器隐藏桥接（契约零影响）
+        assertTrue(s.contains("id=\"albumCreateBridge\" class=\"hide\""), "第292轮: 创建表单移出管理页（收敛侧栏内联；#albumCreateBridge 隐藏桥接）");
+        assertTrue(s.contains("id=\"albumName\"") && s.contains("id=\"albumStorage\"") && s.contains("id=\"albumPrefix\""), "第292轮: 桥接三元素保留（createAlbum/sidebar-create 第291轮桥接契约不变）");
+        // 3. 运维枢纽：绑定表渲染+内联改绑行+改名 PUT 全量语义（主会话警示·storage-local-be 披露6）
+        assertTrue(allJs.contains("function renderAlbumManageTable(") && allJs.contains("function buildAlbumRebindRow("), "第292轮: 绑定表渲染+内联改绑行构造存在");
+        assertTrue(allJs.contains("hit.storageProfileId != null ? hit.storageProfileId : null"), "第292轮: 改名 PUT 全量语义（当前绑定随 name 同送——改名不清绑定）");
+        assertTrue(allJs.contains("改绑未生效（服务端未更新存储绑定）"), "第292轮: 改绑未生效披露 toast 存在（禁静默；后端未部署期回落）");
+        // 4. settings 存储卡类型化：类型单选+条件字段+列表类型列+类型回落（type 缺失→S3）
+        assertTrue(s.contains("id=\"spTypeLocal\"") && s.contains("id=\"spTypeS3\"") && s.contains("id=\"spLocalPath\""), "第292轮: 存储表单类型单选（本地目录|对象存储）+本地目录路径字段");
+        assertTrue(s.contains("<th data-i18n=\"类型\">类型</th>"), "第292轮: 存储列表类型列");
+        assertTrue(allJs.contains("function syncStorageTypeUI(") && allJs.contains("function spTypeOf("), "第292轮: 条件字段同步+类型回落（type 缺失→S3·后端未部署期）");
+        assertTrue(allJs.contains("T(\"名称/本地目录必填\")"), "第292轮: LOCAL 保存校验（名称/本地目录必填）");
+        // 5. i18n 键（zh/en 双块同加，photos-ux 批先例）
+        for (String k : new String[] {"绑定", "默认继承", "本地", "对象", "照片数", "改绑", "已改绑", "配置不可读", "本地目录", "存储配置", "名称/本地目录必填"}) {
+            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
+        }
     }
 }

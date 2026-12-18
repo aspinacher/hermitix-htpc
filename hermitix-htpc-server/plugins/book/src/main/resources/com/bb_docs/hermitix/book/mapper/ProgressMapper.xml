@@ -16,4 +16,9 @@
         SET position = #{position}, percent = #{percent}, updated_at = CURRENT_TIMESTAMP
         WHERE user_id = #{userId} AND book_id = #{bookId}
     </update>
+
+    <!-- 第292轮（books-verify ④）：删书级联清理阅读进度（防孤儿行；与书签/笔记级联同例） -->
+    <delete id="deleteByBook">
+        DELETE FROM book_progress WHERE book_id = #{bookId}
+    </delete>
 </mapper>

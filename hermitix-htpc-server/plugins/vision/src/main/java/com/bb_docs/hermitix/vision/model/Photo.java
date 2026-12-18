@@ -49,6 +49,12 @@ public class Photo {
     /** v2：内容哈希（sha256，移动保关联） */
     private String contentHash;
 
+    /**
+     * 第294轮·绑定路由：写入时有效存储位置（相册绑定 profile id；NULL=vision 全局默认）。
+     * 读取/删除/移动/回收按行内 profile 解析；相册改绑不影响已存照片（语义披露）。
+     */
+    private String storageProfileId;
+
     /** v2：标签名聚合列（;; 分隔，时间线查询填充） */
     private String tagsCsv;
 
@@ -59,6 +65,16 @@ public class Photo {
     @com.fasterxml.jackson.annotation.JsonIgnore
     private java.time.LocalDateTime purgeAfter;
 
+    /**
+     * 第295轮·回收站 DTO 名称批：相册名/分类名聚合列（;; 分隔；非表字段，仅 PhotoTrashMapper.listTrashed 填充）。
+     * @JsonIgnore 同 deletedAt/purgeAfter 先例——既有端点 Photo 形状零漂移，回收站专用 DTO 暴露。
+     */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String albumNames;
+    /** 第295轮·回收站 DTO 名称批：分类名聚合列（;; 分隔；非表字段）。 */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String categoryNames;
+
     public String getCategoriesCsv() { return categoriesCsv; }
     public void setCategoriesCsv(String categoriesCsv) { this.categoriesCsv = categoriesCsv; }
     public Long getAnnoCount() { return annoCount; }
@@ -67,6 +83,8 @@ public class Photo {
     public void setGalleryId(String galleryId) { this.galleryId = galleryId; }
     public String getContentHash() { return contentHash; }
     public void setContentHash(String contentHash) { this.contentHash = contentHash; }
+    public String getStorageProfileId() { return storageProfileId; }
+    public void setStorageProfileId(String storageProfileId) { this.storageProfileId = storageProfileId; }
     public String getTagsCsv() { return tagsCsv; }
     public void setTagsCsv(String tagsCsv) { this.tagsCsv = tagsCsv; }
 
@@ -74,4 +92,8 @@ public class Photo {
     public void setDeletedAt(java.time.LocalDateTime deletedAt) { this.deletedAt = deletedAt; }
     public java.time.LocalDateTime getPurgeAfter() { return purgeAfter; }
     public void setPurgeAfter(java.time.LocalDateTime purgeAfter) { this.purgeAfter = purgeAfter; }
+    public String getAlbumNames() { return albumNames; }
+    public void setAlbumNames(String albumNames) { this.albumNames = albumNames; }
+    public String getCategoryNames() { return categoryNames; }
+    public void setCategoryNames(String categoryNames) { this.categoryNames = categoryNames; }
 }

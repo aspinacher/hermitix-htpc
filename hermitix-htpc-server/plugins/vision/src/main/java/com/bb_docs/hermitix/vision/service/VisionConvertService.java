@@ -78,9 +78,21 @@ public final class VisionConvertService {
     }
 
     public Result convert(Photo src, String target, Integer quality, Integer maxWidth, Integer maxHeight) {
+        return convert(src, target, quality, maxWidth, maxHeight, null, null);
+    }
+
+    /**
+     * 第294轮·绑定路由：readerOverride/writerOverride=按源行 profile 解析的绑定存储缝
+     * （null=构造期全局缝，既有调用不变）。派生行继承源行 storage_profile_id——
+     * 派生对象与源对象同存储（convert 输出绑定感知）。
+     */
+    public Result convert(Photo src, String target, Integer quality, Integer maxWidth, Integer maxHeight,
+                          ContentReader readerOverride, ContentWriter writerOverride) {
         if (!TARGETS.contains(target)) {
             throw new IllegalArgumentException("不支持的目标格式: " + target + "（支持 " + TARGETS + "）");
         }
+        ContentReader effectiveReader = readerOverride != null ? readerOverride : this.reader;
+        ContentWriter effectiveWriter = writerOverride != null ? writerOverride : this.writer;
         String newKey = derivedKey(src.getObjectKey(), target, quality, maxWidth, maxHeight);
         Photo existing = photos.findByKeys(List.of(newKey)).stream().findFirst().orElse(null);
         if (existing != null) {
@@ -88,7 +100,7 @@ public final class VisionConvertService {
         }
 
         BufferedImage image;
-        try (InputStream in = reader.read(src.getObjectKey())) {
+        try (InputStream in = effectiveReader.read(src.getObjectKey())) {
             image = ImageIO.read(in);
         } catch (IOException failure) {
             throw new IllegalStateException("原图读取失败: " + src.getObjectKey(), failure);
@@ -100,12 +112,14 @@ public final class VisionConvertService {
         BufferedImage finalImage = "jpg".equals(target) ? flatten(scaled) : scaled;
 
         byte[] bytes = encode(finalImage, target, quality);
-        writer.write(newKey, bytes, CONTENT_TYPES.get(target));
+        effectiveWriter.write(newKey, bytes, CONTENT_TYPES.get(target));
 
         Photo out = new Photo();
         out.setId(UUID.randomUUID().toString());
         out.setUserId(src.getUserId());
         out.setObjectKey(newKey);
+        // 第294轮：派生行继承源行存储位置（同 profile；空=全局默认）
+        out.setStorageProfileId(src.getStorageProfileId());
         out.setFileSize((long) bytes.length);
         out.setWidth(finalImage.getWidth());
         out.setHeight(finalImage.getHeight());

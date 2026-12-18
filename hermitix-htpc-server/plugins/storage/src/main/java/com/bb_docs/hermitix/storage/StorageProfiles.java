@@ -32,10 +32,25 @@ public final class StorageProfiles {
     private final DataAccess data;
     private final PluginContext ctx;
     private final Map<String, S3Client> clients = new ConcurrentHashMap<>();
+    /** 第292轮：相对 local_path 的受控白名单根（storage.local-root 配置；空=禁相对路径）。 */
+    private final String localRoot;
+    /** 第292轮：本地对象读取端点基址（storage.public-base-url 配置；presignGet/publicEndpoint 用）。 */
+    private final String publicBaseUrl;
 
     public StorageProfiles(DataAccess data, PluginContext ctx) {
         this.data = data;
         this.ctx = ctx;
+        this.localRoot = readConfig(ctx, "storage.local-root", "");
+        this.publicBaseUrl = readConfig(ctx, "storage.public-base-url", "http://localhost:8080");
+    }
+
+    private static String readConfig(PluginContext ctx, String key, String def) {
+        try {
+            String v = ctx.config().get(ctx.pluginId(), key, def);
+            return v == null || v.isBlank() ? def : v.trim();
+        } catch (Exception ignored) {
+            return def;
+        }
     }
 
     private StorageProfileMapper mapper() {
@@ -87,6 +102,26 @@ public final class StorageProfiles {
                 throw ApiException.validation("全局配置只能有一个（请改为 domain 级）");
             }
         }
+        // 第292轮：后端类型校验（服务层单一事实源；原端点层 S3 必填校验上移至此，S3 口径不变）。
+        String type = incoming.getType() == null || incoming.getType().isBlank()
+                ? StorageProfile.TYPE_S3 : incoming.getType().trim().toUpperCase(Locale.ROOT);
+        if (!StorageProfile.TYPE_S3.equals(type) && !StorageProfile.TYPE_LOCAL.equals(type)) {
+            throw ApiException.validation("type 必须是 S3 或 LOCAL: " + type);
+        }
+        incoming.setType(type);
+        if (StorageProfile.TYPE_LOCAL.equals(type)) {
+            if (incoming.getLocalPath() == null || incoming.getLocalPath().isBlank()) {
+                throw ApiException.validation("local_path 必填（type=LOCAL）");
+            }
+            incoming.setLocalPath(incoming.getLocalPath().trim());
+            // 防穿越校验 + 目录创建（LocalPaths.requireRoot：绝对/受控相对根 + .. 拒绝 + 符号链接预检）
+            LocalPaths.requireRoot(incoming, localRoot);
+        } else {
+            if (incoming.getEndpoint() == null || incoming.getEndpoint().isBlank()
+                    || incoming.getBucket() == null || incoming.getBucket().isBlank()) {
+                throw ApiException.validation("endpoint 与 bucket 必填");
+            }
+        }
         LocalDateTime now = LocalDateTime.now();
         if (id == null || id.isBlank()) {
             StorageProfile p = incoming;
@@ -130,10 +165,19 @@ public final class StorageProfiles {
         publish("StorageProfileDeleted", p.getScope(), id);
     }
 
-    /** 连通性测试：列一次 bucket（最小成本）。失败抛 400 带原因。 */
+    /** 连通性测试：S3=列一次 bucket（最小成本）；LOCAL=目录可写探测。失败抛 422 带原因。 */
     public String test(String id) {
         StorageProfile p = mapper().findById(id)
                 .orElseThrow(() -> ApiException.notFound("配置不存在: " + id));
+        if (p.isLocal()) {
+            try {
+                java.nio.file.Path root = LocalPaths.requireRoot(p, localRoot);
+                boolean writable = java.nio.file.Files.isWritable(root);
+                return "OK local=" + root + " writable=" + writable;
+            } catch (RuntimeException failure) {
+                throw ApiException.validation("连接失败: " + failure.getMessage());
+            }
+        }
         try (S3Client c = S3Clients.internal(p)) {
             ListObjectsV2Response r = c.listObjectsV2(ListObjectsV2Request.builder()
                     .bucket(p.getBucket()).maxKeys(1).build());
@@ -148,13 +192,25 @@ public final class StorageProfiles {
         return clients.computeIfAbsent(profileId, k -> {
             StorageProfile p = mapper().findById(k)
                     .orElseThrow(() -> ApiException.notFound("存储配置不存在: " + k));
+            if (p.isLocal()) {
+                // 第292轮：LOCAL 后端无 S3 客户端（FM 域 FmStore 依赖 awssdk S3Client，LOCAL 支持为后续批）。
+                throw ApiException.validation("LOCAL 类型不提供 S3 客户端（该域操作仅支持 S3 类型配置）: " + k);
+            }
             return S3Clients.internal(p);
         });
     }
 
-    /** 第233轮：按配置取对象存储访问闸口（缓存 S3Client）。 */
-    public StorageAccessImpl access(StorageProfile p) {
+    /** 第233轮：按配置取对象存储访问闸口（缓存 S3Client）。第292轮：按 type 分发——LOCAL→本地 FS 闸口。 */
+    public com.bb_docs.hermitix.server.api.storage.StorageAccess access(StorageProfile p) {
+        if (p.isLocal()) {
+            return new LocalStorageAccess(p, publicBaseUrl, localRoot);
+        }
         return new StorageAccessImpl(p);
+    }
+
+    /** 第292轮：LOCAL 对象解析闸口（LocalObjectEndpoints 用；非 LOCAL 返回 null）。包内可见。 */
+    LocalStorageAccess localAccessOrNull(StorageProfile p) {
+        return p.isLocal() ? new LocalStorageAccess(p, publicBaseUrl, localRoot) : null;
     }
 
     /** 第233轮：StorageAccess 实现（委托 S3Clients；按 profile 持有客户端，close 时不关缓存客户端）。 */
@@ -259,6 +315,9 @@ public final class StorageProfiles {
         m.put("publicEndpoint", p.effectivePublicEndpoint());
         m.put("region", p.getRegion());
         m.put("bucket", p.getBucket());
+        // 第292轮：后端类型与本地目录（凭据只写不读纪律不变：secretKey 不回显）。
+        m.put("type", p.getType() == null || p.getType().isBlank() ? StorageProfile.TYPE_S3 : p.getType());
+        m.put("localPath", p.getLocalPath());
         m.put("accessKey", p.getAccessKey() == null || p.getAccessKey().isBlank() ? "" : "***");
         m.put("secretKey", p.getSecretKey() == null || p.getSecretKey().isBlank() ? "" : "***");
         m.put("pathStyle", p.isPathStyle());

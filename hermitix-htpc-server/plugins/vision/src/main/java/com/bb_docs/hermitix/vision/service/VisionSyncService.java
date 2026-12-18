@@ -16,6 +16,14 @@ public final class VisionSyncService {
         void move(String fromKey, String toKey);
     }
 
+    /**
+     * 第294轮·绑定路由：按行解析迁移缝（行内 storage_profile_id → 对应存储）。
+     * 目录级迁移的行可分属不同 profile（相册改绑史），逐行解析避免跨存储错迁。
+     */
+    public interface MoverResolver {
+        ObjectMover moverFor(Photo p);
+    }
+
     private VisionSyncService() {
     }
 
@@ -38,10 +46,16 @@ public final class VisionSyncService {
     /** 分类目录改名：旧前缀下全部照片迁移到新前缀；返回迁移张数。 */
     public static int moveCategoryPhotos(List<Photo> rows, String oldPrefix, String newPrefix,
                                          ObjectMover mover, PhotoMapper photos) {
+        return moveCategoryPhotos(rows, oldPrefix, newPrefix, p -> mover, photos);
+    }
+
+    /** 第294轮·绑定路由版本：逐行按行内 profile 解析迁移缝。 */
+    public static int moveCategoryPhotos(List<Photo> rows, String oldPrefix, String newPrefix,
+                                         MoverResolver resolver, PhotoMapper photos) {
         int moved = 0;
         for (Photo p : rows) {
             String suffix = p.getObjectKey().substring(oldPrefix.length());
-            movePhoto(p, newPrefix + suffix, mover, photos);
+            movePhoto(p, newPrefix + suffix, resolver.moverFor(p), photos);
             moved++;
         }
         return moved;

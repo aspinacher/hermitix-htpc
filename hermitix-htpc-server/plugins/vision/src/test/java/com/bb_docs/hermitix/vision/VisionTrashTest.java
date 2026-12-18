@@ -174,6 +174,44 @@ class VisionTrashTest {
         assertEquals(3L, ((Number) page.get("total")).longValue(), "total 不受分页影响");
     }
 
+    @Test
+    @DisplayName("第295轮·回收站 DTO 名称批：列表项含 name(原文件名)/albumName/categoryName；既有字段只增不减")
+    @SuppressWarnings("unchecked")
+    void trashListIncludesNameAndAlbumCategory() throws Exception {
+        // 上传链路键形：<目录前缀><uuid>-<原文件名> → name 剥离 UUID 前缀后=原文件名
+        String uploadKey = "photos/upload/" + UUID.randomUUID() + "-日落_beach.jpg";
+        String p1 = seedPhoto("u1", uploadKey, null);
+        String gid = galleryOf("u1");
+        Category cat = insertCategory(gid, "旅行");
+        data.mapper(CategoryMapper.class).insertPhotoLink(UUID.randomUUID().toString(), cat.getId(), p1);
+        String albumId = insertAlbum("u1", "2026夏");
+        data.mapper(AlbumMapper.class).insertPhoto(UUID.randomUUID().toString(), albumId, p1);
+        // 扫描链路键形：无 UUID 前缀 → name=键最后一段
+        String p2 = seedPhoto("u1", "photos/travel/2024-summer.jpg", null);
+        invoke("DELETE", "/api/vision/photo/{photoId}", Map.of("photoId", p1), null, "u1");
+        invoke("DELETE", "/api/vision/photo/{photoId}", Map.of("photoId", p2), null, "u1");
+
+        Map<String, Object> all = (Map<String, Object>) bodyOf(invoke("GET", "/api/vision/trash", Map.of(), null, "u1"));
+        List<Map<String, Object>> items = (List<Map<String, Object>>) all.get("items");
+        assertEquals(2, items.size());
+        Map<String, Object> withLinks = items.stream().filter(m -> p1.equals(m.get("photoId"))).findFirst().orElseThrow();
+        assertEquals("日落_beach.jpg", withLinks.get("name"), "name=原文件名（剥上传 UUID 前缀）");
+        assertEquals("2026夏", withLinks.get("albumName"), "albumName=相册名（JOIN 聚合）");
+        assertEquals("旅行", withLinks.get("categoryName"), "categoryName=分类名（JOIN 聚合）");
+        Map<String, Object> noLinks = items.stream().filter(m -> p2.equals(m.get("photoId"))).findFirst().orElseThrow();
+        assertEquals("2024-summer.jpg", noLinks.get("name"), "扫描链路键：name=键最后一段");
+        assertNull(noLinks.get("albumName"), "无相册链接 → null（附加字段口径）");
+        assertNull(noLinks.get("categoryName"), "无分类链接 → null");
+        // 既有消费面零破坏：回收站项形状只增不减（旧前端忽略新字段不报错）
+        for (String field : List.of("photoId", "format", "fileSize", "width", "height", "takenAt",
+                "deletedAt", "purgeAfter", "daysLeft", "galleryId")) {
+            assertTrue(withLinks.containsKey(field), "既有字段保留: " + field);
+            assertTrue(noLinks.containsKey(field), "既有字段保留: " + field);
+        }
+        assertEquals("jpg", withLinks.get("format"), "既有字段值回归");
+        assertEquals(1024L, ((Number) withLinks.get("fileSize")).longValue());
+    }
+
     // ---------- 还原 ----------
 
     @Test

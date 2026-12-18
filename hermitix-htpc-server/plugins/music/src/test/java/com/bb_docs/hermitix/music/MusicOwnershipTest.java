@@ -66,7 +66,9 @@ class MusicOwnershipTest {
         router = new MusicTestRouter();
         // 真实 MusicStorage：presign 为本地签名，bucket 探测失败仅告警（本机 9000 未监听）
         MusicEndpoints.register(router, new MusicEndpoints.Ctx(
-                data, MusicConfig.empty(), new MusicStorage(MusicConfig.empty()), null, new MusicTestAuthService(), null));
+                data, MusicConfig.empty(), new MusicStorage(MusicConfig.empty()), null, new MusicTestAuthService(), null,
+                key -> {
+                }));
     }
 
     @Test
@@ -222,10 +224,11 @@ class MusicOwnershipTest {
     // ---------- 第252轮：删除曲目（审核暴露的缺口） ----------
 
     @Test
-    @DisplayName("第252轮：属主可删自己的曲目；删后不可见（204 + 列表归零）")
+    @DisplayName("第252轮：属主可删自己的曲目；删后不可见（200 {purged} + 列表归零；第292轮契约升级）")
     void ownerCanDeleteOwnTrack() throws Exception {
         MusicTestExchange e = invoke("DELETE", "/api/music/tracks/{id}", Map.of("id", trackId), null, null, "u1");
-        assertEquals(204, ((MusicTestExchange.CapturedResponse) e.response()).status(), "删除成功应为 204");
+        assertEquals(200, ((MusicTestExchange.CapturedResponse) e.response()).status(),
+                "第292轮契约：删除成功 200 {status/trackId/objectKey/purged}");
         assertNull(data.mapper(TrackMapper.class).findById(trackId), "删除后 DB 必须查不到");
         assertEquals(0, trackItems("u1", "爱情悬崖"), "删后检索不到");
     }

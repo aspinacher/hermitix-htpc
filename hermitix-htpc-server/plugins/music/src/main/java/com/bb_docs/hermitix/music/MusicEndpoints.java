@@ -26,6 +26,8 @@ import com.bb_docs.hermitix.server.api.spi.AuthService;
 import com.bb_docs.hermitix.server.api.spi.DataAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -41,11 +43,30 @@ import java.util.UUID;
  */
 final class MusicEndpoints {
 
+    private static final Logger LOG = LoggerFactory.getLogger(MusicEndpoints.class);
+
     private static final ObjectMapper JSON = new ObjectMapper();
+
+    /**
+     * 第292轮：对象 purge 缝（MusicScanService.KeyLister 同例）——生产 = MusicStorage.delete
+     * （S3 deleteObject，对象不存在幂等容忍）；测试用内存替身驱动（不连 S3）。
+     */
+    interface ObjectPurger {
+        void delete(String key);
+    }
 
     record Ctx(DataAccess data, MusicConfig cfg, MusicStorage storage,
                MusicScanService scan, AuthService auth,
-               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
+               com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles,
+               ObjectPurger purger) {
+
+        /** 第292轮兼容构造：purge 缝默认走真实存储 delete（生产装配与旧调用点不破）。 */
+        Ctx(DataAccess data, MusicConfig cfg, MusicStorage storage, MusicScanService scan,
+            AuthService auth, com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles) {
+            this(data, cfg, storage, scan, auth, storageProfiles,
+                    storage == null ? key -> {
+            } : storage::delete);
+        }
     }
 
 
@@ -472,7 +493,33 @@ final class MusicEndpoints {
             c.data().mapper(TrackTagMapper.class).deleteByTrackId(id);
             c.data().mapper(TrackMapper.class).delete(id);
         });
-        e.response().noContent();
+        // 第292轮：对象 purge（seed-data 产品观察 a——残留对象被复扫复活成重复曲目，首轮播种实测 38≠36）。
+        // media deleteMedia purge 分支同口径先例；对象键真值 = music_track.object_key（扫描/上传写入，NOT NULL 唯一键），
+        // 非「prefix+trackId.扩展名」推导。DB 事务提交后才删对象（保守面：DB 行确删成功才 purge）；
+        // purge 失败不阻断（DB 已删）——告警日志 + 响应披露（purged/purgeError），禁静默；对象不存在=幂等容忍。
+        String objectKey = track.getObjectKey();
+        String purgeError = null;
+        if (objectKey == null || objectKey.isBlank()) {
+            purgeError = "曲目缺少对象键（schema NOT NULL，防御兜底）";
+            LOG.warn("deleteTrack 对象 purge 跳过：trackId={} 无对象键", id);
+        } else {
+            try {
+                c.purger().delete(objectKey);
+            } catch (RuntimeException purgeFailure) {
+                purgeError = String.valueOf(purgeFailure.getMessage());
+                LOG.warn("deleteTrack 对象 purge 失败（DB 已删，残留对象可能被复扫复活）trackId={} key={} detail={}",
+                        id, objectKey, purgeError);
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("status", "deleted");
+        out.put("trackId", id);
+        out.put("objectKey", objectKey);
+        out.put("purged", purgeError == null);
+        if (purgeError != null) {
+            out.put("purgeError", purgeError);
+        }
+        e.response().json(200, out);
     }
 
 

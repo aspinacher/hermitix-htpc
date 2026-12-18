@@ -7,6 +7,10 @@ public final class StorageProfile {
 
     public static final String SCOPE_GLOBAL = "global";
 
+    /** 第292轮：存储后端类型——S3（对象存储，既有默认）| LOCAL（服务器本地磁盘目录绑定）。 */
+    public static final String TYPE_S3 = "S3";
+    public static final String TYPE_LOCAL = "LOCAL";
+
     private String id;
     private String name;
     private String scope;
@@ -14,6 +18,10 @@ public final class StorageProfile {
     private String publicEndpoint;
     private String region;
     private String bucket;
+    /** 第292轮：后端类型（S3/LOCAL）；缺省 S3（存量行为不变）。 */
+    private String type = TYPE_S3;
+    /** 第292轮：LOCAL 类型的服务器本地磁盘目录（绝对路径或受控相对根内相对路径；S3 类型为 null）。 */
+    private String localPath;
     private String accessKey;
     private String secretKey;
     private boolean pathStyle = true;
@@ -36,6 +44,13 @@ public final class StorageProfile {
     public void setRegion(String region) { this.region = region; }
     public String getBucket() { return bucket; }
     public void setBucket(String bucket) { this.bucket = bucket; }
+    public String getType() { return type; }
+    public void setType(String type) { this.type = type; }
+    public String getLocalPath() { return localPath; }
+    public void setLocalPath(String localPath) { this.localPath = localPath; }
+
+    /** 第292轮：是否 LOCAL 后端（客户端工厂按此分发）。 */
+    public boolean isLocal() { return TYPE_LOCAL.equals(type); }
     public String getAccessKey() { return accessKey; }
     public void setAccessKey(String accessKey) { this.accessKey = accessKey; }
     public String getSecretKey() { return secretKey; }

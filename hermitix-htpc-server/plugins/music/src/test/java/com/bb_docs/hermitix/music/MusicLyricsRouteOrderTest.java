@@ -65,7 +65,8 @@ class MusicLyricsRouteOrderTest {
 
     private MusicEndpoints.Ctx ctx() {
         return new MusicEndpoints.Ctx(data, MusicConfig.empty(), new MusicStorage(MusicConfig.empty()),
-                null, new MusicTestAuthService(), null);
+                null, new MusicTestAuthService(), null, key -> {
+                });
     }
 
     private MusicTestExchange principal(String userId, String method, String path,
@@ -97,7 +98,8 @@ class MusicLyricsRouteOrderTest {
         MusicTestExchange deleteTrack = principal("u1", "DELETE", "/api/music/tracks/" + trackId,
                 Map.of("id", trackId), null, null);
         router.dispatch(deleteTrack);
-        assertEquals(204, ((MusicTestExchange.CapturedResponse) deleteTrack.response()).status());
+        assertEquals(200, ((MusicTestExchange.CapturedResponse) deleteTrack.response()).status(),
+                "第292轮契约：删曲 200 {status/trackId/objectKey/purged}");
         assertNull(data.mapper(TrackLyricMapper.class).findByTrackId(trackId), "删曲后歌词级联清理");
 
         // 静态段路径 + 错误方法 → 405（宿主语义：路径命中但方法不符）

@@ -39,12 +39,21 @@ public final class VisionPlugin implements Plugin {
         data.assertMappersRegistered(VisionMappers.all());
         data.migrate(List.of("classpath:db/migration"), MIGRATION_HISTORY);
 
+        // 第294轮：SPI 先于存储构造解析（绑定路由用；storage-plugin 可能后加载——拿不到不阻断启动，
+        // 绑定的相册 I/O 将显式报错而非静默回落全局）
+        com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles = null;
+        try {
+            storageProfiles = ctx.service(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class);
+        } catch (IllegalStateException notYet) {
+            // storage-plugin 可能后加载：拿不到不阻断启动
+        }
+
         VisionStorage created;
         try {
-            created = new VisionStorage(cfg);
+            created = new VisionStorage(cfg, storageProfiles);
         } catch (RuntimeException failure) {
             LOG.warn("vision-plugin: 对象存储不可用，以降级模式继续（{}）", String.valueOf(failure.getMessage()));
-            created = VisionStorage.degraded(cfg);
+            created = VisionStorage.degraded(cfg, storageProfiles);
         }
         this.storage = created;
 
@@ -53,12 +62,6 @@ public final class VisionPlugin implements Plugin {
         VisionUploadService upload = new VisionUploadService(data, storage::put, cfg.uploadMaxBytes());
         AuthService auth = ctx.service(AuthService.class);
         com.bb_docs.hermitix.server.api.event.EventBus events = ctx.service(com.bb_docs.hermitix.server.api.event.EventBus.class);
-        com.bb_docs.hermitix.server.api.spi.StorageProfiles storageProfiles = null;
-        try {
-            storageProfiles = ctx.service(com.bb_docs.hermitix.server.api.spi.StorageProfiles.class);
-        } catch (IllegalStateException notYet) {
-            // storage-plugin 可能后加载：拿不到不阻断启动
-        }
         VisionEndpoints.Ctx mctx = new VisionEndpoints.Ctx(data, cfg, storage, scan, convert, upload, auth, events, storageProfiles);
         VisionEndpoints.register(ctx.router(), mctx);
 

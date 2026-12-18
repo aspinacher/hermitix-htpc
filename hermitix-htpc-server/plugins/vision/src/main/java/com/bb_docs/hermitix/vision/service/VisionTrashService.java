@@ -43,9 +43,17 @@ public final class VisionTrashService {
     /** 唯一保留期（FM-VIS-35：30 天；05-F4「30 天为唯一保留期，不提供配置」）。 */
     public static final int RETENTION_DAYS = 30;
 
-    /** 对象删除缝：生产由 VisionStorage::deleteObject 提供；测试用内存替身。null=存储不可用。 */
+    /** 对象删除缝：生产由 VisionStorage 提供（第294轮起按行内 profile 路由）；测试用内存替身。null=存储不可用。 */
     public interface ObjectDeleter {
         void delete(String objectKey);
+
+        /**
+         * 第294轮·绑定路由入口：按行内 storage_profile_id 路由删除（空=全局默认）。
+         * 默认回落全局缝——既有单参替身（测试/旧调用）语义不变。
+         */
+        default void delete(String storageProfileId, String objectKey) {
+            delete(objectKey);
+        }
     }
 
     private final DataAccess data;
@@ -63,10 +71,36 @@ public final class VisionTrashService {
         this.events = events;
     }
 
-    /** 生产工厂：storage 为 null 或降级 → 无删除缝（彻底删路径将失败，软删/还原不受影响）。 */
+    /**
+     * 生产工厂。第294轮·绑定路由：storage 非 null 即提供删除缝——行未绑定且全局降级 → EXTERNAL
+     * （现降级口径不变）；行绑定 → 经 storage.ioFor(profile) 路由（全局降级不阻断绑定行清理）。
+     * storage 为 null → 无删除缝（彻底删路径将失败，软删/还原不受影响）。
+     */
     public static VisionTrashService of(DataAccess data, VisionStorage storage, EventBus events) {
-        ObjectDeleter deleter = (storage == null || storage.isDegraded()) ? null : storage::deleteObject;
+        ObjectDeleter deleter = storage == null ? null : profileAwareDeleter(storage);
         return new VisionTrashService(data, deleter, events);
+    }
+
+    /** 第294轮：profile 感知删除缝（未绑定+全局降级=EXTERNAL 现口径；绑定=ioFor 路由）。 */
+    private static ObjectDeleter profileAwareDeleter(VisionStorage storage) {
+        return new ObjectDeleter() {
+            @Override
+            public void delete(String objectKey) {
+                storage.deleteObject(objectKey);
+            }
+
+            @Override
+            public void delete(String storageProfileId, String objectKey) {
+                if (storageProfileId == null || storageProfileId.isBlank()) {
+                    if (storage.isDegraded()) {
+                        throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法彻底删除");
+                    }
+                    storage.deleteObject(objectKey);
+                } else {
+                    storage.ioFor(storageProfileId).deleteObject(objectKey);
+                }
+            }
+        };
     }
 
     // ---------- 软删（DELETE /api/vision/photo/{id} 改造：硬删 → 进回收站） ----------
@@ -221,10 +255,15 @@ public final class VisionTrashService {
 
     // ---------- 工具 ----------
 
-    /** 回收站列表项 DTO（前端「剩余 N 天」倒计时列）；天数向上取整、到期=0。 */
+    /**
+     * 回收站列表项 DTO（前端「剩余 N 天」倒计时列）；天数向上取整、到期=0。
+     * 第295轮·名称批附加字段（只增不减，旧消费面忽略不报错）：name=照片原文件名（object_key 推导，见 nameOf）；
+     * albumName/categoryName=相册/分类名聚合列（;; 分隔，null=无链接；仅 listTrashed 填充）。
+     */
     public static Map<String, Object> toItem(Photo p, LocalDateTime now) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("photoId", p.getId());
+        out.put("name", nameOf(p.getObjectKey()));
         out.put("format", p.getFormat());
         out.put("fileSize", p.getFileSize());
         out.put("width", p.getWidth());
@@ -234,7 +273,44 @@ public final class VisionTrashService {
         out.put("purgeAfter", p.getPurgeAfter());
         out.put("daysLeft", daysLeft(p.getPurgeAfter(), now));
         out.put("galleryId", p.getGalleryId());
+        out.put("albumName", p.getAlbumNames());
+        out.put("categoryName", p.getCategoryNames());
         return out;
+    }
+
+    /**
+     * 第295轮·回收站 DTO 名称批：从 object_key 推导照片原文件名（真值口径）。
+     * vision_photo 无名称列，object_key 是原文件名的唯一持久痕迹：
+     * 上传链路 object_key=&lt;目录前缀&gt;&lt;uuid&gt;-&lt;净化后文件名&gt;（VisionUploadService）→ 剥离开头 36 字符 UUID 前缀；
+     * 扫描链路 object_key=盘上对象键（VisionScanService，无 UUID 前缀）→ 取最后一段路径即文件名。
+     * 无需迁移，存量行全部即时生效。
+     */
+    public static String nameOf(String objectKey) {
+        if (objectKey == null || objectKey.isBlank()) {
+            return null;
+        }
+        String key = objectKey.replace('\\', '/');
+        int slash = key.lastIndexOf('/');
+        String last = slash >= 0 ? key.substring(slash + 1) : key;
+        if (last.length() > 37 && last.charAt(36) == '-' && isUuidShape(last.substring(0, 36))) {
+            return last.substring(37);
+        }
+        return last;
+    }
+
+    /** 36 字符 UUID 形状校验（8-4-4-4-12 hex、dash 定距）——区分上传键前缀与普通文件名，防误剥。 */
+    private static boolean isUuidShape(String s) {
+        for (int i = 0; i < 36; i++) {
+            char c = s.charAt(i);
+            if (i == 8 || i == 13 || i == 18 || i == 23) {
+                if (c != '-') {
+                    return false;
+                }
+            } else if (Character.digit(c, 16) < 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 剩余天数（向上取整）；已到期或无 purge_after → 0。 */
@@ -255,9 +331,10 @@ public final class VisionTrashService {
         if (deleter == null) {
             throw new ApiException(ErrorCode.EXTERNAL, "对象存储不可用，无法彻底删除");
         }
-        deleter.delete(p.getObjectKey());
+        // 第294轮：按行内 profile 路由删除（空=全局默认；绑定=对应 profile 存储）
+        deleter.delete(p.getStorageProfileId(), p.getObjectKey());
         if (p.getThumbKey() != null && !p.getThumbKey().isBlank()) {
-            deleter.delete(p.getThumbKey());
+            deleter.delete(p.getStorageProfileId(), p.getThumbKey());
         }
         PhotoMapper pm = data.mapper(PhotoMapper.class);
         pm.deleteAnnotationsByPhoto(p.getId());

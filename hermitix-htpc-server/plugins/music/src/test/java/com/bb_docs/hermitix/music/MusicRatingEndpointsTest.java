@@ -68,7 +68,8 @@ class MusicRatingEndpointsTest {
 
     private MusicEndpoints.Ctx ctx() {
         return new MusicEndpoints.Ctx(data, MusicConfig.empty(), new MusicStorage(MusicConfig.empty()),
-                null, new MusicTestAuthService(), null);
+                null, new MusicTestAuthService(), null, key -> {
+                });
     }
 
     // ---------- 写入/覆盖/清除 ----------
@@ -242,7 +243,8 @@ class MusicRatingEndpointsTest {
         MusicTestExchange deleteTrack = principal("u1", "DELETE", "/api/music/tracks/" + trackId,
                 Map.of("id", trackId), null);
         ordered.dispatch(deleteTrack);
-        assertEquals(204, ((MusicTestExchange.CapturedResponse) deleteTrack.response()).status());
+        assertEquals(200, ((MusicTestExchange.CapturedResponse) deleteTrack.response()).status(),
+                "第292轮契约：删曲 200 {status/trackId/objectKey/purged}");
         assertNull(data.mapper(TrackMapper.class).findById(trackId), "删曲后 DB 查不到");
 
         // 路径命中但方法不符 → 405（宿主语义）

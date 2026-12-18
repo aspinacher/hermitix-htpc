@@ -8,26 +8,29 @@
  *   相册管理行增「放映」入口。800 行铁律：图片域新增逻辑由本文件与 domain-photos.js 分载（两文件均 <800）。
  *   2026-12-17 第280轮·图片域UX修复批B：相册选择器 pickAlbumDialog（下拉现有相册+末项「新建相册…」）；
  *   addToAlbum 名称输入 prompt → 选择器包装（单照片「加相册」按钮已随批B删除——单张=批量选择勾 1 张）。
+ *   2026-12-18 第295轮·相册密码模态竞态修复批：相册密码面（openAlbumPw/closeAlbumPw/submitAlbumPw/albumPhotosApi/
+ *   readAlbumPhotos/令牌状态与 423 链）拆块至 js/domain-photos-album-pw.js（783/800 余量不足＋竞态修复增量；
+ *   拆块先例=第290轮 photo-sidebar-tree.js；注册归属不变 HX.photos，别名表零改动）——本文件保留相册 CRUD/管理枢纽/回收站/放映。
+ *   2026-12-18 第296轮·trash-dto-name 配方落地批：回收站行主标签=照片名称（it.name，回落 "-"）+相册/分类挂链徽章
+ *   （;; 聚合列首值/title 全量）；FORMAT·SIZE·taken 降为副信息（renderTrashRows；名称即数据·零新 i18n 键）。
  * IIFE + window.HX 命名空间（vm/render-harness 不支持 ESM，故不选 ES modules）；全局别名由 app.js 引导层暴露。
- */
+*/
 (function () {
   const HX = (globalThis.HX = globalThis.HX || {});
 
 let ALBUMS_CACHE = [];
 async function loadAlbums() {
   const { resp, body } = await api("/api/vision/albums");
-  const list = $("albumManageList");
-  list.innerHTML = "";
+  /* 第292轮：管理页改表格（tbody=albumManageBody；容器内静态表——不再整体 innerHTML 清空容器）；
+   * 错误态=跨列错误行（EmptyState div 不适用 tbody 语义）。 */
   if (!resp.ok) {
     failMsg($("photoMsg"), "相册加载失败 (HTTP " + resp.status + ")", loadAlbums);
-    /* 批3（反模式清理，主册 §5.2 第4条）：T() HTML 包裹反模式 → EmptyState 纯文本；
-     * DOM 一致（div.empty）；文案键「相册加载失败，请重试」已补 en 裸键。 */
-    EmptyState.show(list, { kind: "error", text: T("相册加载失败，请重试") });
+    renderAlbumTableFallback(T("相册加载失败，请重试"));
     return;
   }
   ALBUMS_CACHE = body.data || [];
   window.__ALBUMS = ALBUMS_CACHE;
-  renderAlbumSidebar(ALBUMS_CACHE);
+  HX.photos.renderAlbumSidebar(ALBUMS_CACHE); /* 第290轮：树渲染函数已移 js/photo-sidebar-tree.js（HX.photos 注册归属不变）——命名空间调用（第282轮纪律） */
   const sel = $("albumFilter");
   const keep = sel.value;
   sel.innerHTML = '<option value="">' + T("全部相册") + '</option>';
@@ -35,179 +38,188 @@ async function loadAlbums() {
     const o = document.createElement("option"); o.value = a.id; o.textContent = a.name; sel.appendChild(o);
   });
   sel.value = keep;
-  /* 批3（分册1 §3/§6）：手写相册 cm-row 收编 renderManageRows——行 DOM 一致（div.cm-row > span.cm-name + span.cm-ops）；
-   * 每相册照片数预取（顺序 await，顺序与语义同原），张数与 🔒 徽标为 cm-name 尾部 cat-cnt 节点（extras）；
-   * 空态走 EmptyState（T("暂无相册，先创建一个")，en 裸键已补；原 T() HTML 包裹反模式随之清除）。
-   * 差异披露：原实现每相册取数完成即追加行，收编后为全部取数完成后一次性渲染（renderManageRows 语义）。 */
+  /* 第292轮（用户裁决「重构为存储绑定+相册运维枢纽」）：管理页=绑定表（相册名|绑定|照片数|创建时间|运维）。
+   * 每相册照片数预取（顺序 await，语义同原 renderManageRows 批）；🔒 徽标移相册名单元格（行内保留）。 */
   const rowsData = [];
   for (const a of ALBUMS_CACHE) {
     let count = 0;
     try { const r2 = await albumPhotosApi(a.id); if (r2.resp.ok) count = Array.isArray(r2.body.data) ? r2.body.data.length : 0; } catch (e) {}
     rowsData.push({ album: a, count: count });
   }
-  renderManageRows(list, rowsData, {
-    label: (r) => r.album.name || "-",
-    extras: (r) => {
-      const out = [];
-      const cnt = document.createElement("span");
-      cnt.className = "cat-cnt";
-      cnt.textContent = " (" + r.count + T(" 张)");
-      out.push(cnt);
-      // 第238轮：已加锁相册行内显示 🔒
-      if (r.album.passwordEnabled) {
-        const lock = document.createElement("span");
-        lock.className = "cat-cnt"; lock.title = T("已设置口令"); lock.textContent = " \ud83d\udd12";
-        out.push(lock);
-      }
-      return out;
-    },
-    ops: (r) => {
-      const a = r.album;
-      const out = [
-        mkGhostSm(T("查看"), () => viewAlbum(a.id)),
-        /* fe-batches photos-trash-slideshow（VIS-16，Q7 终签=客户端兜底）：相册放映入口——相册照片序列全屏播放。 */
-        mkGhostSm(T("放映"), () => startAlbumSlideshow(a.id)),
-        mkGhostSm(T("改名"), () => renameAlbumUi(a.id, a.name)),
-        mkGhostSm(a.passwordEnabled ? T("改密") : T("设密"), () => openAlbumPw("set", a.id, a.name))
-      ];
-      if (a.passwordEnabled) out.push(mkGhostSm(T("取消密码"), () => openAlbumPw("clear", a.id, a.name)));
-      out.push(mkGhostSm(T("删除"), () => deleteAlbumUi(a.id, a.name)));
-      return out;
-    },
-    empty: "暂无相册，先创建一个"
-  });
+  await renderAlbumManageTable(rowsData);
 }
 
-// 第238轮：模态按钮与回车提交绑定 + 启动时载入已存解锁令牌
-/* ===== 第238轮·§3 空间密码：相册解锁/设密（密钥只写不读，对齐 admin-config 口径）===== */
-let ALBUM_PW_MODE = "";       // "unlock" | "set" | "clear"
-let ALBUM_PW_TARGET = "";     // 目标相册 id
-let ALBUM_TOKENS = {};        // albumId -> 解锁令牌（内存态；localStorage 存在 hermitix_album_tokens）
+/* ===== 第292轮：相册管理枢纽——绑定列/内联改绑（用户裁决「重构为存储绑定+相册运维枢纽」）=====
+ * 绑定契约：album.storageProfileId → 解析 profile → 类型徽标（本地/对象）+ local:/path 或 对象:bucket+prefix；无绑定=「默认继承」。
+ * 回落（后端未部署期，storage-local-be 并行开发）：profile.type 缺失按 S3 展示·不报错；localPath/local_path/storageType 别名兼容
+ *（与 sidebar-create.js 第291轮 scProfileLabel 同口径）。
+ * 改绑：PUT /api/vision/albums/{id} {name, storageProfileId, storagePrefix}——当前部署后端 PUT 仅消费 name
+ *（live 探针实证：storageProfileId 回读 null；缺口已扩范围 storage-local-be）→ 响应回读不一致=未生效 → toast 披露（禁静默）；
+ * 后端部署后走生效分支（双态断言口径，主会话批准）。 */
+let ALBUM_STORAGE_PROFILES = null; /* profile 缓存（全量；下拉/改绑只取 enabled）；null=未载入（表格首渲懒加载） */
+let ALBUM_PROFILES_OK = false;     /* 上次载入是否成功：false（非管理员/端点失败）→ 已绑相册显示「配置不可读」 */
+let ALBUM_REBIND_STATE = null;     /* 内联改绑行单开状态 { albumId, row } */
 
-function loadAlbumTokens() {
-  try { ALBUM_TOKENS = JSON.parse(localStorage.getItem("hermitix_album_tokens") || "{}") || {}; } catch (e) { ALBUM_TOKENS = {}; }
-}
-
-function saveAlbumTokens() {
-  try { localStorage.setItem("hermitix_album_tokens", JSON.stringify(ALBUM_TOKENS)); } catch (e) {}
-}
-
-function albumToken(id) { return ALBUM_TOKENS[id] || ""; }
-
-/* 批2（分册1 §4）：口令表单动态构建并入统一 #modal——元素 id/类名/data-i18n/文案与原第二模态一致；
-   submitAlbumPw 仍经 $("albumPwInput")/$("albumPwMsg") 读写（动态构建后 id 仍在），423 解锁链代码零改动。
-   差异披露：标题移入 #modal 头部 modalTitle；确定/取消按钮随表单行（原布局）；Tab 焦点陷阱由统一模态提供（新增，F3 §5.3 口径）。 */
-function openAlbumPw(mode, id, name) {
-  ALBUM_PW_MODE = mode; ALBUM_PW_TARGET = id;
-  const frag = document.createDocumentFragment();
-  const hint = document.createElement("div");
-  hint.id = "albumPwHint"; hint.className = "msg"; hint.style.marginBottom = "8px";
-  frag.appendChild(hint);
-  const row = document.createElement("div");
-  row.className = "form-row";
-  const input = document.createElement("input");
-  input.id = "albumPwInput";
-  input.type = "password";
-  input.placeholder = "口令（6-128 位）";
-  input.setAttribute("aria-label", "相册口令");
-  input.style.width = "220px";
-  const ok = document.createElement("button");
-  ok.type = "button"; ok.id = "albumPwOk"; ok.className = "btn btn-sm";
-  ok.setAttribute("data-i18n", "确定"); ok.textContent = T("确定");
-  ok.onclick = () => submitAlbumPw();
-  const cancel = document.createElement("button");
-  cancel.type = "button"; cancel.id = "albumPwCancel"; cancel.className = "btn ghost btn-sm";
-  cancel.setAttribute("data-i18n", "取消"); cancel.textContent = T("取消");
-  cancel.onclick = () => closeAlbumPw();
-  row.appendChild(input); row.appendChild(ok); row.appendChild(cancel);
-  frag.appendChild(row);
-  const msg = document.createElement("div");
-  msg.id = "albumPwMsg"; msg.className = "msg"; msg.style.marginTop = "6px";
-  frag.appendChild(msg);
-  input.value = ""; msg.textContent = "";
-  hint.textContent = mode === "unlock"
-    ? ("相册「" + (name || id) + "」已加锁，输入口令解锁后查看（本次会话内有效 8 小时）")
-    : (mode === "set" ? ("为相册「" + (name || id) + "」设置口令（6-128 位；设密后查看需先解锁）") : ("取消相册「" + (name || id) + "」的口令？取消后无需解锁即可查看"));
-  input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") submitAlbumPw(); });
-  const titleText = mode === "unlock" ? T("解锁相册") : (mode === "set" ? T("设置相册口令") : T("取消相册口令"));
-  Modal.open({
-    title: titleText,
-    bodyEl: frag,
-    onClose: () => { ALBUM_PW_MODE = ""; ALBUM_PW_TARGET = ""; }
-  });
-  input.focus();
-}
-
-function closeAlbumPw() {
-  closeModal();
-  ALBUM_PW_MODE = ""; ALBUM_PW_TARGET = "";
-}
-
-async function submitAlbumPw() {
-  const input = $("albumPwInput"), msg = $("albumPwMsg");
-  const pw = input ? input.value : "";
-  if (ALBUM_PW_MODE === "set" && (pw.length < 6 || pw.length > 128)) {
-    if (msg) msg.textContent = T("口令长度须 6-128 位"); return;
-  }
-  if (ALBUM_PW_MODE !== "clear" && !pw) { if (msg) msg.textContent = T("请输入口令"); return; }
-  const id = ALBUM_PW_TARGET;
+async function fetchAlbumStorageProfiles() {
   try {
-    if (ALBUM_PW_MODE === "unlock") {
-      const { resp, body } = await api("/api/vision/albums/" + id + "/unlock", { method: "POST", body: JSON.stringify({ password: pw }) });
-      if (resp.ok && body.data && body.data.token) {
-        ALBUM_TOKENS[id] = body.data.token; saveAlbumTokens();
-        closeAlbumPw(); toast(T("已解锁"));
-        const hit = (window.__ALBUMS || []).find(a => String(a.id) === String(id));
-        const ctx = $("photoCtxName");
-        if (ctx) ctx.textContent = hit ? (T("相册 · ") + hit.name) : T("相册");
-        loadPhotos(); loadAlbums();
-      } else {
-        if (msg) msg.textContent = (body && body.message) || T("口令不正确");
-      }
-    } else if (ALBUM_PW_MODE === "set") {
-      const { resp, body } = await api("/api/vision/albums/" + id + "/password", { method: "PUT", body: JSON.stringify({ password: pw }) });
-      if (resp.ok) { closeAlbumPw(); toast(T("已设置口令（查看需解锁）")); delete ALBUM_TOKENS[id]; saveAlbumTokens(); loadAlbums(); }
-      else if (msg) msg.textContent = (body && body.message) || T("设置失败");
-    } else if (ALBUM_PW_MODE === "clear") {
-      const { resp } = await api("/api/vision/albums/" + id + "/password", { method: "DELETE" });
-      if (resp.ok) { closeAlbumPw(); delete ALBUM_TOKENS[id]; saveAlbumTokens(); toast(T("已取消口令")); loadPhotos(); loadAlbums(); }
-      else if (msg) msg.textContent = T("取消失败");
+    const res = await api("/api/storage/profiles");
+    /* 信封修复（披露，主会话批准顺手做）：原 loadAlbumStorageOptions 读 res.body.profiles——宿主统一信封实际在
+     * res.body.data.profiles（相册存储下拉从未被填充=「交付却坏」实例）。顶层形态兼容保留。 */
+    const raw = (res.body && res.body.data && res.body.data.profiles) || (res.body && res.body.profiles) || [];
+    ALBUM_STORAGE_PROFILES = Array.isArray(raw) ? raw : [];
+    ALBUM_PROFILES_OK = true;
+  } catch (e) { ALBUM_STORAGE_PROFILES = []; ALBUM_PROFILES_OK = false; }
+  return ALBUM_STORAGE_PROFILES;
+}
+
+function storageTypeOf(p) {
+  const t = String((p && (p.type != null ? p.type : p.storageType)) || "S3").toUpperCase();
+  return t === "LOCAL" ? "LOCAL" : "S3";
+}
+function storagePathOf(p) { return String((p && (p.localPath != null ? p.localPath : p.local_path)) || ""); }
+
+/* 纯文本口径（render-harness 探针面）：无绑定 → ""；绑定但 profile 不可解析 → null；否则「本地:<path>」/「对象:<bucket>[/prefix]」。 */
+function albumBindingText(album, profiles) {
+  const pid = album && album.storageProfileId;
+  if (!pid) return "";
+  const p = (profiles || []).find(x => String(x.id) === String(pid));
+  if (!p) return null;
+  if (storageTypeOf(p) === "LOCAL") return "本地:" + (storagePathOf(p) || "-");
+  return "对象:" + ((p.bucket || "-") + (album.storagePrefix ? "/" + album.storagePrefix.replace(/^\/+/, "") : ""));
+}
+function fmtAlbumDate(s) { return s ? String(s).replace("T", " ").slice(0, 16) : "-"; }
+
+function renderAlbumTableFallback(text) {
+  const body = $("albumManageBody");
+  if (!body) return;
+  body.innerHTML = "";
+  const tr = document.createElement("tr");
+  const td = document.createElement("td");
+  td.colSpan = 5; td.textContent = text;
+  tr.appendChild(td); body.appendChild(tr);
+}
+
+async function renderAlbumManageTable(rows) {
+  const body = $("albumManageBody");
+  if (!body) return;
+  if (ALBUM_STORAGE_PROFILES === null) await fetchAlbumStorageProfiles();
+  ALBUM_REBIND_STATE = null; /* 表重渲 → 旧内联改绑行失效 */
+  body.innerHTML = "";
+  if (!(rows || []).length) { renderAlbumTableFallback(T("暂无相册，先创建一个")); return; }
+  rows.forEach(r => {
+    const a = r.album || {};
+    const tr = document.createElement("tr");
+    const td = (content) => { const c = document.createElement("td"); if (content != null) c.textContent = content; tr.appendChild(c); return c; };
+    /* 相册名：名称 + 🔒（第238轮加锁徽标，自 extras 迁入） */
+    const nameTd = td("");
+    const nm = document.createElement("span");
+    nm.textContent = a.name || "-";
+    nameTd.appendChild(nm);
+    if (a.passwordEnabled) {
+      const lock = document.createElement("span");
+      lock.className = "cat-cnt"; lock.title = T("已设置口令"); lock.textContent = " \ud83d\udd12";
+      nameTd.appendChild(lock);
     }
-  } catch (e) {
-    if (msg) msg.textContent = T("网络错误，请重试");
-  }
-}
-
-// 带解锁令牌请求相册内容（无令牌时直接请求，服务端 423 由调用方处理）
-async function albumPhotosApi(id) {
-  const tok = albumToken(id);
-  const opts = {};
-  if (tok) opts.headers = { "X-Space-Unlock": tok };
-  return api("/api/vision/albums/" + id + "/photos", opts);
-}
-
-// 读相册内容：423 → 弹解锁框（解锁成功后自动重试）
-async function readAlbumPhotos(id) {
-  let r = await albumPhotosApi(id);
-  if (r.resp.status === 423) {
-    const hit = (window.__ALBUMS || []).find(a => String(a.id) === String(id));
-    openAlbumPw("unlock", id, hit ? hit.name : "");
-    return null;
-  }
-  return r;
-}
-/* 批2：静态接线（ok/cancel/Enter/遮罩/Esc）随第二模态 DOM 删除——ok/cancel/Enter 移入 openAlbumPw 每次动态构建时绑定；
-   遮罩点击/Esc 由统一模态既有路径承接（#modal 遮罩 data-act="close-modal" + app.js Esc→closeModal→onClose 复位）。
-   启动时载入已存解锁令牌（hermitix_album_tokens）保持不变。 */
-(function bindAlbumPwModal() {
-  function ready(fn) {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", fn);
-    else fn();
-  }
-  ready(function () {
-    loadAlbumTokens();
+    /* 绑定列：类型徽标 + 路径文本；无绑定=默认继承；已绑但 profile 不可解析=配置不可读 */
+    const bindTd = td("");
+    const pid = a.storageProfileId;
+    if (!pid) {
+      const s = document.createElement("span"); s.className = "cat-cnt"; s.textContent = T("默认继承");
+      bindTd.appendChild(s);
+    } else {
+      const p = (ALBUM_STORAGE_PROFILES || []).find(x => x && String(x.id) === String(pid));
+      if (!p) {
+        const s = document.createElement("span"); s.className = "cat-cnt"; s.textContent = T("配置不可读");
+        bindTd.appendChild(s);
+      } else {
+        const local = storageTypeOf(p) === "LOCAL";
+        const badge = document.createElement("span");
+        badge.className = "badge"; badge.textContent = T(local ? "本地" : "对象");
+        bindTd.appendChild(badge);
+        const path = document.createElement("span");
+        path.className = "cat-cnt";
+        path.textContent = local ? (":" + (storagePathOf(p) || "-")) : (":" + ((p.bucket || "-") + (a.storagePrefix ? "/" + a.storagePrefix.replace(/^\/+/, "") : "")));
+        bindTd.appendChild(path);
+      }
+    }
+    td(r.count);
+    td(fmtAlbumDate(a.createdAt));
+    /* 运维列：查看/改名/改绑/放映/密码/删除（第238轮密码三态 + 第292轮改绑；删除恒末位） */
+    const opTd = document.createElement("td");
+    const ops = [
+      mkGhostSm(T("查看"), () => viewAlbum(a.id)),
+      mkGhostSm(T("改名"), () => renameAlbumUi(a.id, a.name)),
+      mkGhostSm(T("改绑"), () => toggleAlbumRebind(tr, a)),
+      mkGhostSm(T("放映"), () => startAlbumSlideshow(a.id)),
+      mkGhostSm(a.passwordEnabled ? T("改密") : T("设密"), () => openAlbumPw("set", a.id, a.name))
+    ];
+    if (a.passwordEnabled) ops.push(mkGhostSm(T("取消密码"), () => openAlbumPw("clear", a.id, a.name)));
+    ops.push(mkGhostSm(T("删除"), () => deleteAlbumUi(a.id, a.name)));
+    ops.forEach(b => { b.style.marginRight = "4px"; opTd.appendChild(b); });
+    tr.appendChild(opTd);
+    body.appendChild(tr);
   });
-})();
+}
+
+/* 内联改绑行构造（行内 select 选 profile + prefix input → 保存/取消）；单开（toggleAlbumRebind 管理）。 */
+function buildAlbumRebindRow(album) {
+  const tr = document.createElement("tr");
+  tr.className = "album-rebind-row";
+  const td = document.createElement("td");
+  td.colSpan = 5;
+  const sel = document.createElement("select");
+  const opt0 = document.createElement("option");
+  opt0.value = ""; opt0.textContent = T("默认存储（继承全局/域配置）");
+  sel.appendChild(opt0);
+  (ALBUM_STORAGE_PROFILES || []).forEach(p => {
+    if (!p || !p.enabled) return; /* 仅 enabled 项可选（第233轮同口径） */
+    const o = document.createElement("option");
+    o.value = String(p.id);
+    const scope = (HX.settings && typeof HX.settings.spScopeLabel === "function") ? HX.settings.spScopeLabel(p.scope) : (p.scope || "");
+    o.textContent = (p.name || "-") + "（" + scope + " · " + (storageTypeOf(p) === "LOCAL" ? "本地:" + (storagePathOf(p) || "-") : (p.bucket || "-")) + "）";
+    sel.appendChild(o);
+  });
+  sel.value = album.storageProfileId != null ? String(album.storageProfileId) : "";
+  sel.setAttribute("aria-label", T("相册使用的对象存储"));
+  const pf = document.createElement("input");
+  pf.type = "text";
+  pf.value = album.storagePrefix || "";
+  pf.placeholder = T("存储路径（可选，默认 album/相册ID/）");
+  pf.setAttribute("aria-label", T("存储路径前缀"));
+  const save = mkGhostSm(T("保存"), () => saveAlbumRebind(album, sel.value, pf.value));
+  const cancel = mkGhostSm(T("取消"), () => {
+    if (tr.parentNode) tr.parentNode.removeChild(tr);
+    if (ALBUM_REBIND_STATE && ALBUM_REBIND_STATE.row === tr) ALBUM_REBIND_STATE = null;
+  });
+  td.appendChild(sel); td.appendChild(pf); td.appendChild(save); td.appendChild(cancel);
+  tr.appendChild(td);
+  return { row: tr, sel: sel, prefix: pf, save: save };
+}
+function toggleAlbumRebind(tr, album) {
+  const st = ALBUM_REBIND_STATE;
+  if (st && String(st.albumId) === String(album.id) && st.row.parentNode) { st.row.parentNode.removeChild(st.row); ALBUM_REBIND_STATE = null; return; }
+  if (st && st.row.parentNode) st.row.parentNode.removeChild(st.row);
+  ALBUM_REBIND_STATE = null;
+  const built = buildAlbumRebindRow(album);
+  const tbody = tr.parentNode;
+  if (tbody && typeof tbody.insertBefore === "function") tbody.insertBefore(built.row, tr.nextSibling || null);
+  else if (tbody) tbody.appendChild(built.row);
+  ALBUM_REBIND_STATE = { albumId: album.id, row: built.row };
+}
+async function saveAlbumRebind(album, profileId, prefix) {
+  const reqSp = profileId || null;
+  const reqPf = String(prefix || "").trim() || null;
+  let res;
+  try {
+    res = await api("/api/vision/albums/" + encodeURIComponent(album.id), { method: "PUT", body: JSON.stringify({ name: album.name || "", storageProfileId: reqSp, storagePrefix: reqPf }) });
+  } catch (e) { toast(T("改绑失败") + "：" + ((e && e.message) || e), false); return; }
+  if (!res.resp.ok) { toast(((res.body && res.body.message) || T("改绑失败")) + " (HTTP " + res.resp.status + ")", false); return; }
+  /* 服务端真值校验：旧后端 PUT 仅消费 name → 回读不一致=未生效 → 披露（禁静默）；生效后 loadAlbums 绑定列即时更新。 */
+  const updated = (res.body && res.body.data) || {};
+  const applied = String(updated.storageProfileId || "") === String(reqSp || "") && String(updated.storagePrefix || "") === String(reqPf || "");
+  if (applied) { toast(T("已改绑")); loadAlbums(); }
+  else { toast(T("改绑未生效（服务端未更新存储绑定）"), false); loadAlbums(); }
+}
 function viewAlbum(id) {
   const sel = $("albumFilter");
   if (sel) sel.value = id;
@@ -218,7 +230,11 @@ async function renameAlbumUi(id, oldName) {
   if (name == null) return;
   const t = name.trim();
   if (!t) { toast(T("相册名不能为空"), false); return; }
-  const { resp, body } = await api("/api/vision/albums/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ name: t }) });
+  /* 第292轮（主会话警示·storage-local-be 披露6）：PUT /api/vision/albums/{id}=全量替换语义（缺失/null 字段=清除）——
+   * 改名必须随 name 同送当前绑定（storageProfileId/storagePrefix 自 ALBUMS_CACHE 回读），否则改名即清绑定；
+   * 当前部署后端仅消费 name（多余字段忽略），行为零变化。改绑同口径=一次 PUT 送 name+新绑定全量（saveAlbumRebind）。 */
+  const hit = (window.__ALBUMS || []).find(a => String(a.id) === String(id)) || {};
+  const { resp, body } = await api("/api/vision/albums/" + encodeURIComponent(id), { method: "PUT", body: JSON.stringify({ name: t, storageProfileId: hit.storageProfileId != null ? hit.storageProfileId : null, storagePrefix: hit.storagePrefix != null ? hit.storagePrefix : null }) });
   if (resp.ok) { toast(T("相册已重命名：") + t); loadAlbums(); }
   else { $("uploadMsg").textContent = (body.message || T("重命名失败")) + " (HTTP " + resp.status + ")"; }
 }
@@ -229,35 +245,38 @@ async function deleteAlbumUi(id, name) {
   else { $("uploadMsg").textContent = (body.message || T("删除失败")) + " (HTTP " + resp.status + ")"; }
 }
 /* 第281轮：返回值=成功标志（既有 data-act="create-album" 调用方忽略返回值，行为零变化）——
- * 侧栏内联相册名输入（js/sidebar-create.js openAlbumEditor）依此决定「成功关输入框 / 失败留输入框」。 */
-async function createAlbum() {
-  const name = $("albumName").value;
+ * 侧栏内联相册名输入（js/sidebar-create.js openAlbumEditor）依此决定「成功关输入框 / 失败留输入框」。
+ * 第292轮：可选显式名参 nameArg（管理页创建表单移出 → 侧栏编辑器可直传）；缺省回落 #albumName 读取
+ *（隐藏桥接容器 #albumCreateBridge，sidebar-create 第291轮桥接口径不变）。 */
+async function createAlbum(nameArg) {
+  const nameEl = $("albumName");
+  const name = String(nameArg != null ? nameArg : (nameEl ? nameEl.value : "")).trim();
   if (!name) return false;
   const spEl = $("albumStorage"), pfEl = $("albumPrefix");
   const body = { name };
   if (spEl && spEl.value) body.storageProfileId = spEl.value;
   if (pfEl && pfEl.value.trim()) body.storagePrefix = pfEl.value.trim();
   const { resp } = await api("/api/vision/albums", { method: "POST", body: JSON.stringify(body) });
-  if (resp.ok) { $("albumName").value = ""; if (pfEl) pfEl.value = ""; toast(T("相册已创建：") + name); loadAlbums(); return true; }
+  if (resp.ok) { if (nameEl) nameEl.value = ""; if (pfEl) pfEl.value = ""; toast(T("相册已创建：") + name); loadAlbums(); return true; }
   else { toast(T("创建相册失败"), false); return false; }
 }
+/* 第292轮：缓存与下拉填充一体（fetchAlbumStorageProfiles 信封修复——原 res.body.profiles 读取层级错误，
+ * 下拉从未被填充=「交付却坏」实例；主会话批准顺手做+披露）。选项标签类型感知（本地:/path 或 bucket），
+ * 与绑定列同口径；桥接 select #albumStorage 继续填充（sidebar-create 第291轮桥接依赖）。 */
 async function loadAlbumStorageOptions() {
+  const list = await fetchAlbumStorageProfiles();
   const sel = $("albumStorage");
   if (!sel) return;
   const keep = sel.value;
   sel.innerHTML = '<option value="">' + T("默认存储（继承全局/域配置）") + '</option>';
-  try {
-    const res = await api("/api/storage/profiles");
-    const list = (res.body && res.body.profiles) || [];
-    for (const p of list) {
-      if (!p.enabled) continue;
-      const o = document.createElement("option");
-      o.value = p.id;
-      o.textContent = p.name + "（" + (p.scope === "global" ? T("全局") : (p.scope || "").replace("domain:", "") + T("域")) + " · " + (p.bucket || "") + "）";
-      sel.appendChild(o);
-    }
-    if (keep) sel.value = keep;
-  } catch (e) { /* 非管理员：仅默认项，相册仍可创建 */ }
+  for (const p of list) {
+    if (!p || !p.enabled) continue;
+    const o = document.createElement("option");
+    o.value = p.id;
+    o.textContent = (p.name || "-") + "（" + (p.scope === "global" ? T("全局") : (p.scope || "").replace("domain:", "") + T("域")) + " · " + (storageTypeOf(p) === "LOCAL" ? "本地:" + (storagePathOf(p) || "-") : (p.bucket || "")) + "）";
+    sel.appendChild(o);
+  }
+  if (keep) sel.value = keep;
 }
 /* ===== 第280轮·UX修复批B：相册选择器（批量「加入相册」从名称输入 prompt → 下拉选择）=====
  * 动因（任务书 B：侵扰+断流双重缺陷）：原 Dialog.prompt 输入相册名，错名即「相册不存在/可在管理页创建」
@@ -325,9 +344,12 @@ async function addToAlbum(photoId) {
  * （批2 #albumPwModal 动态构建先例）；子导航入口走既有通用 sub 委托（data-act="sub" data-domain="photos"
  * data-view="trash"），面板显隐由 photoSub.makeSubnav panels 承接（domain-photos.js 侧已加 ["photoTrash","trash"]）。
  * 契约（VisionTrashEndpoints，live）：GET /api/vision/trash?limit&offset → {items,total}（item=photoId/format/
- * fileSize/takenAt/deletedAt/purgeAfter/daysLeft/galleryId；daysLeft 向上取整、0=已到期）；POST /api/vision/trash/
- * restore {photoIds:[...]}（单张/批量，部分成功语义 restored/unknown）；DELETE /api/vision/trash/{photoId} → 204；
- * DELETE /api/vision/trash → {purgedCount,photoIds}。到期清理=服务端读路径惰性任务（30 天，UI 只展示倒计时）。
+ * fileSize/takenAt/deletedAt/purgeAfter/daysLeft/galleryId/albumName/categoryName 等；daysLeft 向上取整、0=已到期。
+ * 第296轮·trash-dto-name（配方③字段清单）：name=object_key 推导原文件名（VisionTrashService.nameOf，可 null）；
+ * albumName/categoryName=;; 分隔聚合列（null=无链接，仅 listTrashed 填充；toItem 实读）——renderTrashRows 主标签
+ * 与挂链徽章消费此三面。POST /api/vision/trash/restore {photoIds:[...]}（单张/批量，部分成功语义 restored/unknown）；
+ * DELETE /api/vision/trash/{photoId} → 204；DELETE /api/vision/trash → {purgedCount,photoIds}。
+ * 到期清理=服务端读路径惰性任务（30 天，UI 只展示倒计时）。
  */
 let TRASH_PAGER = null;
 function trashSizeText(n) {
@@ -404,19 +426,49 @@ function renderTrashRows(items) {
   if (msg) msg.textContent = "";
   if (!box) return;
   renderManageRows(box, items || [], {
+    /* 第296轮·trash-dto-name 配方①：主标签=照片名称（it.name，后端 nameOf 从 object_key 推导；缺失回落 "-"）；
+     * FORMAT·SIZE·taken 降为副信息（msg 小字；无副信息时纯名称字符串）。 */
     label: (it) => {
-      const fmt = String((it && it.format) || "-").toUpperCase();
+      const nm = String((it && it.name) || "-");
+      const fmt = String((it && it.format) || "").toUpperCase();
       const size = trashSizeText(it && it.fileSize);
-      const taken = it && it.takenAt ? " · " + String(it.takenAt).replace("T", " ").slice(0, 16) : "";
-      return fmt + (size ? " · " + size : "") + taken;
+      const taken = it && it.takenAt ? String(it.takenAt).replace("T", " ").slice(0, 16) : "";
+      const sub = [fmt, size, taken].filter(Boolean).join(" · ");
+      if (!sub) return nm;
+      const wrap = document.createElement("span");
+      const main = document.createElement("span");
+      main.textContent = nm;
+      const sec = document.createElement("span");
+      sec.className = "msg";
+      sec.textContent = " · " + sub;
+      wrap.appendChild(main);
+      wrap.appendChild(sec);
+      return wrap;
     },
+    /* 第296轮·trash-dto-name 配方②：albumName/categoryName 挂链徽章——;; 聚合列展示首值、title 全量、
+     * null=无链不渲染（名称即数据·零新 i18n 键）；daysLeft 倒计时徽章保持原位（队尾）。 */
     extras: (it) => {
+      const out = [];
+      const mkLinkBadge = (raw) => {
+        const vals = String(raw == null ? "" : raw).split(";;").map(s => s.trim()).filter(Boolean);
+        if (!vals.length) return null;
+        const b = document.createElement("span");
+        b.className = "cat-cnt";
+        b.textContent = vals[0];
+        b.title = String(raw);
+        return b;
+      };
+      const ab = mkLinkBadge(it && it.albumName);
+      if (ab) out.push(ab);
+      const cb = mkLinkBadge(it && it.categoryName);
+      if (cb) out.push(cb);
       const badge = document.createElement("span");
       badge.className = "cat-cnt";
       const dl = Number(it && it.daysLeft);
       badge.textContent = (it && it.daysLeft != null && dl > 0) ? (T("剩余 ") + dl + T(" 天")) : T("已到期");
       badge.title = T("到期后自动彻底删除");
-      return [badge];
+      out.push(badge);
+      return out;
     },
     ops: (it) => [
       mkGhostSm(T("还原"), () => trashRestore(it && it.photoId)),
@@ -626,11 +678,14 @@ document.addEventListener("hermitix:langchange", function () {
 });
 
   HX.photos = Object.assign(HX.photos || {}, {
-    loadAlbums, loadAlbumTokens, saveAlbumTokens, albumToken,
-    openAlbumPw, closeAlbumPw, submitAlbumPw, albumPhotosApi,
-    readAlbumPhotos, viewAlbum, renameAlbumUi, deleteAlbumUi,
-    createAlbum, loadAlbumStorageOptions, addToAlbum, pickAlbumDialog,
+    loadAlbums, viewAlbum, renameAlbumUi, deleteAlbumUi, createAlbum,
+    loadAlbumStorageOptions, addToAlbum, pickAlbumDialog,
+    /* 第295轮拆块：相册密码面（loadAlbumTokens/saveAlbumTokens/albumToken/openAlbumPw/closeAlbumPw/
+     * submitAlbumPw/albumPhotosApi/readAlbumPhotos）移 js/domain-photos-album-pw.js——
+     * HX.photos 同名注册，app.js 别名表零改动。 */
     /* fe-batches photos-trash-slideshow：回收站（VIS-35）与放映（VIS-16）导出 */
     loadTrash, trashRestore, trashPurge, trashEmpty, startAlbumSlideshow, closeSlideshow,
+    /* 第292轮：相册管理枢纽——纯文本口径+内联改绑行构造导出（render-harness 探针面） */
+    storageTypeOf, albumBindingText, fmtAlbumDate, buildAlbumRebindRow, fetchAlbumStorageProfiles,
   });
 })();

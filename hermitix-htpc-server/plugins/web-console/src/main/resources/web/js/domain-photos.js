@@ -403,129 +403,9 @@ async function loadPhotos() {
   photoPager.reset();
   photoPager.loadMore();
 }
-function buildCategoryTree(flat) {
-  const roots = [];
-  const byId = {};
-  (flat || []).forEach(x => { if (x && x.id != null) byId[x.id] = x; });
-  (flat || []).forEach(x => {
-    if (!x || x.id == null) return;
-    const p = x.parentId ? byId[x.parentId] : null;
-    if (p) { (p.children = p.children || []).push(x); }
-    else { roots.push(x); }
-  });
-  return roots;
-}
-function renderCategoryTree(box, nodes, depth, albumId) {
-  (nodes || []).forEach(x => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "cat-node" + (depth > 0 ? " cat-sub" : "");
-    b.style.paddingLeft = (8 + depth * 16) + "px";
-    b.setAttribute("data-act", "cat-pick");
-    b.setAttribute("data-id", x.id);
-    if (albumId) b.setAttribute("data-album", albumId);
-    b.textContent = x.name;
-    const cnt = document.createElement("span");
-    cnt.className = "cat-cnt";
-    cnt.textContent = " (" + (x.photoCount || 0) + ")";
-    b.appendChild(cnt);
-    // 第249轮·用户反馈「分类需要支持删除和重命名」：侧栏节点上直接给操作（悬停显示）
-    const ops = document.createElement("span");
-    ops.className = "cat-node-ops";
-    const rn = document.createElement("button");
-    rn.type = "button"; rn.className = "cat-node-op"; rn.title = T("重命名");
-    rn.textContent = "✎"; rn.setAttribute("data-act", "cat-rename"); rn.setAttribute("data-id", x.id);
-    const del = document.createElement("button");
-    del.type = "button"; del.className = "cat-node-op"; del.title = T("删除");
-    del.textContent = "🗑"; del.setAttribute("data-act", "cat-delete"); del.setAttribute("data-id", x.id);
-    ops.appendChild(rn); ops.appendChild(del);
-    /* 第281轮·用户口径「创建分类输入框应该出现在要创建的位置」：分类行 ＋ 内联建子分类——
-     * 悬停显示（与改名/删除同行 ops 组）；闭包直连 HX.sidebarCreate（stopPropagation 防随行 cat-pick 连带触发）。 */
-    const cadd = document.createElement("button");
-    cadd.type = "button"; cadd.className = "cat-node-add";
-    cadd.setAttribute("aria-label", T("在此分类下新建子分类"));
-    cadd.textContent = "＋";
-    cadd.onclick = (ev) => { ev.stopPropagation(); ev.preventDefault(); HX.sidebarCreate.openCatUnderCategory(x.id, albumId, depth, b); };
-    ops.appendChild(cadd);
-    b.appendChild(ops);
-    box.appendChild(b);
-    if (x.children && x.children.length) renderCategoryTree(box, x.children, depth + 1);
-  });
-}
-/* ===== 第236轮：侧栏两级树——相册入侧栏（与分类并列，组标题区分语义）===== */
-let ALBUM_SIDEBAR_IDS = new Set();
-/* ===== 第249轮·用户口径「相册是一级目录，分类是相册内的二三级目录」=====
-   侧栏由「两组并列」改为「一棵树」：相册（一级）→ 分类（二级）→ 子分类（三级）。
-   分类经 GET /api/vision/albums/{id}/categories 取得（V10 迁移给 vision_category 补 album_id）。 */
-function renderAlbumSidebar(albums) {
-  const box = $("albumTreeBody");
-  if (!box) return;
-  box.innerHTML = "";
-  ALBUM_SIDEBAR_IDS = new Set();
-  const all = document.createElement("button");
-  all.type = "button"; all.className = "cat-node cat-root";
-  all.setAttribute("data-act", "album-pick"); all.setAttribute("data-id", "");
-  all.textContent = T("全部相册");
-  box.appendChild(all);
-  (albums || []).forEach(a => {
-    ALBUM_SIDEBAR_IDS.add(String(a.id));
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "cat-node cat-album";
-    b.setAttribute("data-act", "album-pick"); b.setAttribute("data-id", a.id);
-    b.textContent = "📁 " + (a.name || "-");
-    const cnt = document.createElement("span");
-    cnt.className = "cat-cnt";
-    cnt.textContent = " (" + (a.photoCount == null ? 0 : a.photoCount) + ")";
-    b.appendChild(cnt);
-    if (a.passwordEnabled) {
-      const lock = document.createElement("span");
-      lock.className = "cat-cnt"; lock.title = T("已设置口令，点击需解锁"); lock.textContent = " 🔒";
-      b.appendChild(lock);
-    }
-    // 第249轮·用户反馈「创建分类的按钮位置不对」：＋ 移到相册行上（分类是它的下级目录）。
-    // 第281轮·用户口径「创建分类输入框应该出现在要创建的位置而不是上方」：＋ 改内联（输入框出现在相册行正下方）——
-    // 不再走 data-act="cat-new-under" 顶部表单（shell.js 冻结：旧处理器成孤儿无害），闭包直连 HX.sidebarCreate。
-    const plus = document.createElement("button");
-    plus.type = "button";
-    plus.className = "cat-node-add";
-    plus.setAttribute("aria-label", T("在此相册下新建分类"));
-    plus.setAttribute("data-album", a.id);
-    plus.textContent = "＋";
-    plus.onclick = (ev) => { ev.stopPropagation(); ev.preventDefault(); HX.sidebarCreate.openCatUnderAlbum(a.id, b); };
-    b.appendChild(plus);
-    box.appendChild(b);
-    const holder = document.createElement("div");
-    holder.className = "cat-subtree";
-    holder.setAttribute("data-subtree", a.id); // 第281轮：内联创建子树局部刷新定位（HX.sidebarCreate scRefreshSubtree）
-    box.appendChild(holder);
-    // 异步取该相册内的分类树（失败不阻塞侧栏其余部分）
-    /* 第286轮·A1-2：失败不再静默（原空 catch=区域空白无提示）——holder 内可见提示 + 重试（failMsg 先例）。 */
-    const loadCatSubtree = () => {
-      api("/api/vision/albums/" + a.id + "/categories").then(({ body }) => {
-        holder.innerHTML = "";
-        const tree = buildCategoryTree(body.data || []);
-        renderCategoryTree(holder, tree, 1, a.id);
-        markAlbumActive();
-      }).catch(() => failMsg(holder, T("加载失败"), loadCatSubtree));
-    };
-    loadCatSubtree();
-  });
-  if (!(albums || []).length) {
-    const e = document.createElement("div");
-    e.className = "msg"; e.style.padding = "4px 6px";
-    e.textContent = T("暂无相册（管理页可建）");
-    box.appendChild(e);
-  }
-  markAlbumActive();
-}
-function markAlbumActive() {
-  const cur = $("albumFilter") ? $("albumFilter").value : "";
-  document.querySelectorAll("#albumTreeBody .cat-node").forEach(b => {
-    const id = b.getAttribute("data-id") || "";
-    // 根节点（全部相册）不参与高亮，避免与侧栏头部「全部照片」双高亮
-    b.classList.toggle("active", id !== "" && id === cur);
-  });
-}
+/* 第290轮·侧栏折叠批（用户口径「左侧导航栏的相册不能折叠」）：侧栏树五段（buildCategoryTree/renderCategoryTree/
+ * renderAlbumSidebar/markAlbumActive/ALBUM_SIDEBAR_IDS）移至 js/photo-sidebar-tree.js——786/800 行数铁律拆块+折叠功能批。
+ * 注册归属不变（HX.photos，photo-sidebar-tree.js 登记）；本文件调用点改 HX.photos.* 命名空间（第282轮纪律）。 */
 
 // 第248轮·用户反馈「相册与分类的关系不明确」：ctx 标题同时显示已选中的相册与分类，
 // 之前点完相册再点分类会把相册标题覆盖掉（筛选条件其实还在生效，但用户看不见）。
@@ -552,7 +432,7 @@ function pickAlbum(id) {
   const sel = $("albumFilter");
   if (sel) { sel.value = id || ""; }
   if (!id && $("dateSel")) { /* keep date filter; album cleared only */ }
-  markAlbumActive();
+  HX.photos.markAlbumActive();
   photoCtxRefresh();
   loadPhotos();
 }
@@ -575,7 +455,7 @@ async function loadCategoryManage() {
       flat.push({ cat: c, depth: depth });
       if (c.children && c.children.length) walk(c.children, depth + 1);
     });
-  })(buildCategoryTree(body.data || []), 0);
+  })(HX.photos.buildCategoryTree(body.data || []), 0);
   renderManageRows(box, flat, {
     label: (r) => r.cat.name || "-",
     extras: (r) => {
@@ -700,6 +580,11 @@ async function showDetail(id) {
 async function uploadPhotos(input) {
   const files = Array.from(input.files || []);
   if (!files.length) return;
+  /* 第295轮·vision-binding-io 契约⑥1：相册上下文激活时上传 URL 追加 albumId=<当前相册>。
+   * 上下文判据=#albumFilter.value（当前相册选中唯一事实源——photoPager URL/loadPhotos/photoCtxCompose/
+   * createSubCategory 同源实读）；非空→追加 albumId（后端 resolveAlbumTarget：相册绑定解析+自动挂链幂等，
+   * 服务端自动挂链·前端不重复挂）；空→不送（现行为不变）。 */
+  const uploadAlbumId = ($("albumFilter") ? $("albumFilter").value : "") || "";
   let ok = 0, fail = 0;
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
@@ -708,7 +593,9 @@ async function uploadPhotos(input) {
       const bytes = new Uint8Array(await f.arrayBuffer());
       /* 第280轮·上传直传（去门槛）：硬阻断删除——有分类传分类；无分类省略 categoryId
        *（后端 VisionEndpoints.uploadPhoto blankToNull → VisionUploadService 回落 photos/upload/ 默认池）。 */
-      const qs = "filename=" + encodeURIComponent(f.name) + (photoCategoryId ? "&categoryId=" + encodeURIComponent(photoCategoryId) : "");
+      const qs = "filename=" + encodeURIComponent(f.name)
+        + (photoCategoryId ? "&categoryId=" + encodeURIComponent(photoCategoryId) : "")
+        + (uploadAlbumId ? "&albumId=" + encodeURIComponent(uploadAlbumId) : "");
       const resp = await fetch("/api/vision/upload?" + qs, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream", "Authorization": "Bearer " + token },
@@ -718,6 +605,12 @@ async function uploadPhotos(input) {
         expireSession();
         $("uploadMsg").textContent = T("登录已过期，请重新登录后重试");
         return;
+      }
+      /* 第295轮·契约⑥1错误态（R2 禁静默）：albumId 相册不存在/非本人 → 服务端 404/403 → 消息 toast 披露
+       *（Envelope {code,message}：相册不存在/仅相册所有者可上传到该相册；体缺失回落 HTTP 状态，同 books/docs 先例）。 */
+      if (resp.status === 404 || resp.status === 403) {
+        const errBody = await resp.json().catch(() => ({}));
+        toast((errBody && errBody.message) || T("上传失败") + " (HTTP " + resp.status + ")", false);
       }
       resp.ok ? ok++ : fail++;
     } catch (e) { fail++; }
@@ -763,10 +656,10 @@ async function scanPhotos() {
     loadThumb, syncLayoutToggle, syncPhotoSide, syncPhotoCtx,
     renameCategoryQuick, deleteCategoryQuick, createCategoryQuick, renderPhotoStatusBar,
     photoSelSyncBar, photoSelSetMode, photoSelPromptAlbum, photoSelPromptMove,
-    photoSelDelete, loadPhotos, buildCategoryTree, renderCategoryTree,
+    photoSelDelete, loadPhotos,
     /* 第282轮：pickCatDialog 暴露（流程探针可达性——photoSelPromptMove 内部调用点不变）。 */
     pickCatDialog,
-    renderAlbumSidebar, markAlbumActive, photoCtxCompose, photoCtxRefresh,
+    photoCtxCompose, photoCtxRefresh,
     pickAlbum, markCategoryActive, loadCategoryManage,
     createSubCategory, createCategory, renameCategory, deleteCategory,
     photoSub, refreshPhotoFilters, lbOpen, lbUpdatePos, getLbState,

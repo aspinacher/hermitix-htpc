@@ -19,6 +19,14 @@ import java.util.UUID;
  */
 public final class VisionUploadService {
 
+    /**
+     * 第294轮·绑定路由：相册上传目标。albumId=归属相册（入库后自动挂链，幂等）；
+     * storageProfileId=相册绑定 profile（可空=全局默认，行内 storage_profile_id 记 NULL）；
+     * keyPrefix=对象键目录前缀（可空=按既有规则 photos/upload/ 或分类前缀）。
+     */
+    public record AlbumTarget(String albumId, String storageProfileId, String keyPrefix) {
+    }
+
     // VIS-15 裁决（2026-12-16，主会话已定）：+avif/jxl = 11 种——store-only 入库语义
     // （无服务端缩略图/宽高/转换；浏览器原生渲染 AVIF，JXL 无浏览器解码=已知限制）。
     private static final List<String> IMAGE_EXT = List.of(
@@ -48,6 +56,17 @@ public final class VisionUploadService {
      * 其余校验失败抛 IllegalArgumentException；存储失败抛 IllegalStateException。
      */
     public Photo upload(String filename, byte[] body, String userId, String galleryId, String categoryId) {
+        return upload(filename, body, userId, galleryId, categoryId, null, null);
+    }
+
+    /**
+     * 第294轮·绑定路由上传：targetWriter=按行解析的绑定存储写缝（null=构造期全局缝，既有调用不变）；
+     * target=相册目标（绑定 profile 写入行 storage_profile_id；albumId 自动挂链；keyPrefix 覆盖默认目录）。
+     * 校验/去重/缩略图语义同 5 参版本；幂等去重仍先于写入（同图库同内容返回既有行——既有 VC-20 语义，
+     * 不随绑定目标变化，披露在案）。
+     */
+    public Photo upload(String filename, byte[] body, String userId, String galleryId, String categoryId,
+                        VisionThumbService.ContentWriter targetWriter, AlbumTarget albumTarget) {
         if (filename == null || filename.isBlank()) {
             throw new IllegalArgumentException("缺少 filename");
         }
@@ -131,9 +150,13 @@ public final class VisionUploadService {
             }
         }
 
-        String objectKey = (categoryPrefix != null ? categoryPrefix : "photos/upload/")
-                + UUID.randomUUID() + "-" + safe;
-        writer.write(objectKey, body, contentType(ext));
+        // 第294轮：键目录优先级——分类前缀（既有语义）> 相册绑定前缀 > photos/upload/
+        String dirPrefix = categoryPrefix != null ? categoryPrefix
+                : (albumTarget != null && albumTarget.keyPrefix() != null && !albumTarget.keyPrefix().isBlank()
+                        ? albumTarget.keyPrefix() : "photos/upload/");
+        String objectKey = dirPrefix + UUID.randomUUID() + "-" + safe;
+        VisionThumbService.ContentWriter effectiveWriter = targetWriter != null ? targetWriter : writer;
+        effectiveWriter.write(objectKey, body, contentType(ext));
 
         ExifMeta.Meta meta;
         try {
@@ -166,6 +189,8 @@ public final class VisionUploadService {
             }
         }
         p.setFormat(ext);
+        // 第294轮：行内记录写入时有效存储位置（相册绑定 profile；空=全局默认）
+        p.setStorageProfileId(albumTarget != null ? albumTarget.storageProfileId() : null);
         // 拍摄时间缺省取上传时间（保证出现在时间线；EXIF 有则用 EXIF）
         p.setTakenAt(meta != null && meta.takenAt() != null ? meta.takenAt() : LocalDateTime.now());
         p.setCreatedAt(LocalDateTime.now());
@@ -175,10 +200,20 @@ public final class VisionUploadService {
                     .insertPhotoLink(java.util.UUID.randomUUID().toString(), targetCategoryId, p.getId());
         }
 
-        VisionThumbService.generate(body, objectKey, writer).ifPresent(key -> {
+        VisionThumbService.generate(body, objectKey, effectiveWriter).ifPresent(key -> {
             photos.setThumbKey(p.getId(), key);
             p.setThumbKey(key);
         });
+        // 第294轮：相册上传自动挂链（幂等——重复挂链不重复插入；唯一索引 uk_vision_album_photo 同款防护）
+        if (albumTarget != null && albumTarget.albumId() != null && !albumTarget.albumId().isBlank()) {
+            com.bb_docs.hermitix.vision.mapper.AlbumMapper albums =
+                    data.mapper(com.bb_docs.hermitix.vision.mapper.AlbumMapper.class);
+            boolean linked = albums.listPhotos(albumTarget.albumId()).stream()
+                    .anyMatch(x -> x.getId().equals(p.getId()));
+            if (!linked) {
+                albums.insertPhoto(UUID.randomUUID().toString(), albumTarget.albumId(), p.getId());
+            }
+        }
         return p;
     }
 

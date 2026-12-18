@@ -675,6 +675,12 @@ td .btn-sm { margin: 0 2px; }
   .cat-node-op:hover { color: #fff; background: var(--color-primary); border-color: var(--color-primary); }
   /* ===== 第281轮·侧栏创建流：组头 ＋（flex 行右对齐，.cat-node-add margin-left:auto）+ 内联创建输入行（js/sidebar-create.js） ===== */
   #albumGroupTitle { display: flex; align-items: center; gap: 4px; }
+  /* ===== 第290轮·侧栏折叠批：相册行/组头折叠 chevron（折叠态=▾ 旋转 -90° 指向右；transform 过渡；js/photo-sidebar-tree.js） ===== */
+  .cat-chev { flex: 0 0 auto; width: 16px; height: 16px; padding: 0; line-height: 1; font-size: 10px;
+    background: none; border: 0; color: var(--color-ink3, #c3cedd); cursor: pointer; transition: transform .15s ease; }
+  .cat-chev:hover { color: var(--color-ink, #fff); }
+  .cat-chev.collapsed { transform: rotate(-90deg); }
+  .cat-chev-group { width: 18px; height: 18px; font-size: 11px; }
   .cat-inline-create { display: flex; padding: 2px 4px 4px; }
   .cat-inline-create input { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 13px;
     color: var(--color-ink); background: var(--color-pane); border: 1px solid var(--color-border);
@@ -902,7 +908,7 @@ td .btn-sm { margin: 0 2px; }
             <div id="catTree" class="cat-tree cat-tree-side" role="group" aria-label="按图库的相册与分类浏览">
               <!-- 第282轮（用户口径「界面上不要加注释」+ delivery-flow-gate R4）：侧栏关系说明行删除；
                    组头 ＋ 的 title 悬浮提示改 aria-label（按钮语义自明者删 title 留 aria-label）。 -->
-              <div class="side-group-title" id="albumGroupTitle"><span data-i18n="相册">相册</span><button type="button" class="cat-node-add" id="albumGroupAdd" data-i18n-attr="aria-label:新建相册" aria-label="新建相册">＋</button></div>
+              <div class="side-group-title" id="albumGroupTitle"><button type="button" class="cat-chev cat-chev-group" id="albumGroupCollapse" aria-label="收起相册列表" title="收起相册列表" data-i18n-attr="aria-label:收起相册列表">▾</button><span data-i18n="相册">相册</span><button type="button" class="cat-node-add" id="albumGroupAdd" data-i18n-attr="aria-label:新建相册" aria-label="新建相册">＋</button></div>
               <div id="albumTreeBody"></div>
             </div>
           </aside>
@@ -949,15 +955,26 @@ td .btn-sm { margin: 0 2px; }
         <div class="grid2">
         <div class="card">
           <h2 data-i18n="相册">相册</h2>
-          <div class="form-row" style="margin-bottom:8px">
-            <input id="albumName" placeholder="新相册名" aria-label="新相册名" style="width:180px">
-            <button class="btn ghost btn-sm" data-act="create-album" data-i18n="创建相册">创建相册</button>
+          <!-- 第292轮（用户裁决：创建表单移出管理页·收敛侧栏内联）：可见创建表单移除；三元素保留为侧栏编辑器
+               隐藏桥接（js/sidebar-create.js 第291轮 openAlbumEditor 写值 → createAlbum 读取 → 恢复），契约零影响。 -->
+          <div id="albumCreateBridge" class="hide" aria-hidden="true">
+            <div class="form-row" style="margin-bottom:8px">
+              <input id="albumName" placeholder="新相册名" aria-label="新相册名" style="width:180px">
+              <button class="btn ghost btn-sm" data-act="create-album" data-i18n="创建相册">创建相册</button>
+            </div>
+            <div class="form-row" style="margin-bottom:8px">
+              <select id="albumStorage" aria-label="相册使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
+              <input id="albumPrefix" placeholder="存储路径（可选，默认 album/相册ID/）" aria-label="存储路径前缀" style="width:260px">
+            </div>
           </div>
-          <div class="form-row" style="margin-bottom:8px">
-            <select id="albumStorage" aria-label="相册使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
-            <input id="albumPrefix" placeholder="存储路径（可选，默认 album/相册ID/）" aria-label="存储路径前缀" style="width:260px">
+          <div id="albumManageList" class="album-manage-list">
+            <div class="table-wrap">
+              <table id="albumManageTable">
+                <thead><tr><th data-i18n="相册">相册</th><th data-i18n="绑定">绑定</th><th data-i18n="照片数">照片数</th><th data-i18n="创建时间">创建时间</th><th data-i18n="操作">操作</th></tr></thead>
+                <tbody id="albumManageBody"></tbody>
+              </table>
+            </div>
           </div>
-          <div id="albumManageList" class="album-manage-list"></div>
         </div>
         <div class="card">
           <h2 data-i18n="分类（多级）">分类（多级）</h2>
@@ -1619,16 +1636,23 @@ td .btn-sm { margin: 0 2px; }
              与首页 grid2 双栏不一致；改为「KV 双栏 + 插件表满宽」：同类信息展示布局口径统一。 -->
         <div class="grid2">
           <div class="card" id="storageCard">
-            <h2 data-i18n="对象存储">对象存储</h2>
+            <!-- 第292轮（存储类型化）：卡题「对象存储」→「存储配置」（LOCAL/S3 双类型）；列表加类型列；
+                 表单加类型单选（条件字段：LOCAL=local_path 必填+S3 字段隐藏；S3=既有必填）；测试连接语义分型归后端。 -->
+            <h2 data-i18n="存储配置">存储配置</h2>
             <div class="table-wrap" style="margin-bottom:10px">
               <table id="storageTable">
-                <thead><tr><th data-i18n="名称">名称</th><th data-i18n="作用域">作用域</th><th data-i18n="端点">端点</th><th data-i18n="存储桶">存储桶</th><th data-i18n="凭据">凭据</th><th data-i18n="状态">状态</th><th data-i18n="操作">操作</th></tr></thead>
+                <thead><tr><th data-i18n="名称">名称</th><th data-i18n="类型">类型</th><th data-i18n="作用域">作用域</th><th data-i18n="端点">端点</th><th data-i18n="存储桶">存储桶</th><th data-i18n="凭据">凭据</th><th data-i18n="状态">状态</th><th data-i18n="操作">操作</th></tr></thead>
                 <tbody></tbody>
               </table>
             </div>
             <div class="form-row" style="margin-top:10px; flex-wrap:wrap; gap:8px">
+              <span role="group" aria-label="存储类型" data-i18n-attr="aria-label:类型" style="display:inline-flex;align-items:center;gap:10px">
+                <label style="display:inline-flex;align-items:center;gap:4px"><input type="radio" name="spType" id="spTypeLocal" value="LOCAL"><span data-i18n="本地目录">本地目录</span></label>
+                <label style="display:inline-flex;align-items:center;gap:4px"><input type="radio" name="spType" id="spTypeS3" value="S3" checked><span data-i18n="对象存储">对象存储</span></label>
+              </span>
               <input id="spName" placeholder="名称，如「本地 MinIO」" aria-label="配置名称" style="width:180px">
               <select id="spScope" aria-label="作用域"><option value="global" data-i18n="全局（默认）">全局（默认）</option><option value="domain:vision" data-i18n="图片域">图片域</option><option value="domain:media" data-i18n="视频域">视频域</option><option value="domain:music" data-i18n="音乐域">音乐域</option><option value="domain:book" data-i18n="书籍域">书籍域</option><option value="domain:docs" data-i18n="文档域">文档域</option><option value="domain:learn" data-i18n="学习域">学习域</option></select>
+              <input id="spLocalPath" placeholder="本地目录路径，如 /data/photos" aria-label="本地目录路径" style="width:260px" class="hide">
               <input id="spEndpoint" placeholder="端点 http://host:9000" aria-label="端点" style="width:200px">
               <input id="spPublic" placeholder="外网端点（可选）" aria-label="外网端点" style="width:180px">
               <input id="spBucket" placeholder="存储桶" aria-label="存储桶" style="width:140px">
@@ -1809,7 +1833,15 @@ td .btn-sm { margin: 0 2px; }
 <script src="/console/js/shell.js" defer></script>
 <script src="/console/js/domain-video.js" defer></script>
 <script src="/console/js/domain-photos.js" defer></script>
+<!-- 2026-12-18 第290轮·侧栏折叠批（用户口径「左侧导航栏的相册不能折叠」）：js/photo-sidebar-tree.js 新文件批
+     （侧栏树自 domain-photos.js 786/800 拆块 + 相册级/组级折叠 + 折叠态持久化 + 展开懒加载子树；
+     四件套接线先例=settings-storage 批：ASSETS + script 表 + app.js 别名 + harness probes） -->
+<script src="/console/js/photo-sidebar-tree.js" defer></script>
 <script src="/console/js/domain-photos-albums.js" defer></script>
+<!-- 2026-12-18 第295轮·相册密码模态竞态修复批：js/domain-photos-album-pw.js 新文件批
+     （相册密码面自 domain-photos-albums.js 783/800 拆块 + 模态单实例/epoch 守卫 + 解锁确定性串行；
+     四件套接线先例=photo-sidebar-tree 批：ASSETS + script 表 + HX 同名注册（别名表零改动）+ harness probes） -->
+<script src="/console/js/domain-photos-album-pw.js" defer></script>
 <!-- 2026-12-17 第281轮·照片查看器批：js/photo-viewer.js 新文件批（专用全视口照片灯箱；showDetail 改接离开共享模态——
      domain-photos.js 792/800 余量不足→新文件批；四件套接线先例=row-overflow 批：ASSETS + script 表 + app.js 别名 + harness probes） -->
 <script src="/console/js/photo-viewer.js" defer></script>

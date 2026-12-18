@@ -69,6 +69,11 @@ function ensureReaderAreas() {
   audio.id = "audioArea";
   audio.classList.add("hide");
   vr.appendChild(audio);
+  /* 第289轮·E2E红点修复配套：htmlArea（HTML 阅读 iframe 容器）——注入模式同 cbzArea/audioArea（新 UI JS 注入纪律）。 */
+  const html = document.createElement("div");
+  html.id = "htmlArea";
+  html.classList.add("hide");
+  vr.appendChild(html);
 }
 let currentBook = null;
 async function openReader(b) {
@@ -89,21 +94,36 @@ async function openReader(b) {
   // blob: 的 fetch/XHR 一律拦截（对照实证：同一 blob 在 about:blank 可 fetch、/console 被拒），
   // epub.js 解包永远不完成（book 不 archived、无 iframe、无报错）。改为把 Blob 直接交给
   // ePub()：非字符串输入走 openEpub 分支，JSZip.loadAsync 原生吃 Blob，已实测渲染成功。
-  // iframe src=blob 不受该 CSP 拦截（对照实证 onload 正常），PDF 路径保留 blob URL。
+  // 第293轮更正（books-verify 实证）：iframe src=blob: 同样被 default-src 'self' 拦截（console 实证
+  // 「Framing 'blob:…' violates default-src 'self'」）→ PDF 阅读器静默空白（既有缺陷）。PDF 改走
+  // 同源 ?token= 直连通道（下）；blob 通道仅存为后端未就绪时的披露式回落。
   let url = "";
   let epubContent = null;
-  try {
-    const cr = await fetch("/api/books/" + b.id + "/content", { headers: { Authorization: "Bearer " + token } });
-    if (!cr.ok) { $("readerMsg").textContent = T("取阅读内容失败 (HTTP ") + cr.status + ")"; return; }
-    const blob = await cr.blob();
-    if (fmt === "pdf") {
-      if (readerBlobUrl) { try { URL.revokeObjectURL(readerBlobUrl); } catch (e) {} }
-      readerBlobUrl = URL.createObjectURL(blob);
-      url = readerBlobUrl;
-    } else {
-      epubContent = blob;
-    }
-  } catch (err) { $("readerMsg").textContent = T("取阅读内容失败"); return; }
+  /* 第293轮·PDF 直连通道（修复 blob iframe 被 default-src 'self' 拦致静默空白）：
+     iframe src=同源带鉴权 URL /api/books/{id}/content?token=<会话 token>——media stream ?token= 鉴权先例
+     （BookGuard 收 token 查询参数；iframe 无法附 Authorization 头，同源 URL+token 是 CSP 'self' 下唯一
+     可直达 PDF 的通道）。先探测（GET 读首字节即中止，不整本下载）：
+       探测 2xx → 直连可用 → pdfFrame 直载 content?token=；
+       探测失败（后端未部署 ?token= 支持=401/异常）→ 回落既有 blob 通道 + toast 披露「PDF 直连通道未就绪」（禁静默）。 */
+  let pdfDirect = false;
+  if (fmt === "pdf") {
+    pdfDirect = await probePdfDirectChannel(b.id);
+    if (!pdfDirect) toast(T("PDF 直连通道未就绪"));
+  }
+  if (!pdfDirect) {
+    try {
+      const cr = await fetch("/api/books/" + b.id + "/content", { headers: { Authorization: "Bearer " + token } });
+      if (!cr.ok) { $("readerMsg").textContent = T("取阅读内容失败 (HTTP ") + cr.status + ")"; return; }
+      const blob = await cr.blob();
+      if (fmt === "pdf") {
+        if (readerBlobUrl) { try { URL.revokeObjectURL(readerBlobUrl); } catch (e) {} }
+        readerBlobUrl = URL.createObjectURL(blob);
+        url = readerBlobUrl;
+      } else {
+        epubContent = blob;
+      }
+    } catch (err) { $("readerMsg").textContent = T("取阅读内容失败"); return; }
+  }
   const prog = await api("/api/books/" + b.id + "/progress");
   const saved = prog.body.data || {};
   // 第251轮：有书打开时隐藏空态引导
@@ -112,15 +132,25 @@ async function openReader(b) {
   ensureReaderAreas();
   $("pdfArea").classList.toggle("hide", fmt !== "pdf");
   /* 第284轮·E2E红点修复：txt 属后端 BookFormats 白名单（epub/pdf/cbz/txt/html/md），旧码无 txt 分支→落 epub 分支→
-     JSZip 解不开纯文本→空白阅读器且无任何提示（静默失败）。txt 复用 epubArea 容器、纯文本渲染。 */
-  $("epubArea").classList.toggle("hide", fmt !== "epub" && fmt !== "txt");
+     JSZip 解不开纯文本→空白阅读器且无任何提示（静默失败）。txt 复用 epubArea 容器、纯文本渲染。
+     第289轮·E2E红点修复（同族扩面）：html/md 同属白名单但旧码亦无分支→同落 epub 分支静默空白（books-full E2E 实证）；
+     md 并入 txt 文本通道（前端无 markdown 渲染库，最小口径=可见渲染禁静默）；html 走 srcdoc iframe 通道（renderHtml；
+     第289轮实证 blob: 框架被本站 CSP 拦截）。 */
+  $("epubArea").classList.toggle("hide", fmt !== "epub" && fmt !== "txt" && fmt !== "md");
   const cbzAreaEl = $("cbzArea");
   if (cbzAreaEl) cbzAreaEl.classList.toggle("hide", fmt !== "cbz");
   const audioAreaEl = $("audioArea");
   if (audioAreaEl) audioAreaEl.classList.toggle("hide", !isReaderAudioFormat(fmt));
+  const htmlAreaEl = $("htmlArea");
+  if (htmlAreaEl) htmlAreaEl.classList.toggle("hide", fmt !== "html");
   if (fmt === "pdf") {
     const pct = Number(saved.percent) || 0;
-    $("pdfFrame").src = url + "#page=1";
+    const pf = $("pdfFrame");
+    // 第293轮·R2：iframe 加载失败态可见提示（禁静默）——加载错误时 readerMsg 披露。
+    pf.onerror = () => { $("readerMsg").textContent = T("PDF 内容加载失败"); };
+    pf.src = pdfDirect
+      ? "/api/books/" + b.id + "/content?token=" + encodeURIComponent(token) + "#page=1"
+      : url + "#page=1";
     $("readerMsg").textContent = pct > 0
       ? "已记录进度 " + pct + "%（PDF 页码跟踪待支持，本次从第 1 页打开）"
       : "";
@@ -129,14 +159,28 @@ async function openReader(b) {
     renderCbz(epubContent, saved);
   } else if (isReaderAudioFormat(fmt)) {
     renderAudioBook(b, epubContent, saved);
-  } else if (fmt === "txt") {
+  } else if (fmt === "txt" || fmt === "md") {
     renderTxt(epubContent);
+  } else if (fmt === "html") {
+    renderHtml(epubContent);
   } else {
     renderEpub(epubContent, saved.position, saved.percent || 0);
   }
   // 2026-12-16 books-reader 批：书签/笔记侧抽屉（BOO-04）——全格式可用；PDF 无位置源，添加按钮禁用提示。
   ensureReaderDrawer();
   loadReaderMarks();
+}
+/* 第293轮·PDF 直连通道探测：GET ?token= 同源通道，读首字节即 reader.cancel() 中止（不整本下载）。
+   2xx=后端就绪（BookGuard 收 token 查询参数，先例=media stream ?token=）；
+   其余（含 401=后端未部署 ?token= 支持）=未就绪 → 调用方回落 blob 通道 + toast 披露（禁静默）。 */
+async function probePdfDirectChannel(bookId) {
+  const u = "/api/books/" + bookId + "/content?token=" + encodeURIComponent(token);
+  try {
+    const cr = await fetch(u);
+    if (!cr.ok) return false;
+    try { if (cr.body) { const rd = cr.body.getReader(); await rd.read(); await rd.cancel(); } } catch (e) { /* 中止失败不影响就绪判定 */ }
+    return true;
+  } catch (e) { return false; }
 }
 /* 第284轮·E2E红点修复配套：纯文本渲染（txt）——epubArea 容器内 pre-wrap 直出，读取失败给可见提示（禁静默）。 */
 async function renderTxt(blob) {
@@ -152,6 +196,24 @@ async function renderTxt(blob) {
   } catch (e) {
     pre.textContent = T("取阅读内容失败");
   }
+}
+/* 第289轮·E2E红点修复配套：HTML 阅读渲染——srcdoc iframe 通道（第289轮实证：本站 CSP default-src 'self' 下
+   blob: iframe 框架被拦截（console 实证「Framing 'blob:…' violates default-src 'self'」），srcdoc 通道对照实证
+   可用且 contentDocument 同源可读；srcdoc 文档继承父 CSP——内嵌脚本不执行=安全面，静态书籍内容不受影响）。
+   读取失败给可见提示（禁静默，同 renderTxt 口径）。 */
+function renderHtml(blob) {
+  const area = $("htmlArea");
+  if (!area) return;
+  area.innerHTML = "";
+  const ifr = document.createElement("iframe");
+  ifr.id = "htmlFrame";
+  ifr.title = T("HTML 阅读");
+  ifr.style.cssText = "width:100%;height:74vh;border:1px solid var(--color-border);border-radius:var(--r-ctl);background:#fff";
+  ifr.onerror = () => { const msg = $("readerMsg"); if (msg) msg.textContent = T("HTML 内容加载失败"); };
+  blob.text()
+    .then((txt) => { ifr.srcdoc = txt; })
+    .catch(() => { const msg = $("readerMsg"); if (msg) msg.textContent = T("HTML 内容加载失败"); });
+  area.appendChild(ifr);
 }
 let epubBook = null;
 let readerBlobUrl = ""; // PDF blob URL 生命周期（重开时回收）；EPUB 直传 Blob 不建 URL（2026-12-16 CSP 根因）

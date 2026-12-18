@@ -101,13 +101,13 @@ public final class StorageEndpoints {
         p.setPublicEndpoint(root.path("publicEndpoint").asText(null));
         p.setRegion(root.path("region").asText(null));
         p.setBucket(root.path("bucket").asText(null));
+        // 第292轮：后端类型（缺省 S3）与 LOCAL 目录；按 type 的必填校验在 service 层（StorageProfiles.save）。
+        p.setType(root.path("type").asText(null));
+        p.setLocalPath(root.path("localPath").asText(null));
         p.setAccessKey(root.path("accessKey").asText(null));
         p.setSecretKey(root.path("secretKey").asText(null));
         p.setPathStyle(root.path("pathStyle").asBoolean(true));
         p.setEnabled(root.path("enabled").asBoolean(true));
-        if (p.getEndpoint() == null || p.getEndpoint().isBlank() || p.getBucket() == null || p.getBucket().isBlank()) {
-            throw ApiException.validation("endpoint 与 bucket 必填");
-        }
         return p;
     }
 
