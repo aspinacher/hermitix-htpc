@@ -169,6 +169,10 @@ async function openReader(b) {
   // 2026-12-16 books-reader 批：书签/笔记侧抽屉（BOO-04）——全格式可用；PDF 无位置源，添加按钮禁用提示。
   ensureReaderDrawer();
   loadReaderMarks();
+  /* 2026-12-19 reader-redesign 批：沉浸舞台+游戏风自定义右键菜单（HX.readerMenu——新代码并入 js/reader-annotate.js，
+     生产 ASSETS 白名单不服务新 js 文件→动态注入=SPA 回退死脚本；详见 reader-annotate.js readerMenu 段头注）。
+     一行钩子、阅读链零改动（renderEpub→readerAnnotate 钩子同形态；异常吞除不阻断开书）。 */
+  if (HX.readerMenu && HX.readerMenu.onReaderOpen) { try { HX.readerMenu.onReaderOpen(b); } catch (e) {} }
 }
 /* 第293轮·PDF 直连通道探测：GET ?token= 同源通道，读首字节即 reader.cancel() 中止（不整本下载）。
    2xx=后端就绪（BookGuard 收 token 查询参数，先例=media stream ?token=）；
@@ -270,6 +274,8 @@ function renderEpub(content, cfi, percent) {
   });
   // 2026-12-17 其他域 P0 批：EPUB 目录导航 + 选中高亮→笔记增量（js/reader-annotate.js；仅事件订阅与控件增建，阅读/进度链零改动）
   if (HX.readerAnnotate && HX.readerAnnotate.onEpubReady) { try { HX.readerAnnotate.onEpubReady(epubBook, rendition, currentBook); } catch (e) {} }
+  /* 2026-12-19 reader-redesign 批：rendition 就绪后套用主题/行距 override（HX.readerMenu.onRenditionReady；一行钩子，阅读链零改动）。 */
+  if (HX.readerMenu && HX.readerMenu.onRenditionReady) { try { HX.readerMenu.onRenditionReady(); } catch (e) {} }
 }
 function reportProgress(position, percent) {
   if (!currentBook) return;
@@ -730,8 +736,14 @@ function jumpToPosition(position) {
     epubFontApply, epubFontStep, epubPage, openReader,
     renderEpub, reportProgress,
     renderCbz, renderAudioBook, jumpToPosition, toggleReaderDrawer, loadReaderMarks,
+    /* 2026-12-19 reader-redesign 批：书签/笔记当前位置入口导出供自定义右键菜单（HX.readerMenu）接线（既有函数导出，实现不动）。 */
+    addBookmarkAtCurrent, addNoteAtCurrent,
     __live: {
-      readerCurrentPos: { get: () => readerCurrentPos }
+      readerCurrentPos: { get: () => readerCurrentPos },
+      /* 2026-12-19 reader-redesign 批：有声书章节清单导出（菜单「目录」项复用既有章节数据+既有 jumpToPosition 接线）。 */
+      audioChapters: { get: () => audioChapters },
+      /* 2026-12-19 reader-redesign 批：rendition 实例导出（菜单主题/行距经 themes.override 接线；只读 getter）。 */
+      rendition: { get: () => epubRendition }
     }
   });
 })();
