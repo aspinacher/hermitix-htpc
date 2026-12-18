@@ -67,7 +67,10 @@ public final class ConsoleResources {
         "js/view-supervision.js",
         "js/view-lms-list.js", "js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js",
         "js/row-overflow.js", "js/photo-viewer.js", "js/sidebar-create.js", "js/list-flat.js",
-        "js/photo-sidebar-tree.js"));
+        "js/photo-sidebar-tree.js",
+        // 2026-12-19 第306轮·酷狗风格音乐播放批：js/music-player-ui.js（播放页=封面位+歌词面板+控制区+队列；
+        // music-history.js 尾部动态注入器加载，自包含 IIFE 暴露 HX.musicPlayer，无 app.js 别名需求）——43 项 → 44 项。
+        "js/music-player-ui.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

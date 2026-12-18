@@ -96,4 +96,18 @@
   HX.musicHistory = Object.assign(HX.musicHistory || {}, {
     loadMusicHistory, renderMusicHistoryRows, playMusicHistoryTrack,
   });
+
+  /* 2026-12-19 酷狗风格播放页批：动态注入 js/music-player-ui.js（新文件批；index.html 禁编辑纪律）。
+   * 生产接线待办（已申报 lead）：ConsoleResources.ASSETS 需补 "js/music-player-ui.js"——未入白名单时
+   * 该路径走 SPA 回退=HTML 死脚本（view-lms-list.js 第286轮先例），功能缺席但不影响既有 UI；本地代理文件直出。
+   * try/catch + body 守卫=render-harness DOM stub 安全；onerror=移除节点防重复。 */
+  try {
+    if (typeof document !== "undefined" && document.body && !document.getElementById("musicPlayerUiScript")) {
+      const __mpScript = document.createElement("script");
+      __mpScript.id = "musicPlayerUiScript";
+      __mpScript.src = "js/music-player-ui.js";
+      __mpScript.onerror = () => { if (__mpScript.parentNode) __mpScript.remove(); };
+      document.body.appendChild(__mpScript);
+    }
+  } catch (e) { /* harness 无 DOM 环境：跳过注入（既有行为零变化） */ }
 })();
