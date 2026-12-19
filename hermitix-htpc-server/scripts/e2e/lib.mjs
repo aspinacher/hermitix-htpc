@@ -20,7 +20,8 @@ fs.mkdirSync(SHOTS_DIR, { recursive: true });
 export async function launch() {
   return puppeteer.launch({
     executablePath: CHROME, headless: "new",
-    args: ["--no-sandbox", "--disable-dev-shm-usage", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--window-size=1440,900"]
+    // 第314轮：--no-proxy-server——E2E 只打 dev01/localhost（内网），必须绕开系统代理；宿主 Privoxy(10.110.110.9:8118) 对内网 dev01(10.110.120.10:18082) 返 502（curl 直连 200、Chrome 经 Privoxy 失败之故）
+    args: ["--no-sandbox", "--disable-dev-shm-usage", "--mute-audio", "--autoplay-policy=no-user-gesture-required", "--window-size=1440,900", "--no-proxy-server"]
   });
 }
 export async function newPage(browser) {
