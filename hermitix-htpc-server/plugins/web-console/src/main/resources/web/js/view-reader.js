@@ -191,6 +191,7 @@ async function renderTxt(blob) {
   const box = $("epubViewer");
   if (!box) return;
   box.innerHTML = "";
+  box.style.height = ""; // 第312轮·X4：重置 renderEpub 设的 100%——txt/md PRE 走内容高度（auto），防前次 epub 的 100% 约束正文
   const pre = document.createElement("pre");
   pre.style.cssText = "white-space:pre-wrap;word-break:break-word;padding:16px 20px;margin:0;font:inherit;color:var(--color-ink2)";
   pre.textContent = T("加载中…");
@@ -242,6 +243,11 @@ function renderEpub(content, cfi, percent) {
   }
   if (epubBook) { try { epubBook.destroy(); } catch (e) {} }
   $("epubViewer").innerHTML = "";
+  /* 第312轮·X4 修复（用户报障「epub 打开啥也看不见」）：epub.js iframe height:100% 在 #epubViewer auto 高度下坍缩为 0
+     （内容已渲染但零高=白屏；307 轮前即存在，E2E 只查 iframe 存在未查高度故漏网）。#epubArea 有确定高度
+     （index.html #epubArea height:calc(100vh-220px)）→ 给 #epubViewer height:100% 使 iframe 100% 有解析锚点。
+     renderTxt 同步重置 auto（txt/md PRE 走内容高度，不占此高）。 */
+  $("epubViewer").style.height = "100%";
   epubBook = ePub(content); // Blob 直传：非字符串输入走 openEpub，绕开 blob: URL 被 CSP 拦截的问题
   const rendition = epubBook.renderTo("epubViewer", { width: "100%", height: "100%" });
   epubRendition = rendition;
