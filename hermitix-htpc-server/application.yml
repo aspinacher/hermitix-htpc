@@ -97,6 +97,12 @@ plugins:
     s3.secret-key: minioadmin
     s3.path-style: true
     s3.presign-ttl-seconds: 900
+  # storage-plugin（S3/LOCAL 对象存储 profile 走数据库管理，此处仅文件管理域配置）：
+  # 文件管理域（A 版：浏览+下载）专属浏览根——相对路径按进程工作目录解析，绝对路径直接使用；注意 dev01 容器 WORKDIR=/（相对 "files" 会落 /files），远端 dist/application.yml 已配绝对路径 fs.root=/app/files（=宿主 dist/files 挂载点）；
+  # 绝对路径直接使用。必须指向专属目录，严禁指向应用配置/系统目录（application.yml 含 jwt-secret/S3 密钥等敏感配置）。
+  # 根目录不存在 → /api/fs/list 返回空列表 + rootMissing 标记（前端空态引导，不报错）。
+  storage-plugin:
+    fs.root: files
   # docs-plugin（M5，docs/05）：文档库（PDF/MD+标签+检索）
   docs-plugin:
     auth.required: true

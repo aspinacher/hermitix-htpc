@@ -47,6 +47,8 @@ const PAGES = {
          本批起全部无参安全入口双阶段（happy+hostile）实跑。 */
       "loadCategoryManage", "loadTrackManage", "loadPlaylistManage", "loadBookCatManage",
       "loadDocTagManage", "loadNotifications", "loadAdminConfig", "renderSettings",
+      /* 2026-12-19 文件管理域批（A 版：浏览+下载）：loadFiles 域加载入口（happy=canned 3 条目渲染；hostile=null 字段安全降级）——literal probes 见 files 批注释段 */
+      "loadFiles",
       /* 2026-12-18 第283轮·全页清扫批（列表平铺覆盖补全）：播放历史平铺渲染入口（无参=安全空转；
          平铺分支由下方 probes 字面量 + hostile 阶段 hermitix_view_history=flat 预填覆盖）。 */
       "renderHistory",
@@ -58,7 +60,7 @@ const PAGES = {
       ['showDetail("ph1")', "showDetail(arg)"],
       ['(function(){ const w = document.getElementById("gameLibWall"); if (!w || !w.children.length) throw new Error("gameLibWall empty"); })()', "gameLibWall renders"],
       ['(function(){ const g = document.getElementById("gameTplGroups"); if (!g || !g.children.length) throw new Error("gameTplGroups empty"); })()', "gameTplGroups renders"],
-      ['(function(){ const t = document.getElementById("domainTiles"); const tiles = ((t && t.children) || []).filter(function(c){ return c.className === "tile"; }); if (tiles.length !== 6) throw new Error("tiles=" + tiles.length); const dash = tiles.filter(function(c){ return c.children[0] && c.children[0].textContent === "-"; }); if (dash.length) throw new Error(dash.length + " of 6 tiles show dash (envelope misread)"); })()', "domainTiles counts real (no dash)"],
+      ['(function(){ const t = document.getElementById("domainTiles"); const tiles = ((t && t.children) || []).filter(function(c){ return c.className === "tile"; }); const doms = ((typeof HX !== "undefined" && HX.shell && HX.shell.DOMAINS) || []).length; if (!doms) throw new Error("DOMAINS registry missing"); if (tiles.length !== doms) throw new Error("tiles=" + tiles.length + " domains=" + doms); const dash = tiles.filter(function(c){ return c.children[0] && c.children[0].textContent === "-"; }); if (dash.length) throw new Error(dash.length + " of " + doms + " tiles show dash (envelope misread)"); })()', "domainTiles counts real (no dash, registry-derived)"],
       /* 2026-12-16 COM-12 B4（家长控制治理 UI 批）：view-parental 渲染函数 hostile 字面量（使用行/分级行降级）。 */
       ['renderParentalUsageRows([{date:null,domain:null,seconds:null}], document.createElement("div"))', "renderParentalUsageRows(hostile literal)"],
       ['renderParentalUsageRows(null, document.createElement("div"))', "renderParentalUsageRows(null)"],
@@ -193,6 +195,14 @@ const PAGES = {
          形状=/api/vision/trash canned（后端第295轮名称批 toItem 实读镜像；桩 DOM 经 trashList 注册表元素定位）---- */
       ['(async function(){ __FETCH_LOG.length = 0; await HX.photos.loadTrash(); await __flush(10); var hit = __FETCH_LOG.filter(function(r){ return r.url.indexOf("/api/vision/trash?") === 0; }); if (!hit.length) throw new Error("trash endpoint not seen"); var box = document.getElementById("trashList"); var rows = box.children; if (rows.length !== 2) throw new Error("trash rows=" + rows.length); var nm = rows[0].children[0]; if (!nm || nm.className !== "cm-name") throw new Error("row0 cm-name missing"); var wrap = nm.children[0]; if (!wrap || !wrap.children || wrap.children.length !== 2) throw new Error("label wrap missing"); if (wrap.children[0].textContent !== "trash-probe.jpg") throw new Error("primary label=" + wrap.children[0].textContent); var sub = wrap.children[1].textContent; if (sub.indexOf("JPEG") < 0 || sub.indexOf("2.0 MB") < 0 || sub.indexOf("2026-12-17 09:30") < 0) throw new Error("secondary info=" + sub); var badges = nm.children.slice(1); if (badges.length !== 3) throw new Error("row0 badges=" + badges.length); if (badges[0].textContent !== "trip" || badges[0].title !== "trip;;trip2") throw new Error("album badge=" + badges[0].textContent + "|" + badges[0].title); if (badges[1].textContent !== "cat" || badges[1].title !== "cat") throw new Error("cat badge=" + badges[1].textContent + "|" + badges[1].title); if (badges[2].textContent.indexOf("29") < 0) throw new Error("days badge=" + badges[2].textContent); var nm2 = rows[1].children[0]; if (nm2.textContent !== "-") throw new Error("null-row label=" + nm2.textContent); if (nm2.children.length !== 1) throw new Error("null-row badges=" + nm2.children.length); if (String(nm2.children[0].textContent).indexOf("已到期") < 0) throw new Error("null-row days badge=" + nm2.children[0].textContent); })()', "trash rows label/extras literal (296)"],
       /* 平铺模式预填：其后 hostile 阶段全部 load* 函数走平铺渲染分支（useFlat→容器互斥显隐+平铺渲染；第283轮追加 history 平铺分支） */
+      /* ---- 2026-12-19 文件管理域批（A 版：浏览+下载）：js/files-tiles.js 渲染字面量 + js/domain-files.js loadFiles 流级探针
+         （渲染层=资源管理器详细资料视图对标：面包屑/列表列/选中/下载钮；R2=加载失败必须可见） ---- */
+      ['(function(){ if (HX.filesTiles.fmtFilesSize(2048, "file") !== "2.0 KB") throw new Error("kb=" + HX.filesTiles.fmtFilesSize(2048, "file")); if (HX.filesTiles.fmtFilesSize(1048576, "file") !== "1.0 MB") throw new Error("mb"); if (HX.filesTiles.fmtFilesSize(null, "dir") !== "—") throw new Error("dir dash"); if (HX.filesTiles.fmtFilesSize(-5, "file") !== "—") throw new Error("neg dash"); if (HX.filesTiles.fmtFilesSize(512, "file") !== "512 B") throw new Error("b"); })()', "fmtFilesSize edges"],
+      ['(function(){ var box = document.createElement("div"); HX.filesTiles.renderFilesCrumbs(box, "a/b", function(){}); if (box.children.length !== 5) throw new Error("crumbs=" + box.children.length); var last = box.children[4]; if (last.getAttribute("aria-current") !== "page") throw new Error("last crumb not current"); HX.filesTiles.renderFilesCrumbs(box, "", function(){}); if (box.children.length !== 1) throw new Error("root crumb=" + box.children.length); })()', "renderFilesCrumbs happy+root"],
+      ['(function(){ var tb = document.createElement("table"); HX.filesTiles.renderFilesList(tb, [{ name: "d", type: "dir", size: null, mtime: "2026-12-18T10:00:00Z" }, { name: "f.txt", type: "file", size: 2048, mtime: "2026-12-18T09:00:00Z" }], { sortKey: "name", sortDir: "asc", onSort: function(){}, onSelect: function(){}, onOpen: function(){}, onDownload: function(){} }); if (tb.children.length !== 2) throw new Error("table parts=" + tb.children.length); var rows = tb.children[1].children; if (rows.length !== 2) throw new Error("rows=" + rows.length); if (rows[0].children.length !== 4) throw new Error("cells=" + rows[0].children.length); })()', "renderFilesList happy literal"],
+      ['(function(){ var tb = document.createElement("table"); HX.filesTiles.renderFilesList(tb, [{ name: null, type: null, size: null, mtime: null }], {}); var rows = tb.children[1].children; if (rows.length !== 1) throw new Error("hostile rows=" + rows.length); HX.filesTiles.renderFilesList(tb, null, null); if (tb.children[1].children.length !== 0) throw new Error("null entries rows"); })()', "renderFilesList hostile+null"],
+      ['(async function(){ __FETCH_LOG.length = 0; await loadFiles(""); await __flush(10); var hit = __FETCH_LOG.filter(function(r){ return r.url.indexOf("/api/fs/list") === 0; }); if (!hit.length) throw new Error("/api/fs/list not seen"); var tb = document.getElementById("filesTable"); var tbody = tb.children[1]; if (!tbody || tbody.children.length !== 3) throw new Error("files rows=" + (tbody ? tbody.children.length : "none")); var cnt = document.getElementById("filesCount"); if (String(cnt.textContent).indexOf("共 3 项") < 0) throw new Error("count=" + cnt.textContent); })()', "loadFiles happy flow (endpoint+rows+count)"],
+      ['(async function(){ __FORCE_FAIL.push("/api/fs/list"); await loadFiles(""); await __flush(6); __FORCE_FAIL.length = 0; var m = document.getElementById("filesMsg"); var mtext = String(m.textContent); var emptyBox = document.getElementById("filesEmpty"); var emptyVisible = emptyBox.children.some(function(c){ return c.className === "empty"; }); if (mtext.indexOf("文件加载失败") < 0 && !emptyVisible) throw new Error("R2 failure not visible: msg=" + mtext); var tbx = document.getElementById("toastBox"); var found = tbx.children.some(function(t){ return String(t.textContent).indexOf("文件加载失败") >= 0; }); if (!found) throw new Error("failure toast missing"); })()', "loadFiles failure visibility (R2)"],
       ['(function(){ ["video","music","books","docs"].forEach(function(d){ localStorage.setItem("hermitix_view_" + d, "flat"); }); localStorage.setItem("hermitix_view_history", "flat"); })()', "prime flat view mode for hostile phase"]],
   },
   media: {
@@ -367,6 +377,14 @@ const CANNED = [
   ["/api/parental/usage", { code: "ok", data: { childUserId: "kid1", from: "2026-12-10", to: "2026-12-16", days: [{ date: "2026-12-16", domain: "media", seconds: 120 }] } }],
   ["/api/parental/ratings", { code: "ok", data: { page: 1, size: 200, total: 1, items: [{ domain: "media", itemId: "i1", ageRating: 2, updatedAt: "2026-12-16T10:00:00" }] } }],
   /* ---- 游戏域（2026-12-15 功能点复盘批；形状以 dev01 实测为准）---- */
+  /* ---- 2026-12-19 文件管理域批（A 版：浏览+下载）：/api/fs/list canned 形状=FsEndpoints.list 实读
+     （data.{path,root,rootMissing,truncated,entries[{name,type,size,mtime}]}）；3 条目=1 目录+2 文件，
+     供 loadFiles happy 渲染与首页 files 磁贴 liveCount 取数 ---- */
+  ["/api/fs/list", { code: "ok", data: { path: "", root: "/app/files", rootMissing: false, truncated: false, entries: [
+    { name: "docs", type: "dir", size: null, mtime: "2026-12-18T10:00:00Z" },
+    { name: "notes.txt", type: "file", size: 2048, mtime: "2026-12-18T09:00:00Z" },
+    { name: "photo.jpg", type: "file", size: 1048576, mtime: "2026-12-17T09:00:00Z" }
+  ] } }],
   ["/api/games", { code: "ok", data: [{ id: "g1", title: "G", systemName: "PSP", source: "manual", favorite: false, hasRom: false, tags: [{ id: "tg1", name: "t" }], state: { status: "unplayed", playSeconds: 0 } }] }],
   ["/api/emulators/templates", { code: "ok", data: [{ id: "tpl-ra-win", name: "RetroArch", systemName: "多系统", os: "windows", arch: "x64", romExtensions: "zip;nes", releaseCount: 1 }] }],
   ["/api/emulator-profiles", { code: "ok", data: [{ id: "p1", name: "RA", systemName: "多系统", os: "windows", arch: "x64", executablePath: "C:/ra/retroarch.exe" }] }],
@@ -418,6 +436,8 @@ const HOSTILE = {
   "/api/transcode/null": { id: null, profile: null, status: null, progress: null },
   "/api/playback/history": [{ itemId: null, positionSeconds: null, durationSeconds: null, lastPlayedAt: null }],
   "/api/vision/albums": { code: "ok", data: [{ id: "h7", name: null }] },
+  /* ---- 2026-12-19 文件管理域批 hostile：条目全 null 字段降级（name→「-」、size→「—」、mtime→「-」）---- */
+  "/api/fs/list": { code: "ok", data: { path: "", root: "/app/files", rootMissing: false, truncated: false, entries: [{ name: null, type: null, size: null, mtime: null }] } },
   "/api/games": { code: "ok", data: [{ id: null, title: null, systemName: null, source: null, favorite: null, hasRom: null, tags: null, state: null }] },
   "/api/emulators/templates": { code: "ok", data: [{ id: null, name: null, systemName: null, os: null, arch: null, romExtensions: null, releaseCount: null }] },
   "/api/emulator-profiles": { code: "ok", data: [{ id: null, name: null, systemName: null, os: null, arch: null, executablePath: null }] },

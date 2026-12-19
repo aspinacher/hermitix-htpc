@@ -51,10 +51,14 @@ const DOMAINS = [
     statsKey: "docs", metricKey: "documents" },
   { id: "games", label: "游戏", iconId: "games", desc: "游戏库、模拟器与联机", route: "#games",
     load: () => { loadGames(); },
-    liveCount: async () => (await api("/api/emulators/templates")).body.data.length }
+    liveCount: async () => (await api("/api/emulators/templates")).body.data.length },
+  // 2026-12-19 文件管理域批（A 版：浏览+下载）：第 7 域；磁贴计数=浏览根条目数（liveCount，失败回落「-」同 games 口径）
+  { id: "files", label: "文件", iconId: "files", desc: "浏览与下载服务器文件", route: "#files",
+    load: () => { loadFiles(); },
+    liveCount: async () => { const r = await api("/api/fs/list"); const d = (r.body && r.body.data) || {}; return Array.isArray(d.entries) ? d.entries.length : 0; } }
 ];
 const DOM_BY_ID = Object.fromEntries(DOMAINS.map(d => [d.id, d]));
-/* VIEWS=视图全集（15 项；顺序不再承载语义——show() 按集合显隐；notifications=COM-05 通知中心全视图；parental=COM-12 家长控制全视图）。 */
+/* VIEWS=视图全集（16 项；顺序不再承载语义——show() 按集合显隐；notifications=COM-05 通知中心全视图；parental=COM-12 家长控制全视图；files=2026-12-19 文件管理域批第 7 域）。 */
 const VIEWS = ["login", "home", ...DOMAINS.map(d => d.id), "reader", "settings", "about", "audit", "notifications", "parental"];
 function show(view) {
   for (const v of VIEWS) {
@@ -77,7 +81,7 @@ function show(view) {
   if (typeof refreshNotifBadge === "function") refreshNotifBadge();
 }
 /* ===== 第 162 轮 IA：单按钮域选择器 + 用户头像菜单 ===== */
-/* 域标签表（派生自 DOMAINS 注册表，主册 §6.4）：按钮顺序随注册表顺序 photos,music,books,video,docs,games。 */
+/* 域标签表（派生自 DOMAINS 注册表，主册 §6.4）：按钮顺序随注册表顺序 photos,music,books,video,docs,games,files。 */
 const DOMAIN_LABEL = Object.fromEntries(DOMAINS.map(d => [d.id, d.label]));
 function renderDomainMenu() {
   const box = $("domainMenu");

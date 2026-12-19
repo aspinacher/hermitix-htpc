@@ -189,6 +189,8 @@
   A.gamesSub = HX.games.gamesSub;
   A.clientOsArch = HX.games.clientOsArch;
   A.loadGames = HX.games.loadGames;
+  // HX.files (js/domain-files.js) — 2026-12-19 文件管理域批（A 版：浏览+下载）：loadFiles 供 shell.js DOMAINS load 与 harness/E2E 同源引用
+  A.loadFiles = HX.files.loadFiles;
   A.loadGameManageAll = HX.games.loadGameManageAll;
   A.unwrapList = HX.games.unwrapList;
   A.gameStatusText = HX.games.gameStatusText;

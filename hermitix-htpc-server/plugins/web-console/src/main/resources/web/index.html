@@ -915,6 +915,46 @@ td .btn-sm { margin: 0 2px; }
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kugou-his-sub { display: block; font-size: 11px; color: var(--color-ink3);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ===== 2026-12-19 文件管理域批（A 版：浏览+下载）：工具条/面包屑/列表密度对标资源管理器详细资料视图（深色令牌延续 --color-* 系）===== */
+  .files-toolbar { display: flex; align-items: center; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+  .files-toolbar-spacer { flex: 1; }
+  .files-crumbs { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; font-size: 13px; min-width: 0; }
+  .files-crumbs button { background: none; border: 0; color: var(--color-accent-soft); cursor: pointer; padding: 4px 6px; border-radius: 6px; font-size: 13px; }
+  .files-crumbs button:hover { background: var(--color-surface-hover); }
+  .files-crumbs button:disabled { color: var(--color-ink3); cursor: default; }
+  .files-crumbs button:disabled:hover { background: none; }
+  .files-crumbs button[aria-current="page"] { color: var(--color-ink3); cursor: default; }
+  .files-crumbs .crumb-sep { color: var(--color-ink3); padding: 0 2px; user-select: none; }
+  .files-table th[data-files-sort]:hover { color: var(--color-ink); }
+  .files-table th.files-col-num, .files-table td.files-col-num { text-align: right; font-variant-numeric: tabular-nums; }
+  .files-table td.files-col-name { white-space: normal; word-break: break-all; }
+  .files-table td.files-ops, .files-table th.files-ops { text-align: right; width: 90px; }
+  .files-table tbody tr:hover { background: var(--color-surface-hover); }
+  .files-table tbody tr.files-sel { background: var(--color-sel); }
+  .files-ico { vertical-align: -3px; margin-right: 6px; color: var(--color-accent-soft); display: inline-block; }
+  .files-dir .files-ico { color: var(--color-anno); }
+  /* ===== 文件管理域批 end ===== */
+
+  /* ===== 2026-12-19 文件管理域批（A 版：浏览+下载）：工具条/面包屑/列表密度对标资源管理器详细资料视图（深色令牌延续 --color-* 系）===== */
+  .files-toolbar { display: flex; align-items: center; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+  .files-toolbar-spacer { flex: 1; }
+  .files-crumbs { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; font-size: 13px; min-width: 0; }
+  .files-crumbs button { background: none; border: 0; color: var(--color-accent-soft); cursor: pointer; padding: 4px 6px; border-radius: 6px; font-size: 13px; }
+  .files-crumbs button:hover { background: var(--color-surface-hover); }
+  .files-crumbs button:disabled { color: var(--color-ink3); cursor: default; }
+  .files-crumbs button:disabled:hover { background: none; }
+  .files-crumbs button[aria-current="page"] { color: var(--color-ink3); cursor: default; }
+  .files-crumbs .crumb-sep { color: var(--color-ink3); padding: 0 2px; user-select: none; }
+  .files-table th[data-files-sort]:hover { color: var(--color-ink); }
+  .files-table th.files-col-num, .files-table td.files-col-num { text-align: right; font-variant-numeric: tabular-nums; }
+  .files-table td.files-col-name { white-space: normal; word-break: break-all; }
+  .files-table td.files-ops, .files-table th.files-ops { text-align: right; width: 90px; }
+  .files-table tbody tr:hover { background: var(--color-surface-hover); }
+  .files-table tbody tr.files-sel { background: var(--color-sel); }
+  .files-ico { vertical-align: -3px; margin-right: 6px; color: var(--color-accent-soft); display: inline-block; }
+  .files-dir .files-ico { color: var(--color-anno); }
+  /* ===== 文件管理域批 end ===== */
 </style>
 </head>
 <body>
@@ -926,6 +966,11 @@ td .btn-sm { margin: 0 2px; }
 <symbol id="hx-ic-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></symbol>
 <symbol id="hx-ic-docs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
 <symbol id="hx-ic-games" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5"/></symbol>
+<!-- 2026-12-19 文件管理域批（A 版：浏览+下载）：folder/file（列表行图标）+ files=folder-open（域磁贴/菜单）+ arrow-up（上级按钮）；path 同源 lucide-static@1.94.0 unpkg 实抓 -->
+<symbol id="hx-ic-files" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="hx-ic-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="hx-ic-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></symbol>
+<symbol id="hx-ic-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
 <symbol id="hx-ic-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
 <symbol id="hx-ic-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
 </svg>
@@ -1289,6 +1334,26 @@ td .btn-sm { margin: 0 2px; }
       </section>
 
       <!-- 2026-12-19 game-redesign 实施批（proposal §4.1）：屏1 库首页（侧栏+定位语+chips+最近游玩+海报墙）/ 屏2 独立详情 / 管理收纳层三任务组 -->
+      <!-- 文件管理域（A 版：浏览+下载；第7域）。UI 对标成熟文件管理器（Windows 资源管理器详细资料视图 / macOS Finder 列表视图 /
+           群晖 File Station 文件列表）：面包屑+上级按钮、列=名称(类型图标)/大小/修改时间（列头点击排序）、单击选中/双击进目录、
+           行内下载钮+下载反馈（toast）、空态/根缺失引导、截断可见。admin-only（端点 admin 守卫；非 admin 可见 403 错误）。 -->
+      <section id="view-files" class="hide">
+        <div class="page-head">
+          <h1 data-i18n="文件管理">文件管理</h1>
+        </div>
+        <div class="files-toolbar">
+          <button type="button" class="btn ghost btn-sm" id="filesUpBtn"><svg class="hx-ico" width="14" height="14" aria-hidden="true"><use href="#hx-ic-arrow-up"/></svg> <span data-i18n="上级">上级</span></button>
+          <nav class="files-crumbs" id="filesCrumbs" aria-label="路径导航"></nav>
+          <span class="files-toolbar-spacer"></span>
+          <button type="button" class="btn ghost btn-sm" id="filesReloadBtn" data-i18n="刷新">刷新</button>
+        </div>
+        <div class="msg" id="filesMsg"></div>
+        <div class="table-wrap card files-table-wrap" id="filesTableWrap">
+          <table class="files-table" id="filesTable"></table>
+        </div>
+        <div id="filesEmpty" class="hide"></div>
+        <div class="msg" id="filesCount"></div>
+      </section>
       <section id="view-games" class="hide">
         <div class="page-head">
           <h1 data-i18n="游戏">游戏</h1>
@@ -2031,6 +2096,9 @@ td .btn-sm { margin: 0 2px; }
 <script src="/console/js/domain-games-rooms.js" defer></script>
 <!-- 2026-12-19 game-redesign 实施批：js/games-tiles.js 新文件批（游戏域渲染层外置：海报墙/最近游玩/独立详情/集合侧栏/chips；domain-games.js 613/800；ASSETS 白名单同步扩容） -->
 <script src="/console/js/games-tiles.js" defer></script>
+<!-- 2026-12-19 文件管理域批（A 版：浏览+下载）：domain-files=数据接线（HX.files）+ files-tiles=渲染层（HX.filesTiles，自包含无别名需求，先例=games-tiles） -->
+<script src="/console/js/domain-files.js" defer></script>
+<script src="/console/js/files-tiles.js" defer></script>
 <script src="/console/js/view-home.js" defer></script>
 <script src="/console/js/view-home-search.js" defer></script>
 <script src="/console/js/view-home-continue.js" defer></script>

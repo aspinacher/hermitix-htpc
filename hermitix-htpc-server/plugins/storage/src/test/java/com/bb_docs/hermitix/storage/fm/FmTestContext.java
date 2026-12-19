@@ -23,6 +23,8 @@ final class FmTestContext implements PluginContext {
     private final Map<Class<?>, Object> services = new LinkedHashMap<>();
     final java.util.List<ServerEvent> published = new java.util.ArrayList<>();
     private final Router router = new FmTestRouter();
+    // 2026-12-19 文件管理域批（追加式）：配置覆盖表（fs.root 等测试注入；缺省空=恒回落 defaultValue，既有测试零影响）
+    final Map<String, String> configOverrides = new LinkedHashMap<>();
 
     FmTestContext(AuthService auth) {
         services.put(AuthService.class, auth);
@@ -59,7 +61,8 @@ final class FmTestContext implements PluginContext {
 
             @Override
             public String get(String pluginId, String key, String defaultValue) {
-                return defaultValue;
+                String overridden = configOverrides.get(pluginId + ":" + key);
+                return overridden != null ? overridden : defaultValue;
             }
 
             @Override

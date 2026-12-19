@@ -65,7 +65,10 @@ public final class ConsoleResources {
         "js/music-player-ui.js",
         // 2026-12-19 game-redesign 实施批：js/games-tiles.js（游戏域渲染层外置：2:3 海报墙/最近游玩横排/独立详情屏/集合侧栏/筛选 chips；
         // 静态 script 标签在 domain-games-rooms.js 之后，IIFE 暴露 HX.gamesTiles，无 app.js 别名需求）——44 项 → 45 项。
-        "js/games-tiles.js"));
+        "js/games-tiles.js",
+        // 2026-12-19 文件管理域批（A 版：浏览+下载）：js/domain-files.js（数据接线 HX.files，loadFiles 经 app.js 别名暴露）
+        // + js/files-tiles.js（渲染层 HX.filesTiles，自包含无别名需求，先例=games-tiles）——45 项 → 47 项。
+        "js/domain-files.js", "js/files-tiles.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

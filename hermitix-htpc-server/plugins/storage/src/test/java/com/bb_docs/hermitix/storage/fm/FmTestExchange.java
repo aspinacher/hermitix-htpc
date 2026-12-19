@@ -81,6 +81,8 @@ final class FmTestExchange implements HttpExchange {
         private int status;
         private String contentType;
         private byte[] body;
+        // 2026-12-19 文件管理域批（追加式）：raw 附加头捕获（Content-Disposition 断言用；既有测试零影响）
+        private Map<String, String> extraHeaders;
 
         @Override
         public void json(int status, Object body) {
@@ -113,11 +115,20 @@ final class FmTestExchange implements HttpExchange {
 
         @Override
         public void raw(int status, String contentType, byte[] body, Map<String, String> extraHeaders) {
+            this.extraHeaders = extraHeaders;
             raw(status, contentType, body);
+        }
+
+        Map<String, String> extraHeaders() {
+            return extraHeaders;
         }
 
         int status() {
             return status;
+        }
+
+        String contentType() {
+            return contentType;
         }
 
         byte[] bodyBytes() {

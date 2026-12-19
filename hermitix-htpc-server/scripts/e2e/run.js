@@ -23,6 +23,8 @@ const SPEC_FILES = [
   ["books", "./specs/books.mjs"],
   ["docs", "./specs/docs.mjs"],
   ["games", "./specs/games.mjs"],
+  // 2026-12-19 文件管理域批（A 版：浏览+下载）：第 7 域功能点（注册/视图/导航/下载/穿越拒绝）——部署后复跑
+  ["files", "./specs/files.mjs"],
   ["notifications", "./specs/notifications.mjs"],
   ["settings", "./specs/settings.mjs"],
   ["video", "./specs/video.mjs"],

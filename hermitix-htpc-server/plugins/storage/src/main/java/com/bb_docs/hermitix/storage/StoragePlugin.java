@@ -24,6 +24,8 @@ import java.util.Map;
  */
 import com.bb_docs.hermitix.storage.fm.FmEndpoints;
 import com.bb_docs.hermitix.storage.fm.FmRefEndpoints;
+import com.bb_docs.hermitix.storage.fm.FsBrowseService;
+import com.bb_docs.hermitix.storage.fm.FsEndpoints;
 import com.bb_docs.hermitix.storage.fm.FmRefService;
 import com.bb_docs.hermitix.storage.fm.FmService;
 import com.bb_docs.hermitix.storage.fm.FmStore;
@@ -64,6 +66,9 @@ public final class StoragePlugin implements Plugin {
         fmService = new FmService(profiles, data, profileId -> FmStore.of(profiles.client(profileId)));
         FmUsageService fmUsage = new FmUsageService(fmService);
         FmEndpoints.register(ctx.router(), ctx, fmService, fmUsage);
+        // 文件管理域（A 版：浏览+下载）：/api/fs/**（admin-only 只读）；浏览根=fs.root 配置（缺省 <应用基址>/files），
+        // 路径三层防护（词法/normalize 包含/real 包含）见 FsBrowseService；追加式，既有路由不变。
+        FsEndpoints.register(ctx.router(), ctx, new FsBrowseService(ctx));
         // Storage-domain batch (FM-07/19): presign unified-management transfer credentials (via the
         // storage S3 SPI) + cross-domain reference registry (file_ref, V3 migration). Additive only;
         // fm-console batch routes/files untouched.
