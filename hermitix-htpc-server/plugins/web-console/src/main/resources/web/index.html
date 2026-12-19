@@ -785,6 +785,82 @@ td .btn-sm { margin: 0 2px; }
   #notifViewList.flat .notif-row { flex-direction: column; align-items: stretch; gap: 6px; border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 10px 12px; }
   #notifViewList.flat .notif-ops { flex-wrap: wrap; }
   .listflat-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+
+  /* ===== 2026-12-19 X3 酷狗对标批：音乐域酷狗式组件（底部播放条 / 曲目列表行 / 最近播放行）=====
+   * 全部选择器 tightly-scoped 于 #musicPlayerBar / #musicTable / .kg-* / .kugou-* 类前缀，零外溢其他域；
+   * 设计依据=酷狗 PC 播放条与歌曲列表真实形态（来源引用见 .localdata/music-kugou-x3/REPORT.md §1）。 */
+  /* —— 底部播放条（酷狗 PC 播放条形态：封面缩略+歌名/歌手+走带+进度+模式/歌词/队列/KTV+音量）—— */
+  #musicPlayerBar { gap: 8px; }
+  #musicPlayerBar #player { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .kugou-bar-cover { position: relative; flex: none; width: 40px; height: 40px; border-radius: 8px; padding: 0;
+    border: 1px solid var(--color-border); cursor: pointer; overflow: hidden;
+    background: radial-gradient(120% 120% at 25% 0%, var(--color-sel), var(--color-pane) 70%);
+    color: var(--color-accent-soft); display: inline-flex; align-items: center; justify-content: center; }
+  .kugou-bar-cover:hover { border-color: var(--color-accent-soft); }
+  .kugou-bar-cover:focus-visible { outline: var(--focus-ring); }
+  .kugou-bar-cover .cglyph { font-size: 18px; line-height: 1; }
+  .kugou-bar-cover .cplay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(11, 18, 32, .55); color: var(--color-ink); font-size: 14px; }
+  .kugou-bar-cover:hover .cplay { display: flex; }
+  .kugou-bar-eq { display: none; position: absolute; inset: 0; align-items: flex-end; justify-content: center;
+    gap: 2px; padding-bottom: 8px; background: rgba(11, 18, 32, .35); }
+  #musicPlayerBar.kugou-bar-playing .kugou-bar-eq { display: inline-flex; }
+  #musicPlayerBar.kugou-bar-playing .kugou-bar-cover .cglyph { visibility: hidden; }
+  .kugou-bar-eq i, .kg-cover-btn .keq i { width: 3px; height: 30%; background: var(--color-accent-soft);
+    border-radius: 1px; animation: kugouEq 1.05s ease-in-out infinite; }
+  .kugou-bar-eq i:nth-child(2), .kg-cover-btn .keq i:nth-child(2) { animation-delay: .25s; }
+  .kugou-bar-eq i:nth-child(3), .kg-cover-btn .keq i:nth-child(3) { animation-delay: .5s; }
+  @keyframes kugouEq { 0%, 100% { height: 25%; } 50% { height: 95%; } }
+  .kugou-bar-meta { display: flex; flex-direction: column; min-width: 0; max-width: 220px; flex: none; }
+  .kugou-bar-meta .pb-title { max-width: 220px; }
+  .kugou-bar-artist { font-size: 11px; color: var(--color-ink3); white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; max-width: 220px; }
+  .kugou-bar-ctrls { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+  .kugou-bar-play { flex: none; width: 34px; height: 34px; border-radius: 50%; border: none; cursor: pointer;
+    background: var(--color-accent-soft); color: #0b1220; font-size: 15px;
+    display: inline-flex; align-items: center; justify-content: center; }
+  .kugou-bar-play:hover { filter: brightness(1.1); }
+  .kugou-bar-prog { flex: 1; min-width: 100px; }
+  .kugou-bar-time { font-size: 11px; color: var(--color-ink3); flex: none; }
+  .kugou-bar-vol { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+  .kugou-bar-vol input { width: 68px; }
+  @media (max-width: 900px) { .kugou-bar-artist, .kugou-bar-vol, #kugouBarQueueBtn { display: none; } }
+  /* —— 曲目列表（酷狗歌曲列表行：封面播放钮+标题/艺术家/专辑/时长/收藏/更多；首钮=行播放入口）—— */
+  #musicTable td.kg-td-cover, #musicTable th.kg-th-cover { width: 52px; }
+  .kg-cover-btn { position: relative; width: 36px; height: 36px; border-radius: 8px; padding: 0;
+    border: 1px solid var(--color-border); cursor: pointer; overflow: hidden;
+    background: radial-gradient(120% 120% at 25% 0%, var(--color-sel), var(--color-pane) 70%);
+    color: var(--color-accent-soft); display: inline-flex; align-items: center; justify-content: center; }
+  .kg-cover-btn:hover { border-color: var(--color-accent-soft); }
+  .kg-cover-btn:focus-visible { outline: var(--focus-ring); }
+  .kg-cover-btn .cglyph { font-size: 16px; line-height: 1; }
+  .kg-cover-btn .cplay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(11, 18, 32, .55); color: var(--color-ink); font-size: 13px; }
+  .kg-cover-btn:hover .cplay, .kg-cover-btn:focus-visible .cplay { display: flex; }
+  .kg-cover-btn .keq { display: none; position: absolute; inset: 0; align-items: flex-end; justify-content: center; gap: 2px; padding-bottom: 7px; }
+  #musicTable tr.playing .kg-cover-btn { border-color: var(--color-accent-soft); }
+  #musicTable tr.playing .kg-cover-btn .cglyph { visibility: hidden; }
+  #musicTable tr.playing .kg-cover-btn .keq { display: inline-flex; }
+  #musicTable.kg-paused tr.playing .kg-cover-btn .keq i { animation-play-state: paused; }
+  #musicTable tr.playing td.kg-td-title { color: var(--color-accent-soft); font-weight: 600; }
+  #musicTable td.kg-td-dur { color: var(--color-ink3); font-size: 12px; }
+  .kg-fav-btn { border: none; background: transparent; cursor: pointer; font-size: 15px; line-height: 1;
+    color: var(--color-ink3); padding: 4px 6px; border-radius: 6px; }
+  .kg-fav-btn:hover { color: var(--color-accent-soft); background: var(--color-surface-hover); }
+  .kg-fav-btn[data-fav="1"] { color: #f87171; }
+  /* —— 最近播放（酷狗最近列表行：封面缩略+标题/副信息+时间+播放）—— */
+  .kugou-his-row { display: flex; align-items: center; gap: 10px; padding: 7px 4px;
+    border-bottom: 1px solid var(--color-border); }
+  .kugou-his-row:last-child { border-bottom: none; }
+  .kugou-his-cover { flex: none; width: 34px; height: 34px; border-radius: 7px;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 15px;
+    color: var(--color-accent-soft); border: 1px solid var(--color-border);
+    background: radial-gradient(120% 120% at 25% 0%, var(--color-sel), var(--color-pane) 70%); }
+  .kugou-his-main { flex: 1; min-width: 0; }
+  .kugou-his-title { display: block; font-size: 13px; color: var(--color-ink2);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kugou-his-sub { display: block; font-size: 11px; color: var(--color-ink3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
 </head>
 <body>
@@ -1024,12 +1100,35 @@ td .btn-sm { margin: 0 2px; }
 
       <section id="view-music" class="hide">
         <div id="musicPlayerBar" class="player-bar hide">
-          <span class="pb-title" id="pbTitle" data-i18n="正在播放">正在播放</span>
-          <span class="msg" id="musicQueue"></span>
-          <button type="button" class="btn ghost btn-sm" data-act="music-prev" title="上一首">⏮</button>
-          <audio id="player" controls></audio>
-          <button type="button" class="btn ghost btn-sm" data-act="music-next" title="下一首">⏭</button>
+          <!-- 2026-12-19 X3 酷狗对标批：底部播放条=酷狗 PC 播放条形态（封面缩略+歌名/歌手+走带+进度+模式/歌词/队列/KTV+音量）；
+               #player 保持唯一音频真相源（原生 controls 移除，自定义控制条接管；src/paused 读取面不变） -->
+          <audio id="player" preload="metadata"></audio>
+          <button type="button" class="kugou-bar-cover" id="kugouBarCover" title="播放页" aria-label="打开播放页">
+            <span class="cglyph" aria-hidden="true">♪</span>
+            <span class="cplay" aria-hidden="true">▶</span>
+            <span class="kugou-bar-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+          </button>
+          <span class="kugou-bar-meta">
+            <span class="pb-title" id="pbTitle" data-i18n="正在播放">正在播放</span>
+            <span class="kugou-bar-artist" id="kugouBarArtist"></span>
+          </span>
+          <span class="kugou-bar-ctrls">
+            <button type="button" class="btn ghost btn-sm" data-act="music-prev" title="上一首" aria-label="上一首">⏮</button>
+            <button type="button" class="kugou-bar-play" id="kugouBarPlayBtn" title="播放" aria-label="播放">▶</button>
+            <button type="button" class="btn ghost btn-sm" data-act="music-next" title="下一首" aria-label="下一首">⏭</button>
+          </span>
+          <span class="kugou-bar-time" id="kugouBarTimeCur">0:00</span>
+          <input type="range" class="kugou-bar-prog" id="kugouBarProg" min="0" max="0" step="0.1" value="0" aria-label="播放进度">
+          <span class="kugou-bar-time" id="kugouBarTimeDur">0:00</span>
+          <button type="button" class="btn ghost btn-sm" id="kugouBarModeBtn" title="播放模式" aria-label="播放模式">🔁</button>
+          <button type="button" class="btn ghost btn-sm" id="kugouBarLyricBtn" data-i18n="歌词">歌词</button>
+          <button type="button" class="btn ghost btn-sm" id="kugouBarQueueBtn" data-i18n="队列">队列</button>
           <button type="button" class="btn ghost btn-sm" id="musicKtvBtn" data-i18n="KTV 模式">KTV 模式</button>
+          <span class="kugou-bar-vol">
+            <button type="button" class="btn ghost btn-sm" id="kugouBarMuteBtn" title="静音" aria-label="静音">🔊</button>
+            <input type="range" class="kugou-bar-volrange" id="kugouBarVol" min="0" max="1" step="0.05" value="1" aria-label="音量">
+          </span>
+          <span class="msg" id="musicQueue"></span>
         </div>
         <div class="subnav" id="musicSubnav" role="tablist" aria-label="音乐域子导航">
           <button type="button" data-act="sub" data-domain="music" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
@@ -1064,13 +1163,16 @@ td .btn-sm { margin: 0 2px; }
           <!-- 第280轮·R2：仅含 toggler 的独立行并入卡标题行单行（toggler 本体与 view-mode.js 接线不变） -->
           <div class="card-head-row">
             <h2 data-i18n="曲目">曲目</h2>
+            <!-- 2026-12-19 X3 酷狗对标批：播放全部（酷狗歌曲列表头部惯例；js/music-tiles.js 接线，队列源=当前列表累积条目） -->
+            <button type="button" class="btn ghost btn-sm" id="musicPlayAllBtn" data-i18n="播放全部">播放全部</button>
             <!-- 第278轮·界面整备批：列表平铺切换（用户口径①；js/view-mode.js 共享接线，默认列表=现状不变） -->
             <div class="layout-toggle hx-view-toggle" data-domain="music" role="group" aria-label="视图布局切换">
               <button type="button" data-viewmode="list" class="active" data-i18n="列表" title="列表视图">列表</button>
               <button type="button" data-viewmode="flat" data-i18n="平铺" title="平铺视图">平铺</button>
             </div>
           </div>
-          <div class="table-wrap" id="musicTableWrap"><table id="musicTable"><thead><tr><th>#</th><th data-i18n="曲目">曲目</th><th data-i18n="艺术家">艺术家</th><th data-i18n="专辑">专辑</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
+          <!-- 2026-12-19 X3 酷狗对标批：列=封面/曲目/艺术家/专辑/时长/收藏/操作（酷狗歌曲列表形态；行渲染=js/music-tiles.js renderTableRows） -->
+          <div class="table-wrap" id="musicTableWrap"><table id="musicTable"><thead><tr><th class="kg-th-cover" aria-label="封面"></th><th data-i18n="曲目">曲目</th><th data-i18n="艺术家">艺术家</th><th data-i18n="专辑">专辑</th><th data-i18n="时长">时长</th><th data-i18n="收藏">收藏</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
           <div id="musicTileGrid" class="hx-tile-grid hide"></div>
           <div class="form-row" style="margin-top:10px; align-items:center">
             <button class="btn ghost btn-sm" id="musicMore" data-act="music-more" data-i18n="加载更多">加载更多</button>

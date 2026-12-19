@@ -6,7 +6,7 @@
  *    lastPlayedAt 倒序——view-home-continue.js fetchMusicContinue 同形状实读）；
  *  - 播放=既有 playTrack 路径（HX.music.playTrack：/audio 同源代理+队列定位+COM-11 上报+行高亮），本文件只加入口，
  *    不新建播放路径（KTV 批纪律；CSP 同源 default-src 'self' 无 media-src 口径不变）；
- *  - 行渲染=renderManageRows shell 组件（div.cm-row > span.cm-name + span.cm-ops，歌单行同形态）。
+ *  - 行渲染=酷狗最近列表行形态（.kugou-his-row：封面缩略+标题/副信息+播放；2026-12-19 X3 酷狗对标批，原 renderManageRows 通用行）。
  * 触点：index.html #musicBrowse 工具条「最近播放」钮（本文件直连 addEventListener，不加 data-act——shell.js 800 行触顶）；
  * 入口 loadMusicHistory（harness fns）；renderMusicHistoryRows hostile 字面量（harness probes）。 */
 (function () {
@@ -14,35 +14,50 @@
 
   const MUSIC_HISTORY_LIMIT = 50; // 端点闭集 1~500（MusicPlaybackEndpoints.history 钳制）；模态展示最近 50 条
 
-  /* —— 行渲染（harness probes 直对象；hostile：title 缺失回落 trackId 前缀→未知曲目；null 行安全） —— */
+  /* —— 行渲染（harness probes 直对象；hostile：title 缺失回落 trackId 前缀→未知曲目；null 行安全）——
+   * 2026-12-19 X3 酷狗对标批：renderManageRows 通用行 → 酷狗最近列表行形态（封面缩略+标题+歌手/专辑/时间+播放；
+   * 双击行=播放，酷狗 PC 列表惯例）。行 DOM 样式=.kugou-his-*（index.html 音乐 CSS 块，类前缀 scoped）。 —— */
   function renderMusicHistoryRows(box, rows) {
     if (!box) return;
     const list = Array.isArray(rows) ? rows : [];
-    renderManageRows(box, list, {
-      label: (r) => {
-        if (r && r.title != null && String(r.title) !== "") return String(r.title);
-        if (r && r.trackId) return String(r.trackId).slice(0, 16) + "…";
-        return T("未知曲目");
-      },
-      extras: (r) => {
-        const out = [];
-        const meta = [r && r.artistName, r && r.albumName]
-          .filter(x => x != null && String(x) !== "").join(" · ");
-        if (meta) {
-          const m = document.createElement("span");
-          m.className = "cat-cnt";
-          m.textContent = " · " + meta;
-          out.push(m);
-        }
-        const tm = document.createElement("span");
-        tm.className = "cat-cnt";
-        tm.textContent = " · " + relTime(r && r.lastPlayedAt);
-        try { tm.title = String((r && r.lastPlayedAt) || ""); } catch (e) { /* 无 title 属性时忽略 */ }
-        out.push(tm);
-        return out;
-      },
-      ops: (r) => [mkGhostSm(T("播放"), () => playMusicHistoryTrack(r && r.trackId))],
-      empty: "暂无播放记录；播放曲目后这里会显示最近播放"
+    box.innerHTML = "";
+    if (!list.length) {
+      const em = document.createElement("div");
+      em.className = "msg";
+      em.style.padding = "8px 4px";
+      em.textContent = T("暂无播放记录；播放曲目后这里会显示最近播放");
+      box.appendChild(em);
+      return;
+    }
+    list.forEach(r => {
+      const row = document.createElement("div");
+      row.className = "kugou-his-row";
+      const cov = document.createElement("span");
+      cov.className = "kugou-his-cover"; cov.textContent = "♪"; cov.setAttribute("aria-hidden", "true");
+      const main = document.createElement("span");
+      main.className = "kugou-his-main";
+      const ti = document.createElement("span");
+      ti.className = "kugou-his-title";
+      if (r && r.title != null && String(r.title) !== "") ti.textContent = String(r.title);
+      else if (r && r.trackId) ti.textContent = String(r.trackId).slice(0, 16) + "…";
+      else ti.textContent = T("未知曲目");
+      const meta = [r && r.artistName, r && r.albumName]
+        .filter(x => x != null && String(x) !== "").join(" · ");
+      let subTxt = meta;
+      if (r && r.lastPlayedAt) subTxt = subTxt ? subTxt + " · " + relTime(r.lastPlayedAt) : relTime(r.lastPlayedAt);
+      main.appendChild(ti);
+      if (subTxt) {
+        const su = document.createElement("span");
+        su.className = "kugou-his-sub";
+        su.textContent = subTxt;
+        if (r && r.lastPlayedAt) { try { su.title = String(r.lastPlayedAt); } catch (e) { /* 无 title 属性时忽略 */ } }
+        main.appendChild(su);
+      }
+      const op = document.createElement("span");
+      op.appendChild(mkGhostSm(T("播放"), () => playMusicHistoryTrack(r && r.trackId)));
+      row.appendChild(cov); row.appendChild(main); row.appendChild(op);
+      row.ondblclick = () => playMusicHistoryTrack(r && r.trackId); // 酷狗 PC：双击行播放
+      box.appendChild(row);
     });
   }
 

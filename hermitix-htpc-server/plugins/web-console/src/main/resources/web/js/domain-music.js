@@ -86,11 +86,11 @@ async function scopeAlbumTracks(albumId, name) {
   tbody.innerHTML = "";
   if (!resp.ok) {
     /* 批3（反模式清理，主册 §5.2 第4条）：T() HTML 包裹反模式 → 纯文本键 + createElement；
-     * DOM 一致（tr>td.empty[colspan=5]）；文案键「专辑曲目加载失败」已补 en 裸键；状态码拼接格式不变。 */
+     * DOM 一致（tr>td.empty[colspan=7，X3 酷狗对标批 7 列）；文案键「专辑曲目加载失败」已补 en 裸键；状态码拼接格式不变。 */
     tbody.innerHTML = "";
     const trErr = document.createElement("tr");
     const tdErr = document.createElement("td");
-    tdErr.setAttribute("colspan", "5");
+    tdErr.setAttribute("colspan", "7"); /* X3 酷狗对标批：列表 7 列（封面/曲目/艺术家/专辑/时长/收藏/操作） */
     tdErr.className = "empty";
     tdErr.textContent = T("专辑曲目加载失败") + " (HTTP " + resp.status + ")";
     trErr.appendChild(tdErr);
@@ -105,7 +105,9 @@ function renderMusicRows(items) {
   const tbody = $("musicTable").querySelector("tbody");
   musicViewIds = items.map(t => t.id);
   /* 第278轮·界面整备批：列表平铺切换——平铺态委托 js/music-tiles.js（本文件 794/800 余量不足，新文件批先例） */
-  if (HX.viewMode && HX.viewMode.useFlat("music") && HX.musicTiles) { HX.musicTiles.renderTracks(items); return; }
+  if (HX.viewMode && HX.viewMode.useFlat("music") && HX.musicTiles) { HX.musicTiles.renderTracks(items, true); return; }
+  /* 2026-12-19 X3 酷狗对标批：酷狗歌曲列表式表格行委托 js/music-tiles.js renderTableRows（E2E 行首钮=封面播放钮契约不变） */
+  if (HX.musicList && HX.musicList.renderTableRows) { HX.musicList.renderTableRows(items, true); return; }
   items.forEach(t => {
     const tr = document.createElement("tr");
     tr.setAttribute("data-tid", t.id); // 第265轮：highlightTrackRow 的行锚点（缺此属性则播放高亮被清后无法复原）
@@ -156,7 +158,9 @@ const musicPager = makePager({
   render: (items, reset) => {
     const tbody = $("musicTable").querySelector("tbody");
     if (reset) tbody.innerHTML = "";
-    if (HX.viewMode && HX.viewMode.useFlat("music") && HX.musicTiles) HX.musicTiles.renderTracks(items);
+    if (HX.viewMode && HX.viewMode.useFlat("music") && HX.musicTiles) HX.musicTiles.renderTracks(items, reset);
+    /* 2026-12-19 X3 酷狗对标批：酷狗式表格行委托（music-tiles.js；行渲染契约=renderTableRows(items, reset)） */
+    else if (HX.musicList && HX.musicList.renderTableRows) HX.musicList.renderTableRows(items, reset);
     else items.forEach(t => {
       const tr = document.createElement("tr");
       tr.setAttribute("data-tid", t.id); // 第265轮：highlightTrackRow 的行锚点（同 renderMusicRows）
@@ -330,7 +334,8 @@ async function toggleFavorite(trackId, btn, favHint) {
     ? await api("/api/music/favorites/" + encodeURIComponent(trackId), { method: "DELETE" })
     : await api("/api/music/favorites", { method: "POST", body: JSON.stringify({ trackId: trackId }) });
   if (resp.ok) {
-    if (btn) { btn.setAttribute("data-fav", isFav ? "0" : "1"); btn.textContent = isFav ? T("收藏") : T("已收藏"); }
+    /* X3 酷狗对标批：心形钮（.kg-fav-glyph 子节点）只换字形不换文案；文本钮路径不变 */
+    if (btn) { btn.setAttribute("data-fav", isFav ? "0" : "1"); const gl = btn.querySelector ? btn.querySelector(".kg-fav-glyph") : null; if (gl) gl.textContent = isFav ? "♡" : "♥"; else btn.textContent = isFav ? T("收藏") : T("已收藏"); }
     toast(isFav ? T("已取消收藏") : T("已收藏"));
   } else { toast(T("操作失败 (HTTP ") + resp.status + ")", false); }
 }

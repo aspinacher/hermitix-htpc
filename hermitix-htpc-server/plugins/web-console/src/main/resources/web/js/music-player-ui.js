@@ -10,6 +10,9 @@
  *  - 译文行=既有 /lyrics/list 1:N（百度经验「译」开关/双行显示；music-ktv 双语 index 配对同先例）；
  *  - 播放模式一级入口+默认顺序（百度经验单曲循环：播放页左下角模式钮；概念版「入口太深」差评教训）；
  *  - 列表与播放页并存互切不强制跳转（CSDN PC9.1：列表与歌词页同显）。
+ *  - 2026-12-19 X3 酷狗对标批：底部播放条（酷狗 PC 播放条形态：封面缩略+歌名/歌手+走带+进度+模式/歌词/队列+音量）
+ *    + 播放页默认专辑封面（黑胶旋转→静态默认图标卡，PC9.1 无专辑显示酷狗图标）+ 收藏心（概念版 2.0.4）
+ *    + 氛围底（概念版定制化音乐背景轻量落地）。来源引用见 .localdata/music-kugou-x3/REPORT.md。
  * 纪律：#player 唯一音频真相源；播放/队列一律走 HX.music.playTrack/musicQueueOpen（KTV 批：不新建播放路径）；
  *   模式自动切歌经 document 捕获相 ended（先于 app.js 目标相监听）+ globalThis.musicQueueNext 包装（幂等）；
  *   R3 命名空间=HX.musicPlayer + kugou-/musicPlayer* 前缀；R2 失败可见（歌词/队列错误面+重试）。
@@ -56,14 +59,24 @@
     background: radial-gradient(closest-side at 50% 45%, rgba(125,211,252,.28), rgba(125,211,252,0) 70%); }
   #musicPlayerPage.kugou-playing .kugou-glow { animation: kugouBreathe 3.2s ease-in-out infinite; }
   @keyframes kugouBreathe { 0%, 100% { opacity: .35; } 50% { opacity: .75; } }
-  #musicPlayerPage .kugou-disc { position: absolute; inset: 9%; border-radius: 50%; display: flex; align-items: center; justify-content:center;
-    background: repeating-radial-gradient(circle at 50% 50%, #101826 0 3px, #0d1420 3px 6px);
-    box-shadow: inset 0 0 0 1px rgba(255,255,255,.05), 0 10px 34px rgba(0,0,0,.5); }
-  #musicPlayerPage.kugou-playing .kugou-disc { animation: kugouSpin 16s linear infinite; }
-  @keyframes kugouSpin { to { transform: rotate(360deg); } }
-  #musicPlayerPage .kugou-disc-label { width: 34%; aspect-ratio: 1 / 1; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  /* X3 酷狗对标批：黑胶旋转 → 酷狗「默认专辑封面」语言（无专辑→静态默认图标卡，PC9.1 官方行为；禁假图） */
+  #musicPlayerPage .kugou-disc { position: absolute; inset: 10%; border-radius: 16px; display: flex; align-items: center; justify-content:center;
+    background: linear-gradient(160deg, #16233c 0%, #0e1a33 55%, #0b1424 100%);
+    border: 1px solid rgba(125,211,252,.16);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), 0 10px 34px rgba(0,0,0,.5); }
+  #musicPlayerPage .kugou-disc-label { width: 40%; aspect-ratio: 1 / 1; border-radius: 50%; display: flex; align-items: center; justify-content: center;
     background: radial-gradient(circle at 35% 30%, #1d3552, #12233c 70%); border: 1px solid rgba(125,211,252,.35);
-    color: var(--color-accent-soft); font-size: 34px; font-weight: 700; }
+    color: var(--color-accent-soft); font-size: 44px; font-weight: 700; }
+  /* X3 酷狗对标批：播放页氛围底（概念版「定制化音乐背景」轻量落地——顶部微光晕，静态） */
+  #musicPlayerPage { background: radial-gradient(90% 55% at 50% -8%, rgba(125,211,252,.07), rgba(125,211,252,0) 62%); }
+  /* X3 酷狗对标批：标题行+收藏心（概念版 2.0.4 底部操作区含收藏；一级入口） */
+  #musicPlayerPage .kugou-title-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  #musicPlayerPage .kugou-title-row .kugou-title { min-width: 0; }
+  #musicPlayerPage .kugou-fav { flex: none; border: 1px solid var(--color-border); background: transparent; color: var(--color-ink3);
+    width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 16px; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  #musicPlayerPage .kugou-fav:hover { border-color: var(--color-accent-soft); color: var(--color-accent-soft); }
+  #musicPlayerPage .kugou-fav[data-fav="1"] { color: #f87171; border-color: rgba(248,113,113,.5); }
   #musicPlayerPage .kugou-meta { text-align: center; margin: 14px auto 6px; max-width: 440px; }
   #musicPlayerPage .kugou-title { font-size: 20px; font-weight: 700; color: var(--color-ink1, #f1f5f9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #musicPlayerPage .kugou-artist { font-size: 14px; color: var(--color-ink3); margin-top: 4px; }
@@ -143,19 +156,24 @@
     const coverWrap = mkEl("div", "kugou-cover-wrap");
     coverWrap.appendChild(mkEl("div", "kugou-glow"));
     const disc = mkEl("div", "kugou-disc");
-    els.discLabel = mkEl("div", "kugou-disc-label", "🎵");
+    els.discLabel = mkEl("div", "kugou-disc-label", "♪"); // X3：酷狗默认图标（无专辑→默认图标=官方行为；固定字形，禁假图）
     els.discLabel.id = "kugouDiscLabel";
     disc.appendChild(els.discLabel);
     coverWrap.appendChild(disc);
     left.appendChild(coverWrap);
     const meta = mkEl("div", "kugou-meta");
+    const titleRow = mkEl("div", "kugou-title-row"); // X3：标题+收藏心同行（概念版收藏一级入口）
     els.title = mkEl("div", "kugou-title", T("未在播放"));
     els.title.id = "kugouTitle";
+    els.favBtn = mkBtn("kugouFavBtn", "kugou-fav", "", T("收藏"));
+    els.favGlyph = mkEl("span", "kg-fav-glyph", "♡");
+    els.favBtn.appendChild(els.favGlyph);
+    titleRow.appendChild(els.title); titleRow.appendChild(els.favBtn);
     els.artist = mkEl("div", "kugou-artist", "");
     els.artist.id = "kugouArtist";
     els.album = mkEl("div", "kugou-album", "");
     els.album.id = "kugouAlbum";
-    meta.appendChild(els.title); meta.appendChild(els.artist); meta.appendChild(els.album);
+    meta.appendChild(titleRow); meta.appendChild(els.artist); meta.appendChild(els.album);
     left.appendChild(meta);
     const progRow = mkEl("div", "kugou-prog-row");
     els.timeCur = mkEl("span", "msg", "0:00");
@@ -250,6 +268,7 @@
     els.page.classList.remove("hide");
     setTabActive(true);
     updateCurrent();
+    if (!queueItems.length) loadQueue(); // X3：队列缓存预载（收藏态/元信息源；失败面在队列面板可见）
     if (lyrTrackId !== curId) loadLyricsFor(curId); // 开页补拉当前曲目歌词（updateCurrent 曲未变即早退，此处兜底）
     syncPlayState();
     syncProgress();
@@ -289,8 +308,9 @@
     if (els.title) els.title.textContent = id ? (curMeta.title || T("未知曲目")) : T("未在播放");
     if (els.artist) els.artist.textContent = id ? (curMeta.artist || T("未知艺术家")) : "";
     if (els.album) els.album.textContent = id ? String(curMeta.album || "") : "";
-    if (els.discLabel) { const t0 = String(curMeta.title || "").trim(); els.discLabel.textContent = t0 ? t0.charAt(0) : "🎵"; }
     if (els.headTitle) els.headTitle.textContent = id ? (T("正在播放") + " · " + String(curMeta.title || "")) : T("正在播放");
+    syncFavBtn(); // X3：收藏心随曲目切换重建（favHint 取队列缓存 favoriteTime）
+    barSyncMeta(); // X3：底部播放条元信息同步（酷狗播放条=歌名+歌手/专辑）
     loadLyricsFor(id);
     updateQueueHighlight();
   }
@@ -456,6 +476,7 @@
       box.appendChild(row);
     });
     updateQueueHighlight();
+    syncFavBtn(); // X3：队列缓存到位后收藏心状态回填
   }
   function playQueueAt(i) {
     const t = queueItems[i];
@@ -498,6 +519,7 @@
     const next = MODES[(MODES.indexOf(modeGet()) + 1) % MODES.length];
     modeSet(next);
     paintModeBtn();
+    barSyncMode(); // X3：播放条模式钮同步
   }
   /* 手动「下一曲」=模式感知（随机→随机候选；顺序/单曲→既有队列序进）。包装 globalThis.musicQueueNext：
    * shell ACTIONS 与 app.js ended 闭链均裸全局名动态解析（app.js 引导层 A=globalThis 实证）→ 包装即全覆盖；
@@ -578,19 +600,13 @@
       const p2 = $("player");
       if (p2) p2.currentTime = Number(els.prog.value) || 0;
     });
-    els.vol.addEventListener("input", () => {
-      const v = Math.max(0, Math.min(1, Number(els.vol.value) || 0));
-      const p3 = $("player");
-      if (p3) { p3.volume = v; p3.muted = v === 0; }
-      lastVol = v > 0 ? v : lastVol;
-      try { localStorage.setItem(VOL_KEY, String(v)); } catch (e) { /* 忽略 */ }
-      if (els.muteBtn) els.muteBtn.textContent = v === 0 ? "🔇" : "🔊";
-    });
-    els.muteBtn.onclick = () => {
-      const p4 = $("player");
-      if (!p4) return;
-      if (p4.muted || Number(els.vol.value) === 0) { const v = lastVol > 0 ? lastVol : 1; p4.muted = false; p4.volume = v; els.vol.value = String(v); els.muteBtn.textContent = "🔊"; try { localStorage.setItem(VOL_KEY, String(v)); } catch (e) { /* 忽略 */ } }
-      else { lastVol = Number(els.vol.value) || lastVol; p4.muted = true; p4.volume = 0; els.vol.value = "0"; els.muteBtn.textContent = "🔇"; }
+    /* X3：播放页音量/静音委托 barApplyVol/barToggleMute（与底部播放条双向同步，单一实现） */
+    els.vol.addEventListener("input", () => barApplyVol(els.vol.value));
+    els.muteBtn.onclick = () => barToggleMute();
+    /* X3：收藏心（酷狗概念版收藏一级入口；三参 toggleFavorite 复用） */
+    els.favBtn.onclick = () => {
+      if (!curId) { toast(T("未在播放"), false); return; }
+      if (HX.music && typeof HX.music.toggleFavorite === "function") HX.music.toggleFavorite(curId, els.favBtn, favHintFor(curId));
     };
     els.follow.onchange = () => { try { localStorage.setItem(FOLLOW_KEY, els.follow.checked ? "1" : "0"); } catch (e) { /* 忽略 */ } };
     if (pl) {
@@ -608,8 +624,124 @@
     try { const raw = Number(localStorage.getItem(VOL_KEY)); if (isFinite(raw) && raw >= 0 && raw <= 1) v = raw; } catch (e) { /* 默认满音量 */ }
     lastVol = v > 0 ? v : 1;
     if (pl) { pl.volume = v; pl.muted = v === 0; }
-    if (els.vol) els.vol.value = String(v);
-    if (els.muteBtn) els.muteBtn.textContent = v === 0 ? "🔇" : "🔊";
+    barApplyVol(v); // X3：播放条音量钮/滑条同步（骨架缺失时 barApplyVol 内部守卫）
+  }
+
+  /* ===== 收藏心（X3 酷狗对标批：概念版 2.0.4 底部操作区含收藏，一级入口；toggleFavorite 三参形态复用，勿重造路径） ===== */
+  function favHintFor(id) {
+    const hit = queueItems.find(t => String(t.id) === String(id));
+    return hit ? !!hit.favoriteTime : null; // null=队列缓存未载 → 不猜（按钮态由 syncFavBtn 维护）
+  }
+  function syncFavBtn() {
+    if (!els.favBtn) return;
+    if (!curId) { els.favBtn.classList.add("hide"); return; }
+    els.favBtn.classList.remove("hide");
+    const fav = favHintFor(curId);
+    els.favBtn.setAttribute("data-fav", fav ? "1" : "0");
+    if (els.favGlyph) els.favGlyph.textContent = fav ? "♥" : "♡";
+    const lab = (fav ? T("已收藏") : T("收藏")) + " · " + String(curMeta.title || "");
+    els.favBtn.title = lab; els.favBtn.setAttribute("aria-label", lab);
+  }
+
+  /* ===== 底部播放条（X3 酷狗对标批：酷狗 PC 播放条形态——封面缩略+歌名/歌手+走带+进度+模式/歌词/队列+音量；
+   * 骨架=index.html #musicPlayerBar 静态 DOM（本文件只接线与同步；#player 仍为唯一音频真相源）。 ===== */
+  const bar = { seeking: false, curId: "" };
+  function barSyncMeta() {
+    if (!bar.title) return; // 骨架未接线（index.html 未更新）=降级不抛（R2：缺失走既有播放页/管理页，不静默坏）
+    const h = hooks();
+    const id = String(h.currentId || "");
+    if (bar.curId === id) return;
+    bar.curId = id;
+    const meta = id ? resolveMeta(id) : { title: "", artist: "", album: "" };
+    bar.title.textContent = id ? (meta.title || T("未知曲目")) : T("正在播放");
+    const sub = [meta.artist, meta.album].filter(x => x != null && String(x).trim() !== "").join(" · ");
+    if (bar.artist) bar.artist.textContent = sub;
+  }
+  function barSyncProgress() {
+    const pl = $("player"); if (!pl || !bar.prog) return;
+    const dur = Number(pl.duration) || 0;
+    const cur = Number(pl.currentTime) || 0;
+    if (!bar.seeking) { bar.prog.max = String(Math.max(0, dur)); bar.prog.value = String(cur); }
+    if (bar.timeCur) bar.timeCur.textContent = fmtTime(cur);
+    if (bar.timeDur) bar.timeDur.textContent = fmtTime(dur);
+  }
+  function barSyncState() {
+    const pl = $("player"); if (!pl) return;
+    const paused = !!pl.paused;
+    if (bar.playBtn) {
+      bar.playBtn.textContent = paused ? "▶" : "⏸";
+      const lab = T(paused ? "播放" : "暂停");
+      bar.playBtn.setAttribute("aria-label", lab); bar.playBtn.title = lab;
+    }
+    if (els.page) els.page.classList.toggle("kugou-playing", !paused && pageOpen);
+    const bb = $("musicPlayerBar");
+    if (bb) bb.classList.toggle("kugou-bar-playing", !paused);
+  }
+  function barSyncMode() {
+    if (!bar.modeBtn) return;
+    const m = modeGet();
+    bar.modeBtn.textContent = MODE_ICON[m];
+    const lab = T("播放模式") + "：" + MODE_LABEL[m];
+    bar.modeBtn.title = lab; bar.modeBtn.setAttribute("aria-label", lab);
+  }
+  function barApplyVol(v) {
+    const p = $("player");
+    const vv = Math.max(0, Math.min(1, Number(v) || 0));
+    if (p) { p.volume = vv; p.muted = vv === 0; }
+    lastVol = vv > 0 ? vv : lastVol;
+    try { localStorage.setItem(VOL_KEY, String(vv)); } catch (e) { /* 存储不可用忽略 */ }
+    const icon = vv === 0 ? "🔇" : "🔊";
+    if (bar.vol && Number(bar.vol.value) !== vv) bar.vol.value = String(vv);
+    if (bar.muteBtn) bar.muteBtn.textContent = icon;
+    if (els.vol && Number(els.vol.value) !== vv) els.vol.value = String(vv); // 播放条/播放页音量双向同步
+    if (els.muteBtn) els.muteBtn.textContent = icon;
+  }
+  function barToggleMute() {
+    const p = $("player"); if (!p) return;
+    const cur = Number((bar.vol || els.vol || {}).value);
+    if (p.muted || cur === 0) { const v = lastVol > 0 ? lastVol : 1; barApplyVol(v); }
+    else { lastVol = cur || lastVol; barApplyVol(0); }
+  }
+  function initBar() {
+    bar.prog = $("kugouBarProg"); bar.timeCur = $("kugouBarTimeCur"); bar.timeDur = $("kugouBarTimeDur");
+    bar.playBtn = $("kugouBarPlayBtn"); bar.modeBtn = $("kugouBarModeBtn"); bar.title = $("pbTitle");
+    bar.artist = $("kugouBarArtist"); bar.cover = $("kugouBarCover"); bar.vol = $("kugouBarVol"); bar.muteBtn = $("kugouBarMuteBtn");
+    if (!bar.prog || !bar.playBtn) return; // 骨架缺失=不接线（降级路径，勿抛）
+    bar.playBtn.onclick = () => {
+      const pl = $("player"); if (!pl) return;
+      if (pl.paused) { const p = pl.play(); if (p && p.catch) p.catch(() => { /* 自动播放策略=静默（KTV 同款） */ }); }
+      else pl.pause();
+      barSyncState();
+    };
+    if (bar.cover) bar.cover.onclick = () => { openPlayerPage(); };
+    if (bar.modeBtn) bar.modeBtn.onclick = () => { cycleMode(); barSyncMode(); };
+    const lyr = $("kugouBarLyricBtn");
+    if (lyr) lyr.onclick = () => {
+      const h = hooks(); const id = String(h.currentId || "");
+      if (!id) { toast(T("未在播放"), false); return; }
+      if (HX.music && typeof HX.music.openLyrics === "function") HX.music.openLyrics(id, String((bar.title && bar.title.textContent) || ""));
+      else toast(T("歌词加载失败"), false); // R2：可见
+    };
+    const qb = $("kugouBarQueueBtn");
+    if (qb) qb.onclick = () => {
+      openPlayerPage();
+      if (els.queuePanel && els.queuePanel.classList.contains("hide")) { els.queuePanel.classList.remove("hide"); loadQueue(); }
+    };
+    bar.prog.addEventListener("input", () => { bar.seeking = true; if (bar.timeCur) bar.timeCur.textContent = fmtTime(Number(bar.prog.value) || 0); });
+    bar.prog.addEventListener("change", () => { bar.seeking = false; const p2 = $("player"); if (p2) p2.currentTime = Number(bar.prog.value) || 0; });
+    if (bar.vol) bar.vol.addEventListener("input", () => barApplyVol(bar.vol.value));
+    if (bar.muteBtn) bar.muteBtn.onclick = barToggleMute;
+    const pl = $("player");
+    if (pl) {
+      pl.addEventListener("timeupdate", () => { barSyncProgress(); barSyncMeta(); });
+      pl.addEventListener("play", barSyncState);
+      pl.addEventListener("pause", barSyncState);
+      pl.addEventListener("playing", barSyncState);
+      pl.addEventListener("loadedmetadata", barSyncProgress);
+      pl.addEventListener("durationchange", barSyncProgress);
+      pl.addEventListener("ended", barSyncState);
+    }
+    barSyncMeta(); barSyncProgress(); barSyncState(); barSyncMode();
   }
 
   /* ===== 初始化（幂等；harness DOM stub 下 buildPage 因 view-music 缺失安全空转） ===== */
@@ -620,9 +752,10 @@
     wireControls();
     bindEndedCapture();
     paintModeBtn();
-    applyVol();
     updateCurrent();
     wrapQueueNext();
+    initBar(); // X3：底部播放条接线（酷狗播放条）
+    applyVol(); // X3：音量初始化置于 initBar 后（播放条滑条/图标一并同步）
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
