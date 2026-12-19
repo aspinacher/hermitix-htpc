@@ -62,7 +62,10 @@ public final class ConsoleResources {
         "js/photo-sidebar-tree.js",
         // 2026-12-19 第306轮·酷狗风格音乐播放批：js/music-player-ui.js（播放页=封面位+歌词面板+控制区+队列；
         // music-history.js 尾部动态注入器加载，自包含 IIFE 暴露 HX.musicPlayer，无 app.js 别名需求）——43 项 → 44 项。
-        "js/music-player-ui.js"));
+        "js/music-player-ui.js",
+        // 2026-12-19 game-redesign 实施批：js/games-tiles.js（游戏域渲染层外置：2:3 海报墙/最近游玩横排/独立详情屏/集合侧栏/筛选 chips；
+        // 静态 script 标签在 domain-games-rooms.js 之后，IIFE 暴露 HX.gamesTiles，无 app.js 别名需求）——44 项 → 45 项。
+        "js/games-tiles.js"));
 
     private static final byte[] INDEX = load("/web/index.html");
 

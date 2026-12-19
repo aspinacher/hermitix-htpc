@@ -3,6 +3,7 @@
  * 2026-12-16 批2：markGamesSub→makeSubnav（261轮「可见性与加载分离」铁律保持：加载钩子走 onAction）；原生 prompt/confirm×10→Dialog。
  * 2026-12-16 games-C-live：A10 首启引导（轻量形态，一次性引导卡；分册2 §4.5 无 A10 专项设计→按任务书空态+入口指引口径）。
  * IIFE + window.HX 命名空间（vm/render-harness 不支持 ESM，故不选 ES modules）；全局别名由 app.js 引导层暴露。
+ * 2026-12-19 game-redesign 实施批（proposal.md §4）：过滤状态单源（GAME_FILTER）+ 渲染层外置 js/games-tiles.js（海报墙/最近游玩/独立详情屏/集合侧栏/chips）。
  */
 (function () {
   const HX = (globalThis.HX = globalThis.HX || {});
@@ -28,12 +29,29 @@ function clientOsArch() {
   if (/arm/i.test(ua)) arch = "arm64";
   return { os: os, arch: arch };
 }
+/* ===== 2026-12-19 game-redesign 实施批：过滤状态单源（chips/侧栏写入 → loadGameLibrary 读取；q/system 仍读 DOM 输入） ===== */
+const GAME_FILTER = { status: "", source: "", fav: false, tag: "" };
+function getGameFilter() { return GAME_FILTER; }
+function setGameFilter(key, value) {
+  if (!Object.prototype.hasOwnProperty.call(GAME_FILTER, key)) return;
+  GAME_FILTER[key] = value;
+  if (HX.gamesTiles && HX.gamesTiles.syncChips) HX.gamesTiles.syncChips(GAME_FILTER);
+  loadGameLibrary();
+}
+function resetGameFilters() {
+  GAME_FILTER.status = ""; GAME_FILTER.source = ""; GAME_FILTER.fav = false; GAME_FILTER.tag = "";
+  const qi = $("gameLibQuery"); if (qi) qi.value = "";
+  const sy = $("gameLibSystem"); if (sy) sy.value = "";
+  if (HX.gamesTiles && HX.gamesTiles.syncChips) HX.gamesTiles.syncChips(GAME_FILTER);
+  loadGameLibrary();
+}
 async function loadGames() {
   if (!$("gamesManage").classList.contains("hide")) { await loadGameManageAll(); return; }
   gamesSub.select("browse");
   /* 第283轮（R4 裁决=删）：A10 首启引导卡删除（教学性文案+内部工单号；功能入口全部保留）。 */
+  /* 2026-12-19 重设计批：模拟器模板/ROM 下拉收纳进管理页「模拟器」「收录」组（proposal §4.1 管理收纳层）→ 浏览态不再加载。 */
   renderDomainStats("gamesStats", DOMAIN_STATS.games.specs, DOMAIN_STATS.games.extras);
-  await Promise.all([loadGameLibrary(), loadGameTemplates(), fillRomGameSelect()]);
+  await loadGameLibrary();
 }
 async function loadGameManageAll() {
   renderDomainStats("gamesStats", DOMAIN_STATS.games.specs, DOMAIN_STATS.games.extras);
@@ -49,28 +67,33 @@ let GAME_DETAIL_ID = "";
 function gameStatusText(s) {
   return ({ unplayed: T("未玩"), playing: T("在玩"), cleared: T("通关"), dropped: T("放弃") })[s] || T("未玩");
 }
+/* 2026-12-19 game-redesign 实施批（proposal §4.1 屏1）：库首页=筛选 chips+最近游玩横排+海报墙；
+ * 渲染层外置 js/games-tiles.js（HX.gamesTiles），本函数只负责取数/过滤状态/渲染编排。
+ * 后端参数不变（q/system/status/source/favorite/limit——零后端改动）。 */
 async function loadGameLibrary() {
   const wall = $("gameLibWall");
   if (!wall) return;
-  const q = ($("gameLibQuery") || {}).value || "";
-  const sys = ($("gameLibSystem") || {}).value || "";
-  const st = ($("gameLibStatus") || {}).value || "";
-  const src = ($("gameLibSource") || {}).value || "";
-  const fav = $("gameLibFav") && $("gameLibFav").checked ? "true" : "";
+  const q = (($("gameLibQuery") || {}).value) || "";
+  const sys = (($("gameLibSystem") || {}).value) || "";
   const ps = new URLSearchParams();
   if (q) ps.set("q", q);
   if (sys) ps.set("system", sys);
-  if (st) ps.set("status", st);
-  if (src) ps.set("source", src);
-  if (fav) ps.set("favorite", fav);
+  if (GAME_FILTER.status) ps.set("status", GAME_FILTER.status);
+  if (GAME_FILTER.source) ps.set("source", GAME_FILTER.source);
+  if (GAME_FILTER.fav) ps.set("favorite", "true");
   ps.set("limit", "200");
   let rows = [];
   try {
     const r = await api("/api/games?" + ps.toString());
     rows = r.resp.ok ? unwrapList(r.body.data) : [];
-  } catch (e) { /* 端点未就绪不阻断页面 */ }
+  } catch (e) { toast(T("游戏库加载失败"), false); } /* 第283轮 R2：网络失败必须可见（原静默 catch 违规） */
+  let tags = [];
+  try {
+    const rt = await api("/api/tags");
+    if (rt.resp.ok && Array.isArray(rt.body.data)) tags = rt.body.data;
+  } catch (e) { /* 标签侧栏为增量增强：取不到时侧栏仅少「我的标签」组，不误导库状态 */ }
   GAME_LIB = rows;
-  rows.forEach(g => { if (g.systemName) GAME_SYS_SET.add(g.systemName); });
+  rows.forEach(g => { if (g && g.systemName) GAME_SYS_SET.add(g.systemName); });
   const sysSel = $("gameLibSystem");
   if (sysSel) {
     const cur = sysSel.value;
@@ -80,38 +103,41 @@ async function loadGameLibrary() {
     });
     sysSel.value = GAME_SYS_SET.has(cur) ? cur : "";
   }
-  wall.innerHTML = "";
-  rows.forEach(g => wall.appendChild(gameCard(g)));
-  $("gameLibEmpty").classList.toggle("hide", rows.length > 0);
+  /* 标签集合=客户端过滤（后端 /api/games 无 tag 参数；计数=可见数，口径透明） */
+  let shown = rows;
+  if (GAME_FILTER.tag) {
+    shown = rows.filter(g => g && Array.isArray(g.tags) && g.tags.some(tg => tg && String(tg.id) === String(GAME_FILTER.tag)));
+  }
+  if (HX.gamesTiles) {
+    HX.gamesTiles.renderWall(shown);
+    HX.gamesTiles.renderRecentRow(rows);
+    HX.gamesTiles.renderSidebar(Array.from(GAME_SYS_SET).sort(), tags);
+    HX.gamesTiles.syncChips(GAME_FILTER);
+  } else {
+    wall.innerHTML = "";
+    shown.forEach(g => wall.appendChild(gameCard(g)));
+  }
+  $("gameLibEmpty").classList.toggle("hide", shown.length > 0);
+  if (shown.length === 0 && HX.gamesTiles && HX.gamesTiles.injectEmptyCta) HX.gamesTiles.injectEmptyCta();
   const cnt = $("gameLibCount");
-  if (cnt) cnt.textContent = T("共 ") + rows.length + T(" 个条目（全局目录与我的合并）");
+  if (cnt) cnt.textContent = T("共 ") + shown.length + T(" 个游戏");
   if (GAME_DETAIL_ID) {
-    const g = rows.find(x => x.id === GAME_DETAIL_ID);
+    const g = rows.find(x => x && x.id === GAME_DETAIL_ID);
     if (g) renderGameDetail(g); else closeGameDetail(true);
   }
 }
 function gameCard(g) {
+  /* 2026-12-19 重设计批：海报卡外置 HX.gamesTiles.gameTile（2:3 海报+SVG glyph 占位+.game-card E2E 契约类）；
+   * 回落=最小卡（渲染层缺失时墙不得空——R2）。 */
+  if (HX.gamesTiles && HX.gamesTiles.gameTile) return HX.gamesTiles.gameTile(g);
   const d = document.createElement("div");
   d.className = "game-card";
   d.setAttribute("data-act", "game-detail");
-  d.setAttribute("data-id", g.id || "");
-  d.title = g.title || "";
-  const cover = document.createElement("div");
-  cover.className = "game-cover";
-  if (g.coverUrl) {
-    const im = document.createElement("img");
-    im.src = g.coverUrl; im.loading = "lazy"; im.alt = g.title || "";
-    im.onerror = () => { im.remove(); cover.textContent = "🎮"; };
-    cover.appendChild(im);
-  } else cover.textContent = "🎮";
-  const title = document.createElement("div");
-  title.className = "game-title";
-  title.textContent = (g.favorite ? "⭐ " : "") + (g.title || "-");
-  const meta = document.createElement("div");
-  meta.className = "game-meta";
-  const st = (g.state && g.state.status) || "unplayed";
-  meta.textContent = (g.systemName || T("未分类")) + " · " + gameStatusText(st) + (g.hasRom ? " · ROM" : "");
-  d.appendChild(cover); d.appendChild(title); d.appendChild(meta);
+  d.setAttribute("data-id", String((g && g.id) || ""));
+  const t = document.createElement("div");
+  t.className = "game-title";
+  t.textContent = (g && g.title) || "-";
+  d.appendChild(t);
   return d;
 }
 function gameDetailMsg(text, ok) {
@@ -122,157 +148,42 @@ function gameDetailMsg(text, ok) {
 }
 async function openGameDetail(id) {
   if (!id) return;
-  let g = GAME_LIB.find(x => x.id === id);
+  let g = GAME_LIB.find(x => x && x.id === id);
   if (!g) {
     try {
       const r = await api("/api/games/" + encodeURIComponent(id));
       if (r.resp.ok) g = r.body.data;
-    } catch (e) {}
+    } catch (e) { toast(T("条目加载失败"), false); } /* 第283轮 R2：原静默 catch */
   }
   if (!g) { toast(T("条目不可用"), false); return; }
   GAME_DETAIL_ID = id;
+  /* 2026-12-19 重设计批（proposal §4.1 屏2）：独立详情屏替换内联展开——库主区整体隐藏、详情面板显示。 */
+  const main = $("gamesLibMain");
+  const det = $("gamesDetail");
+  if (main) main.classList.add("hide");
+  if (det) det.classList.remove("hide");
   renderGameDetail(g);
 }
 function closeGameDetail(silent) {
   GAME_DETAIL_ID = "";
-  const detail = $("gameLibDetail");
-  if (detail) detail.classList.add("hide");
-  const wall = $("gameLibWall");
-  if (wall) wall.classList.remove("hide");
-  /* 第280轮·R2：详情返回钮已并入游戏库工具行（index.html）——随详情态显隐。 */
-  const bb = $("gameDetailBackBtn");
-  if (bb) bb.classList.add("hide");
+  const det = $("gamesDetail");
+  const main = $("gamesLibMain");
+  if (det) det.classList.add("hide");
+  if (main) main.classList.remove("hide");
   if (!silent) loadGameLibrary();
 }
 function renderGameDetail(g) {
-  $("gameLibWall").classList.add("hide");
-  const empty = $("gameLibEmpty");
-  if (empty) empty.classList.add("hide");
-  $("gameLibDetail").classList.remove("hide");
-  /* 第280轮·R2：详情返回钮显隐（并入工具行后按详情态显示）。 */
-  const bb = $("gameDetailBackBtn");
-  if (bb) bb.classList.remove("hide");
+  /* 2026-12-19 重设计批：详情屏渲染外置 HX.gamesTiles.renderDetail（hero+灰态意图位+动作面）；
+   * 容器显隐由 openGameDetail/closeGameDetail 负责；本函数只管内容+消息位清理（app.js 别名面不变）。 */
   gameDetailMsg("");
+  if (HX.gamesTiles && HX.gamesTiles.renderDetail) { HX.gamesTiles.renderDetail(g); return; }
   const box = $("gameDetailBody");
-  box.innerHTML = "";
-  const grid = document.createElement("div");
-  grid.className = "game-detail-grid";
-  const left = document.createElement("div");
-  const cover = document.createElement("div");
-  cover.className = "game-cover";
-  cover.style.height = "160px";
-  if (g.coverUrl) {
-    const im = document.createElement("img");
-    im.src = g.coverUrl; im.alt = g.title || "";
-    im.onerror = () => { im.remove(); cover.textContent = "🎮"; };
-    cover.appendChild(im);
-  } else cover.textContent = "🎮";
-  left.appendChild(cover);
-  const romLine = document.createElement("div");
-  romLine.className = "msg";
-  romLine.style.marginTop = "8px";
-  romLine.textContent = g.hasRom
-    ? (T("ROM 已托管：") + (g.romSize ? (g.romSize / 1048576).toFixed(1) + " MB · " : "") + (g.romFormat || "-"))
-    : T("未上传 ROM");
-  left.appendChild(romLine);
-  const romOps = document.createElement("div");
-  romOps.className = "form-row";
-  romOps.style.cssText = "margin-top:6px;flex-wrap:wrap";
-  const bDl = document.createElement("button");
-  bDl.className = "btn ghost btn-sm"; bDl.textContent = T("下载直链");
-  bDl.onclick = () => romDownloadFor(g.id);
-  const bVf = document.createElement("button");
-  bVf.className = "btn ghost btn-sm"; bVf.textContent = T("校验");
-  bVf.onclick = () => romVerifyFor(g.id);
-  romOps.appendChild(bDl); romOps.appendChild(bVf);
-  if (g.hasRom) {
-    const bRm = document.createElement("button");
-    bRm.className = "btn ghost btn-sm"; bRm.textContent = T("移除");
-    bRm.onclick = () => romDeleteFor(g.id);
-    romOps.appendChild(bRm);
+  if (box) {
+    box.innerHTML = "";
+    const h = document.createElement("h3");
+    h.textContent = (g && g.title) || "-";
+    box.appendChild(h);
   }
-  left.appendChild(romOps);
-  grid.appendChild(left);
-  const right = document.createElement("div");
-  const h3 = document.createElement("h3");
-  h3.style.margin = "0 0 6px";
-  h3.textContent = (g.favorite ? "⭐ " : "") + (g.title || "-");
-  right.appendChild(h3);
-  const srcLabel = ({ manual: T("手动"), steam: "Steam", rom: T("ROM"), admin: T("全局目录") })[g.source || "manual"] || g.source || "-";
-  const meta = document.createElement("div");
-  meta.className = "msg";
-  meta.style.marginBottom = "8px";
-  meta.textContent = [g.systemName || T("未分类"), srcLabel, g.releaseDate || "", g.rating != null ? (T("评分 ") + g.rating) : ""].filter(Boolean).join(" · ");
-  right.appendChild(meta);
-  if (g.summary) {
-    const sm = document.createElement("div");
-    sm.className = "msg";
-    sm.style.cssText = "margin-bottom:10px;white-space:pre-wrap";
-    sm.textContent = g.summary;
-    right.appendChild(sm);
-  }
-  const stRow = document.createElement("div");
-  stRow.className = "form-row";
-  stRow.style.cssText = "margin-bottom:8px;flex-wrap:wrap";
-  const stSel = document.createElement("select");
-  stSel.setAttribute("aria-label", T("游玩状态"));
-  [["unplayed", T("未玩")], ["playing", T("在玩")], ["cleared", T("通关")], ["dropped", T("放弃")]].forEach(pair => {
-    const o = document.createElement("option"); o.value = pair[0]; o.textContent = pair[1]; stSel.appendChild(o);
-  });
-  stSel.value = (g.state && g.state.status) || "unplayed";
-  stSel.onchange = () => setGameStatus(g.id, stSel.value);
-  const favBtn = document.createElement("button");
-  favBtn.className = "btn ghost btn-sm";
-  favBtn.textContent = g.favorite ? T("取消收藏") : T("收藏");
-  favBtn.onclick = () => toggleGameFav(g.id);
-  const playBtn = document.createElement("button");
-  playBtn.className = "btn ghost btn-sm";
-  playBtn.textContent = T("记录游玩时长");
-  playBtn.onclick = () => recordGamePlay(g.id);
-  stRow.appendChild(stSel); stRow.appendChild(favBtn); stRow.appendChild(playBtn);
-  const stt = g.state || {};
-  if (stt.playSeconds) {
-    const pd = document.createElement("span");
-    pd.className = "msg";
-    pd.textContent = T("累计 ") + Math.max(1, Math.round(stt.playSeconds / 60)) + T(" 分钟");
-    stRow.appendChild(pd);
-  }
-  right.appendChild(stRow);
-  const tagRow = document.createElement("div");
-  tagRow.className = "form-row";
-  tagRow.style.cssText = "margin-bottom:10px;flex-wrap:wrap";
-  (g.tags || []).forEach(tg => {
-    const chip = document.createElement("span");
-    chip.className = "badge";
-    chip.style.cursor = "pointer";
-    chip.title = T("点击移除标签");
-    chip.textContent = (tg.name || "-") + " ✕";
-    chip.onclick = () => delGameTag(g.id, tg.id);
-    tagRow.appendChild(chip);
-  });
-  const tagIn = document.createElement("input");
-  tagIn.type = "text";
-  tagIn.id = "gameDetailTagInput";
-  tagIn.placeholder = T("新标签名…");
-  tagIn.style.maxWidth = "120px";
-  const tagAdd = document.createElement("button");
-  tagAdd.className = "btn ghost btn-sm";
-  tagAdd.textContent = T("加标签");
-  tagAdd.onclick = () => addGameTag(g.id);
-  tagRow.appendChild(tagIn); tagRow.appendChild(tagAdd);
-  right.appendChild(tagRow);
-  const delBtn = document.createElement("button");
-  delBtn.className = "btn ghost btn-sm";
-  if (g.global) {
-    delBtn.textContent = T("全局目录条目（仅管理员可删）");
-    delBtn.disabled = true;
-  } else {
-    delBtn.textContent = T("删除此条目");
-    delBtn.onclick = () => delGameUi(g.id);
-  }
-  right.appendChild(delBtn);
-  grid.appendChild(right);
-  box.appendChild(grid);
 }
 async function toggleGameFav(id) {
   const g = GAME_LIB.find(x => x.id === id);
@@ -629,7 +540,7 @@ async function loadGameDevices() {
     mk(d.name || d.id || "-");
     mk((d.os || "-") + "/" + (d.arch || "-"));
     const cores = d.cachedCores || [];
-    mk(cores.length ? cores.map(c => (c && c.templateId) || c).join(", ") : T("无"), T("客户端上报的已缓存核心（A9）"));
+    mk(cores.length ? cores.map(c => (c && c.templateId) || c).join(", ") : T("无"), T("客户端上报的已缓存核心"));
     mk(relTime(d.lastSeenAt));
     const tdOp = document.createElement("td");
     tdOp.appendChild(mkGhostSm(T("移除"), () => revokeGameDevice(d.id, d.name)));
@@ -672,7 +583,7 @@ async function gameSyncPull() {
     });
   }
   $("gameSyncEmpty").classList.toggle("hide", rows.length > 0);
-  if (msg) msg.textContent = T("已拉取，游标 ") + ((r.body.data && r.body.data.cursor) || 0);
+  if (msg) msg.textContent = T("已拉取最新变更");
   toast(T("同步数据已拉取"));
 }
 async function gameSyncPush() {
@@ -686,7 +597,7 @@ async function gameSyncPush() {
 
   HX.games = Object.assign(HX.games || {}, {
     gamesSub, clientOsArch, loadGames, loadGameManageAll,
-    unwrapList, gameStatusText, loadGameLibrary, gameCard,
+    unwrapList, gameStatusText, loadGameLibrary, gameCard, getGameFilter, setGameFilter, resetGameFilters,
     gameDetailMsg, openGameDetail, closeGameDetail, renderGameDetail,
     toggleGameFav, setGameStatus, recordGamePlay, addGameTag,
     delGameTag, addGameUi, delGameUi, loadGameTemplates,

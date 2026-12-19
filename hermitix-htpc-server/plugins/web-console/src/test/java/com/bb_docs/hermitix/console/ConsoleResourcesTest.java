@@ -686,8 +686,9 @@ class ConsoleResourcesTest {
         assertTrue(s.contains(".page-head > .stat-strip.head-inline"), "第280轮 R1: head-inline 覆盖规则存在");
         // 2. R2 行合并：音乐卡标题行（仅含 toggler 的独立行并入）+ games 详情返回钮入工具行（默认隐藏·显隐按详情态）
         assertTrue(s.contains("class=\"card-head-row\""), "第280轮 R2: 音乐曲目卡标题行须合并单行");
-        assertTrue(s.contains("id=\"gameDetailBackBtn\"") && s.contains("data-act=\"game-detail-back\""), "第280轮 R2: 游戏详情返回钮须在工具行（data-act 委托不变）");
-        assertTrue(allJs.contains("gameDetailBackBtn"), "第280轮 R2: 详情返回钮显隐逻辑存在（domain-games.js）");
+        // 第315轮游戏域重设计对齐（F4 独立详情屏）：返回钮不再带 id（gameDetailBackBtn 随旧内联展开形态移除），data-act 委托不变（shell.js → closeGameDetail），显隐走 #gamesDetail 容器。
+        assertTrue(s.contains("data-act=") && s.contains("game-detail-back"), "第280轮 R2（315轮对齐）: 游戏详情返回钮须在（data-act 委托不变·id 随 F4 独立详情屏移除）");
+        assertTrue(allJs.contains("closeGameDetail"), "第280轮 R2（315轮对齐）: 详情返回处理函数存在（shell 委托→closeGameDetail·显隐走 #gamesDetail 容器）");
         // 3. R2 行钮收编：row-overflow.js 新文件四件套接线 + books/video 行用溢出菜单、music 行保留 openTrackMore（菜单扩容）
         assertTrue(ConsoleResources.ASSETS.contains("js/row-overflow.js"), "第280轮: js/row-overflow.js 须在资产白名单内");
         assertTrue(s.contains("<script src=\"/console/js/row-overflow.js\" defer></script>"), "第280轮: js/row-overflow.js 须外引");
