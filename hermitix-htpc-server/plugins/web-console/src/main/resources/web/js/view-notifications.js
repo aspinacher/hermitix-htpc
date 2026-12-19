@@ -20,9 +20,9 @@
   /* category → 控制台域路由映射（仅 console 有对应页面的域；storage/office/update/system
    * 无 console 域页=只标记已读不跳转——payload 跳转参数（itemId/objectKey/device 等）为展示级证据，
    * 回收站类通知的目标资源多已删除，域级路由为稳健口径）。 */
-  const CAT_ROUTE = { vision: "photos", docs: "docs", learn: "learn", media: "video" };
+  const CAT_ROUTE = { vision: "photos", docs: "docs", media: "video" };
   /* 词典内 category 键全集（未知 category 原样显示，不裸键） */
-  const CAT_KEYS = ["vision", "docs", "storage", "office", "learn", "update", "media", "system"];
+  const CAT_KEYS = ["vision", "docs", "storage", "office", "update", "media", "system"];
 
   /* 面板/全视图各自独立分页状态（size 固定：面板紧凑 10 条/页，全视图 20 条/页=后端默认） */
   const panel = { page: 1, unreadOnly: false, total: 0 };

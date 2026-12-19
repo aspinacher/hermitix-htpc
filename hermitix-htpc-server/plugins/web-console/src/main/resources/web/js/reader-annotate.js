@@ -316,7 +316,7 @@
 
 /* ===== 2026-12-19 reader-redesign 批：沉浸舞台 + 游戏风自定义右键菜单 + 排版/主题控制（HX.readerMenu） =====
  * 并入本文件原因：生产 ConsoleResources.ASSETS 白名单不含新 js 文件——动态 script 注入在生产取到 SPA 回退 HTML
- * （view-lms-list.js「死脚本」先例，ConsoleResources.java 40-42 行注）；本批禁编 index.html/后端 →
+ * （「死脚本」先例）；本批禁编 index.html/后端 →
  * 任务书 §4 选项二「并入既有两文件」为唯一合规路径（≤800 行/文件）。
  * 调研支撑：.localdata/reader-redesign/research.md（NN/g 上下文菜单 10 条 / angel2 GDD 语义动作 / 起点读书与
  * Clip 深色模式 / 微信读书背景 / Kimi 游戏 UI / SEELE 视觉小说）+ .localdata/design-research/references.md §7

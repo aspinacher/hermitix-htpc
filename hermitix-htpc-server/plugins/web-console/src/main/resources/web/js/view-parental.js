@@ -14,7 +14,7 @@
   const HX = (globalThis.HX = globalThis.HX || {});
 
   /* 域闭集（分册1 §2.3 content_rating.domain / allowedDomains 同款口径；服务端权威校验，客户端只做选择） */
-  const PARENTAL_DOMAINS = ["media", "book", "music", "vision", "learn", "docs", "office", "games"];
+  const PARENTAL_DOMAINS = ["media", "book", "music", "vision", "docs", "office", "games"];
 
   /* 分级三档（批准②：1=普通/2=青少年/3=成人，03-卷4A:30 同口径；未分级=无行=fail-open） */
   const RATING_KEYS = { 1: "parental.rating.1", 2: "parental.rating.2", 3: "parental.rating.3" };
@@ -696,10 +696,6 @@
     await loadParentalPolicies();
     await loadParentalUsage();
     await loadParentalRatings();
-    // LRN-10 L3：区块五学习督导（js/view-supervision.js；新文件批——本文件已 722/800 行，四口径 UI 超预算）
-    if (HX.supervision && HX.supervision.loadSupervision) await HX.supervision.loadSupervision();
-    // LRN-09：区块六成绩簿（js/view-supervision.js 同文件——295/800 行余量足，不新建文件）
-    if (HX.supervision && HX.supervision.loadGradebook) await HX.supervision.loadGradebook();
   }
 
   document.addEventListener("hermitix:langchange", () => {

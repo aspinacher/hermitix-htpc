@@ -119,27 +119,6 @@ export async function wipeAll(api, state, log) {
   for (const c of mcatList.filter((c) => isSeed(c.name))) { if (await tryDel(api, "/api/categories/" + encodeURIComponent(c.id), log, "媒体分类 " + c.name)) mcatCount++; }
   log("wipe", "media: 条目 " + mdCount + "（purge_object=真删对象），分类 " + mcatCount);
 
-  // ---------- learn ----------
-  const decks = await api.get("/api/learn/decks");
-  const deckList = Array.isArray(decks) ? decks : (decks && decks.items) || [];
-  let dkCount = 0;
-  for (const dk of deckList.filter((dk) => isSeed(dk.name))) { if (await tryDel(api, "/api/learn/decks/" + encodeURIComponent(dk.id), log, "卡组 " + dk.name)) dkCount++; }
-  const courses = await api.listAll("/api/learn/courses", { limit: 100 });
-  const courseList = courses.items || (Array.isArray(courses) ? courses : []);
-  let asgTotal = 0, crsTotal = 0;
-  for (const cr of courseList.filter((c) => isSeed(c.title))) {
-    try {
-      const r = await api.get("/api/learn/assignments", { courseId: cr.id });
-      const asgs = (r && (r.items || (Array.isArray(r) ? r : r.data))) || [];
-      for (const a of (Array.isArray(asgs) ? asgs : []).filter((a) => isSeed(a.title))) {
-        if (await tryDel(api, "/api/learn/assignments/" + encodeURIComponent(a.id), log, "作业 " + a.title)) asgTotal++;
-      }
-    } catch (err) { log("wipe", "  作业列表失败: HTTP " + err.status); }
-  }
-  for (const cr of courseList.filter((c) => isSeed(c.title))) {
-    if (await tryDel(api, "/api/learn/courses/" + encodeURIComponent(cr.id), log, "课程 " + cr.title)) crsTotal++;
-  }
-  log("wipe", "learn: 卡组 " + dkCount + "（卡片级联），作业 " + asgTotal + "，课程 " + crsTotal + "（软删）");
   // state 归零（wipe 语义：下次播种按全量目标）
   state.domains = {};
 }
@@ -186,13 +165,7 @@ export async function verifyZero(api, log) {
   const mcat = await api.get("/api/categories");
   const mcatList = Array.isArray(mcat) ? mcat : (mcat && mcat.items) || [];
   if (mcatList.some((c) => isSeed(c.name))) residues.push("media.categories");
-  const decks = await api.get("/api/learn/decks");
-  const deckList = Array.isArray(decks) ? decks : (decks && decks.items) || [];
-  if (deckList.some((dk) => isSeed(dk.name))) residues.push("learn.decks");
-  const courses = await api.listAll("/api/learn/courses", { limit: 100 });
-  const courseList = courses.items || (Array.isArray(courses) ? courses : []);
-  if (courseList.some((c) => isSeed(c.title))) residues.push("learn.courses");
-  log("verify", residues.length ? "零残留验证 FAIL：" + residues.join(", ") : "零残留验证 OK（六域全部无 SEED- 残留）");
+  log("verify", residues.length ? "零残留验证 FAIL：" + residues.join(", ") : "零残留验证 OK（各域全部无 SEED- 残留）");
   return residues;
 }
 
@@ -312,41 +285,6 @@ export async function verifyAll(api, plan, state, log) {
   row("media", "条目", plan.videos, seedMedia.length);
   row("media", "分类", plan.videoCategories, seedMCats.length);
   row("media", "挂分类条目", plan.videosInCategory, inCat < 0 ? "?" : inCat, inCat < 0 ? null : inCat === plan.videosInCategory);
-  // learn
-  const decks = await api.get("/api/learn/decks");
-  const deckList = Array.isArray(decks) ? decks : (decks && decks.items) || [];
-  const seedDecks = deckList.filter((dk) => isSeed(dk.name));
-  let cardTotal = 0;
-  for (const dk of seedDecks) {
-    try {
-      const cards = await api.get("/api/learn/decks/" + encodeURIComponent(dk.id) + "/cards");
-      cardTotal += (Array.isArray(cards) ? cards : (cards && cards.items) || []).length;
-    } catch (e) { /* ignore */ }
-  }
-  const cardTarget = plan.cardsPerDeck.reduce((a, b) => a + b, 0);
-  const courses = await api.listAll("/api/learn/courses", { limit: 100 });
-  const courseList = courses.items || (Array.isArray(courses) ? courses : []);
-  const seedCourses = courseList.filter((c) => isSeed(c.title));
-  let asgTotal = 0, subTotal = 0;
-  for (const cr of seedCourses) {
-    try {
-      const r = await api.get("/api/learn/assignments", { courseId: cr.id });
-      const asgs = (r && (r.items || (Array.isArray(r) ? r : r.data))) || [];
-      for (const a of (Array.isArray(asgs) ? asgs : []).filter((a) => isSeed(a.title))) {
-        asgTotal++;
-        try {
-          const subs = await api.get("/api/learn/assignments/" + encodeURIComponent(a.id) + "/submissions");
-          const sl = subs.items || (Array.isArray(subs) ? subs : []);
-          subTotal += sl.length;
-        } catch (e) { /* ignore */ }
-      }
-    } catch (e) { /* ignore */ }
-  }
-  row("learn", "卡组", plan.decks, seedDecks.length);
-  row("learn", "卡片", cardTarget, cardTotal);
-  row("learn", "课程", plan.courses, seedCourses.length);
-  row("learn", "作业", plan.assignments, asgTotal);
-  row("learn", "提交(≤目标)", plan.assignments * plan.submissionsPerAssignment, subTotal, subTotal <= plan.assignments * plan.submissionsPerAssignment);
   return rows;
 }
 

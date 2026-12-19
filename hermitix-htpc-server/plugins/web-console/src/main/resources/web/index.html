@@ -328,9 +328,7 @@ td .btn-sm { margin: 0 2px; }
   .pbar .txt { position: relative; margin-left: 8px; font-size: 12px; color: var(--color-ink3); white-space: nowrap; }
   /* 音乐三栏里的曲目表贴边精简 */
 
-  /* ===== 第 174 轮 视觉打磨：照片日期分组头（Photos 式时间线）+ 学习统计迷你条 + 设置页分组 ===== */
-  .mini-bar { display: inline-block; vertical-align: middle; width: 72px; height: 6px; margin-left: 8px; border-radius: 3px; background: var(--color-pane); border: 1px solid var(--color-border); overflow: hidden; }
-  .mini-bar .fill { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--color-primary), var(--color-accent-soft)); }
+  /* ===== 第 174 轮 视觉打磨：照片日期分组头（Photos 式时间线）+ 设置页分组 ===== */
   /* ===== 第 175 轮 视觉打磨：视频条目海报列 + 首页业务卡图标 ===== */
   .vpost { position: relative; width: 72px; height: 44px; border-radius: 6px; background: linear-gradient(135deg, var(--color-pane), var(--color-surface)); border: 1px solid var(--color-border); display: flex; align-items: center; justify-content: center; color: var(--color-ink3); font-size: 15px; }
   .vpost:hover { border-color: var(--color-primary); color: var(--color-accent-soft); }
@@ -344,14 +342,6 @@ td .btn-sm { margin: 0 2px; }
   /* ===== 第 179 轮：播放器队列控件排布 ===== */
   .qctl { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; }
   .qctl .msg { font-size: 12px; font-variant-numeric: tabular-nums; }
-  /* ===== 第 182 轮 视觉打磨：学习复习卡放大化（Anki 式）===== */
-  /* 第309轮（排序12·D1-5 学习域空带；lead 路由 R-3）：移除 min-height:160px 与 justify-content:center——
-     卡高回落内容（实测 1102×160 内容 89.2px → 70.8px 空带）；.photo-cols stretch 链原样保留（lead 口径：备查不改）。 */
-  .rv-card { border: 1px solid var(--color-border); border-radius: var(--r-card); background: linear-gradient(180deg, var(--color-pane), var(--color-surface)); box-shadow: var(--sh-1); padding: 22px 24px; display: flex; flex-direction: column; }
-  .rv-front { font-size: 22px; font-weight: 700; color: var(--color-ink); line-height: 1.5; }
-  .rv-sep { border-top: 1px dashed var(--color-border); margin: 14px 0; }
-  .rv-back { font-size: 16px; color: var(--color-ink2); line-height: 1.7; white-space: pre-wrap; }
-  #gradeRow { margin-top: 14px; }
   /* ===== 第 183 轮：插件状态徽章 + 转码档位徽章 ===== */
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--color-border); }
   .badge.ok { color: var(--color-accent-soft); border-color: var(--color-primary); background: rgba(56, 189, 248, .08); }
@@ -765,7 +755,7 @@ td .btn-sm { margin: 0 2px; }
   /* ===== 第280轮·全局chrome修复批（用户总括口径「所有的界面都要修复类似问题」）=====
   /* R1 页头统计卡 inline 化：六域 stat-strip 卡行（各≈58px·与首页磁贴计数二次重复）→ 标题旁小字。
    * 基础 .stat-strip 规则保留（第228轮断言锚点 ConsoleResourcesTest:208），此处以更高特异性覆盖为 inline 形态；
-   * 数据源 core.js DOMAIN_STATS/renderDomainStats（:189-252）与 8 处调用点零改动，id 全保留（learnStats 锚 :124 不破）。 */
+   * 数据源 core.js DOMAIN_STATS/renderDomainStats 与调用点零改动，id 全保留。 */
   .page-head > .stat-strip.head-inline { flex: 0 1 auto; width: auto; margin-left: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
   .page-head > .stat-strip.head-inline .stat { flex-direction: row; align-items: baseline; gap: 5px; padding: 0; background: none; border: 0; box-shadow: none; }
   .page-head > .stat-strip.head-inline .stat b { font-size: 13px; font-weight: 700; color: var(--color-ink2); }
@@ -776,14 +766,13 @@ td .btn-sm { margin: 0 2px; }
   section[id^="view-"]:not(#view-login) .photo-main > .card > .card-head-row { flex: 0 0 auto; }
   /* R4 细行列表/卡堆叠 → 响应式卡片网格（复用 hx-tile-grid/game-wall 模式与第280轮 photos-ux 批 D 项 #albumManageList 先例：
    * 限定 id 选择器防染共用类——.album-manage-list/.cat-manage-tree 共用类与 shell.js renderManageRows 的 .cm-row 结构均不动，
-   * 操作按钮全保留；facet 管理树=三域 makeFacetManage 容器（shell.js 禁动，纯 CSS）。LMS 课程卡 minmax(280px)（审计 §8 口径）。 */
+   * 操作按钮全保留；facet 管理树=三域 makeFacetManage 容器（shell.js 禁动，纯 CSS）。 */
   /* 第283轮·列表平铺覆盖补全（用户口径「所有的列表都应该支持切换平铺」）：歌单管理/想读清单=[列表|平铺]切换
    * （js/list-flat.js 同步容器 .flat 类；默认平铺=第280轮卡片化现状不变）；facet 管理树=常卡片化（管理结构，无切换，判定见批回报）。
    * 通知列表=CSS 卡片化切换（行结构/操作全保留）；播放历史平铺卡片网格（js/list-flat.js 渲染，minmax(240px)）。 */
   #playlistManageList.flat, #booksWantsList.flat,
   #musicFacetManage, #videoFacetManage, #bookFacetManage {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; align-items: start; }
-  #lmsList { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
   #playlistManageList.flat .cm-row, #booksWantsList.flat .cm-row,
   #musicFacetManage .cm-row, #videoFacetManage .cm-row, #bookFacetManage .cm-row {
     flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px; }
@@ -791,7 +780,6 @@ td .btn-sm { margin: 0 2px; }
   #musicFacetManage .cm-ops, #videoFacetManage .cm-ops, #bookFacetManage .cm-ops { flex-wrap: wrap; }
   #playlistManageList.flat > .empty, #booksWantsList.flat > .empty,
   #musicFacetManage > .empty, #videoFacetManage > .empty, #bookFacetManage > .empty,
-  #lmsList > .empty, #lmsList > *:not(.card),
   #notifViewList.flat > .empty { grid-column: 1 / -1; }
   #notifViewList.flat { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; align-items: start; }
   #notifViewList.flat .notif-row { flex-direction: column; align-items: stretch; gap: 6px; border: 1px solid var(--color-border); border-radius: var(--r-ctl); padding: 10px 12px; }
@@ -808,7 +796,6 @@ td .btn-sm { margin: 0 2px; }
 <symbol id="hx-ic-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></symbol>
 <symbol id="hx-ic-docs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
 <symbol id="hx-ic-games" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258q-.01-.075-.017-.151A4 4 0 0 0 17.32 5"/></symbol>
-<symbol id="hx-ic-learn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
 <symbol id="hx-ic-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
 <symbol id="hx-ic-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
 </svg>
@@ -1524,71 +1511,6 @@ td .btn-sm { margin: 0 2px; }
         <div id="epubArea" class="hide"><div id="epubViewer"></div></div>
       </section>
 
-      <section id="view-learn" class="hide">
-        <div class="subnav" id="learnSubnav" role="tablist" aria-label="学习域子导航">
-          <button type="button" data-act="sub" data-domain="learn" data-view="browse" class="active" data-i18n="复习">复习</button>
-          <button type="button" data-act="sub" data-domain="learn" data-view="manage" data-i18n="sub.manage">管理</button>
-        </div>
-        <div id="learnBrowse">
-        <div class="page-head">
-          <h1 data-i18n="nav.learn">学习</h1>
-          <!-- 第280轮·R1：统计卡 inline 化 -->
-          <div class="stat-strip head-inline" id="learnStats"></div>
-        </div>
-        <div class="photo-cols">
-          <aside class="cat-side">
-            <div class="cat-side-head"><span class="cat-side-title cat-side-title-main" data-i18n="卡组 · 学习空间">卡组 · 学习空间</span></div>
-            <div id="deckTree" class="cat-tree cat-tree-side" role="group" aria-label="按卡组筛选复习队列">
-              <button type="button" class="cat-node cat-root active" data-act="deck-pick" data-id="" data-i18n="全部卡组">全部卡组</button>
-              <div id="deckTreeBody"></div>
-            </div>
-          </aside>
-          <div class="photo-main">
-        <div class="card">
-          <h2 data-i18n="今日复习">今日复习</h2>
-          <div id="dueBox" data-i18n="加载中…">加载中…</div>
-          <div id="reviewArea" class="hide" style="margin-top:10px">
-            <div class="rv-card">
-              <div class="rv-front" id="cardFront" aria-live="polite"></div>
-              <div class="rv-sep"></div>
-              <div class="rv-back" id="cardBack"></div>
-            </div>
-            <div class="form-row" id="gradeRow">
-              <button class="btn ghost" data-act="grade 0" data-i18n="忘记">忘记</button>
-              <button class="btn ghost" data-act="grade 1" data-i18n="困难">困难</button>
-              <button class="btn" data-act="grade 2" data-i18n="正确">正确</button>
-              <button class="btn ghost" data-act="grade 3" data-i18n="简单">简单</button>
-            </div>
-          </div>
-        </div>
-        <div class="card">
-          <h2 data-i18n="学习统计（近 7 天）">学习统计（近 7 天）</h2>
-          <div class="table-wrap"><table id="statsTable"><thead><tr><th data-i18n="日期">日期</th><th data-i18n="复习数">复习数</th><th data-i18n="正确数">正确数</th></tr></thead><tbody></tbody></table></div>
-        </div>
-        </div>
-          </div>
-        </div>
-
-        <div id="learnManage" class="hide">
-        <div class="page-head">
-          <h1 data-i18n="学习 · 管理">学习 · 管理</h1>
-        </div>
-        <div class="card">
-          <h2 data-i18n="卡组">卡组</h2>
-          <div class="form-row">
-            <input id="deckName" placeholder="新卡组名" aria-label="新卡组名" style="width:200px">
-            <button class="btn" data-act="deck-create" data-i18n="创建卡组">创建卡组</button>
-          </div>
-          <div class="form-row" style="margin-top:8px">
-            <select id="deckStorage" aria-label="卡组使用的对象存储" style="width:220px"><option value="" data-i18n="默认存储（继承全局/域配置）">默认存储（继承全局/域配置）</option></select>
-            <input id="deckPrefix" placeholder="存储路径（可选，默认 deck/卡组ID/）" aria-label="存储路径" style="width:240px">
-            <span class="msg" id="learnMsg"></span>
-          </div>
-          <div class="table-wrap" style="margin-top:10px"><table id="deckTable"><thead><tr><th data-i18n="卡组">卡组</th><th data-i18n="卡片数">卡片数</th><th data-i18n="待复习">待复习</th><th data-i18n="操作">操作</th></tr></thead><tbody></tbody></table></div>
-        </div>
-        </div>
-      </section>
-
       <section id="view-docs" class="hide">
         <div class="subnav" id="docsSubnav" role="tablist" aria-label="文档域子导航">
           <button type="button" data-act="sub" data-domain="docs" data-view="browse" class="active" data-i18n="sub.browse">浏览</button>
@@ -1692,7 +1614,7 @@ td .btn-sm { margin: 0 2px; }
                 <label style="display:inline-flex;align-items:center;gap:4px"><input type="radio" name="spType" id="spTypeS3" value="S3" checked><span data-i18n="对象存储">对象存储</span></label>
               </span>
               <input id="spName" placeholder="名称，如「本地 MinIO」" aria-label="配置名称" style="width:180px">
-              <select id="spScope" aria-label="作用域"><option value="global" data-i18n="全局（默认）">全局（默认）</option><option value="domain:vision" data-i18n="图片域">图片域</option><option value="domain:media" data-i18n="视频域">视频域</option><option value="domain:music" data-i18n="音乐域">音乐域</option><option value="domain:book" data-i18n="书籍域">书籍域</option><option value="domain:docs" data-i18n="文档域">文档域</option><option value="domain:learn" data-i18n="学习域">学习域</option></select>
+              <select id="spScope" aria-label="作用域"><option value="global" data-i18n="全局（默认）">全局（默认）</option><option value="domain:vision" data-i18n="图片域">图片域</option><option value="domain:media" data-i18n="视频域">视频域</option><option value="domain:music" data-i18n="音乐域">音乐域</option><option value="domain:book" data-i18n="书籍域">书籍域</option><option value="domain:docs" data-i18n="文档域">文档域</option></select>
               <input id="spLocalPath" placeholder="本地目录路径，如 /data/photos" aria-label="本地目录路径" style="width:260px" class="hide">
               <input id="spEndpoint" placeholder="端点 http://host:9000" aria-label="端点" style="width:200px">
               <input id="spPublic" placeholder="外网端点（可选）" aria-label="外网端点" style="width:180px">
@@ -1859,7 +1781,7 @@ td .btn-sm { margin: 0 2px; }
   </div>
 </div>
 
-<div id="toastBox" class="toast-box"></div>
+<div id="toastBox" class="toast-box" aria-live="polite"></div>
 
 <div id="photoStatusBar" class="photo-status-bar hide" role="status">
   <span id="photoStatusText"></span>
@@ -1897,7 +1819,6 @@ td .btn-sm { margin: 0 2px; }
 <!-- 2026-12-17 其他域 P0 批（音乐最近播放/听歌历史 UI）：music-history.js 新文件批（domain-music.js 793/800 余量不足；后端 record+history 已在役，仅补展示面；ASSETS 白名单同步扩容） -->
 <script src="/console/js/music-history.js" defer></script>
 <script src="/console/js/domain-books.js" defer></script>
-<script src="/console/js/domain-learn.js" defer></script>
 <script src="/console/js/domain-docs.js" defer></script>
 <script src="/console/js/domain-games.js" defer></script>
 <script src="/console/js/domain-games-rooms.js" defer></script>
@@ -1906,15 +1827,8 @@ td .btn-sm { margin: 0 2px; }
 <script src="/console/js/view-home-continue.js" defer></script>
 <!-- COM-05 通知中心（B4 前端批）：铃铛+面板+30s 轮询+全视图（view-* 组；依赖 core/shell 已先行加载） -->
 <script src="/console/js/view-notifications.js" defer></script>
-<!-- LRN-01 浏览批（课程列表分类/标签/难度筛选+课程卡三字段）：列表工具条/翻页/课程卡（view-lms-list 须先于 view-lms 加载——ensureLmsUI 建工具条时引用 HX.lmsList） -->
-<script src="/console/js/view-lms-list.js" defer></script>
-<script src="/console/js/view-lms.js" defer></script>
-<script src="/console/js/view-lms-edit.js" defer></script>
-<script src="/console/js/view-lms-exam.js" defer></script>
 <!-- COM-12 B4（家长控制治理 UI）：在管儿童/策略配置/使用报告/分级管理四区块（view-* 组；依赖 core/shell 已先行加载） -->
 <script src="/console/js/view-parental.js" defer></script>
-<!-- LRN-10 L3（学习督导区块五）：四口径督导面板（view-* 组；依赖 view-parental 先加载——loadParental 钩子调用 HX.supervision） -->
-<script src="/console/js/view-supervision.js" defer></script>
 <script src="/console/js/view-settings.js" defer></script>
 <!-- 2026-12-18 第286轮审计修复批（C1-1 行数铁律）：js/settings-storage.js 新文件批（存储配置管理 profile CRUD/测试连接/表单
      自 view-settings.js 807>800 拆块；四件套接线先例=photo-viewer 批：ASSETS + script 表 + app.js 别名 + harness probes；

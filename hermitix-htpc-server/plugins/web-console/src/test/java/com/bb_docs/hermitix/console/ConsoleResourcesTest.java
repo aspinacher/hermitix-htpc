@@ -113,15 +113,11 @@ class ConsoleResourcesTest {
         // 第 168 轮 IA 四批推广：文档域拆浏览/管理（上传沉降，文档库留首页）。
         assertTrue(s.contains("id=\"docsSubnav\""), "文档域浏览/管理子导航存在");
         assertTrue(allJs.contains("docsSub = makeSubnav("), "文档子导航函数存在（批2：markDocsSub 收编为 makeSubnav 实例）");
-        // 第 169 轮 IA 四批收尾：学习域拆复习/管理（复习流留首页，卡组管理沉降）——六域全部落地。
-        assertTrue(s.contains("id=\"learnSubnav\""), "学习域复习/管理子导航存在");
-        assertTrue(allJs.contains("learnSub = makeSubnav("), "学习子导航函数存在（批2：markLearnSub 收编为 makeSubnav 实例）");
         // 第 172 轮 视觉打磨：六域 hero 统计条（health 主计数 + 各域真实端点副计数）。
         // 第259轮：图片域统计条已从 page-head 移到底部状态栏（photoStatusBar），
         // 断言跟随设计（旧 id=photoStats 已不存在；app.js 侧 renderDomainStats 调用点同步迁移）。
         assertTrue(s.contains("id=\"photoStatusBar\""), "图片域统计移到底部状态栏");
         assertTrue(s.contains("id=\"photoSelToggle\""), "图片批量选择入口存在");
-        assertTrue(s.contains("id=\"learnStats\""), "学习域统计条存在");
         assertTrue(allJs.contains("DOMAIN_STATS"), "域统计规格表存在（键名 live 核验）");
         assertTrue(allJs.contains("renderDomainStats"), "域统计渲染函数存在");
         // 第 173 轮 视觉打磨：音乐三栏布局 + 书架进度条（替代纯文本）。
@@ -142,8 +138,6 @@ class ConsoleResourcesTest {
         assertTrue(allJs.contains("function musicQueuePrev"), "上一首函数本体存在（防引用悬空）");
         assertTrue(allJs.contains("tcPollTimer"), "转码轮询定时器存在（活动任务自刷）");
         assertTrue(allJs.contains("tcLastState"), "转码终态跃迁跟踪存在（完成 toast）");
-        assertTrue(s.contains("class=\"rv-card\""), "学习复习卡放大化存在（Anki 式大卡面）");
-        assertTrue(s.contains("rv-front") && s.contains("rv-back"), "复习卡正背面分区存在");
         assertTrue(s.contains("id=\"settingsPluginTable\""), "设置页插件清单表存在（真实 /health 数据，避开首页同名表）");
         // 第 189 轮：书籍多级分类管理面板 + 浏览页分类树筛选 + 书架挂分类。
         assertTrue(s.contains("id=\"bookCatTable\""), "书籍分类管理表存在");
@@ -166,11 +160,6 @@ class ConsoleResourcesTest {
         assertTrue(allJs.contains("function statusBadge"), "转码状态徽章函数存在（五态）");
         assertTrue(allJs.contains("td3.appendChild(statusBadge(tk.status))"), "任务表状态列接徽章存在");
         assertTrue(s.contains("st-badge"), "徽章 CSS 存在（run/queue/ok/fail/cancel 五态色）");
-        // 第 198 轮：Anki 式复习快捷键（空格显示答案/1-4 评分）；第283轮（delivery-flow-gate R4 裁决=删）：图例与双态教学提示删除，键盘功能保留。
-        assertFalse(s.contains("kb-legend"), "复习快捷键图例已删（第283轮 R4：教学性界面文案清除）");
-        assertFalse(s.contains("reviewHint"), "复习双态提示元素已删（第283轮 R4；键盘功能保留于 app.js）");
-        assertTrue(allJs.contains("空格=显示答案") || allJs.contains("e.key === \" \""), "空格快捷键分支存在（功能保留）");
-        assertFalse(allJs.contains("空格显示背面"), "双态教学提示文案不得残留（第283轮 R4）");
         // 第 199 轮：播放历史迷你进度条（position/duration 真实百分比）。
         assertTrue(allJs.contains("function historyProgress"), "历史进度条函数存在");
         assertTrue(allJs.contains("td2.appendChild(historyProgress(r.positionSeconds, r.durationSeconds))"), "历史已播位置列接进度条存在");
@@ -213,9 +202,8 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("id=\"albumPrefix\""), "第233轮：相册创建表单含存储路径输入");
         assertTrue(allJs.contains("loadAlbumStorageOptions"), "第233轮：存储选项加载函数存在");
         assertTrue(allJs.contains("body.storageProfileId"), "第233轮：创建相册传存储绑定参数");
-        // 第234轮·批H：视频库/学习卡组同款
+        // 第234轮·批H：视频库同款
         assertTrue(s.contains("id=\"libStorage\""), "第234轮：新建媒体库表单含存储下拉");
-        assertTrue(s.contains("id=\"deckStorage\""), "第234轮：新建卡组表单含存储下拉");
         assertTrue(allJs.contains("fillStorageSelect"), "第234轮：通用存储选项填充函数存在");
         assertTrue(allJs.contains("payload.storage_profile_id"), "第234轮：建媒体库传存储参数");
         // 第235轮·批H：歌单/书籍分类/文档标签同款
@@ -237,13 +225,11 @@ class ConsoleResourcesTest {
         // 第282轮（用户口径「界面上不要加注释」+ delivery-flow-gate R4）：关系说明行删除（原第249轮断言随文案一并退役）。
         assertFalse(s.contains("side-rel-hint"), "第282轮：侧栏关系说明行（side-rel-hint）不得残留");
         assertTrue(allJs.contains("id !== \"\" && id === cur"), "第236轮：相册根节点不参与高亮（双高亮修复）");
-        // 第237轮：两级树推广五域（head 语义化 + learn 卡组侧栏）
+        // 第237轮：两级树推广四域（head 语义化）
         assertTrue(s.contains("音乐库 · 曲目浏览"), "第237轮：音乐侧栏标题语义化");
         assertTrue(s.contains("媒体库 · 空间"), "第237轮：视频侧栏标题语义化");
         assertTrue(s.contains("分类 · 归属地"), "第237轮：书籍侧栏标题语义化");
         assertTrue(s.contains("标签 · 归类"), "第237轮：文档侧栏标题语义化");
-        assertTrue(s.contains("卡组 · 学习空间"), "第237轮：学习域新增卡组侧栏");
-        assertTrue(allJs.contains("function renderDeckSidebar"), "第237轮：卡组侧栏渲染函数");
         // 第238轮·§3 相册密码前端
         // 批2（分册1 §4）：#albumPwModal 第二模态并入统一 #modal——口令表单由 openAlbumPw 动态构建（id 保留），
         // 423 解锁链行为不变（下方 openAlbumPw/submitAlbumPw/readAlbumPhotos/X-Space-Unlock/hermitix_album_tokens 断言继续盯链）。
@@ -275,7 +261,6 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("align-items: stretch !important"), "第241轮：两栏同高（撤掉 align-items:start）");
         assertTrue(s.contains("max-height: none !important"), "第241轮：表格/侧栏树撤掉矮钳制（60vh/520px）");
         assertTrue(s.contains(".photo-stage > .empty"), "第241轮：空态在弹性链内填满居中");
-        assertTrue(allJs.contains("function pickDeck"), "第237轮：点卡组筛选复习队列");
         assertTrue(s.contains("#albumTreeBody .cat-root.active { color: var(--color-ink2) !important;"),
                 "第236轮：相册组根节点 CSS 永久禁高亮（双保险，杜绝双高亮）");
         // 第 185 轮：docs 多级标签管理面板 + 浏览页标签树筛选。
@@ -288,9 +273,8 @@ class ConsoleResourcesTest {
         assertTrue(allJs.contains("SUCCEEDED"), "转码终态判定存在（成功/失败/取消）");
         assertTrue(allJs.contains("addEventListener"), "连播 ended 监听挂载存在");
         assertTrue(allJs.contains("cell.appendChild(progressBar(pc))"), "书架进度单元格接入进度条");
-        // 第 174 轮 视觉打磨：照片日期分组头 + 学习统计迷你条。
+        // 第 174 轮 视觉打磨：照片日期分组头。
         assertTrue(allJs.contains("month-head"), "照片按月轻分组头存在（重设计后时间线形式）");
-        assertTrue(allJs.contains("mini-bar"), "学习统计迷你条存在");
         assertTrue(allJs.contains("grid._seenMonth"), "月分组 seen 兜底存在（分页追加重见过期不重复出头）");
         // 第 175 轮 视觉打磨：视频条目海报列 + 首页业务卡图标。
         assertTrue(s.contains("class=\"vpost\"") || allJs.contains("vpost"), "视频海报列存在（占位禁假图）");
@@ -316,7 +300,7 @@ class ConsoleResourcesTest {
         // 第249轮加固：VIEWS 路由表与 HTML section 必须一一对应（双向），
         // 任何一侧缺项都会让某个视图进入后内容区全空（本次事故正是 HTML 侧少了 view-photos）。
         assertTrue(allJs.contains("const VIEWS = ["), "app.js 应含 const VIEWS = [...] 路由表（第249轮加固）");
-        for (String need : new String[] {"login","home","photos","video","music","books","learn","docs","settings","about","audit","reader"}) {
+        for (String need : new String[] {"login","home","photos","video","music","books","docs","settings","about","audit","reader"}) {
             assertTrue(viewIds.contains(need), "HTML 必须有 id=view-" + need + " 的 section（缺=该视图全白）");
         }
 
@@ -374,17 +358,10 @@ class ConsoleResourcesTest {
         // P1 族: historyMsg 元素与 failMsg null 护栏（第 95 轮高危 + 漏网防护）
         assertTrue(s.contains("id=\"historyMsg\""), "P1: historyMsg 元素必须在（整视图 TypeError 根因）");
         assertTrue(allJs.contains("if (!el) return;"), "failMsg 空值护栏存在（P1 同款族防崩）");
-        // LE1: 删除成功反馈须校验 resp.ok（第 95 轮高危；主脚本外置后查 app.js）
-        assertTrue(allJs.contains("if (resp.ok) { toast(T(\"卡组已删除：\""),
-                "删除卡组禁假成功（LE1）；第243轮 i18n 后原文包 T()");
         // BK1/DC1/loadAlbums: 加载失败禁静默（第 95 + 129 轮，129 轮抓出漏网）
         assertTrue(allJs.contains("T(\"书架加载失败") || allJs.contains("书架加载失败"), "书架加载失败可见可重试（BK1）");
         assertTrue(allJs.contains("T(\"文档库加载失败") || allJs.contains("文档库加载失败"), "文档库加载失败可见可重试（DC1）");
         assertTrue(allJs.contains("T(\"相册加载失败，请重试\"") || allJs.contains("相册加载失败，请重试"), "相册加载失败禁伪装空态（129 轮漏网修复）");
-        // LE6: 卡组统计列（第 122 轮，推翻契约限制误判；th 在 HTML、c-count 列类在 app.js）
-        assertTrue(s.contains("<th data-i18n=\"卡片数\">卡片数</th>"), "卡组统计列表头存在（LE6；i18n 后带 data-i18n）");
-        assertTrue(allJs.contains("class='c-count'"), "卡片数列渲染存在（LE6）");
-        assertTrue(allJs.contains("dueByDeck"), "待复习按 deckId 分组计算（LE6）");
         // BK3: PDF 禁猜页 + 明示（第 122 轮）
         assertTrue(allJs.contains("PDF 页码跟踪待支持"), "PDF 拿不到真实页码须明示（BK3，主脚本外置后查 app.js）");
         assertTrue(allJs.contains("reportProgress(String(pct), pct)"), "修复 percent 参数错位（BK3 旁支 bug，主脚本外置后查 app.js）");
@@ -398,8 +375,6 @@ class ConsoleResourcesTest {
         assertTrue(allJs.contains("modalLastFocus") && allJs.contains("modalFocusables"), "模态焦点三件套存在（G5）");
         // G3: toast 读屏播报（第 113 轮）
         assertTrue(s.contains("aria-live=\"polite\""), "toast aria-live 播报（G3）");
-        // LE3: 评分双态提示（第 114 轮；第283轮 R4 裁决=删：双态教学提示删除，断言随文案退役翻转——键盘功能保留）
-        assertFalse(allJs.contains("空格=正确") || allJs.contains("空格显示背面"), "评分双态教学提示不得残留（第283轮 R4）");
         // T5: 转码进度条（第 114 轮）
         assertTrue(allJs.contains("overflow:hidden"), "转码进度条容器存在（T5）");
         // V2: 上传进度 XHR（第 114 轮）
@@ -467,7 +442,7 @@ class ConsoleResourcesTest {
         // （同样被 CSP 阻断）与 eval 调用（unsafe-eval 未授权）。
         assertTrue(s.contains("<script src=\"/console/app.js\" defer></script>"), "主脚本必须外置为 app.js（CSP script-src self 合规）");
         // 2026-12-16 批1：模块化拆分组构守卫（主册 §3.4）。
-        assertTrue(ConsoleResources.ASSETS.size() >= 27, "ASSETS 白名单 >=27 项（批1 扩容 19 + com-shell 收尾批 22 + COM-05 B4 通知中心 23 + G6 B5 LMS 24 + G6 B5b LMS 深化 26 + COM-12 B4 家长控制治理 UI 27）");
+        assertTrue(ConsoleResources.ASSETS.size() >= 27, "ASSETS 白名单 >=27 项（批1 扩容 19 + com-shell 收尾批 22 + COM-05 B4 通知中心 23 + COM-12 B4 家长控制治理 UI 27）");
         assertTrue(ConsoleResources.ASSETS.contains("js/core.js") && ConsoleResources.ASSETS.contains("js/shell.js") && ConsoleResources.ASSETS.contains("js/view-sys.js"), "js/ 拆分模块必须在白名单内（否则走 SPA 回退拿不到脚本）");
         // com-shell 收尾批：C6 二维码库 + 首页新模块入白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）。
         assertTrue(ConsoleResources.ASSETS.contains("qrcode.js"), "qrcode.js（C6 二维码库）须在资产白名单内（/console/qrcode.js 可直出）");
@@ -510,13 +485,12 @@ class ConsoleResourcesTest {
     void batch2UnifiedComponentsLanded() {
         String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
         String allJs = allConsoleJs();
-        // 1. makeSubnav：七域子导航工厂化，ACTIONS 七动作收敛为通用 sub
+        // 1. makeSubnav：域子导航工厂化，ACTIONS 七动作收敛为通用 sub
         assertTrue(allJs.contains("function makeSubnav("), "makeSubnav 工厂存在（分册1 §1）");
         assertTrue(allJs.contains("domain: \"video\", subnavId: \"videoSubnav\""), "视频域子导航经 makeSubnav 落地");
         assertTrue(allJs.contains("domain: \"music\", subnavId: \"musicSubnav\""), "音乐域子导航经 makeSubnav 落地");
         assertTrue(allJs.contains("domain: \"photos\", subnavId: \"photoSubnav\""), "图片域子导航经 makeSubnav 落地");
         assertTrue(allJs.contains("domain: \"books\", subnavId: \"booksSubnav\""), "书籍域子导航经 makeSubnav 落地");
-        assertTrue(allJs.contains("domain: \"learn\", subnavId: \"learnSubnav\""), "学习域子导航经 makeSubnav 落地");
         assertTrue(allJs.contains("domain: \"docs\", subnavId: \"docsSubnav\""), "文档域子导航经 makeSubnav 落地");
         assertTrue(allJs.contains("domain: \"games\", subnavId: \"gamesSubnav\""), "游戏域子导航经 makeSubnav 落地");
         assertTrue(s.contains("data-act=\"sub\" data-domain=\"video\""), "通用 sub 委托接线（视频域）");
@@ -603,65 +577,6 @@ class ConsoleResourcesTest {
         }
     }
 
-    /** 2026-12-16 G6 B5（LMS 课程子导航前端批）：第四子导航「课程」+ 面板 + ASSETS/外引 + 端点契约 + i18n 键（蓝图分册1 §5）。 */
-    @Test
-    void lmsCoursesSubnavLanded() {
-        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
-        String allJs = allConsoleJs();
-        String lmsJs = assetText("js/view-lms.js");
-        // 1. 模块与白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）
-        assertTrue(ConsoleResources.ASSETS.contains("js/view-lms.js"), "LMS 课程视图须在资产白名单内");
-        assertTrue(s.contains("<script src=\"/console/js/view-lms.js\" defer></script>"), "LMS 课程视图须外引（defer，CSP script-src self 合规形态）");
-        // 2. 子导航与面板（动态 DOM；index.html 静态子导航表零改动——com05-frontend 先例）
-        assertTrue(lmsJs.contains("learnSubnavLms"), "第四子导航按钮动态生成");
-        assertTrue(lmsJs.contains("learnLms"), "课程面板容器存在");
-        assertTrue(lmsJs.contains("LEARN_SUB_CFG"), "面板注册复用 learn 子导航工厂配置（domain-learn.js 导出）");
-        assertTrue(allJs.contains("key === \"lms\""), "LEARN_SUB_CFG.onShow lms 分支存在（懒加载钩子）");
-        // 3. 端点契约（信封纪律 body.data.X；B2/B3 已交付端点族）
-        assertTrue(lmsJs.contains("/api/learn/courses"), "课程列表/详情/创建端点存在");
-        assertTrue(lmsJs.contains("/enroll"), "报名端点存在");
-        assertTrue(lmsJs.contains("/progress"), "课时三态进度端点存在");
-        assertTrue(lmsJs.contains("/publish"), "发布端点存在（422 missing[] 提示）");
-        assertTrue(lmsJs.contains("/members"), "课程成员端点存在");
-        assertTrue(lmsJs.contains("/assignments") && lmsJs.contains("/exams"), "作业/考试入口端点存在");
-        // 4. i18n 键（zh-CN/en 双块；en 经 scripts/i18n-dict-append.js 追加，zh 块手工）
-        String i18n = assetText("i18n.js");
-        for (String k : new String[] {"lms.title", "lms.status.draft", "lms.prog.completed", "lms.kind.assignment", "lms.role.teacher"}) {
-            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
-        }
-    }
-
-    /** 2026-12-16 G6 B5b（LMS 深化批）：结构编辑/作业批改/考试尝试——ASSETS 扩容 24→26 + 外引 + 端点契约 + i18n 键。 */
-    @Test
-    void lmsB5bDeepeningLanded() {
-        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
-        // 1. 模块与白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）
-        assertTrue(ConsoleResources.ASSETS.contains("js/view-lms-edit.js"), "B5b 结构编辑/批改视图须在资产白名单内");
-        assertTrue(ConsoleResources.ASSETS.contains("js/view-lms-exam.js"), "B5b 考试尝试视图须在资产白名单内");
-        assertTrue(ConsoleResources.ASSETS.size() >= 26, "ASSETS 白名单 >=26 项（G6 B5b LMS 深化批 26）");
-        assertTrue(s.contains("<script src=\"/console/js/view-lms-edit.js\" defer></script>"), "B5b 编辑视图须外引（defer，CSP script-src self 合规形态）");
-        assertTrue(s.contains("<script src=\"/console/js/view-lms-exam.js\" defer></script>"), "B5b 考试视图须外引（defer，CSP script-src self 合规形态）");
-        // 2. 端点契约（信封纪律 body.data.X；B2/B3 已交付端点族实读）
-        String editJs = assetText("js/view-lms-edit.js");
-        String examJs = assetText("js/view-lms-exam.js");
-        assertTrue(editJs.contains("/chapters"), "章节 CRUD 端点存在");
-        assertTrue(editJs.contains("/lessons"), "课时 CRUD 端点存在");
-        assertTrue(editJs.contains("/resources"), "课时资源引用端点存在");
-        assertTrue(editJs.contains("/submissions"), "提交列表/批改端点存在");
-        assertTrue(examJs.contains("/attempts"), "尝试端点存在");
-        assertTrue(examJs.contains("/answers"), "答卷端点存在");
-        assertTrue(examJs.contains("/grade"), "评分端点存在");
-        // 3. B5 入口接线（课程详情三按钮 + 状态访问器）
-        String lmsJs = assetText("js/view-lms.js");
-        assertTrue(lmsJs.contains("openLmsStructure") && lmsJs.contains("openLmsSubmissions") && lmsJs.contains("openLmsExam"), "课程详情 B5b 三入口接线存在");
-        assertTrue(lmsJs.contains("currentCourseId") && lmsJs.contains("currentDetail"), "B5b 状态访问器导出存在（harness 无参回退）");
-        // 4. i18n 键（zh-CN/en 双块）
-        String i18n = assetText("i18n.js");
-        for (String k : new String[] {"lms.e.editStructure", "lms.g.submissions", "lms.x.takeExam", "lms.x.qKind.single_choice", "lms.g.status.returned"}) {
-            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
-        }
-    }
-
     /** 2026-12-16 COM-12 B4（家长控制治理 UI 批）：#view-parental 全视图 + 四区块 + ASSETS 白名单 26→27 + 端点契约 + i18n 键（设计分册2 §5）。 */
     @Test
     void com12ParentalGovernanceLanded() {
@@ -686,61 +601,6 @@ class ConsoleResourcesTest {
         // 4. i18n 键（zh-CN/en 双块；en 经 scripts/i18n-dict-append.js 追加，zh 块手工）
         String i18n = assetText("i18n.js");
         for (String k : new String[] {"top.parental", "parental.title", "parental.enabled", "parental.rating.1", "parental.usageEmpty", "parental.ratingsEmpty"}) {
-            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
-        }
-    }
-
-    /** 2026-12-16 LRN-10 L3（学习督导区块五批）：js/view-supervision.js 新文件 + ASSETS 27→28 + 外引 +
-     *  督导端点契约 + view-parental 钩子 + app.js 别名 + i18n 键（设计分册2 §3/§5；区块五因 view-parental
-     *  722/800 行余量不足改新文件批——接线四处先例=view-lms/view-parental）。 */
-    @Test
-    void lrn10SupervisionLanded() {
-        String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
-        String allJs = allConsoleJs();
-        String supervisionJs = assetText("js/view-supervision.js");
-        String parentalJs = assetText("js/view-parental.js");
-        // 1. 模块与白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）
-        assertTrue(ConsoleResources.ASSETS.contains("js/view-supervision.js"), "学习督导视图须在资产白名单内");
-        assertTrue(ConsoleResources.ASSETS.size() >= 28, "ASSETS 白名单 >=28 项（LRN-10 L3 学习督导区块五批 28）");
-        assertTrue(s.contains("<script src=\"/console/js/view-supervision.js\" defer></script>"), "学习督导视图须外引（defer，CSP script-src self 合规形态）");
-        // 2. 端点契约（信封纪律 body.data.X；L2 督导端点实读形状）
-        assertTrue(supervisionJs.contains("/api/learn/supervision"), "督导端点存在（L2 GET /api/learn/supervision）");
-        assertTrue(supervisionJs.contains("body.data") || supervisionJs.contains("body && body.data"), "信封纪律：数据在 body.data 下（fe-fm 教训）");
-        assertTrue(supervisionJs.contains("parentalSupervisionResult"), "结果区容器存在");
-        // 3. 区块五落点与接线（view-parental loadParental 钩子 + app.js 别名）
-        assertTrue(parentalJs.contains("HX.supervision") && parentalJs.contains("loadSupervision"),
-                "view-parental loadParental 须钩子调用 HX.supervision.loadSupervision（区块五随视图加载）");
-        assertTrue(allJs.contains("loadSupervision") && allJs.contains("renderSupervisionUsage"),
-                "app.js 别名表须暴露督导入口（harness fns/probes 解析先例）");
-        // 4. i18n 键（zh-CN/en 双块；en 经 scripts/i18n-dict-append.js 追加，zh 块手工）
-        String i18n = assetText("i18n.js");
-        for (String k : new String[] {"parental.supervision.title", "parental.supervision.overdue", "parental.supervision.notSubmitted", "parental.supervision.bestScore"}) {
-            assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
-        }
-    }
-
-    /** 2026-12-16 LRN-09（成绩簿区块六批）：view-supervision.js 同文件落点（295/800 行余量足，不新建文件/不改 ASSETS）+
-     *  成绩簿端点契约 + scoringCriteria 留痕 + view-parental 钩子 + app.js 别名 + i18n 键（卷3 LRN-09）。 */
-    @Test
-    void lrn09GradebookLanded() {
-        String allJs = allConsoleJs();
-        String supervisionJs = assetText("js/view-supervision.js");
-        String parentalJs = assetText("js/view-parental.js");
-        // 1. 端点契约（信封纪律 body.data.X；L2 成绩簿端点实读形状）
-        assertTrue(supervisionJs.contains("/api/learn/gradebook"), "成绩簿端点存在（GET /api/learn/gradebook）");
-        assertTrue(supervisionJs.contains("body && body.data"), "信封纪律：数据在 body.data 下（fe-fm 教训）");
-        assertTrue(supervisionJs.contains("parentalGradebookResult"), "结果区容器存在");
-        // 2. 计分口径留痕展示（scoringCriteria="highest" 默认最高；产品可配其他口径时扩展）
-        assertTrue(supervisionJs.contains("scoringCriteria"), "scoringCriteria 留痕展示存在");
-        assertTrue(supervisionJs.contains("parental.gradebook.highest"), "最高口径文案键存在");
-        // 3. 区块六落点与接线（view-parental loadParental 钩子 + app.js 别名；同文件落点无 ASSETS 变更）
-        assertTrue(parentalJs.contains("HX.supervision") && parentalJs.contains("loadGradebook"),
-                "view-parental loadParental 须钩子调用 HX.supervision.loadGradebook（区块六随视图加载）");
-        assertTrue(allJs.contains("loadGradebook") && allJs.contains("renderGradebookTrend"),
-                "app.js 别名表须暴露成绩簿入口（harness fns/probes 解析先例）");
-        // 4. i18n 键（zh-CN/en 双块；en 经 scripts/i18n-dict-append.js 追加，zh 块手工）
-        String i18n = assetText("i18n.js");
-        for (String k : new String[] {"parental.gradebook.title", "parental.gradebook.scoringCriteria", "parental.gradebook.highest", "parental.gradebook.trendTitle", "parental.gradebook.totalsTitle"}) {
             assertTrue(i18n.contains("\"" + k + "\""), "i18n 词典含键: " + k);
         }
     }
@@ -780,18 +640,18 @@ class ConsoleResourcesTest {
 
     /** 2026-12-17 第278轮·界面整备批（列表平铺切换 + 对象存储可见性 + 按钮轻审）：js/view-mode.js + js/music-tiles.js +
      *  js/docs-tiles.js 新文件（domain-music 794/800、domain-docs 763/800 余量不足→新文件批）+ ASSETS 32→36
-     *  （含 js/view-lms-list.js LRN-01 批漏挂白名单修复）+ 外引 + 四域 [列表|平铺] 切换与容器 +
+     *  + 外引 + 四域 [列表|平铺] 切换与容器 +
      *  对象存储卡移设置页首卡（用户口径③）+ i18n「列表」键。 */
     @Test
     void round278ViewModeAndStorageVisibility() {
         String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
         String allJs = allConsoleJs();
-        // 1. 新模块与白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳；view-lms-list=LRN-01 批漏挂修复）
-        for (String p : new String[] {"js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js", "js/view-lms-list.js"}) {
+        // 1. 新模块与白名单（否则 /console/{path} 走 SPA 回退拿不到脚本=死壳）
+        for (String p : new String[] {"js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js"}) {
             assertTrue(ConsoleResources.ASSETS.contains(p), "第278轮: " + p + " 须在资产白名单内");
             assertTrue(s.contains("<script src=\"/console/" + p + "\" defer></script>"), "第278轮: " + p + " 须外引");
         }
-        assertTrue(ConsoleResources.ASSETS.size() >= 36, "ASSETS 白名单 >=36 项（第278轮界面整备批 36：32 + view-lms-list 修复 + 3 新增）");
+        assertTrue(ConsoleResources.ASSETS.size() >= 36, "ASSETS 白名单 >=36 项（第278轮界面整备批 36）");
         // 2. 四域列表平铺切换（用户口径①；photos 域保持既有网格/列表切换）+ 平铺容器
         for (String d : new String[] {"video", "music", "books", "docs"}) {
             assertTrue(s.contains("hx-view-toggle\" data-domain=\"" + d + "\"") && s.contains("data-viewmode=\"flat\""),
@@ -817,9 +677,9 @@ class ConsoleResourcesTest {
     void round280ChromeFixLanded() {
         String s = new String(ConsoleResources.index(), StandardCharsets.UTF_8);
         String allJs = allConsoleJs();
-        // 1. R1 六域统计卡 inline 化：id 保留（renderDomainStats 写入锚点/Test:124 不破）+ head-inline 覆盖类；
+        // 1. R1 域统计卡 inline 化：id 保留（renderDomainStats 写入锚点不破）+ head-inline 覆盖类；
         //    基础 .stat-strip 规则保留（第228轮锚 Test:208 不破），仅高特异性覆盖为 inline 小字形态
-        for (String id : new String[] {"musicStats", "booksStats", "videoStats", "docsStats", "gamesStats", "learnStats"}) {
+        for (String id : new String[] {"musicStats", "booksStats", "videoStats", "docsStats", "gamesStats"}) {
             assertTrue(s.contains("class=\"stat-strip head-inline\" id=\"" + id + "\""), "第280轮 R1: " + id + " 须 inline 化（head-inline）");
         }
         assertTrue(s.contains(".stat-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));"), "第228轮 .stat-strip 基础规则保留（第280轮只覆盖不删除）");
@@ -828,7 +688,6 @@ class ConsoleResourcesTest {
         assertTrue(s.contains("class=\"card-head-row\""), "第280轮 R2: 音乐曲目卡标题行须合并单行");
         assertTrue(s.contains("id=\"gameDetailBackBtn\"") && s.contains("data-act=\"game-detail-back\""), "第280轮 R2: 游戏详情返回钮须在工具行（data-act 委托不变）");
         assertTrue(allJs.contains("gameDetailBackBtn"), "第280轮 R2: 详情返回钮显隐逻辑存在（domain-games.js）");
-        assertTrue(allJs.contains("lmsMsg") && !allJs.contains("panel.appendChild(msg)"), "第280轮 R2: LMS msg 行须并入 page-actions（独立行删除）");
         // 3. R2 行钮收编：row-overflow.js 新文件四件套接线 + books/video 行用溢出菜单、music 行保留 openTrackMore（菜单扩容）
         assertTrue(ConsoleResources.ASSETS.contains("js/row-overflow.js"), "第280轮: js/row-overflow.js 须在资产白名单内");
         assertTrue(s.contains("<script src=\"/console/js/row-overflow.js\" defer></script>"), "第280轮: js/row-overflow.js 须外引");
@@ -840,11 +699,10 @@ class ConsoleResourcesTest {
   assertTrue(allJs.contains("toggleFavorite(id, null,"), "行钮收编: music openTrackMore 菜单须含收藏项（行内收藏钮已移除·三参 favHint 形态）");
         // 4. R4 卡片化：限定 id 网格规则（photos-ux 批 D 项先例形态；共用类与 .cm-row 结构不动·shell.js 禁动）
         //    第283轮列表平铺覆盖补全：歌单/想读清单改 [列表|平铺] 切换 → 卡片化规则 .flat 容器类限定（默认平铺=现状不变）；
-        //    facet 管理树/LMS 课程卡仍常卡片化（判定不补切换，批回报披露）。
+        //    facet 管理树仍常卡片化（判定不补切换，批回报披露）。
         for (String sel : new String[] {"#playlistManageList.flat", "#booksWantsList.flat", "#musicFacetManage"}) {
             assertTrue(s.contains(sel + " {") || s.contains(sel + ","), "第280轮 R4（第283轮 .flat 限定）: " + sel + " 卡片化规则存在");
         }
-        assertTrue(s.contains("#lmsList {"), "第280轮 R4: #lmsList 卡片化规则存在");
         // 5. R3 补刀：批量「移动到分类」名称输入 prompt → 分类选择器（pickAlbumDialog 同款；错名断流消除）
         assertTrue(allJs.contains("pickCatDialog"), "第280轮: 分类选择器 pickCatDialog 存在");
         assertFalse(allJs.contains("张移动到分类（输入分类名）"), "第280轮: 旧名称输入 prompt 文案不得残留");
@@ -908,7 +766,7 @@ class ConsoleResourcesTest {
         // 1. 四件套接线：ASSETS 白名单 + 外引 + app.js 别名 + harness probes（见 render-harness.js 第281轮块）
         assertTrue(ConsoleResources.ASSETS.contains("js/sidebar-create.js"), "第281轮: js/sidebar-create.js 须在资产白名单内");
         assertTrue(s.contains("<script src=\"/console/js/sidebar-create.js\" defer></script>"), "第281轮: js/sidebar-create.js 须外引");
-        assertTrue(ConsoleResources.ASSETS.size() >= 39, "ASSETS 白名单 >=39 项（第281轮侧栏创建流批 39）");
+        assertTrue(ConsoleResources.ASSETS.size() >= 38, "ASSETS 白名单 >=38 项（第281轮侧栏创建流批；现基线 38）");
         assertTrue(allJs.contains("A.scOpenAlbumEditor = HX.sidebarCreate.openAlbumEditor"), "app.js 别名表须暴露 scOpenAlbumEditor");
         // 2. 侧栏建相册（用户口径①）：组头 ＋ 静态按钮 + 组标题 data-i18n 移入内层 span（i18n.apply textContent 替换会吞按钮）
         assertTrue(s.contains("id=\"albumGroupAdd\""), "第281轮: #albumGroupAdd 组头建相册按钮须存在");
@@ -987,24 +845,22 @@ class ConsoleResourcesTest {
         // A. 解释性/关系性/教学性文案清除（R4 裁决=删；键盘功能保留——app.js keydown/slideshowKey 未动）
         for (String gone : new String[] {"按艺术家与专辑浏览曲库，点击即播", "曲目、歌单与曲风维度", "游戏库、模拟器中心与局域网联机",
                 "媒体库管理、扫描与条目浏览；播放跳转内置播放器", "提交转码任务、按任务 ID 查询进度与取消", "多端续播记录（分页加载）",
-                "书架检索与在线阅读", "属性维度（系列/出版社/语言…）可自由增删；上传书籍到书架", "SM-2 间隔重复复习",
-                "卡组与卡片维护", "文档检索、预览与阅读", "上传文档到文档库", "账户、会话与服务端信息", "平台审计事件查询（分页加载）",
+                "书架检索与在线阅读", "属性维度（系列/出版社/语言…）可自由增删；上传书籍到书架", 
+                "文档检索、预览与阅读", "上传文档到文档库", "账户、会话与服务端信息", "平台审计事件查询（分页加载）",
                 "系统通知与回收站提醒（30 秒轮询未读徽标）", "儿童使用时长、内容分级与域许可治理（守护人与管理员）",
-                "标记为想读的书；开始阅读 / 标记读完 / 移出清单", "你拥有的与被共享给你的卡组", "块式文档：表格单元格编辑与块批注",
+                "标记为想读的书；开始阅读 / 标记读完 / 移出清单", "块式文档：表格单元格编辑与块批注",
                 "已删除的文档与块文档：保留期内可还原，到期彻底删除", "回收站中的照片保留 30 天，到期自动彻底删除",
                 "点「阅读」打开详情：表格单元格可编辑，每个块可加批注", "删除的文档/块文档进入回收站（默认保留 30 天）"}) {
             assertFalse(s.contains(gone) || allJs.contains(gone), "第283轮: 解释性文案不得残留: " + gone);
         }
-        assertFalse(s.contains("reviewHint") || s.contains("kb-legend"), "第283轮: 复习图例/双态提示不得残留（R4 裁决=删）");
         assertFalse(allJs.contains("放映：空格=暂停"), "第283轮: 放映键盘图例不得残留（键盘功能保留）");
         assertFalse(s.contains("点行填入查询"), "第283轮: 转码任务卡教学性标题后缀已删");
         assertFalse(s.contains("悬停看全量 ID"), "第283轮: 历史表头教学性提示已删（平铺卡片直显全量 ID）");
         // B. chrome 口径延续（第280轮 R1/R2 基线；页头单行化）
         assertTrue(s.contains("class=\"stat-strip head-inline\" id=\"gamesStats\""), "第283轮: 游戏域统计 inline 化延续");
-        assertFalse(allJs.contains("backRow.appendChild(backBtn)"), "第283轮: LMS 返回钮独立行不得残留（280 三处+本批两处收编入工具行）");
         // C. 列表平铺覆盖补全（用户口径「所有的列表都应该支持切换平铺」；判定不补者=管理/审计表与已卡片化者，批回报披露）
         assertTrue(ConsoleResources.ASSETS.contains("js/list-flat.js"), "第283轮: js/list-flat.js 须在资产白名单内");
-        assertTrue(ConsoleResources.ASSETS.size() >= 40, "ASSETS 白名单 >=40 项（第283轮全页清扫批 40）");
+        assertTrue(ConsoleResources.ASSETS.size() >= 38, "ASSETS 白名单 >=38 项（第283轮全页清扫批；现基线 38）");
         assertTrue(lfJs.contains("playlists") && lfJs.contains("wants") && lfJs.contains("notif") && lfJs.contains("history"), "第283轮: list-flat 注册表四目标覆盖");
         assertTrue(s.contains("data-listflat=\"playlists\"") && s.contains("data-listflat=\"history\"") && s.contains("data-listflat=\"notif\""), "第283轮: 歌单管理/播放历史/通知列表 [列表|平铺] 切换存在");
         assertTrue(allJs.contains("data-listflat"), "第283轮: 想读清单切换接线存在（domain-books 动态构建）");
@@ -1027,7 +883,7 @@ class ConsoleResourcesTest {
         // 1. 四件套接线：ASSETS 白名单 + 外引（移动函数注册归属 HX.photos 不变→app.js 既有别名零改动；新折叠 API=HX.photoTree）
         assertTrue(ConsoleResources.ASSETS.contains("js/photo-sidebar-tree.js"), "第290轮: js/photo-sidebar-tree.js 须在资产白名单内");
         assertTrue(s.contains("<script src=\"/console/js/photo-sidebar-tree.js\" defer></script>"), "第290轮: js/photo-sidebar-tree.js 须外引");
-        assertTrue(ConsoleResources.ASSETS.size() >= 42, "ASSETS 白名单 >=42 项（第290轮侧栏折叠批 42）");
+        assertTrue(ConsoleResources.ASSETS.size() >= 38, "ASSETS 白名单 >=38 项（第290轮侧栏折叠批；现基线 38）");
         // 2. 拆块真实性：移动函数定义不得残留 domain-photos.js；注册归属 HX.photos 保留
         assertFalse(photosJs.contains("function renderAlbumSidebar"), "第290轮: renderAlbumSidebar 定义须已移出 domain-photos.js");
         assertFalse(photosJs.contains("function renderCategoryTree"), "第290轮: renderCategoryTree 定义须已移出 domain-photos.js");

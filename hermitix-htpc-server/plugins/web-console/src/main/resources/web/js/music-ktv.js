@@ -1,6 +1,6 @@
 /* ===== js/music-ktv.js — 音乐 KTV 模式（沉浸式大字歌词，随播放同步） =====
  * 2026-12-16 KTV 批（web-console 音乐 KTV 模式）：新文件批——domain-music.js 791/800 行余量不足
- *（LRN-10 L3 view-supervision 新文件同纪律）；ConsoleResources.ASSETS 白名单同步扩容（28→29 项）。
+ *（新文件批同纪律）；ConsoleResources.ASSETS 白名单同步扩容（28→29 项）。
  * 复用（勿重造）：
  *  - 歌词数据=与 music-lyrics 批同一端点 GET /api/music/tracks/{id}/lyrics（服务端 LrcParser 解析
  *    lines[{timeMs,text}]，多端同一真相源；本文件只做时间戳映射，无二次解析；404=无歌词=兜底）；

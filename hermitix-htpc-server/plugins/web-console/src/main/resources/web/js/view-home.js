@@ -10,8 +10,8 @@
     if (!iconId) return "";
     return '<svg class="hx-ico" width="' + size + '" height="' + size + '" aria-hidden="true"' + (extraStyle ? ' style="' + extraStyle + '"' : '') + '><use href="#hx-ic-' + iconId + '"/></svg>';
   }
-/* 第303轮·盘点 D8-4 根因修复：renderDomainTiles 重入代际守卫——refresh 双调用（init-route+hashchange 叠加，loadLearn 双调用同型）时
-   两渲染交错 append（B 清掉 A 前 5 块、A 补回慢速游戏/学习 2 块=9 块，home spec tiles===7 超时·lead 实测 3/3 复现）。300 轮 playGen 同款：新渲染启动即作废旧渲染。 */
+/* 第303轮·盘点 D8-4 根因修复：renderDomainTiles 重入代际守卫——refresh 双调用（init-route+hashchange 叠加，域 load 双调用同型）时
+   两渲染交错 append（B 清掉 A 前 5 块、A 补回慢速 2 块=9 块，home spec 计数超时·lead 实测 3/3 复现）。300 轮 playGen 同款：新渲染启动即作废旧渲染。 */
 let homeTileGen = 0;
 async function renderDomainTiles() {
   const box = $("domainTiles");
@@ -21,15 +21,15 @@ async function renderDomainTiles() {
   await healthMetrics();
   if (gen !== homeTileGen) return;
   /* 2026-12-16 批1（主册 §6.4）：磁贴 specs 由 DOMAINS 注册表派生（原 7 卡字面量在此；新增域不再改本函数）。
-     live/count 仅 games/learn 有；其余走 check/metricKey 的 /health 指标，与原行为一致。 */
+     live/count 仅 games 有；其余走 check/metricKey 的 /health 指标，与原行为一致。 */
   const specs = DOMAINS.map(d => ({
     view: d.id, name: T(d.label), iconId: d.iconId, desc: T(d.desc),
     check: d.statsKey, key: d.metricKey, live: !!d.liveCount, count: d.liveCount
   }));
   for (const sp of specs) {
     let num = metricValue(sp.check, sp.key);
-    // 第261轮：live 磁贴取数改为按卡配置（原来写死 learn/decks，
-    // 第 7 张「游戏」卡会因此显示卡组数）。每张卡自带 count，失败回退 health 指标。
+    // 第261轮：live 磁贴取数改为按卡配置（原来写死单一域端点，
+    // 「游戏」卡会因此显示其他域的计数）。每张卡自带 count，失败回退 health 指标。
     if (num == null && sp.live && sp.count) {
       try { num = await sp.count(); } catch (e) { num = null; }
     }

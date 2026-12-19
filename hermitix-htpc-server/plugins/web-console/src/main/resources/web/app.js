@@ -165,15 +165,6 @@
   A.createBookDimension = HX.books.createBookDimension;
   A.loadShelf = HX.books.loadShelf;
   A.shelfPager = HX.books.shelfPager;
-  // HX.learn (js/domain-learn.js)
-  A.renderDeckSidebar = HX.learn.renderDeckSidebar;
-  A.pickDeck = HX.learn.pickDeck;
-  A.renderDue = HX.learn.renderDue;
-  A.learnSub = HX.learn.learnSub;
-  A.loadLearn = HX.learn.loadLearn;
-  A.nextDueCard = HX.learn.nextDueCard;
-  A.gradeCard = HX.learn.gradeCard;
-  A.createDeck = HX.learn.createDeck;
   // HX.docs (js/domain-docs.js)
   A.docsSub = HX.docs.docsSub;
   A.renderDocTagTree = HX.docs.renderDocTagTree;
@@ -273,36 +264,11 @@
   A.refreshNotifBadge = HX.notif.refreshNotifBadge;
   A.openNotifPanel = HX.notif.openNotifPanel;
   A.startNotifPolling = HX.notif.startNotifPolling;
-  // G6 B5（LMS 课程子导航；js/view-lms.js）——harness fns/probes 解析经别名表（同 COM-05 B4 形态）
-  A.loadLmsCourses = HX.lms.loadLmsCourses;
-  A.openLmsCourse = HX.lms.openLmsCourse;
-  A.renderLmsCourseCard = HX.lms.renderLmsCourseCard;
-  A.renderLmsOutline = HX.lms.renderLmsOutline;
-  // G6 B5b（LMS 深化批；js/view-lms-edit.js 结构编辑+作业批改 / js/view-lms-exam.js 考试尝试）——同 B5 别名形态
-  A.openLmsStructure = HX.lmsEdit.openLmsStructure;
-  A.renderLmsEditOutline = HX.lmsEdit.renderLmsEditOutline;
-  A.openLmsSubmissions = HX.lmsEdit.openLmsSubmissions;
-  A.renderLmsSubmissionRows = HX.lmsEdit.renderLmsSubmissionRows;
-  A.openLmsExam = HX.lmsExam.openLmsExam;
-  A.renderLmsExamQuestions = HX.lmsExam.renderLmsExamQuestions;
   // COM-12 B4（家长控制治理 UI；js/view-parental.js）——harness fns/probes 解析经别名表（同 COM-05 B4 / G6 B5 形态）
   A.loadParental = HX.parental.loadParental;
   A.loadParentalUsage = HX.parental.loadParentalUsage;
   A.renderParentalUsageRows = HX.parental.renderParentalUsageRows;
   A.renderParentalRatingRows = HX.parental.renderParentalRatingRows;
-  // LRN-10 L3（学习督导区块五；js/view-supervision.js）——harness fns/probes 解析经别名表（同 COM-12 B4 形态）
-  A.loadSupervision = HX.supervision.loadSupervision;
-  A.renderSupervisionPanels = HX.supervision.renderSupervisionPanels;
-  A.renderSupervisionUsage = HX.supervision.renderSupervisionUsage;
-  A.renderSupervisionLessons = HX.supervision.renderSupervisionLessons;
-  A.renderSupervisionAssignments = HX.supervision.renderSupervisionAssignments;
-  A.renderSupervisionExams = HX.supervision.renderSupervisionExams;
-  // LRN-09 成绩簿（区块六；js/view-supervision.js 同文件）——harness fns/probes 解析经别名表（同 LRN-10 L3 形态）
-  A.loadGradebook = HX.supervision.loadGradebook;
-  A.renderGradebookPanels = HX.supervision.renderGradebookPanels;
-  A.renderGradebookCourse = HX.supervision.renderGradebookCourse;
-  A.renderGradebookTrend = HX.supervision.renderGradebookTrend;
-  A.renderGradebookTotals = HX.supervision.renderGradebookTotals;
   // HX.settings (js/view-settings.js)
   /* 2026-12-18 第286轮审计修复批（C1-1 拆块）：存储配置管理七函数改指 HX.settingsStorage（js/settings-storage.js 新文件批） */
   A.loadStorageProfiles = HX.settingsStorage.loadStorageProfiles;
@@ -364,8 +330,6 @@
     if (!fn) return;
     if (name === "photo-upload" || name === "video-upload") {
       fn(arg === "self" ? el : document.getElementById(arg));
-    } else if (name === "grade") {
-      fn(arg);
     } else {
       fn(el);
     }
@@ -389,22 +353,11 @@ window.addEventListener("hashchange", route);
 window.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
 
 /* 第298轮 D3 修复：原 INPUT/SELECT 早退使下方 Enter 映射表对输入元素永不可达（bookQuery/docQuery Enter 检索无响应）。
- * 重构=字段判定分置：评分键（1-4/空格）保持原「非 INPUT/SELECT」条件（行为冻结，reviewArea 1-4 与空格语义不变）；
  * Enter 映射表对 INPUT/SELECT 可达。login/username/password：index.html 无 <form> 元素（登录/注册钮=data-act 委托），
  * 映射生效恰触发一次 login()/register()——无原生 submit 叠加，无双提交；handler 内 preventDefault 亦阻断隐式提交（双保险）。 */
 document.addEventListener("keydown", e => {
   const t = e.target;
   const inField = !!(t && (t.tagName === "INPUT" || t.tagName === "SELECT"));
-  if (!inField && !$("reviewArea").classList.contains("hide") && ["1", "2", "3", "4"].includes(e.key)) {
-    e.preventDefault();
-    gradeCard(Number(e.key) - 1);
-    return;
-  }
-  if (!inField && e.key === " " && !$("reviewArea").classList.contains("hide")) {
-    e.preventDefault();
-    gradeCard(2);
-    return;
-  }
   if (e.key !== "Enter") return;
   if (!inField) return;
   const id = t.id;

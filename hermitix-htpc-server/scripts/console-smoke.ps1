@@ -56,7 +56,6 @@ $eps = @(
     @("books",     "/api/books?limit=3",                   "`"code`""),
     @("photos",    "/api/vision/photos?limit=24",          "`"code`""),
     @("docs",      "/api/docs?limit=3",                    "`"items`""),
-    @("learn",     "/api/learn/decks",                     "`"code`""),
     # 2026-12-15 RBAC 变更：dev01 给 aspinacher 授了 admin 角色（解锁审计页实测，可回滚：
     # DELETE FROM user_roles WHERE user_id=3 AND role_name='admin'）。needle 从 FORBIDDEN 改为结构字段 events；
     # 若 RBAC 回滚，此项会重新报缺 events——届时把 needle 改回 FORBIDDEN 即可。
@@ -67,18 +66,6 @@ foreach ($e in $eps) {
     Check $e[0] $e[2] $r
 }
 
-# --- 2b. learn domain (LE6 deck stats path: decks -> cards of first deck -> review queue) ---
-$decksBody = (& curl.exe -s -m 8 -H $h ($Base + "/api/learn/decks") 2>$null) -join ' '
-Check "learn decks" "`"code`"" $decksBody
-$deckId = [regex]::Match($decksBody, '"id":"([^"]+)"').Groups[1].Value
-if ($deckId) {
-    $cardsBody = (& curl.exe -s -m 8 -H $h ($Base + "/api/learn/decks/" + $deckId + "/cards") 2>$null) -join ' '
-    Check ("learn cards(" + $deckId.Substring(0, [Math]::Min(8, $deckId.Length)) + ")") "`"front`"" $cardsBody
-} else {
-    Write-Host "SKIP learn cards (no deck exists yet - LE6 stats path untested this run)"
-}
-$reviewBody = (& curl.exe -s -m 8 -H $h ($Base + "/api/learn/review") 2>$null) -join ' '
-Check "learn review" "`"count`"" $reviewBody
 
 # --- 2c. multi-level category trees (第 194 轮：docs/book 树端点) + poster 三态 (第 193 轮) ---
 $docsTree = (& curl.exe -s -m 8 -H $h ($Base + "/api/docs/tags/tree") 2>$null) -join " "

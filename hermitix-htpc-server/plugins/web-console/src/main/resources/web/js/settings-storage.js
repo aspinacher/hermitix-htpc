@@ -4,7 +4,7 @@
  * 列表加类型列（type 缺失回落 S3·后端未部署期优雅回落）；凭据只写不读纪律保持；测试连接端点不变（LOCAL 语义归后端）。
  * IIFE + window.HX 命名空间先例（music-history.js/photo-viewer.js 批）；作用域助手 spScopeLabel/spScopeFull 留在
  * view-settings.js（HX.settings），本文件函数体内经 HX.settings.<fn> 调用期访问（跨命名空间既定形态，
- * 同 view-parental.js:700 HX.supervision 守卫调用形态）。信封解包助手 apiData 两文件各持本地副本（IIFE 本地副本
+ * 同跨命名空间守卫调用先例）。信封解包助手 apiData 两文件各持本地副本（IIFE 本地副本
  * 既定形态，审计 D1-5 口径）。四件套接线：ConsoleResources.ASSETS + index.html script 表 + app.js 别名 + render-harness。
  */
 (function () {

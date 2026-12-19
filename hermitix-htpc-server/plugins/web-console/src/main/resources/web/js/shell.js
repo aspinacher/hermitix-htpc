@@ -51,11 +51,7 @@ const DOMAINS = [
     statsKey: "docs", metricKey: "documents" },
   { id: "games", label: "游戏", iconId: "games", desc: "游戏库、模拟器与联机", route: "#games",
     load: () => { loadGames(); },
-    liveCount: async () => (await api("/api/emulators/templates")).body.data.length },
-  { id: "learn", label: "学习", iconId: "learn", desc: "卡组与间隔复习", route: "#learn",
-    load: () => { loadLearn(); },
-    statsKey: "learn", metricKey: "decks",
-    liveCount: async () => (await api("/api/learn/decks")).body.data.length }
+    liveCount: async () => (await api("/api/emulators/templates")).body.data.length }
 ];
 const DOM_BY_ID = Object.fromEntries(DOMAINS.map(d => [d.id, d]));
 /* VIEWS=视图全集（15 项；顺序不再承载语义——show() 按集合显隐；notifications=COM-05 通知中心全视图；parental=COM-12 家长控制全视图）。 */
@@ -81,8 +77,7 @@ function show(view) {
   if (typeof refreshNotifBadge === "function") refreshNotifBadge();
 }
 /* ===== 第 162 轮 IA：单按钮域选择器 + 用户头像菜单 ===== */
-/* 域标签表（派生自 DOMAINS 注册表，主册 §6.4）。原 7 域字面量顺序为 photos,music,games,books,video,learn,docs，
-   现随注册表顺序 photos,music,books,video,docs,games,learn——唯一可见差异是域菜单按钮排序。 */
+/* 域标签表（派生自 DOMAINS 注册表，主册 §6.4）：按钮顺序随注册表顺序 photos,music,books,video,docs,games。 */
 const DOMAIN_LABEL = Object.fromEntries(DOMAINS.map(d => [d.id, d.label]));
 function renderDomainMenu() {
   const box = $("domainMenu");
@@ -141,7 +136,7 @@ function route() {
   }
 }
 
-/* ===== makeSubnav（批2，分册1 §1）：统一子导航工厂——收编 markVideoSub/markMusicSub/markPhotoSub/markBooksSub/markLearnSub/markDocsSub/markGamesSub ×7 =====
+/* ===== makeSubnav（批2，分册1 §1）：统一子导航工厂——收编 markVideoSub/markMusicSub/markPhotoSub/markBooksSub/markDocsSub/markGamesSub ×6 =====
  * cfg: { domain, subnavId, panels: [[面板元素 id, key], ...], defaultKey, onShow(key), onAction(key) }
  * select(key)=按钮 active 切换 + 面板显隐 + onShow(key)（原 markXxxSub 体内钩子，如 video manage 加载）；
  * onAction(key) 由通用 sub 动作在 select 后调用（原 vsub/gsub 动作层加载钩子，261轮「可见性与加载分离」铁律保持）。 */
@@ -545,7 +540,6 @@ const EMPTY_STATES = [
   { id: "shelfZero", after: "shelfEmpty", hidden: true, text: "没有匹配的书籍，请调整检索词" },
   { id: "bookCatEmpty", afterTable: "bookCatTable", hidden: true, text: "暂无分类，请先创建顶级分类" },
   { id: "readerEmpty", before: "pdfArea", hidden: false, text: "请从书籍域选择一本书开始阅读" },
-  { id: "deckEmpty", afterTable: "deckTable", hidden: true, text: "暂无卡组，请先创建卡组" },
   { id: "docsEmpty", afterTable: "docsTable", hidden: true, text: "暂无文档，请先上传" },
   { id: "docsZero", after: "docsEmpty", hidden: true, text: "没有匹配的文档，请调整检索词" },
   { id: "docManageEmpty", afterTable: "docManageTable", hidden: true, text: "暂无文档，请先上传" },

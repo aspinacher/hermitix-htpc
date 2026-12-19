@@ -108,7 +108,7 @@ export async function sqlNotifEnsure(uid, target, log) {
     if (!existing.has(k)) missing.push(i);
   }
   const SEV = ["info", "normal", "warning"];
-  const CAT = ["system", "vision", "music", "books", "docs", "media", "learn", "storage"];
+  const CAT = ["system", "vision", "music", "books", "docs", "media", "storage"];
   let inserted = 0;
   for (let c = 0; c < missing.length; c += 100) {
     const chunk = missing.slice(c, c + 100);

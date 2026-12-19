@@ -21,23 +21,13 @@ const PAGES = {
     canned: "CONSOLE",
     fns: ["refresh", "videoLibs", "loadVideo", "loadVideoItems", "loadMyTranscodeTasks",
       "loadTranscode", "loadPlaybackHistory", "loadMusic", "loadPhotos", "loadAlbums",
-      "loadShelf", "loadDocs", "loadLearn", "loadAudit", "scanPhotos", "scanVideoLibrary",
+      "loadShelf", "loadDocs", "loadAudit", "scanPhotos", "scanVideoLibrary",
       "loadGames", "loadGameLibrary", "loadGameTemplates", "loadGameManageAll",
       "loadGameProfiles", "loadGameDevices", "loadRooms",
-      "scanMusic", "showDetail", "renderTranscodeStatus", "queryTranscode", "nextDueCard",
-      /* 2026-12-16 G6 B5（LMS 课程子导航前端批）：view-lms.js 渲染入口（hostile=降级 /api/learn/courses 列表形状）。 */
-      /* 2026-12-16 G6 B5b（LMS 深化批）：view-lms-edit/view-lms-exam 渲染入口（无参回退 HX.lms 状态访问器；
-         hostile=降级形状——assignments/exams 无有效 id 时安全空转，render 路径由 probes 覆盖）。 */
-      "loadLmsCourses", "openLmsCourse", "openLmsStructure", "openLmsSubmissions", "openLmsExam",
+      "scanMusic", "showDetail", "renderTranscodeStatus", "queryTranscode",
       /* 2026-12-16 COM-12 B4（家长控制治理 UI 批）：view-parental.js 渲染入口（hostile=降级 policies/children/usage/ratings 形状；
          loadParental 总装载四区块，loadParentalUsage 独立重跑覆盖工具条重建路径）。 */
       "loadParental", "loadParentalUsage",
-      /* 2026-12-16 LRN-10 L3（学习督导区块五批）：view-supervision.js 渲染入口（child stub 由 probes 预填；
-         happy=空儿童降级路径，hostile 阶段经预填 stub 走 fetch+render 全路径）。 */
-      "loadSupervision",
-      /* 2026-12-16 LRN-09（成绩簿区块六批）：view-supervision.js 同文件渲染入口（child stub 由 probes 预填；
-         happy=空儿童降级路径，hostile 阶段经预填 stub 走 fetch+render 全路径——同 LRN-10 L3 形态）。 */
-      "loadGradebook",
       /* 2026-12-16 KTV 批（音乐 KTV 模式）：music-ktv.js 渲染入口——openKtv 无参=当前曲目回退路径
          （无当前曲目=toast 返回，happy+hostile 两阶段安全空转）；render/sync 全路径由下方 probes 覆盖。 */
       "openKtv",
@@ -66,42 +56,14 @@ const PAGES = {
     probes: [
       ['renderTranscodeStatus({id:"t",status:"done",progress:100})', "renderTranscodeStatus(arg)"],
       ['showDetail("ph1")', "showDetail(arg)"],
-      ['openLmsCourse("c1")', "openLmsCourse(arg)"],
-      ['renderLmsCourseCard({id:null,title:null,subtitle:null,subject:null,gradeLevel:null,status:null,visibility:null,ownerUserId:null,totalLessons:null,completedLessons:null,progressPercent:null,category:null,tags:null,difficulty:null})', "renderLmsCourseCard(hostile literal)"],
-      /* ---- 2026-12-17 LRN-01 浏览批（课程列表分类/标签/难度）：课程卡三字段 happy 字面量 + 筛选工具条控件数断言 ---- */
-      ['renderLmsCourseCard({id:"c1",title:"课程一",category:"编程",tags:["python","项目"],difficulty:"beginner",status:"published",visibility:"family",subject:"数学",gradeLevel:"G7",totalLessons:2,completedLessons:1,progressPercent:50})', "renderLmsCourseCard taxonomy literal"],
-      ['(function(){ var a = document.createElement("div"); HX.lmsList.buildLmsListControls(a); if (a.children.length !== 5) throw new Error("filter controls=" + a.children.length); })()', "buildLmsListControls builds 5 controls"],
-      ['renderLmsOutline([{id:null,title:null,lessons:null}],{progressMap:{},enrolled:true})', "renderLmsOutline(hostile literal)"],
-      /* 2026-12-16 G6 B5b：B5b 两新视图渲染函数 hostile 字面量（结构编辑树/提交行/考题控件）。 */
-      ['renderLmsEditOutline([{id:null,title:null,sortIndex:null,lessons:[{id:null,title:null,kind:null,required:null,durationMinutes:null,sortIndex:null}]}],{canEdit:true})', "renderLmsEditOutline(hostile literal)"],
-      ['renderLmsSubmissionRows([{id:null,userId:null,version:null,status:null,submittedAt:null,score:null,contentText:null,fileKey:null,url:null,feedback:null}],{canGrade:true,me:"3",maxScore:100})', "renderLmsSubmissionRows(hostile literal)"],
-      ['renderLmsExamQuestions([{id:null,kind:null,stem:null,optionsJson:null,score:null,answerJson:null}],{},{editable:true})', "renderLmsExamQuestions(hostile literal)"],
       ['(function(){ const w = document.getElementById("gameLibWall"); if (!w || !w.children.length) throw new Error("gameLibWall empty"); })()', "gameLibWall renders"],
       ['(function(){ const g = document.getElementById("gameTplGroups"); if (!g || !g.children.length) throw new Error("gameTplGroups empty"); })()', "gameTplGroups renders"],
-      ['(function(){ const t = document.getElementById("domainTiles"); const tiles = ((t && t.children) || []).filter(function(c){ return c.className === "tile"; }); if (tiles.length !== 7) throw new Error("tiles=" + tiles.length); const dash = tiles.filter(function(c){ return c.children[0] && c.children[0].textContent === "-"; }); if (dash.length) throw new Error(dash.length + " of 7 tiles show dash (envelope misread)"); })()', "domainTiles counts real (no dash)"],
+      ['(function(){ const t = document.getElementById("domainTiles"); const tiles = ((t && t.children) || []).filter(function(c){ return c.className === "tile"; }); if (tiles.length !== 6) throw new Error("tiles=" + tiles.length); const dash = tiles.filter(function(c){ return c.children[0] && c.children[0].textContent === "-"; }); if (dash.length) throw new Error(dash.length + " of 6 tiles show dash (envelope misread)"); })()', "domainTiles counts real (no dash)"],
       /* 2026-12-16 COM-12 B4（家长控制治理 UI 批）：view-parental 渲染函数 hostile 字面量（使用行/分级行降级）。 */
       ['renderParentalUsageRows([{date:null,domain:null,seconds:null}], document.createElement("div"))', "renderParentalUsageRows(hostile literal)"],
       ['renderParentalUsageRows(null, document.createElement("div"))', "renderParentalUsageRows(null)"],
       ['renderParentalRatingRows([{itemId:null,ageRating:null,updatedAt:null}], document.createElement("div"), "media")', "renderParentalRatingRows(hostile literal)"],
       ['renderParentalRatingRows(undefined, document.createElement("div"), null)', "renderParentalRatingRows(undefined)"],
-      /* 2026-12-16 LRN-10 L3（学习督导区块五批）：child stub 预填（hostile 阶段 loadSupervision 走 fetch+render 全路径）+ 渲染函数 hostile 字面量。 */
-      ['(function(){ document.getElementById("parentalSupervisionChild").value = "kid1"; })()', "supervision child stub prime"],
-      ['renderSupervisionPanels(null, document.createElement("div"))', "renderSupervisionPanels(null)"],
-      ['renderSupervisionUsage({totalSeconds:null,days:[{date:null,seconds:null}]}, document.createElement("div"))', "renderSupervisionUsage(hostile literal)"],
-      ['renderSupervisionUsage(null, document.createElement("div"))', "renderSupervisionUsage(null)"],
-      ['renderSupervisionLessons({items:[{courseId:null,title:null,totalLessons:null,completedLessons:null,progressPercent:null}],totalCompleted:null}, document.createElement("div"))', "renderSupervisionLessons(hostile literal)"],
-      ['renderSupervisionAssignments({items:[{assignmentId:null,courseId:null,title:null,dueAt:null,status:null,score:null,maxScore:null,submittedAt:null,overdue:null}],counts:null}, document.createElement("div"))', "renderSupervisionAssignments(hostile literal)"],
-      ['renderSupervisionAssignments(null, document.createElement("div"))', "renderSupervisionAssignments(null)"],
-      ['renderSupervisionExams({items:[{examId:null,courseId:null,title:null,bestScore:null,attempts:[{attemptNo:null,status:null,score:null,submittedAt:null}]}]}, document.createElement("div"))', "renderSupervisionExams(hostile literal)"],
-      /* 2026-12-16 LRN-09（成绩簿区块六批）：child stub 预填（hostile 阶段 loadGradebook 走 fetch+render 全路径）+ 渲染函数 hostile 字面量。 */
-      ['(function(){ document.getElementById("parentalGradebookChild").value = "kid1"; })()', "gradebook child stub prime"],
-      ['renderGradebookPanels(null, document.createElement("div"))', "renderGradebookPanels(null)"],
-      ['renderGradebookPanels({childUserId:null,courseId:null,from:null,to:null,scoringCriteria:null,courses:[{courseId:null,title:null,assignments:[{assignmentId:null,title:null,status:null,score:null,maxScore:null,submittedAt:null,gradedAt:null}],exams:[{examId:null,title:null,bestScore:null,maxScore:null,attemptsCount:null,gradedAt:null}],trend:[{date:null,at:null,kind:null,itemId:null,title:null,score:null,attemptNo:null}]}],totals:null}, document.createElement("div"))', "renderGradebookPanels(hostile literal)"],
-      ['renderGradebookCourse({courseId:null,title:null,assignments:[{assignmentId:null,title:null,status:null,score:null,maxScore:null,submittedAt:null,gradedAt:null}],exams:[{examId:null,title:null,bestScore:null,maxScore:null,attemptsCount:null,gradedAt:null}],trend:[{date:null,at:null,kind:null,itemId:null,title:null,score:null,attemptNo:null}]}, document.createElement("div"))', "renderGradebookCourse(hostile literal)"],
-      ['renderGradebookTrend([{date:null,at:null,kind:null,itemId:null,title:null,score:null,attemptNo:null}], document.createElement("div"))', "renderGradebookTrend(hostile literal)"],
-      ['renderGradebookTrend(null, document.createElement("div"))', "renderGradebookTrend(null)"],
-      ['renderGradebookTotals({assignments:null,gradedAssignments:null,exams:null,gradedExams:null,avgAssignmentScore:null,avgExamBestScore:null}, document.createElement("div"))', "renderGradebookTotals(hostile literal)"],
-      ['renderGradebookTotals(null, document.createElement("div"))', "renderGradebookTotals(null)"],
       /* ---- 2026-12-16 KTV 批（音乐 KTV 模式；lyrics 形状=MusicLyricsEndpoints.view 实读：lines[{timeMs,text}]+offsetMs+lyrics raw）---- */
       ['(function(){ const n0 = document.body.children.length; openKtv("t1","S"); if (document.body.children.length !== n0 + 1) throw new Error("ktv overlay not appended to body"); })()', "openKtv builds overlay"],
       ['(function(){ const box = document.createElement("div"); renderKtvLyrics(box, [{timeMs:1000,text:"第一句"},{timeMs:5000,text:"第二句"}], 200); if (box.children.length !== 2) throw new Error("ktv lines=" + box.children.length); ktvPaint(1); })()', "renderKtvLyrics happy literal"],
@@ -339,8 +301,7 @@ const CANNED = [
       vision: { state: "UP", metrics: { photos: 0 } },
       music: { state: "UP", metrics: { tracks: 0 } },
       book: { state: "UP", metrics: { books: 3 } },
-      docs: { state: "UP", metrics: { documents: 9 } },
-      learn: { state: "UP", metrics: { datasource: "ok" } }
+      docs: { state: "UP", metrics: { documents: 9 } }
     },
     plugins: [{ id: "media-plugin", version: "0.1.0", state: "STARTED" }] } }],
   /* 第 203 轮：checks 六域补齐为 dev01 实测形态（此前仅 media，磁贴运行时校验无从断言） */
@@ -400,36 +361,10 @@ const CANNED = [
   ["/api/vision/dates", { code: "ok", data: ["2026-12-12"] }],
   ["/api/vision/categories", { code: "ok", data: [{ id: "c1", name: "cat", photoCount: 3 }] }],
   ["/api/docs", { code: "ok", data: { items: [{ id: "d1", title: "D", format: "md", tags: ["x"] }] } }],
-  ["/api/learn/decks", { code: "ok", data: [{ id: "dk1", name: "deck1" }] }],
-  ["/api/learn/decks/dk1/cards", { code: "ok", data: [{ id: "c1", deckId: "dk1", front: "F", back: "B" }] }],
-  ["/api/learn/review", { code: "ok", data: { items: [{ id: "c1", deckId: "dk1", front: "F", back: "B", intervalDays: 2 }], count: 1 } }],
-  ["/api/learn/review/c1", { code: "ok", data: { intervalDays: 3 } }],
-  ["/api/learn/stats", { code: "ok", data: { items: [{ day: "2026-12-12", reviews: 3, correct: 2 }] } }],
-  /* ---- G6 LMS（B5 课程子导航；形状=B2/B3 端点实读：pageOf {items,limit,offset} + camelCase 视图。顺序=specific-before-general，cannedFor 首匹配即返）---- */
-  ["/api/learn/courses/c1/members", { code: "ok", data: { items: [{ id: "m1", courseId: "c1", userId: "u2", role: "student", status: "active", updatedAt: "2026-12-16T10:00:00+08:00", rev: 0 }], limit: 50, offset: 0 } }],
-  /* ---- G6 B5b（LMS 深化批；形状=B2/B3 端点实读 chapterView/lessonView/resourceView/submissionView/examView/attemptView/answerView。顺序=specific-before-general）---- */
-  ["/api/learn/courses/c1/chapters", { code: "ok", data: { items: [{ id: "ch1", courseId: "c1", title: "第一章", sortIndex: 0, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }], limit: 50, offset: 0 } }],
-  ["/api/learn/lessons/l1/resources", { code: "ok", data: { items: [{ id: "rs1", lessonId: "l1", resourceDomain: "media", resourceRef: "item-123", resourceRole: "primary", sortIndex: 0, note: null, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }], limit: 50, offset: 0 } }],
-  ["/api/learn/assignments/a1/submissions", { code: "ok", data: { items: [{ id: "sb1", assignmentId: "a1", enrollmentId: "e2", userId: "u9", version: 1, contentText: "我的作业", fileKey: null, url: null, status: "submitted", submittedAt: "2026-12-16T08:00:00+08:00", score: null, feedback: null, gradedBy: null, gradedAt: null, updatedAt: "2026-12-16T08:00:00+08:00", rev: 1 }, { id: "sb2", assignmentId: "a1", enrollmentId: "e3", userId: "u10", version: 1, contentText: null, fileKey: "f.docx", url: null, status: "graded", submittedAt: "2026-12-16T08:10:00+08:00", score: 88, feedback: "不错", gradedBy: "3", gradedAt: "2026-12-16T09:00:00+08:00", updatedAt: "2026-12-16T09:00:00+08:00", rev: 2 }], limit: 50, offset: 0 } }],
-  ["/api/learn/exams/x1/attempts", { code: "ok", data: { items: [{ id: "at1", examId: "x1", userId: "u9", attemptNo: 1, status: "submitted", startedAt: "2026-12-16T09:05:00+08:00", submittedAt: "2026-12-16T09:30:00+08:00", durationUsedSec: 1500, score: null, updatedAt: "2026-12-16T09:30:00+08:00", rev: 1 }, { id: "at2", examId: "x1", userId: "u10", attemptNo: 1, status: "graded", startedAt: "2026-12-16T09:05:00+08:00", submittedAt: "2026-12-16T09:25:00+08:00", durationUsedSec: 1200, score: 75, updatedAt: "2026-12-16T09:26:00+08:00", rev: 3 }], limit: 50, offset: 0 } }],
-  ["/api/learn/exams/x1/questions", { code: "ok", data: { items: [{ id: "q1", examId: "x1", kind: "single_choice", stem: "1+1=?", optionsJson: "[\"1\",\"2\",\"3\"]", answerJson: "\"2\"", score: 10, sortIndex: 0, explanation: null, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }, { id: "q2", examId: "x1", kind: "multi_choice", stem: "偶数?", optionsJson: "[\"2\",\"3\",\"4\"]", answerJson: "[\"2\",\"4\"]", score: 10, sortIndex: 1, explanation: null, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }, { id: "q3", examId: "x1", kind: "true_false", stem: "地球是圆的?", optionsJson: null, answerJson: "\"true\"", score: 10, sortIndex: 2, explanation: null, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }, { id: "q4", examId: "x1", kind: "fill_blank", stem: "中国首都是__", optionsJson: null, answerJson: "\"北京\"", score: 10, sortIndex: 3, explanation: null, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }, { id: "q5", examId: "x1", kind: "short_answer", stem: "简述学习目的", optionsJson: null, answerJson: null, score: 20, sortIndex: 4, explanation: null, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }], limit: 50, offset: 0 } }],
-  ["/api/learn/exams/x1", { code: "ok", data: { id: "x1", courseId: "c1", title: "考试一", description: null, durationMinutes: 30, maxScore: 100, passScore: 60, attemptsAllowed: 1, openAt: "2026-12-20T09:00:00+08:00", closeAt: "2026-12-20T10:00:00+08:00", shuffleQuestions: 0, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0, questions: [{ id: "q1", examId: "x1", kind: "single_choice", stem: "1+1=?", optionsJson: "[\"1\",\"2\",\"3\"]", answerJson: "\"2\"", score: 10, sortIndex: 0, explanation: null, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }, { id: "q5", examId: "x1", kind: "short_answer", stem: "简述学习目的", optionsJson: null, answerJson: null, score: 20, sortIndex: 4, explanation: null, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }] } }],
-  ["/api/learn/attempts/at1/answers", { code: "ok", data: { items: [{ id: "an1", attemptId: "at1", questionId: "q1", responseJson: "\"2\"", awardedScore: null, gradedBy: null, gradedAt: null, updatedAt: "2026-12-16T09:10:00+08:00", rev: 0 }], limit: 50, offset: 0 } }],
-  ["/api/learn/attempts/at1", { code: "ok", data: { id: "at1", examId: "x1", userId: "u9", attemptNo: 1, status: "submitted", startedAt: "2026-12-16T09:05:00+08:00", submittedAt: "2026-12-16T09:30:00+08:00", durationUsedSec: 1500, score: null, updatedAt: "2026-12-16T09:30:00+08:00", rev: 1 } }],
-  ["/api/learn/courses/c1", { code: "ok", data: { id: "c1", ownerUserId: "3", title: "课程一", subtitle: null, description: "D", coverKey: null, subject: "数学", gradeLevel: "G7", category: "econ", tags: ["intro", "micro"], difficulty: "beginner", status: "published", visibility: "family", estimatedMinutes: 60, publishedAt: "2026-12-16T09:00:00+08:00", createdAt: "2026-12-15T09:00:00+08:00", updatedAt: "2026-12-16T09:00:00+08:00", rev: 2, chapters: [{ id: "ch1", title: "第一章", sortIndex: 0, lessons: [{ id: "l1", chapterId: "ch1", courseId: "c1", title: "课时一", kind: "reading", sortIndex: 0, durationMinutes: 10, required: 1, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }] }] } }],
-  ["/api/learn/courses", { code: "ok", data: { items: [{ id: "c1", ownerUserId: "3", title: "课程一", subtitle: null, subject: "数学", gradeLevel: "G7", category: "econ", tags: ["intro", "micro"], difficulty: "beginner", status: "published", visibility: "family", estimatedMinutes: 60, publishedAt: "2026-12-16T09:00:00+08:00", createdAt: "2026-12-15T09:00:00+08:00", updatedAt: "2026-12-16T09:00:00+08:00", rev: 2, totalLessons: 1, completedLessons: 1, progressPercent: 100 }, { id: "c2", ownerUserId: "9", title: "课程二", subtitle: null, subject: null, gradeLevel: null, category: null, tags: [], difficulty: null, status: "draft", visibility: "private", estimatedMinutes: null, publishedAt: null, createdAt: "2026-12-15T10:00:00+08:00", updatedAt: "2026-12-15T10:00:00+08:00", rev: 0, totalLessons: 0, completedLessons: 0, progressPercent: 0 }], limit: 50, offset: 0 } }],
-  ["/api/learn/progress", { code: "ok", data: { items: [{ id: "p1", enrollmentId: "e1", lessonId: "l1", status: "completed", progressPercent: 100, positionStr: null, startedAt: "2026-12-16T09:10:00+08:00", completedAt: "2026-12-16T09:20:00+08:00", updatedAt: "2026-12-16T09:20:00+08:00", rev: 1 }], limit: 50, offset: 0 } }],
-  ["/api/learn/enrollments", { code: "ok", data: { items: [{ id: "e1", courseId: "c1", userId: "3", status: "active", enrolledAt: "2026-12-16T09:00:00+08:00", completedAt: null, updatedAt: "2026-12-16T09:00:00+08:00", rev: 0 }], limit: 50, offset: 0 } }],
-  ["/api/learn/assignments", { code: "ok", data: { items: [{ id: "a1", courseId: "c1", lessonId: "l1", title: "作业一", description: null, submissionType: "text", dueAt: "2026-12-31T23:59:59+08:00", maxScore: 100, allowLate: 0, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }], limit: 50, offset: 0 } }],
-  ["/api/learn/exams", { code: "ok", data: { items: [{ id: "x1", courseId: "c1", title: "考试一", description: null, durationMinutes: 30, maxScore: 100, passScore: 60, attemptsAllowed: 1, openAt: "2026-12-20T09:00:00+08:00", closeAt: "2026-12-20T10:00:00+08:00", shuffleQuestions: 0, updatedAt: "2026-12-15T09:00:00+08:00", rev: 0 }], limit: 50, offset: 0 } }],
   /* ---- COM-12 B4（家长控制治理 UI；形状=B2/B3 端点实读：family-children/policies/usage/ratings。顺序=specific-before-general）---- */
   ["/api/parental/family-children", { code: "ok", data: { children: [{ childUserId: "kid1", guardianUserId: "dad", status: "active", createdAt: "2026-12-16T10:00:00", updatedAt: "2026-12-16T10:00:00" }] } }],
-  ["/api/parental/policies", { code: "ok", data: { policies: [{ childUserId: "kid1", enabled: true, dailyLimitMinutes: 60, extensionMinutes: 30, windows: [{ days: [6, 7], startMin: 600, endMin: 1260 }], allowedDomains: ["media", "learn"], maxAgeRating: 2, pinSet: false, pinUpdatedAt: null, rev: 0 }] } }],
-  ["/api/parental/usage", { code: "ok", data: { childUserId: "kid1", from: "2026-12-10", to: "2026-12-16", days: [{ date: "2026-12-16", domain: "media", seconds: 120 }, { date: "2026-12-16", domain: "learn", seconds: 60 }] } }],
-  /* ---- LRN-10 L3（学习督导区块五；形状=L2 督导端点实读：usage{totalSeconds,days}/lessons{items,totalCompleted}/assignments{items,counts}/exams{items}）---- */
-  ["/api/learn/supervision", { code: "ok", data: { childUserId: "kid1", from: "2026-12-10", to: "2026-12-16", usage: { totalSeconds: 900, days: [{ date: "2026-12-15", seconds: 300 }, { date: "2026-12-16", seconds: 600 }] }, lessons: { items: [{ courseId: "c1", title: "课程一", totalLessons: 2, completedLessons: 1, progressPercent: 50 }], totalCompleted: 1 }, assignments: { items: [{ assignmentId: "a1", courseId: "c1", title: "作业一", dueAt: "2026-12-31T23:59:59+08:00", status: "submitted", score: null, maxScore: 100, submittedAt: "2026-12-16T08:00:00+08:00", overdue: false }, { assignmentId: "a2", courseId: "c1", title: "作业二", dueAt: "2026-12-10T00:00:00+08:00", status: "not_submitted", score: null, maxScore: 100, submittedAt: null, overdue: true }], counts: { submitted: 1, graded: 0, notSubmitted: 1, overdue: 1 } }, exams: { items: [{ examId: "x1", courseId: "c1", title: "考试一", bestScore: 88, attempts: [{ attemptNo: 1, status: "submitted", score: null, submittedAt: "2026-12-16T09:30:00+08:00" }, { attemptNo: 2, status: "graded", score: 88, submittedAt: "2026-12-16T09:25:00+08:00" }] }] } } }],
-  /* ---- LRN-09（成绩簿区块六；形状=L2 成绩簿端点实读：scoringCriteria 留痕+courses[{courseId,title,assignments,exams,trend}]+totals。顺序=specific-before-general）---- */
-  ["/api/learn/gradebook", { code: "ok", data: { childUserId: "kid1", courseId: null, from: "2026-12-10", to: "2026-12-16", scoringCriteria: "highest", courses: [{ courseId: "c1", title: "课程一", assignments: [{ assignmentId: "a1", title: "作业一", status: "graded", score: 90, maxScore: 100, submittedAt: "2026-12-16T08:00:00+08:00", gradedAt: "2026-12-16T09:00:00+08:00" }], exams: [{ examId: "x1", title: "考试一", bestScore: 88, maxScore: 100, attemptsCount: 2, gradedAt: "2026-12-16T09:25:00+08:00" }], trend: [{ date: "2026-12-15", at: "2026-12-15T10:00:00+08:00", kind: "exam", itemId: "x1", title: "考试一", score: 88, attemptNo: 2 }, { date: "2026-12-16", at: "2026-12-16T09:00:00+08:00", kind: "assignment", itemId: "a1", title: "作业一", score: 90 }] }], totals: { assignments: 1, gradedAssignments: 1, exams: 1, gradedExams: 1, avgAssignmentScore: 90.0, avgExamBestScore: 88.0 } } }],
+  ["/api/parental/policies", { code: "ok", data: { policies: [{ childUserId: "kid1", enabled: true, dailyLimitMinutes: 60, extensionMinutes: 30, windows: [{ days: [6, 7], startMin: 600, endMin: 1260 }], allowedDomains: ["media"], maxAgeRating: 2, pinSet: false, pinUpdatedAt: null, rev: 0 }] } }],
+  ["/api/parental/usage", { code: "ok", data: { childUserId: "kid1", from: "2026-12-10", to: "2026-12-16", days: [{ date: "2026-12-16", domain: "media", seconds: 120 }] } }],
   ["/api/parental/ratings", { code: "ok", data: { page: 1, size: 200, total: 1, items: [{ domain: "media", itemId: "i1", ageRating: 2, updatedAt: "2026-12-16T10:00:00" }] } }],
   /* ---- 游戏域（2026-12-15 功能点复盘批；形状以 dev01 实测为准）---- */
   ["/api/games", { code: "ok", data: [{ id: "g1", title: "G", systemName: "PSP", source: "manual", favorite: false, hasRom: false, tags: [{ id: "tg1", name: "t" }], state: { status: "unplayed", playSeconds: 0 } }] }],
@@ -472,36 +407,10 @@ const HOSTILE = {
   "/api/books/h3/progress": { code: "ok", data: null },
   "/api/vision/photos": { code: "ok", data: { items: [{ id: "h4", objectKey: null, takenAt: null }] } },
   "/api/docs": { code: "ok", data: { items: [{ id: "h5", title: null, format: null, tags: null }] } },
-  "/api/learn/decks": { code: "ok", data: [{ id: "h6", name: null }] },
-  "/api/learn/decks/h6/cards": { code: "ok", data: [] },
-  "/api/learn/review": { code: "ok", data: { items: [], count: 0 } },
-  "/api/learn/stats": { code: "ok", data: { items: [] } },
-  /* ---- G6 LMS hostile（B5；null/缺字段/空集降级。顺序=specific-before-general，与 CANNED 同纪律）---- */
-  "/api/learn/courses/c1/members": { code: "ok", data: { items: [] } },
-  /* ---- G6 B5b hostile（null/缺字段/空集降级。顺序=specific-before-general，与 CANNED 同纪律）---- */
-  "/api/learn/courses/c1/chapters": { code: "ok", data: { items: null } },
-  "/api/learn/lessons/l1/resources": { code: "ok", data: { items: [{ id: null, resourceDomain: null, resourceRef: null, resourceRole: null, note: null }] } },
-  "/api/learn/assignments/a1/submissions": { code: "ok", data: { items: [{ id: null, userId: null, version: null, status: null, submittedAt: null, score: null, contentText: null, fileKey: null, url: null, feedback: null }] } },
-  "/api/learn/exams/x1/attempts": { code: "ok", data: { items: null } },
-  "/api/learn/exams/x1/questions": { code: "ok", data: { items: [{ id: null, kind: null, stem: null, optionsJson: null, answerJson: null, score: null }] } },
-  "/api/learn/exams/x1": { code: "ok", data: { id: "x1", courseId: null, title: null, description: null, durationMinutes: null, maxScore: null, passScore: null, attemptsAllowed: null, openAt: null, closeAt: null, shuffleQuestions: null, questions: null } },
-  "/api/learn/attempts/at1/answers": { code: "ok", data: { items: null } },
-  "/api/learn/attempts/at1": { code: "ok", data: { id: "at1", examId: null, userId: null, attemptNo: null, status: null, startedAt: null, score: null } },
-  "/api/learn/courses/h-c1": { code: "ok", data: { id: "h-c1", ownerUserId: null, title: null, subtitle: null, subject: null, gradeLevel: null, category: null, tags: null, difficulty: null, status: null, visibility: null, estimatedMinutes: null, publishedAt: null, createdAt: null, updatedAt: null, rev: null, chapters: [{ id: null, title: null, lessons: null }] } },
-  "/api/learn/courses/c1": { code: "ok", data: { id: "c1", title: null, status: null, visibility: null, ownerUserId: null, category: null, tags: null, difficulty: null, chapters: null } },
-  "/api/learn/courses": { code: "ok", data: { items: [{ id: "h-c1", title: null, subtitle: null, subject: null, gradeLevel: null, category: null, tags: null, difficulty: null, status: null, visibility: null, ownerUserId: null, totalLessons: null, completedLessons: null, progressPercent: null }], limit: null, offset: null } },
-  "/api/learn/progress": { code: "ok", data: null },
-  "/api/learn/enrollments": { code: "ok", data: { items: null } },
-  "/api/learn/assignments": { code: "ok", data: { items: [{ id: null, title: null, submissionType: null, dueAt: null, maxScore: null, allowLate: null }] } },
-  "/api/learn/exams": { code: "ok", data: { items: null } },
   /* ---- COM-12 B4 hostile（null/缺字段/空集降级。顺序=specific-before-general，与 CANNED 同纪律）---- */
   "/api/parental/family-children": { code: "ok", data: { children: [{ childUserId: null, guardianUserId: null, status: null, createdAt: null, updatedAt: null }] } },
   "/api/parental/policies": { code: "ok", data: { policies: [{ childUserId: null, enabled: null, dailyLimitMinutes: null, extensionMinutes: null, windows: null, allowedDomains: null, maxAgeRating: null, pinSet: null, pinUpdatedAt: null, rev: null }] } },
   "/api/parental/usage": { code: "ok", data: { days: [{ date: null, domain: null, seconds: null }] } },
-  /* ---- LRN-10 L3 hostile（null 面板降级）---- */
-  "/api/learn/supervision": { code: "ok", data: { childUserId: null, from: null, to: null, usage: null, lessons: null, assignments: null, exams: null } },
-  /* ---- LRN-09 hostile（null 成绩簿降级；课程集 null→EmptyState 路径）---- */
-  "/api/learn/gradebook": { code: "ok", data: { childUserId: null, courseId: null, from: null, to: null, scoringCriteria: null, courses: null, totals: null } },
   "/api/parental/ratings": { code: "ok", data: { items: [{ domain: null, itemId: null, ageRating: null, updatedAt: null }], total: null } },
   "/api/audit/events": { code: "ok", data: { events: [{ occurredAt: null, eventType: null, actorUserId: null, detailJson: null }], total: 1 } },
   "/api/notifications?unreadOnly=": { code: "ok", data: { items: [{ id: null, title: null, body: null, severity: null, category: null, occurredAt: null, readAt: null }], total: null, unreadCount: null } },

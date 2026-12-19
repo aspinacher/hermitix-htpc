@@ -1,7 +1,7 @@
 /* ===== js/music-player-ui.js — 酷狗风格音乐播放页（2026-12-19 music-kugou 批） =====
  * 新文件批·动态注入：宿主=js/music-history.js 尾部 createElement(script)（index.html 禁编辑纪律）。
  * 生产接线待办（已申报 lead）：ConsoleResources.ASSETS 需补 "js/music-player-ui.js"——未入白名单时
- * /console/js/music-player-ui.js 走 SPA 回退=HTML 死脚本（view-lms-list.js 286 轮先例），功能缺席但不影响既有 UI；
+ * /console/js/music-player-ui.js 走 SPA 回退=HTML 死脚本（286 轮先例），功能缺席但不影响既有 UI；
  * 本地代理按文件直出不受白名单限制。
  * 调研依据（.localdata/music-kugou/research.md，每决策带来源）：
  *  - 播放页=封面/信息区+歌词区+标准控制条（CSDN PC9.1 实测：上左队列/上右写真歌词/下播放控制）；

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { SeedApi } from "./seed-api.mjs";
 import { buildPlan, SCALES } from "./seed-plan.mjs";
 import { dirSizeBytes } from "./seed-gen.mjs";
-import { seedVision, seedMusic, seedBooks, seedDocs, seedMedia, seedLearn } from "./seed-domains.mjs";
+import { seedVision, seedMusic, seedBooks, seedDocs, seedMedia } from "./seed-domains.mjs";
 import { wipeAll, verifyZero, verifyAll, tableText } from "./seed-wipe.mjs";
 import { sqlVolumeEnsure, sqlVolumeWipe, sqlVolumeCounts, resolveSeedUserId } from "./seed-sql.mjs";
 
@@ -38,7 +38,7 @@ function parseArgs(argv) {
     else if (k === "assets-dir") o.assetsDir = path.resolve(v);
     else if (k === "state-file") o.stateFile = path.resolve(v);
     else if (k === "only") o.only = v;
-    else if (["photos", "music", "videos", "books", "docs", "decks", "courses", "assignments", "albums", "playlists", "tags"].includes(k)) o.overrides[k] = v;
+    else if (["photos", "music", "videos", "books", "docs", "albums", "playlists", "tags"].includes(k)) o.overrides[k] = v;
     else throw new Error("未知选项: --" + k);
   }
   return o;
@@ -71,12 +71,12 @@ const USAGE = [
   "",
   "体量:",
   "  --scale=base|3y 体量档（base=任务书体量；3y=三年态预设：照片300/音乐400轨/视频60/书籍120/文档600 等）",
-  "  --photos=N --music=N --videos=N --books=N --docs=N --decks=N --courses=N --assignments=N --albums=N --playlists=N --tags=N",
+  "  --photos=N --music=N --videos=N --books=N --docs=N  --albums=N --playlists=N --tags=N",
   "  --dry-run       只输出计划+现状计数+磁盘预估，不写任何东西",
   "",
   "连接:",
   "  --base=URL --user=U --pass=P（默认 env SEED_BASE/SEED_USER/SEED_PASS 或 dev01 口径）",
-  "  --only=vision,music,books,docs,media,learn  只跑部分域",
+  "  --only=vision,music,books,docs,media  只跑部分域",
   "",
   "路径:",
   "  --assets-dir=DIR  资产生成目录（默认 <repo>/.localdata/seed-assets）",
@@ -139,8 +139,6 @@ async function main() {
       counts.docs = di.filter((d) => (d.title || "").startsWith("SEED-")).length;
       const media = await api.listAll("/api/media", { pageParam: "page", limit: 500, itemsOf: (d) => (d && d.items) || [] });
       counts.media = media.filter((x) => ((x.titleRaw || x.title) || "").startsWith("SEED-")).length;
-      const decks = await api.get("/api/learn/decks");
-      counts.learnDecks = (Array.isArray(decks) ? decks : []).filter((d) => (d.name || "").startsWith("SEED-")).length;
     } catch (e) { log("dry", "现状计数部分失败: " + e.message); }
     console.log("现状 SEED- 计数: " + JSON.stringify(counts));
     const est = plan.photos * EST.photos + plan.musicTracks * EST.musicTracks + plan.videos * EST.videos + plan.books * EST.books + plan.docs * EST.docs;
@@ -155,7 +153,7 @@ async function main() {
   }
 
   fs.mkdirSync(o.assetsDir, { recursive: true });
-  const domains = o.only ? o.only.split(",").map((s) => s.trim()).filter(Boolean) : ["vision", "music", "books", "docs", "media", "learn"];
+  const domains = o.only ? o.only.split(",").map((s) => s.trim()).filter(Boolean) : ["vision", "music", "books", "docs", "media"];
   const t0 = Date.now();
   for (const d of domains) {
     const td = Date.now();
@@ -165,7 +163,6 @@ async function main() {
     else if (d === "books") await seedBooks(api, plan, o.assetsDir, state, log);
     else if (d === "docs") await seedDocs(api, plan, o.assetsDir, state, log);
     else if (d === "media") await seedMedia(api, plan, o.assetsDir, state, log);
-    else if (d === "learn") await seedLearn(api, plan, o.assetsDir, state, log);
     else throw new Error("未知域: " + d);
     saveState(o.stateFile, state);
     log("domain", "── " + d + " 完成（" + ((Date.now() - td) / 1000).toFixed(1) + "s）");

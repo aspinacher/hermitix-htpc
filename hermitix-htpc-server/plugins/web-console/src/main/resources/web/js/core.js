@@ -244,13 +244,6 @@ const DOMAIN_STATS = {
   docs: {
     specs: [{ check: "docs", key: "documents", label: T("文档"), accent: true }],
     extras: []
-  },
-  learn: {
-    specs: [],
-    extras: [
-      { label: T("卡组"), accent: true, load: async () => { const { body } = await api("/api/learn/decks"); return (body.data || []).length; } },
-      { label: T("今日待复习"), load: async () => { const { body } = await api("/api/learn/review"); return (body.data || body.items || []).length; } }
-    ]
   }
 };
 function mkGhostSm(label, fn) {

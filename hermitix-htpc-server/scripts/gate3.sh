@@ -53,11 +53,6 @@ BID=$(curl -s "$BASE/api/books?limit=20" -H "$H" | python -c "import sys,json; d
 check "book.read"     200 $(code $BASE/api/books/$BID/read -H "$H")
 check "book.progress" 200 $(code $BASE/api/books/$BID/progress -H "$H")
 
-# learn
-check "learn.decks"   200 $(code $BASE/api/learn/decks -H "$H")
-check "learn.review"  200 $(code $BASE/api/learn/review -H "$H")
-check "learn.stats"   200 $(code "$BASE/api/learn/stats?days=7" -H "$H")
-
 # docs
 check "docs.search"   200 $(code "$BASE/api/docs?limit=20" -H "$H")
 check "docs.tags"     200 $(code $BASE/api/docs/tags -H "$H")
@@ -77,7 +72,6 @@ check "audit.events"  200 $(code "$BASE/api/audit/events?page=1&size=5" -H "$H")
 # 未授权保护抽查
 check "guard.music.401" 401 $(code $BASE/api/music/artists)
 check "guard.docs.401"  401 $(code $BASE/api/docs)
-check "guard.learn.401" 401 $(code $BASE/api/learn/decks)
 
 echo "=== gate3 summary: PASS=$PASS FAIL=$FAIL ===" >> "$LOG"
 echo "PASS=$PASS FAIL=$FAIL"

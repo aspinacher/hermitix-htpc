@@ -34,7 +34,6 @@
   <module>plugins/music</module>
   <module>plugins/vision</module>
   <module>plugins/book</module>
-  <module>plugins/learn</module>
   <module>plugins/docs</module>
     <module>plugins/auth</module>
     <module>plugins/media</module>

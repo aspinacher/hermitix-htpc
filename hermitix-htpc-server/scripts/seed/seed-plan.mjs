@@ -8,7 +8,6 @@ export const SCALES = {
     books: 12, gutenbergBooks: 5, bookCategories: 3,
     docs: 30, docTags: 6,
     videos: 15, videoCategories: 1, videosInCategory: 2,
-    decks: 3, cardsPerDeck: [18, 20, 16], courses: 1, assignments: 1, submissionsPerAssignment: 2,
     // 3y 专有（base 不播）：播放历史/通知——API 无创建端点，仅体量面（SQL 直插或事件自然产生·披露）
     playbackHistory: 0, notifications: 0,
   },
@@ -18,12 +17,11 @@ export const SCALES = {
     books: 120, gutenbergBooks: 20, bookCategories: 8,
     docs: 600, docTags: 20,
     videos: 60, videoCategories: 4, videosInCategory: 10,
-    decks: 10, cardsPerDeck: 20, courses: 5, assignments: 10, submissionsPerAssignment: 2,
     playbackHistory: 5000, notifications: 300,
   },
 };
 
-const OVERRIDES = { photos: "photos", music: "musicTracks", videos: "videos", books: "books", docs: "docs", decks: "decks", courses: "courses", assignments: "assignments", albums: "albums", playlists: "playlists", tags: "docTags" };
+const OVERRIDES = { photos: "photos", music: "musicTracks", videos: "videos", books: "books", docs: "docs", albums: "albums", playlists: "playlists", tags: "docTags" };
 
 export function buildPlan(scaleName = "base", overrides = {}) {
   const preset = SCALES[scaleName];
@@ -32,11 +30,8 @@ export function buildPlan(scaleName = "base", overrides = {}) {
   for (const [flag, key] of Object.entries(OVERRIDES)) {
     if (overrides[flag] != null) p[key] = Number(overrides[flag]);
   }
-  // 结构一致性夹持：trash ≤ photos；cardsPerDeck 数组补齐到 decks 数（标量→循环填充）
+  // 结构一致性夹持：trash ≤ photos
   p.photosInTrash = Math.min(p.photosInTrash, p.photos);
-  if (!Array.isArray(p.cardsPerDeck)) p.cardsPerDeck = new Array(p.decks).fill(p.cardsPerDeck);
-  while (p.cardsPerDeck.length < p.decks) p.cardsPerDeck.push(p.cardsPerDeck[p.cardsPerDeck.length - 1] || 15);
-  p.cardsPerDeck = p.cardsPerDeck.slice(0, p.decks);
   p.scale = scaleName;
   return p;
 }
@@ -167,48 +162,4 @@ export function bookSpec(i, plan) {
 export function docSpec(i, plan) {
   const isPdf = i === plan.docs - 1 && plan.docs >= 2; // 末篇 pdf（docs 白名单仅 pdf/md——html 不在列·披露）
   return { title: `SEED-Doc-${pad(i + 1)}`, fmt: isPdf ? "pdf" : "md", file: `SEED-Doc-${pad(i + 1)}.${isPdf ? "pdf" : "md"}` };
-}
-
-/* ===== 学习（卡组卡面内容·确定性生成） ===== */
-export const EN_PAIRS = [
-  ["apple", "苹果"], ["book", "书"], ["cat", "猫"], ["dog", "狗"], ["egg", "蛋"], ["fish", "鱼"],
-  ["green", "绿色"], ["hand", "手"], ["island", "岛屿"], ["journey", "旅程"], ["knowledge", "知识"], ["lamp", "灯"],
-  ["moon", "月亮"], ["night", "夜晚"], ["open", "打开"], ["paper", "纸"], ["question", "问题"], ["river", "河流"],
-  ["sun", "太阳"], ["tree", "树"], ["window", "窗户"], ["yellow", "黄色"],
-];
-export const GK_PAIRS = [
-  ["标准大气压下水的沸点是？", "100°C"],
-  ["光在真空中的速度约为？", "3×10^8 m/s"],
-  ["地球绕太阳公转一周约需？", "365.25 天"],
-  ["水的化学式是？", "H2O"],
-  ["人体最大的器官是？", "皮肤"],
-  ["植物光合作用的场所是？", "叶绿体"],
-  ["声音在空气中的速度约为？", "340 m/s"],
-  ["月球是地球的？", "唯一的天然卫星"],
-  ["一年中天数最少的月份是？", "二月"],
-  ["冰的密度比水？", "小"],
-  ["彩虹主要由光的什么现象形成？", "折射与反射"],
-  ["电流的单位是？", "安培"],
-  ["力的单位是？", "牛顿"],
-  ["地球自转一周约需？", "24 小时"],
-  ["蜂蜜的主要酿造者是？", "蜜蜂"],
-  ["哺乳动物典型的繁殖方式是？", "胎生"],
-  ["一年有 28 天的月份至少有？", "1 个（二月）"],
-  ["光速比声速？", "快得多"],
-  ["水的化学式是？（复）", "H2O"],
-  ["太阳从哪个方向升起？", "东方"],
-];
-export function mathPair(j) {
-  const a = (j * 3 + 7) % 17 + 2;
-  const b = (j * 5 + 4) % 13 + 2;
-  return [`SEED-Math-${pad(j + 1)}: ${a} × ${b} = ?`, String(a * b)];
-}
-
-export const DECK_TOPICS = [["Math", "数学"], ["English", "英语"], ["Science", "常识科学"], ["History", "历史"], ["Geography", "地理"], ["Music", "音乐"], ["Art", "艺术"], ["Sport", "体育"], ["Cooking", "烹饪"], ["Garden", "园艺"]];
-
-export function cardFor(deckIdx, j) {
-  if (deckIdx % 3 === 0) return mathPair(j);
-  if (deckIdx % 3 === 1) { const p = EN_PAIRS[j % EN_PAIRS.length]; return [`SEED-EN-${pad(j + 1)}: "${p[0]}" 的中文是？`, p[1]]; }
-  const p = GK_PAIRS[j % GK_PAIRS.length];
-  return [`SEED-GK-${pad(j + 1)}: ${p[0]}`, p[1]];
 }

@@ -22,7 +22,6 @@ const SPEC_FILES = [
   ["music", "./specs/music.mjs"],
   ["books", "./specs/books.mjs"],
   ["docs", "./specs/docs.mjs"],
-  ["learn", "./specs/learn.mjs"],
   ["games", "./specs/games.mjs"],
   ["notifications", "./specs/notifications.mjs"],
   ["settings", "./specs/settings.mjs"],
@@ -37,7 +36,6 @@ const SPEC_FILES = [
   // 第293轮·书籍残量批（PDF 直连+摘除）——第296轮整合启用（直连态默认模式·部署后转绿）
   ["books-full2", "./specs/books-full2.mjs"],
   ["docs-mgmt", "./specs/docs-mgmt.mjs"],
-  ["lms-mgmt", "./specs/lms-mgmt.mjs"],
   ["games-mgmt", "./specs/games-mgmt.mjs"],
   ["search-misc", "./specs/search-misc.mjs"],
   // 第298轮·D2/D3 修复批 docs-search-ui（标签过滤接线+Enter 检索）——启用（部署后转绿·seed-3y D2/D3 判别）

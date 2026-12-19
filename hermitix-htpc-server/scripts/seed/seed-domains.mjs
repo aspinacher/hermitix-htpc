@@ -1,8 +1,8 @@
-// seed/seed-domains.mjs — 逐域播种：vision / music / books / docs / media / learn。
+// seed/seed-domains.mjs — 逐域播种：vision / music / books / docs / media。
 // 幂等纪律：先列服务端现状（SEED- 前缀/名称匹配），只补缺额；命名实体先查后建；
 // vision 照片靠内容哈希去重 + 对象键索引识别；music 靠对象键（文件名）去重；books 409=已存在。
 import fs from "node:fs";
-import { pad, cardFor, DECK_TOPICS, trackSpec, videoSpec, bookSpec, docSpec, photoSpec } from "./seed-plan.mjs";
+import { pad, trackSpec, videoSpec, bookSpec, docSpec, photoSpec } from "./seed-plan.mjs";
 import { genPhoto, genTrack, genVideo, genBook, genDoc, genLyrics } from "./seed-gen.mjs";
 
 export const isSeed = (s) => typeof s === "string" && s.startsWith("SEED-");
@@ -338,90 +338,3 @@ export async function seedMedia(api, plan, assetsDir, state, log) {
   log("media", "完成：条目 " + seedItems.length + "，分类 " + catIds.length + "，挂分类 " + Math.min(plan.videosInCategory, seedItems.length) + " 条");
 }
 
-/* ================= learn（学习域：卡组/卡片/课程/作业/提交） ================= */
-export async function seedLearn(api, plan, assetsDir, state, log) {
-  const dom = state.domains.learn || (state.domains.learn = {});
-  dom.deckIds ||= []; dom.courseIds ||= []; dom.assignmentIds ||= []; dom.submissionDone ||= false;
-  // 卡组 + 卡片（SM-2 字段 ease/interval/dueAt 由服务端置——卡面只交 front/back）
-  let decks = await api.get("/api/learn/decks");
-  let deckList = Array.isArray(decks) ? decks : (decks && decks.items) || [];
-  for (let d = 0; d < plan.decks; d++) {
-    const topic = DECK_TOPICS[d % DECK_TOPICS.length][0];
-    const name = "SEED-Deck-" + pad(d + 1) + "-" + topic;
-    const found = deckList.find((x) => x.name === name);
-    let deck = found;
-    if (!deck) { deck = await api.post("/api/learn/decks", { name }); log("learn", "创建卡组 " + name); }
-    if (!dom.deckIds.includes(deck.id)) dom.deckIds.push(deck.id);
-    const target = plan.cardsPerDeck[d];
-    const cards = await api.get("/api/learn/decks/" + encodeURIComponent(deck.id) + "/cards");
-    const cardList = Array.isArray(cards) ? cards : (cards && cards.items) || [];
-    const fronts = new Set(cardList.map((c) => c.front));
-    let added = 0;
-    for (let j = 0; j < target; j++) {
-      const [front, back] = cardFor(d, j);
-      if (fronts.has(front)) continue;
-      await api.post("/api/learn/decks/" + encodeURIComponent(deck.id) + "/cards", { front, back });
-      added++;
-    }
-    log("learn", "卡组 " + name + "：卡 " + cardList.length + " → 目标 " + target + "（新增 " + added + "）");
-  }
-  // 课程（作业载体）：先查后建 + 自报名（提交需报名有效）
-  let courses = await api.listAll("/api/learn/courses", { limit: 100 });
-  const courseList = courses.items || (Array.isArray(courses) ? courses : []);
-  const courseIds = [];
-  for (let c = 0; c < plan.courses; c++) {
-    const title = "SEED-Course-" + pad(c + 1);
-    const found = courseList.find((x) => x.title === title);
-    let course = found;
-    if (!course) {
-      course = await api.post("/api/learn/courses", {
-        title, visibility: "private",
-        description: "SEED 测试课程（播种批）——承载作业与提交体量。",
-        subject: "SEED", difficulty: "beginner", estimatedMinutes: 120, category: "SEED", tags: ["seed"],
-      });
-      log("learn", "创建课程 " + title);
-    }
-    courseIds.push(course.id);
-    try { await api.post("/api/learn/courses/" + encodeURIComponent(course.id) + "/enroll", {}); } catch (err) { log("learn", "  报名失败（提交可能受限·披露）: HTTP " + err.status); }
-  }
-  dom.courseIds = courseIds;
-  // 作业 + 提交（提交仅随「新建作业」播种——重复提交会叠版本·幂等口径披露）
-  const dueAt = new Date(Date.now() + 7 * 86400 * 1000).toISOString();
-  for (let a = 0; a < plan.assignments; a++) {
-    const courseId = courseIds[a % courseIds.length];
-    const title = "SEED-Assignment-" + pad(a + 1);
-    let asgList = [];
-    try {
-      const r = await api.get("/api/learn/assignments", { courseId });
-      asgList = (r && (r.items || (Array.isArray(r) ? r : r.data))) || [];
-      if (!Array.isArray(asgList)) asgList = [];
-    } catch (err) { log("learn", "  作业列表失败: HTTP " + err.status); }
-    const found = asgList.find((x) => x.title === title);
-    let assignment = found;
-    let created = false;
-    if (!assignment) {
-      assignment = await api.post("/api/learn/assignments", {
-        courseId, title, submissionType: "text",
-        description: "SEED 测试作业（播种批）——文本提交形态。",
-        maxScore: 100, dueAt, allowLate: 1,
-      });
-      created = true;
-      log("learn", "创建作业 " + title);
-    }
-    if (!dom.assignmentIds.includes(assignment.id)) dom.assignmentIds.push(assignment.id);
-    if (created && !dom.submissionDone) {
-      for (let s = 1; s <= plan.submissionsPerAssignment; s++) {
-        try {
-          await api.post("/api/learn/assignments/" + encodeURIComponent(assignment.id) + "/submissions", { contentText: "SEED 提交 " + s + " — 播种批测试提交（确定性文本 v" + s + "）。" });
-          log("learn", "  提交 v" + s + " → " + title);
-        } catch (err) {
-          log("learn", "  提交失败（披露·不阻断）: HTTP " + err.status + " " + (err.body || ""));
-        }
-      }
-      dom.submissionDone = true;
-    } else if (!created) {
-      log("learn", "  作业已存在 → 提交跳过（避免版本叠加）");
-    }
-  }
-  log("learn", "完成：卡组 " + dom.deckIds.length + "，课程 " + courseIds.length + "，作业 " + dom.assignmentIds.length);
-}

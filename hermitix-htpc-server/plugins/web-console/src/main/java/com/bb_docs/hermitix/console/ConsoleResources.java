@@ -24,11 +24,7 @@ public final class ConsoleResources {
     // 2026-12-16 收尾批（com-shell）：C6 二维码库 qrcode.js（MIT qrcode-generator@2.0.4，vendor 落点同 epub/jszip）
     // + COM-04/COM-11 首页新模块 js/view-home-search.js / js/view-home-continue.js——19 项 → 22 项。
     // 2026-12-16 COM-05 B4（通知中心前端批）：js/view-notifications.js（铃铛+面板+30s 轮询+全视图）——22 项 → 23 项。
-    // 2026-12-16 G6 B5（LMS 课程前端批）：js/view-lms.js（学习域第四子导航「课程」：列表/详情/创建/报名/成员）——23 项 → 24 项。
-    // 2026-12-16 G6 B5b（LMS 深化批）：js/view-lms-edit.js（章节/课时结构编辑 + 作业提交/批改）+
-    // js/view-lms-exam.js（考试尝试流程：开考/答卷/交卷/评分 + 教师主观题批改）——24 项 → 26 项。
     // 2026-12-16 COM-12 B4（家长控制治理 UI 批）：js/view-parental.js（在管儿童/策略配置/使用报告/分级管理四区块）——26 项 → 27 项。
-    // 2026-12-16 LRN-10 L3（学习督导区块五批）：js/view-supervision.js（四口径督导面板；view-parental 722/800 行余量不足，新文件批）——27 项 → 28 项。
     // 2026-12-16 KTV 批（web-console 音乐 KTV 模式）：js/music-ktv.js（沉浸式大字歌词；domain-music.js 793/800 余量不足，新文件批）——28 项 → 29 项。
     // 2026-12-17 其他域 P0 批（书籍阅读器目录/高亮 + 音乐最近播放）：js/reader-annotate.js（EPUB 目录导航+选中高亮→笔记；
     // view-reader.js 654/800 余量不足，新文件批）+ js/music-history.js（最近播放 UI；domain-music.js 793/800 余量不足）——29 项 → 31 项。
@@ -37,9 +33,6 @@ public final class ConsoleResources {
     // （domain-music 794/800、domain-docs 763/800 余量不足→新文件批）——32 项 → 35 项；
     // 2026-12-17 第280轮·全局chrome修复批（R2 行钮收编）：js/row-overflow.js（行「更多 ▾」溢出菜单助手；
     // books/video 无 openTrackMore 雏形、domain-music.js 799/800 触顶→新文件批）——36 项 → 37 项。
-    // 另补 js/view-lms-list.js：LRN-01 浏览批自 view-lms.js 拆分时漏挂白名单（index.html 外链已引用 →
-    // 运行时 /console/js/view-lms-list.js 走 SPA 回退拿到 HTML=text/javascript 死脚本，LMS 课程列表在生产 jar 失效；
-    // harness 直读文件收集脚本故从未暴露）——本批一并修复 → 36 项。
     // 2026-12-17 第281轮·照片查看器批：js/photo-viewer.js（专用全视口照片灯箱；showDetail 改接离开共享模态——
     // domain-photos.js 792/800 余量不足→新文件批）——37 项 → 38 项。
     // 2026-12-17 第281轮·侧栏创建流批：js/sidebar-create.js（相册组头 ＋ 内联建相册 / 相册行与分类行 ＋ 内联建分类；
@@ -58,14 +51,13 @@ public final class ConsoleResources {
         "app.js", "epub.min.js", "i18n.js", "jszip.min.js", "qrcode.js",
         "js/core.js", "js/shell.js",
         "js/domain-video.js", "js/domain-photos.js", "js/domain-photos-albums.js", "js/domain-photos-album-pw.js",
-        "js/domain-music.js", "js/music-ktv.js", "js/music-lyrics.js", "js/music-history.js", "js/domain-books.js", "js/domain-learn.js",
+        "js/domain-music.js", "js/music-ktv.js", "js/music-lyrics.js", "js/music-history.js", "js/domain-books.js",
         "js/domain-docs.js", "js/domain-games.js", "js/domain-games-rooms.js",
         "js/view-home.js", "js/view-home-search.js", "js/view-home-continue.js",
         "js/view-settings.js", "js/settings-storage.js", "js/view-reader.js", "js/reader-annotate.js", "js/view-sys.js",
-        "js/view-notifications.js", "js/view-lms.js",
-        "js/view-lms-edit.js", "js/view-lms-exam.js", "js/view-parental.js",
-        "js/view-supervision.js",
-        "js/view-lms-list.js", "js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js",
+        "js/view-notifications.js",
+        "js/view-parental.js",
+        "js/view-mode.js", "js/music-tiles.js", "js/docs-tiles.js",
         "js/row-overflow.js", "js/photo-viewer.js", "js/sidebar-create.js", "js/list-flat.js",
         "js/photo-sidebar-tree.js",
         // 2026-12-19 第306轮·酷狗风格音乐播放批：js/music-player-ui.js（播放页=封面位+歌词面板+控制区+队列；

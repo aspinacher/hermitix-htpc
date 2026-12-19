@@ -155,11 +155,10 @@ const SP_DOMAINS = [
   { plugin: "vision-plugin", label: "图片域" },
   { plugin: "book-plugin", label: "书籍域" },
   { plugin: "docs-plugin", label: "文档域" },
-  { plugin: "learn-plugin", label: "学习域" },
   { plugin: "storage-plugin", label: "存储域" },
 ];
 /* 历史短名 → 完整 pluginId（读侧兼容映射；数据面已由 com03 批订正，dev01 留有 storage_profile_bak_265 备份） */
-const SP_SHORT = { vision: "vision-plugin", media: "media-plugin", music: "music-plugin", book: "book-plugin", docs: "docs-plugin", learn: "learn-plugin", storage: "storage-plugin" };
+const SP_SHORT = { vision: "vision-plugin", media: "media-plugin", music: "music-plugin", book: "book-plugin", docs: "docs-plugin", storage: "storage-plugin" };
 function spDomainLabel(plugin) {
   const d = SP_DOMAINS.find(x => x.plugin === plugin);
   return d ? T(d.label) : String(plugin || "-");
